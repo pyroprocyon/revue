@@ -27,7 +27,7 @@ const RETRY_SECOND = { name: 'second', milliseconds: 1000 };
 
 const inputStyle = 'min-h-14 w-full rounded-control border border-field-edge bg-field px-4 text-body text-ink';
 
-function signupWaitUntil(deadline: AccountRetryDeadline | null) {
+function waitUntil(deadline: AccountRetryDeadline | null) {
   if (deadline === null) return null;
   const remainingMs = Math.min(deadline.elapsed - performance.now(), deadline.wall - Date.now());
   if (remainingMs <= 0) return null;
@@ -50,6 +50,11 @@ function submitButtonLabel(
   return readyAction;
 }
 
+function retryMessage(register: boolean, waiting: boolean) {
+  const action = register ? 'Signup' : 'Sign-in';
+  return waiting ? `${action} is busy. Your entries are still here.` : `${action} was busy. You can try again now.`;
+}
+
 export function AccountForm({ register = false }: Readonly<{ register?: boolean }>) {
   const gateway = useAccountGateway();
   const checking = usePublicSession() === 'checking';
@@ -66,8 +71,8 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | AccountRateLimitedError>('');
-  const [signupWait, setSignupWait] = useState<ReturnType<typeof signupWaitUntil>>(null);
-  const retryDeadline = signupWait?.deadline ?? null;
+  const [retryWait, setRetryWait] = useState<ReturnType<typeof waitUntil>>(null);
+  const retryDeadline = retryWait?.deadline ?? null;
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (error) errorRef.current?.focus();
@@ -77,8 +82,8 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
     let timer: number | undefined;
     const updateCountdown = () => {
       window.clearTimeout(timer);
-      const wait = signupWaitUntil(retryDeadline);
-      setSignupWait(wait);
+      const wait = waitUntil(retryDeadline);
+      setRetryWait(wait);
       if (wait) timer = window.setTimeout(updateCountdown, wait.updateAfterMs);
     };
     document.addEventListener('visibilitychange', updateCountdown);
@@ -93,14 +98,11 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
     };
   }, [retryDeadline]);
 
-  const retryingSignup = error instanceof AccountRateLimitedError;
-  const signupFeedback = signupWait
-    ? 'Signup is busy. Your entries are still here.'
-    : 'Signup was busy. You can try again now.';
+  const rateLimited = error instanceof AccountRateLimitedError;
   const idleAction = register ? 'Create account' : 'Sign in';
-  const readyAction = retryingSignup ? 'Try again' : idleAction;
-  const actionLabel = submitButtonLabel(readyAction, { busy, checking, waitLabel: signupWait?.label });
-  const submitDisabled = busy || checking || signupWait !== null;
+  const readyAction = rateLimited ? 'Try again' : idleAction;
+  const actionLabel = submitButtonLabel(readyAction, { busy, checking, waitLabel: retryWait?.label });
+  const submitDisabled = busy || checking || retryWait !== null;
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -128,9 +130,9 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
       saveSignedInHint(true);
       await navigate(returnPath ?? TODAY_PATH, { replace: true });
     } catch (error_) {
-      if (register && error_ instanceof AccountRateLimitedError) {
+      if (error_ instanceof AccountRateLimitedError) {
         setError(error_);
-        setSignupWait(signupWaitUntil(error_.retryDeadline));
+        setRetryWait(waitUntil(error_.retryDeadline));
         return;
       }
       setPassword('');
@@ -266,7 +268,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
             }`}
           >
             {!register && <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
-            {retryingSignup ? signupFeedback : error}
+            {rateLimited ? retryMessage(register, retryWait !== null) : error}
           </p>
         )}
         <button className={`${indigoGlassButton} w-full`} type="submit" disabled={submitDisabled}>

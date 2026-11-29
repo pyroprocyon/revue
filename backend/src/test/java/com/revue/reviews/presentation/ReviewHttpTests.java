@@ -13,10 +13,13 @@ import com.revue.StructuredEvents;
 import com.revue.TestcontainersConfiguration;
 import com.revue.reviews.application.ReviewStore;
 import com.revue.reviews.domain.DailyReviewScheduler;
+import com.zaxxer.hikari.HikariDataSource;
 import jakarta.servlet.http.Cookie;
+import java.sql.Connection;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -56,6 +59,8 @@ class ReviewHttpTests {
     MockMvc mvc;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    HikariDataSource pool;
     @MockitoSpyBean
     ReviewStore store;
     @Autowired
@@ -155,6 +160,71 @@ class ReviewHttpTests {
     private MockHttpServletRequestBuilder newCardLimit(int limit) {
         return put(STUDY_SETTINGS_PATH).contentType("application/json")
             .content("{\"dailyNewCardLimit\":%d}".formatted(limit));
+    }
+
+    @Test
+    void committedRatingDoesNotDependOnAnotherSessionWrite() throws Exception {
+        var learner = new Browser();
+        long set = publication(1);
+        learner.save(set);
+        long card = jdbc.queryForObject("select id from cards where set_id = ?", Long.class, set);
+        var input = rating("GOOD", 0);
+        jdbc.execute("""
+            create function reject_late_session_write() returns trigger language plpgsql as $$
+            begin
+                if exists (select 1 from review_logs where request_id = '%s') then
+                    raise exception 'Session store unavailable after commit';
+                end if;
+                return new;
+            end $$
+            """.formatted(input.requestId()));
+        try {
+            jdbc.execute("""
+                create trigger reject_late_session_write before update on spring_session
+                for each row execute function reject_late_session_write()
+                """);
+            assertThat(learner.rate(card, input).getResponse().getStatus()).isEqualTo(200);
+        } finally {
+            jdbc.execute("drop trigger if exists reject_late_session_write on spring_session");
+            jdbc.execute("drop function reject_late_session_write()");
+        }
+        assertThat(
+            jdbc.queryForObject("select count(*) from review_logs where request_id = ?", Long.class, input.requestId()))
+            .isOne();
+    }
+
+    @Test
+    void dueQueueAndRatingRecoverAfterSessionConnectionExhaustion() throws Exception {
+        var learner = new Browser();
+        long set = publication(1);
+        learner.save(set);
+        long card = jdbc.queryForObject("select id from cards where set_id = ?", Long.class, set);
+        var input = rating("GOOD", 0);
+        var connections = new ArrayList<Connection>();
+        try {
+            for (int i = 0; i < pool.getMaximumPoolSize(); i++) {
+                connections.add(pool.getConnection());
+            }
+            assertStudyUnavailable(learner.send(get("/api/v1/cards/due")));
+            assertStudyUnavailable(learner.rate(card, input));
+        } finally {
+            for (var connection : connections) {
+                connection.close();
+            }
+        }
+        assertUnchanged(learner.id);
+        assertThat(body(learner.send(get("/api/v1/cards/due"))).at("/cards/0/id").asLong()).isEqualTo(card);
+        var saved = learner.rate(card, input);
+        assertThat(saved.getResponse().getStatus()).isEqualTo(200);
+        assertThat(body(learner.rate(card, input))).isEqualTo(body(saved));
+    }
+
+    private static void assertStudyUnavailable(MvcResult result) {
+        var response = result.getResponse();
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getHeader("Retry-After")).isEqualTo("1");
+        assertThat(response.getHeader("Cache-Control")).contains("private", "no-store");
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     @Test
@@ -656,14 +726,14 @@ class ReviewHttpTests {
             var pending = new AtomicReference<java.util.concurrent.Future<MvcResult>>();
             new TransactionTemplate(transactions).executeWithoutResult(_ -> {
                 jdbc.update("update cards set content_version = 2 where id = ?", card);
+                var editor = jdbc.queryForObject("select pg_backend_pid()", Integer.class);
                 pending.set(workers.submit(() -> learner.rate(card, rating("GOOD", 0))));
                 org.awaitility.Awaitility.await()
                     .atMost(java.time.Duration.ofSeconds(5))
                     .until(() -> jdbc.queryForObject("""
                         select count(*) from pg_stat_activity
-                        where datname = current_database() and wait_event_type = 'Lock'
-                        and query like '%for share of c%' and pid <> pg_backend_pid()
-                        """, Integer.class) > 0);
+                        where datname = current_database() and ? = any(pg_blocking_pids(pid))
+                        """, Integer.class, editor) > 0);
             });
             var result = pending.get().get(5, java.util.concurrent.TimeUnit.SECONDS);
             assertThat(result.getResponse().getStatus()).isEqualTo(409);

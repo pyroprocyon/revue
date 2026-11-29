@@ -1,6 +1,7 @@
 package com.revue.identity.application;
 
 import com.revue.identity.domain.Account;
+import com.revue.identity.domain.PasswordHash;
 import com.revue.identity.domain.PasswordPolicy;
 import com.revue.identity.domain.Username;
 import java.util.Optional;
@@ -36,12 +37,13 @@ public class AccountService {
     public Profile register(String rawUsername, String password) {
         Username username = new Username(rawUsername);
         PasswordPolicy.validate(password);
+        PasswordHash hash;
         try (var _ = admission.enter(username.value())) {
-            var result = registration
-                .registerUsername(new RegistrationCommit.UsernameRegistration(username, hasher.encode(password)));
-            session.establish(new AccountSession.Identity(result.accountId(), result.credentialVersion()));
-            return current();
+            hash = hasher.encode(password);
         }
+        var result = registration.registerUsername(new RegistrationCommit.UsernameRegistration(username, hash));
+        session.establish(new AccountSession.Identity(result.accountId(), result.credentialVersion()));
+        return current();
     }
 
     /** Verifies credentials and establishes a session for the confirmed account version. */
@@ -53,16 +55,17 @@ public class AccountService {
         } catch (IllegalArgumentException _) {
             throw LoginCommit.rejected();
         }
+        Account account;
         try (var _ = admission.enter(username.value())) {
             var stored = accounts.byUsername(username);
             boolean matches = hasher.matches(password, stored.map(AccountQueries.Credentials::hash).orElse(null));
             if (stored.isEmpty() || !matches) {
                 throw LoginCommit.rejected();
             }
-            Account account = stored.get().account();
-            session.establish(login.confirm(account.id(), account.credentialVersion()));
-            return current();
+            account = stored.get().account();
         }
+        session.establish(login.confirm(account.id(), account.credentialVersion()));
+        return current();
     }
 
     /** Returns the current eligible account or rejects an invalid session. */

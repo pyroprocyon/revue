@@ -132,10 +132,11 @@ public interface ReviewStore {
             }
         }
 
-        /** The schedule version and allowance used to validate a new rating. */
-        record Available(Schedule schedule, int newCardsLeft) implements RatingState {
+        /** The card text is share-locked until the rating transaction finishes. */
+        record Available(Schedule schedule, int newCardsLeft, Card card) implements RatingState {
             public Available {
                 Objects.requireNonNull(schedule);
+                Objects.requireNonNull(card);
             }
         }
 
@@ -160,9 +161,6 @@ public interface ReviewStore {
     Optional<Logged> logged(UUID learner, UUID requestId);
 
     RatingState ratingState(UUID learner, long cardId, UUID requestId, LocalDate today);
-
-    /** Reads the studied card and holds its text until the rating commits, so an edit lands before or after it. */
-    Optional<Card> lockStudyCard(UUID learner, long cardId);
 
     /**
      * Saves the rating and advances the schedule in the caller's transaction. Returns false on duplicate requests.
