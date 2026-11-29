@@ -25,8 +25,12 @@ export function LandingLayout({
             {children}
           </div>
         </main>
-        <div className={`${readingColumn} shrink-0 pt-3 pb-[max(1rem,var(--phone-bottom-inset))] lg:hidden`}>
-          <div className="floating-control-surface rounded-card border border-line p-2.5">{actions}</div>
+        <div
+          className={`${readingColumn} shrink-0 pt-3 pb-[max(1rem,var(--phone-bottom-inset))] sm:pb-[max(var(--spacing-tablet-gutter),var(--phone-bottom-inset))] lg:hidden`}
+        >
+          <div className="max-sm:floating-control-surface max-sm:rounded-card max-sm:border max-sm:border-line max-sm:p-2.5">
+            {actions}
+          </div>
         </div>
       </div>
     </div>

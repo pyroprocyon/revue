@@ -9,11 +9,11 @@ import { CARD_FIELD_MAX_LENGTH, type CardDraft, type DeckCard } from '../applica
 import { DeckWriteProblem } from './DeckWriteProblem';
 import type { DeckWriteState } from './useDecks';
 import { TextField } from './TextField';
-import { primaryButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 
-const barButton =
-  'w-24 shrink-0 border @max-[21rem]/workspace:w-22 @max-[21rem]/workspace:px-2 @max-[17rem]/workspace:flex-1 @max-[17rem]/workspace:px-1';
+const formAction = 'w-24 min-w-0 max-w-full border px-3! text-label wrap-anywhere';
+const barButton = `${formAction} shrink-0 @max-[21rem]/workspace:w-22 @max-[21rem]/workspace:px-2! @max-[17rem]/workspace:flex-1 @max-[17rem]/workspace:px-1!`;
 
 type CardFormProps = {
   heading: string;
@@ -44,7 +44,9 @@ export function CardForm({
   const saving = writeState.status === 'saving';
   const firstInput = useFirstInput(prepareWrite);
   const [initialDraft] = useState(() => draftOf(card));
+  const [detailsInitiallyOpen] = useState(() => Boolean(draft.explanation || draft.memoryHook));
   const dirty = draftChanged(draft, initialDraft);
+  const canSave = dirty && !saving;
   const guard = useUnsavedDeckForm(dirty);
   const bar = useContext(CardScreenBar);
   const headingFocus = useFocusOnMount<HTMLHeadingElement>(bar?.slot !== null);
@@ -68,7 +70,7 @@ export function CardForm({
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    onSave(draft);
+    if (canSave) onSave(draft);
   }
 
   const cancel = () => guard.cancel(onCancel);
@@ -87,17 +89,35 @@ export function CardForm({
         }
       }}
       aria-busy={saving}
-      className={`@container/card-form scroll-mt-20 scroll-mb-24 sm:scroll-mb-4 rounded-card border border-line bg-surface p-compact-gutter sm:p-6`}
+      className="@container/card-form scroll-mt-20 scroll-mb-24 rounded-card border border-line bg-surface sm:scroll-mb-4"
     >
-      <fieldset disabled={saving} className="grid min-w-0 gap-2.5 sm:gap-4">
-        {bar === null && (
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <h2 {...headingFocus} className="text-section font-bold outline-none">
-              {heading}
-            </h2>
-            {status}
+      {bar === null && (
+        <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-t-card border-b border-line bg-surface px-compact-gutter py-3">
+          <h2 {...headingFocus} className="text-section font-bold outline-none">
+            {heading}
+          </h2>
+          <div className="flex min-w-0 flex-wrap gap-2">
+            <button
+              type="button"
+              className={`${secondaryButton} ${formAction} border-transparent`}
+              onClick={cancel}
+              disabled={saving}
+            >
+              {card ? 'Cancel' : 'Done'}
+            </button>
+            <button
+              type="submit"
+              aria-label={saving ? undefined : 'Save card'}
+              className={`${indigoGlassButton} ${formAction} border-transparent`}
+              disabled={!canSave}
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </button>
           </div>
-        )}
+          {status && <div className="basis-full">{status}</div>}
+        </div>
+      )}
+      <fieldset disabled={saving} className={`grid min-w-0 gap-2.5 p-compact-gutter sm:gap-4 ${bar ? 'sm:p-6' : ''}`}>
         {bar?.slot &&
           createPortal(
             <div className="flex w-full flex-wrap items-center gap-2">
@@ -105,7 +125,7 @@ export function CardForm({
                 type="button"
                 onClick={cancel}
                 disabled={saving}
-                className={`${secondaryButton} ${barButton} border-line shadow-none`}
+                className={`${secondaryButton} ${barButton} border-transparent`}
               >
                 {card ? 'Cancel' : 'Done'}
               </button>
@@ -119,15 +139,15 @@ export function CardForm({
                 type="submit"
                 form={formId}
                 aria-label={saving ? undefined : 'Save card'}
-                disabled={saving}
-                className={`${primaryButton} ${barButton} border-transparent`}
+                disabled={!canSave}
+                className={`${indigoGlassButton} ${barButton} border-transparent`}
               >
                 {saving ? 'Saving…' : 'Save'}
               </button>
             </div>,
             bar.slot,
           )}
-        {bar && <DeckWriteProblem state={writeState} focusOnFailure />}
+        <DeckWriteProblem state={writeState} focusOnFailure />
         {beforeFields}
         <div className="grid min-w-0 gap-2.5 sm:gap-4 @min-[34rem]/card-form:grid-cols-2">
           <TextField label="Question" growWithText rows={3} {...field('question')} />
@@ -149,7 +169,7 @@ export function CardForm({
           optional
           {...field('source')}
         />
-        <details open className="group mt-1 border-t border-line pt-1">
+        <details open={detailsInitiallyOpen} className="group mt-1 border-t border-line pt-1">
           <summary className="pressable -mx-2 flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-control px-2 text-label font-semibold text-accent [&::-webkit-details-marker]:hidden">
             Optional details
             <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
@@ -159,26 +179,6 @@ export function CardForm({
             <TextField label="Tip to remember" optional {...field('memoryHook')} />
           </div>
         </details>
-        {bar === null && <DeckWriteProblem state={writeState} />}
-        {bar === null && (
-          <div className="flex flex-wrap gap-2 sm:gap-3 @min-[34rem]/card-form:justify-end">
-            <button
-              type="submit"
-              className={`${primaryButton} flex-1 basis-32 @min-[34rem]/card-form:flex-none`}
-              disabled={saving}
-            >
-              {saving ? 'Saving…' : 'Save card'}
-            </button>
-            <button
-              type="button"
-              className={`${secondaryButton} flex-1 basis-28 border border-line shadow-none @min-[34rem]/card-form:flex-none`}
-              onClick={cancel}
-              disabled={saving}
-            >
-              {card ? 'Cancel' : 'Done'}
-            </button>
-          </div>
-        )}
       </fieldset>
     </form>
   );

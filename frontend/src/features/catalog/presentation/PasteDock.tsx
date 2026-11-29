@@ -2,15 +2,16 @@ import type { ReactNode, Ref } from 'react';
 
 type PasteDockProps = {
   ref?: Ref<HTMLDivElement>;
+  inPane: boolean;
   problem?: ReactNode;
   children: ReactNode;
 };
 
-export function PasteDock({ ref, problem, children }: Readonly<PasteDockProps>) {
+export function PasteDock({ ref, inPane, problem, children }: Readonly<PasteDockProps>) {
   return (
-    <div ref={ref} className="paste-dock">
+    <div ref={ref} data-in-pane={inPane || undefined} className="paste-dock">
       {problem}
-      <div className="paste-dock-glass">{children}</div>
+      {children}
     </div>
   );
 }

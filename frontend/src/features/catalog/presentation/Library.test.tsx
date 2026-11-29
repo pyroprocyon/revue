@@ -187,6 +187,7 @@ describe('saved shared sets', () => {
     const { router } = renderApp(setPath);
     await screen.findByRole(role, { name });
     await act(() => router.navigate('/help'));
+    await screen.findByRole('heading', { name: /^Help$/ });
 
     const respond = fetcher.getMockImplementation()!;
     let finish!: (response: Response) => void;

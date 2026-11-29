@@ -68,6 +68,22 @@ describe('same-origin requests', () => {
     expect(fetcher.mock.calls[1][1]?.headers?.['Content-Type']).toBe('application/json');
   });
 
+  it('fetches a fresh token when the stored session changes before its notification arrives', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(tokenAnswer('previous-session'))
+      .mockResolvedValueOnce(tokenAnswer('current-session'))
+      .mockResolvedValueOnce(new Response());
+    vi.stubGlobal('fetch', fetcher);
+
+    await csrfToken();
+    localStorage.setItem('revue.session-revision', 'changed');
+    await sameOriginWrite('/api/v1/example', { method: 'POST' });
+
+    expect(tokenRequests(fetcher)).toBe(2);
+    expect(sentTokens(fetcher)).toEqual(['current-session']);
+  });
+
   it('never resends a rejected write, reports the mismatch, and the next write fetches a new token', async () => {
     const tokens = ['previous-session', 'current-session'];
     const fetcher = vi.fn(async (path: string, init: { headers?: Record<string, string> }) => {

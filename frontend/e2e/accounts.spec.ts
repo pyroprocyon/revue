@@ -273,17 +273,20 @@ test('privacy details and contact remain reachable with a keyboard and enlarged 
   await page.goto('/privacy');
   const details = page.locator('details');
   await expect(details).not.toHaveAttribute('open');
-  await page.getByText('More privacy details', { exact: true }).focus();
+  await details.locator('summary').focus();
   await page.keyboard.press('Enter');
   await expect(details).toHaveAttribute('open', '');
+  await expect(details).toContainText('There’s no automatic deletion.');
+  await expect(details).toContainText('Logs may include your IP address and requests to Revue.');
+  await expect(details).not.toContainText(/Service providers host the app|Render|Neon|Google/);
   const content = page.getByRole('main');
-  expect(await content.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
   await page.getByRole('link', { name: 'Skip to content', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(content).toBeFocused();
-  const before = await content.evaluate((element) => element.scrollTop);
+  const before = await page.evaluate(() => scrollY);
   await page.keyboard.press('PageDown');
-  await expect.poll(() => content.evaluate((element) => element.scrollTop)).toBeGreaterThan(before);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before);
   await page.setViewportSize({ width: 320, height: 800 });
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%';
@@ -607,6 +610,14 @@ test('signed-in navigation keeps every public route connected to Today', async (
       await expect(page.getByRole('heading', { name: policy, exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Back to Help' }).click();
     }
+    await page.getByRole('link', { name: 'Privacy notice', exact: true }).click();
+    await page.getByRole('link', { name: 'Contact us', exact: true }).click();
+    await expect(page).toHaveURL(/\/terms#help-and-corrections$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/privacy$/);
+    await page.getByRole('navigation', { name: 'Policy navigation' }).getByRole('link', { name: 'Terms' }).click();
+    await page.getByRole('button', { name: 'Back to Help' }).click();
+    await expect(page).toHaveURL(/\/help$/);
     await page.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/${destination.toLowerCase()}$`));
   }

@@ -47,6 +47,19 @@ describe('Set preview', () => {
     expect(fetchMock).toHaveBeenCalledWith(SET_API, expect.anything());
   });
 
+  it.each([SET_PAGE, '/s/1'])('links a signed-in learner to Browse from %s', async (path) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => jsonResponse(200, url === '/api/v1/auth/session' ? { signedIn: true } : historySet)),
+    );
+    renderApp(path);
+
+    await screen.findByRole('heading', { level: 1, name: 'Philippine History' });
+    const browse = await screen.findByRole('link', { name: 'Browse' });
+    expect(browse.getAttribute('href')).toBe('/published');
+    expect(screen.queryByRole('link', { name: 'All reviewers' })).toBeNull();
+  });
+
   it('opens at once from the set list, before its own request answers', async () => {
     // The set's own request never answers here, so only the list's copy can fill the page.
     vi.stubGlobal(
@@ -152,7 +165,7 @@ describe('Set preview', () => {
       expect(await screen.findByText(question)).toBeDefined();
       const tryLink = screen.getByRole('link', { name: 'Try 5 cards' });
       fireEvent.click(tryLink);
-      expect(screen.getByRole('button', { name: 'Exit trial' })).toBeDefined();
+      expect(await screen.findByRole('button', { name: 'Exit trial' })).toBeDefined();
       expect(screen.queryByRole('button', { name: 'Show answer' })).toBeNull();
       expect(screen.queryByText(/trial isn't available right now/)).toBeNull();
 
@@ -196,8 +209,21 @@ describe('Set preview', () => {
     renderApp(SET_PAGE);
 
     expect(await screen.findByRole('heading', { name: "This reviewer isn't available right now." })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'See all reviewers' }).getAttribute('href')).toBe('/sets');
+    expect((await screen.findByRole('link', { name: 'See all reviewers' })).getAttribute('href')).toBe('/sets');
     expect(screen.queryByText('Try 5 cards')).toBeNull();
+  });
+
+  it('links signed-in learners to Browse when a reviewer is unavailable', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) =>
+        path === '/api/v1/auth/session' ? jsonResponse(200, { signedIn: true }) : jsonResponse(404),
+      ),
+    );
+    renderApp(SET_PAGE);
+
+    expect(await screen.findByRole('heading', { name: "This reviewer isn't available right now." })).toBeDefined();
+    expect((await screen.findByRole('link', { name: 'Browse' })).getAttribute('href')).toBe('/published');
   });
 
   it('offers a retry after a failed load, and the retry shows the set', async () => {
@@ -243,7 +269,7 @@ describe('Set preview', () => {
     }
   });
 
-  it('shows the link to copy by hand when the clipboard is unavailable', async () => {
+  it('shows the link to copy by hand when browser copy is unavailable', async () => {
     stubFetch(200, historySet);
 
     renderApp(SET_PAGE);

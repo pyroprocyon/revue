@@ -1,10 +1,11 @@
 import { Link2, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { indigoGlassOutlineSurface } from './buttonStyles';
 
 const shareButton =
-  'pressable inline-flex min-h-12 min-w-0 flex-[1_1_7rem] items-center justify-center gap-2 rounded-control border px-3 py-2 text-center text-support font-semibold wrap-anywhere';
-const quiet = 'neutral-control-gradient border-line bg-surface text-accent';
-const copiedStyle = 'tonal-control-gradient border-success/25 bg-success-soft text-success';
+  'pressable inline-flex min-h-12 min-w-0 max-w-full flex-[1_1_7rem] items-center justify-center gap-2 rounded-control border px-3 py-2 text-center text-support font-semibold wrap-anywhere';
+const copiedStyle =
+  'tonal-control-gradient border-saved-set/25 bg-saved-set-soft text-saved-set focus-visible:outline-saved-set';
 const CONFIRMATION_MS = 2000;
 
 type ShareLinksProps = {
@@ -16,7 +17,7 @@ type CopyResult = { copied: boolean };
 
 /**
  * Share and Copy link for a public page. The link carries nothing about the visitor. Share opens
- * the phone's share sheet and appears only where the browser has one; Copy link always appears.
+ * the native share sheet when the browser supports it. Copy link always appears.
  */
 export function ShareLinks({ title, path }: Readonly<ShareLinksProps>) {
   const [copyResult, setCopyResult] = useState<CopyResult>();
@@ -55,10 +56,10 @@ export function ShareLinks({ title, path }: Readonly<ShareLinksProps>) {
   }
 
   return (
-    <div className="min-w-0">
-      <div className="flex flex-wrap gap-2 pt-2.5">
+    <div className="min-w-0" data-native-share={canShare || undefined}>
+      <div className="flex flex-wrap gap-2">
         {canShare && (
-          <button type="button" onClick={() => void share()} className={`${shareButton} ${quiet}`}>
+          <button type="button" onClick={() => void share()} className={`${shareButton} ${indigoGlassOutlineSurface}`}>
             <Share2 aria-hidden="true" size={20} strokeWidth={2} className="shrink-0" />
             Share
           </button>
@@ -67,7 +68,7 @@ export function ShareLinks({ title, path }: Readonly<ShareLinksProps>) {
           type="button"
           onClick={() => void copyLink()}
           aria-label={copied ? 'Copied. Copy link again' : undefined}
-          className={`${shareButton} ${copied ? copiedStyle : quiet}`}
+          className={`${shareButton} ${copied ? copiedStyle : indigoGlassOutlineSurface}`}
         >
           <Link2 aria-hidden="true" size={20} strokeWidth={2} className="shrink-0" />
           {copied ? 'Copied' : 'Copy link'}

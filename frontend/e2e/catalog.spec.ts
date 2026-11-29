@@ -43,7 +43,7 @@ test('a fresh reviewer link uses its published summary once', async ({ page, pil
     await page.goto(path);
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
     await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', description);
-    await expect(page.locator('.set-detail-sample > p')).toHaveText(sampleQuestion!);
+    await expect(page.getByRole('region', { name: 'Sample question' })).toHaveText(sampleQuestion!);
     await expect(page.locator('meta[name="revue:reviewer"]')).toHaveCount(0);
     expect(summaryReads).toEqual([]);
   }
@@ -53,6 +53,55 @@ async function openHistoryFromReviewers(page: Page) {
   await page.goto('/sets');
   await page.getByRole('link', { name: /^Philippine History/ }).click();
 }
+
+test('the Browse preview keeps both study buttons pinned and Copy link tappable on iPhone', async ({ page }) => {
+  const question = 'What is the highest mountain in the Philippines?';
+  const reviewer = {
+    ...natureSet,
+    subject: 'Geography',
+    description: 'Five wonders of Philippine nature, from the top of Mount Apo to the middle of the Sulu Sea.',
+    saveAllowed: true,
+    sampleQuestion: question,
+  };
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockReviewers(page, [reviewer]);
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'catalog_learner' } }));
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/public-sets/philippine-nature', (route) => route.fulfill({ json: reviewer }));
+  await page.route('**/api/v1/public-sets/philippine-nature/demo-cards', (route) =>
+    route.fulfill({
+      json: { ...historyCards, cards: [{ ...historyCards.cards[0]!, question }, ...historyCards.cards.slice(1)] },
+    }),
+  );
+  await page.route('**/api/v1/sets/2/save', (route) => route.fulfill({ json: { saved: false } }));
+
+  await page.goto('/published?subject=Geography');
+  await page.getByRole('link', { name: 'Open Philippine Nature', exact: true }).click();
+  await expect(page.getByText(question, { exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const study = page.getByRole('group', { name: 'Reviewer actions' });
+  await expect(study).toHaveCSS('position', 'sticky');
+  const trial = study.getByRole('link', { name: 'Try 5 cards' });
+  await expect(trial).toHaveCSS('background-color', 'rgb(8, 127, 91)');
+  await expect(trial).toHaveCSS('background-image', /^radial-gradient\(/);
+  for (const control of [
+    trial,
+    study.getByRole('button', { name: 'Save to Library' }),
+    page.getByRole('button', { name: 'Copy link' }),
+  ]) {
+    await expect(control).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(() =>
+        control.evaluate((element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        }),
+      )
+      .toBe(true);
+  }
+});
 
 test('Sign in to save opens the form when membership rejects a recent session', async ({ page }) => {
   const reviewer = { ...historySet, subject: 'History', saveAllowed: true };
@@ -94,6 +143,7 @@ for (const [method, notification] of [
         });
       });
       await page.route('**/api/v1/public-sets/catalog/onboarding', (route) => route.fulfill({ json: [historySet] }));
+      await mockReviewers(page, [{ ...historySet, subject: 'History', saveAllowed: true }]);
     } else {
       await page.addInitScript(() => {
         Object.defineProperty(window, 'localStorage', {
@@ -149,8 +199,9 @@ for (const [method, notification] of [
       if (otherTab) {
         await otherTab.evaluate(() => localStorage.setItem('revue.session-revision', 'new_learner'));
         await expect(page.locator('html')).toHaveAttribute('data-session-change', 'held');
-        await page.getByRole('link', { name: 'All reviewers' }).click();
-        await page.getByRole('link', { name: /^Philippine History/ }).click();
+        await page.getByRole('link', { name: 'Browse', exact: true }).click();
+        await page.getByRole('link', { name: 'Open History', exact: true }).click();
+        await page.getByRole('link', { name: 'Open Philippine History', exact: true }).click();
         await expect(save).toBeEnabled();
         await page.evaluate(() => dispatchEvent(new Event('release-session-change')));
       } else {
@@ -176,7 +227,13 @@ for (const [method, notification] of [
         expect((await newSave).status()).toBe(200);
         await expect(page.getByText('Saved to your Library')).toBeVisible();
       }
-      await page.getByRole('link', { name: 'Revue', exact: true }).click();
+      if (storageEvent) {
+        await page.getByRole('button', { name: 'Back', exact: true }).click();
+        await expect(page).toHaveURL(/\/published\?subject=History$/);
+        await page.getByRole('link', { name: 'Today', exact: true }).click();
+      } else {
+        await page.getByRole('link', { name: 'Revue', exact: true }).click();
+      }
       await expect(page).toHaveURL(/\/today$/);
     } finally {
       rejectOldRequest();
@@ -456,6 +513,7 @@ test('a slow preview keeps its sample label and study actions in place', async (
     await expect(sample).toBeVisible();
     await expect(save).toHaveCount(0);
     const initialSample = await sample.boundingBox();
+    await copy.focus();
     const initialCopy = await copy.boundingBox();
     expect(await actions.boundingBox()).toEqual(initialActions);
 
@@ -466,6 +524,11 @@ test('a slow preview keeps its sample label and study actions in place', async (
     expect(await sample.boundingBox()).toEqual(initialSample);
     expect(await actions.boundingBox()).toEqual(initialActions);
     expect(await copy.boundingBox()).toEqual(initialCopy);
+    await expect(copy).toBeFocused();
+    const questionArea = page.getByRole('region', { name: 'Sample question' });
+    await questionArea.focus();
+    await questionArea.press('End');
+    await expect.poll(() => questionArea.evaluate((area) => area.scrollTop)).toBeGreaterThan(0);
 
     showMembership();
     await expect(save).toBeEnabled();
@@ -709,7 +772,7 @@ test('the phone topic stack follows the visible snap when selection observations
   await expect(topics.getByRole('button', { name: 'Next topic: Ikaw ang Ref!' })).toBeInViewport({ ratio: 1 });
 });
 
-test('the subject stack reaches every subject and counts topics only on the front card', async ({ page }) => {
+test('the subject stack shows topic counts and reaches every subject', async ({ page }) => {
   const reviewers = Array.from({ length: 12 }, (_, index) => ({
     ...natureSet,
     setKey: `topic-${index}`,
@@ -726,7 +789,11 @@ test('the subject stack reaches every subject and counts topics only on the fron
   const stack = page.getByRole('region', { name: 'Subjects' });
   const first = stack.getByRole('link', { name: 'Open Subject 00' });
   await expect(first).toHaveAccessibleDescription('2 topics');
-  await expect(stack.getByText(/^\d+ topics?$/)).toHaveCount(1);
+  const next = stack.getByRole('button', { name: 'Next subject: Subject 01' });
+  await expect(next).toHaveAccessibleDescription('1 topic');
+  await expect(
+    stack.locator('.deck-carousel-preview-art').getByText('1 topic', { exact: true }).first(),
+  ).toBeInViewport();
   await expect(stack.getByText(/of 12/)).toHaveCount(0);
 
   await first.focus();
@@ -743,7 +810,6 @@ test('the subject stack reaches every subject and counts topics only on the fron
 
   await page.setViewportSize({ width: 390, height: 400 });
   await page.reload();
-  const next = stack.getByRole('button', { name: 'Next subject: Subject 01' });
   await next.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
   await next.click();
   await expect(stack.getByRole('link', { name: 'Open Subject 01' })).toBeVisible();
@@ -919,7 +985,7 @@ test('desktop Reviewers use Library’s layout switch and preserve the selected 
 
   await stackMode.click();
   await expect(stackMode).toHaveAttribute('aria-pressed', 'true');
-  await expect(stack.getByText('2 topics')).toHaveCount(1);
+  await expect(stack.getByRole('link', { name: /^Open / })).toHaveAccessibleDescription('2 topics');
   await stack.getByRole('link', { name: /^Open / }).click();
   await page.getByRole('link', { name: 'Reviewers', exact: true }).click();
   await expect(stackMode).toHaveAttribute('aria-pressed', 'true');

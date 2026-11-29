@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { deckKeys, libraryKeys, pendingLoginKey, reviewKeys } from '../../../shared/cache/queryKeys';
 import { publicSessionKey, usePublicSession } from '../../../shared/navigation/publicSession';
 import { saveSignedInHint } from '../../../shared/navigation/signedInHint';
-import { Eye, EyeOff } from 'lucide-react';
+import { CircleAlert, Eye, EyeOff } from 'lucide-react';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { AccountRateLimitedError, safeAccountReturnPath, type AccountRetryDeadline } from '../application/account';
@@ -13,7 +13,7 @@ import { PolicyLinks } from '../../../shared/ui/PolicyLinks';
 import { HomeLink } from '../../../shared/ui/HeaderLinks';
 import { SupportLink } from '../../../shared/ui/SupportLink';
 import { FormLayout } from '../../../shared/ui/FormLayout';
-import { primaryButton, textLink, textLinkTarget } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton, textLink, textLinkTarget } from '../../../shared/ui/buttonStyles';
 import { TODAY_PATH, signInPath } from '../../../shared/navigation/paths';
 
 const PASSWORD_MISMATCH = 'Passwords don’t match.';
@@ -25,8 +25,7 @@ const RETRY_UNITS = [
 ];
 const RETRY_SECOND = { name: 'second', milliseconds: 1000 };
 
-const inputStyle =
-  'min-h-14 w-full rounded-control border border-field-edge bg-surface px-4 text-body text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
+const inputStyle = 'min-h-14 w-full rounded-control border border-field-edge bg-field px-4 text-body text-ink';
 
 function signupWaitUntil(deadline: AccountRetryDeadline | null) {
   if (deadline === null) return null;
@@ -163,7 +162,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
         onInput={firstInput}
         id="account-form"
         onSubmit={(event) => void submit(event)}
-        className="mt-6 grid gap-4 sm:gap-5"
+        className={register ? 'mt-6 grid gap-4 sm:gap-5' : 'mt-4 grid gap-3.5'}
         aria-busy={busy}
       >
         <div>
@@ -260,29 +259,33 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
             ref={errorRef}
             tabIndex={-1}
             role="alert"
-            className="rounded-inset bg-highlight-soft p-4 text-support text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            className={`rounded-inset text-support focus-visible:outline-2 focus-visible:outline-accent ${
+              register
+                ? 'bg-highlight-soft p-4 text-ink'
+                : 'flex items-start gap-2 bg-highlight-soft/55 px-3 py-2.5 text-highlight-strong outline-offset-2'
+            }`}
           >
+            {!register && <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
             {retryingSignup ? signupFeedback : error}
           </p>
         )}
-        <button className={`${primaryButton} w-full`} type="submit" disabled={submitDisabled}>
+        <button className={`${indigoGlassButton} w-full`} type="submit" disabled={submitDisabled}>
           {actionLabel}
         </button>
       </form>
-      <p className="mt-3 text-center text-support text-muted">
-        {register ? (
-          <>
-            Already have an account?{' '}
-            <Link to={signInLink} className={`${textLink} ${textLinkTarget}`}>
-              Sign in
-            </Link>
-          </>
-        ) : (
-          <>
-            Forgot your password? <SupportLink className={textLinkTarget}>Contact support</SupportLink>
-          </>
-        )}
-      </p>
+      {register ? (
+        <p className="mt-3 text-center text-support text-muted">
+          Already have an account?{' '}
+          <Link to={signInLink} className={`${textLink} ${textLinkTarget}`}>
+            Sign in
+          </Link>
+        </p>
+      ) : (
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-1.5 border-t border-line text-center text-support text-muted">
+          <span>Forgot your password?</span>
+          <SupportLink className={textLinkTarget}>Contact support</SupportLink>
+        </div>
+      )}
     </FormLayout>
   );
 }

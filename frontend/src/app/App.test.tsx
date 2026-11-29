@@ -156,7 +156,7 @@ describe('App', () => {
     ).toBe('how-it-works');
     fireEvent.click(screen.getByRole('link', { name: 'How it works' }));
 
-    expect(screen.getByRole('heading', { level: 1, name: 'How spaced repetition works' })).toBeDefined();
+    expect(await screen.findByRole('heading', { level: 1, name: 'How spaced repetition works' })).toBeDefined();
     expect(screen.getByText('Answer from memory.')).toBeDefined();
     fireEvent.click(screen.getByRole('link', { name: 'Browse reviewers' }));
     expect(await screen.findByRole('heading', { name: 'Reviewers' })).toBeDefined();

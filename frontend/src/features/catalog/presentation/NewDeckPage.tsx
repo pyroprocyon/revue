@@ -7,6 +7,7 @@ import { DeckWriteProblem } from './DeckWriteProblem';
 import { useDeckWrite } from './useDecks';
 import { LIBRARY_PATH, deckPath } from '../../../shared/navigation/paths';
 import { CREATED_DECK } from '../../../shared/navigation/routeState';
+import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { NavigationLink } from '../../../shared/ui/NavigationLink';
 import { WorkspaceHelpLink } from '../../../shared/ui/WorkspaceHelpLink';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
@@ -39,11 +40,13 @@ export function NewDeckPage() {
     <WorkspacePage
       className={`new-deck-page${keyboardOpen ? ' new-deck-keyboard-open' : ''}`}
       title="Create a deck"
-      headingAction={<WorkspaceHelpLink inTitle />}
       aboveTitle={
-        <NavigationLink to={LIBRARY_PATH} aria-label="Back to Library" back className="-ml-2">
-          Library
-        </NavigationLink>
+        <div className="flex items-start justify-between">
+          <NavigationLink to={LIBRARY_PATH} aria-label="Back to Library" back className="-ml-2">
+            Library
+          </NavigationLink>
+          <WorkspaceHelpLink phoneHeader />
+        </div>
       }
     >
       <DeckTitleForm
@@ -52,10 +55,11 @@ export function NewDeckPage() {
         title={title}
         onTitleChange={setTitle}
         prepareWrite={gateway.prepareWrite}
-        note="Only you can see it"
+        description="Only you can see it."
         placeholder="e.g. Anatomy midterms"
         saveLabel="Create"
         savingLabel="Creating…"
+        submitButtonClass={indigoGlassButton}
         saving={write.saving}
         problem={<DeckWriteProblem state={write.state} namingDeck />}
         onCancel={() => void navigate(LIBRARY_PATH)}

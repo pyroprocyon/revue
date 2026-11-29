@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from './fixtures';
 import { historyCards, historySet } from '../src/test/fixtures';
 
-test('practice preview pairs the trial with the sample on tablet and docks it on phones', async ({ page }) => {
+test('practice preview stacks the sample above actions on tablet and docks them on phones', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'share', { value: async () => {} });
   });
@@ -20,6 +20,9 @@ test('practice preview pairs the trial with the sample on tablet and docks it on
   await expect(sample).toBeVisible();
   await expect(trial).toHaveCSS('background-image', /^linear-gradient\(/);
   await expect(dock).toHaveCSS('backdrop-filter', 'none');
+  await expect(dock).toHaveCSS('border-top-width', '0px');
+  await expect(dock).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(dock).toHaveCSS('box-shadow', 'none');
   await page.evaluate(() => document.fonts.ready);
 
   const tabletTrial = (await trial.boundingBox())!;
@@ -29,12 +32,22 @@ test('practice preview pairs the trial with the sample on tablet and docks it on
   const sampleCard = (await page.locator('.set-detail-sample').boundingBox())!;
   expect(introCard.x).toBe(32);
   expect(640 - sampleCard.x - sampleCard.width).toBe(32);
-  expect(tabletSample.x).toBeGreaterThan(tabletDescription.x + tabletDescription.width);
-  expect(tabletTrial.x).toBeGreaterThan(tabletDescription.x + tabletDescription.width);
+  expect(sampleCard.x).toBe(introCard.x);
+  expect(sampleCard.width).toBe(introCard.width);
+  expect(tabletSample.y).toBeGreaterThan(tabletDescription.y + tabletDescription.height);
   expect(tabletTrial.y).toBeGreaterThan(tabletSample.y + tabletSample.height);
+  const tabletShare = (await share.boundingBox())!;
+  const tabletCopy = (await copy.boundingBox())!;
+  expect(tabletTrial.y + tabletTrial.height / 2).toBeCloseTo(tabletCopy.y + tabletCopy.height / 2);
+  expect(tabletShare.y).toBe(tabletCopy.y);
+  expect(tabletShare.width).toBeCloseTo(tabletCopy.width);
+  expect(tabletCopy.height).toBe(48);
+  await expect(copy).toHaveCSS('--glass-edge-color', '#3730a3');
+  await expect(copy).not.toHaveCSS('background-image', 'none');
 
   await page.setViewportSize({ width: 375, height: 667 });
   await expect(dock).toHaveCSS('backdrop-filter', /^blur\(/);
+  await expect(dock).toHaveCSS('border-top-width', '1px');
   await expect(trial).toBeInViewport({ ratio: 1 });
   const sharing = (await share.boundingBox())!;
   const copyLink = (await copy.boundingBox())!;
@@ -55,14 +68,16 @@ test('practice preview pairs the trial with the sample on tablet and docks it on
   await expect(copy).toBeInViewport({ ratio: 1 });
 });
 
-test('Privacy and Terms pin the sign-in link only when the phone has room', async ({ page }) => {
+test('Privacy and Terms place the sign-in link above the title and scroll with the page', async ({ page }) => {
   for (const path of ['/privacy', '/terms']) {
     await page.setViewportSize({ width: 360, height: 744 });
     await page.goto(path);
     const back = page.getByRole('link', { name: 'Back to sign in', exact: true });
     await expect(back).toBeInViewport({ ratio: 1 });
     const content = page.getByRole('main');
-    expect(await content.evaluate((element) => getComputedStyle(element).overflowY)).toBe('auto');
+    const title = content.getByRole('heading', { level: 1 });
+    expect((await back.boundingBox())!.y).toBeLessThan((await title.boundingBox())!.y);
+    expect(await content.evaluate((element) => getComputedStyle(element).overflowY)).toBe('visible');
 
     await page.setViewportSize({ width: 360, height: 480 });
     expect(await content.evaluate((element) => getComputedStyle(element).overflowY)).toBe('visible');
@@ -105,7 +120,8 @@ test('public pages share tablet gutters and a desktop max width', async ({ page 
           return { x, width, paddingLeft, paddingRight };
         });
       });
-      const frameWidth = Math.min(width, 1024);
+      const reviewerPage = route === '/sets' || route === '/sets/philippine-history';
+      const frameWidth = Math.min(width, reviewerPage && width >= 1024 ? 704 : 1024);
       for (const column of columns) {
         expect(column, `${route} at ${width}px`).toEqual({
           x: (width - frameWidth) / 2,
@@ -113,6 +129,31 @@ test('public pages share tablet gutters and a desktop max width', async ({ page 
           paddingLeft: '32px',
           paddingRight: '32px',
         });
+      }
+      if (route === '/') {
+        const signInLink = page.getByRole('link', { name: 'Sign in', exact: true });
+        const createLink = page.getByRole('link', { name: 'Create account', exact: true });
+        await expect(signInLink).toBeVisible();
+        await expect(createLink).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        const signIn = (await signInLink.boundingBox())!;
+        const create = (await createLink.boundingBox())!;
+        if (width === 912) {
+          const sample = (await page.getByRole('figure', { name: 'Sample card' }).boundingBox())!;
+          const browse = (await page.getByRole('link', { name: 'Browse reviewers' }).boundingBox())!;
+          expect(browse.x).toBe(32);
+          expect(browse.width).toBe(width - 64);
+          expect(sample.width).toBeLessThan(browse.width);
+          expect(sample.x + sample.width / 2).toBe(width / 2);
+          expect(signIn.x).toBe(browse.x);
+          expect(create.x + create.width).toBe(browse.x + browse.width);
+          expect(900 - create.y - create.height).toBe(32);
+        } else {
+          expect(signIn.width).toBeCloseTo(create.width);
+          expect(signIn.height).toBe(create.height);
+          expect(signIn.y).toBe(create.y);
+          expect(create.x + create.width).toBe((width + frameWidth) / 2 - 32);
+        }
       }
     }
   }
@@ -122,10 +163,14 @@ test('tablet trial keeps recall and rating controls close to the card', async ({
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto('/sets/philippine-history/try');
   const check = page.getByRole('button', { name: 'Show answer', exact: true });
+  const controls = page.locator('.active-review-card > .review-dock');
   await expect(check).toBeVisible();
+  await expect(controls).toHaveCSS('border-top-width', '0px');
+  await expect(controls).toHaveCSS('box-shadow', 'none');
   await page.evaluate(() => document.fonts.ready);
   expect((await check.boundingBox())!.y).toBeLessThan(700);
   await check.click();
+  await expect(controls).toHaveCSS('border-top-width', '1px');
   for (const rating of ['Missed', 'Hard', 'Good', 'Easy']) {
     await expect(page.getByRole('button', { name: new RegExp(`^${rating}:`) })).toBeInViewport({ ratio: 1 });
   }
@@ -216,6 +261,15 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.getByRole('button', { name: /^Good:/ }).click();
   await expect(page.getByText('Card 2 of 5', { exact: true })).toBeVisible();
+  for (let index = 1; index < 5; index += 1) {
+    await page.getByRole('button', { name: 'Show answer', exact: true }).click();
+    await page.getByRole('button', { name: /^Good:/ }).click();
+  }
+  const result = page.getByRole('heading', { name: 'You practiced 5 cards.' });
+  await expectWordOnOneLine(result, 'practiced');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole('link', { name: 'View topic details', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Philippine History' })).toBeVisible();
 });
 
 test('account help and trial source links offer a 48-pixel target', async ({ page }) => {
@@ -235,6 +289,7 @@ test('account help and trial source links offer a 48-pixel target', async ({ pag
   await expect(dialog.locator(':scope > div').first()).toHaveCSS('padding-inline-start', '24px');
   await expect(dialog.locator(':scope > div').last()).toHaveCSS('padding-inline-start', '24px');
   const done = dialog.getByRole('button', { name: 'Done' });
+  await expect(done).toHaveCSS('color', 'rgb(24, 100, 171)');
   await expect(done).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(done).toHaveCSS('border-top-style', 'solid');
   await expectTouchTarget(done);
@@ -527,17 +582,19 @@ test('Solid controls in Help changes the trial dock and persists on reload', asy
   await expect(dock).toHaveCSS('backdrop-filter', /^blur\(/);
 });
 
-test('increased contrast keeps glass on both trial card faces', async ({ page }) => {
+test('increased contrast makes the trial dock opaque on both card faces', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.emulateMedia({ contrast: 'more' });
   await page.goto('/sets/philippine-history/try');
   const dock = page.locator('.review-dock');
-  await expect(dock).toHaveCSS('backdrop-filter', /^blur\(/);
-  await expect(dock).toHaveCSS('border-top-color', 'rgb(222, 226, 230)');
+  await expect(dock).toHaveCSS('backdrop-filter', 'none');
+  await expect(dock).toHaveCSS('background-image', 'none');
+  await expect(dock).toHaveCSS('border-top-color', 'rgb(102, 116, 135)');
   await page.getByRole('button', { name: 'Show answer' }).click();
   await expect(page.getByRole('group', { name: 'Rate your answer' })).toBeVisible();
-  await expect(dock).toHaveCSS('backdrop-filter', /^blur\(/);
-  await expect(dock).toHaveCSS('border-top-color', 'rgb(222, 226, 230)');
+  await expect(dock).toHaveCSS('backdrop-filter', 'none');
+  await expect(dock).toHaveCSS('background-image', 'none');
+  await expect(dock).toHaveCSS('border-top-color', 'rgb(102, 116, 135)');
 });
 
 test('compact account controls remain reachable at supported widths', async ({ page, pilot }) => {

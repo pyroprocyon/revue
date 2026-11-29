@@ -225,21 +225,21 @@ class DeckHttpTests {
         var added = body(owner.send(post(cardsPath), card("Question", "Answer")));
         String cardId = added.get("id").asString();
         String path = "/api/v1/cards/" + cardId;
-        String legacyAnswer = "a".repeat(450);
+        String legacyAnswer = "a".repeat(300);
         jdbc.update("update cards set answer = ? where id = ?", legacyAnswer, Long.parseLong(cardId));
 
-        assertThat(owner.send(post(cardsPath), card("Second question", "a".repeat(301))).getResponse().getStatus())
+        assertThat(owner.send(post(cardsPath), card("Second question", "a".repeat(191))).getResponse().getStatus())
             .isEqualTo(422);
         var kept = owner.send(patch(path).header("X-Content-Version", 1), card("Edited question", legacyAnswer));
         assertThat(kept.getResponse().getStatus()).isEqualTo(200);
         assertThat(body(kept).get("answer").asString()).isEqualTo(legacyAnswer);
         var stillTooLong = owner
-            .send(patch(path).header("X-Content-Version", 2), card("Edited question", "b".repeat(301)));
+            .send(patch(path).header("X-Content-Version", 2), card("Edited question", "b".repeat(191)));
         assertThat(stillTooLong.getResponse().getStatus()).isEqualTo(422);
         var shortened = owner
-            .send(patch(path).header("X-Content-Version", 2), card("Edited question", "b".repeat(300)));
+            .send(patch(path).header("X-Content-Version", 2), card("Edited question", "b".repeat(190)));
         assertThat(shortened.getResponse().getStatus()).isEqualTo(200);
-        assertThat(body(shortened).get("answer").asString()).hasSize(300);
+        assertThat(body(shortened).get("answer").asString()).hasSize(190);
     }
 
     @Test
@@ -826,7 +826,7 @@ class DeckHttpTests {
     void importsCheckEveryRowAndTheTwoHundredCardLimitBeforeSavingAny(CapturedOutput output) throws Exception {
         var owner = new Browser();
         String deckPath = owner.createDeck("Checked");
-        var tooLong = card("Question", "a".repeat(CardText.MAX_ANSWER + 1));
+        var tooLong = card("Question", "a".repeat(191));
         var refusedImports = List.of(
             Map.of("cards", List.of()),
             pasted(card("Question", "Answer"), card("No answer", "  ")),
@@ -849,10 +849,33 @@ class DeckHttpTests {
         var largest = Map.of(
             "cards",
             java.util.stream.IntStream.rangeClosed(1, DeckService.MAX_CARDS_PER_IMPORT)
-                .mapToObj(number -> card("Question " + number, "Answer"))
+                .mapToObj(number -> card("Question " + number, "a".repeat(190)))
                 .toList());
         var accepted = owner.send(post(deckPath + "/import").header("Idempotency-Key", UUID.randomUUID()), largest);
         assertThat(body(accepted).get("importedCards").asInt()).isEqualTo(DeckService.MAX_CARDS_PER_IMPORT);
+    }
+
+    @Test
+    void replaysAnImportSavedBeforeTheAnswerLimitChanged() throws Exception {
+        var owner = new Browser();
+        String deckPath = owner.createDeck("Imported earlier");
+        long deckId = Long.parseLong(deckPath.substring(deckPath.lastIndexOf('/') + 1));
+        UUID key = UUID.randomUUID();
+        String previousAnswer = "a".repeat(300);
+        new TransactionTemplate(transactions).executeWithoutResult(
+            status -> store.importCards(
+                owner.id,
+                deckId,
+                List.of(new CardText("Earlier question", previousAnswer, null, null, null)),
+                key,
+                new DeckStore.InitialSchedule("profile", "{}")));
+
+        var rows = pasted(card("Earlier question", previousAnswer));
+        var replay = owner.send(post(deckPath + "/import").header("Idempotency-Key", key), rows);
+        assertThat(body(replay).get("importedCards").asInt()).isEqualTo(1);
+        var fresh = owner.send(post(deckPath + "/import").header("Idempotency-Key", UUID.randomUUID()), rows);
+        assertThat(fresh.getResponse().getStatus()).isEqualTo(422);
+        assertThat(store.countCards(owner.id)).isEqualTo(1);
     }
 
     @Test

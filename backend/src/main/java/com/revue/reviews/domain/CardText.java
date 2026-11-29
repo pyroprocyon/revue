@@ -10,7 +10,7 @@ public record CardText(
     @Nullable String memoryHook,
     @Nullable String source) {
     public static final int MAX_QUESTION = 500;
-    public static final int MAX_ANSWER = 300;
+    public static final int MAX_ANSWER = 190;
     private static final int MAX_LEGACY_ANSWER = 500;
     public static final int MAX_EXPLANATION = 2000;
     public static final int MAX_MEMORY_HOOK = 300;

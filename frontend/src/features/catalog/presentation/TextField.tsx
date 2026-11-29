@@ -10,13 +10,15 @@ type TextFieldProps = {
   growWithText?: boolean;
   optional?: boolean;
   note?: string;
+  description?: string;
   nearLimitNote?: string;
   placeholder?: string;
   error?: string | null;
+  errorPlacement?: 'above' | 'below';
 };
 
 const fieldStyle =
-  'mt-1 block min-h-12 w-full rounded-control border border-field-edge bg-field py-2 text-body text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:mt-2 sm:py-3';
+  'mt-1 block min-h-12 w-full rounded-control border border-field-edge bg-field py-2 text-body text-ink placeholder:text-muted sm:mt-2 sm:py-3';
 export const textFieldStyle = `${fieldStyle} px-3`;
 const invalidFieldStyle = 'border-missed bg-highlight-soft/40';
 const NEAR_LIMIT_SHARE = 0.9;
@@ -30,17 +32,35 @@ export function TextField({
   growWithText = false,
   optional,
   note,
+  description,
   nearLimitNote,
   placeholder,
   error,
+  errorPlacement = 'below',
 }: Readonly<TextFieldProps>) {
   const fieldId = useId();
   const noteId = useId();
+  const descriptionId = useId();
   const limitId = useId();
   const errorId = useId();
   const controlStyle = `${fieldStyle} ${growWithText ? 'px-[min(0.75rem,12px)]' : 'px-3'} ${error ? invalidFieldStyle : ''}`;
   const nearLimit = value.length >= maxLength * NEAR_LIMIT_SHARE;
-  const describedBy = [error && errorId, note && noteId, nearLimit && limitId].filter(Boolean).join(' ');
+  const describedBy = [error && errorId, note && noteId, description && descriptionId, nearLimit && limitId]
+    .filter(Boolean)
+    .join(' ');
+  const showsErrorAbove = errorPlacement === 'above';
+  const errorMessage = error && (
+    <p
+      id={errorId}
+      className={`mt-1.5 text-support font-semibold text-missed ${showsErrorAbove ? '' : 'flex items-start gap-1.5'}`}
+    >
+      <CircleAlert
+        aria-hidden="true"
+        className={`size-4 ${showsErrorAbove ? 'me-1.5 inline-block align-text-bottom' : 'mt-[0.2em] shrink-0'}`}
+      />
+      {error}
+    </p>
+  );
   const shared = {
     id: fieldId,
     value,
@@ -62,6 +82,7 @@ export function TextField({
           </span>
         )}
       </div>
+      {showsErrorAbove && errorMessage}
       {rows === undefined ? (
         <input {...shared} type="text" className={controlStyle} onChange={(event) => onChange(event.target.value)} />
       ) : (
@@ -81,10 +102,10 @@ export function TextField({
           />
         </div>
       )}
-      {error && (
-        <p id={errorId} className="mt-1.5 flex items-start gap-1.5 text-support font-semibold text-missed">
-          <CircleAlert aria-hidden="true" className="mt-[0.2em] size-4 shrink-0" />
-          {error}
+      {!showsErrorAbove && errorMessage}
+      {description && (
+        <p id={descriptionId} className="mt-2 text-support text-muted">
+          {description}
         </p>
       )}
       {nearLimit && (

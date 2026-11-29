@@ -8,7 +8,6 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent,
-  type ReactNode,
   type RefObject,
 } from 'react';
 import { Link } from 'react-router';
@@ -186,7 +185,6 @@ export function CollectionCarousel({
       ref={carousel}
       aria-label={labels.region}
       data-saved={kind !== 'decks' ? '' : undefined}
-      data-named-previews={catalog ? '' : undefined}
       aria-roledescription="carousel"
       className="deck-carousel @min-[64rem]/workspace:hidden"
       data-single-deck={items.length === 1 ? '' : undefined}
@@ -300,7 +298,6 @@ function StackedDeck({
   const adjacent = distanceFromFront === 1;
   const noun = carouselLabels[kind].item;
   const catalog = kind === 'subjects' || kind === 'topics';
-  const previewIcon = catalog ? deck.icon : null;
   const direction = above ? 'Previous' : 'Next';
   const previewLabel = adjacent ? `${direction} ${noun}` : `Go to ${noun}`;
   const slideLabel = catalog ? deck.title : (position ?? '1 of 1');
@@ -338,15 +335,13 @@ function StackedDeck({
             aria-hidden="true"
             className="deck-carousel-preview-art pointer-events-none size-full items-center gap-2 p-compact-gutter @max-[22rem]:px-3"
           >
-            {previewIcon}
-            <span className="deck-carousel-title min-w-0 flex-1 wrap-anywhere">{deck.title}</span>
+            <StackPreviewDetails deck={deck} />
           </div>
           <DeckPreview
             deck={deck}
             adjacent={adjacent}
             above={above}
             label={previewLabel}
-            icon={previewIcon}
             scroller={scroller}
             nativeScroll={nativeScroll}
             onChoose={() => onBringToFront(index)}
@@ -362,14 +357,14 @@ type DeckPreviewProps = Readonly<{
   adjacent: boolean;
   above: boolean;
   label: string;
-  icon: ReactNode;
   scroller: RefObject<HTMLDivElement | null>;
   nativeScroll: boolean;
   onChoose: () => void;
 }>;
 
-function DeckPreview({ deck, adjacent, above, label, icon, scroller, nativeScroll, onChoose }: DeckPreviewProps) {
+function DeckPreview({ deck, adjacent, above, label, scroller, nativeScroll, onChoose }: DeckPreviewProps) {
   const button = useRef<HTMLButtonElement>(null);
+  const detailsId = useId();
   const [hasRoom, setHasRoom] = useState(false);
   useEffect(() => {
     const element = button.current;
@@ -391,14 +386,29 @@ function DeckPreview({ deck, adjacent, above, label, icon, scroller, nativeScrol
       aria-hidden={canTap ? undefined : true}
       tabIndex={adjacent ? undefined : -1}
       aria-label={`${label}: ${deck.title}${deck.archived ? ', paused' : ''}`}
+      aria-describedby={detailsId}
       className={`deck-carousel-peek pressable disabled:pointer-events-none ${above ? 'top-0' : 'bottom-0'}`}
       onClick={onChoose}
     >
-      <span className={`deck-carousel-preview-title min-w-0 wrap-anywhere ${icon ? 'flex' : 'block'}`}>
-        {icon}
-        {deck.title}
+      <span className="deck-carousel-preview-title flex min-w-0 wrap-anywhere">
+        <StackPreviewDetails deck={deck} detailsId={detailsId} />
       </span>
     </button>
+  );
+}
+
+function StackPreviewDetails({ deck, detailsId }: Readonly<{ deck: CollectionLinkItem; detailsId?: string }>) {
+  return (
+    <>
+      {deck.icon}
+      <span className="deck-carousel-preview-copy min-w-0 flex-1">
+        <span className="deck-carousel-title block wrap-anywhere">{deck.title}</span>
+        <span className="deck-carousel-preview-meta" id={detailsId}>
+          <span>{deck.countLabel}</span>
+          {deck.inLibrary && <span className="collection-saved-badge">Saved</span>}
+        </span>
+      </span>
+    </>
   );
 }
 

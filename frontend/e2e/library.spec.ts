@@ -235,7 +235,7 @@ test('removal refreshes Library, supports resaving, and recovers a lost response
   await page.getByRole('button', { name: 'Reviewer settings' }).click();
   const remove = page.getByRole('button', { name: 'Remove from Library: Published test set', exact: true });
   const confirm = page.getByRole('button', { name: 'Remove', exact: true });
-  await expect(remove).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(remove).toHaveCSS('background-image', /linear-gradient/);
   await expect(remove).toHaveCSS('border-top-width', '1px');
   await expect(remove).toHaveCSS('color', 'rgb(201, 42, 42)');
   await expect(remove.locator('svg')).toBeVisible();
@@ -536,7 +536,7 @@ test('explicit save survives sign-in return, duplicate save, reload and another 
   }
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/privacy');
-  await expect(page.getByText(/We keep the reviewers you save/)).toBeVisible();
+  await expect(page.getByText(/We save your reviewers, ratings, study dates, and review schedules/)).toBeVisible();
   await page.screenshot({ path: info.outputPath('privacy-saved-data-phone.png'), fullPage: true });
 });
 

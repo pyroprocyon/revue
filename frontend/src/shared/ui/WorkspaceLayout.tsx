@@ -60,7 +60,7 @@ export function WorkspaceLayout({
   const navigate = useNavigate();
   const savedSet = library && params.get('shelf') === 'saved' && params.has('set');
   const libraryShelf = library && !savedSet;
-  const compact = Boolean(today || libraryShelf || newDeck || published || help);
+  const compact = Boolean(today || libraryShelf || published || help);
   const mainTab = Boolean(today || libraryShelf || published || account);
   const onDeckPage = (deck !== null && newDeck === null) || savedSet;
   const backTo = savedSet ? `${LIBRARY_PATH}?${savedSetListParams(params)}` : LIBRARY_PATH;
@@ -85,7 +85,7 @@ export function WorkspaceLayout({
       <SkipToContent />
       <div
         className="workspace-layout"
-        data-compact={compactHeader(compact, pasteCards !== null)}
+        data-compact={compactHeader(compact, newDeck !== null || pasteCards !== null)}
         data-main-tab={mainTab || undefined}
         data-saved-set={savedSet || undefined}
         data-heading-help={Boolean(today || published) || undefined}

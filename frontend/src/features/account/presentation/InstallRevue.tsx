@@ -1,5 +1,6 @@
 import { ChevronDown, Download, Share } from 'lucide-react';
 import { useState } from 'react';
+import { neutralGlassSurface } from '../../../shared/ui/buttonStyles';
 import { installRevue, useInstallOffer } from './homeScreenInstall';
 
 type Phone = 'iPhone' | 'Android';
@@ -78,7 +79,9 @@ export function InstallRevue() {
   }
 
   return (
-    <div className="help-install-card @container/help mt-3 max-w-[54rem] rounded-[1.25rem] border p-1.5 text-saved-set">
+    <div
+      className={`help-install-card @container/help mt-3 rounded-[1.25rem] border p-1.5 text-saved-set ${!offer && !error ? 'lg:pointer-fine:hidden' : ''}`}
+    >
       <button
         type="button"
         onClick={() => void openSetup()}
@@ -108,7 +111,7 @@ export function InstallRevue() {
                     type="button"
                     aria-pressed={option === phone}
                     onClick={() => setSelectedPhone(option)}
-                    className="pressable min-h-12 rounded-control border border-line px-4 font-semibold aria-pressed:bg-accent-soft aria-pressed:text-accent-strong"
+                    className={`pressable min-h-12 rounded-control border border-line px-4 font-semibold ${option === phone ? 'bg-accent-soft text-accent-strong' : neutralGlassSurface}`}
                   >
                     {option}
                   </button>

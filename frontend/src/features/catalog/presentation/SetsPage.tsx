@@ -34,7 +34,7 @@ export function SetsPage() {
   }
   const items = publicSets.data ?? [];
   return (
-    <PageLayout top={top}>
+    <PageLayout top={top} compactOnDesktop>
       <section className="pt-2">
         <h1 className="text-title font-extrabold tracking-tight">Reviewers</h1>
         <p className="mt-2 text-body text-muted">Try a five-card practice session.</p>
@@ -61,7 +61,7 @@ function SetChoice({ publicSet }: Readonly<{ publicSet: PublicSet }>) {
   return (
     <Link
       to={setPath(publicSet.setKey)}
-      className="pressable flex items-center gap-3 rounded-card bg-surface p-compact-gutter shadow-card sm:p-6"
+      className="reviewer-choice pressable flex items-center gap-3 rounded-card bg-surface p-compact-gutter shadow-card sm:p-6"
     >
       <span className="min-w-0 flex-1">
         <span className="block text-section font-extrabold tracking-tight">{publicSet.title}</span>

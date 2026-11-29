@@ -181,6 +181,8 @@ test('a learner creates a private deck, starts its first review from the deck an
   const doneBox = (await editor.getByRole('button', { name: 'Done', exact: true }).boundingBox())!;
   expect(Math.abs(saveBox.width - doneBox.width)).toBeLessThanOrEqual(1);
   expect(saveBox.y).toBe(doneBox.y);
+  await expect(page.getByLabel('Tip to remember', { exact: true })).toBeHidden();
+  await page.getByText('Optional details', { exact: true }).click();
   await page.getByLabel('Tip to remember', { exact: true }).fill('Think of water crossing a membrane.');
   await page.getByText('Optional details', { exact: true }).click();
   await expect(page.getByLabel('Tip to remember', { exact: true })).toBeHidden();
@@ -307,18 +309,17 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
   await remove.focus();
   await page.keyboard.press('Enter');
   const confirm = page.getByRole('region', { name: 'Delete card?' });
-  await expect(confirm.getByText('Removes this card and its review progress.')).toBeVisible();
-  await expect(confirm.getByText('This can’t be undone.')).toBeVisible();
+  await expect(confirm.getByText('This permanently deletes the card and its review progress.')).toBeVisible();
   await expect(sheet.getByRole('heading', { name: 'Second question' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(remove).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
+  await expect(confirm.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(remove).toBeFocused();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
+  await expect(confirm.getByRole('button', { name: 'Delete card', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByText('Card deleted.', { exact: true })).toBeVisible();
   await expect(sheet).toBeHidden();
@@ -399,14 +400,14 @@ test('a failed card deletion keeps its confirmation, and Escape returns focus', 
 
   try {
     await remove.click();
-    await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
-    await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
+    await confirmation.getByRole('button', { name: 'Delete card', exact: true }).click();
     await expect(confirmation.getByRole('button', { name: 'Deleting…' })).toBeDisabled();
     await page.keyboard.press('Escape');
     await expect(confirmation).toBeVisible();
     rejectDelete();
     await expect(confirmation.getByRole('alert')).toContainText('We couldn’t confirm the change.');
-    await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeEnabled();
+    await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeEnabled();
     expect(await confirmation.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(
       await confirmation.evaluate((element) => element.clientWidth),
     );
@@ -474,13 +475,13 @@ test('a session check on a phone hides the delete confirmation, then brings back
   try {
     await page.locator('[data-card-row]').filter({ hasText: 'What does a leaf' }).click();
     await cardScreen.getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
+    await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
     await sessionChecks.start();
     await expect(confirmation).toBeHidden();
     await expect(cardScreen).toBeHidden();
     sessionChecks.finish();
-    await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
-    await confirmation.getByRole('button', { name: 'Keep', exact: true }).click();
+    await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
+    await confirmation.getByRole('button', { name: 'Keep card', exact: true }).click();
     await expect(cardScreen.getByText('The light', { exact: true })).toBeVisible();
     await cardScreen.getByRole('button', { name: 'Back to cards' }).click();
     await expect(page.locator('[data-card-row]').filter({ hasText: 'What does a leaf' })).toBeVisible();
@@ -504,12 +505,12 @@ test('a session check beside the side pane hides the delete confirmation and the
     await page.locator('[data-card-row]').filter({ hasText: 'What does a root' }).click();
     const remove = pane.getByRole('button', { name: 'Delete', exact: true });
     await remove.click();
-    await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
+    await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
     await sessionChecks.start();
     await expect(confirmation).toBeHidden();
     sessionChecks.finish();
-    await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
-    await confirmation.getByRole('button', { name: 'Keep', exact: true }).click();
+    await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
+    await confirmation.getByRole('button', { name: 'Keep card', exact: true }).click();
     await expect(remove).toBeFocused();
 
     await pane.getByRole('button', { name: 'Edit card', exact: true }).click();
@@ -565,8 +566,19 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
         }
         await page.getByRole('button', { name: 'Add card', exact: true }).click();
         for (const name of ['Save card', 'Done']) {
-          const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+          const action = page.getByRole('button', { name, exact: true });
+          await expect(action).toBeInViewport({ ratio: 1 });
+          const box = await action.boundingBox();
           expect(box!.height, `${name} height at ${label}`).toBeGreaterThanOrEqual(48);
+        }
+        if (label === 'tablet' || label === 'desktop') {
+          await expect(page.getByRole('link', { name: /Paste.*cards/ })).toHaveCount(1);
+          await page.getByText('Optional details', { exact: true }).click();
+          const explanation = page.getByRole('textbox', { name: 'Explanation', exact: true });
+          await explanation.fill('Example.\n'.repeat(35));
+          await page.getByRole('textbox', { name: 'Tip to remember', exact: true }).scrollIntoViewIfNeeded();
+          await expect(page.getByRole('button', { name: 'Save card', exact: true })).toBeInViewport({ ratio: 1 });
+          await explanation.fill('');
         }
         await page.getByRole('button', { name: 'Done', exact: true }).click();
         const row = page.locator('[data-card-row]').first();
@@ -584,7 +596,7 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
         await remove.focus();
         await remove.press('Enter');
         const confirmation = page.getByRole('region', { name: 'Delete card?' });
-        await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
+        await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
         const visibleAnswer = (await answer.boundingBox())!;
         expect((await confirmation.boundingBox())!.y).toBeGreaterThanOrEqual(visibleAnswer.y + visibleAnswer.height);
         await page.keyboard.press('Escape');
@@ -608,6 +620,32 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
         await expect(title).toBeVisible();
         expect(await title.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
       }
+      if (screen === 'new-deck') {
+        const library = page.getByRole('link', { name: 'Back to Library', exact: true });
+        const logo = page.getByRole('link', { name: 'Revue', exact: true });
+        const help = page.getByRole('link', { name: 'Help', exact: true });
+        await expect(help).toHaveAttribute('href', '/help');
+        if (width < 640) {
+          await expect(logo).toHaveCount(0);
+          await expect(help.locator('svg')).toBeVisible();
+          await expect(help.getByText('Help', { exact: true })).toBeHidden();
+          expect((await help.boundingBox())!.y).toBeCloseTo((await library.boundingBox())!.y);
+        } else {
+          await expect(logo.locator('svg')).toBeVisible();
+          await expect(help.getByText('Help', { exact: true })).toBeVisible();
+          const helpBox = (await help.boundingBox())!;
+          if (label === 'desktop') {
+            const nav = (await page.getByRole('navigation', { name: 'Your workspace' }).boundingBox())!;
+            expect(helpBox.y).toBeGreaterThan(nav.y + nav.height);
+          } else {
+            expect(helpBox.y).toBeCloseTo((await logo.boundingBox())!.y);
+          }
+        }
+        if (label === 'tablet') {
+          const form = (await page.locator('.new-deck-form').boundingBox())!;
+          expect(form.x + form.width / 2).toBeCloseTo(width / 2);
+        }
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await page.screenshot({ path: info.outputPath(`${screen}-${label}.png`), fullPage: true });
     }
@@ -623,11 +661,13 @@ test('phone card fields fit the draft while writing and when reopening a card', 
   const question = 'Why does a generational collector collect young objects more often?';
   const answer = page.getByRole('textbox', { name: 'Answer', exact: true });
   const explanation = page.getByRole('textbox', { name: 'Explanation', exact: true });
-  const longAnswer = 'Most allocations become unreachable quickly. '.repeat(6).trim();
+  const longAnswer =
+    'Most allocations become unreachable quickly, so the collector can reclaim young objects often. Objects that survive several collections are promoted to an older generation.';
   await page.getByLabel('Question', { exact: true }).fill(question);
   const emptyHeight = await answer.evaluate((field) => field.clientHeight);
   await answer.fill(longAnswer);
   expect(await answer.evaluate((field) => field.clientHeight)).toBeGreaterThan(emptyHeight);
+  await page.getByText('Optional details', { exact: true }).click();
   await explanation.fill('One collection cycle.\n'.repeat(12));
   for (const field of [answer, explanation]) {
     expect(await field.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
@@ -658,7 +698,7 @@ test('a failed phone save shows the error below Save and preserves the long draf
   const answer = page.getByLabel('Answer', { exact: true });
   const save = page.getByRole('button', { name: 'Save card', exact: true });
   const alert = page.getByRole('alert').filter({ hasText: 'confirm the change' });
-  const longAnswer = 'Young objects become unreachable before the next collection.\n\n'.repeat(4);
+  const longAnswer = 'Young objects become unreachable before the next collection.\n\n'.repeat(3);
   await answer.fill(longAnswer);
   await save.click();
   await expect(question).toBeFocused();

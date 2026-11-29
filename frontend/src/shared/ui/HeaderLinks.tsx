@@ -1,6 +1,6 @@
 import { ChevronLeft } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { ACCOUNT_PATH, TODAY_PATH, HOME_PATH, SETS_PATH, signInPath } from '../navigation/paths';
+import { ACCOUNT_PATH, TODAY_PATH, HOME_PATH, PUBLISHED_PATH, SETS_PATH, signInPath } from '../navigation/paths';
 import { usePublicSession } from '../navigation/publicSession';
 import { BrandMark } from './BrandMark';
 import { accountOutlinedButton } from './buttonStyles';
@@ -21,11 +21,16 @@ export function HomeLink({ to, compact = false }: Readonly<{ to?: string; compac
   );
 }
 
-/** A text link on the right of the header, from a set's preview to the list of all sets. */
-export function AllSetsLink() {
+export function ReviewerCatalogLink({
+  className = 'pressable header-link -mr-2 ml-auto',
+  guestLabel = 'All reviewers',
+}: Readonly<{ className?: string; guestLabel?: string }>) {
+  const session = usePublicSession();
+  if (session === 'checking') return null;
+  const signedIn = session === 'signed-in';
   return (
-    <Link to={SETS_PATH} className="pressable header-link -mr-2 ml-auto">
-      All reviewers
+    <Link to={signedIn ? PUBLISHED_PATH : SETS_PATH} className={className}>
+      {signedIn ? 'Browse' : guestLabel}
     </Link>
   );
 }

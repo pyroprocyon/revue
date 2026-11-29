@@ -33,13 +33,13 @@ export function CollectionSearch({
         placeholder={placeholder}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className={`min-h-[48px] w-full rounded-control border border-field-edge bg-surface py-2 pl-[40px] text-body text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-search-cancel-button]:hidden ${value ? 'pr-[56px]' : 'pr-3'}`}
+        className={`min-h-12 w-full rounded-full border border-field-edge bg-field py-2 pl-[40px] text-body text-ink placeholder:text-muted [&::-webkit-search-cancel-button]:hidden ${value ? 'pr-[56px]' : 'pr-3'}`}
       />
       {value && (
         <button
           type="button"
           aria-label={clearLabel}
-          className="pressable absolute top-0 right-0 grid h-full min-w-[48px] place-items-center rounded-control text-muted"
+          className="pressable absolute top-0 right-0 grid h-full min-w-12 place-items-center rounded-full text-muted"
           onClick={() => {
             onChange('');
             input.current?.focus();

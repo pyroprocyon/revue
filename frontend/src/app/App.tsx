@@ -19,9 +19,6 @@ import { httpAccount } from '../features/account/infrastructure/httpAccount';
 import { AccountProvider } from '../features/account/presentation/AccountProvider';
 import { AccountForm } from '../features/account/presentation/AccountForm';
 import { AccountLayout } from '../features/account/presentation/AccountLayout';
-import { JoinPage } from '../features/account/presentation/JoinPage';
-import { TermsPage } from '../features/account/presentation/TermsPage';
-import { PrivacyPage } from '../features/account/presentation/PrivacyPage';
 import { httpPublicContent } from '../features/catalog/infrastructure/httpPublicContent';
 import { PublicContentProvider } from '../features/catalog/presentation/PublicContentProvider';
 import { Suspense, useEffect, useLayoutEffect, type ReactNode } from 'react';
@@ -29,12 +26,7 @@ import { createPortal } from 'react-dom';
 import { GuestRoute, PublicSessionLayout } from './PublicSessionLayout';
 import { matchPath, Navigate, Route, Routes, useLocation, useNavigate, useOutletContext } from 'react-router';
 import { LandingPage } from './pages/LandingPage';
-import { HowItWorksPage } from './pages/HowItWorksPage';
-import { HelpPage } from './pages/HelpPage';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { SetPage } from '../features/catalog/presentation/SetPage';
-import { SetsPage } from '../features/catalog/presentation/SetsPage';
-import { TrialPage } from '../features/study/presentation/TrialPage';
 import { shouldWaitForSession } from '../shared/navigation/signedInHint';
 import { deferredPage } from '../shared/navigation/deferredPage';
 import { LoadingPlaceholder, LoadingStatus } from '../shared/ui/LoadingFeedback';
@@ -66,6 +58,29 @@ import {
   TERMS_PATH,
   isPositiveLongId,
 } from '../shared/navigation/paths';
+
+const { Page: SetPage } = deferredPage(() =>
+  import('../features/catalog/presentation/SetPage').then(({ SetPage }) => SetPage),
+);
+const { Page: TrialPage } = deferredPage(() =>
+  import('../features/study/presentation/TrialPage').then(({ TrialPage }) => TrialPage),
+);
+const { Page: SetsPage } = deferredPage(() =>
+  import('../features/catalog/presentation/SetsPage').then(({ SetsPage }) => SetsPage),
+);
+const { Page: HowItWorksPage } = deferredPage(() =>
+  import('./pages/HowItWorksPage').then(({ HowItWorksPage }) => HowItWorksPage),
+);
+const { Page: HelpPage } = deferredPage(() => import('./pages/HelpPage').then(({ HelpPage }) => HelpPage));
+const { Page: JoinPage } = deferredPage(() =>
+  import('../features/account/presentation/JoinPage').then(({ JoinPage }) => JoinPage),
+);
+const { Page: PrivacyPage } = deferredPage(() =>
+  import('../features/account/presentation/PrivacyPage').then(({ PrivacyPage }) => PrivacyPage),
+);
+const { Page: TermsPage } = deferredPage(() =>
+  import('../features/account/presentation/TermsPage').then(({ TermsPage }) => TermsPage),
+);
 
 const { Page: AccountPage, preload: loadAccountPage } = deferredPage(() =>
   import('../features/account/presentation/AccountPage').then(({ AccountPage }) => AccountPage),

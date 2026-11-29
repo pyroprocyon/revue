@@ -74,6 +74,11 @@ class ContentRulesTests {
     static Stream<Arguments> brokenFiles() {
         return Stream.of(
             broken("missing answer", "    answer: One.\n", "", "card card-one: answer is missing"),
+            broken(
+                "answer too long",
+                "    answer: One.",
+                "    answer: " + "a".repeat(191),
+                "answer is longer than 190 characters"),
             broken("missing source", "    source: A plain source.\n", "", "source is missing"),
             broken("null source", "    source: A plain source.", "    source: null", "source is missing"),
             broken("source given as a number", "    source: A plain source.", "    source: 12", "source must be text"),

@@ -94,14 +94,14 @@ export function DeckSearch({
           onCompositionEnd={() => setComposing(false)}
           placeholder="Search cards"
           maxLength={CARD_SEARCH_MAX_LENGTH}
-          className="block min-h-12 w-full min-w-0 rounded-control border border-field-edge bg-field py-2 pr-12 pl-10 text-body text-ink placeholder:text-muted placeholder-shown:pr-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&::-webkit-search-cancel-button]:hidden"
+          className="block min-h-12 w-full min-w-0 rounded-full border border-field-edge bg-field py-2 pr-12 pl-10 text-body text-ink placeholder:text-muted placeholder-shown:pr-3 [&::-webkit-search-cancel-button]:hidden"
         />
         {input.value && (
           <button
             type="button"
             aria-label="Clear card search"
             onClick={clear}
-            className="pressable absolute top-0 right-0 grid size-12 place-items-center rounded-control text-muted"
+            className="pressable absolute top-0 right-0 grid size-12 place-items-center rounded-full text-muted"
           >
             <X aria-hidden="true" className="size-5" />
           </button>

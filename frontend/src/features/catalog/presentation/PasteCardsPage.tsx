@@ -12,22 +12,21 @@ import {
 } from '../application/pastedCards';
 import { useDeckGateway } from './DeckProvider';
 import type { LibraryBrowsing } from './LibraryBrowsingLayout';
-import { PasteDock } from './PasteDock';
 import { PastePreview, type ImportDestination } from './PastePreview';
 import { decksUnavailable } from './decksUnavailable';
 import { textFieldStyle } from './TextField';
 import { useUnsavedDeckForm } from './UnsavedDeckChanges';
-import { useDecks } from './useDecks';
+import { useDecks, useDeckWrite } from './useDecks';
 import { LIBRARY_PATH, deckPath } from '../../../shared/navigation/paths';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { NavigationLink } from '../../../shared/ui/NavigationLink';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
-import { primaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
 
 const PASTE_EXAMPLE =
-  'What is an archipelago?\nA group of islands.\n\nWhat is a strait?\nA narrow channel between two seas.';
+  'What is an archipelago?\nA group of islands.\n\nWhat is a strait?\nA narrow channel connecting two bodies of water.';
 
 /** A new account or deck starts a new page, so one learner's paste never reaches another account or deck. */
 export function PasteCardsPage() {
@@ -44,6 +43,7 @@ function PasteCards({ username, deckId }: Readonly<{ username: string; deckId: s
   const [writtenCards, setWrittenCards] = useState<PastedCard[]>([]);
   const [converted] = useState(noConvertedFields);
   const [previewCards, setPreviewCards] = useState<PastedCard[] | null>(null);
+  const write = useDeckWrite();
   const hasText = text.trim() !== '';
   const draft = useUnsavedDeckForm(hasText);
   const previewing = previewCards !== null;
@@ -72,11 +72,13 @@ function PasteCards({ username, deckId }: Readonly<{ username: string; deckId: s
       destination={importDestination(decks, deck)}
       requestId={requestId}
       cards={previewCards}
+      write={write}
       onEditText={(editedCards) => {
         if (editedCards) {
           setText(formatPastedCards(editedCards));
           setWrittenCards(editedCards);
         }
+        if (write.state.status !== 'failed' || write.state.reason !== 'card-limit') write.clearProblem();
         setPreviewCards(null);
       }}
       onImported={draft.saved}
@@ -140,18 +142,18 @@ function PasteStep({
   const fieldId = useId();
   const helpId = useId();
   const countId = useId();
+  const problemId = useId();
   const tooMany = cards.length > MAX_CARDS_PER_IMPORT;
+  const canPreview = !tooMany && text.trim() !== '';
   const problem = pasteProblem(cards.length, triedEmpty);
 
   function preview(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canPreview) return;
     if (cards.length === 0) {
       setTriedEmpty(true);
-      requestFocus(field.current);
-      return;
-    }
-    if (tooMany) {
-      requestFocus(field.current);
+      if (document.documentElement.dataset.touchFocus !== undefined) field.current?.blur();
+      else requestFocus(field.current);
       return;
     }
     onPreview(cards);
@@ -161,55 +163,74 @@ function PasteStep({
     <WorkspacePage
       title="Paste cards"
       aboveTitle={
-        <NavigationLink to={deckPath(deckId)} back className="-mt-3 -ml-2">
+        <NavigationLink to={deckPath(deckId)} back className="-ml-2">
           {deckTitle ?? 'Deck'}
         </NavigationLink>
       }
       subtitle={`Up to ${MAX_CARDS_PER_IMPORT} cards at once`}
     >
-      <form onSubmit={preview} onInput={firstInput} noValidate className="grid max-w-2xl gap-4">
-        <div className="rounded-card bg-surface p-compact-gutter py-5 shadow-card sm:p-6">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <label htmlFor={fieldId} className="text-label font-semibold">
-              Your text
-            </label>
-            <span
-              id={countId}
-              className={`text-label font-bold tabular-nums ${tooMany ? 'text-missed' : 'text-accent-strong'}`}
-            >
-              {cards.length > 0 && `${cardCountLabel(cards.length)} found`}
-            </span>
-          </div>
-          <textarea
-            ref={field}
-            id={fieldId}
-            rows={6}
-            value={text}
-            placeholder={PASTE_EXAMPLE}
-            aria-describedby={`${helpId} ${countId}`}
-            aria-invalid={problem ? true : undefined}
-            onChange={(event) => {
-              setTriedEmpty(false);
-              onTextChange(event.target.value);
-            }}
-            className={`${textFieldStyle} min-h-40 resize-y sm:min-h-72 ${problem ? 'border-missed' : ''}`}
-          />
-          <p id={helpId} className="mt-2.5 text-support text-muted">
-            Question on the first line, answer below, blank line between cards. Q:&nbsp;and&nbsp;A: labels work too, as
-            do rows from a spreadsheet, Quizlet or Anki.
-          </p>
-          {problem && (
-            <p role="alert" className="mt-3 rounded-inset bg-highlight-soft p-3 text-support text-ink">
-              {problem}
-            </p>
-          )}
+      <form
+        onSubmit={preview}
+        onInput={firstInput}
+        noValidate
+        className="paste-text-form w-full max-w-2xl rounded-card bg-surface p-compact-gutter py-5 shadow-card sm:p-6"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <label htmlFor={fieldId} className="text-label font-semibold">
+            Questions and answers
+          </label>
+          <span
+            id={countId}
+            className={`text-label font-bold tabular-nums ${tooMany ? 'text-missed' : 'text-accent-strong'}`}
+          >
+            {cards.length > 0 && `${cardCountLabel(cards.length)} found`}
+          </span>
         </div>
-        <PasteDock>
-          <button type="submit" className={primaryButton}>
+        {problem ? (
+          <p id={problemId} role="alert" className="mt-2 rounded-inset bg-highlight-soft p-3 text-support text-ink">
+            {problem}
+          </p>
+        ) : (
+          <p id={helpId} className="mt-1.5 text-support text-muted">
+            Question on one line, answer on the next. Leave a blank line between cards.
+          </p>
+        )}
+        <textarea
+          ref={field}
+          id={fieldId}
+          rows={6}
+          value={text}
+          placeholder="Paste here"
+          aria-describedby={`${problem ? problemId : helpId} ${countId}`}
+          aria-invalid={problem ? true : undefined}
+          onChange={(event) => {
+            setTriedEmpty(false);
+            onTextChange(event.target.value);
+          }}
+          className={`${textFieldStyle} mt-3 min-h-40 resize-y sm:min-h-72 ${problem ? 'border-missed' : ''}`}
+        />
+        <details className="mt-2.5 text-support text-muted">
+          <summary className="pressable min-h-12 cursor-pointer content-center rounded-control font-semibold text-accent-strong">
+            Example and other formats
+          </summary>
+          <pre className="mb-3 rounded-control border border-line bg-accent-soft p-3.5 font-sans wrap-anywhere whitespace-pre-wrap text-ink">
+            {PASTE_EXAMPLE}
+          </pre>
+          <p className="mb-3">
+            Copy two columns from a spreadsheet, or paste a tab-separated Quizlet export or an Anki plain-text export.
+            Q:&nbsp;and&nbsp;A: labels also work.
+          </p>
+        </details>
+        <div className="mt-1 flex justify-end border-t border-line pt-3">
+          <button
+            type="submit"
+            className={`${indigoGlassButton} w-full border border-transparent disabled:border-line sm:w-auto`}
+            disabled={!canPreview}
+          >
             {cards.length > 0 && !tooMany ? `Preview ${cardCountLabel(cards.length)}` : 'Preview cards'}
             <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
           </button>
-        </PasteDock>
+        </div>
       </form>
     </WorkspacePage>
   );

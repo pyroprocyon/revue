@@ -1,9 +1,9 @@
 import { Trash2, TriangleAlert } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  destructiveOutlineButton,
+  destructiveGlassOutlineButton,
   inlineConfirmationButton,
-  neutralOutlineButton,
+  neutralGlassOutlineButton,
 } from '../../../shared/ui/buttonStyles';
 
 type Props = {
@@ -77,7 +77,7 @@ export function InlineDeckDelete({ title, removes, deleting, problem, onOpen, on
               ref={keep}
               type="button"
               aria-describedby={warningId}
-              className={`${neutralOutlineButton} ${inlineConfirmationButton}`}
+              className={`${neutralGlassOutlineButton} ${inlineConfirmationButton}`}
               disabled={deleting}
               onClick={cancel}
               onKeyDown={cancelOnEscape}
@@ -87,7 +87,7 @@ export function InlineDeckDelete({ title, removes, deleting, problem, onOpen, on
             <button
               type="submit"
               aria-describedby={warningId}
-              className={`${destructiveOutlineButton} ${inlineConfirmationButton}`}
+              className={`${destructiveGlassOutlineButton} ${inlineConfirmationButton}`}
               disabled={deleting}
             >
               <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
@@ -100,7 +100,7 @@ export function InlineDeckDelete({ title, removes, deleting, problem, onOpen, on
           ref={trigger}
           type="button"
           aria-describedby={warningId}
-          className={`${destructiveOutlineButton} mt-3 w-full`}
+          className={`${destructiveGlassOutlineButton} mt-3 w-full`}
           onClick={() => {
             onOpen();
             setConfirming(true);

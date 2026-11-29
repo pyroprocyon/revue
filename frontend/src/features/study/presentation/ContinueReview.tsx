@@ -5,7 +5,7 @@ import { TodayReviewCard } from './TodayReviewCard';
 import type { useTodayQueue } from './ReviewProvider';
 import { forgetReview } from './pausedReview';
 import { reviewTopicPath, TODAY_PATH } from '../../../shared/navigation/paths';
-import { primaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
@@ -45,7 +45,11 @@ export function ContinueReview({
       <>
         <div className="rounded-card bg-surface p-compact-gutter shadow-control sm:p-6">
           <p role="alert">Your unfinished review couldn’t load. Try again.</p>
-          <button className={`${primaryButton} mt-4`} onClick={() => void query.refetch()} disabled={query.isFetching}>
+          <button
+            className={`${indigoGlassButton} mt-4`}
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
+          >
             Try again
           </button>
         </div>

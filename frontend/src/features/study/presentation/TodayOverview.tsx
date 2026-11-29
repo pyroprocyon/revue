@@ -6,11 +6,11 @@ import { TodayReviewCard } from './TodayReviewCard';
 import type { ReviewTopic, StudyDay, StudyQueue } from '../application/reviews';
 import type { useTodayOverview } from './ReviewProvider';
 import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
-import { cardNoun } from '../../../shared/ui/cardCount';
-import { blueAccentButton, primaryButton } from '../../../shared/ui/buttonStyles';
+import { cardCountLabel, cardNoun } from '../../../shared/ui/cardCount';
+import { blueAccentButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { LIBRARY_PATH, NEW_DECK_PATH, reviewTopicPath } from '../../../shared/navigation/paths';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
-import { nextReviewText, reviewAction, statusPanel } from './reviewPresentation';
+import { countDueCards, nextReviewText, reviewAction, statusPanel } from './reviewPresentation';
 
 const weekday = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: REVIEW_TIME_ZONE });
 
@@ -109,7 +109,7 @@ function StudyRhythm({ days }: Readonly<{ days: readonly StudyDay[] }>) {
   return (
     <section
       aria-label="Study rhythm"
-      className="rounded-card border border-line bg-accent-soft p-compact-gutter sm:p-6"
+      className="study-rhythm rounded-card border border-line bg-accent-soft p-compact-gutter sm:p-6"
     >
       <div className="flex items-center justify-between gap-2">
         <div>
@@ -133,9 +133,7 @@ function StudyRhythm({ days }: Readonly<{ days: readonly StudyDay[] }>) {
             >
               <span aria-hidden="true" className="grid justify-items-center gap-1 text-xs font-semibold text-muted">
                 {isToday ? 'Today' : dayName.slice(0, 2)}
-                <span
-                  className={`study-marker ${day.studied ? 'bg-study-day-complete text-on-study-day-complete' : 'bg-surface text-muted'}`}
-                >
+                <span className={`study-marker ${day.studied ? 'study-marker-complete' : 'bg-surface text-muted'}`}>
                   <Icon size={15} strokeWidth={day.studied ? 2.75 : 2} />
                 </span>
               </span>
@@ -169,19 +167,27 @@ function NextTopic({ topics }: Readonly<{ topics: readonly ReviewTopic[] }>) {
       linkRef={startLink}
     >
       {alternatives.length > 0 && (
-        <details className="group/picker mt-3 border-t border-line @min-[34rem]:ml-12">
-          <summary className="pressable flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 rounded-control px-1 py-2 text-label font-semibold text-saved-set @min-[34rem]:pl-0 [&::-webkit-details-marker]:hidden">
-            Other topics
-            <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open/picker:rotate-180" />
+        <details className="group/picker mt-3 @min-[34rem]:ml-12">
+          <summary className="pressable flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 rounded-control px-2 py-2 text-label font-semibold text-saved-set [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 wrap-anywhere">Other topics</span>
+            <span className="ml-auto flex min-w-0 items-center gap-2">
+              <span className="rounded-inset bg-saved-set-soft px-2.5 py-1 text-support font-semibold wrap-anywhere">
+                {cardCountLabel(countDueCards(alternatives))} due
+              </span>
+              <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open/picker:rotate-180" />
+            </span>
           </summary>
-          <ul aria-label="Review topics" className="divide-y divide-line border-t border-line">
+          <ul
+            aria-label="Review topics"
+            className="ms-2 mt-0.5 divide-y divide-line border-s-2 border-s-[color:color-mix(in_srgb,var(--color-saved-set)_24%,var(--color-line))] ps-2.5"
+          >
             {alternatives.map((topic) => (
               <li key={topic.id}>
                 <button
                   type="button"
                   aria-labelledby={`${pickerId}-${topic.id}-title`}
                   aria-describedby={`${pickerId}-${topic.id}-due`}
-                  className="pressable flex min-h-12 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-control px-1 py-2 text-left text-label font-semibold wrap-anywhere @min-[34rem]:pl-0"
+                  className="pressable flex min-h-12 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-control py-2 ps-1.5 pe-2 text-left text-label font-semibold wrap-anywhere"
                   onClick={() => setSelectedId(topic.id)}
                 >
                   <span id={`${pickerId}-${topic.id}-title`} className="min-w-0">
@@ -219,12 +225,12 @@ function TodayContent({ queue }: Readonly<{ queue: StudyQueue }>) {
         <p className="mt-4 text-label font-semibold text-accent">Next review: {nextReviewText(queue.nextReviewDate)}</p>
       )}
       {empty && (
-        <Link to={NEW_DECK_PATH} className={`${primaryButton} mt-6`}>
+        <Link to={NEW_DECK_PATH} className={`${indigoGlassButton} mt-6`}>
           Create a deck
         </Link>
       )}
       {queue.newCards > 0 && (
-        <Link to={LIBRARY_PATH} className={`${primaryButton} mt-6`}>
+        <Link to={LIBRARY_PATH} className={`${indigoGlassButton} mt-6`}>
           Open Library
         </Link>
       )}

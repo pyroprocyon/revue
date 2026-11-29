@@ -2,6 +2,25 @@ import { test, expect } from './fixtures';
 import { historyCards } from '../src/test/fixtures';
 import { SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
 
+test('a public reviewer starts downloading before the shared app finishes loading', async ({ page }) => {
+  let releaseShell!: () => void;
+  const shell = new Promise<void>((resolve) => {
+    releaseShell = resolve;
+  });
+  await page.route('**/assets/vendor-*.js', async (route) => {
+    await shell;
+    await route.continue();
+  });
+  const reviewerCode = page.waitForResponse((response) => /\/assets\/SetPage-.*\.js$/.test(response.url()));
+  try {
+    const [, chunk] = await Promise.all([page.goto('/sets/philippine-history', { waitUntil: 'commit' }), reviewerCode]);
+    expect(chunk.ok()).toBe(true);
+  } finally {
+    releaseShell();
+  }
+  await expect(page.getByRole('heading', { name: 'Philippine History', exact: true })).toBeVisible();
+});
+
 test('a direct review starts downloading before the shared app finishes loading', async ({ page }) => {
   await page.addInitScript((key) => localStorage.setItem(key, 'true'), SIGNED_IN_HINT_KEY);
   let releaseShell!: () => void;

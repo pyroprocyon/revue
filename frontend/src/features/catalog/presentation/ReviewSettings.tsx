@@ -1,5 +1,6 @@
 import { Pause, Play } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { secondaryButton } from '../../../shared/ui/buttonStyles';
 
 type Props = {
   collection: 'deck' | 'reviewer';
@@ -23,7 +24,7 @@ export function ReviewSettings({ collection, paused, onToggle, busy = false, chi
         type="button"
         aria-label={paused ? 'Resume reviews' : 'Pause reviews'}
         aria-disabled={busy || undefined}
-        className="pressable mt-3 inline-flex min-h-12 items-center gap-2 rounded-control border border-line px-4 text-label font-semibold aria-disabled:text-muted"
+        className={`${secondaryButton} mt-3 w-full text-label! wrap-anywhere aria-disabled:text-muted`}
         onClick={() => {
           if (!busy) onToggle();
         }}

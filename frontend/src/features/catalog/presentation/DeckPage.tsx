@@ -16,7 +16,7 @@ import { useDeckCards, type CardPages } from './useDecks';
 import { usePageCursor } from '../../../shared/navigation/usePageCursor';
 import { pageModule } from '../../../shared/navigation/usePageModule';
 import { PageControls } from '../../../shared/ui/PageControls';
-import { primaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
@@ -202,7 +202,7 @@ function DeckLoadFeedback({
       {!deckIsGone && (
         <button
           type="button"
-          className={primaryButton}
+          className={indigoGlassButton}
           onClick={() => void cards.refetch()}
           disabled={cards.isFetching}
         >

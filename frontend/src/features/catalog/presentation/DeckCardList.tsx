@@ -100,7 +100,7 @@ function CardRow({ card, due, dotColumn, wide, selected, tabStop, keysHintId, on
       aria-haspopup={wide ? undefined : 'dialog'}
       onClick={() => onOpen(card)}
       onKeyDown={wide ? moveRowSelection : undefined}
-      className={`deck-card-row group pressable relative my-0.5 grid min-h-[48px] w-full scroll-mt-[calc(var(--deck-toolbar-bottom,0px)_+_0.5rem)] items-center gap-3 rounded-[calc(var(--radius-card)-0.25rem)] py-3 text-start aria-pressed:bg-accent-soft aria-pressed:before:absolute aria-pressed:before:inset-y-3 aria-pressed:before:left-0 aria-pressed:before:w-[3px] aria-pressed:before:rounded-full aria-pressed:before:bg-accent @max-[20rem]/cards:grid-cols-1 ${wide ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]'}`}
+      className={`deck-card-row group pressable relative my-0.5 grid min-h-[48px] w-full scroll-mt-[calc(var(--deck-toolbar-bottom,0px)_+_0.5rem)] items-center gap-3 rounded-[calc(var(--radius-card)-0.25rem)] py-3 text-start @max-[20rem]/cards:grid-cols-1 ${wide ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]'}`}
     >
       <span
         className={`grid min-w-0 gap-x-(--card-due-size) ${dotColumn ? 'grid-cols-[var(--card-due-size)_minmax(0,1fr)]' : 'grid-cols-1'}`}
@@ -125,6 +125,9 @@ function CardRow({ card, due, dotColumn, wide, selected, tabStop, keysHintId, on
           {described && <span className="sr-only">{described}</span>}
         </span>
       </span>
+      {selected && (
+        <ChevronRight aria-hidden="true" className="absolute end-3 top-1/2 size-4 -translate-y-1/2 text-accent" />
+      )}
       {!wide && <ChevronRight aria-hidden="true" className="size-5 text-muted @max-[20rem]/cards:hidden" />}
     </button>
   );

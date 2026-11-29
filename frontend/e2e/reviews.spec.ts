@@ -19,11 +19,12 @@ async function savedSetReviewPath(page: import('@playwright/test').Page) {
   return (await start.getAttribute('href'))!;
 }
 
-async function observeReviewFrame(page: import('@playwright/test').Page) {
-  return page.locator('.review-card-frame').evaluateHandle((frame) => {
+async function observeReviewFrame(page: import('@playwright/test').Page, trackHeight: boolean) {
+  return page.locator('.review-card-content > .review-card-frame').evaluateHandle((frame, trackHeight) => {
     const bounds = () => {
       const { x, y, width, height } = frame.getBoundingClientRect();
-      return [x + scrollX, y + scrollY, width, height];
+      const positionAndWidth = [x + scrollX, y + scrollY + (frame.parentElement?.scrollTop ?? 0), width];
+      return trackHeight ? [...positionAndWidth, height] : positionAndWidth;
     };
     const initial = bounds();
     let changed: number[] | undefined;
@@ -38,7 +39,7 @@ async function observeReviewFrame(page: import('@playwright/test').Page) {
       cancelAnimationFrame(animation);
       return { initial, final: changed ?? bounds() };
     };
-  });
+  }, trackHeight);
 }
 
 async function settledCardHeight(card: import('@playwright/test').Locator) {
@@ -109,7 +110,7 @@ test('saved review survives a lost response, exact retry, reload and removal', a
   await expect(page.getByText('Review complete for Published test set', { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('review-complete.png'), fullPage: true });
   await page.emulateMedia({ contrast: 'more' });
-  await expect(page.locator('.review-completion-actions')).toHaveCSS('border-top-color', 'rgb(222, 226, 230)');
+  await expect(page.locator('.review-completion-actions')).toHaveCSS('border-top-color', 'rgb(102, 116, 135)');
   await page.emulateMedia({ contrast: null });
   expect(payloads).toHaveLength(2);
   expect(payloads[1]).toBe(payloads[0]);
@@ -128,6 +129,108 @@ test('saved review survives a lost response, exact retry, reload and removal', a
   await expect(page.getByText('Saved to your Library')).toBeVisible();
   await page.getByRole('link', { name: 'Revue', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Nice work today!', exact: true })).toBeVisible();
+});
+
+test('review completion keeps one centered card and a focused exit while the next topic loads', async ({
+  page,
+  pilot,
+}) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  pilot.addSaveableSet();
+  await signup(page, pilot.signupUrl);
+  await page.goto('/sets/published-test-set');
+  await page.getByRole('button', { name: 'Save to Library' }).click();
+  await expect(page.getByText('Saved to your Library')).toBeVisible();
+  await page.goto(await savedSetReviewPath(page));
+
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let failedRefresh: Promise<void> | undefined;
+  await page.route('**/api/v1/cards/due?*', async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has('topic') || params.get('summaryOnly') !== 'true') {
+      await route.continue();
+      return;
+    }
+    if (failedRefresh) {
+      await failedRefresh;
+      await route.fulfill({ status: 503 });
+      return;
+    }
+    await pending;
+    const response = await route.fetch();
+    const queue = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...queue, dueCards: 3, topics: [{ id: 'deck-1', title: 'Philippine geography', dueCards: 3 }] },
+    });
+  });
+
+  try {
+    await page.getByRole('button', { name: 'Show answer' }).click();
+    await page.getByRole('button', { name: /^Good:/ }).click();
+    await expect(page.getByText('Review complete for Published test set')).toBeVisible();
+    const title = page.getByRole('heading', { name: 'Nice work!', exact: true });
+    const back = page.getByRole('link', { name: 'Back to Today', exact: true });
+    const completion = page.locator('.review-completion');
+    const distanceFromCenter = () =>
+      completion.evaluate((card) => {
+        const { top, height } = card.getBoundingClientRect();
+        const pageTop = card.closest('.study-layout')!.getBoundingClientRect().top;
+        return Math.abs(top + height / 2 - (pageTop + window.innerHeight) / 2);
+      });
+    await expect(title).toBeVisible();
+    await expect(back).toHaveCount(1);
+    await back.focus();
+    await expect.poll(distanceFromCenter).toBeLessThanOrEqual(1);
+
+    release();
+    const upNext = page.getByRole('region', { name: 'Up next' });
+    const reviewNext = upNext.getByRole('link', { name: 'Review 3 cards' });
+    await expect(reviewNext).toBeVisible();
+    await expect.poll(distanceFromCenter).toBeLessThanOrEqual(1);
+    await expect(completion).toHaveCount(1);
+    await expect(title).toHaveCount(1);
+    await expect(back).toHaveCount(1);
+    await expect(back).toBeFocused();
+
+    await reviewNext.focus();
+    let finishRefresh!: () => void;
+    let finishProfile!: () => void;
+    failedRefresh = new Promise<void>((resolve) => {
+      finishRefresh = resolve;
+    });
+    const checkingProfile = new Promise<void>((resolve) => {
+      finishProfile = resolve;
+    });
+    await page.route('**/api/v1/me', async (route) => {
+      await checkingProfile;
+      await route.continue();
+    });
+    try {
+      await page.clock.setFixedTime(new Date((await page.evaluate(() => Date.now())) + 31_000));
+      const recheck = page.waitForRequest((request) => request.url().endsWith('/api/v1/me'));
+      await page.evaluate(() => {
+        window.dispatchEvent(new Event('blur'));
+        window.dispatchEvent(new Event('focus'));
+        window.dispatchEvent(new Event('visibilitychange'));
+      });
+      await recheck;
+      await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
+      finishRefresh();
+      await expect(page.getByText('Up next', { exact: true })).toHaveCount(0);
+      finishProfile();
+      await expect(back).toBeFocused();
+      await expect(completion).toHaveCount(1);
+    } finally {
+      finishRefresh();
+      finishProfile();
+    }
+  } finally {
+    release();
+  }
 });
 
 test('Study rhythm sits above the review topics at every width', async ({ page, pilot }, info) => {
@@ -166,7 +269,8 @@ test('Study rhythm sits above the review topics at every width', async ({ page, 
   await expect(firstAction).toHaveAttribute('href', '/review/set-1');
   await expect(studied).toBeVisible();
   const next = page.getByRole('region', { name: 'Up next' });
-  const otherTopics = next.getByText('Other topics', { exact: true });
+  const otherTopics = next.locator('summary').filter({ hasText: 'Other topics' });
+  await expect(otherTopics).toContainText(/8\s+cards due/);
   const choices = next.getByRole('list', { name: 'Review topics' });
   const nextSizes = new Map<number, { width: number; height: number }>();
   for (const [width, height] of [
@@ -240,7 +344,7 @@ test('Study rhythm sits above the review topics at every width', async ({ page, 
 
 const withVisibleScrollbars = test.extend({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 
-test('saved ratings follow the full typed answer on iPhone SE', async ({ page, pilot }) => {
+test('saved ratings follow the full multiline answer on iPhone SE', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   pilot.addSaveableSet();
@@ -254,11 +358,20 @@ test('saved ratings follow the full typed answer on iPhone SE', async ({ page, p
     'I compile the code into bytecode.',
     'Then the JVM runs the bytecode.',
     'Each platform has its own JVM.',
+    'The bytecode can stay the same.',
   ];
-  await page.getByRole('textbox', { name: 'Your answer (optional)' }).fill(typedLines.join('\n'));
+  const draft = page.getByRole('textbox', { name: 'Your answer (optional)' });
+  const empty = (await draft.boundingBox())!.height;
+  await draft.fill(typedLines.join('\n'));
+  await expect.poll(async () => (await draft.boundingBox())!.height).toBeGreaterThan(empty);
+  expect(await draft.evaluate((field) => field.scrollHeight - field.clientHeight)).toBeLessThanOrEqual(1);
+  await draft.clear();
+  await expect.poll(async () => (await draft.boundingBox())!.height).toBe(empty);
+  await draft.fill(typedLines.join('\n'));
   await page.getByRole('button', { name: 'Show answer' }).click();
   await expect(page.getByRole('heading', { name: 'Test answer', exact: true })).toBeFocused();
-  const recap = page.getByText(typedLines.join(' '), { exact: true });
+  const recap = page.getByRole('region', { name: 'Answer' }).getByText(typedLines.join(' '), { exact: true });
+  expect(await recap.textContent()).toBe(typedLines.join('\n'));
   const ratings = page.getByRole('group', { name: 'Rate your answer' });
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await expect
@@ -290,7 +403,7 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
   for (const [width, height, textSize] of [
     [375, 667, '100%'],
     [320, 568, '100%'],
-    [390, 844, '100%'],
+    [390, 664, '100%'],
     [600, 535, '100%'],
     [690, 532, '100%'],
     [640, 900, '100%'],
@@ -327,11 +440,27 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }));
     await expect(page.getByRole('link', { name: 'Revue', exact: true })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Published test set', exact: true })).toBeVisible();
-    const frame = await observeReviewFrame(page);
+    const frame = await observeReviewFrame(page, textSize === '100%');
     await page.getByText('Write an answer', { exact: false }).click();
-    await page.getByLabel('Your answer (optional)').fill('A draft kept when the viewport changes');
+    const draft = page.getByLabel('Your answer (optional)');
     const reveal = page.getByRole('button', { name: 'Show answer' });
     const missed = page.getByRole('button', { name: 'I don’t know', exact: true });
+    if (width === 390 && height === 664) {
+      const fullDraft =
+        'A strait is water joining two larger bodies of water. An isthmus is land joining two larger areas of land. The San Juanico Strait separates Samar and Leyte in the Philippines.';
+      await draft.fill(fullDraft);
+      await draft.blur();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(draft).toHaveValue(fullDraft);
+      const counter = page.getByText('175 / 175', { exact: true });
+      await expect(counter).toBeInViewport({ ratio: 1 });
+      const [countBounds, dockBounds] = await Promise.all([
+        counter.boundingBox(),
+        page.locator('.review-dock').boundingBox(),
+      ]);
+      expect(countBounds!.y + countBounds!.height).toBeLessThanOrEqual(dockBounds!.y);
+    }
+    await draft.fill('A draft kept when the viewport changes');
     if ((height >= 768 || width === 375) && textSize === '100%') await expect(reveal).toBeInViewport({ ratio: 1 });
     if (width <= 390) {
       await page.evaluate(() => document.fonts.ready);
@@ -360,12 +489,14 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     );
     const revealedHeight = await settledCardHeight(rotatingCard);
     await expect(page.getByRole('heading', { name: 'Test answer', exact: true })).toBeFocused();
+    if (textSize === '100%') {
+      await expect.poll(() => page.locator('.review-card-content').evaluate((content) => content.scrollTop)).toBe(0);
+    }
     await expect(page.getByRole('heading', { name: 'Test question', exact: true })).toHaveCount(0);
     await expect(
       page.getByRole('paragraph').filter({ hasText: 'A draft kept when the viewport changes' }),
     ).toBeVisible();
-    const recapLabel = page.getByText('Your answer', { exact: true });
-    await expect(recapLabel).toHaveCSS('color', 'rgb(24, 100, 171)');
+    const recapLabel = page.getByRole('region', { name: 'Answer' }).getByText('Your response', { exact: true });
     const recapBeforeFlip = await recapLabel.elementHandle();
     await expect(page.getByRole('button', { name: /^Good:/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -397,11 +528,9 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     await backToQuestion.press('Enter');
     await expect(page.getByRole('heading', { name: 'Test question', exact: true })).toBeFocused();
     expect(await recapBeforeFlip.evaluate((label) => label.isConnected)).toBe(true);
-    await expect(recapLabel).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Answer' })).toHaveCount(0);
     expect(await ratingsBeforeFlip.evaluate((group) => group.isConnected)).toBe(true);
     await expect(ratings).toBeVisible();
-    await expect(page.getByText('A draft kept when the viewport changes', { exact: true })).toBeVisible();
-    await expect(recapLabel).toHaveCSS('color', 'rgb(24, 100, 171)');
     await expect(page.getByRole('textbox')).toHaveCount(0);
     expect(await settledCardHeight(rotatingCard)).toBe(revealedHeight);
     const backToAnswer = page.getByRole('button', { name: 'Back to answer' });
@@ -445,9 +574,10 @@ test('review session checks stay quiet and preserve the layout on iPhone SE', as
   ] as const) {
     await page.setViewportSize({ width, height });
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
-    await page.evaluate((size) => {
+    await page.evaluate(async (size) => {
       document.documentElement.style.fontSize = size;
       window.scrollTo({ top: 0, behavior: 'instant' });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }, textSize);
     const frame = page.locator('.review-card-frame');
     const before = await frame.boundingBox();

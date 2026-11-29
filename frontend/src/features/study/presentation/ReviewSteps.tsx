@@ -28,15 +28,15 @@ export function ReviewSteps() {
         <li key={title} className="flex min-w-0 flex-col gap-4 @min-[20rem]:flex-row">
           <span
             aria-hidden="true"
-            className="grid size-12 shrink-0 place-items-center rounded-control bg-accent-soft text-accent"
+            className="review-step-icon grid size-12 shrink-0 place-items-center rounded-control bg-accent-soft text-accent"
           >
             <Icon className="size-6" />
           </span>
           <div className="min-w-0">
-            <p className="text-section leading-tight font-extrabold tracking-tight text-balance @2xl:text-[1.6875rem]">
+            <p className="review-step-title text-section leading-tight font-extrabold tracking-tight text-balance @2xl:text-[1.6875rem]">
               {title}
             </p>
-            <p className="mt-1 text-body text-muted @2xl:text-[1.1875rem]">{text}</p>
+            <p className="review-step-description mt-1 text-body text-muted @2xl:text-[1.1875rem]">{text}</p>
           </div>
         </li>
       ))}

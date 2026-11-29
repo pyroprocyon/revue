@@ -1,3 +1,5 @@
+import { sessionSnapshot } from '../navigation/sessionChanges';
+
 const REQUEST_TIMEOUT_MS = 10_000;
 
 const CSRF_PATH = '/api/v1/auth/csrf';
@@ -16,7 +18,7 @@ export function sameOriginRequest(path: string, init: RequestInit = {}): Promise
   });
 }
 
-let currentToken: Promise<CsrfToken> | null = null;
+let currentToken: { session: string; request: Promise<CsrfToken> } | null = null;
 
 async function readCsrfToken(): Promise<CsrfToken> {
   const response = await sameOriginRequest(CSRF_PATH);
@@ -24,16 +26,16 @@ async function readCsrfToken(): Promise<CsrfToken> {
   return (await response.json()) as CsrfToken;
 }
 
-/** The server keeps one token until sign-in, sign-up or sign-out replaces it, so writes reuse it. */
 export function csrfToken(): Promise<CsrfToken> {
-  if (currentToken === null) {
-    const request = readCsrfToken();
-    currentToken = request;
-    request.catch(() => {
-      if (currentToken === request) currentToken = null;
-    });
-  }
-  return currentToken;
+  const session = sessionSnapshot();
+  if (currentToken?.session === session) return currentToken.request;
+
+  const request = readCsrfToken();
+  currentToken = { session, request };
+  void request.catch(() => {
+    if (currentToken?.request === request) currentToken = null;
+  });
+  return request;
 }
 
 export function prepareCsrfToken(): void {
