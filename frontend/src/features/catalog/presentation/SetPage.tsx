@@ -1,7 +1,7 @@
 import { SaveSetAction } from './SaveSetAction';
 import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { ArrowRight, Layers2 } from 'lucide-react';
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useState, type MouseEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import type { PublicSet, PublicSetPage } from '../application/publicContent';
 import {
@@ -24,11 +24,12 @@ import { ActionRow } from '../../../shared/ui/LayoutParts';
 import { PageLayout } from '../../../shared/ui/PageLayout';
 import { ShareLinks } from '../../../shared/ui/ShareLinks';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
+import { useFirstLoadNotice } from '../../../shared/ui/useFirstLoadNotice';
 import { routeState } from '../../../shared/navigation/routeState';
 import { LIBRARY_PATH, PUBLISHED_PATH, setSharePath, trialPath } from '../../../shared/navigation/paths';
 
 /** One set's preview at /sets/:setKey, the page a classmate's shared link opens. */
-export function SetPage() {
+export function SetPage({ preloadTrialPage }: Readonly<{ preloadTrialPage: () => void }>) {
   const { publicSetQuery, onboardingSetsQuery } = usePublicContentQueries();
   const { setKey = '', shareCode } = useParams();
   const { fromPublished } = routeState(useLocation());
@@ -84,6 +85,7 @@ export function SetPage() {
             previewKey={previewQuery.queryKey[1]}
             previewStarted={publicSet.data.started}
             previewFinished={publicSet.data.finished}
+            preloadTrialPage={preloadTrialPage}
           />
         )}
       </PageLayout>
@@ -107,11 +109,13 @@ function SetDetails({
   previewKey,
   previewStarted,
   previewFinished,
+  preloadTrialPage,
 }: Readonly<{
   publicSet: PublicSet;
   previewKey: string;
   previewStarted: number;
   previewFinished: number;
+  preloadTrialPage: () => void;
 }>) {
   const sampleHeadingId = useId();
   const { trialCardsQuery } = usePublicContentQueries();
@@ -133,6 +137,9 @@ function SetDetails({
   const question =
     previewIsNewer || conflictingRead || trialRead === undefined ? (sampleQuestion ?? cachedQuestion) : cachedQuestion;
   const trialAvailable = publicSet.trialAvailable && (previewIsNewer || trialRead?.value !== null);
+  useEffect(() => {
+    if (trialAvailable) preloadTrialPage();
+  }, [preloadTrialPage, trialAvailable]);
   const showSample = trialAvailable && (trial.isPending || Boolean(question));
   const refetchTrial = trial.refetch;
   const recheckTrial = conflictingRead && trial.fetchStatus === 'idle' && canRecheckTrial(trial.error, previewFinished);
@@ -217,9 +224,25 @@ function TrialAction({
   previewKey,
   published,
 }: Readonly<{ setKey: string; available: boolean; previewKey: string; published: boolean }>) {
-  const { fromPublished } = routeState(useLocation());
+  const location = useLocation();
+  const { fromPublished } = routeState(location);
+  const [openingFrom, setOpeningFrom] = useState<string | null>(null);
+  const showOpening = useFirstLoadNotice(available && openingFrom === location.key);
   const className = `${published ? topicAccentButton : blueAccentButton} w-full`;
   const label = `Try ${TRIAL_CARD_COUNT} cards`;
+  function startOpening(event: MouseEvent<HTMLAnchorElement>) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.shiftKey
+    )
+      return;
+    setOpeningFrom(location.key);
+  }
+
   if (!available) {
     return (
       <button type="button" disabled className={className} aria-describedby="trial-unavailable-note">
@@ -228,8 +251,13 @@ function TrialAction({
     );
   }
   return (
-    <Link to={trialPath(setKey)} state={{ fromPublished, trialPreviewKey: previewKey }} className={className}>
-      {label}
+    <Link
+      to={trialPath(setKey)}
+      state={{ fromPublished, trialPreviewKey: previewKey }}
+      className={className}
+      onClick={startOpening}
+    >
+      <span aria-live="polite">{showOpening ? 'Opening trial…' : label}</span>
       <ArrowRight aria-hidden="true" size={20} strokeWidth={2} className="shrink-0" />
     </Link>
   );

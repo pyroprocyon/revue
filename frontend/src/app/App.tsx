@@ -62,7 +62,7 @@ import {
 const { Page: SetPage } = deferredPage(() =>
   import('../features/catalog/presentation/SetPage').then(({ SetPage }) => SetPage),
 );
-const { Page: TrialPage } = deferredPage(() =>
+const { Page: TrialPage, preload: loadTrialPage } = deferredPage(() =>
   import('../features/study/presentation/TrialPage').then(({ TrialPage }) => TrialPage),
 );
 const { Page: SetsPage } = deferredPage(() =>
@@ -114,6 +114,10 @@ function preload(load: () => Promise<unknown>) {
   });
 }
 
+function preloadTrialPage() {
+  preload(loadTrialPage);
+}
+
 /** Downloads only the requested private page's code while the account boundary verifies the session. */
 export function preloadWorkspacePage({ pathname, search }: Pick<Location, 'pathname' | 'search'>) {
   if (!shouldWaitForSession()) return;
@@ -142,8 +146,8 @@ export function App() {
                   <Route path={HOW_IT_WORKS_PATH} element={<HowItWorksPage />} />
                   <Route path={HELP_PATH} element={<HelpPage />} />
                   <Route path={SETS_PATH} element={<SetsPage />} />
-                  <Route path={SET_ROUTE} element={<SetPage />} />
-                  <Route path={SET_SHARE_ROUTE} element={<SetPage />} />
+                  <Route path={SET_ROUTE} element={<SetPage preloadTrialPage={preloadTrialPage} />} />
+                  <Route path={SET_SHARE_ROUTE} element={<SetPage preloadTrialPage={preloadTrialPage} />} />
                   <Route path={TRIAL_ROUTE} element={<TrialPage reader={httpPublicContent} />} />
                   <Route element={<GuestRoute />}>
                     <Route path={SIGN_IN_PATH} element={<AccountForm key="sign-in" />} />
