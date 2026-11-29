@@ -277,8 +277,11 @@ test('privacy details and contact remain reachable with a keyboard and enlarged 
   await page.keyboard.press('Enter');
   await expect(details).toHaveAttribute('open', '');
   await expect(details).toContainText('There’s no automatic deletion.');
-  await expect(details).toContainText('Logs may include your IP address and requests to Revue.');
-  await expect(details).not.toContainText(/Service providers host the app|Render|Neon|Google/);
+  await expect(details).toContainText(
+    'A hosting provider runs Revue, a database provider stores account and Library data, and an email provider hosts the support inbox.',
+  );
+  await expect(details).toContainText('The hosting provider’s logs may include your IP address and requests to Revue.');
+  await expect(details).not.toContainText(/Render|Neon|Google/);
   const content = page.getByRole('main');
   expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
   await page.getByRole('link', { name: 'Skip to content', exact: true }).focus();

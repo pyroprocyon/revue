@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { historyCards } from '../src/test/fixtures';
+import type { PublicSet } from '../src/features/catalog/application/publicContent';
 import { SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
 
 test('a public reviewer starts downloading before the shared app finishes loading', async ({ page }) => {
@@ -19,6 +20,43 @@ test('a public reviewer starts downloading before the shared app finishes loadin
     releaseShell();
   }
   await expect(page.getByRole('heading', { name: 'Philippine History', exact: true })).toBeVisible();
+});
+
+test('an available trial downloads its code before the first tap on a shared reviewer', async ({ page }) => {
+  const summary = await page.request.get('/api/v1/public-sets/philippine-history');
+  expect(summary.ok()).toBe(true);
+  const { shareCode, setKey } = (await summary.json()) as PublicSet;
+  const trialChunks: string[] = [];
+  page.on('request', (request) => {
+    const name = /\/assets\/(TrialPage|FlashCard)-[^/]+\.js$/.exec(new URL(request.url()).pathname)?.[1];
+    if (name) trialChunks.push(name);
+  });
+
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Review before it’s due.' })).toBeVisible();
+  expect(trialChunks).toHaveLength(0);
+
+  let releaseTrialCode!: () => void;
+  const trialCode = new Promise<void>((resolve) => {
+    releaseTrialCode = resolve;
+  });
+  await page.route('**/assets/TrialPage-*.js', async (route) => {
+    await trialCode;
+    await route.continue();
+  });
+  try {
+    await page.goto(`/s/${shareCode}`, { waitUntil: 'commit' });
+    const tryCards = page.getByRole('link', { name: 'Try 5 cards', exact: true });
+    await expect(tryCards).toBeVisible();
+    await expect.poll(() => [...trialChunks].sort()).toEqual(['FlashCard', 'TrialPage']);
+    await tryCards.click();
+    await expect(page.getByRole('link', { name: 'Opening trial…', exact: true })).toBeVisible();
+  } finally {
+    releaseTrialCode();
+  }
+  await expect(page).toHaveURL(`/sets/${setKey}/try`);
+  await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
+  expect(trialChunks).toHaveLength(2);
 });
 
 test('a direct review starts downloading before the shared app finishes loading', async ({ page }) => {

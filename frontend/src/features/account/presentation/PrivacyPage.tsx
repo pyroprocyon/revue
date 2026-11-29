@@ -32,7 +32,10 @@ export function PrivacyPage() {
             Revue is run by its creator. Signup doesn’t ask for an email address. We may still have signup confirmations
             from earlier pilots.
           </p>
-          <p>Logs may include your IP address and requests to Revue.</p>
+          <p>
+            A hosting provider runs Revue, a database provider stores account and Library data, and an email provider
+            hosts the support inbox. The hosting provider’s logs may include your IP address and requests to Revue.
+          </p>
           <p>If you email us, we receive your email address and message so we can reply.</p>
           <p>
             We keep account information and saved reviewers while you participate. There’s no automatic deletion. If you
