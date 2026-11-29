@@ -5,16 +5,16 @@ export function DueFilter({ dueOnly, onChange }: Readonly<{ dueOnly: boolean; on
       type="button"
       aria-pressed={dueOnly === isDue}
       onClick={() => onChange(isDue)}
-      className={`pressable flex min-h-12 min-w-0 items-center justify-center border-b-2 border-transparent px-2 text-center text-label leading-tight font-bold wrap-anywhere aria-pressed:border-accent ${isDue ? 'text-due' : 'text-muted aria-pressed:text-accent-strong'}`}
+      className="pressable flex min-h-12 min-w-0 items-center justify-center border-b-2 border-transparent px-2 text-center text-label leading-tight font-bold text-muted wrap-anywhere aria-pressed:border-accent aria-pressed:text-accent-strong"
     >
       {label}
     </button>
   );
   return (
-    <fieldset className="grid w-51 max-w-full min-w-0 grid-cols-2 gap-1 border-b border-line">
+    <fieldset className="card-due-filter grid w-51 max-w-full min-w-0 grid-cols-2 gap-1 border-b border-line">
       <legend className="sr-only">Show cards</legend>
       {option('All cards', false)}
-      {option('Due', true)}
+      {option('Due only', true)}
     </fieldset>
   );
 }

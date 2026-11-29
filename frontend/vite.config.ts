@@ -7,7 +7,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // chunk, a returning learner's browser keeps them cached across a deploy that changes only app code.
 const RARELY_CHANGING_LIBRARIES = /node_modules[\\/](react|react-dom|react-router|scheduler|@tanstack)[\\/]/;
 const COLLECTION_CONTROL_ICONS =
-  /(?:[\\/]icons[\\/](?:plus|chevron-down|play|layers|x|party-popper)\.mjs|[\\/]FlashcardsIcon\.ts)$/;
+  /(?:[\\/]icons[\\/](?:plus|chevron-down|play|layers|x|party-popper|chevron-left|arrow-right|book-open-text|check|link-2|search|lightbulb)\.mjs|[\\/]FlashcardsIcon\.ts)$/;
 const APP_HELPERS =
   /[\\/]shared[\\/](?:navigation[\\/]paths|product[\\/]studyRules|ui[\\/](?:FocusRequestContext|useFirstLoadNotice))\.ts$/;
 

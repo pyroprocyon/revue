@@ -1,11 +1,12 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useLocation, useParams, useOutletContext } from 'react-router';
-import { ArrowRight, CalendarClock, Layers, Trophy } from 'lucide-react';
+import { ArrowRight, CalendarClock, ChevronLeft, Layers, Trophy } from 'lucide-react';
 import {
   ReviewFailure,
   type RatingRequest,
   type ReviewSelection,
+  type ReviewTopic,
   type StudyCard,
   type StudyQueue,
 } from '../application/reviews';
@@ -14,12 +15,18 @@ import { SavedCard } from './SavedCard';
 import { rememberReview, forgetReview } from './pausedReview';
 import { RatingButtons } from './RatingButtons';
 import type { Rating } from './ratings';
-import { nextReviewText, reviewAction, statusPanel } from './reviewPresentation';
+import { countDueCards, nextReviewText, reviewAction, statusPanel } from './reviewPresentation';
 import { ReviewHeading } from './ReviewHeading';
 import { REVIEW_BATCH_SIZE } from '../../../shared/product/studyRules';
 import { cardNoun } from '../../../shared/ui/cardCount';
-import { primaryButton, secondaryButton } from '../../../shared/ui/buttonStyles';
-import { TODAY_PATH, isReviewTopic } from '../../../shared/navigation/paths';
+import {
+  accountLink,
+  blueAccentButton,
+  indigoGlassButton,
+  neutralGlassSurface,
+  secondaryButton,
+} from '../../../shared/ui/buttonStyles';
+import { TODAY_PATH, isReviewTopic, reviewTopicPath } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
@@ -119,7 +126,7 @@ function NoCardsReady({
             : 'Come back when more cards are due.'}
         </p>
       </div>
-      <Link className={`${primaryButton} max-w-full`} to={TODAY_PATH}>
+      <Link className={`${indigoGlassButton} max-w-full`} to={TODAY_PATH}>
         <span className="min-w-0 wrap-anywhere">Back to Today</span>
         <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
       </Link>
@@ -232,7 +239,7 @@ function ReviewBatch({ cards, onFinish, onConfirmed }: Readonly<{ cards: StudyCa
                   onClick={() => {
                     if (pending.current) void submit(pending.current);
                   }}
-                  className={`${primaryButton} mt-4 w-full`}
+                  className={`${indigoGlassButton} mt-4 w-full`}
                 >
                   Retry rating
                 </button>
@@ -242,7 +249,7 @@ function ReviewBatch({ cards, onFinish, onConfirmed }: Readonly<{ cards: StudyCa
               </div>
             );
           return mode === 'SHOWN' ? (
-            <button type="button" onClick={() => rate('again', mode)} className={`${primaryButton} w-full`}>
+            <button type="button" onClick={() => rate('again', mode)} className={`${indigoGlassButton} w-full`}>
               {index + 1 === batch.length ? 'Finish batch' : 'Next card'}
               <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
             </button>
@@ -275,22 +282,46 @@ function ReviewCompletion({
   const query = useTodayQueue(selection);
   const learnerWide = useTodayQueue();
   const { username } = useOutletContext<{ username: string }>();
-  const remaining = query.data ? query.data.dueCards + query.data.newCards : 0;
-  const unfinished = query.data ? query.data.dueCards + (query.data.unintroducedCards ?? query.data.newCards) : 0;
+  const requestFocus = useContext(FocusRequestContext);
+  const backToToday = useRef<HTMLAnchorElement>(null);
+  const currentAction = useRef<HTMLElement>(null);
+  const detachedAction = useRef<{ element: HTMLElement; wasFocused: boolean }>(null);
+  const reviewActionRef = useCallback((action: HTMLElement | null) => {
+    if (!action && currentAction.current) {
+      const element = currentAction.current;
+      detachedAction.current = { element, wasFocused: document.activeElement === element };
+    }
+    currentAction.current = action;
+  }, []);
+  useLayoutEffect(() => {
+    const action = detachedAction.current;
+    detachedAction.current = null;
+    if (action && !action.element.isConnected && document.activeElement === document.body) {
+      requestFocus(backToToday.current, action.wasFocused ? undefined : action.element);
+    }
+  });
+  const topic = confirmedCompletionQueue(query);
+  const remaining = topic ? topic.dueCards + topic.newCards : 0;
+  const unfinished = topic ? topic.dueCards + (topic.unintroducedCards ?? topic.newCards) : 0;
   useEffect(() => {
-    if (query.isSuccess && !query.isFetching && unfinished === 0) forgetReview(username, selection.topic);
-  }, [query.isSuccess, query.isFetching, unfinished, username, selection.topic]);
+    if (topic && !query.isFetching && unfinished === 0) forgetReview(username, selection.topic);
+  }, [topic, query.isFetching, unfinished, username, selection.topic]);
+  const caughtUp = topic !== undefined && remaining === 0;
+  const today = caughtUp ? confirmedCompletionQueue(learnerWide) : undefined;
+  const otherTopics = today?.topics?.filter((topic) => topic.id !== selection.topic && topic.dueCards > 0) ?? [];
+  const nextTopic = otherTopics[0];
+  const checkingNextReview = (!topic && query.isFetching) || (caughtUp && !today && learnerWide.isFetching);
   const celebrated = count > 0;
   return (
-    <section className={`review-result screen-enter mt-3 ${celebrated ? 'review-completion' : 'result-panel'}`}>
+    <section className={`review-result screen-enter ${celebrated ? 'review-completion' : 'result-panel mt-3'}`}>
       <ReviewCompletionSummary
         count={count}
-        status={query.isSuccess ? remainingText(remaining, query.data.availableCards, title) : title}
+        status={topic ? remainingText(remaining, topic.availableCards, title) : title}
       />
-      <div className={celebrated ? 'review-completion-follow' : 'mt-4 space-y-4'}>
+      <div className={`review-completion-details ${celebrated ? 'review-completion-follow' : 'mt-4 space-y-4'}`}>
         <div className="review-completion-feedback space-y-3 empty:hidden">
           {note && <output className="block text-body text-muted">{note}</output>}
-          {query.isPending && (
+          {checkingNextReview && (
             <WhenSlow>
               <LoadingStatus>Checking your remaining cards…</LoadingStatus>
             </WhenSlow>
@@ -298,27 +329,24 @@ function ReviewCompletion({
           {query.isError && (
             <QueueError error={query.error} retry={() => void query.refetch()} busy={query.isFetching} />
           )}
-          {query.isSuccess && remaining === 0 && learnerWide.isSuccess && !learnerWide.isFetching && (
-            <AfterThisTopic today={learnerWide.data} finishedTopic={selection.topic} />
-          )}
+          {!nextTopic && <NextReviewDate today={today} />}
         </div>
-        <div className={celebrated ? 'review-completion-actions review-dock' : 'flex flex-wrap gap-3'}>
-          {query.isSuccess && remaining > 0 && (
-            <button type="button" onClick={onContinue} className={primaryButton}>
-              <span className="min-w-0 wrap-anywhere">
-                {remaining >= REVIEW_BATCH_SIZE ? `Continue with ${REVIEW_BATCH_SIZE}` : reviewAction(remaining)}
-              </span>
-              <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
-            </button>
-          )}
-          <Link to={TODAY_PATH} className={remaining > 0 ? secondaryButton : primaryButton}>
-            <span className="min-w-0 wrap-anywhere">Back to Today</span>
-            {celebrated && <ArrowRight aria-hidden="true" className="size-5 shrink-0" />}
-          </Link>
-        </div>
+        {nextTopic && <ReviewHandoff topic={nextTopic} actionRef={reviewActionRef} />}
+        <CompletionActions
+          remaining={remaining}
+          celebrated={celebrated}
+          dueElsewhere={countDueCards(otherTopics)}
+          onContinue={onContinue}
+          actionRef={reviewActionRef}
+          backRef={backToToday}
+        />
       </div>
     </section>
   );
+}
+
+function confirmedCompletionQueue(query: ReturnType<typeof useTodayQueue>) {
+  return query.isSuccess && query.isFetchedAfterMount ? query.data : undefined;
 }
 
 function ReviewCompletionSummary({ count, status }: Readonly<{ count: number; status: string }>) {
@@ -364,23 +392,81 @@ function ReviewCompletionSummary({ count, status }: Readonly<{ count: number; st
  * Overall claims come only from the learner's full Today summary; new cards are never counted as due. The previous
  * server's summary has no topics and an older next-date rule, so it supports no overall claim.
  */
-function AfterThisTopic({ today, finishedTopic }: Readonly<{ today: StudyQueue; finishedTopic: string }>) {
-  if (!today.topics) return null;
-  const dueElsewhere = today.topics
-    .filter((topic) => topic.id !== finishedTopic)
-    .reduce((total, topic) => total + topic.dueCards, 0);
-  if (dueElsewhere > 0) {
-    return (
-      <p className="review-completion-next text-label font-semibold text-accent">
-        {dueElsewhere === 1 ? '1 card is due in another topic.' : `${dueElsewhere} cards are due in other topics.`}
-      </p>
-    );
-  }
-  if (today.dueCards > 0 || today.newCards > 0 || !today.nextReviewDate) return null;
+function NextReviewDate({ today }: Readonly<{ today: StudyQueue | undefined }>) {
+  if (!today?.topics || today.dueCards > 0 || today.newCards > 0 || !today.nextReviewDate) return null;
   return (
     <p className="review-completion-next text-label font-semibold text-accent">
       Next review: {nextReviewText(today.nextReviewDate)}
     </p>
+  );
+}
+
+function ReviewHandoff({ topic, actionRef }: Readonly<{ topic: ReviewTopic; actionRef: Ref<HTMLAnchorElement> }>) {
+  const labelId = useId();
+  const topicId = useId();
+  return (
+    <section aria-labelledby={labelId} className="review-completion-next-panel">
+      <div className="review-completion-topic">
+        <p id={labelId} className="text-support font-bold text-saved-set">
+          Up next
+        </p>
+        <h2 id={topicId} className="mt-1 text-section leading-tight font-bold tracking-tight wrap-anywhere">
+          {topic.title}
+        </h2>
+      </div>
+      <Link
+        ref={actionRef}
+        to={reviewTopicPath(topic.id)}
+        aria-describedby={topicId}
+        className={`${blueAccentButton} review-completion-next-action max-w-full`}
+      >
+        <span className="min-w-0 wrap-anywhere">{reviewAction(topic.dueCards)}</span>
+        <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
+      </Link>
+    </section>
+  );
+}
+
+function CompletionActions({
+  remaining,
+  celebrated,
+  dueElsewhere,
+  onContinue,
+  actionRef,
+  backRef,
+}: Readonly<{
+  remaining: number;
+  celebrated: boolean;
+  dueElsewhere: number;
+  onContinue: () => void;
+  actionRef: Ref<HTMLButtonElement>;
+  backRef: Ref<HTMLAnchorElement>;
+}>) {
+  const hasNextTopic = dueElsewhere > 0;
+  const group = hasNextTopic ? 'review-completion-footer' : 'review-completion-actions review-dock';
+  const batchBack = remaining > 0 ? secondaryButton : indigoGlassButton;
+  const back = hasNextTopic ? `${accountLink} ${neutralGlassSurface} max-w-full gap-2 border border-line` : batchBack;
+  return (
+    <div className={celebrated || hasNextTopic ? group : 'flex flex-wrap gap-3'}>
+      {hasNextTopic && (
+        <p className="text-support text-muted">
+          {dueElsewhere === 1 ? '1 card is due in another topic.' : `${dueElsewhere} cards are due in other topics.`}
+        </p>
+      )}
+      {remaining > 0 && (
+        <button ref={actionRef} type="button" onClick={onContinue} className={indigoGlassButton}>
+          <span className="min-w-0 wrap-anywhere">
+            {remaining >= REVIEW_BATCH_SIZE ? `Continue with ${REVIEW_BATCH_SIZE}` : reviewAction(remaining)}
+          </span>
+          <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
+        </button>
+      )}
+      <Link ref={backRef} to={TODAY_PATH} className={back}>
+        {hasNextTopic && <ChevronLeft aria-hidden="true" className="size-5 shrink-0" />}
+        <span className="min-w-0 wrap-anywhere">Back to Today</span>
+        {celebrated && !hasNextTopic && <ArrowRight aria-hidden="true" className="size-5 shrink-0" />}
+      </Link>
+    </div>
   );
 }
 
@@ -396,7 +482,7 @@ function QueueError({ error, retry, busy }: Readonly<{ error: Error; retry: () =
   return (
     <div>
       <p role="alert">Your cards couldn’t load. Try again.</p>
-      <button type="button" disabled={busy} onClick={retry} className={`${primaryButton} mt-4`}>
+      <button type="button" disabled={busy} onClick={retry} className={`${indigoGlassButton} mt-4`}>
         Try again
       </button>
     </div>

@@ -85,7 +85,7 @@ function spoken(element: HTMLElement) {
 
 async function paste(text: string) {
   await screen.findByRole('link', { name: 'Philippine geography' });
-  fireEvent.change(screen.getByLabelText('Your text'), { target: { value: text } });
+  fireEvent.change(screen.getByLabelText('Questions and answers'), { target: { value: text } });
 }
 
 function previewRow(name: RegExp) {
@@ -109,7 +109,8 @@ describe('paste import', () => {
       'false',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: `Import ${count(3, 'cards')}` }));
+    expect(screen.queryByRole('button', { name: `Import ${count(3, 'cards')}` })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: `Fix ${count(1, 'card')}` }));
     expect(server.imports).toHaveLength(0);
     expect(document.activeElement).toBe(answer);
 
@@ -217,7 +218,7 @@ describe('paste import', () => {
     ]);
   });
 
-  it('offers Explanation for a pasted answer over 300 characters, so its extra details can move there', async () => {
+  it('offers Explanation for a pasted answer over 190 characters, so its extra details can move there', async () => {
     const server = fakeDeckServer();
     renderApp(pastePage);
     const keyIdea = 'Typhoons form over warm ocean water.';
@@ -227,10 +228,9 @@ describe('paste import', () => {
     await screen.findByRole('heading', { name: 'Preview cards' });
 
     const answer = screen.getByLabelText('Answer');
-    expect(screen.getByText('Shorten the answer to 300 characters.')).toBeDefined();
-    expect(answer.getAttribute('aria-describedby')).toContain(
-      screen.getByText(/Move extra details to Explanation\.$/).id,
-    );
+    const guidance = screen.getByText('Max 190 characters. Move details to Explanation.');
+    expect(answer.getAttribute('aria-describedby')).toContain(guidance.id);
+    expect(guidance.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.change(answer, { target: { value: keyIdea } });
     fireEvent.change(screen.getByLabelText('Explanation'), { target: { value: details.trim() } });
     fireEvent.click(screen.getByRole('button', { name: `Import ${count(1, 'card')}` }));
@@ -239,6 +239,21 @@ describe('paste import', () => {
     expect(server.imports[0].cards).toEqual([
       { question: 'What powers a typhoon?', answer: keyIdea, explanation: details.trim() },
     ]);
+  });
+
+  it('counts cards that need fixing and offers import after the last one is fixed', async () => {
+    const server = fakeDeckServer();
+    renderApp(pastePage);
+    await paste('First question?\n\nSecond question?\n\nThird question?\nThird answer.');
+    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(3, 'cards')}` }));
+    fireEvent.click(await screen.findByRole('button', { name: `Fix ${count(2, 'cards')}` }));
+    fireEvent.change(screen.getByLabelText('Answer'), { target: { value: 'First answer.' } });
+    fireEvent.click(screen.getByRole('button', { name: `Fix ${count(1, 'card')}` }));
+    expect(screen.getByLabelText('Question')).toHaveProperty('value', 'Second question?');
+    expect(document.activeElement).toBe(screen.getByLabelText('Answer'));
+    fireEvent.change(screen.getByLabelText('Answer'), { target: { value: 'Second answer.' } });
+    expect(screen.getByRole('button', { name: `Import ${count(3, 'cards')}` })).toBeDefined();
+    expect(server.imports).toHaveLength(0);
   });
 
   it('removes a card from the import, offers Undo in its place and counts what will be saved', async () => {
@@ -285,6 +300,28 @@ describe('paste import', () => {
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
   });
 
+  it('offers Undo and Edit text together after the last card is removed', async () => {
+    const server = fakeDeckServer();
+    renderApp(pastePage);
+    await paste('What is a strait?\nA narrow waterway.');
+    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(1, 'card')}` }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Card 1, What is a strait\?/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove card' }));
+
+    const recovery = within(screen.getByRole('listitem'));
+    expect(recovery.getByRole('heading', { name: 'No cards left to import' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Import / })).toBeNull();
+    const undo = recovery.getByRole('button', { name: 'Undo' });
+    await waitFor(() => expect(document.activeElement).toBe(undo));
+    fireEvent.click(undo);
+    expect(await screen.findByRole('button', { name: `Import ${count(1, 'card')}` })).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove card' }));
+    fireEvent.click(within(screen.getByRole('listitem')).getByRole('button', { name: 'Edit text' }));
+    expect(await screen.findByLabelText('Questions and answers')).toHaveProperty('value', '');
+    expect(server.imports).toHaveLength(0);
+  });
+
   it('returns to the text with the preview’s changes kept and previews them again', async () => {
     fakeDeckServer();
     renderApp(pastePage);
@@ -294,7 +331,7 @@ describe('paste import', () => {
     fireEvent.change(screen.getByLabelText('Answer'), { target: { value: 'A narrow channel.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
 
-    const text = (await screen.findByLabelText('Your text')) as HTMLTextAreaElement;
+    const text = (await screen.findByLabelText('Questions and answers')) as HTMLTextAreaElement;
     expect(text.value).toBe(
       'Q: What is an archipelago?\nA: A group of islands.\n\nQ: What is a strait?\nA: A narrow channel.\n\n' +
         'Q: What is an isthmus?\nA: A narrow strip of land.',
@@ -326,7 +363,7 @@ describe('paste import', () => {
     fireEvent.change(explanation, { target: { value: 'Also called the bicuspid valve.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
 
-    const text = (await screen.findByLabelText('Your text')) as HTMLTextAreaElement;
+    const text = (await screen.findByLabelText('Questions and answers')) as HTMLTextAreaElement;
     expect(text.value).toBe('#separator:tab\n#revue:as typed\nWhich valve?\tMitral\tAlso called the bicuspid valve.');
     fireEvent.click(screen.getByRole('button', { name: `Preview ${count(1, 'card')}` }));
     fireEvent.click(await screen.findByRole('button', { name: `Import ${count(1, 'card')}` }));
@@ -354,7 +391,7 @@ describe('paste import', () => {
     fireEvent.change(screen.getByLabelText('Answer'), { target: { value: 'Two atria, two ventricles' } });
     fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
 
-    const text = (await screen.findByLabelText('Your text')) as HTMLTextAreaElement;
+    const text = (await screen.findByLabelText('Questions and answers')) as HTMLTextAreaElement;
     expect(text.value).toBe(
       'Q: Which valve?\nA: Mitral\n\nQ: Which valve?\nA: Mitral\n\nQ: Which valve?\nA: Mitral\n\n' +
         'Q: How many chambers?\nA: Two atria, two ventricles',
@@ -369,7 +406,7 @@ describe('paste import', () => {
   it('waits to import until the deck loads, and offers a retry when it can’t', async () => {
     const server = fakeDeckServer({ failedDeckLists: 1 });
     renderApp(pastePage);
-    fireEvent.change(await screen.findByLabelText('Your text'), { target: { value: 'One?\n1' } });
+    fireEvent.change(await screen.findByLabelText('Questions and answers'), { target: { value: 'One?\n1' } });
     fireEvent.click(screen.getByRole('button', { name: `Preview ${count(1, 'card')}` }));
 
     const alert = await screen.findByRole('alert');
@@ -386,18 +423,28 @@ describe('paste import', () => {
   it('keeps the text when it has no cards or more than 200, and says what to change', async () => {
     fakeDeckServer();
     renderApp(pastePage);
-    fireEvent.click(await screen.findByRole('button', { name: 'Preview cards' }));
+    const input = await screen.findByLabelText('Questions and answers');
+    const format = screen.getByText(/Question on one line, answer on the next/);
+    expect(format.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const preview = await screen.findByRole('button', { name: 'Preview cards' });
+    expect(preview).toHaveProperty('disabled', true);
+    await paste('#separator:tab\n#html:false');
+    expect(preview).toHaveProperty('disabled', false);
+    fireEvent.click(preview);
     expect(spoken(screen.getByRole('alert'))).toBe('Paste at least one question with its answer.');
-    expect(document.activeElement).toBe(screen.getByLabelText('Your text'));
+    expect(document.activeElement).toBe(screen.getByLabelText('Questions and answers'));
 
     const tooMany = Array.from({ length: 201 }, (_, index) => `Question ${index + 1}?\nAnswer`).join('\n\n');
     await paste(tooMany);
-    expect(spoken(screen.getByRole('alert'))).toBe(
+    const limit = screen.getByRole('alert');
+    expect(spoken(limit)).toBe(
       'This text has 201 cards. Paste up to 200 at a time, then paste the rest after importing.',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Preview cards' }));
+    expect(limit.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(input.getAttribute('aria-describedby')).toContain(limit.id);
+    expect(screen.getByRole('button', { name: 'Preview cards' })).toHaveProperty('disabled', true);
     expect(screen.getByRole('heading', { name: 'Paste cards' })).toBeDefined();
-    expect((screen.getByLabelText('Your text') as HTMLTextAreaElement).value).toBe(tooMany);
+    expect((screen.getByLabelText('Questions and answers') as HTMLTextAreaElement).value).toBe(tooMany);
   });
 
   it('keeps the preview after an unknown result and retries with the same key', async () => {
@@ -418,7 +465,8 @@ describe('paste import', () => {
       'We couldn’t confirm the import. Check your connection, then import again. Trying again won’t add the cards twice.',
     );
     expect(screen.getByRole('heading', { name: 'Preview cards' })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: `Import ${count(2, 'cards')}` }));
+    expect(screen.queryByText('Ready to import')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry import' }));
 
     await screen.findByText('2 cards imported.');
     expect(server.imports).toHaveLength(2);
@@ -436,6 +484,13 @@ describe('paste import', () => {
     expect(spoken(await screen.findByRole('alert'))).toBe(
       `${roomForOne} Remove 2 cards from this import, or delete cards you no longer need.`,
     );
+    expect(screen.queryByText('Ready to import')).toBeNull();
+    expect(screen.queryByRole('button', { name: `Import ${count(3, 'cards')}` })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit batch' }));
+    expect(screen.getByLabelText('Questions and answers')).toHaveProperty('value', 'One?\n1\n\nTwo?\n2\n\nThree?\n3');
+    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(3, 'cards')}` }));
+    expect(await screen.findByRole('button', { name: 'Edit batch' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Retry import' })).toBeDefined();
     fireEvent.click(previewRow(/^Card 3, Three\?/));
     fireEvent.click(screen.getByRole('button', { name: 'Remove card' }));
     expect(spoken(screen.getByRole('alert'))).toBe(
@@ -486,7 +541,7 @@ describe('paste import', () => {
       const server = fakeDeckServer();
       renderApp(pastePage);
       await paste('Private question?\nPrivate answer');
-      if (preparedToken) fireEvent.input(screen.getByLabelText('Your text'));
+      if (preparedToken) fireEvent.input(screen.getByLabelText('Questions and answers'));
       fireEvent.click(screen.getByRole('button', { name: `Preview ${count(1, 'card')}` }));
       const importButton = await screen.findByRole('button', { name: `Import ${count(1, 'card')}` });
 
@@ -506,10 +561,21 @@ describe('paste import', () => {
     fakeDeckServer();
     renderApp('/library/decks/7');
     fireEvent.click((await screen.findAllByRole('button', { name: 'Add card' }))[0]);
-    fireEvent.click(await screen.findByRole('link', { name: 'Paste many cards at once' }));
+    fireEvent.click(
+      await within(await screen.findByRole('dialog', { name: 'New card' })).findByRole('link', { name: 'Paste cards' }),
+    );
     expect(await screen.findByRole('heading', { name: 'Paste cards', level: 1 })).toBeDefined();
     expect((await screen.findByRole('link', { name: 'Philippine geography' })).getAttribute('href')).toBe(
       '/library/decks/7',
     );
+  });
+
+  it('opens the paste page directly from an existing deck', async () => {
+    fakeDeckServer();
+    renderApp('/library/decks/7');
+    const link = await screen.findByRole('link', { name: 'Paste cards' });
+    expect(link.getAttribute('href')).toBe(pastePage);
+    fireEvent.click(link);
+    expect(await screen.findByLabelText('Questions and answers')).toBeDefined();
   });
 });

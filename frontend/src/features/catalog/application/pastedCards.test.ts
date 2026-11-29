@@ -39,13 +39,13 @@ describe('pasted cards', () => {
     expect(parsePastedCards(' \n\n\t\n')).toEqual([]);
   });
 
-  it('flags a missing or blank field, a question over 500 characters, an answer over 300 and an explanation over 2,000', () => {
+  it('flags a missing or blank field, a question over 500 characters, an answer over 190 and an explanation over 2,000', () => {
     expect(cardProblems({ question: '  ', answer: 'Answer' })).toEqual({
       question: 'missing',
       answer: null,
       explanation: null,
     });
-    expect(cardProblems({ question: 'q'.repeat(501), answer: 'a'.repeat(301), explanation: 'e'.repeat(2001) })).toEqual(
+    expect(cardProblems({ question: 'q'.repeat(501), answer: 'a'.repeat(191), explanation: 'e'.repeat(2001) })).toEqual(
       {
         question: 'too-long',
         answer: 'too-long',
@@ -54,7 +54,7 @@ describe('pasted cards', () => {
     );
     const longest = {
       question: ` ${'q'.repeat(500)} `,
-      answer: ` ${'a'.repeat(300)} `,
+      answer: ` ${'a'.repeat(190)} `,
       explanation: ` ${'e'.repeat(2000)} `,
     };
     expect(needsFix(longest)).toBe(false);

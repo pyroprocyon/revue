@@ -58,6 +58,7 @@ export function LibraryPage({ data, showLoading }: Readonly<{ data: LibraryRoute
   return (
     <WorkspacePage
       title={browsingSet ? undefined : 'Library'}
+      className="library-page"
       headingAction={!browsingSet && (createInHeading || saved) && <CreateDeckLink />}
       focusHeading={!focusDeletedDeckNotice}
       headerControls={

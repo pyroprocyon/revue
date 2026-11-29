@@ -8,9 +8,9 @@ import { InstallRevue } from './InstallRevue';
 import { useAccountGateway } from './AccountProvider';
 import {
   accountLink,
-  destructiveOutlineButton,
+  destructiveGlassOutlineButton,
   inlineConfirmationButton,
-  neutralOutlineButton,
+  neutralGlassOutlineButton,
 } from '../../../shared/ui/buttonStyles';
 import { SIGN_IN_PATH } from '../../../shared/navigation/paths';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
@@ -108,7 +108,7 @@ export function AccountPage() {
               <button
                 ref={stay}
                 type="button"
-                className={`${neutralOutlineButton} ${confirmationButton}`}
+                className={`${neutralGlassOutlineButton} ${confirmationButton}`}
                 aria-disabled={busy}
                 onClick={closeConfirmation}
                 onKeyDown={closeOnEscape}
@@ -117,7 +117,7 @@ export function AccountPage() {
               </button>
               <button
                 type="button"
-                className={`${destructiveOutlineButton} ${confirmationButton}`}
+                className={`${destructiveGlassOutlineButton} ${confirmationButton}`}
                 aria-disabled={busy}
                 onClick={() => void signOut()}
                 onKeyDown={closeOnEscape}

@@ -27,7 +27,7 @@ import { PasteDock } from './PasteDock';
 import { ROW_SELECTION_HINT, moveRowSelection } from './rowSelection';
 import { TextField } from './TextField';
 import { DECKS_UNAVAILABLE_TEXT } from './decksUnavailable';
-import { useDeckWrite, type DeckWriteState } from './useDecks';
+import type { DeckWriteState, useDeckWrite } from './useDecks';
 import { useTwoPanes } from './useTwoPanes';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import { deckPath } from '../../../shared/navigation/paths';
@@ -35,7 +35,7 @@ import { importedCardsState } from '../../../shared/navigation/routeState';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { NavigationLink } from '../../../shared/ui/NavigationLink';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
-import { primaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel, cardNoun } from '../../../shared/ui/cardCount';
 import { useStillMounted } from '../../../shared/ui/useStillMounted';
 
@@ -58,7 +58,7 @@ const FIELD_PROBLEM_TEXT: ProblemText = {
   },
   answer: {
     missing: 'Add an answer.',
-    'too-long': `Shorten the answer to ${CARD_FIELD_MAX_LENGTH.answer} characters.`,
+    'too-long': `Max ${CARD_FIELD_MAX_LENGTH.answer} characters. Move details to Explanation.`,
   },
   explanation: {
     'too-long': `Shorten the explanation to ${CARD_FIELD_MAX_LENGTH.explanation.toLocaleString('en-US')} characters.`,
@@ -77,6 +77,7 @@ type PastePreviewProps = {
   destination: ImportDestination;
   requestId: string;
   cards: PastedCard[];
+  write: ReturnType<typeof useDeckWrite>;
   /** Receives the cards when the learner changed them here, so the text can keep those changes. */
   onEditText: (editedCards: PastedCard[] | null) => void;
   onImported: () => void;
@@ -88,6 +89,7 @@ export function PastePreview({
   destination,
   requestId,
   cards,
+  write,
   onEditText,
   onImported,
 }: Readonly<PastePreviewProps>) {
@@ -96,7 +98,6 @@ export function PastePreview({
   const navigate = useNavigate();
   const requestFocus = useContext(FocusRequestContext);
   const stillMounted = useStillMounted();
-  const write = useDeckWrite();
   const [rows, setRows] = useState<PreviewRow[]>(() => cards.map((card, key) => ({ ...card, key })));
   const [openKey, setOpenKey] = useState<number | null>(() => firstKeyNeedingFix(rows));
   const [edited, setEdited] = useState(false);
@@ -109,6 +110,10 @@ export function PastePreview({
   const dock = useRef<HTMLDivElement>(null);
   const keysHintId = useId();
   const cardsToFix = rows.filter(needsFix).length;
+  const availableCards = capacityBelowBatch(write.state, rows.length);
+  const canEditBatch = destination.status === 'found' && availableCards !== null && cardsToFix === 0;
+  const retryImport = write.state.status === 'failed' && write.state.reason === 'unknown';
+  const actionLabel = previewActionLabel(cardsToFix, rows.length, canEditBatch, retryImport);
   const paneRow = wide ? rowInPane(rows, openKey) : undefined;
   // Fixing the fallback card changes which card the fallback picks, so the pane keeps the card it shows.
   if (paneRow && paneRow.key !== openKey) setOpenKey(paneRow.key);
@@ -176,29 +181,40 @@ export function PastePreview({
     );
   }
 
+  function editText() {
+    onEditText(edited ? rows : null);
+  }
+
   const items = listWithRemovedPlaceholder(rows, removed);
   return (
     <WorkspacePage
       title="Preview cards"
-      aboveTitle={<EditTextButton onClick={() => onEditText(edited ? rows : null)} disabled={write.saving} />}
+      aboveTitle={<EditTextButton onClick={editText} disabled={write.saving} />}
       subtitle={<PreviewSummary cardCount={rows.length} destination={destination} />}
       status={
-        rows.length > 0 && (
+        rows.length > 0 &&
+        (canEditBatch ? (
+          <CapacityStatus available={availableCards} cards={rows.length} onRetry={confirmImport} />
+        ) : (
           <PreviewStatus
             cardsToFix={cardsToFix}
-            canImport={destination.status === 'found'}
+            canImport={destination.status === 'found' && availableCards === null && !retryImport && !write.saving}
             onShowCardToFix={showFirstCardToFix}
           />
-        )
+        ))
       }
     >
       <fieldset ref={cardArea} disabled={write.saving} aria-busy={write.saving} className="grid min-w-0 gap-3">
         <output className="sr-only">{announcement}</output>
-        {rows.length === 0 && (
-          <p className="text-body text-muted">No cards left to import. Undo a removal or edit your text.</p>
+        {rows.length === 0 && removed === null && (
+          <p className="text-body text-muted">No cards left to import. Edit your text to add cards.</p>
         )}
-        <div ref={panes} className={wide ? twoPanes : 'grid'}>
-          <ol aria-label="Cards to import" className="@container/preview grid">
+        <div ref={panes} className={paneRow ? twoPanes : 'grid'}>
+          <ol
+            aria-label="Cards to import"
+            data-connected={!wide && rows.length > 0 ? '' : undefined}
+            className="paste-preview-list @container/preview grid"
+          >
             {items.map((item, index) => {
               const shape = RUN_SHAPE[runPosition(items, index, listOpenKey)];
               if (item.kind === 'removed') {
@@ -209,6 +225,7 @@ export function PastePreview({
                     removed={item.removed}
                     undoRef={undoButton}
                     onUndo={() => undoRemoval(item.removed)}
+                    onEditText={rows.length === 0 ? editText : undefined}
                   />
                 );
               }
@@ -238,52 +255,61 @@ export function PastePreview({
               );
             })}
           </ol>
-          {paneRow && (
-            <section
-              key={paneRow.key}
-              aria-label="Selected card"
-              data-preview-card={paneRow.key}
-              className={openCardInPane}
-            >
-              <CardEditor
-                row={paneRow}
-                number={rows.indexOf(paneRow) + 1}
-                cardCount={rows.length}
-                onChange={(change) => updateRow(paneRow.key, change)}
-                onRemove={() => remove(paneRow)}
-              />
-            </section>
-          )}
+          <div className={paneRow ? 'paste-preview-pane' : 'contents'}>
+            {paneRow && (
+              <section
+                key={paneRow.key}
+                aria-label="Selected card"
+                data-preview-card={paneRow.key}
+                className="grid min-h-0 min-w-0 overflow-y-auto px-5 pt-2 pb-2"
+              >
+                <CardEditor
+                  row={paneRow}
+                  number={rows.indexOf(paneRow) + 1}
+                  cardCount={rows.length}
+                  onChange={(change) => updateRow(paneRow.key, change)}
+                  onRemove={() => remove(paneRow)}
+                />
+              </section>
+            )}
+            {rows.length > 0 && (
+              <PasteDock
+                ref={dock}
+                inPane={Boolean(paneRow)}
+                problem={
+                  destination.status === 'found' ? (
+                    <ImportProblem state={write.state} cardCount={rows.length} deckId={deckId} />
+                  ) : (
+                    <DestinationProblem destination={destination} />
+                  )
+                }
+              >
+                <button
+                  type="button"
+                  onClick={canEditBatch ? editText : confirmImport}
+                  disabled={destination.status !== 'found'}
+                  className={indigoGlassButton}
+                >
+                  {write.saving ? 'Importing…' : actionLabel}
+                </button>
+              </PasteDock>
+            )}
+          </div>
         </div>
         {wide && (
           <p id={keysHintId} hidden>
             {ROW_SELECTION_HINT}
           </p>
         )}
-        {rows.length > 0 && (
-          <PasteDock
-            ref={dock}
-            problem={
-              destination.status === 'found' ? (
-                <ImportProblem state={write.state} cardCount={rows.length} deckId={deckId} />
-              ) : (
-                <DestinationProblem destination={destination} />
-              )
-            }
-          >
-            <button
-              type="button"
-              onClick={confirmImport}
-              disabled={destination.status !== 'found'}
-              className={primaryButton}
-            >
-              {write.saving ? 'Importing…' : `Import ${cardCountLabel(rows.length)}`}
-            </button>
-          </PasteDock>
-        )}
       </fieldset>
     </WorkspacePage>
   );
+}
+
+function previewActionLabel(cardsToFix: number, cards: number, editBatch: boolean, retry: boolean) {
+  if (cardsToFix > 0) return `Fix ${cardCountLabel(cardsToFix)}`;
+  if (editBatch) return 'Edit batch';
+  return retry ? 'Retry import' : `Import ${cardCountLabel(cards)}`;
 }
 
 function firstKeyNeedingFix(rows: PreviewRow[]) {
@@ -371,7 +397,7 @@ function EditTextButton({ onClick, disabled }: Readonly<{ onClick: () => void; d
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="pressable -mt-3 -ml-2 inline-flex min-h-12 items-center gap-1.5 rounded-control px-2 font-semibold text-accent active:text-accent-strong"
+      className="pressable -ml-2 inline-flex min-h-12 items-center gap-1.5 rounded-control px-2 font-semibold text-accent active:text-accent-strong"
     >
       <ChevronLeft aria-hidden="true" className="size-[1em] shrink-0" />
       Edit text
@@ -407,6 +433,30 @@ function PreviewStatus({ cardsToFix, canImport, onShowCardToFix }: Readonly<Prev
 
 const dockMessage = 'rounded-card border border-line bg-surface px-4 py-3 text-support shadow-control';
 
+function CapacityStatus({
+  available,
+  cards,
+  onRetry,
+}: Readonly<{ available: number; cards: number; onRetry: () => void }>) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2">
+      <p className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-highlight-soft px-3 py-1 text-label font-semibold text-highlight-strong">
+        <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+        {available === 0 ? 'Account card limit reached' : `Remove ${cardCountLabel(cards - available)} to import`}
+      </p>
+      <button type="button" onClick={onRetry} className="pressable header-link">
+        Retry import
+      </button>
+    </div>
+  );
+}
+
+function capacityBelowBatch(state: DeckWriteState, cards: number) {
+  if (state.status !== 'failed' || state.reason !== 'card-limit') return null;
+  const available = state.availableCards ?? 0;
+  return cards > available ? available : null;
+}
+
 function ImportProblem({
   state,
   cardCount,
@@ -414,8 +464,8 @@ function ImportProblem({
 }: Readonly<{ state: DeckWriteState; cardCount: number; deckId: string }>) {
   if (state.status !== 'failed') return null;
   if (state.reason === 'card-limit') {
-    const availableCards = state.availableCards ?? 0;
-    if (cardCount <= availableCards) return null;
+    const availableCards = capacityBelowBatch(state, cardCount);
+    if (availableCards === null) return null;
     return <ImportProblemMessage>{cardLimitText(availableCards, cardCount)}</ImportProblemMessage>;
   }
   if (state.reason === 'create-conflict') {
@@ -589,9 +639,7 @@ function RowSummary({ id, answer, problem }: Readonly<{ id: string; answer: stri
 }
 
 const openCardInList =
-  'my-3 grid min-w-0 rounded-card bg-surface px-4 pt-2 pb-3 shadow-card ring-2 ring-accent/30 first:mt-0 last:mb-0 @max-[16rem]/preview:px-3';
-const openCardInPane =
-  'sticky top-4 grid max-h-[calc(100dvh_-_8rem)] min-w-0 overflow-y-auto rounded-card bg-surface px-5 pt-2 pb-4 shadow-card';
+  'my-3 grid min-w-0 rounded-card bg-surface px-4 pt-2 pb-3 shadow-card first:mt-0 last:mb-0 @max-[16rem]/preview:px-3';
 
 type CardEditorProps = {
   row: PreviewRow;
@@ -617,7 +665,7 @@ function CardEditor({ row, number, cardCount, onClose, onChange, onRemove }: Rea
           aria-expanded={true}
           aria-controls={fieldsId}
           onClick={onClose}
-          className="pressable -mx-2 flex min-h-12 items-center justify-between gap-3 rounded-control px-2 text-left text-support font-bold text-muted"
+          className="pressable -mx-2 flex min-h-12 items-center justify-between gap-3 rounded-control px-2 text-left text-support font-bold text-muted focus-visible:outline-current"
         >
           {position}
           <ChevronUp aria-hidden="true" className="size-5 shrink-0" />
@@ -639,19 +687,23 @@ function CardEditor({ row, number, cardCount, onClose, onChange, onRemove }: Rea
           value={row.question}
           maxLength={CARD_FIELD_MAX_LENGTH.question}
           error={problems.question && FIELD_PROBLEM_TEXT.question[problems.question]}
+          errorPlacement="above"
           onChange={(question) => onChange({ question })}
         />
-        <TextField
-          label="Answer"
-          growWithText
-          rows={2}
-          note="Keep it to one idea"
-          nearLimitNote={explanationShown ? 'Move extra details to Explanation.' : undefined}
-          value={row.answer}
-          maxLength={CARD_FIELD_MAX_LENGTH.answer}
-          error={problems.answer && FIELD_PROBLEM_TEXT.answer[problems.answer]}
-          onChange={(answer) => onChange({ answer })}
-        />
+        <div className="paste-preview-answer">
+          <TextField
+            label="Answer"
+            growWithText
+            rows={2}
+            note={problems.answer ? undefined : 'Keep it to one idea'}
+            nearLimitNote={explanationShown && !problems.answer ? 'Move extra details to Explanation.' : undefined}
+            value={row.answer}
+            maxLength={CARD_FIELD_MAX_LENGTH.answer}
+            error={problems.answer && FIELD_PROBLEM_TEXT.answer[problems.answer]}
+            errorPlacement="above"
+            onChange={(answer) => onChange({ answer })}
+          />
+        </div>
         {explanationShown && (
           <TextField
             label="Explanation"
@@ -662,6 +714,7 @@ function CardEditor({ row, number, cardCount, onClose, onChange, onRemove }: Rea
             value={row.explanation ?? ''}
             maxLength={CARD_FIELD_MAX_LENGTH.explanation}
             error={problems.explanation && FIELD_PROBLEM_TEXT.explanation[problems.explanation]}
+            errorPlacement="above"
             onChange={(explanation) => onChange({ explanation })}
           />
         )}
@@ -675,11 +728,7 @@ function CardEditor({ row, number, cardCount, onClose, onChange, onRemove }: Rea
             Remove card
           </button>
           {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="pressable inline-flex min-h-12 items-center rounded-control bg-accent-soft px-6 text-body font-semibold text-accent-strong"
-            >
+            <button type="button" onClick={onClose} className={`${secondaryButton} px-6!`}>
               Done
             </button>
           )}
@@ -694,25 +743,53 @@ type RemovedPlaceholderProps = {
   removed: RemovedRow;
   undoRef: Ref<HTMLButtonElement>;
   onUndo: () => void;
+  onEditText?: () => void;
 };
 
-function RemovedPlaceholder({ shape, removed, undoRef, onUndo }: Readonly<RemovedPlaceholderProps>) {
+function RemovedPlaceholder({ shape, removed, undoRef, onUndo, onEditText }: Readonly<RemovedPlaceholderProps>) {
   const question = removed.row.question.trim() || 'Card without a question';
+  const undo = (
+    <button
+      ref={undoRef}
+      type="button"
+      onClick={onUndo}
+      className={`pressable inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-control font-semibold ${
+        onEditText ? 'bg-accent-soft px-4 text-accent-strong focus-visible:outline-current' : 'px-3 text-accent'
+      }`}
+    >
+      <Undo2 aria-hidden="true" className="size-[1.125em] shrink-0" />
+      Undo
+    </button>
+  );
+
+  if (onEditText) {
+    return (
+      <li className="grid w-full max-w-[40rem] gap-4 rounded-card bg-surface p-5 shadow-card @min-[32rem]/preview:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]/preview:items-center">
+        <div className="grid min-w-0 gap-1">
+          <h2 className="text-body font-bold text-ink">No cards left to import</h2>
+          <p className="line-clamp-2 text-support wrap-anywhere text-muted">Removed “{question}”</p>
+        </div>
+        <div className="flex flex-wrap gap-2 border-t border-line pt-3 @min-[32rem]/preview:border-t-0 @min-[32rem]/preview:pt-0">
+          {undo}
+          <button
+            type="button"
+            onClick={onEditText}
+            className="pressable min-h-12 rounded-control px-4 text-support font-semibold text-accent-strong"
+          >
+            Edit text
+          </button>
+        </div>
+      </li>
+    );
+  }
+
   return (
     <li className={`${closedRowSurface} ${shape}`}>
       <span className="flex min-w-0 items-center justify-between gap-3 py-1 pr-0 pl-4 text-support text-muted">
         <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">
           Removed <span className="font-semibold text-ink">“{question}”</span>
         </span>
-        <button
-          ref={undoRef}
-          type="button"
-          onClick={onUndo}
-          className="pressable inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-control px-3 font-semibold text-accent"
-        >
-          <Undo2 aria-hidden="true" className="size-[1.125em] shrink-0" />
-          Undo
-        </button>
+        {undo}
       </span>
     </li>
   );

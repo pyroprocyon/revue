@@ -30,8 +30,10 @@ it('searches the subject index and restores both search scopes after navigation'
   renderApp('/published');
   await screen.findByRole('heading', { level: 1, name: 'Reviewers' });
   const carousel = await screen.findByRole('region', { name: 'Subjects' });
-  expect(within(carousel).getByRole('link', { name: 'Open Biology' })).toBeDefined();
-  expect(within(carousel).getByText('1 topic')).toBeDefined();
+  const biologyLink = within(carousel).getByRole('link', { name: 'Open Biology' });
+  const computingPreview = within(carousel).getByRole('button', { name: 'Next subject: Computing' });
+  expect(within(biologyLink).getByText('1 topic')).toBeDefined();
+  expect(within(computingPreview).getByText('1 topic')).toBeDefined();
   expect(within(carousel).queryByText('1 of 2')).toBeNull();
   expect(screen.queryByRole('button', { name: 'All subjects' })).toBeNull();
   expect(screen.getByRole('link', { name: 'Browse' }).getAttribute('aria-current')).toBe('page');

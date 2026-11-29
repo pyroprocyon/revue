@@ -3,7 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { useCallback, useEffect } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import { usePublicContentQueries } from '../../features/catalog/presentation/PublicContentProvider';
-import { accountTonalButton, primaryButton } from '../../shared/ui/buttonStyles';
+import { accountTonalButton, indigoGlassButton } from '../../shared/ui/buttonStyles';
 import { AccountHeaderLink, HomeLink } from '../../shared/ui/HeaderLinks';
 import { SampleCard } from '../../features/study/presentation/SampleCard';
 import { REVIEW_STEPS_INTRO, REVIEW_STEPS_TITLE, ReviewSteps } from '../../features/study/presentation/ReviewSteps';
@@ -63,12 +63,12 @@ export function LandingPage() {
           >
             How it works
           </Link>
-          <AccountActions className="ml-auto hidden gap-3 py-1 lg:flex" />
+          <AccountActions className="ml-auto hidden auto-cols-fr grid-flow-col gap-3 py-1 lg:grid" />
         </>
       }
       actions={<LandingActions />}
     >
-      <section className="flex flex-1 flex-col gap-4 max-lg:justify-center-safe sm:gap-8 lg:grid lg:flex-none lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-16 lg:pt-14">
+      <section className="landing-intro flex w-full flex-1 flex-col gap-3.5 max-sm:pt-3.5 sm:max-lg:justify-center-safe lg:grid lg:flex-none lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-16 lg:pt-14">
         <HeroText />
         <SampleCard />
       </section>
@@ -96,24 +96,15 @@ export function LandingPage() {
 function HeroText() {
   return (
     <div className="landing-hero min-w-0">
-      <h1 className="text-hero font-extrabold tracking-[-0.03em] max-sm:text-hero-compact lg:text-hero-lg">
-        <span className="text-accent lg:block">Review</span> <span className="lg:block">before</span>{' '}
-        <span className="block">
-          <span className="relative inline-block">
-            {'it’s'}
-            <span
-              aria-hidden="true"
-              className="absolute inset-x-0 -bottom-1.5 h-1.5 rounded-full bg-highlight lg:-bottom-3 lg:h-2.5"
-            />
-          </span>{' '}
-          due.
-        </span>
+      <h1 className="landing-hero-title text-hero font-extrabold tracking-[-0.03em] max-sm:text-hero-compact max-lg:leading-[0.96] max-lg:tracking-[-0.045em] lg:text-hero-lg">
+        <span className="lg:block">Review</span> <span className="lg:block">before</span>{' '}
+        <span className="block text-accent">it’s due.</span>
       </h1>
-      <div className="landing-hero-copy mt-4 lg:mt-9">
+      <div className="landing-hero-copy mt-2.5 sm:mt-4 lg:mt-9">
         <p className="text-lead font-bold text-balance max-sm:text-xl/6 lg:text-lead-lg">
           You do the thinking. Revue handles the timing.
         </p>
-        <p className="mt-2 max-w-xl text-body tracking-[0.01em] text-muted max-sm:text-base/6 lg:mt-3 lg:text-[1.3125rem] lg:leading-[1.45]">
+        <p className="mt-2 max-w-xl text-body tracking-[0.01em] text-muted max-sm:text-base/6 sm:max-lg:text-balance lg:mt-3 lg:text-[1.3125rem] lg:leading-[1.45]">
           Got an answer in mind? Flip the card, see how close you got, and rate it.
         </p>
       </div>
@@ -130,7 +121,7 @@ function LandingActions() {
       <div className="landing-browse-in-footer">
         <BrowseSetsButton />
       </div>
-      <AccountActions className="flex gap-2" />
+      <AccountActions className="flex flex-wrap gap-2" />
     </div>
   );
 }
@@ -140,7 +131,7 @@ function AccountActions({ className }: Readonly<{ className: string }>) {
   // The links keep their space while the session is checked, so the page does not shift when they appear.
   const visibility = session === 'checking' ? 'invisible' : '';
   return (
-    <nav aria-label="Account" className={`${className} ${visibility} flex-wrap`}>
+    <nav aria-label="Account" className={`${className} ${visibility}`}>
       <AccountHeaderLink appearance="account" />
       <Link to={JOIN_PATH} className={accountTonalButton}>
         Create account
@@ -151,7 +142,7 @@ function AccountActions({ className }: Readonly<{ className: string }>) {
 
 function BrowseSetsButton() {
   return (
-    <Link to={SETS_PATH} className={`${primaryButton} w-full lg:min-h-14 lg:w-auto lg:gap-3 lg:px-6 lg:shadow-control`}>
+    <Link to={SETS_PATH} className={`${indigoGlassButton} w-full lg:min-h-14 lg:w-auto lg:gap-3 lg:px-6`}>
       <span className="lg:text-xl/7">Browse reviewers</span>
       <ArrowRight aria-hidden="true" className="shrink-0" size={20} />
     </Link>

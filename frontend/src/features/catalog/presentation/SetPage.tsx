@@ -1,7 +1,7 @@
 import { SaveSetAction } from './SaveSetAction';
 import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { ArrowRight, Layers2 } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import type { PublicSet, PublicSetPage } from '../application/publicContent';
 import {
@@ -12,11 +12,11 @@ import {
 } from '../application/publicContentQueries';
 import { usePublicContentQueries } from './PublicContentProvider';
 import { ReviewerSubjectIcon } from './ReviewerSubjectIcon';
-import { blueAccentButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { blueAccentButton, secondaryButton, topicAccentButton } from '../../../shared/ui/buttonStyles';
 import { TRIAL_CARD_COUNT } from '../../../shared/product/studyRules';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { FactLine } from '../../../shared/ui/FactLine';
-import { AllSetsLink, BackButton, HomeLink } from '../../../shared/ui/HeaderLinks';
+import { BackButton, HomeLink, ReviewerCatalogLink } from '../../../shared/ui/HeaderLinks';
 import { LoadFailed } from '../../../shared/ui/LoadFailed';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { MessageScreen } from '../../../shared/ui/MessageScreen';
@@ -25,7 +25,7 @@ import { PageLayout } from '../../../shared/ui/PageLayout';
 import { ShareLinks } from '../../../shared/ui/ShareLinks';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { routeState } from '../../../shared/navigation/routeState';
-import { LIBRARY_PATH, PUBLISHED_PATH, SETS_PATH, setSharePath, trialPath } from '../../../shared/navigation/paths';
+import { LIBRARY_PATH, PUBLISHED_PATH, setSharePath, trialPath } from '../../../shared/navigation/paths';
 
 /** One set's preview at /sets/:setKey, the page a classmate's shared link opens. */
 export function SetPage() {
@@ -54,26 +54,24 @@ export function SetPage() {
     return <LoadFailed onRetry={() => void publicSet.refetch()} retrying={publicSet.isFetching} />;
   }
   if (publicSet.data?.value === null) {
-    const allSetsButton = (
+    const catalogAction = (
       <ActionRow>
         {fromPublished ? (
           <BackButton label="Back" fallbackPath={PUBLISHED_PATH} />
         ) : (
-          <Link to={SETS_PATH} className={secondaryButton}>
-            See all reviewers
-          </Link>
+          <ReviewerCatalogLink className={secondaryButton} guestLabel="See all reviewers" />
         )}
       </ActionRow>
     );
     return (
-      <MessageScreen title="This reviewer isn't available right now." action={allSetsButton}>
+      <MessageScreen title="This reviewer isn't available right now." action={catalogAction}>
         <p>Check back later.</p>
       </MessageScreen>
     );
   }
   return (
     <div className="reviewer-preview">
-      <PageLayout top={<SetPreviewNavigation />}>
+      <PageLayout top={<SetPreviewNavigation />} compactOnDesktop>
         {publicSet.isPending ? (
           <WhenSlow>
             <LoadingPlaceholder kind="preview" blue className="mt-3">
@@ -99,7 +97,7 @@ function SetPreviewNavigation() {
   return (
     <>
       {fromLibrary ? <BackButton label="Library" fallbackPath={LIBRARY_PATH} /> : <HomeLink />}
-      <AllSetsLink />
+      <ReviewerCatalogLink />
     </>
   );
 }
@@ -109,7 +107,13 @@ function SetDetails({
   previewKey,
   previewStarted,
   previewFinished,
-}: Readonly<{ publicSet: PublicSet; previewKey: string; previewStarted: number; previewFinished: number }>) {
+}: Readonly<{
+  publicSet: PublicSet;
+  previewKey: string;
+  previewStarted: number;
+  previewFinished: number;
+}>) {
+  const sampleHeadingId = useId();
   const { trialCardsQuery } = usePublicContentQueries();
   const trial = useQuery({
     ...trialCardsQuery(publicSet.setKey),
@@ -157,12 +161,18 @@ function SetDetails({
       </header>
       {showSample && (
         <section className="set-detail-sample">
-          <h2 className="flex items-center gap-2 text-support font-semibold text-saved-set">
+          <h2 id={sampleHeadingId} className="flex items-center gap-2 text-support font-semibold text-saved-set">
             <Layers2 aria-hidden="true" className="size-4 shrink-0" />
             Sample question
           </h2>
           {question ? (
-            <p className="loading-reveal mt-2 text-section font-bold whitespace-pre-wrap wrap-anywhere">{question}</p>
+            <section
+              aria-labelledby={sampleHeadingId}
+              tabIndex={0 /* NOSONAR S6845: WebKit needs a focusable scroll area for native keyboard scrolling. */}
+              className="set-detail-question loading-reveal text-section font-bold"
+            >
+              <p className="whitespace-pre-wrap wrap-anywhere">{question}</p>
+            </section>
           ) : (
             <div data-loading-slot="sample" className="mt-2 flex min-h-[1lh] items-center text-section">
               <WhenSlow>
@@ -181,13 +191,16 @@ function SetDetails({
               : `The trial needs ${TRIAL_CARD_COUNT} cards, and this reviewer has ${cardCountLabel(publicSet.cardCount)} right now.`}
           </p>
         )}
-        <div className="border-t border-line">
-          <ShareLinks key={publicSet.shareCode} title={publicSet.title} path={setSharePath(publicSet.shareCode)} />
-        </div>
+        <ShareLinks key={publicSet.shareCode} title={publicSet.title} path={setSharePath(publicSet.shareCode)} />
       </div>
       <fieldset className="set-detail-study">
         <legend className="sr-only">Reviewer actions</legend>
-        <TrialAction setKey={publicSet.setKey} available={trialAvailable} previewKey={previewKey} />
+        <TrialAction
+          setKey={publicSet.setKey}
+          available={trialAvailable}
+          previewKey={previewKey}
+          published={publicSet.saveAllowed}
+        />
         {publicSet.saveAllowed && (
           <div className="min-h-12">
             <SaveSetAction key={publicSet.setKey} shareCode={publicSet.shareCode} setKey={publicSet.setKey} />
@@ -202,9 +215,10 @@ function TrialAction({
   setKey,
   available,
   previewKey,
-}: Readonly<{ setKey: string; available: boolean; previewKey: string }>) {
+  published,
+}: Readonly<{ setKey: string; available: boolean; previewKey: string; published: boolean }>) {
   const { fromPublished } = routeState(useLocation());
-  const className = `${blueAccentButton} w-full`;
+  const className = `${published ? topicAccentButton : blueAccentButton} w-full`;
   const label = `Try ${TRIAL_CARD_COUNT} cards`;
   if (!available) {
     return (

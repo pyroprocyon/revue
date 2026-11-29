@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Outlet, useBlocker, useOutletContext } from 'react-router';
-import { primaryButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 
 type DraftGuard = {
@@ -145,7 +145,7 @@ function DiscardDialog({ onStay, onDiscard }: Readonly<{ onStay: () => void; onD
         Your unsaved text will be lost.
       </p>
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        <button type="button" className={primaryButton} onClick={stay}>
+        <button type="button" className={indigoGlassButton} onClick={stay}>
           Keep editing
         </button>
         <button type="button" className={secondaryButton} onClick={onDiscard}>

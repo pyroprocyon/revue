@@ -1,6 +1,6 @@
 import { rateTrial, startTrial, trialSummary } from '../domain/trialSession';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Flag } from 'lucide-react';
+import { ChevronDown, Flag } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { PublicContentReader, PublicSet, TrialCard, TrialCards } from '../../catalog/application/publicContent';
@@ -13,7 +13,7 @@ import {
 } from '../../catalog/application/publicContentQueries';
 import { TRIAL_CARD_COUNT } from '../../../shared/product/studyRules';
 import { cardNoun } from '../../../shared/ui/cardCount';
-import { primaryButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { BackButton, HomeLink } from '../../../shared/ui/HeaderLinks';
 import { LoadFailed } from '../../../shared/ui/LoadFailed';
 import { LoadingScreen, MessageScreen } from '../../../shared/ui/MessageScreen';
@@ -151,31 +151,32 @@ function TrialFinished({ setKey, cards, ratings }: Readonly<TrialFinishedProps>)
   } as const;
   const heading = useFocusOnMount<HTMLHeadingElement>();
   const groups = trialSummary(cards, ratings);
-  const finishedIcon = (
-    <span className="mb-3 grid size-10 place-items-center rounded-full bg-accent-soft text-accent-strong">
-      <Flag aria-hidden="true" size={22} />
-    </span>
-  );
   return (
     <PageLayout top={<HomeLink />}>
-      <div className="mt-3 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-        <section className="result-panel">
-          {finishedIcon}
-          <h1 {...heading} className="text-title font-extrabold tracking-tight outline-none">
-            You practiced {cards.length} cards.
-          </h1>
-          <p className="my-4 text-body text-muted">This practice wasn’t saved.</p>
-          <SetLinks setKey={setKey} primary={primaryLinkBySession[session]} />
-        </section>
-        <section
-          aria-label="Example schedule"
-          className="rounded-card border border-line bg-surface p-compact-gutter sm:p-6"
-        >
-          <h2 className="mb-2 text-section font-bold">Example schedule</h2>
+      <div className="trial-result mx-auto mt-3 w-full max-w-study rounded-card border border-line bg-surface shadow-card">
+        <header className="trial-result-heading p-compact-gutter sm:p-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-accent-strong shadow-control">
+              <Flag aria-hidden="true" size={22} />
+            </span>
+            <h1
+              {...heading}
+              className="min-w-0 text-2xl leading-tight font-extrabold tracking-tight text-balance wrap-anywhere outline-none sm:text-title"
+            >
+              You practiced {cards.length} cards.
+            </h1>
+          </div>
+          <p className="mt-1.5 text-body text-muted">This practice wasn’t saved.</p>
+        </header>
+        <section aria-label="Example schedule" className="border-t border-line px-compact-gutter pt-4 sm:px-6">
+          <h2 className="mb-1.5 text-section font-bold">Example schedule</h2>
           {groups.map((group, index) => (
             <ReviewTimingGroup key={group.when} when={group.when} cards={group.cards} first={index === 0} />
           ))}
         </section>
+        <div className="trial-result-actions border-t border-line px-compact-gutter py-3 sm:px-6">
+          <SetLinks setKey={setKey} primary={primaryLinkBySession[session]} />
+        </div>
       </div>
     </PageLayout>
   );
@@ -195,14 +196,17 @@ type ReviewTimingGroupProps = {
 function ReviewTimingGroup({ when, cards, first }: Readonly<ReviewTimingGroupProps>) {
   const headingId = useId();
   return (
-    <details open={first} className="border-t border-line">
-      <summary className="min-h-12 cursor-pointer content-center font-semibold">
-        <span id={headingId}>{when}</span>{' '}
-        <span className="text-support text-muted">
-          {cards.length} {cardNoun(cards.length)}
+    <details open={first} className="group border-t border-line">
+      <summary className="trial-timing-summary flex min-h-12 cursor-pointer items-center gap-2 py-2 wrap-anywhere font-semibold">
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          <span id={headingId}>{when}</span>
+          <span className="text-support text-muted">
+            {cards.length} {cardNoun(cards.length)}
+          </span>
         </span>
+        <ChevronDown aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted group-open:rotate-180" />
       </summary>
-      <ul aria-labelledby={headingId} className="mt-1 divide-y divide-line">
+      <ul aria-labelledby={headingId} className="divide-y divide-line">
         {cards.map(({ card, rating }) => (
           <SummaryCardRow key={card.key} question={card.question} rating={rating} />
         ))}
@@ -213,13 +217,13 @@ function ReviewTimingGroup({ when, cards, first }: Readonly<ReviewTimingGroupPro
 
 function SummaryCardRow({ question, rating }: Readonly<{ question: string; rating: Rating }>) {
   return (
-    <li className="flex items-start gap-3 py-3">
+    <li className="flex items-start gap-3 py-2.5">
       <span className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-inset ${RATINGS[rating].tintClass}`}>
         <RecallMeter rating={rating} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="wrap-anywhere font-semibold text-ink">{question}</p>
-        <p className="mt-1 text-support">{RATINGS[rating].label}</p>
+        <p className="text-label wrap-anywhere font-semibold text-ink">{question}</p>
+        <p className="mt-0.5 text-support">{RATINGS[rating].label}</p>
       </div>
     </li>
   );
@@ -237,7 +241,7 @@ function SetLinks({ setKey, primary }: Readonly<SetLinksProps>) {
   if (fromPublished) {
     return (
       <ActionRow>
-        <button type="button" className={primaryButton} onClick={() => void navigate(-2)}>
+        <button type="button" className={indigoGlassButton} onClick={() => void navigate(-2)}>
           Browse reviewers
         </button>
         <button type="button" className={secondaryButton} onClick={() => void navigate(-1)}>
@@ -248,10 +252,10 @@ function SetLinks({ setKey, primary }: Readonly<SetLinksProps>) {
   }
   return (
     <ActionRow>
-      <Link to={SETS_PATH} className={primary === 'another-set' ? primaryButton : secondaryButton}>
+      <Link to={SETS_PATH} className={primary === 'another-set' ? indigoGlassButton : secondaryButton}>
         Browse reviewers
       </Link>
-      <Link to={setPath(setKey)} className={primary === 'back-to-set' ? primaryButton : secondaryButton}>
+      <Link to={setPath(setKey)} className={primary === 'back-to-set' ? indigoGlassButton : secondaryButton}>
         View topic details
       </Link>
     </ActionRow>

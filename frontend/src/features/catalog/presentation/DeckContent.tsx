@@ -24,7 +24,7 @@ import { InlineCardDelete } from './InlineCardDelete';
 import { DeckCardList, DeckCardsHeader } from './DeckCardList';
 import { belowToolbar, cardPaneGutters, onePane, paneBelowStickyToolbar, twoPanes } from './cardBrowserLayout';
 import { useDeckGateway } from './DeckProvider';
-import { DeckStatus, DeckToolbar } from './DeckToolbar';
+import { DeckStatus, DeckToolbar, deckToolGlass } from './DeckToolbar';
 import { DeckWriteProblem } from './DeckWriteProblem';
 import { matchesCardSearch, updateCachedCards, updateDeckPages, useDeckWrite } from './useDecks';
 import { useTwoPanes } from './useTwoPanes';
@@ -33,7 +33,7 @@ import { LIBRARY_PATH, pasteCardsPath } from '../../../shared/navigation/paths';
 import { useSessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { routeState } from '../../../shared/navigation/routeState';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
-import { secondaryButton } from '../../../shared/ui/buttonStyles';
+import { neutralGlassSurface, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { NavigationLink } from '../../../shared/ui/NavigationLink';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
@@ -156,13 +156,16 @@ export function DeckContent({
     [requestFocus],
   );
   const openForm = useRef<CardFormState>(form);
-  const { listed, editing, cards, selected, firstCard, showDeckTools } = deckView({
+  const { listed, editing, cards, selected, firstCard, showDeckTools, pasteInToolbar } = deckView({
     deck,
     unavailable,
     items,
     form,
     selectedId,
+    wide,
   });
+  const pasteAction = <PasteCardsLink deckId={deck.id} inToolbar={pasteInToolbar} />;
+  const { importNotice, deckNotice } = deckNotices(notice, arrivalNotice, showDeckTools);
 
   useEffect(() => {
     openForm.current = form;
@@ -391,7 +394,7 @@ export function DeckContent({
         draft={form.draft}
         writeState={addWrite.state}
         onDraftChange={updateDraft}
-        beforeFields={<PasteCardsLink deckId={deck.id} />}
+        beforeFields={!pasteInToolbar && <PasteCardsLink deckId={deck.id} />}
         onSave={(draft) => {
           const { requestId } = form;
           void addWrite.run(
@@ -487,6 +490,8 @@ export function DeckContent({
           resuming={archiveWrite.saving}
           onAdd={startAdd}
           onResume={resume}
+          importNotice={importNotice}
+          collectionAction={pasteInToolbar && pasteAction}
           settings={{
             id: settingsId,
             open: settingsOpen,
@@ -498,7 +503,8 @@ export function DeckContent({
           onHeldBottomChange={setToolbarBottom}
         />
       )}
-      <DeckNotice notice={notice} />
+      {showDeckTools && !wide && <div className="mb-3">{pasteAction}</div>}
+      <DeckNotice notice={deckNotice} />
       {!settingsOpen && <DeckWriteProblem state={archiveWrite.state} />}
       {feedback}
       <DeckCards
@@ -573,9 +579,10 @@ type DeckViewInput = {
   items: DeckCard[] | undefined;
   form: CardFormState;
   selectedId: string | null;
+  wide: boolean;
 };
 
-function deckView({ deck, unavailable, items, form, selectedId }: DeckViewInput) {
+function deckView({ deck, unavailable, items, form, selectedId, wide }: DeckViewInput) {
   const listed = items ?? [];
   const editing = form?.kind === 'edit' ? form.card : null;
   // A refreshed page or search can omit the card being edited; keep its row until the form closes.
@@ -585,7 +592,8 @@ function deckView({ deck, unavailable, items, form, selectedId }: DeckViewInput)
   const adding = form?.kind === 'add';
   const firstCard = adding && deck.cardCount === 0;
   const showDeckTools = !unavailable && !firstCard;
-  return { listed, editing, cards, selected, firstCard, showDeckTools };
+  const pasteInToolbar = wide && showDeckTools;
+  return { listed, editing, cards, selected, firstCard, showDeckTools, pasteInToolbar };
 }
 
 type FocusElements = Record<Exclude<FocusTarget, { row: string }>, RefObject<HTMLElement | null>>;
@@ -600,17 +608,22 @@ function cardAfterDeletion(cards: DeckCard[], cardId: string) {
   return (cards[index + 1] ?? cards[index - 1])?.id ?? null;
 }
 
-function PasteCardsLink({ deckId }: Readonly<{ deckId: string }>) {
+function PasteCardsLink({ deckId, inToolbar = false }: Readonly<{ deckId: string; inToolbar?: boolean }>) {
   return (
     <Link
       to={pasteCardsPath(deckId)}
-      className="pressable flex min-h-12 items-center gap-3 rounded-control bg-accent-soft px-3 py-2 text-label font-semibold text-accent-strong"
+      className={`${deckToolGlass} inline-flex min-h-12 max-w-full items-center gap-2 px-3 py-2 text-label font-semibold ${inToolbar ? '' : 'w-full'}`}
     >
       <ClipboardPaste aria-hidden="true" className="size-5 shrink-0" />
-      <span className="min-w-0 flex-1 wrap-anywhere">Paste many cards at once</span>
-      <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
+      <span className="min-w-0 flex-1 wrap-anywhere">Paste cards</span>
+      {!inToolbar && <ChevronRight aria-hidden="true" className="size-4 shrink-0" />}
     </Link>
   );
+}
+
+function deckNotices(notice: string | null, arrivalNotice: string | null, showDeckTools: boolean) {
+  const importNotice = showDeckTools && notice === arrivalNotice ? notice : null;
+  return { importNotice, deckNotice: importNotice ? null : notice };
 }
 
 /** Always present, so screen readers announce each new message without focus moving to it. */
@@ -826,7 +839,7 @@ type CardPaneProps = {
 function CardPane({ sticky, form, settings, settingsId, card, controls }: Readonly<CardPaneProps>) {
   const paneStyle = sticky ? paneBelowStickyToolbar : 'min-w-0';
   const questionId = useId();
-  if (form) return <div className={`${paneStyle} -m-1 p-1`}>{form}</div>;
+  if (form) return <div className={`${paneStyle} -m-1 scroll-pt-24 p-1`}>{form}</div>;
   if (settings) {
     return (
       <section
@@ -852,9 +865,8 @@ function CardPane({ sticky, form, settings, settingsId, card, controls }: Readon
 }
 
 const editButtonStyle: Record<ControlPlace, string> = {
-  pane: `${secondaryButton} flex-1 basis-32 border border-line shadow-none`,
-  screen:
-    'pressable tonal-control-gradient inline-flex min-h-12 items-center gap-1.5 rounded-control bg-accent-soft px-4 text-label font-bold text-accent-strong',
+  pane: `${secondaryButton} flex-1 basis-32`,
+  screen: `pressable ${neutralGlassSurface} inline-flex min-h-12 items-center gap-1.5 rounded-control px-4 text-label font-bold text-ink`,
 };
 
 type EditCardButtonProps = {

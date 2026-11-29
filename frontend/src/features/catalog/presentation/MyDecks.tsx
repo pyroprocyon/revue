@@ -9,7 +9,7 @@ import { CollectionStatusMenu } from './CollectionStatusMenu';
 import { DeckCarousel } from './DeckCarousel';
 import { LIBRARY_PATH, NEW_DECK_PATH } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
-import { primaryButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassFill, indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
@@ -21,7 +21,7 @@ export function CreateDeckLink() {
   return (
     <Link
       to={NEW_DECK_PATH}
-      className="create-deck-pill pressable tonal-control-gradient inline-flex min-h-12 max-w-full items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-center text-body font-semibold text-accent-strong @max-[20rem]:min-h-[48px] @max-[20rem]:px-2 @max-[20rem]:text-label"
+      className={`create-deck-link pressable inline-flex min-h-12 max-w-full items-center justify-center gap-1.5 rounded-control border border-transparent px-4 py-2 text-center text-body font-semibold @max-[20rem]:min-h-[48px] @max-[20rem]:px-2 @max-[20rem]:text-label ${indigoGlassFill}`}
     >
       <Plus aria-hidden="true" className="size-4 shrink-0" />
       <span className="min-w-0 wrap-anywhere">Create a deck</span>
@@ -70,7 +70,7 @@ export function MyDecks({
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
-              className={primaryButton}
+              className={indigoGlassButton}
               onClick={() => void decks.refetch()}
               disabled={decks.isFetching}
             >

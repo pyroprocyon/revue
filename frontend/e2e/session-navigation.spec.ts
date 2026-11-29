@@ -317,12 +317,12 @@ for (const { width, enlarged } of [
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       const another = page.getByRole('link', { name: 'Browse reviewers' });
       const back = page.getByRole('link', { name: 'View topic details' });
-      await expect(another).toHaveClass(/bg-surface/);
-      await expect(back).toHaveClass(/bg-surface/);
+      await expect(another).toHaveClass(/neutral-glass-control/);
+      await expect(back).toHaveClass(/neutral-glass-control/);
       await page.screenshot({ path: info.outputPath('trial-completion-pending.png'), fullPage: true });
       release();
-      await expect(back).toHaveClass(/bg-accent /);
-      await expect(another).toHaveClass(/bg-surface/);
+      await expect(back).toHaveClass(/glass-accent-control/);
+      await expect(another).toHaveClass(/neutral-glass-control/);
       await expect(heading).toBeFocused();
       await page.screenshot({ path: info.outputPath('trial-completion-ready.png'), fullPage: true });
     } finally {

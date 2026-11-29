@@ -63,11 +63,13 @@ function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sec
           fallbackPath={signedIn ? TODAY_PATH : HOME_PATH}
           className={signedIn ? '@min-[40rem]/workspace:-mt-3' : ''}
         />
-        <h1 tabIndex={-1} className="text-title font-extrabold tracking-tight outline-none lg:text-title-lg">
-          Help
-        </h1>
+        <div className={signedIn ? 'workspace-titlebar sm:mb-8 sm:flex sm:items-center' : undefined}>
+          <h1 tabIndex={-1} className="text-title font-extrabold tracking-tight outline-none lg:text-title-lg">
+            Help
+          </h1>
+        </div>
       </div>
-      <nav aria-label="Help and policies" className="@container/help mt-4">
+      <nav aria-label="Help and policies" className={`@container/help mt-4 ${signedIn ? 'sm:mt-0' : ''}`}>
         <div className="help-directory-links rounded-card border border-line bg-surface p-1.5">
           <SupportLink className={helpLink}>
             <Mail aria-hidden="true" className={helpIcon} />

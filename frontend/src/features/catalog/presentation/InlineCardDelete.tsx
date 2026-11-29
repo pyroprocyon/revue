@@ -1,7 +1,7 @@
-import { Trash2, TriangleAlert } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
-import { destructiveOutlineButton, neutralOutlineButton } from '../../../shared/ui/buttonStyles';
+import { destructiveGlassOutlineButton, neutralGlassOutlineButton } from '../../../shared/ui/buttonStyles';
 import { DeckWriteProblem } from './DeckWriteProblem';
 import type { DeckWriteState } from './useDecks';
 
@@ -13,7 +13,7 @@ type Props = {
 };
 
 const scrollMargin = 'scroll-mb-[max(1rem,env(safe-area-inset-bottom))]';
-const confirmationButton = `${scrollMargin} aria-disabled:cursor-wait aria-disabled:opacity-60 max-sm:flex-auto max-sm:px-2.5`;
+const confirmationButton = `${scrollMargin} min-w-0 aria-disabled:cursor-wait aria-disabled:opacity-60 max-sm:px-2.5`;
 
 export function InlineCardDelete({ questionId, writeState, onOpen, onDelete }: Readonly<Props>) {
   const [confirming, setConfirming] = useState(false);
@@ -22,8 +22,6 @@ export function InlineCardDelete({ questionId, writeState, onOpen, onDelete }: R
   const returnFocus = useRef(false);
   const titleId = useId();
   const consequenceId = useId();
-  const warningId = useId();
-  const consequence = `${consequenceId} ${warningId}`;
   const interactionsPaused = useContext(InteractionPausedContext);
   const deleting = writeState.status === 'saving';
 
@@ -59,7 +57,7 @@ export function InlineCardDelete({ questionId, writeState, onOpen, onDelete }: R
         ref={trigger}
         type="button"
         aria-describedby={questionId}
-        className={`${destructiveOutlineButton} w-full disabled:cursor-wait disabled:opacity-60`}
+        className={`${destructiveGlassOutlineButton} w-full disabled:cursor-wait disabled:opacity-60`}
         disabled={deleting}
         onClick={() => {
           onOpen();
@@ -83,11 +81,7 @@ export function InlineCardDelete({ questionId, writeState, onOpen, onDelete }: R
         Delete card?
       </h3>
       <p id={consequenceId} className="mt-1 text-support text-muted">
-        Removes this card and its review progress.
-      </p>
-      <p id={warningId} className="mt-2 flex items-start gap-1.5 text-support font-bold text-destructive">
-        <TriangleAlert aria-hidden="true" className="mt-0.5 size-[1.125em] shrink-0" />
-        This can’t be undone.
+        This permanently deletes the card and its review progress.
       </p>
       <form
         className="mt-3"
@@ -98,27 +92,27 @@ export function InlineCardDelete({ questionId, writeState, onOpen, onDelete }: R
         }}
       >
         <DeckWriteProblem state={writeState} />
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-2">
           <button
             ref={keep}
             type="button"
-            aria-describedby={consequence}
+            aria-describedby={consequenceId}
             aria-disabled={deleting}
-            className={`${neutralOutlineButton} ${confirmationButton}`}
+            className={`${neutralGlassOutlineButton} ${confirmationButton}`}
             onClick={cancel}
             onKeyDown={cancelOnEscape}
           >
-            Keep
+            Keep card
           </button>
           <button
             type="submit"
-            aria-describedby={consequence}
+            aria-describedby={consequenceId}
             aria-disabled={deleting}
-            className={`${destructiveOutlineButton} ${confirmationButton}`}
+            className={`${destructiveGlassOutlineButton} ${confirmationButton}`}
             onKeyDown={cancelOnEscape}
           >
             <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
-            {deleting ? 'Deleting…' : 'Delete'}
+            {deleting ? 'Deleting…' : 'Delete card'}
           </button>
         </div>
       </form>

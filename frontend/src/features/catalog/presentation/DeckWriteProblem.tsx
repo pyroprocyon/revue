@@ -4,7 +4,7 @@ import { DECK_TITLE_MAX_LENGTH, type DeckFailureReason } from '../application/de
 import type { DeckWriteState } from './useDecks';
 import { loadPage } from '../../../shared/navigation/pageLoads';
 import { LIBRARY_PATH, TODAY_PATH } from '../../../shared/navigation/paths';
-import { primaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 
 const PROBLEM_TEXT: Record<Exclude<DeckFailureReason, 'signed-out'>, string> = {
   'stale-card':
@@ -40,7 +40,7 @@ export function DeckWriteProblem({
         {message}
       </p>
       {state.reason === 'outdated' && (
-        <button type="button" onClick={() => loadPage(TODAY_PATH)} className={`${primaryButton} mt-3`}>
+        <button type="button" onClick={() => loadPage(TODAY_PATH)} className={`${indigoGlassButton} mt-3`}>
           Go to Today
         </button>
       )}

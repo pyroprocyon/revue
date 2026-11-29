@@ -49,7 +49,8 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
     if (document.activeElement === document.body) requestFocus(selectedOption.current);
   }, [requestFocus, save.isSuccess]);
 
-  const limitSlot = 'mt-3.5 min-w-0 @min-[36rem]:mt-0';
+  const limitSlot =
+    'mt-3.5 min-w-0 @min-[36rem]:mt-0 @min-[36rem]:w-full @min-[36rem]:max-w-64 @min-[36rem]:justify-self-end';
   let loadFeedback;
   if (loading) {
     loadFeedback = (
@@ -99,7 +100,7 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
               {DAILY_NEW_CARD_LIMITS.map((option) => (
                 <label
                   key={option}
-                  className="daily-new-card-option relative flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-[0.875rem] px-2 py-1.5 text-center text-label font-semibold has-checked:bg-surface has-checked:text-accent-strong has-checked:shadow-control has-disabled:cursor-wait"
+                  className="daily-new-card-option relative flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-[0.875rem] px-2 py-1.5 text-center text-label font-semibold has-checked:text-accent-strong has-disabled:cursor-wait"
                 >
                   <input
                     ref={limit === option ? selectedOption : undefined}

@@ -15,7 +15,7 @@ import type { Deck, DeckProgress } from '../application/decks';
 import { DeckSearch } from './DeckSearch';
 import { LIBRARY_PATH, reviewTopicPath } from '../../../shared/navigation/paths';
 import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
-import { blueAccentButton, primaryButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { blueAccentButton, indigoGlassButton, neutralGlassSurface } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { FlashcardsIcon } from '../../../shared/ui/FlashcardsIcon';
 
@@ -26,8 +26,9 @@ const reviewDay = new Intl.DateTimeFormat('en', {
   timeZone: REVIEW_TIME_ZONE,
 });
 
-export const cardToolButton =
-  'pressable neutral-control-gradient grid size-12 shrink-0 place-items-center rounded-control bg-surface text-accent shadow-control aria-expanded:bg-accent-soft aria-expanded:[background-image:var(--tonal-control-gradient)]';
+export const deckToolGlass = `${neutralGlassSurface} pressable rounded-control text-accent`;
+export const cardToolButton = `${deckToolGlass} grid size-12 shrink-0 place-items-center`;
+const addCardButton = `${deckToolGlass} inline-flex min-h-12 items-center justify-center gap-2 px-5 py-2 text-center text-label font-semibold`;
 
 const deckStatusPill = 'inline-flex min-w-0 items-center gap-1.5 rounded-control py-0.5 pr-2.5 pl-2 font-semibold';
 
@@ -98,10 +99,12 @@ type DeckToolbarProps = {
   onAdd?: () => void;
   onResume?: () => void;
   settings?: { id: string; open: boolean; onToggle: () => void; label?: string };
+  importNotice?: string | null;
   collectionAction?: ReactNode;
   filter?: ReactNode;
   settingsButton?: Ref<HTMLButtonElement>;
   savedSetBack?: string;
+  reviewerStudyAction?: ReactNode;
   stickyBottom: number | null;
   onHeldBottomChange: (bottom: number | null) => void;
 };
@@ -117,6 +120,8 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
     settings,
     settingsButton: settingsRef,
     savedSetBack,
+    reviewerStudyAction,
+    importNotice,
     collectionAction,
     stickyBottom,
     onHeldBottomChange,
@@ -126,7 +131,14 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
   const bar = useRef<HTMLDivElement>(null);
   const showBackBar = useHeldAtStickyTop(titleMarker, bar, stickyBottom);
   useReportedHeldBottom(bar, onHeldBottomChange);
-  const addIsStudyAction = progress && studyKind(deck, progress) === 'add';
+  const kind = progress && studyKind(deck, progress);
+  const addIsStudyAction = kind === 'add';
+  const reviewWithImport = Boolean(importNotice && (kind === 'start' || kind === 'review'));
+  const studyAction = savedSetBack ? (
+    reviewerStudyAction
+  ) : (
+    <DeckStudyAction {...props} afterImport={reviewWithImport} />
+  );
   const settingsButton = settings && (
     <button
       ref={settingsRef}
@@ -153,7 +165,7 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
         {props.onAdd && !addIsStudyAction && <AddCardButton {...props} labeled />}
         {collectionAction}
         {settingsButton}
-        <StudyAction {...props} />
+        {!reviewWithImport && studyAction}
       </>
     );
   } else if (searching || term) {
@@ -175,8 +187,8 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
   } else {
     tools = (
       <>
-        <StudyAction {...props} />
-        {props.onAdd && !addIsStudyAction && <AddCardButton {...props} labeled={false} />}
+        {!reviewWithImport && studyAction}
+        {props.onAdd && !addIsStudyAction && <AddCardButton {...props} labeled={reviewWithImport} />}
         {collectionAction}
         <button type="button" aria-label="Search cards" onClick={() => setSearching(true)} className={cardToolButton}>
           <Search aria-hidden="true" className="size-5" />
@@ -187,6 +199,17 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
   }
   return (
     <>
+      {importNotice && (
+        <div
+          data-import-summary
+          className="deck-import-summary my-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-control border p-3"
+        >
+          <output className="min-w-0 flex-[1_1_7rem] text-label font-bold wrap-anywhere text-accent-strong">
+            {importNotice}
+          </output>
+          {reviewWithImport && studyAction}
+        </div>
+      )}
       <div ref={titleMarker} />
       <div
         ref={bar}
@@ -195,7 +218,7 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
       >
         {showBackBar && <DeckBackBar deck={deck} backTo={savedSetBack ?? LIBRARY_PATH} />}
         {tools}
-        {props.filter && <div className="mb-3 min-w-0 basis-full">{props.filter}</div>}
+        {props.filter && <div className="deck-toolbar-filter mb-3 min-w-0 basis-full">{props.filter}</div>}
       </div>
     </>
   );
@@ -271,7 +294,8 @@ function AddCardButton({
   addButton,
   onAdd,
   labeled,
-}: Readonly<Pick<DeckToolbarProps, 'addButton' | 'onAdd'> & { labeled: boolean }>) {
+  wide,
+}: Readonly<Pick<DeckToolbarProps, 'addButton' | 'onAdd' | 'wide'> & { labeled: boolean }>) {
   if (!labeled) {
     return (
       <button ref={addButton} type="button" aria-label="Add card" onClick={onAdd} className={cardToolButton}>
@@ -280,14 +304,24 @@ function AddCardButton({
     );
   }
   return (
-    <button ref={addButton} type="button" onClick={onAdd} className={`${secondaryButton} shrink-0`}>
+    <button
+      ref={addButton}
+      type="button"
+      onClick={onAdd}
+      className={`${addCardButton} ${wide ? 'shrink-0' : 'min-w-fit flex-1'}`}
+    >
       <Plus aria-hidden="true" className="size-5 shrink-0" />
       Add card
     </button>
   );
 }
 
-function StudyAction({
+type DeckStudyActionProps = Pick<
+  DeckToolbarProps,
+  'wide' | 'deck' | 'progress' | 'addButton' | 'startLink' | 'resuming' | 'onAdd' | 'onResume'
+> & { afterImport?: boolean; savedReviewer?: boolean };
+
+export function DeckStudyAction({
   wide,
   deck,
   progress,
@@ -296,20 +330,25 @@ function StudyAction({
   resuming,
   onAdd,
   onResume,
-  savedSetBack,
-}: Readonly<DeckToolbarProps>) {
+  afterImport = false,
+  savedReviewer = false,
+}: Readonly<DeckStudyActionProps>) {
   if (!progress) return null;
-  const fill = wide ? 'shrink-0' : 'min-w-fit flex-1';
+  const toolbarFill = wide ? 'shrink-0' : 'min-w-fit flex-1';
+  const fill = afterImport ? 'max-w-full px-3 wrap-anywhere' : toolbarFill;
+  const startLabel = afterImport ? 'Start review' : 'Start';
   const kind = studyKind(deck, progress);
-  const topic = `${savedSetBack ? 'set' : 'deck'}-${deck.id}`;
-  const reviewButton = savedSetBack ? blueAccentButton : primaryButton;
+  const topic = `${savedReviewer ? 'set' : 'deck'}-${deck.id}`;
+  const reviewButton = savedReviewer
+    ? `${blueAccentButton} max-w-full wrap-anywhere ${toolbarFill}`
+    : `${indigoGlassButton} ${fill}`;
   if (kind === 'resume') {
     return (
       <button
         type="button"
         aria-label={resuming ? undefined : 'Resume reviews'}
         disabled={resuming}
-        className={`${reviewButton} ${fill}`}
+        className={reviewButton}
         onClick={onResume}
       >
         <Play aria-hidden="true" className="size-5 shrink-0" />
@@ -318,13 +357,13 @@ function StudyAction({
     );
   }
   if (kind === 'review' || kind === 'start') {
-    const action = kind === 'review' ? `Review ${progress.dueCards} due` : 'Start';
+    const action = kind === 'review' ? `Review ${progress.dueCards} due` : startLabel;
     return (
       <Link
         ref={startLink}
         to={reviewTopicPath(topic, kind === 'start')}
-        aria-label={startReviewLabel(kind, deck.title, Boolean(savedSetBack))}
-        className={`${reviewButton} ${fill}`}
+        aria-label={startReviewLabel(kind, deck.title, savedReviewer)}
+        className={reviewButton}
       >
         {action}
         {wide && <ArrowRight aria-hidden="true" className="size-5 shrink-0" />}
@@ -333,7 +372,7 @@ function StudyAction({
   }
   if (!onAdd) return null;
   return (
-    <button ref={addButton} type="button" onClick={onAdd} className={`${primaryButton} ${fill}`}>
+    <button ref={addButton} type="button" onClick={onAdd} className={`${addCardButton} ${fill}`}>
       <Plus aria-hidden="true" className="size-5 shrink-0" />
       Add card
     </button>

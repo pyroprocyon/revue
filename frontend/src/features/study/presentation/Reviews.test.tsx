@@ -75,7 +75,7 @@ function api(queue = empty, write?: (input: RatingRequest) => Promise<Response>)
 
 type TodayAnswer = StudyQueue | 'fails';
 
-function finishTopic(topicAfter: StudyQueue, todayAfter: TodayAnswer | (() => TodayAnswer)) {
+function finishTopic(topicAfter: StudyQueue, todayAfter: TodayAnswer | (() => TodayAnswer | Promise<TodayAnswer>)) {
   const fixture = api(ready);
   const respond = fixture.fetcher.getMockImplementation()!;
   let rated = false;
@@ -85,7 +85,7 @@ function finishTopic(topicAfter: StudyQueue, todayAfter: TodayAnswer | (() => To
     if (rated && path.startsWith('/api/v1/cards/due')) {
       if (path.includes('topic=')) return jsonResponse(200, topicAfter);
       todayAnswered = true;
-      const answer = typeof todayAfter === 'function' ? todayAfter() : todayAfter;
+      const answer = typeof todayAfter === 'function' ? await todayAfter() : todayAfter;
       return answer === 'fails' ? jsonResponse(500) : jsonResponse(200, answer);
     }
     return respond(path, init);
@@ -117,8 +117,13 @@ async function refetchTodayOnFocus() {
   }
 }
 
+async function showAnswer(button?: HTMLElement) {
+  fireEvent.click(button ?? (await screen.findByRole('button', { name: 'Show answer' })));
+  await screen.findByRole('button', { name: 'Back to question' });
+}
+
 async function rateTheOnlyCard() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+  await showAnswer();
   fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
   expect(await screen.findByText('Review complete for Plant life')).toBeDefined();
 }
@@ -259,11 +264,13 @@ describe('saved daily study', () => {
     renderApp('/today');
     const next = await screen.findByRole('region', { name: 'Up next' });
     expect(within(next).getByRole('link', { name: 'Review 1 card' }).getAttribute('href')).toBe('/review/set-1');
+    expect(within(next).getByText('6 cards due')).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Start with 5' })).toBeNull();
     fireEvent.click(within(next).getByText('Other topics'));
     expect(within(next).queryByRole('button', { name: 'Plant life' })).toBeNull();
     fireEvent.click(within(next).getByRole('button', { name: 'Biology quiz' }));
     expect(within(next).queryByRole('button', { name: 'Biology quiz' })).toBeNull();
+    expect(within(next).getByText('1 card due')).toBeDefined();
     fireEvent.click(within(next).getByRole('button', { name: 'Plant life' }));
     expect(document.activeElement).toBe(within(next).getByRole('link', { name: 'Review 1 card' }));
     fireEvent.click(within(next).getByRole('button', { name: 'Biology quiz' }));
@@ -354,7 +361,7 @@ describe('saved daily study', () => {
           }),
       );
       renderApp('/review/set-1/start');
-      fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+      await showAnswer();
       fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
       await waitFor(() => expect(finish).toBeDefined());
       fireEvent.click(screen.getByRole('link', { name: 'Finish for now' }));
@@ -398,7 +405,7 @@ describe('saved daily study', () => {
       return respond(path, init);
     });
     renderApp('/review/set-1/start');
-    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    await showAnswer();
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
     await waitFor(() => expect(finish).toBeDefined());
     fireEvent.click(screen.getByRole('link', { name: 'Finish for now' }));
@@ -457,7 +464,7 @@ describe('saved daily study', () => {
     fireEvent.change(await screen.findByLabelText('Your answer (optional)'), {
       target: { value: 'Keep this answer through a tab return' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
+    await showAnswer();
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
     await screen.findByRole('button', { name: 'Retry rating' });
 
@@ -510,7 +517,7 @@ describe('saved daily study', () => {
     expect(progress.getAttribute('value')).toBe('0');
     expect(progress.getAttribute('max')).toBe('2');
     expect(screen.queryByText('Try to remember')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
+    await showAnswer();
     expect(progress.getAttribute('value')).toBe('0');
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
     await screen.findByText('Saving your rating…');
@@ -538,7 +545,7 @@ describe('saved daily study', () => {
       return response;
     });
     renderApp('/review/set-1/start');
-    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    await showAnswer();
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
     await screen.findByRole('heading', { name: '1 card reviewed' });
     expect(await screen.findByText('1 card remains in Plant life')).toBeDefined();
@@ -546,7 +553,7 @@ describe('saved daily study', () => {
     await screen.findByRole('heading', { name: nextCard.question });
     expect(screen.getByRole('progressbar').getAttribute('value')).toBe('0');
     expect(screen.getByLabelText('Your answer (optional)')).toHaveProperty('value', '');
-    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
+    await showAnswer();
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
     await screen.findByRole('heading', { name: '2 cards reviewed' });
     expect(await screen.findByText('Review complete for Plant life')).toBeDefined();
@@ -563,7 +570,7 @@ describe('saved daily study', () => {
       return respond(path, init);
     });
     renderApp('/review/set-1/start');
-    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    await showAnswer();
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
     if (state === 'loading') await screen.findByText('Checking your remaining cards…');
     else await screen.findByRole('alert');
@@ -588,14 +595,22 @@ describe('saved daily study', () => {
       fireEvent.click(question);
       expect(screen.queryByRole('heading', { name: card.answer })).toBeNull();
       expect(screen.queryByRole('button', { name: rating })).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: reveal }));
-      expect(document.activeElement).toBe(screen.getByRole('heading', { name: card.answer }));
+      const revealButton = screen.getByRole('button', { name: reveal });
+      fireEvent.click(revealButton);
+      if (mode === 'ANSWERED') {
+        expect(revealButton.getAttribute('aria-busy')).toBe('true');
+        fireEvent.click(screen.getByRole('button', { name: 'I don’t know' }));
+      }
+      expect(await screen.findByRole('heading', { name: card.answer })).toBe(document.activeElement);
       expect(screen.queryByRole('heading', { name: card.question })).toBeNull();
       expect(screen.queryByText('My first recall', { selector: 'p' }) !== null).toBe(mode === 'ANSWERED');
+      if (mode === 'ANSWERED') {
+        expect(within(screen.getByRole('region', { name: 'Answer' })).getByText('My first recall')).toBeDefined();
+      }
       const ratingAction = screen.getByRole('button', { name: rating });
       fireEvent.click(screen.getByRole('button', { name: 'Back to question' }));
       expect(document.activeElement).toBe(question);
-      expect(screen.queryByText('My first recall', { selector: 'p' }) !== null).toBe(mode === 'ANSWERED');
+      expect(screen.queryByRole('region', { name: 'Answer' })).toBeNull();
       expect(screen.queryByRole('textbox')).toBeNull();
       expect(screen.getByRole('button', { name: rating })).toBe(ratingAction);
       expect(screen.queryByRole('button', { name: 'I don’t know' })).toBeNull();
@@ -608,7 +623,7 @@ describe('saved daily study', () => {
     },
   );
 
-  it('keeps the full answer and opens card details and draft comparison separately', async () => {
+  it('keeps every line of the draft on the answer face with card details still available', async () => {
     const detailCard = {
       ...card,
       explanation: 'Plants use water for photosynthesis.',
@@ -616,19 +631,45 @@ describe('saved daily study', () => {
     };
     api({ ...ready, cards: [detailCard] });
     renderApp('/review/set-1/start');
-    const draft = 'One long line to check. '.repeat(25);
+    const draft = 'First line\nSecond line\nThird line\nFourth line';
     fireEvent.change(await screen.findByLabelText('Your answer (optional)'), { target: { value: draft } });
-    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
+    await showAnswer();
     const answer = screen.getByRole('region', { name: 'Answer' });
     expect(within(answer).getByRole('heading', { name: 'Water' })).toBeDefined();
+    const response = within(answer).getByText('First line Second line Third line Fourth line', { exact: true });
+    expect(response.textContent).toBe(draft);
     expect(screen.queryByRole('dialog')).toBeNull();
     const detailsButton = screen.getByRole('button', { name: 'Card details' });
     expect(answer.contains(detailsButton)).toBe(false);
-    expect(screen.getByRole('button', { name: 'Compare with your answer' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Compare with your answer' })).toBeNull();
     fireEvent.click(detailsButton);
     const details = within(screen.getByRole('dialog', { name: 'Card details' }));
     expect(details.getByRole('heading', { name: 'Tip to remember' })).toBeDefined();
     expect(details.getByRole('heading', { name: 'Explanation' })).toBeDefined();
+  });
+
+  it('keeps an over-limit paste out of the draft and reveals the full 175 characters inside the card', async () => {
+    api(ready);
+    renderApp('/review/set-1/start');
+    const field = await screen.findByLabelText<HTMLTextAreaElement>('Your answer (optional)');
+    expect(field.maxLength).toBe(175);
+    const draft = 'A learner’s answer with enough text to reach its limit. '.repeat(4).slice(0, 175);
+    fireEvent.change(field, { target: { value: draft } });
+    expect(screen.getByText('175 of 175 characters')).toBeDefined();
+
+    field.setSelectionRange(174, 175);
+    expect(fireEvent.paste(field, { clipboardData: { getData: () => 'x' } })).toBe(true);
+    expect(fireEvent.paste(field, { clipboardData: { getData: () => 'xy' } })).toBe(false);
+    expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain(
+      'Shorten the pasted text to fit 175 characters.',
+    );
+    expect(field.value).toBe(draft);
+
+    await showAnswer();
+    const answer = within(screen.getByRole('region', { name: 'Answer' }));
+    expect(answer.getByText('Reference', { exact: true })).toBeDefined();
+    expect(answer.getByText('Your response', { exact: true })).toBeDefined();
+    expect(answer.getByText(draft.trim())).toBeDefined();
   });
 
   it.each(['/', '/sign-in', '/join', '/i', '/register'])('opens Today from the signed-in entry %s', async (path) => {
@@ -655,7 +696,7 @@ describe('saved daily study', () => {
       target: { value: 'private recall draft' },
     });
     expect(screen.queryByRole('heading', { name: 'Water' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
+    await showAnswer();
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
     expect(await screen.findByRole('alert')).toHaveProperty(
       'textContent',
@@ -693,7 +734,7 @@ describe('saved daily study', () => {
       throw new TypeError('offline');
     });
     renderApp('/review/set-1/start');
-    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    await showAnswer();
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
     await screen.findByRole('button', { name: 'Retry rating' });
     fixture.setQueue(done);
@@ -711,14 +752,14 @@ describe('saved daily study', () => {
       return jsonResponse(200, { cardId: '23', requestId: input.requestId, scheduleVersion: 1 });
     });
     renderApp('/review/set-1/start');
-    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    await showAnswer();
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
 
     expect(await screen.findByRole('heading', { name: 'What do plants need most?' })).toBeDefined();
     expect(screen.getByRole('status').textContent).toBe(
       'This card was edited. Your rating wasn’t saved, so try the updated question.',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
+    await showAnswer();
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
 
     expect(await screen.findByText('1 card reviewed')).toBeDefined();
@@ -727,11 +768,38 @@ describe('saved daily study', () => {
   });
 
   it('names cards due in other topics from the full Today summary once this topic is caught up', async () => {
-    const otherTopic = { id: 'set-2', title: 'Weather', dueCards: 3 };
-    finishTopic(done, { ...done, dueCards: 3, topics: [otherTopic], nextReviewDate: '2026-11-13' });
+    const otherTopic = { id: 'set-2', title: 'Weather', dueCards: 2 };
+    const lastTopic = { id: 'deck-4', title: 'Biology quiz', dueCards: 1 };
+    finishTopic(done, { ...done, dueCards: 3, topics: [otherTopic, lastTopic], nextReviewDate: '2026-11-13' });
     await rateTheOnlyCard();
     expect(await screen.findByText('3 cards are due in other topics.')).toBeDefined();
+    const upNext = screen.getByRole('region', { name: 'Up next' });
+    expect(within(upNext).getByRole('heading', { name: 'Weather' })).toBeDefined();
+    expect(within(upNext).getByRole('link', { name: 'Review 2 cards' }).getAttribute('href')).toBe('/review/set-2');
     expect(screen.queryByText(/^Next review/)).toBeNull();
+  });
+
+  it('keeps the confirmed next topic and its focus while the queues refresh', async () => {
+    const today = { ...done, dueCards: 2, topics: [{ id: 'set-2', title: 'Weather', dueCards: 2 }] };
+    let pending: Promise<TodayAnswer> | undefined;
+    finishTopic(done, () => pending ?? today);
+    await rateTheOnlyCard();
+    const link = await screen.findByRole('link', { name: 'Review 2 cards' });
+    link.focus();
+    let release!: (queue: TodayAnswer) => void;
+    pending = new Promise((resolve) => {
+      release = resolve;
+    });
+
+    try {
+      await refetchTodayOnFocus();
+      expect(screen.getByRole('link', { name: 'Review 2 cards' })).toBe(link);
+      expect(document.activeElement).toBe(link);
+    } finally {
+      await act(async () => release(today));
+    }
+    expect(screen.getByRole('link', { name: 'Review 2 cards' })).toBe(link);
+    expect(document.activeElement).toBe(link);
   });
 
   it.each([
@@ -750,7 +818,10 @@ describe('saved daily study', () => {
     await rateTheOnlyCard();
     await afterTodayAnswers();
     if (message) expect(screen.getByText(message)).toBeDefined();
-    else expect(screen.queryByText(/^Next review|due in/)).toBeNull();
+    else {
+      expect(screen.queryByText(/^Next review|due in/)).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Up next' })).toBeNull();
+    }
   });
 
   it('takes the next review date from the full Today summary, not from the finished topic', async () => {
@@ -770,18 +841,26 @@ describe('saved daily study', () => {
     expect(screen.queryByText(/^Next review|due in/)).toBeNull();
   });
 
-  it('hides the overall due count when a later refresh of the Today summary fails', async () => {
-    let todayAnswer: TodayAnswer = { ...done, dueCards: 2, topics: [{ id: 'set-2', title: 'Weather', dueCards: 2 }] };
-    finishTopic(done, () => todayAnswer);
-    await rateTheOnlyCard();
-    expect(await screen.findByText('2 cards are due in other topics.')).toBeDefined();
+  it.each(['Review 2 cards', '1 card reviewed'])(
+    'hides the overall due count and recovers focus if needed when refresh fails with %s focused',
+    async (focusedLabel) => {
+      let todayAnswer: TodayAnswer = { ...done, dueCards: 2, topics: [{ id: 'set-2', title: 'Weather', dueCards: 2 }] };
+      finishTopic(done, () => todayAnswer);
+      await rateTheOnlyCard();
+      const upNext = await screen.findByRole('link', { name: 'Review 2 cards' });
+      const count = screen.getByRole('heading', { name: '1 card reviewed' });
+      const back = screen.getByRole('link', { name: 'Back to Today' });
+      (focusedLabel === 'Review 2 cards' ? upNext : count).focus();
 
-    todayAnswer = 'fails';
-    await refetchTodayOnFocus();
+      todayAnswer = 'fails';
+      await refetchTodayOnFocus();
 
-    expect(screen.queryByText(/due in other topics/)).toBeNull();
-    expect(screen.getByRole('link', { name: 'Back to Today' }).getAttribute('href')).toBe('/today');
-  });
+      expect(screen.queryByText(/due in other topics/)).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Up next' })).toBeNull();
+      expect(screen.getByRole('link', { name: 'Back to Today' })).toBe(back);
+      expect(document.activeElement).toBe(focusedLabel === 'Review 2 cards' ? back : count);
+    },
+  );
 
   it('keeps the confirmed count and Back to Today when a refresh returns the previous server’s summary', async () => {
     let todayAnswer: TodayAnswer = { ...done, dueCards: 2, topics: [{ id: 'set-2', title: 'Weather', dueCards: 2 }] };
@@ -794,6 +873,7 @@ describe('saved daily study', () => {
 
     expect(screen.getByText('1 card reviewed')).toBeDefined();
     expect(screen.queryByText(/^Next review|due in/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Up next' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Back to Today' }).getAttribute('href')).toBe('/today');
   });
 
@@ -806,7 +886,7 @@ describe('saved daily study', () => {
         : respond(path, init),
     );
     renderApp('/review/set-1/start');
-    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    await showAnswer();
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
 
     expect(await screen.findByRole('heading', { name: 'Revue changed while this page was open' })).toBeDefined();
@@ -830,7 +910,7 @@ describe('saved daily study', () => {
       return jsonResponse(409, { reason: 'STALE_SCHEDULE' });
     });
     renderApp('/review/set-1/start');
-    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    await showAnswer();
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
     expect(await screen.findByText('0 cards reviewed')).toBeDefined();
     expect(await screen.findByText('Review complete for Plant life')).toBeDefined();
@@ -841,9 +921,9 @@ describe('saved daily study', () => {
     api(ready);
     renderApp('/review/set-1/start');
     fireEvent.change(await screen.findByLabelText('Your answer (optional)'), { target: { value: 'Water\n\n\n\n' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
-    expect(screen.getByText('Water', { selector: 'p' })).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Compare with your answer' })).toBeNull();
+    await showAnswer();
+    const answer = within(screen.getByRole('region', { name: 'Answer' }));
+    expect(answer.getByText('Water', { selector: 'p' })).toHaveProperty('textContent', 'Water');
   });
 
   it('shows publisher credit on the question and Source inside either active face', async () => {
@@ -854,7 +934,7 @@ describe('saved daily study', () => {
     expect(screen.queryByText(/Not yet checked/)).toBeNull();
     const source = screen.getByRole('button', { name: 'Source' });
     expect(source.closest('.review-front')).not.toBeNull();
-    fireEvent.click(reveal);
+    await showAnswer(reveal);
     expect(screen.getByRole('button', { name: 'Source' }).closest('.review-back')).not.toBeNull();
     expect(screen.queryByText('Card details')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Back to question' }));
@@ -919,7 +999,7 @@ describe('signed-in navigation without flicker', () => {
 
     holdQueue = false;
     fireEvent.click(screen.getByRole('link', { name: /Review 1 card/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    await showAnswer();
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
     await screen.findByText('1 card reviewed');
     fireEvent.click(screen.getByRole('link', { name: 'Back to Today' }));

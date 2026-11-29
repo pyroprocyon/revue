@@ -32,7 +32,7 @@ const homeRoute: Route = {
 const reviewerPreviewRoute: Route = {
   name: 'Reviewer preview',
   path: '/sets/philippine-history',
-  readySelector: '.set-detail-sample > p',
+  readySelector: '.set-detail-question',
 };
 const saveablePreviewRoute: Route = {
   name: 'Saveable reviewer preview',

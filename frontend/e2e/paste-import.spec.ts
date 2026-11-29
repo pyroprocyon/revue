@@ -25,12 +25,12 @@ async function createDeckAndOpenPaste(page: Page, title: string) {
   await page.goto('/library/decks/new');
   await page.getByLabel('Name', { exact: true }).fill(title);
   await page.getByRole('button', { name: 'Create', exact: true }).click();
-  await page.getByRole('link', { name: 'Paste many cards at once' }).click();
+  await page.locator('form').getByRole('link', { name: 'Paste cards', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Paste cards', level: 1 })).toBeVisible();
 }
 
 async function previewPaste(page: Page, text: string) {
-  await page.getByLabel('Your text').fill(text);
+  await page.getByLabel('Questions and answers').fill(text);
   await page.getByRole('button', { name: /^Preview / }).click();
   await expect(page.getByRole('heading', { name: 'Preview cards', level: 1 })).toBeFocused();
 }
@@ -47,6 +47,42 @@ async function hasSidewaysScroll(page: Page) {
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true });
 
+  test('paste validation keeps touch focus in place and leaves the keyboard focus ring available', async ({
+    page,
+    pilot,
+  }, info) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await signup(page, pilot.signupUrl);
+    await createDeckAndOpenPaste(page, 'Philippine geography');
+    const preview = page.getByRole('button', { name: 'Preview cards', exact: true });
+    const field = page.getByRole('textbox', { name: 'Questions and answers', exact: true });
+    await expect(preview).toBeDisabled();
+    await field.fill('#separator:tab\n#html:false');
+    await preview.tap();
+    const problem = page.getByRole('alert');
+    await expect(problem).toContainText('Paste at least one question with its answer.');
+    await expect(field).not.toBeFocused();
+
+    await preview.focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByText('Example and other formats', { exact: true })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(field).toBeFocused();
+    await expect(field).toHaveCSS('outline-style', 'solid');
+
+    await field.tap();
+    await field.fill(Array.from({ length: 201 }, (_, index) => `Question ${index + 1}?\nAnswer`).join('\n\n'));
+    await expect(problem).toContainText('This text has 201 cards.');
+    await expect(preview).toBeDisabled();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveCSS('outline-style', 'none');
+    await expect(field).toHaveCSS('border-top-color', 'rgb(201, 42, 42)');
+    const feedbackBox = (await problem.boundingBox())!;
+    const fieldBox = (await field.boundingBox())!;
+    expect(fieldBox.y - feedbackBox.y - feedbackBox.height).toBeGreaterThanOrEqual(20);
+    await page.screenshot({ path: info.outputPath('paste-limit-touch.png') });
+  });
+
   test('on the smallest phone a learner fixes the incomplete card without retyping, imports and studies it', async ({
     page,
     pilot,
@@ -56,7 +92,7 @@ test.describe('on a touch screen', () => {
     await createDeckAndOpenPaste(page, 'Philippine geography');
     await previewPaste(page, MIXED_PASTE);
 
-    const toFix = page.getByRole('button', { name: /^1\scard to fix$/ });
+    const toFix = page.getByRole('button', { name: /^Fix 1\scard$/ });
     const importButton = page.getByRole('button', { name: /^Import 3\scards$/ });
     await expect(toFix).toBeVisible();
     await page.getByRole('button', { name: /^Card 3, What is an isthmus/ }).tap();
@@ -64,13 +100,30 @@ test.describe('on a touch screen', () => {
     const answer = page.getByLabel('Answer', { exact: true });
     await expect(answer).toBeFocused();
     await expect(answer).toHaveAttribute('aria-invalid', 'true');
+    expect(await fieldClearsDock(page, 'Answer')).toBe(true);
     expect(await hasSidewaysScroll(page)).toBe(false);
     await page.screenshot({ path: info.outputPath('paste-preview-320.png') });
 
     await page.keyboard.type('A narrow channel of water.');
     await expect(page.getByText('Ready to import', { exact: true })).toBeVisible();
     await importButton.tap();
-    await expect(page.getByText(/^3\scards imported\.$/)).toBeVisible();
+    const confirmation = page.locator('[data-import-summary]');
+    await expect(confirmation.getByRole('status')).toHaveText(/^3\scards imported\.$/);
+    const start = page.getByRole('link', { name: 'Start review', exact: true });
+    await expect(confirmation.getByRole('link', { name: 'Start review', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(start).toHaveText('Start review');
+    const paste = page.getByRole('link', { name: 'Paste cards', exact: true });
+    await expect(paste).toHaveCSS('backdrop-filter', /^blur\(/);
+    const glass = await paste.evaluate((link) => {
+      const style = getComputedStyle(link);
+      return { gradient: style.backgroundImage, shadow: style.boxShadow, blur: style.backdropFilter };
+    });
+    for (const name of ['Add card', 'Deck settings']) {
+      const control = page.getByRole('button', { name, exact: true });
+      await expect(control).toHaveCSS('background-image', glass.gradient);
+      await expect(control).toHaveCSS('box-shadow', glass.shadow);
+      await expect(control).toHaveCSS('backdrop-filter', glass.blur);
+    }
     await expect(page.getByRole('heading', { name: 'Philippine geography', level: 1 })).toBeVisible();
     await page.reload();
     await expect(page.locator('[data-card-row]')).toHaveText([
@@ -102,7 +155,7 @@ test('the preview fits 320 pixels at 200% text and keeps every action reachable'
   expect(await hasSidewaysScroll(page)).toBe(false);
   await previewPaste(page, MIXED_PASTE);
   expect(await hasSidewaysScroll(page)).toBe(false);
-  for (const name of [/^Import 3\scards$/, /^1\scard to fix$/, /^Remove card$/, /^Done$/]) {
+  for (const name of [/^Fix 1\scard$/, /^1\scard to fix$/, /^Remove card$/, /^Done$/]) {
     const control = page.getByRole('button', { name });
     await control.scrollIntoViewIfNeeded();
     const box = (await control.boundingBox())!;
@@ -112,7 +165,37 @@ test('the preview fits 320 pixels at 200% text and keeps every action reachable'
   await page.screenshot({ path: info.outputPath('paste-preview-320-200.png'), fullPage: true });
 });
 
-test('on a tablet the preview shows the chosen card beside the list and keeps Import in reach', async ({
+test('a long answer keeps its correction guidance visible in a short enlarged viewport', async ({
+  page,
+  pilot,
+}, info) => {
+  await page.setViewportSize({ width: 320, height: 300 });
+  await signup(page, pilot.signupUrl);
+  await createDeckAndOpenPaste(page, 'Long answer');
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  const original = 'Copying a full explanation into the answer makes this field grow. '.repeat(8).trim();
+  await previewPaste(page, `Why use a short answer?\n${original}`);
+  await page.getByRole('button', { name: /^Fix 1\scard$/ }).click();
+  const answer = page.getByRole('textbox', { name: 'Answer', exact: true });
+  const feedback = page.getByText('Max 190 characters. Move details to Explanation.', { exact: true });
+  await expect(answer).toBeFocused();
+  await expect(answer).toHaveValue(original);
+  await expect(feedback).toBeInViewport({ ratio: 1 });
+  const editor = (await answer.boundingBox())!;
+  expect((await feedback.boundingBox())!.y).toBeLessThan(editor.y);
+  expect(editor.height).toBeLessThanOrEqual(121);
+  expect(await answer.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  await page.screenshot({ path: info.outputPath('long-answer-320-200.png') });
+
+  await answer.fill('Short answers are easier to recall.');
+  await page.getByRole('textbox', { name: 'Explanation', exact: true }).fill('Each card can test one idea.');
+  await page.getByRole('button', { name: /^Import 1\scard$/ }).click();
+  await expect(page.getByText(/^1\scard imported\.$/)).toBeVisible();
+});
+
+test('on a tablet the preview shows the chosen card beside the list and keeps the primary action in reach', async ({
   page,
   pilot,
 }) => {
@@ -125,7 +208,7 @@ test('on a tablet the preview shows the chosen card beside the list and keeps Im
   await expect(selectedCard.getByRole('heading', { name: 'Card 2 of 3' })).toBeVisible();
   await page.getByRole('button', { name: /^Card 3, What is an isthmus/ }).click();
   await expect(selectedCard.getByRole('heading', { name: 'Card 3 of 3' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Import 3\scards$/ })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: /^Fix 1\scard$/ })).toBeInViewport({ ratio: 1 });
   expect(await hasSidewaysScroll(page)).toBe(false);
 });
 
@@ -197,7 +280,7 @@ test('a lost response and an overlapping confirmation of the same import save ea
   const importButton = page.getByRole('button', { name: /^Import 2\scards$/ });
   await importButton.click();
   await expect(page.getByRole('alert')).toContainText('Trying again won’t add the cards twice.');
-  await importButton.click();
+  await page.getByRole('button', { name: 'Retry import', exact: true }).click();
   await expect(page.getByText(/^2\scards imported\.$/)).toBeVisible();
   expect(await deckCardCount(page)).toEqual([2]);
 });
@@ -225,7 +308,18 @@ async function fieldClearsDock(page: Page, label: string) {
     const dock = document.querySelector('.paste-dock');
     if (!fieldLabel || !field || !dock) return false;
     const visibleBottom = Math.min(dock.getBoundingClientRect().top, window.innerHeight);
-    return fieldLabel.getBoundingClientRect().top >= 0 && field.getBoundingClientRect().bottom <= visibleBottom;
+    const describedBy = field.getAttribute('aria-describedby')?.split(' ') ?? [];
+    const feedback = describedBy
+      .map((id) => document.getElementById(id))
+      .find((element) => element?.textContent === 'Add an answer.');
+    const feedbackBox = feedback?.getBoundingClientRect();
+    return (
+      fieldLabel.getBoundingClientRect().top >= 0 &&
+      field.getBoundingClientRect().bottom <= visibleBottom &&
+      feedbackBox !== undefined &&
+      feedbackBox.top >= 0 &&
+      feedbackBox.bottom <= visibleBottom
+    );
   }, label);
 }
 
@@ -241,6 +335,8 @@ test('the card to fix and its label stay clear of the dock beside an import prob
   );
   await page.getByRole('button', { name: /^Import 30\scards$/ }).click();
   await expect(page.getByRole('alert')).toContainText('room for 10 more cards');
+  await expect(page.getByRole('button', { name: 'Edit batch', exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('Ready to import', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: /^Card 25, Question 25\?/ }).click();
   await page.getByRole('textbox', { name: 'Answer' }).fill('');
   await page.getByRole('button', { name: 'Done' }).click();

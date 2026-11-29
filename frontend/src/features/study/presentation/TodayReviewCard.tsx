@@ -1,7 +1,7 @@
 import { useId, type ReactNode, type Ref } from 'react';
 import { ArrowRight, Clock3, Play } from 'lucide-react';
 import { Link } from 'react-router';
-import { blueAccentButton, primaryButton } from '../../../shared/ui/buttonStyles';
+import { blueAccentButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
 
 type Props = {
   kind: 'continue' | 'next';
@@ -19,7 +19,7 @@ export function TodayReviewCard({ kind, title, detail, to, action, linkRef, chil
   const continuing = kind === 'continue';
   const Icon = continuing ? Play : Clock3;
   const iconColor = continuing ? 'bg-accent-soft text-accent' : 'bg-saved-set-soft text-saved-set';
-  const button = continuing ? primaryButton : blueAccentButton;
+  const button = continuing ? indigoGlassButton : blueAccentButton;
 
   return (
     <section

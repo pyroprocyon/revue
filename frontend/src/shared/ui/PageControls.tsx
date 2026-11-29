@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { secondaryButton } from './buttonStyles';
+import { neutralGlassSurface, secondaryButton } from './buttonStyles';
 
 type PageControlsProps = {
   label: string;
@@ -21,7 +21,7 @@ export function PageControls({
   onNext,
 }: Readonly<PageControlsProps>) {
   const layout = compact
-    ? 'inline-flex shrink-0 rounded-control border border-line bg-surface'
+    ? `${neutralGlassSurface} inline-flex shrink-0 rounded-control border border-line shadow-none`
     : 'flex flex-wrap gap-3';
   const labelClass = compact ? 'max-sm:sr-only' : undefined;
   return (

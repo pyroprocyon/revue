@@ -6,28 +6,44 @@ const mark = readFileSync(new URL('favicon.svg', publicDir), 'utf8');
 const outputDir = new URL('icons/', publicDir);
 mkdirSync(outputDir, { recursive: true });
 
-// Apple and Android apply their own masks. The Android maskable mark needs extra padding.
-const icons = [
-  { name: 'apple-touch-icon', size: 180, extent: 0.79, radius: 0 },
-  { name: 'revue-192', size: 192, extent: 0.79, radius: 220 },
-  { name: 'revue-512', size: 512, extent: 0.79, radius: 220 },
-  { name: 'revue-maskable-512', size: 512, extent: 0.7, radius: 0 },
-];
-
-for (const { name, size, extent, radius } of icons) {
-  const side = 1024 * extent;
-  const inset = (1024 - side) / 2;
-  const artwork = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">
+function glassIcon({ size, extent, radius, tileInset = 0 }) {
+  const markSide = 36 * extent;
+  const markInset = (36 - markSide) / 2;
+  const tileSide = 36 - 2 * tileInset;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 36 36">
     <defs>
-      <linearGradient id="background" gradientUnits="userSpaceOnUse" x1="160" y1="0" x2="850" y2="1024">
-        <stop stop-color="#fffdf9"/>
-        <stop offset=".56" stop-color="#faf9f6"/>
-        <stop offset="1" stop-color="#edeaf6"/>
+      <linearGradient id="tile" x2="1" y2="1">
+        <stop stop-color="#fff"/>
+        <stop offset=".45" stop-color="#fbfcff"/>
+        <stop offset="1" stop-color="#e9e9f7"/>
+      </linearGradient>
+      <linearGradient id="edge" x2="0" y2="1">
+        <stop stop-color="#f9faff"/>
+        <stop offset="1" stop-color="#cdd3e8"/>
       </linearGradient>
     </defs>
-    <rect width="1024" height="1024" rx="${radius}" fill="url(#background)"/>
-    <g transform="translate(${inset} ${inset}) scale(${side / 32})">${mark}</g>
+    <rect x="${tileInset}" y="${tileInset}" width="${tileSide}" height="${tileSide}"
+      rx="${radius}" fill="url(#tile)" stroke="url(#edge)" stroke-width="${tileInset}"/>
+    <g transform="translate(${markInset} ${markInset}) scale(${markSide / 32})">${mark}</g>
   </svg>`;
-  const png = new Resvg(artwork).render().asPng();
+}
+
+const tabIcon = glassIcon({ size: 32, extent: 5 / 6, radius: 10, tileInset: 1 });
+writeFileSync(new URL('favicon-glass.svg', outputDir), tabIcon);
+for (const size of [16, 32]) {
+  const png = new Resvg(tabIcon, { fitTo: { mode: 'width', value: size } }).render().asPng();
+  writeFileSync(new URL(`favicon-${size}.png`, outputDir), png);
+}
+
+// The maskable artwork fits inside the centered safe circle with a radius of 40% of the icon width.
+const icons = [
+  { name: 'apple-touch-icon', size: 180, extent: 0.98, radius: 0 },
+  { name: 'revue-192', size: 192, extent: 0.98, radius: 7.75 },
+  { name: 'revue-512', size: 512, extent: 0.98, radius: 7.75 },
+  { name: 'revue-maskable-512', size: 512, extent: 0.88, radius: 0 },
+];
+
+for (const { name, ...frame } of icons) {
+  const png = new Resvg(glassIcon(frame)).render().asPng();
   writeFileSync(new URL(`${name}.png`, outputDir), png);
 }

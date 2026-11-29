@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { SETS_PATH } from '../navigation/paths';
-import { primaryButton } from './buttonStyles';
+import { indigoGlassButton } from './buttonStyles';
 import { HomeLink } from './HeaderLinks';
 import { LoadingPlaceholder, LoadingStatus } from './LoadingFeedback';
 import { PageLayout } from './PageLayout';
@@ -39,7 +39,7 @@ export function SessionCheckScreen() {
   return (
     <PageLayout top={<HomeLink />}>
       <div className="pt-3">
-        <Link to={SETS_PATH} className={`${primaryButton} w-full sm:w-auto`}>
+        <Link to={SETS_PATH} className={`${indigoGlassButton} w-full sm:w-auto`}>
           Browse reviewers
         </Link>
         <WhenSlow>

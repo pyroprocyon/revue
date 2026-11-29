@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { primaryButton } from './buttonStyles';
+import { indigoGlassButton } from './buttonStyles';
 import { MessageScreen } from './MessageScreen';
 import { ActionRow } from './LayoutParts';
 
@@ -12,7 +12,7 @@ type LoadFailedProps = {
 export function LoadFailed({ onRetry, retrying, recoveryAction }: Readonly<LoadFailedProps>) {
   const retryButton = (
     <ActionRow>
-      <button type="button" onClick={onRetry} disabled={retrying} className={primaryButton}>
+      <button type="button" onClick={onRetry} disabled={retrying} className={indigoGlassButton}>
         {retrying ? 'Retrying…' : 'Try again'}
       </button>
       {recoveryAction}

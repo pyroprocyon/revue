@@ -161,6 +161,7 @@ public class DeckService {
         if (replay.isPresent()) {
             return replay.get();
         }
+        cards.forEach(DeckService::requireNewCardAnswer);
         requireRoomFor(learner, cards.size());
         var schedule = new DeckStore.InitialSchedule(DailyReviewScheduler.PROFILE, memory.initialState());
         return store.importCards(learner, deckId, cards, requestId, schedule);
@@ -196,9 +197,7 @@ public class DeckService {
             if (card == null) {
                 throw new DeckProblem(DeckProblem.Kind.INVALID_TEXT);
             }
-            CardText text = checkedText(card);
-            requireNewCardAnswer(text);
-            cards.add(text);
+            cards.add(checkedText(card));
         }
         return cards;
     }

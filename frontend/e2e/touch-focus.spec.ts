@@ -30,6 +30,14 @@ test('reviewer search keeps touch focus and restores the keyboard ring', async (
   await page.goto('/published');
   const subject = page.getByRole('link', { name: 'Open Biology' });
   const field = page.getByRole('searchbox', { name: 'Search subjects' });
+  await expect(field).toHaveCSS('border-top-color', 'rgb(222, 226, 230)');
+  await expect(field).not.toHaveCSS('box-shadow', 'none');
+  expect(
+    await field.evaluate((element) => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius)),
+  ).toBeGreaterThan(24);
+  await page.emulateMedia({ contrast: 'more' });
+  await expect(field).toHaveCSS('border-top-color', 'rgb(134, 142, 150)');
+  await page.emulateMedia({ contrast: null });
   await field.tap();
   await expect(field).toBeFocused();
   await field.fill('bio');

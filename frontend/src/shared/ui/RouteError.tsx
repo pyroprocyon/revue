@@ -3,7 +3,7 @@ import { Component, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { HOME_PATH, TODAY_PATH } from '../navigation/paths';
 import { canRecoverFromPagePreloadError, recoverFromPagePreloadError, reloadPage } from '../navigation/pageLoads';
-import { primaryButton, secondaryButton } from './buttonStyles';
+import { indigoGlassButton, secondaryButton } from './buttonStyles';
 import { HomeLink } from './HeaderLinks';
 import { LoadingStatus } from './LoadingFeedback';
 import { PageLayout } from './PageLayout';
@@ -48,7 +48,7 @@ export function RouteErrorCard({ signedIn }: Readonly<{ signedIn: boolean }>) {
         {signedIn ? 'This page stopped working. Cards and progress you saved are safe.' : 'This page stopped working.'}
       </p>
       <div className="mt-6 grid gap-3 sm:flex sm:flex-wrap sm:justify-center">
-        <button type="button" className={primaryButton} onClick={reloadPage}>
+        <button type="button" className={indigoGlassButton} onClick={reloadPage}>
           <RefreshCw aria-hidden="true" className="size-5 shrink-0" />
           Try again
         </button>

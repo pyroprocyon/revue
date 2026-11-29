@@ -25,7 +25,7 @@ import { HomeLink } from '../../../shared/ui/HeaderLinks';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { NavigationLink } from '../../../shared/ui/NavigationLink';
 import { RouteErrorBoundary, RouteErrorCard } from '../../../shared/ui/RouteError';
-import { primaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { StudyLayout } from '../../../shared/ui/StudyLayout';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { WorkspaceLayout } from '../../../shared/ui/WorkspaceLayout';
@@ -77,7 +77,8 @@ export function AccountLayout({
   const privateContent = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const pendingFocus = useRef<HTMLElement | null>(null);
-  const requestFocus = useCallback((target: HTMLElement | null) => {
+  const requestFocus = useCallback((target: HTMLElement | null, replaceDeferredFocusOf?: HTMLElement) => {
+    if (replaceDeferredFocusOf && (pendingFocus.current ?? previousFocus.current) !== replaceDeferredFocusOf) return;
     if (privateContent.current?.inert) pendingFocus.current = target;
     else target?.focus();
   }, []);
@@ -345,7 +346,7 @@ function AccountNotice({
       <p role="alert" className="mt-3 text-body text-muted">
         {message}
       </p>
-      <button type="button" onClick={onAction} className={`${primaryButton} mt-6`}>
+      <button type="button" onClick={onAction} className={`${indigoGlassButton} mt-6`}>
         {action}
       </button>
     </section>

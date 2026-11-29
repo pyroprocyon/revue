@@ -7,7 +7,7 @@ import { LibraryFailure, type SavedSet } from '../application/library';
 import { CardPreview } from './CardPreview';
 import { CardScreen } from './CardScreen';
 import { DeckCardList, DeckCardsHeader } from './DeckCardList';
-import { cardToolButton, DeckStatus, DeckToolbar } from './DeckToolbar';
+import { cardToolButton, DeckStatus, DeckStudyAction, DeckToolbar } from './DeckToolbar';
 import { DueFilter } from './DueFilter';
 import { RemoveSetAction, useRemoveSetAction } from './RemoveSetAction';
 import { ReviewSettings } from './ReviewSettings';
@@ -75,9 +75,20 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
   );
   const emptyMessage = savedCardEmptyMessage(cards.isSuccess && items.length === 0, search, dueOnly, Boolean(after));
   const filter = (dueOnly || (progress?.dueCards ?? 0) > 0) && <DueFilter dueOnly={dueOnly} onChange={onDue} />;
+  const studyAction = (
+    <DeckStudyAction
+      wide={wide}
+      deck={deck}
+      progress={progress}
+      onResume={() => pause.mutate(false)}
+      resuming={pause.isPending || removal.state === 'removing'}
+      savedReviewer
+    />
+  );
   return (
     <WorkspacePage
       title={set.title}
+      className="saved-reviewer-page"
       headingId="saved-set-title"
       aboveTitle={<SavedSetBack to={backTo} />}
       subtitle={<DeckStatus deck={deck} progress={progress ?? { dueCards: 0, newCards: 0, nextReviewDate: null }} />}
@@ -85,18 +96,16 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
       <DeckToolbar
         wide={wide}
         deck={deck}
-        progress={progress}
         term={search}
         onSearch={onSearch}
         onClearSearch={() => onSearch('')}
         savedSetBack={backTo}
+        reviewerStudyAction={studyAction}
         stickyBottom={toolbarBottom}
         onHeldBottomChange={setToolbarBottom}
         settings={settings.control}
         settingsButton={settings.button}
         filter={!wide && filter}
-        onResume={() => pause.mutate(false)}
-        resuming={pause.isPending || removal.state === 'removing'}
         collectionAction={
           <button
             type="button"

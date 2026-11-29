@@ -3,7 +3,7 @@ import { useUnsavedDeckForm } from './UnsavedDeckChanges';
 import type { ReactNode, SubmitEvent } from 'react';
 import { DECK_TITLE_MAX_LENGTH } from '../application/decks';
 import { TextField } from './TextField';
-import { primaryButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 
 type DeckTitleFormProps = {
   className?: string;
@@ -13,7 +13,8 @@ type DeckTitleFormProps = {
   initialTitle?: string;
   saveLabel: string;
   savingLabel?: string;
-  note?: string;
+  submitButtonClass?: string;
+  description?: string;
   placeholder?: string;
   saving: boolean;
   problem: ReactNode;
@@ -31,7 +32,8 @@ export function DeckTitleForm({
   initialTitle = '',
   saveLabel,
   savingLabel = 'Saving…',
-  note,
+  submitButtonClass = indigoGlassButton,
+  description,
   placeholder,
   saving,
   problem,
@@ -58,7 +60,7 @@ export function DeckTitleForm({
           {intro}
           <TextField
             label="Name"
-            note={note}
+            description={description}
             placeholder={placeholder}
             value={title}
             onChange={onTitleChange}
@@ -73,14 +75,14 @@ export function DeckTitleForm({
         </div>
         <div className="deck-title-form-actions flex flex-wrap gap-3 empty:hidden">
           {(!saveOnlyWhenChanged || title !== initialTitle) && (
-            <button type="submit" className={`${primaryButton} ${sharedRow}`} disabled={saving || titleTooLong}>
+            <button type="submit" className={`${submitButtonClass} ${sharedRow}`} disabled={saving || titleTooLong}>
               {saving ? savingLabel : saveLabel}
             </button>
           )}
           {onCancel && (
             <button
               type="button"
-              className={`${secondaryButton} ${sharedRow} border border-line shadow-none`}
+              className={`${secondaryButton} ${sharedRow}`}
               onClick={() => guard.cancel(onCancel)}
               disabled={saving}
             >

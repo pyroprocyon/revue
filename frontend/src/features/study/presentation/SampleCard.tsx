@@ -13,19 +13,24 @@ export function SampleCard() {
   return (
     <figure
       aria-labelledby={captionId}
-      className="min-w-0 rounded-card bg-surface p-compact-gutter shadow-card sm:p-5 lg:p-8"
+      className="grid min-w-0 gap-3 rounded-card border border-accent/14 bg-linear-160 from-accent-soft to-surface to-65% p-compact-gutter shadow-card sm:gap-4 sm:p-[clamp(1.25rem,3.2vw,1.75rem)] lg:gap-5 lg:p-6"
     >
-      <figcaption id={captionId} className={`${chip} max-lg:px-2 max-lg:py-0.5 lg:text-base`}>
+      <figcaption id={captionId} className={`${chip} w-fit px-2 py-0.5 text-sm lg:px-3 lg:py-1`}>
         Sample card
       </figcaption>
-      <p className="mt-2 text-section font-extrabold tracking-tight lg:mt-6 lg:text-[2.0625rem] lg:leading-[1.1] lg:tracking-[-0.01em]">
-        Who wrote Noli Me Tangere?
-      </p>
-      <p className="mt-1 text-support lg:mt-6 lg:text-[1.875rem] lg:leading-[1.2]">José Rizal</p>
-      <div className="mt-2 sm:mt-3 lg:mt-6 lg:text-[1.25rem]">
-        <RatingTag rating="hard" />
+      <div className="grid gap-2.5 sm:gap-3">
+        <p className="text-[clamp(1.375rem,6.2vw,1.5rem)] leading-[1.12] font-extrabold tracking-[-0.03em] text-balance sm:text-[clamp(1.8rem,5vw,2.5rem)] lg:text-[1.9375rem]">
+          Who wrote Noli Me Tangere?
+        </p>
+        <div className="landing-sample-answer grid gap-0.5 border-t border-accent/14 pt-2 sm:pt-2.5 lg:pt-3">
+          <p className="text-sm font-semibold text-muted">Answer</p>
+          <p className="text-xl/6 font-bold text-accent-strong sm:text-2xl/7">José Rizal</p>
+        </div>
       </div>
-      <div className="mt-2 sm:mt-3 lg:mt-6">
+      <div className="grid gap-2.5 text-label">
+        <div>
+          <RatingTag rating="hard" />
+        </div>
         <NextReviewPanel label="Comes back" when="Tomorrow" note="Example schedule" />
       </div>
     </figure>

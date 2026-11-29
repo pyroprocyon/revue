@@ -7,7 +7,7 @@ import { pageModule } from '../../../shared/navigation/usePageModule';
 import { TODAY_PATH } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
-import { primaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { useFirstLoadNotice } from '../../../shared/ui/useFirstLoadNotice';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 
@@ -44,7 +44,7 @@ export function TodayPage() {
           <button
             type="button"
             disabled={query.isFetching}
-            className={`${primaryButton} mt-4`}
+            className={`${indigoGlassButton} mt-4`}
             onClick={() => void query.refetch()}
           >
             Try again

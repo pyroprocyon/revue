@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation, useNavigationType, useSearchParams } from 'react-router';
 import { safeAccountReturnPath } from '../features/account/application/account';
 import { useAccountGateway } from '../features/account/presentation/AccountProvider';
@@ -15,7 +15,9 @@ import { routeState } from '../shared/navigation/routeState';
 import { onSessionChange, sessionRevision } from '../shared/navigation/sessionChanges';
 import { saveSignedInHint, shouldWaitForSession } from '../shared/navigation/signedInHint';
 import { SessionCheckScreen } from '../shared/ui/MessageScreen';
+import { LoadingStatus } from '../shared/ui/LoadingFeedback';
 import { RouteErrorBoundary, RouteErrorPage } from '../shared/ui/RouteError';
+import { WhenSlow } from '../shared/ui/WhenSlow';
 
 /** Gives public pages session-aware navigation while private pages confirm access at their own boundary. */
 export function PublicSessionLayout() {
@@ -78,7 +80,15 @@ export function PublicSessionLayout() {
   return (
     <PublicSessionContext value={status}>
       <RouteErrorBoundary resetKey={location.pathname} fallback={<RouteErrorPage signedIn={status === 'signed-in'} />}>
-        <Outlet />
+        <Suspense
+          fallback={
+            <WhenSlow>
+              <LoadingStatus>Loading…</LoadingStatus>
+            </WhenSlow>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </RouteErrorBoundary>
     </PublicSessionContext>
   );

@@ -1,7 +1,8 @@
 import { ArrowRight, Lightbulb, Repeat2 } from 'lucide-react';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { primaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
+import { RatingButtons } from './RatingButtons';
 import { CardDetails } from './ReviewDetail';
 
 // A two-sided card, like a paper flashcard: the question on the front, the answer on the back.
@@ -18,7 +19,7 @@ type FlashCardProps = {
   };
   publisherName: string | null;
   ratingControls: ReactNode;
-  answerRecap?: ReactNode;
+  learnerAnswer?: string;
   questionDetails?: ReactNode;
   renderRevealActions?: (reveal: () => void) => ReactNode;
   showRecallHint?: boolean;
@@ -36,6 +37,19 @@ const sideText =
 const LONG_ANSWER_LENGTH = 60;
 const compactLongAnswer = `${sideText} short-phone:text-section short-phone:leading-tight`;
 const DOCK_REVEAL_MS = 240;
+const REVEALED_CARD_GAP = 18;
+const MINIMUM_GAP_FOR_EXPANSION = 40;
+const FITTED_ANSWER_SIZE = '--review-fitted-answer-size';
+const FITTED_CARD_HEIGHT = '--review-fitted-card-height';
+const COMPARISON_TYPE_SIZES = [
+  { fontSize: '1.25rem', maxLines: 2 },
+  { fontSize: '1.125rem', maxLines: 6 },
+];
+const REFERENCE_TYPE_SIZES = [
+  { fontSize: '1.75rem', maxLines: 3 },
+  { fontSize: '1.5rem', maxLines: 8 },
+  { fontSize: '1.25rem', maxLines: Infinity },
+];
 
 // Paragraph-length text reads better left-aligned at reading size than as a centered heading.
 const PARAGRAPH_LENGTH = 200;
@@ -44,9 +58,11 @@ const paragraphText =
 
 const isParagraph = (text: string) => text.trim().length > PARAGRAPH_LENGTH;
 
-function sideTextStyle(text: string, compactOnShortPhones: boolean) {
+function sideTextStyle(text: string, referenceOnly: boolean) {
   if (isParagraph(text)) return paragraphText;
-  return compactOnShortPhones && text.trim().length > LONG_ANSWER_LENGTH ? compactLongAnswer : sideText;
+  if (!referenceOnly) return sideText;
+  const style = text.trim().length > LONG_ANSWER_LENGTH ? compactLongAnswer : sideText;
+  return `review-reference-text ${style}`;
 }
 
 function keepSideTextInView(heading: HTMLElement | null) {
@@ -84,11 +100,29 @@ function keepSideTextInView(heading: HTMLElement | null) {
   }
 }
 
+function fitAnswerText(
+  frame: HTMLElement,
+  answers: HTMLElement[],
+  sizes: typeof COMPARISON_TYPE_SIZES,
+  fitsHeight: () => boolean,
+) {
+  for (const { fontSize, maxLines } of sizes) {
+    frame.style.setProperty(FITTED_ANSWER_SIZE, fontSize);
+    const linesFit = answers.every((answer) => {
+      const lineHeight = Number.parseFloat(getComputedStyle(answer).lineHeight);
+      return Math.round(answer.offsetHeight / lineHeight) <= maxLines;
+    });
+    if (linesFit && fitsHeight()) return true;
+  }
+  frame.style.removeProperty(FITTED_ANSWER_SIZE);
+  return false;
+}
+
 export function FlashCard({
   card,
   publisherName,
   ratingControls,
-  answerRecap,
+  learnerAnswer,
   questionDetails,
   renderRevealActions,
   showRecallHint = true,
@@ -100,12 +134,14 @@ export function FlashCard({
   const recallHintId = useId();
   const questionRef = useRef<HTMLHeadingElement>(null);
   const answerRef = useRef<HTMLHeadingElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
+  const ratingMeasureRef = useRef<HTMLDivElement>(null);
+  const referenceFrameHeight = useRef(0);
   const revealDockHeight = useRef<number | null>(null);
   const dockResize = useRef<Animation | null>(null);
   const recallHintDescription = showRecallHint && !answerShown ? recallHintId : undefined;
   const requestFocus = useContext(FocusRequestContext);
-  const hasDetails = Boolean(card.source || (answerShown && (card.explanation || card.memoryHook)));
   const details = (
     <CardDetails
       source={card.source}
@@ -131,10 +167,59 @@ export function FlashCard({
   }, [showingBack, requestFocus]);
 
   useLayoutEffect(() => {
+    const frame = frameRef.current;
+    const content = frame?.parentElement;
+    const review = content?.parentElement;
+    const ratingMeasure = ratingMeasureRef.current;
+    if (!frame || !content || !review || !ratingMeasure) return;
+
+    const fit = () => {
+      const ratingsHeight = ratingMeasure.getBoundingClientRect().height;
+      const topPadding = Number.parseFloat(getComputedStyle(content).paddingBlockStart);
+      const availableHeight = ratingsHeight ? review.clientHeight - topPadding - ratingsHeight : 0;
+      const maximumHeight = availableHeight - REVEALED_CARD_GAP;
+      frame.style.removeProperty(FITTED_ANSWER_SIZE);
+      delete frame.dataset.centeredComparison;
+
+      if (!learnerAnswer) {
+        frame.style.removeProperty(FITTED_CARD_HEIGHT);
+        const reference = frame.querySelector<HTMLElement>('.review-reference-text');
+        if (reference && ratingsHeight) {
+          fitAnswerText(frame, [reference], REFERENCE_TYPE_SIZES, () => frame.offsetHeight <= maximumHeight);
+        }
+        referenceFrameHeight.current = frame.getBoundingClientRect().height;
+      }
+
+      const naturalHeight = referenceFrameHeight.current;
+      const height = availableHeight - naturalHeight > MINIMUM_GAP_FOR_EXPANSION ? maximumHeight : naturalHeight;
+      frame.style.setProperty(FITTED_CARD_HEIGHT, `${height}px`);
+
+      const comparison = frame.querySelector<HTMLElement>('.review-answer-comparison');
+      const reading = comparison?.closest<HTMLElement>('.review-reading');
+      if (comparison && reading && ratingsHeight) {
+        const answers = Array.from(comparison.querySelectorAll<HTMLElement>('.review-answer-text'));
+        const fitsReadingArea = () => reading.scrollHeight <= reading.clientHeight;
+        fitAnswerText(frame, answers, COMPARISON_TYPE_SIZES, fitsReadingArea);
+        if (fitsReadingArea()) frame.dataset.centeredComparison = '';
+      }
+    };
+    fit();
+    const resize = new ResizeObserver(fit);
+    resize.observe(review);
+    resize.observe(ratingMeasure);
+    document.fonts?.addEventListener('loadingdone', fit);
+    return () => {
+      resize.disconnect();
+      document.fonts?.removeEventListener('loadingdone', fit);
+    };
+  }, [learnerAnswer]);
+
+  useLayoutEffect(() => {
     const dock = dockRef.current;
     const before = revealDockHeight.current;
     revealDockHeight.current = null;
     if (
+      savedReview ||
       !answerShown ||
       !dock?.animate ||
       before === null ||
@@ -165,7 +250,7 @@ export function FlashCard({
       animation.cancel();
       dockResize.current = null;
     };
-  }, [answerShown]);
+  }, [answerShown, savedReview]);
 
   function revealAnswer() {
     setAnswerShown(true);
@@ -177,7 +262,7 @@ export function FlashCard({
       type="button"
       onClick={revealAnswer}
       aria-describedby={recallHintDescription}
-      className={`${primaryButton} w-full pointer-coarse:active:transform-none!`}
+      className={`${indigoGlassButton} w-full pointer-coarse:active:transform-none!`}
     >
       Show answer
       <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
@@ -185,9 +270,14 @@ export function FlashCard({
   );
 
   return (
-    <div className={`active-review-card flex flex-1 flex-col ${savedReview ? 'saved-review-card' : ''}`}>
+    <div className={`active-review-card flex flex-1 flex-col ${savedReview ? 'saved-review-card relative' : ''}`}>
+      {savedReview && (
+        <div ref={ratingMeasureRef} className="review-rating-measure" aria-hidden="true" inert>
+          <RatingButtons onRate={() => undefined} />
+        </div>
+      )}
       <div className="review-card-content screen-enter">
-        <div className="review-card-frame perspective-[2000px]">
+        <div ref={frameRef} className="review-card-frame perspective-[2000px]">
           <div
             data-card-frame
             className={`grid flex-1 transform-3d transition-transform duration-(--card-flip) ease-[ease-in-out] ${showingBack ? 'rotate-y-180' : 'rotate-y-0'}`}
@@ -226,6 +316,7 @@ export function FlashCard({
             </CardSide>
             <CardSide
               label="Answer"
+              progress={learnerAnswer ? `Card ${position.index + 1} of ${position.total}` : undefined}
               hidden={!showingBack}
               back
               headerAction={
@@ -234,24 +325,47 @@ export function FlashCard({
                   Back to question
                 </button>
               }
-              footer={hasDetails && <div className="review-credit">{details}</div>}
+              footer={
+                (card.source || card.explanation || card.memoryHook) && (
+                  <div className="review-credit">
+                    <CardDetails source={card.source} explanation={card.explanation} tip={card.memoryHook} />
+                  </div>
+                )
+              }
             >
-              <h2 ref={answerRef} tabIndex={-1} className={sideTextStyle(card.answer, true)}>
-                {card.answer}
-              </h2>
+              {learnerAnswer ? (
+                <div className="review-answer-comparison">
+                  <div>
+                    <p>Reference</p>
+                    <h2 ref={answerRef} tabIndex={-1} className="review-answer-text outline-none">
+                      {card.answer}
+                    </h2>
+                  </div>
+                  <div>
+                    <p>Your response</p>
+                    <p className="review-answer-text">{learnerAnswer}</p>
+                  </div>
+                </div>
+              ) : (
+                <h2 ref={answerRef} tabIndex={-1} className={sideTextStyle(card.answer, true)}>
+                  {card.answer}
+                </h2>
+              )}
             </CardSide>
           </div>
         </div>
-        <div
-          className={`review-card-controls mt-3 flex flex-col gap-2 empty:hidden short-phone:mt-2 sm:mt-4 ${answerShown ? 'animate-card-side-actions focus-within:opacity-100!' : ''}`}
-        >
-          {answerShown ? answerRecap : beforeReveal}
-        </div>
+        {!answerShown && (
+          <div className="review-card-controls mt-3 flex flex-col gap-2 empty:hidden short-phone:mt-2 sm:mt-4">
+            {beforeReveal}
+          </div>
+        )}
       </div>
       <div
         ref={dockRef}
         onClickCapture={(event) => {
-          if (!answerShown) revealDockHeight.current = event.currentTarget.getBoundingClientRect().height;
+          if (!savedReview && !answerShown) {
+            revealDockHeight.current = event.currentTarget.getBoundingClientRect().height;
+          }
         }}
         onFocusCapture={() => dockResize.current?.finish()}
         className={`review-dock mt-2 empty:hidden ${answerShown && ratingControls != null ? 'review-dock-after-reveal' : ''}`}

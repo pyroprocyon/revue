@@ -38,8 +38,8 @@
   --color-line: var(--oc-gray-3);
   --color-ink: var(--oc-gray-9);
   --color-muted: var(--oc-gray-7);
-  --color-field: var(--oc-gray-0);
-  --color-field-edge: var(--oc-gray-6);
+  --color-field: var(--color-surface);
+  --color-field-edge: var(--color-line);
   --color-scrim: var(--oc-gray-9);
   --color-elevation: var(--oc-gray-9);
 
@@ -47,6 +47,7 @@
   --color-accent-strong: var(--revue-indigo-deep);
   --color-accent-soft: var(--oc-violet-0);
   --color-on-accent: var(--oc-white);
+  --color-link: var(--oc-blue-9);
   --color-saved-set: var(--oc-blue-9);
   --color-saved-set-soft: var(--oc-blue-0);
   --color-on-saved-set: var(--oc-white);

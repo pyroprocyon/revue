@@ -221,13 +221,15 @@ async function openNewCard() {
   await screen.findByRole('heading', { name: 'New card' });
 }
 
-function steps() {
-  return within(screen.getByRole('list', { name: 'Steps' }))
-    .getAllByRole('listitem')
-    .map((step) => [step.textContent, step.getAttribute('aria-current')]);
-}
-
 describe('personal decks', () => {
+  it('shows the card count on the next deck in the Library stack', async () => {
+    api({ anotherDeck: true });
+    renderApp('/library');
+
+    const next = await screen.findByRole('button', { name: 'Next deck: Chemistry', description: /^0\s+cards$/ });
+    expect(within(next).getByText('0 cards')).toBeDefined();
+  });
+
   it('restores the Library search after a visit to a matching deck', async () => {
     api({ anotherDeck: true, cards: [osmosis] });
     renderApp('/library');
@@ -283,10 +285,11 @@ describe('personal decks', () => {
     expect(screen.getByRole('button', { name: /What is photosynthesis\?.*Due today/ })).toBeDefined();
     expect(screen.queryByRole('button', { name: /What is osmosis\?.*Due today/ })).toBeNull();
 
-    fireEvent.click(within(screen.getByRole('group', { name: 'Show cards' })).getByRole('button', { name: 'Due' }));
+    const dueOnly = within(screen.getByRole('group', { name: 'Show cards' })).getByRole('button', { name: 'Due only' });
+    fireEvent.click(dueOnly);
     await waitFor(() => expect(screen.queryByRole('button', { name: /What is osmosis\?/ })).toBeNull());
     expect(fetcher.mock.calls.some(([path]) => String(path).includes('due=true'))).toBe(true);
-    expect(screen.getByRole('button', { name: 'Due' }).getAttribute('aria-pressed')).toBe('true');
+    expect(dueOnly.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('can show all cards when a saved Due link opens a paused deck', async () => {
@@ -408,6 +411,27 @@ describe('personal decks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     await waitFor(() => expect(screen.queryByLabelText('Answer')).toBeNull());
     expect(within(screen.getByRole('main')).getByRole('link', { name: 'Back to Library' })).toBeDefined();
+  });
+
+  it('only saves an edited card when its draft differs from the original', async () => {
+    wideLayout();
+    const { writes } = api({ cards: [osmosis] });
+    renderApp(deckPage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit card' }));
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save card' });
+
+    expect(save.disabled).toBe(true);
+    type('Source', 'Class notes');
+    expect(save.disabled).toBe(false);
+    type('Source', '');
+    expect(save.disabled).toBe(true);
+    fireEvent.submit(save.form!);
+    expect(writes).toEqual([]);
+
+    type('Answer', 'A corrected answer.');
+    fireEvent.click(save);
+    expect(await screen.findByText('Card saved.')).toBeDefined();
+    expect(writes).toHaveLength(1);
   });
 
   it('keeps one draft at a time and asks before switching to another card', async () => {
@@ -569,10 +593,9 @@ describe('personal decks', () => {
     const { writes } = api();
     renderApp('/library/decks/new');
     await screen.findByLabelText('Name');
-    expect(steps()).toEqual([
-      ['Deck', 'step'],
-      ['Cards', null],
-    ]);
+    const namingSteps = within(screen.getByRole('list', { name: 'Steps' }));
+    expect(namingSteps.getByRole('listitem', { current: 'step' }).textContent).toContain('Name it');
+    expect(namingSteps.getByText('Add cards')).toBeDefined();
     type('Name', 'Chemistry finals');
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(await screen.findByRole('heading', { name: 'Chemistry finals', level: 1 })).toBeDefined();
@@ -580,11 +603,9 @@ describe('personal decks', () => {
     expect(
       within(screen.getByRole('dialog', { name: 'New card' })).getByRole('button', { name: 'Save card' }),
     ).toBeDefined();
-    await screen.findByRole('list', { name: 'Steps' });
-    expect(steps()).toEqual([
-      ['Deck, done', null],
-      ['Cards', 'step'],
-    ]);
+    const addingSteps = within(await screen.findByRole('list', { name: 'Steps' }));
+    expect(addingSteps.getByRole('listitem', { current: 'step' }).textContent).toContain('Add cards');
+    expect(addingSteps.getByText(', done')).toBeDefined();
     expect(screen.queryByText('0 cards')).toBeNull();
     expect(writes).toEqual([
       { method: 'POST', path: '/api/v1/decks', body: { title: 'Chemistry finals' }, csrf: 'csrf' },
@@ -692,20 +713,29 @@ describe('personal decks', () => {
     expect(screen.getByRole('button', { name: 'Add card' })).toBeDefined();
   });
 
-  it('offers Help beside the Create title and keeps the steps under the title on both steps', async () => {
+  it('offers Help from the workspace and phone header and keeps progress below each title', async () => {
     wideLayout();
     api();
     renderApp('/library/decks/new');
     const follows = (first: Element, second: Element) =>
       Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
     const title = await screen.findByRole('heading', { name: 'Create a deck', level: 1 });
-    expect(within(title.parentElement!).getByRole('link', { name: 'Help' }).getAttribute('href')).toBe('/help');
-    expect(follows(title, screen.getByRole('list', { name: 'Steps' }))).toBe(true);
+    const header = within(screen.getByRole('banner'));
+    expect(header.getByRole('link', { name: 'Revue' }).getAttribute('href')).toBe('/today');
+    const help = header.getByRole('link', { name: 'Help' });
+    expect(help.getAttribute('href')).toBe('/help');
+    expect(within(help).getByText('Help')).toBeDefined();
+    const phoneHelp = within(screen.getByRole('main')).getByRole('link', { name: 'Help' });
+    expect(phoneHelp.getAttribute('href')).toBe('/help');
+    expect(follows(phoneHelp, title)).toBe(true);
+    const steps = await screen.findByRole('list', { name: 'Steps' });
+    expect(follows(title, steps)).toBe(true);
 
     type('Name', 'Chemistry finals');
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     const deckTitle = await screen.findByRole('heading', { name: 'Chemistry finals', level: 1 });
-    expect(follows(deckTitle, screen.getByRole('list', { name: 'Steps' }))).toBe(true);
+    const firstCardSteps = await screen.findByRole('list', { name: 'Steps' });
+    expect(follows(deckTitle, firstCardSteps)).toBe(true);
   });
 
   it('leaves the first card closed when a search is cleared after Done', async () => {
@@ -915,7 +945,7 @@ describe('personal decks', () => {
     await openNewCard();
 
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Save card' }).textContent).toBe('Save card');
+    expect(screen.getByRole('button', { name: 'Save card' }).textContent).toBe('Save');
   });
 
   it('sends exactly the typed card, confirms it and clears the form for the next card', async () => {
@@ -946,7 +976,7 @@ describe('personal decks', () => {
     expect(screen.getByRole('link', { name: 'Today' }).getAttribute('href')).toBe('/today');
   });
 
-  it('guides answers toward one idea and points long ones to Explanation near the 300-character limit', async () => {
+  it('keeps the 500-character question and points long answers to Explanation near the 190-character limit', async () => {
     api();
     renderApp(deckPage);
     await openNewCard();
@@ -956,11 +986,12 @@ describe('personal decks', () => {
         .split(' ')
         .map((id) => document.getElementById(id)?.textContent)
         .join(' ');
-    expect(answer).toHaveProperty('maxLength', 300);
+    expect(screen.getByLabelText('Question')).toHaveProperty('maxLength', 500);
+    expect(answer).toHaveProperty('maxLength', 190);
     expect(description()).toBe('Keep it to one idea');
-    type('Answer', 'a'.repeat(270));
+    type('Answer', 'a'.repeat(171));
     expect(description()).toBe(
-      'Keep it to one idea 270 of 300 characters. Add extra details under Optional details, in Explanation.',
+      'Keep it to one idea 171 of 190 characters. Add extra details under Optional details, in Explanation.',
     );
   });
 
@@ -1142,15 +1173,14 @@ describe('personal decks', () => {
     renderApp(deckPage);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     const confirmation = within(screen.getByRole('region', { name: 'Delete card?' }));
-    expect(confirmation.getByText('Removes this card and its review progress.')).toBeDefined();
-    expect(confirmation.getByText('This can’t be undone.')).toBeDefined();
-    expect(document.activeElement).toBe(confirmation.getByRole('button', { name: /^Keep$/ }));
-    fireEvent.click(screen.getByRole('button', { name: /^Keep$/ }));
+    expect(confirmation.getByText('This permanently deletes the card and its review progress.')).toBeDefined();
+    expect(document.activeElement).toBe(confirmation.getByRole('button', { name: /^Keep card$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Keep card$/ }));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete' }));
     expect(writes).toEqual([]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Delete$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Delete card$/ }));
     expect(await screen.findByText('Card deleted.')).toBeDefined();
     expect(writes).toEqual([{ method: 'DELETE', path: '/api/v1/cards/31', body: undefined, csrf: 'csrf' }]);
     expect((await screen.findByRole('alert')).textContent).toContain('Couldn’t refresh this deck.');
@@ -1162,7 +1192,7 @@ describe('personal decks', () => {
     api({ cards: [osmosis, { ...osmosis, id: '32', question: 'Second question' }] });
     renderApp(deckPage);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Delete$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Delete card$/ }));
     expect(await screen.findByText('Card deleted.')).toBeDefined();
     await waitFor(() =>
       expect(within(screen.getByRole('region', { name: 'Selected card' })).getByText('Second question')).toBeDefined(),
@@ -1184,7 +1214,7 @@ describe('personal decks', () => {
     });
     renderApp(deckPage);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Delete$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Delete card$/ }));
     await waitFor(() => expect(writes).toHaveLength(1));
     const thirdRow = screen.getByRole('button', { name: /Third question/ });
     thirdRow.focus();
