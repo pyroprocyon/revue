@@ -67,6 +67,8 @@ RUN adduser -S -H -s /sbin/nologin revue
 # Production settings, from application-prod.properties. Docker Compose sets another profile
 # for local development, which runs over plain HTTP.
 ENV SPRING_PROFILES_ACTIVE=prod
+# On the half-CPU instance, higher compiler tiers competed with startup and synchronized reviews.
+ENV JDK_JAVA_OPTIONS="-XX:TieredStopAtLevel=1"
 
 WORKDIR /app
 # The jar's extracted form: app.jar holds the app's own classes and names the libraries in lib/.

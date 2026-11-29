@@ -11,9 +11,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 import org.jspecify.annotations.Nullable;
 
+@DynamicUpdate
 @Entity(name = "Account")
 @Table(name = "users")
 class AccountRow {
@@ -62,7 +65,21 @@ class AccountRow {
     @Column(name = "purge_after")
     private @Nullable Instant purgeAfter;
 
+    @Column(name = "first_study_date")
+    private @Nullable LocalDate firstStudyDate;
+
+    @Column(name = "second_study_date")
+    private @Nullable LocalDate secondStudyDate;
+
     protected AccountRow() {
+    }
+
+    void recordStudyDay(LocalDate day) {
+        if (firstStudyDate == null) {
+            firstStudyDate = day;
+        } else if (secondStudyDate == null && day.isAfter(firstStudyDate)) {
+            secondStudyDate = day;
+        }
     }
 
     AccountQueries.Credentials toCredentials() {

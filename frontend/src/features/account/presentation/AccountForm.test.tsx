@@ -223,7 +223,7 @@ describe('pilot account forms', () => {
     expect(gateway.register).toHaveBeenCalledTimes(1);
   });
 
-  it('clears the password after a sign-in 429 and shows the generic message', async () => {
+  it('keeps sign-in entries and allows a manual retry after the server wait', async () => {
     const gateway = setup(false);
     vi.stubGlobal(
       'fetch',
@@ -238,9 +238,15 @@ describe('pilot account forms', () => {
     fireEvent.change(password, { target: { value: testPassword } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('Please wait a moment and try again.');
-    expect(password.value).toBe('');
-    expect((screen.getByRole('button', { name: 'Sign in' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(alert.textContent).toBe('Sign-in is busy. Your entries are still here.');
+    expect(password.value).toBe(testPassword);
+    expect((screen.getByRole('button', { name: /Try again in/ }) as HTMLButtonElement).disabled).toBe(true);
+    const retry = await screen.findByRole('button', { name: 'Try again' }, { timeout: 2500 });
+    expect(gateway.signIn).toHaveBeenCalledTimes(1);
+    vi.mocked(gateway.signIn).mockResolvedValue({ username: 'student' });
+    fireEvent.click(retry);
+    await waitFor(() => expect(gateway.signIn).toHaveBeenCalledTimes(2));
+    expect(gateway.signIn).toHaveBeenLastCalledWith('student', testPassword);
   });
 
   it('uses a current-password field and clears it after a rejected sign-in', async () => {

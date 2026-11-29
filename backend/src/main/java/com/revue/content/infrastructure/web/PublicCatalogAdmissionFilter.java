@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Caps public reads before JDBC session lookup. Three permits leave room in the five-connection pool for learner work.
+ * Three public read permits leave connections for learner requests, including their JDBC session checks.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 40)

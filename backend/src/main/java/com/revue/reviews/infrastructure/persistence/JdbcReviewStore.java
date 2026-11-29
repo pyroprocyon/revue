@@ -75,25 +75,24 @@ public class JdbcReviewStore implements ReviewStore {
         on conflict (user_id, card_id) do nothing
         """;
     private static final String RATING_STATE = STUDY_CARDS + """
-        , previous as (select * from review_logs where user_id = :learner and request_id = :request),
+        , previous as (
+            select request_id, card_id, rating, attempt_mode, expected_schedule_version, reviewed_content_version,
+                reviewed_at, recommended_review_date, next_review_date, schedule_version_after
+            from review_logs where user_id = :learner and request_id = :request
+        ),
         current_schedule as (
-            select sc.* from schedules sc join study on study.id = sc.card_id
-            where sc.user_id = :learner and sc.card_id = :card and study.retired_at is null
+            select c.id, study.collection_title, study.publisher_name, c.question, c.answer, c.explanation,
+                c.memory_hook, c.source, c.content_version, sc.version, sc.scheduler_id as current_profile,
+                sc.scheduler_state, sc.next_review_date as due
+            from study join cards c on c.id = study.id join schedules sc on sc.card_id = c.id
+            where sc.user_id = :learner and c.id = :card and c.retired_at is null
                 and not exists (select 1 from previous)
+            for share of c
         )
-        select p.*, sc.scheduler_id as current_profile, sc.scheduler_state, sc.version, sc.next_review_date as due,
-            case when sc.version = 0 then (
+        select sc.*, p.*, case when sc.version = 0 then (
         """ + NEW_CARD_ALLOWANCE + """
             ) else 0 end as new_cards_left
         from (values (1)) anchor(n) left join previous p on true left join current_schedule sc on true
-        """;
-    private static final String LOCKED_STUDY_CARD = STUDY_CARDS + """
-        select study.id, study.collection_title, study.publisher_name, c.question, c.answer, c.explanation,
-            c.memory_hook, c.source, c.content_version, sc.version
-        from study join cards c on c.id = study.id
-        join schedules sc on sc.user_id = :learner and sc.card_id = study.id
-        where study.id = :card and c.retired_at is null
-        for share of c
         """;
     // The one queue order (plan section 9). Topics are listed by where their first due card sits in it.
     private static final String QUEUE_ORDER = "next_review_date nulls last, collection_created, position, id";
@@ -321,14 +320,7 @@ public class JdbcReviewStore implements ReviewStore {
             row.getString("scheduler_state"),
             row.getLong("version"),
             row.getObject("due", LocalDate.class));
-        return new RatingState.Available(schedule, row.getInt("new_cards_left"));
-    }
-
-    @Override
-    public Optional<Card> lockStudyCard(UUID learner, long cardId) {
-        return named.query(LOCKED_STUDY_CARD, Map.of(LEARNER_PARAMETER, learner, "card", cardId), (row, _) -> card(row))
-            .stream()
-            .findFirst();
+        return new RatingState.Available(schedule, row.getInt("new_cards_left"), card(row));
     }
 
     @Override

@@ -117,8 +117,7 @@ public class ReviewService {
         if (!DailyReviewScheduler.PROFILE.equals(state.schedulerId())) {
             throw new ReviewProblem(ReviewProblem.Kind.UNSUPPORTED_SCHEDULER);
         }
-        var current = store.lockStudyCard(learner, cardId)
-            .orElseThrow(() -> new ReviewProblem(ReviewProblem.Kind.UNAVAILABLE));
+        var current = facts.card();
         if (current.contentVersion() != input.contentVersion()) {
             throw ReviewProblem.contentChanged(current);
         }
