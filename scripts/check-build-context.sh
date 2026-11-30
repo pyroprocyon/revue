@@ -30,6 +30,7 @@ check_context() {
 
 check_context production "$repo" Dockerfile frontend/public/favicon.svg \
   .env frontend/.env.production frontend/public/nested/.env backend/.sonar/cache/marker \
+  frontend/public/nested/.ENV.bak backend/.Env \
   content/private/marker backend/src/.agents/marker
 check_context development "$repo/frontend" Dockerfile.dev public/favicon.svg \
-  .env public/nested/.env.local public/nested/.env src/.agents/marker
+  .env public/nested/.env.local public/nested/.env public/nested/.EnV.bak .ENV src/.agents/marker

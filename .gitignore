@@ -1,6 +1,6 @@
 # Local settings and secrets. Only the example file is committed.
-.env
-.env.*
+.[Ee][Nn][Vv]
+.[Ee][Nn][Vv].*
 !.env.example
 
 # Backend build output

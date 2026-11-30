@@ -5,8 +5,8 @@
 content/*
 !content/public/
 
-**/.env
-**/.env.*
+**/.[Ee][Nn][Vv]
+**/.[Ee][Nn][Vv].*
 **/.git
 **/.sonar
 **/.scannerwork
