@@ -9,6 +9,25 @@ VERIFIER = Path(__file__).resolve().parents[1] / "backend/config/release/com/rev
 
 
 class ReleaseArtifactTest(unittest.TestCase):
+    def test_rejects_env_files_in_matching_public_artifacts(self):
+        for name in (".env.production", "backend/.env", "assets/.ENV.bak.gz"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as scratch:
+                root = Path(scratch)
+                dist = root / "dist"
+                source = dist / name
+                source.parent.mkdir(parents=True)
+                source.write_bytes(b"synthetic fixture")
+                release = root / "release"
+                release.mkdir()
+                with ZipFile(release / "app.jar", "w") as app:
+                    app.writestr(f"static/{name}", b"synthetic fixture")
+
+                rejected = subprocess.run(
+                    ["java", str(VERIFIER), str(dist), str(release)], capture_output=True, text=True, check=False
+                )
+                self.assertNotEqual(rejected.returncode, 0)
+                self.assertIn(f"Environment file in public output: {name}", rejected.stderr)
+
     def test_java_runtime_view_of_packaged_resources(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)

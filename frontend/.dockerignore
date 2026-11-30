@@ -2,8 +2,8 @@ node_modules
 dist
 public/icons
 coverage
-**/.env
-**/.env.*
+**/.[Ee][Nn][Vv]
+**/.[Ee][Nn][Vv].*
 **/*.log
 **/.git
 playwright-report/

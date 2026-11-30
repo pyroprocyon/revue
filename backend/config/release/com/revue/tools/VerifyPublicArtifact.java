@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.jar.JarFile;
 import java.util.zip.ZipFile;
@@ -61,6 +62,10 @@ class VerifyPublicArtifact {
                     throw new IOException("Unexpected symbolic link: " + path);
                 }
                 if (Files.isRegularFile(path)) {
+                    String filename = path.getFileName().toString().toLowerCase(Locale.ROOT);
+                    if (filename.equals(".env") || filename.startsWith(".env.")) {
+                        throw new IOException("Environment file in public output: " + root.relativize(path));
+                    }
                     names.add(root.relativize(path).toString());
                 }
             }
