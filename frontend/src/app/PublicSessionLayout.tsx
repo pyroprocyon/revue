@@ -6,13 +6,15 @@ import { useAccountGateway } from '../features/account/presentation/AccountProvi
 import {
   forgetConfirmedProfile,
   invalidateConfirmation,
+  lastConfirmedProfile,
   recentConfirmationTime,
 } from '../features/account/presentation/confirmedProfile';
+import { DeckUndoNotices, hasLiveDeckUndo } from '../features/catalog/presentation/DeckUndoNotices';
 import { forgetCsrfToken } from '../shared/http/sameOriginRequest';
-import { SIGN_IN_PATH, TODAY_PATH, TRIAL_ROUTE } from '../shared/navigation/paths';
+import { HELP_PATH, SIGN_IN_PATH, TODAY_PATH, TRIAL_ROUTE } from '../shared/navigation/paths';
 import { PublicSessionContext, publicSessionKey, usePublicSession } from '../shared/navigation/publicSession';
 import { routeState } from '../shared/navigation/routeState';
-import { onSessionChange, sessionRevision } from '../shared/navigation/sessionChanges';
+import { onSessionChange, sessionRevision, sessionSnapshot } from '../shared/navigation/sessionChanges';
 import { saveSignedInHint, shouldWaitForSession } from '../shared/navigation/signedInHint';
 import { SessionCheckScreen } from '../shared/ui/MessageScreen';
 import { LoadingStatus } from '../shared/ui/LoadingFeedback';
@@ -78,9 +80,17 @@ export function PublicSessionLayout() {
   useEffect(() => {
     if (confirmedSignedIn !== undefined) saveSignedInHint(confirmedSignedIn);
   }, [confirmedSignedIn]);
+  const showHelpUndo =
+    confirmedSignedIn === true &&
+    session.isSuccess &&
+    !session.isFetching &&
+    Boolean(matchPath(HELP_PATH, location.pathname));
   return (
     <PublicSessionContext value={status}>
       <ToastHost />
+      {showHelpUndo && (
+        <HelpDeckUndo recentUsername={reuseSignedInCheck ? lastConfirmedProfile(queryClient)?.username : undefined} />
+      )}
       <RouteErrorBoundary resetKey={location.pathname} fallback={<RouteErrorPage signedIn={status === 'signed-in'} />}>
         <Suspense
           fallback={
@@ -98,6 +108,22 @@ export function PublicSessionLayout() {
       </RouteErrorBoundary>
     </PublicSessionContext>
   );
+}
+
+function HelpDeckUndo({ recentUsername }: Readonly<{ recentUsername?: string }>) {
+  const gateway = useAccountGateway();
+  const needsProfile = !recentUsername && hasLiveDeckUndo();
+  const profile = useQuery({
+    queryKey: ['account', 'help-undo-profile', sessionSnapshot()],
+    queryFn: ({ signal }) => gateway.current(signal),
+    enabled: needsProfile,
+    retry: false,
+    networkMode: 'always',
+    gcTime: 0,
+  });
+  const username =
+    recentUsername ?? (needsProfile && profile.isSuccess && !profile.isFetching ? profile.data?.username : undefined);
+  return username ? <DeckUndoNotices key={username} username={username} /> : null;
 }
 
 export function GuestRoute() {

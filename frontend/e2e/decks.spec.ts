@@ -689,6 +689,84 @@ test('dismissing a checked expired deletion warning keeps it closed on another p
   await expect(warning).toHaveCount(0);
 });
 
+test('a newer confirmed delete recovers after reload alongside an older expired warning', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await registerDeckLearner(page, pilot.origin);
+  await createDeckWithCard(page, 'Review notes', 'What is granite?', 'An igneous rock.');
+  await createDeckWithCard(page, 'Restore notes', 'What is quartz?', 'A mineral.');
+  await createDeckWithCard(page, 'Unconfirmed notes', 'What is sand?', 'Small grains.');
+  await page.clock.install();
+
+  await page.getByRole('button', { name: 'Deck settings' }).click();
+  await page.getByRole('region', { name: 'Delete deck', exact: true }).getByRole('button', { name: 'Delete' }).click();
+  const deletionRoute = '**/api/v1/decks/deletions';
+  await page.route(deletionRoute, (route) => route.abort('failed'));
+  const confirmation = page.getByRole('region', { name: 'Delete deck?' });
+  await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(confirmation.getByText(/couldn’t confirm/i)).toBeVisible();
+  await page.unroute(deletionRoute);
+  await page.clock.fastForward(91_000);
+
+  await page.goto('/library');
+  await page.getByRole('searchbox', { name: 'Search decks' }).fill('Restore notes');
+  await page.getByRole('link', { name: /Restore notes/ }).click();
+  await page.getByRole('button', { name: 'Deck settings' }).click();
+  await page.getByRole('region', { name: 'Delete deck', exact: true }).getByRole('button', { name: 'Delete' }).click();
+  await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search decks' }).fill('Review notes');
+  await page.getByRole('link', { name: /Review notes/ }).click();
+  await page.getByRole('link', { name: 'Start review' }).click();
+  await expect(page.getByRole('heading', { name: 'What is granite?' })).toBeVisible();
+  await page.reload();
+
+  const warning = page.locator('.revue-toast').filter({ hasText: 'Couldn’t confirm the deck deletion.' });
+  await expect(warning.getByRole('button', { name: 'Check again' })).toBeVisible();
+  await expect(undo).toBeVisible();
+  await warning.getByRole('button', { name: 'Dismiss notification' }).click();
+  await expect(warning).toHaveCount(0);
+  await undo.click();
+  await expect(page.getByText('Deck restored.', { exact: true })).toBeVisible();
+});
+
+test('a live deck deletion can be undone from signed-in Help, including after a reload', async ({
+  page,
+  pilot,
+  context,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 673 });
+  await registerDeckLearner(page, pilot.origin);
+  await createDeckWithCard(page, 'Field notes', 'What is erosion?', 'The movement of sediment.');
+  await page.getByRole('button', { name: 'Deck settings' }).click();
+  await page.getByRole('region', { name: 'Delete deck', exact: true }).getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('region', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeVisible();
+  await page.getByRole('link', { name: 'Help', exact: true }).click();
+  const help = page.getByRole('heading', { name: 'Help', exact: true });
+  await expect(help).toBeVisible();
+  await expect(undo).toBeVisible();
+  await page.reload();
+  await expect(help).toBeVisible();
+  await undo.click();
+  await expect(page.getByText('Deck restored.', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/help$/);
+
+  await context.clearCookies();
+  const privateReads: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/v1/me' || path === '/api/v1/decks') privateReads.push(path);
+  });
+  const guestSession = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/auth/session');
+  await page.reload();
+  expect(await (await guestSession).json()).toMatchObject({ signedIn: false });
+  await expect(help).toBeVisible();
+  await expect(undo).toHaveCount(0);
+  expect(privateReads).toEqual([]);
+});
+
 test('deck Undo stays tappable after a long review question scrolls the header away in landscape', async ({
   page,
   pilot,
