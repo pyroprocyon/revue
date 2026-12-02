@@ -22,24 +22,30 @@ test('a public reviewer starts downloading before the shared app finishes loadin
   await expect(page.getByRole('heading', { name: 'Philippine History', exact: true })).toBeVisible();
 });
 
-test('a direct sign-in loads its form in parallel with the shared app', async ({ page }) => {
-  let releaseShell!: () => void;
-  const shell = new Promise<void>((resolve) => {
-    releaseShell = resolve;
+for (const { path, heading } of [
+  { path: '/sign-in', heading: 'Welcome back' },
+  { path: '/register', heading: 'Create your account' },
+  { path: '/i', heading: 'Create your account' },
+]) {
+  test(`${path} loads its account form in parallel with the shared app`, async ({ page }) => {
+    let releaseShell!: () => void;
+    const shell = new Promise<void>((resolve) => {
+      releaseShell = resolve;
+    });
+    await page.route('**/assets/vendor-*.js', async (route) => {
+      await shell;
+      await route.continue();
+    });
+    const form = page.waitForResponse('**/assets/AccountForm-*.js', { timeout: 5_000 });
+    try {
+      const [, chunk] = await Promise.all([page.goto(path, { waitUntil: 'commit' }), form]);
+      expect(chunk.ok()).toBe(true);
+    } finally {
+      releaseShell();
+    }
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
   });
-  await page.route('**/assets/vendor-*.js', async (route) => {
-    await shell;
-    await route.continue();
-  });
-  const form = page.waitForResponse('**/assets/AccountForm-*.js', { timeout: 5_000 });
-  try {
-    const [, chunk] = await Promise.all([page.goto('/sign-in', { waitUntil: 'commit' }), form]);
-    expect(chunk.ok()).toBe(true);
-  } finally {
-    releaseShell();
-  }
-  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-});
+}
 
 test('an available trial downloads its code before the first tap on a shared reviewer', async ({ page }) => {
   const summary = await page.request.get('/api/v1/public-sets/philippine-history');

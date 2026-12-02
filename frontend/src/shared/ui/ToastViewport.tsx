@@ -208,6 +208,7 @@ function useToastPosition(viewport: RefObject<HTMLDivElement | null>, parent: HT
     const desktop = window.matchMedia?.('(width >= 64rem)');
     const nav = document.querySelector<HTMLElement>('.workspace-navigation');
     const heading = document.querySelector<HTMLElement>('.workspace-content h1');
+    const studyHeader = document.querySelector<HTMLElement>('.study-layout .active-review-header');
     let dock: Element | null = null;
     const dimensions = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
 
@@ -224,6 +225,9 @@ function useToastPosition(viewport: RefObject<HTMLDivElement | null>, parent: HT
           ? 40
           : tabletTop(element.offsetHeight, nav?.getBoundingClientRect(), heading);
       element.style.setProperty('--toast-top', `${top}px`);
+      if (studyHeader) {
+        element.style.setProperty('--toast-study-top', `${studyHeader.getBoundingClientRect().bottom + 12}px`);
+      }
       element.style.setProperty('--toast-bottom', `${bottom}px`);
     };
 
@@ -237,6 +241,7 @@ function useToastPosition(viewport: RefObject<HTMLDivElement | null>, parent: HT
     dimensions?.observe(element);
     if (nav) dimensions?.observe(nav);
     if (heading) dimensions?.observe(heading);
+    if (studyHeader) dimensions?.observe(studyHeader);
     update();
     window.addEventListener('resize', schedule);
     window.addEventListener('scroll', schedule, { passive: true });

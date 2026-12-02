@@ -304,10 +304,12 @@ class DeckHttpTests {
         var refusedDeck = owner.send(post("/api/v1/decks"), newDeck);
         assertThat(refusedDeck.getResponse().getStatus()).isEqualTo(409);
         assertThat(body(refusedDeck).get("reason").asString()).isEqualTo("DECK_LIMIT");
+        assertThat(body(refusedDeck).path("retryAfterSeconds").asInt()).isEqualTo(60);
         final var importKey = UUID.randomUUID();
         var refusedImport = owner.send(post(recipient + "/import").header("Idempotency-Key", importKey), importedCards);
         assertThat(refusedImport.getResponse().getStatus()).isEqualTo(409);
         assertThat(body(refusedImport).get("reason").asString()).isEqualTo("CARD_LIMIT");
+        assertThat(body(refusedImport).path("retryAfterSeconds").asInt()).isEqualTo(60);
 
         now.updateAndGet(time -> time.plusSeconds(60));
         assertThat(owner.send(post("/api/v1/decks"), newDeck).getResponse().getStatus()).isEqualTo(201);
@@ -317,6 +319,37 @@ class DeckHttpTests {
                 .getStatus())
             .isEqualTo(201);
         assertThat(store.countCards(owner.id, now.get())).isEqualTo(1);
+    }
+
+    @Test
+    void rejectsInvalidConfirmationTitlesAndMatchesLegacyTitlesExactly() throws Exception {
+        var owner = new Browser();
+        var path = owner.createDeck("Legacy title");
+        long id = Long.parseLong(path.substring(path.lastIndexOf('/') + 1));
+        String legacyTitle = " " + "Long title ".repeat(6);
+        jdbc.update("update decks set title = ? where id = ?", legacyTitle, id);
+        for (String invalidTitle : List.of(" ", "Legacy\0title")) {
+            var rename = owner.send(patch(path + "/rename"), Map.of("title", "Short", "expectedTitle", invalidTitle));
+            assertThat(rename.getResponse().getStatus()).isEqualTo(422);
+            var selection = List.of(Map.of("id", Long.toString(id), "title", invalidTitle, "archived", false));
+            var deletion = owner.send(post("/api/v1/decks/bulk"), Map.of("decks", selection, "action", "DELETE"));
+            assertThat(deletion.getResponse().getStatus()).isEqualTo(422);
+        }
+        String unpairedSurrogate = "Legacy\\uD800title";
+        var invalidRename = owner.send(
+            patch(path + "/rename").contentType("application/json")
+                .content("{\"title\":\"Short\",\"expectedTitle\":\"" + unpairedSurrogate + "\"}"));
+        assertThat(invalidRename.getResponse().getStatus()).isEqualTo(422);
+        var invalidDelete = owner.send(
+            post("/api/v1/decks/bulk").contentType("application/json")
+                .content(
+                    "{\"action\":\"DELETE\",\"decks\":[{\"id\":\"" + id + "\",\"title\":\"" + unpairedSurrogate
+                        + "\",\"archived\":false}]}"));
+        assertThat(invalidDelete.getResponse().getStatus()).isEqualTo(422);
+
+        var rename = owner.send(patch(path + "/rename"), Map.of("title", "Short", "expectedTitle", legacyTitle));
+        assertThat(rename.getResponse().getStatus()).isEqualTo(200);
+        assertThat(body(rename).path("title").asText()).isEqualTo("Short");
     }
 
     @Test

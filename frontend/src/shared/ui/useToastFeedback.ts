@@ -4,9 +4,9 @@ import { toast, type ToastMessage, type ToastTone } from './toast';
 export function useToastFeedback(
   tone: ToastTone,
   title: string | null,
-  options?: Omit<ToastMessage, 'tone' | 'title'>,
+  options?: Omit<ToastMessage, 'tone' | 'title'> & { identity?: object },
 ) {
-  const detail = options?.detail;
+  const { detail, identity } = options ?? {};
   const focusTitle = options?.focusTitle;
   const dialog = options?.dialog;
   const label = options?.action?.label;
@@ -26,5 +26,5 @@ export function useToastFeedback(
       dialog,
       action: label ? { label, focus, run: () => action.current?.() } : undefined,
     }).dismiss;
-  }, [tone, title, detail, focusTitle, dialog, label, focus]);
+  }, [tone, title, detail, focusTitle, dialog, label, focus, identity]);
 }

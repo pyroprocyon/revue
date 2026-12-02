@@ -1196,17 +1196,17 @@ describe('personal decks', () => {
     expect(cardsSent()).toBe(1);
   });
 
-  it('explains the account card limit', async () => {
-    api({ failWrite: async () => jsonResponse(409, { reason: 'CARD_LIMIT' }) });
+  it.each([
+    [undefined, 'Your account has reached its card limit. Delete some cards to add more.'],
+    [15, 'Your recent deletion still reserves space for Undo. Try again in 15 seconds.'],
+  ])('explains the account card limit with retry delay %s', async (retryAfterSeconds, message) => {
+    api({ failWrite: async () => jsonResponse(409, { reason: 'CARD_LIMIT', retryAfterSeconds }) });
     renderApp(deckPage);
     await openNewCard();
     type('Question', 'Question');
     type('Answer', 'Answer');
     fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
-    expect(await screen.findByRole('alert')).toHaveProperty(
-      'textContent',
-      'Your account has reached its card limit. Delete some cards to add more.',
-    );
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', message);
   });
 
   it('edits a card in the side pane and returns focus to Edit card after cancelling', async () => {

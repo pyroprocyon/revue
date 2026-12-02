@@ -26,6 +26,11 @@ const PROBLEM_TEXT: Record<Exclude<DeckFailureReason, 'signed-out'>, string> = {
   unknown: 'We couldn’t confirm the change. Check your connection, then check this page before trying again.',
 };
 
+export function reservedCapacityMessage(seconds: number | undefined) {
+  if (!seconds) return null;
+  return `Your recent deletion still reserves space for Undo. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`;
+}
+
 export function DeckWriteProblem({
   state,
   namingDeck = false,
@@ -49,7 +54,7 @@ export function DeckWriteProblem({
       </div>
     );
   }
-  let message = PROBLEM_TEXT[state.reason];
+  let message = reservedCapacityMessage(state.retryAfterSeconds) ?? PROBLEM_TEXT[state.reason];
   if (namingDeck && state.reason === 'invalid') {
     message = `Enter a deck name with ${DECK_TITLE_MAX_LENGTH} characters or fewer.`;
   }

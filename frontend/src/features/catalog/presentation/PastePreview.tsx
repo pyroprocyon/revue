@@ -32,7 +32,7 @@ import { useActionLongPress } from './useActionLongPress';
 import { CardSelectButton, cardListTools } from './CardListTools';
 import { twoPanes } from './cardBrowserLayout';
 import { useDeckGateway } from './DeckProvider';
-import { DeckWriteProblem } from './DeckWriteProblem';
+import { DeckWriteProblem, reservedCapacityMessage } from './DeckWriteProblem';
 import { PasteActions } from './PasteActions';
 import { ROW_SELECTION_HINT, moveRowSelection } from './rowSelection';
 import { TextField } from './TextField';
@@ -139,7 +139,11 @@ export function PastePreview({
   const openRow = rows.find((row) => row.key === openKey);
   const cardsToFix = rows.filter(needsFix).length;
   const availableCards = capacityBelowBatch(write.state, rows.length);
-  const canEditBatch = destination.status === 'found' && availableCards !== null && cardsToFix === 0;
+  const capacityWait =
+    write.state.status === 'failed' && write.state.reason === 'card-limit'
+      ? reservedCapacityMessage(write.state.retryAfterSeconds)
+      : null;
+  const canEditBatch = destination.status === 'found' && availableCards !== null && cardsToFix === 0 && !capacityWait;
   const retryImport = write.state.status === 'failed' && write.state.reason === 'unknown';
   const actionLabel = previewActionLabel(cardsToFix, rows.length, canEditBatch, retryImport);
   const paneRow = wide ? (openRow ?? matching.find(needsFix) ?? matching[0]) : undefined;
@@ -571,6 +575,7 @@ function useImportFeedback({
 }>) {
   const removedWithCardsLeft = rows.length > 0 && !saving ? removed : null;
   useToastFeedback('info', removedWithCardsLeft && removalTitle(removedWithCardsLeft, 80), {
+    identity: removedWithCardsLeft ?? undefined,
     action: removedWithCardsLeft ? { label: 'Undo', focus: true, run: () => onUndo(removedWithCardsLeft) } : undefined,
   });
   useToastFeedback('warning', retryImport ? 'Couldn’t confirm the import.' : null, {
@@ -610,6 +615,8 @@ function ImportProblem({
 }: Readonly<{ state: DeckWriteState; cardCount: number; deckId: string }>) {
   if (state.status !== 'failed') return null;
   if (state.reason === 'card-limit') {
+    const wait = reservedCapacityMessage(state.retryAfterSeconds);
+    if (wait) return <ImportProblemMessage message={wait} />;
     const availableCards = capacityBelowBatch(state, cardCount);
     if (availableCards === null) return null;
     return <ImportProblemMessage message={cardLimitText(availableCards, cardCount)} />;

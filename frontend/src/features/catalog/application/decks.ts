@@ -90,6 +90,7 @@ export class DeckFailure extends Error {
   constructor(
     public readonly reason: DeckFailureReason,
     availableCards?: number,
+    public readonly retryAfterSeconds?: number,
   ) {
     super(reason);
     this.availableCards = availableCards;

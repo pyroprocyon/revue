@@ -40,6 +40,7 @@ public class JdbcDeckStore implements DeckStore {
     private static final String PENDING_DELETION = "pending_deletion";
     private static final String PRESENT = "present";
     private static final String REQUEST_ID = "request_id";
+    private static final String UNDO_UNTIL = "undo_until";
     private static final String OWNED_CARDS = """
         select c.id, c.question, c.answer, c.explanation, c.memory_hook, c.source, c.content_version
         from cards c join decks d on d.id = c.deck_id
@@ -186,6 +187,26 @@ public class JdbcDeckStore implements DeckStore {
         return jdbc.queryForObject(
             "select count(*) from cards c join decks d on d.id = c.deck_id where " + OCCUPIED_DECKS,
             Long.class,
+            owner,
+            databaseTime(now));
+    }
+
+    @Override
+    public List<ReservedCapacity> reservedCapacity(UUID owner, Instant now) {
+        return jdbc.query(
+            """
+                select r.undo_until, count(distinct d.id) as decks, count(c.id) as cards
+                from deck_deletions r
+                join decks d on d.owner_id = r.owner_id and d.deletion_id = r.request_id
+                left join cards c on c.deck_id = d.id
+                where r.owner_id = ? and r.undo_until > ? and r.restored_at is null and r.purged_at is null
+                group by r.request_id, r.undo_until
+                order by r.undo_until
+                """,
+            (row, _) -> new ReservedCapacity(
+                row.getObject(UNDO_UNTIL, OffsetDateTime.class).toInstant(),
+                row.getLong("decks"),
+                row.getLong("cards")),
             owner,
             databaseTime(now));
     }
@@ -383,7 +404,7 @@ public class JdbcDeckStore implements DeckStore {
             (row, index) -> new ExpiredDeletion(
                 row.getObject("owner_id", UUID.class),
                 row.getObject(REQUEST_ID, UUID.class),
-                row.getObject("undo_until", OffsetDateTime.class)),
+                row.getObject(UNDO_UNTIL, OffsetDateTime.class)),
             databaseTime(now),
             after == null ? null : after.undoUntil(),
             after == null ? null : after.undoUntil(),
@@ -426,7 +447,7 @@ public class JdbcDeckStore implements DeckStore {
         return new Deletion(
             row.getObject(REQUEST_ID, UUID.class),
             Arrays.stream(ids).map(String::valueOf).toList(),
-            row.getObject("undo_until", OffsetDateTime.class).toInstant(),
+            row.getObject(UNDO_UNTIL, OffsetDateTime.class).toInstant(),
             row.getBoolean("restored"),
             row.getString("first_title"));
     }

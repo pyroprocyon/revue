@@ -74,6 +74,12 @@ public interface DeckStore {
     record DeckList(List<Deck> items, List<Deletion> undoableDeletions, Instant serverTime) {
     }
 
+    /** Capacity reserved by one recoverable deletion. */
+    record ReservedCapacity(Instant undoUntil, long decks, long cards) {
+    }
+
+    List<ReservedCapacity> reservedCapacity(UUID owner, Instant now);
+
     long countDecks(UUID owner, Instant now);
 
     long countCards(UUID owner, Instant now);

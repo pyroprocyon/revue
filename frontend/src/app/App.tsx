@@ -221,7 +221,7 @@ export function App() {
                   />
                 </Route>
                 <Route path={REVIEW_PATH} element={<Navigate to={TODAY_PATH} replace />} />
-                <Route element={<AccountLayout focused loadingHeader={<ReviewHeading />} />}>
+                <Route element={<AccountLayout focused loadingHeader={<ReviewHeading />} feedback={DeckUndoNotices} />}>
                   <Route path={REVIEW_TOPIC_ROUTE} element={<DeferredReview />} />
                   <Route path={START_TOPIC_ROUTE} element={<DeferredReview includeNew />} />
                 </Route>

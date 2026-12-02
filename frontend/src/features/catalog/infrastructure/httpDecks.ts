@@ -45,8 +45,16 @@ async function checked(response: Response): Promise<Response> {
   if (response.status === 410) throw new DeckFailure('undo-expired');
   if (response.status === 422) throw new DeckFailure('invalid');
   if (response.status === 409) {
-    const problem = (await response.json()) as { reason?: keyof typeof CONFLICT_REASONS; availableCards?: number };
-    throw new DeckFailure((problem.reason && CONFLICT_REASONS[problem.reason]) ?? 'unknown', problem.availableCards);
+    const problem = (await response.json()) as {
+      reason?: keyof typeof CONFLICT_REASONS;
+      availableCards?: number;
+      retryAfterSeconds?: number;
+    };
+    throw new DeckFailure(
+      (problem.reason && CONFLICT_REASONS[problem.reason]) ?? 'unknown',
+      problem.availableCards,
+      problem.retryAfterSeconds,
+    );
   }
   if (!response.ok) throw new DeckFailure('unknown');
   return response;
