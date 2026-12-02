@@ -11,10 +11,14 @@ public class DeckProblem extends RuntimeException {
     public enum Kind {
         INVALID_TEXT,
         INVALID_PAGE,
+        INVALID_SELECTION,
         NOT_FOUND,
         DECK_LIMIT,
+        STALE_DECK,
         STALE_CARD,
         CREATE_CONFLICT,
+        UNDO_EXPIRED,
+        DELETION_UNAVAILABLE,
         CARD_LIMIT
     }
 

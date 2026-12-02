@@ -6,6 +6,7 @@ import { statusPanel } from './reviewPresentation';
 import { pageModule } from '../../../shared/navigation/usePageModule';
 import { TODAY_PATH } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
+import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { useFirstLoadNotice } from '../../../shared/ui/useFirstLoadNotice';
@@ -40,7 +41,9 @@ export function TodayPage() {
         showLoading && <LoadingPlaceholder kind="today">Loading your review…</LoadingPlaceholder>
       ) : (
         <div className={statusPanel}>
-          <p role="alert">Your review couldn’t load. Try again.</p>
+          <p role="alert">
+            <InlineWarning>Your review couldn’t load. Try again.</InlineWarning>
+          </p>
           <button
             type="button"
             disabled={query.isFetching}

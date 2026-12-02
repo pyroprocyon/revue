@@ -8,7 +8,9 @@ import com.revue.shared.infrastructure.AfterCommit;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -37,12 +39,24 @@ public class JdbcReviewStore implements ReviewStore {
         select coalesce(
             (select daily_new_card_limit from study_settings where user_id = :learner), :defaultNewCardLimit)
         """;
+    static final String NOW_PARAMETER = "reviewNow";
+    private static final String COUNTS_AS_STUDY = """
+        not exists (
+            select 1 from deck_deletions r
+            join decks d on d.owner_id = r.owner_id and d.deletion_id = r.request_id
+            join cards c on c.deck_id = d.id
+            where r.owner_id = :learner and r.restored_at is null and r.purged_at is null
+                and r.undo_until <= :reviewNow and c.id = review_logs.card_id
+        )
+        """;
     static final String NEW_CARD_ALLOWANCE = """
         select greatest(0, (
         """ + NEW_CARD_LIMIT + """
         ) - (
             select count(*) from review_logs
             where user_id = :learner and local_review_date = :today and expected_schedule_version = 0
+                and
+        """ + COUNTS_AS_STUDY + """
         )) as remaining
         """;
     // The shared-card join states its subset explicitly so PostgreSQL can estimate its size in the mixed cards table.
@@ -57,7 +71,7 @@ public class JdbcReviewStore implements ReviewStore {
         from decks d
         """;
     private static final String STUDY_CARDS_END = """
-        where d.owner_id = :learner and not d.archived
+        where d.owner_id = :learner and not d.archived and d.deletion_id is null
         )
         """;
     private static final String STUDY_CARDS = STUDY_CARDS_START + """
@@ -147,7 +161,8 @@ public class JdbcReviewStore implements ReviewStore {
             from due_topics
         ) as topics, case when cast(:topic as text) is null then (
             select jsonb_agg(jsonb_build_object('date', day, 'studied', exists (
-                select 1 from review_logs where user_id = :learner and local_review_date = day
+                select 1 from review_logs where user_id = :learner and local_review_date = day and
+        """ + COUNTS_AS_STUDY + """
             )) order by day) from (
                 select cast(:today as date) - n as day from generate_series(0, 6) as offsets(n)
             ) week
@@ -163,11 +178,13 @@ public class JdbcReviewStore implements ReviewStore {
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
     private final JsonMapper json;
+    private final Clock clock;
 
-    public JdbcReviewStore(JdbcTemplate jdbc, JsonMapper json) {
+    public JdbcReviewStore(JdbcTemplate jdbc, JsonMapper json, Clock clock) {
         this.jdbc = jdbc;
         this.named = new NamedParameterJdbcTemplate(jdbc);
         this.json = json;
+        this.clock = clock;
     }
 
     @Override
@@ -220,6 +237,7 @@ public class JdbcReviewStore implements ReviewStore {
         @Nullable String pausedTopic) {
         var parameters = new MapSqlParameterSource().addValue(LEARNER_PARAMETER, learner)
             .addValue("today", today)
+            .addValue(NOW_PARAMETER, clock.instant().atOffset(ZoneOffset.UTC))
             .addValue("limit", limit)
             .addValue("topic", topic, java.sql.Types.VARCHAR)
             .addValue("pausedTopic", pausedTopic, java.sql.Types.VARCHAR)
@@ -302,6 +320,8 @@ public class JdbcReviewStore implements ReviewStore {
                 requestId,
                 "today",
                 today,
+                NOW_PARAMETER,
+                clock.instant().atOffset(ZoneOffset.UTC),
                 DEFAULT_LIMIT_PARAMETER,
                 DEFAULT_DAILY_NEW_CARD_LIMIT),
             (row, _) -> readRatingState(row, requestId));

@@ -4,9 +4,11 @@ import com.revue.reviews.application.DeckProblem;
 import com.revue.reviews.application.DeckService;
 import com.revue.reviews.application.DeckStore;
 import com.revue.reviews.application.LibraryProblem;
-import java.util.List;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -27,14 +29,22 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class DeckController {
     private final DeckService decks;
+    private final Clock clock;
 
-    public DeckController(DeckService decks) {
+    private final boolean deckDeletionEnabled;
+
+    public DeckController(
+        DeckService decks,
+        Clock clock,
+        @Value("${revue.deck-deletion.enabled:true}") boolean deckDeletionEnabled) {
         this.decks = decks;
+        this.clock = clock;
+        this.deckDeletionEnabled = deckDeletionEnabled;
     }
 
     @GetMapping("/api/v1/decks")
-    DeckList list() {
-        return new DeckList(decks.decks());
+    DeckStore.DeckList list() {
+        return decks.decks();
     }
 
     @PostMapping("/api/v1/decks")
@@ -46,7 +56,24 @@ public class DeckController {
 
     @PatchMapping("/api/v1/decks/{id}")
     ResponseEntity<DeckStore.Deck> rename(@PathVariable long id, @RequestBody DeckService.DeckDraft draft) {
-        return privateResponse(HttpStatus.OK, decks.renameDeck(id, draft));
+        return privateResponse(HttpStatus.OK, decks.renameDeck(id, draft.title(), null));
+    }
+
+    @PatchMapping("/api/v1/decks/{id}/rename")
+    ResponseEntity<DeckStore.Deck> renameConfirmed(@PathVariable long id, @RequestBody DeckService.RenameDraft draft) {
+        if (draft.expectedTitle() == null) {
+            throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
+        }
+        return privateResponse(HttpStatus.OK, decks.renameDeck(id, draft.title(), draft.expectedTitle()));
+    }
+
+    @PostMapping("/api/v1/decks/bulk")
+    ResponseEntity<Void> bulk(@RequestBody DeckService.BulkDraft draft) {
+        if (draft.action() == DeckService.BulkAction.DELETE) {
+            requireDeletionEnabled();
+        }
+        decks.applyBulkAction(draft, UUID.randomUUID());
+        return privateResponse(HttpStatus.NO_CONTENT, null);
     }
 
     @PutMapping("/api/v1/decks/{id}/archive")
@@ -63,8 +90,33 @@ public class DeckController {
 
     @DeleteMapping("/api/v1/decks/{id}")
     ResponseEntity<Void> delete(@PathVariable long id) {
-        decks.deleteDeck(id);
+        requireDeletionEnabled();
+        decks.deleteDeck(id, UUID.randomUUID());
         return privateResponse(HttpStatus.NO_CONTENT, null);
+    }
+
+    @PostMapping("/api/v1/decks/deletions")
+    ResponseEntity<DeletionResult> deleteConfirmed(
+        @RequestBody DeckService.BulkDraft draft,
+        @RequestHeader(name = "Idempotency-Key") UUID requestId) {
+        if (draft.action() != DeckService.BulkAction.DELETE) {
+            throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
+        }
+        requireDeletionEnabled();
+        return privateResponse(
+            HttpStatus.OK,
+            new DeletionResult(decks.applyBulkAction(draft, requestId), clock.instant()));
+    }
+
+    private void requireDeletionEnabled() {
+        if (!deckDeletionEnabled) {
+            throw new DeckProblem(DeckProblem.Kind.DELETION_UNAVAILABLE);
+        }
+    }
+
+    @PostMapping("/api/v1/decks/deletions/{requestId}/undo")
+    ResponseEntity<DeckStore.Restoration> undoDeletion(@PathVariable UUID requestId) {
+        return privateResponse(HttpStatus.OK, decks.undoDeletion(requestId));
     }
 
     @GetMapping("/api/v1/decks/{id}/cards")
@@ -101,22 +153,37 @@ public class DeckController {
         return privateResponse(HttpStatus.OK, decks.editCard(id, draft, expectedVersion));
     }
 
+    @PostMapping("/api/v1/decks/{id}/cards/bulk-delete")
+    ResponseEntity<Void> deleteCards(@PathVariable long id, @RequestBody DeckService.CardDeletion draft) {
+        decks.deleteCards(id, draft);
+        return privateResponse(HttpStatus.NO_CONTENT, null);
+    }
+
+    @PostMapping("/api/v1/decks/{id}/cards/bulk-delete/check")
+    ResponseEntity<DeckStore.CardDeletionState> cardDeletionState(
+        @PathVariable long id,
+        @RequestBody DeckService.CardDeletion draft) {
+        return privateResponse(HttpStatus.OK, decks.cardDeletionState(id, draft));
+    }
+
     @DeleteMapping("/api/v1/cards/{id}")
     ResponseEntity<Void> deleteCard(@PathVariable long id) {
         decks.deleteCard(id);
         return privateResponse(HttpStatus.NO_CONTENT, null);
     }
 
-    record DeckList(List<DeckStore.Deck> items) {
+    record DeletionResult(DeckStore.@Nullable Deletion deletion, Instant serverTime) {
     }
 
     @ExceptionHandler(DeckProblem.class)
     ResponseEntity<ProblemDetail> problem(DeckProblem problem) {
         HttpStatus status = switch (problem.kind()) {
-            case INVALID_TEXT -> HttpStatus.UNPROCESSABLE_CONTENT;
+            case INVALID_TEXT, INVALID_SELECTION -> HttpStatus.UNPROCESSABLE_CONTENT;
             case INVALID_PAGE -> HttpStatus.BAD_REQUEST;
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case DECK_LIMIT, CARD_LIMIT, STALE_CARD, CREATE_CONFLICT -> HttpStatus.CONFLICT;
+            case DELETION_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case UNDO_EXPIRED -> HttpStatus.GONE;
+            case DECK_LIMIT, CARD_LIMIT, STALE_DECK, STALE_CARD, CREATE_CONFLICT -> HttpStatus.CONFLICT;
         };
         var body = ProblemDetail.forStatus(status);
         body.setProperty("reason", problem.kind().name());

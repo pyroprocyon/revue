@@ -35,7 +35,7 @@ test('practice preview stacks the sample above actions on tablet and docks them 
   expect(sampleCard.x).toBe(introCard.x);
   expect(sampleCard.width).toBe(introCard.width);
   expect(tabletSample.y).toBeGreaterThan(tabletDescription.y + tabletDescription.height);
-  expect(tabletTrial.y).toBeGreaterThan(tabletSample.y + tabletSample.height);
+  expect(tabletTrial.y - (sampleCard.y + sampleCard.height)).toBeCloseTo(24, 0);
   const tabletShare = (await share.boundingBox())!;
   const tabletCopy = (await copy.boundingBox())!;
   expect(tabletTrial.y + tabletTrial.height / 2).toBeCloseTo(tabletCopy.y + tabletCopy.height / 2);
@@ -43,12 +43,29 @@ test('practice preview stacks the sample above actions on tablet and docks them 
   expect(tabletShare.width).toBeCloseTo(tabletCopy.width);
   expect(tabletCopy.height).toBe(48);
   await expect(copy).toHaveCSS('--glass-edge-color', '#3730a3');
-  await expect(copy).not.toHaveCSS('background-image', 'none');
+  const companion = copy.locator('..');
+  await expect(companion).not.toHaveCSS('background-image', 'none');
+  await expect(companion).toHaveCSS('column-gap', '0px');
+  await expect(share).toHaveCSS('border-top-width', '0px');
+  await expect(copy).toHaveCSS('border-inline-start-width', '1px');
 
   await page.setViewportSize({ width: 375, height: 667 });
   await expect(dock).toHaveCSS('backdrop-filter', /^blur\(/);
   await expect(dock).toHaveCSS('border-top-width', '1px');
   await expect(trial).toBeInViewport({ ratio: 1 });
+  const frame = await dock.evaluate((element) => {
+    const outer = element.getBoundingClientRect();
+    const action = element.querySelector('a')!.getBoundingClientRect();
+    const radius = Number.parseFloat(getComputedStyle(element).borderTopLeftRadius);
+    return {
+      inline: action.left - outer.left,
+      block: action.top - outer.top,
+      radius: Math.min(radius, outer.height / 2),
+      actionHeight: action.height,
+    };
+  });
+  expect(frame.inline).toBeCloseTo(frame.block);
+  expect(frame.radius).toBeCloseTo(frame.actionHeight / 2 + frame.inline);
   const sharing = (await share.boundingBox())!;
   const copyLink = (await copy.boundingBox())!;
   const phoneTrial = (await trial.boundingBox())!;
@@ -165,11 +182,25 @@ test('tablet trial keeps recall and rating controls close to the card', async ({
   const check = page.getByRole('button', { name: 'Show answer', exact: true });
   const controls = page.locator('.active-review-card > .review-dock');
   await expect(check).toBeVisible();
+  await expect(check).toHaveCSS('background-color', 'rgb(24, 100, 171)');
+  await expect(page.getByRole('button', { name: 'Exit trial' })).toHaveCSS('color', 'rgb(24, 100, 171)');
+  const hint = page.getByText('Say the answer to yourself.');
+  await expect(hint).toHaveCSS('color', 'rgb(24, 100, 171)');
+  await expect(hint).toHaveCSS('background-color', 'rgb(231, 245, 255)');
+  await expect(page.locator('.review-front .review-side-label')).toHaveCSS('color', 'rgb(24, 100, 171)');
+  await expect(page.locator('.review-front')).toHaveCSS('background-image', /^linear-gradient\(/);
   await expect(controls).toHaveCSS('border-top-width', '0px');
   await expect(controls).toHaveCSS('box-shadow', 'none');
   await page.evaluate(() => document.fonts.ready);
   expect((await check.boundingBox())!.y).toBeLessThan(700);
   await check.click();
+  await expect(page.locator('.review-back')).toHaveCSS('background-color', 'rgb(20, 39, 73)');
+  await expect(page.locator('.review-back')).toHaveCSS('background-image', /rgb\(24, 91, 156\)/);
+  const backToQuestion = page.getByRole('button', { name: 'Back to question' });
+  await backToQuestion.hover();
+  await expect
+    .poll(() => backToQuestion.evaluate((button) => getComputedStyle(button, '::after').opacity))
+    .toBe('0.08');
   await expect(controls).toHaveCSS('border-top-width', '1px');
   for (const rating of ['Missed', 'Hard', 'Good', 'Easy']) {
     await expect(page.getByRole('button', { name: new RegExp(`^${rating}:`) })).toBeInViewport({ ratio: 1 });
@@ -203,7 +234,7 @@ withVisibleScrollbars(
       await expect(page.getByRole('group', { name: 'Rate your answer' })).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       return page.locator('.review-card-frame').evaluate((card) => {
-        const { x, y, width } = card.getBoundingClientRect();
+        const { x, y, width, height } = card.getBoundingClientRect();
         const dock = document.querySelector('.review-dock')!;
         const dockBounds = dock.getBoundingClientRect();
         return {
@@ -213,6 +244,7 @@ withVisibleScrollbars(
           cardWidth: width,
           dockLeft: dockBounds.x,
           dockWidth: dockBounds.width,
+          actionGap: dockBounds.y - (y + height),
           dockShadow: getComputedStyle(dock).boxShadow,
         };
       });
@@ -227,6 +259,7 @@ withVisibleScrollbars(
       expect(trial.cardWidth).toBe(cardWidth);
       expect(trial.dockLeft).toBe(trial.cardLeft);
       expect(trial.dockWidth).toBe(cardWidth);
+      expect(trial.actionGap).toBeCloseTo(24, 0);
       expect(trial.dockShadow).not.toBe('none');
       expect(review).toEqual(trial);
     }
@@ -267,30 +300,43 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
   }
   const result = page.getByRole('heading', { name: 'You practiced 5 cards.' });
   await expectWordOnOneLine(result, 'practiced');
+  await expect(page.locator('.trial-result')).toHaveCSS('overflow', 'clip');
+  await expect(page.locator('.trial-result-heading')).toHaveCSS('border-top-left-radius', '0px');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.getByRole('link', { name: 'View topic details', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Philippine History' })).toBeVisible();
 });
 
-test('account help and trial source links offer a 48-pixel target', async ({ page }) => {
+test('trial sources appear only in Card details and links offer a 48-pixel target', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/sign-in');
   await expectTouchTarget(page.getByRole('link', { name: 'Contact support' }));
   await page.goto('/register');
   await expectTouchTarget(page.getByRole('link', { name: 'Sign in', exact: true }));
-  await page.goto('/sets/philippine-history/try');
-  await page.getByRole('button', { name: 'Show answer' }).click();
-  const details = page.getByRole('button', { name: 'Card details' });
+  const details = page.getByRole('button', { name: 'Card details', exact: true });
+  const citationTrigger = details.or(page.getByRole('button', { name: 'Source', exact: true }));
+  const source = page.getByRole('link', { name: 'NHCP historical marker' });
+  await page.goto('/sets/philippine-history');
+  await expect(page.getByText('Who led the soldiers Magellan fought at Mactan in 1521?')).toBeVisible();
+  await expect(citationTrigger).toHaveCount(0);
+  await expect(source).toHaveCount(0);
+  await page.getByRole('link', { name: 'Try 5 cards' }).click();
+  const showAnswer = page.getByRole('button', { name: 'Show answer' });
+  await expect(showAnswer).toBeVisible();
+  await expect(citationTrigger).toHaveCount(0);
+  await expect(source).toHaveCount(0);
+  await showAnswer.click();
   await expectTouchTarget(details);
+  await expect(source).toHaveCount(0);
   await details.click();
   const dialog = page.getByRole('dialog', { name: 'Card details' });
   await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(['Explanation', 'Source']);
-  await expect(dialog.locator(':scope > div').first()).toHaveCSS('padding-inline-start', '24px');
-  await expect(dialog.locator(':scope > div').last()).toHaveCSS('padding-inline-start', '24px');
-  const done = dialog.getByRole('button', { name: 'Done' });
+  await expect(dialog.locator(':scope > div').first()).toHaveCSS('padding-inline-start', '20px');
+  await expect(dialog.locator(':scope > div').last()).toHaveCSS('padding-inline-start', '20px');
+  const done = dialog.getByRole('button', { name: 'Close card details' });
   await expect(done).toHaveCSS('color', 'rgb(24, 100, 171)');
-  await expect(done).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(done).toHaveCSS('background-image', /^radial-gradient\(/);
   await expect(done).toHaveCSS('border-top-style', 'solid');
   await expectTouchTarget(done);
   const gutterDifference = () =>
@@ -302,8 +348,11 @@ test('account help and trial source links offer a 48-pixel target', async ({ pag
       return Math.abs(top - right);
     });
   expect(await gutterDifference()).toBeLessThan(1);
-  const source = dialog.getByRole('link', { name: 'NHCP historical marker' });
   await expectTouchTarget(source);
+  await expect(dialog.getByRole('link', { name: 'NHCP historical marker' })).toHaveAttribute(
+    'href',
+    'https://philhistoricsites.nhcp.gov.ph/registry_database/ferdinand-magellans-death/',
+  );
   await expect(source).toBeInViewport({ ratio: 1 });
 
   await page.setViewportSize({ width: 320, height: 568 });
@@ -314,6 +363,11 @@ test('account help and trial source links offer a 48-pixel target', async ({ pag
   await source.scrollIntoViewIfNeeded();
   await expect(done).toBeInViewport({ ratio: 1 });
   expect(await gutterDifference()).toBeLessThan(1);
+  await done.click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to question' }).click();
+  await expect(citationTrigger).toHaveCount(0);
+  await expect(source).toHaveCount(0);
 });
 
 test('invitation and guide text keep room for whole words at 320 pixels with 200% text', async ({ page }) => {
@@ -364,7 +418,7 @@ test('the compact trial bar gives long answers their own scroll area on phones',
     expect(bounds.y).toBe((await buttons[0]!.boundingBox())!.y);
   }
   await reading.evaluate((element) => (element.scrollTop = element.scrollHeight));
-  const details = page.getByRole('button', { name: 'Card details' });
+  const details = page.getByRole('button', { name: 'Card details', exact: true });
   await expect(details).toBeInViewport({ ratio: 1 });
   expect((await details.boundingBox())!.y + (await details.boundingBox())!.height).toBeLessThanOrEqual(dock.y);
   expect(await ratings.boundingBox()).toEqual(dock);
@@ -373,7 +427,7 @@ test('the compact trial bar gives long answers their own scroll area on phones',
   await expect(dialog.getByText('Note 1.')).toBeVisible();
   await expect(dialog.getByText(/Grade 6 book/)).toBeVisible();
   await page.screenshot({ path: info.outputPath('compact-trial-details.png') });
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close card details' }).click();
   await expect(details).toBeFocused();
   await page.screenshot({ path: info.outputPath('compact-trial-phone.png') });
 
@@ -587,11 +641,14 @@ test('increased contrast makes the trial dock opaque on both card faces', async 
   await page.emulateMedia({ contrast: 'more' });
   await page.goto('/sets/philippine-history/try');
   const dock = page.locator('.review-dock');
+  await expect(page.locator('.review-front')).toHaveCSS('background-image', 'none');
   await expect(dock).toHaveCSS('backdrop-filter', 'none');
   await expect(dock).toHaveCSS('background-image', 'none');
   await expect(dock).toHaveCSS('border-top-color', 'rgb(102, 116, 135)');
   await page.getByRole('button', { name: 'Show answer' }).click();
   await expect(page.getByRole('group', { name: 'Rate your answer' })).toBeVisible();
+  await expect(page.locator('.review-back')).toHaveCSS('background-image', 'none');
+  await expect(page.locator('.review-back')).toHaveCSS('color', 'rgb(255, 255, 255)');
   await expect(dock).toHaveCSS('backdrop-filter', 'none');
   await expect(dock).toHaveCSS('background-image', 'none');
   await expect(dock).toHaveCSS('border-top-color', 'rgb(102, 116, 135)');
@@ -864,7 +921,7 @@ test('Android phone page edges line up across public, study, and workspace scree
     await page.getByRole('button', { name: 'Card details' }).click();
     const dialog = page.getByRole('dialog', { name: 'Card details' });
     await expect(dialog).toHaveCSS('width', '350px');
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    await dialog.getByRole('button', { name: 'Close card details' }).click();
     await page.setViewportSize({ width: 639, height: 844 });
     const card = (await page.locator('.review-card-frame').boundingBox())!;
     expect(card.x).toBe(20);
@@ -877,7 +934,7 @@ test('Android phone page edges line up across public, study, and workspace scree
     await expectWordOnOneLine(ratings.getByRole('button', { name: /^Missed:/ }), 'Missed');
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await open('/register');
+    await page.goto(pilot.signupUrl);
     await page.getByLabel('Username').fill(`gutter_${randomUUID().slice(0, 16)}`);
     const password = randomUUID();
     await page.getByLabel('Password', { exact: true }).fill(password);
@@ -962,6 +1019,79 @@ test('the floating phone navigation stays above the bottom edge while a long pag
     await signOut.scrollIntoViewIfNeeded();
     const action = (await signOut.boundingBox())!;
     expect(action.y + action.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+  }
+});
+
+test('the signup confirmation field stays visible when the phone keyboard opens', async ({ browser, pilot }) => {
+  const context = await browser.newContext({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 763 },
+    screen: { width: 390, height: 844 },
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto(pilot.signupUrl);
+    const field = page.getByLabel('Confirm password', { exact: true });
+    await field.tap();
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperties(viewport, {
+        height: { configurable: true, value: 360 },
+        offsetTop: { configurable: true, value: 55 },
+      });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    await expect
+      .poll(() =>
+        field.evaluate((input) => {
+          const label = (input as HTMLInputElement).labels![0].getBoundingClientRect();
+          return label.top >= 55 && input.getBoundingClientRect().bottom <= 415;
+        }),
+      )
+      .toBe(true);
+    await expect(field).toBeFocused();
+  } finally {
+    await context.close();
+  }
+});
+
+test('the signup confirmation field responds to a pointer change without reloading', async ({ browser, pilot }) => {
+  const context = await browser.newContext({
+    isMobile: true,
+    hasTouch: false,
+    viewport: { width: 390, height: 763 },
+    screen: { width: 390, height: 844 },
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto(pilot.signupUrl);
+    const field = page.getByLabel('Confirm password', { exact: true });
+    await expect(field).toBeVisible();
+    const pointer = await context.newCDPSession(page);
+    await pointer.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    await expect.poll(() => page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    const rect = (await field.boundingBox())!;
+    await pointer.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }],
+    });
+    await pointer.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(field).toBeFocused();
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, 'height', { configurable: true, value: 360 });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    await expect.poll(() => field.evaluate((input) => input.getBoundingClientRect().bottom)).toBeLessThanOrEqual(360);
+    await pointer.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await expect.poll(() => page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
+    await expect
+      .poll(() => field.evaluate((input) => input.closest('form')?.style.getPropertyValue('--touch-field-scroll-room')))
+      .toBe('');
+    await expect(field).toBeFocused();
+  } finally {
+    await context.close();
   }
 });
 

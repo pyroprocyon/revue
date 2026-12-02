@@ -1,11 +1,15 @@
+import { pageTitle } from '../../../shared/ui/LayoutParts';
+import { FieldWarning } from '../../../shared/ui/InlineWarning';
+import { FieldHint, FieldLayout } from '../../../shared/ui/FieldLayout';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { useQueryClient } from '@tanstack/react-query';
 import { deckKeys, libraryKeys, pendingLoginKey, reviewKeys } from '../../../shared/cache/queryKeys';
 import { publicSessionKey, usePublicSession } from '../../../shared/navigation/publicSession';
 import { saveSignedInHint } from '../../../shared/navigation/signedInHint';
-import { CircleAlert, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 import { AccountRateLimitedError, safeAccountReturnPath, type AccountRetryDeadline } from '../application/account';
 import { useAccountGateway } from './AccountProvider';
 import { forgetConfirmedProfile } from './confirmedProfile';
@@ -24,8 +28,6 @@ const RETRY_UNITS = [
   { name: 'minute', milliseconds: 60_000 },
 ];
 const RETRY_SECOND = { name: 'second', milliseconds: 1000 };
-
-const inputStyle = 'min-h-14 w-full rounded-control border border-field-edge bg-field px-4 text-body text-ink';
 
 function waitUntil(deadline: AccountRetryDeadline | null) {
   if (deadline === null) return null;
@@ -74,6 +76,8 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
   const [retryWait, setRetryWait] = useState<ReturnType<typeof waitUntil>>(null);
   const retryDeadline = retryWait?.deadline ?? null;
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  useTouchFieldVisibility(form);
   useEffect(() => {
     if (error) errorRef.current?.focus();
   }, [error]);
@@ -149,6 +153,17 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
 
   const passwordId = register ? 'new-password' : 'current-password';
   const confirmationMismatch = error === PASSWORD_MISMATCH;
+  const warning = error && (
+    <FieldWarning
+      id="account-error"
+      ref={errorRef}
+      tabIndex={-1}
+      role="alert"
+      className="rounded-inset outline-offset-3 focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      {rateLimited ? retryMessage(register, retryWait !== null) : error}
+    </FieldWarning>
+  );
 
   return (
     <FormLayout
@@ -159,21 +174,19 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
       }
       footer={<PolicyLinks newTab={register} showPrivacy={!register} showSupport={register} />}
     >
-      <h1 className="text-title font-extrabold tracking-tight">{register ? 'Create your account' : 'Welcome back'}</h1>
+      <h1 className={pageTitle}>{register ? 'Create your account' : 'Welcome back'}</h1>
       <form
+        ref={form}
         onInput={firstInput}
         id="account-form"
         onSubmit={(event) => void submit(event)}
-        className={register ? 'mt-6 grid gap-4 sm:gap-5' : 'mt-4 grid gap-3.5'}
+        className={`touch-field-form ${register ? 'mt-6 grid gap-4 sm:gap-5' : 'mt-4 grid gap-3.5'}`}
         aria-busy={busy}
       >
-        <div>
-          <label htmlFor="username" className="text-label font-semibold">
-            Username
-          </label>
+        <FieldLayout htmlFor="username" label="Username">
           <input
             id="username"
-            className={`${inputStyle} mt-2 block`}
+            className="text-entry-field-large mt-2 block"
             name="username"
             autoComplete="username"
             autoCapitalize="none"
@@ -186,19 +199,16 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
             aria-describedby={register ? 'username-help' : undefined}
           />
           {register && (
-            <span id="username-help" className="mt-1 block text-support text-muted">
+            <FieldHint as="span" id="username-help" className="mt-1 block">
               3–32 letters, numbers, underscores or hyphens.
-            </span>
+            </FieldHint>
           )}
-        </div>
-        <div>
-          <label htmlFor={passwordId} className="text-label font-semibold">
-            Password
-          </label>
+        </FieldLayout>
+        <FieldLayout htmlFor={passwordId} label="Password">
           <div className="relative mt-2">
             <input
               id={passwordId}
-              className={`${inputStyle} block pr-[56px]`}
+              className="text-entry-field-large block pr-[56px]"
               name="password"
               type={showPassword ? 'text' : 'password'}
               required
@@ -219,20 +229,17 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
             />
           </div>
           {register && (
-            <span id="password-help" className="mt-1 block text-support text-muted">
+            <FieldHint as="span" id="password-help" className="mt-1 block">
               6–64 characters. Spaces are welcome.
-            </span>
+            </FieldHint>
           )}
-        </div>
+        </FieldLayout>
         {register && (
-          <div>
-            <label htmlFor="confirm-password" className="text-label font-semibold">
-              Confirm password
-            </label>
+          <FieldLayout htmlFor="confirm-password" label="Confirm password">
             <div className="relative mt-2">
               <input
                 id="confirm-password"
-                className={`${inputStyle} block pr-[56px]`}
+                className="text-entry-field-large block pr-[56px]"
                 name="passwordConfirmation"
                 type={showConfirmation ? 'text' : 'password'}
                 autoComplete="new-password"
@@ -253,24 +260,10 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
                 onToggle={() => setShowConfirmation(!showConfirmation)}
               />
             </div>
-          </div>
+            {confirmationMismatch && <div className="mt-field-warning">{warning}</div>}
+          </FieldLayout>
         )}
-        {error && (
-          <p
-            id="account-error"
-            ref={errorRef}
-            tabIndex={-1}
-            role="alert"
-            className={`rounded-inset text-support focus-visible:outline-2 focus-visible:outline-accent ${
-              register
-                ? 'bg-highlight-soft p-4 text-ink'
-                : 'flex items-start gap-2 bg-highlight-soft/55 px-3 py-2.5 text-highlight-strong outline-offset-2'
-            }`}
-          >
-            {!register && <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
-            {rateLimited ? retryMessage(register, retryWait !== null) : error}
-          </p>
-        )}
+        {!confirmationMismatch && warning}
         <button className={`${indigoGlassButton} w-full`} type="submit" disabled={submitDisabled}>
           {actionLabel}
         </button>
@@ -311,7 +304,7 @@ function PasswordVisibilityToggle({
       aria-label={`${action} ${label}`}
       aria-controls={fieldId}
       onClick={onToggle}
-      className="pressable absolute inset-y-0 right-0 inline-flex min-h-12 w-[48px] items-center justify-center rounded-control text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="pressable absolute inset-y-0 right-0 inline-flex min-h-12 w-[48px] items-center justify-center rounded-full text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
       <Icon aria-hidden="true" size={20} />
     </button>

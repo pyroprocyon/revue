@@ -1,5 +1,9 @@
-import { useLocation, useNavigate, useNavigationType, useOutletContext, useSearchParams } from 'react-router';
-import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
+import { SegmentedChoice } from '../../../shared/ui/SegmentedChoice';
+import { InlineWarning } from '../../../shared/ui/InlineWarning';
+import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
+import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
+import { useLocation, useOutletContext, useSearchParams } from 'react-router';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { useSavedSet, useSavedSets } from './useSavedSets';
 import type { LibraryRouteData } from './LibraryRoute';
 import type { LibraryBrowsing } from './LibraryBrowsingLayout';
@@ -12,12 +16,10 @@ import { PageControls } from '../../../shared/ui/PageControls';
 import { usePageCursor } from '../../../shared/navigation/usePageCursor';
 import { secondaryButton } from '../../../shared/ui/buttonStyles';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
+import { TOAST_DURATION_MS } from '../../../shared/ui/toast';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
-import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { CollectionStackContext } from './useCollectionLayoutVisible';
 import { CollectionLayoutSwitch } from './CollectionLayoutSwitch';
-
-const REMOVAL_NOTICE_MS = 6_000;
 
 export function LibraryPage({ data, showLoading }: Readonly<{ data: LibraryRouteData; showLoading: boolean }>) {
   const profile = useOutletContext<LibraryBrowsing>();
@@ -26,23 +28,27 @@ export function LibraryPage({ data, showLoading }: Readonly<{ data: LibraryRoute
   const location = useLocation();
   const { group, browsingSet, library, decks, linkedSet } = data;
   const firstPage = after === undefined;
-  const { deletedDeckTitle, focusDeletedDeckNotice } = useDeletedDeckNotice(profile, firstPage);
+  const shelf = params.get('shelf');
   const savedShelfButton = useRef<HTMLButtonElement>(null);
-  const { notice, removed, setRemoved } = useRemovalNotice(savedShelfButton, browsingSet);
-  const [stack, setStack] = useState(false);
+  const { removed, setRemoved } = useRemovalNotice(browsingSet);
+  const { libraryStack: stack, setLibraryStack: setStack } = profile;
+  const [managingMyDecks, setManagingMyDecks] = useState(false);
+  const [managingSaved, setManagingSaved] = useState(false);
   const nextCursor = library.data?.nextCursor;
   const counts = library.data?.counts;
   const savedCount = counts ? counts.active + counts.paused : library.data?.items.length;
-  const shelf = params.get('shelf');
-  const showCollections = showLibraryCollections(shelf, firstPage, library.isFetched, savedCount);
-  const createInHeading = firstPage && Boolean(decks.data?.length);
+  const showCollections = managingSaved || showLibraryCollections(shelf, firstPage, library.isFetched, savedCount);
+  const deckCount = decks.data?.length;
   const nothingFollowsDecks = savedCount === 0 && !removed;
-  const defaultToSaved = decks.data?.length === 0 && !deletedDeckTitle;
+  const defaultToSaved = managingSaved || (deckCount === 0 && !managingMyDecks);
   const saved = browsingSet || isSavedShelf(shelf, firstPage, showCollections, defaultToSaved);
+  const showCreate = saved || (firstPage && Boolean(deckCount));
+  const showLayout = saved ? (library.data?.items.length ?? 0) > 1 : Boolean(deckCount);
   const loadingShelf =
     !browsingSet && firstPage && !removed && isLoadingLibraryShelf(shelf, saved, defaultToSaved, decks, library);
   const showLinkedSetNotice = showLoading && linkedSet.loadingDetail;
   function chooseShelf(value: string) {
+    if (value !== 'saved') setManagingSaved(false);
     const next = new URLSearchParams();
     next.set('shelf', value);
     if (group === 'paused') next.set('setStatus', group);
@@ -59,21 +65,24 @@ export function LibraryPage({ data, showLoading }: Readonly<{ data: LibraryRoute
     <WorkspacePage
       title={browsingSet ? undefined : 'Library'}
       className="library-page"
-      headingAction={!browsingSet && (createInHeading || saved) && <CreateDeckLink />}
-      focusHeading={!focusDeletedDeckNotice}
+      headingAction={
+        !browsingSet &&
+        showCreate && (
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">
+            {showLayout && <CollectionLayoutSwitch stack={stack} onChange={setStack} />}
+            <CreateDeckLink />
+          </div>
+        )
+      }
       headerControls={
-        !browsingSet && (
+        !browsingSet &&
+        showCollections && (
           <CollectionControls
-            showCollections={showCollections}
-            savedPageSize={library.data?.items.length ?? 0}
             saved={saved}
-            stack={stack}
             onShelfChange={chooseShelf}
-            onStackChange={setStack}
             savedButton={savedShelfButton}
-            deckCount={decks.data?.length}
-            savedCount={counts || firstPage ? savedCount : undefined}
-            hasMore={!counts && Boolean(nextCursor)}
+            deckCount={deckCount}
+            savedCount={counts && savedCount}
           />
         )
       }
@@ -94,18 +103,8 @@ export function LibraryPage({ data, showLoading }: Readonly<{ data: LibraryRoute
               <MyDecks
                 decks={decks}
                 fillsScreen={nothingFollowsDecks || showCollections}
-                deletedDeckTitle={deletedDeckTitle}
-                focusDeletedDeckNotice={focusDeletedDeckNotice}
+                onManage={() => setManagingMyDecks(true)}
               />
-            )}
-            {!browsingSet && removed && (
-              <output
-                ref={notice}
-                tabIndex={-1}
-                className="mb-6 block rounded-control bg-accent-soft p-compact-gutter text-support text-accent-strong wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                Removed “{removed.title}” from your Library. Your progress is kept.
-              </output>
             )}
             {saved && (library.data || browsingSet || library.isError) && (
               <>
@@ -127,6 +126,8 @@ export function LibraryPage({ data, showLoading }: Readonly<{ data: LibraryRoute
                   counts={counts}
                   username={profile.username}
                   paginated={Boolean(after || nextCursor)}
+                  readNeedsCheck={library.isError || library.isPaused}
+                  onManage={() => setManagingSaved(true)}
                   onRemoved={showRemoval}
                 />
                 {!browsingSet && !library.isPlaceholderData && !library.isError && (
@@ -177,8 +178,8 @@ function SavedSetLoadFeedback({
 }>) {
   if (unavailable)
     return (
-      <p role="alert" className="text-muted">
-        This reviewer is no longer in your Library.
+      <p role="alert">
+        <InlineWarning>This reviewer is no longer in your Library.</InlineWarning>
       </p>
     );
   if (showNotice)
@@ -190,8 +191,8 @@ function SavedSetLoadFeedback({
   if (!selectedSet.isError) return null;
   return (
     <>
-      <p role="alert" className="mb-4 text-muted">
-        This saved reviewer couldn’t load. Check your connection and try again.
+      <p role="alert" className="mb-4">
+        <InlineWarning>This saved reviewer couldn’t load. Check your connection and try again.</InlineWarning>
       </p>
       <button
         type="button"
@@ -237,80 +238,56 @@ function isSavedShelf(shelf: string | null, firstPage: boolean, showCollections:
 }
 
 type CollectionControlsProps = {
-  showCollections: boolean;
-  savedPageSize: number;
   saved: boolean;
-  stack: boolean;
   onShelfChange: (shelf: string) => void;
-  onStackChange: (stack: boolean) => void;
   savedButton: RefObject<HTMLButtonElement | null>;
   deckCount?: number;
   savedCount?: number;
-  hasMore: boolean;
 };
 
 function CollectionControls({
-  showCollections,
-  savedPageSize,
   saved,
-  stack,
   onShelfChange,
-  onStackChange,
   savedButton,
   deckCount,
   savedCount,
-  hasMore,
 }: Readonly<CollectionControlsProps>) {
-  const showLayout = saved ? savedPageSize > 1 : Boolean(deckCount);
-  if (!showCollections && !showLayout) return null;
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 @min-[64rem]/workspace:border-b @min-[64rem]/workspace:border-line">
-      {showCollections && (
-        <fieldset className="collection-switch">
-          <legend className="sr-only">Library collections</legend>
-          <button type="button" className="pressable" aria-pressed={!saved} onClick={() => onShelfChange('mine')}>
-            <span>My decks</span>
-            {deckCount !== undefined && <span className="collection-count">{deckCount}</span>}
-          </button>
-          <button
-            type="button"
-            ref={savedButton}
-            className="pressable"
-            data-saved=""
-            aria-pressed={saved}
-            onClick={() => onShelfChange('saved')}
-          >
-            <span>Saved</span>
-            {savedCount !== undefined && (
-              <span className="collection-count">
-                {savedCount}
-                {hasMore ? '+' : ''}
-              </span>
-            )}
-          </button>
-        </fieldset>
-      )}
-      {showLayout && <CollectionLayoutSwitch stack={stack} onChange={onStackChange} />}
+    <div className="mb-3 @min-[64rem]/workspace:border-b @min-[64rem]/workspace:border-line">
+      <fieldset className="collection-switch">
+        <legend className="sr-only">Library collections</legend>
+        <SegmentedChoice className="pressable" selected={!saved} onClick={() => onShelfChange('mine')}>
+          <span>My decks</span>
+          {deckCount !== undefined && <span className="collection-count">{deckCount}</span>}
+        </SegmentedChoice>
+        <SegmentedChoice
+          ref={savedButton}
+          className="pressable"
+          data-saved=""
+          selected={saved}
+          onClick={() => onShelfChange('saved')}
+        >
+          <span>Saved</span>
+          {savedCount !== undefined && <span className="collection-count">{savedCount}</span>}
+        </SegmentedChoice>
+      </fieldset>
     </div>
   );
 }
 
-function useRemovalNotice(savedShelfButton: Readonly<{ current: HTMLButtonElement | null }>, browsingSet: boolean) {
+function useRemovalNotice(browsingSet: boolean) {
   const [removed, setRemoved] = useState<{ title: string; restoreFocus: boolean } | null>(null);
-  const notice = useRef<HTMLOutputElement>(null);
-  const requestFocus = useContext(FocusRequestContext);
+  useToastFeedback(
+    'info',
+    removed && !browsingSet ? `Removed “${removed.title}” from your Library. Your progress is kept.` : null,
+    { focusTitle: removed?.restoreFocus },
+  );
   useEffect(() => {
     if (!removed || browsingSet) return;
-    if (removed.restoreFocus) requestFocus(notice.current);
-    const timer = window.setTimeout(() => {
-      if (document.activeElement === notice.current) {
-        requestFocus(savedShelfButton.current ?? notice.current?.closest('main') ?? null);
-      }
-      setRemoved(null);
-    }, REMOVAL_NOTICE_MS);
+    const timer = window.setTimeout(() => setRemoved(null), TOAST_DURATION_MS);
     return () => window.clearTimeout(timer);
-  }, [removed, browsingSet, requestFocus, savedShelfButton]);
-  return { notice, removed, setRemoved };
+  }, [removed, browsingSet]);
+  return { removed, setRemoved };
 }
 
 function LibraryLoadFeedback({
@@ -322,55 +299,24 @@ function LibraryLoadFeedback({
     <>
       {library.isPending && showLoading && <LoadingStatus>Loading saved reviewers…</LoadingStatus>}
       {library.isError && (
-        <div className={library.data ? 'mt-4' : undefined}>
-          <p role="alert" className="mb-4 text-muted">
-            {library.data
+        <InlineRetryPanel
+          className={library.data ? 'mt-4' : undefined}
+          message={
+            library.data
               ? 'Your saved reviewers couldn’t refresh. Check your connection and try again.'
-              : 'Your saved reviewers couldn’t load. Check your connection and try again.'}
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              className={secondaryButton}
-              onClick={() => void library.refetch()}
-              disabled={library.isFetching}
-            >
-              {library.isFetching ? 'Retrying…' : 'Retry saved reviewers'}
+              : 'Your saved reviewers couldn’t load. Check your connection and try again.'
+          }
+          onRetry={() => void library.refetch()}
+          retryLabel={library.isFetching ? 'Retrying…' : 'Retry saved reviewers'}
+          disabled={library.isFetching}
+        >
+          {onPrevious && (
+            <button type="button" className={secondaryButton} onClick={onPrevious}>
+              Previous
             </button>
-            {onPrevious && (
-              <button type="button" className={secondaryButton} onClick={onPrevious}>
-                Previous
-              </button>
-            )}
-          </div>
-        </div>
+          )}
+        </InlineRetryPanel>
       )}
     </>
   );
-}
-
-function useDeletedDeckNotice(profile: LibraryBrowsing, firstPage: boolean) {
-  const location = useLocation();
-  const navigationType = useNavigationType();
-  const navigate = useNavigate();
-  const arrivedFromDeletion = firstPage ? routeState(location).deletedDeckTitle : undefined;
-  const [deletion, setDeletion] = useState(
-    () =>
-      arrivedFromDeletion && {
-        title: arrivedFromDeletion,
-        focus: navigationType === 'REPLACE',
-        search: profile.search,
-        deckGroup: profile.deckGroup,
-      },
-  );
-  if (deletion && (profile.search !== deletion.search || profile.deckGroup !== deletion.deckGroup))
-    setDeletion(undefined);
-  // Browsers keep history state across reloads and Back, so the deletion is confirmed only on arrival.
-  useEffect(() => {
-    if (routeState(location).deletedDeckTitle === undefined) return;
-    void navigate(location, { replace: true, state: { ...routeState(location), deletedDeckTitle: undefined } });
-  }, [location, navigate]);
-  const deletedDeckTitle = deletion ? deletion.title : undefined;
-  const focusDeletedDeckNotice = deletion ? deletion.focus : false;
-  return { deletedDeckTitle, focusDeletedDeckNotice };
 }

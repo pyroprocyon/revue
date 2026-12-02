@@ -1,3 +1,4 @@
+import { NativeDialog } from '../../../shared/ui/NativeDialog';
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Outlet, useBlocker, useOutletContext } from 'react-router';
 import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
@@ -128,23 +129,20 @@ function DiscardDialog({ onStay, onDiscard }: Readonly<{ onStay: () => void; onD
     onStay();
   }
   return (
-    <dialog
+    <NativeDialog
       ref={dialog}
       aria-labelledby={headingId}
       aria-describedby={descriptionId}
-      onCancel={(event) => {
-        event.preventDefault();
-        stay();
-      }}
-      className="m-auto max-h-[calc(100dvh-2*max(16px,var(--phone-edge-gutter)))] w-[calc(100%-2*var(--dialog-side-gutter))] max-w-md overflow-y-auto rounded-card bg-surface p-compact-gutter text-ink shadow-card backdrop:bg-scrim/40 sm:p-6"
+      onDismiss={stay}
+      className="dialog-frame"
     >
       <h2 id={headingId} className="text-section font-bold">
         Discard your changes?
       </h2>
-      <p id={descriptionId} className="mt-3 text-body text-muted">
+      <p id={descriptionId} className="mt-2 text-body text-muted">
         Your unsaved text will be lost.
       </p>
-      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+      <div className="dialog-frame-footer grid gap-3 sm:grid-cols-2">
         <button type="button" className={indigoGlassButton} onClick={stay}>
           Keep editing
         </button>
@@ -152,6 +150,6 @@ function DiscardDialog({ onStay, onDiscard }: Readonly<{ onStay: () => void; onD
           Discard changes
         </button>
       </div>
-    </dialog>
+    </NativeDialog>
   );
 }

@@ -1,5 +1,5 @@
-import { Search, X } from 'lucide-react';
 import { useRef, type RefObject } from 'react';
+import { SearchField } from '../../../shared/ui/SearchField';
 
 type CollectionSearchProps = {
   label: string;
@@ -21,33 +21,18 @@ export function CollectionSearch({
   const ownInput = useRef<HTMLInputElement>(null);
   const input = inputRef ?? ownInput;
   return (
-    <div className="relative mb-3 w-full">
-      <Search
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 left-[14px] size-[16px] -translate-y-1/2 text-muted"
-      />
-      <input
-        ref={input}
-        type="search"
-        aria-label={label}
-        placeholder={placeholder}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={`min-h-12 w-full rounded-full border border-field-edge bg-field py-2 pl-[40px] text-body text-ink placeholder:text-muted [&::-webkit-search-cancel-button]:hidden ${value ? 'pr-[56px]' : 'pr-3'}`}
-      />
-      {value && (
-        <button
-          type="button"
-          aria-label={clearLabel}
-          className="pressable absolute top-0 right-0 grid h-full min-w-12 place-items-center rounded-full text-muted"
-          onClick={() => {
-            onChange('');
-            input.current?.focus();
-          }}
-        >
-          <X aria-hidden="true" className="size-4" />
-        </button>
-      )}
-    </div>
+    <SearchField
+      ref={input}
+      label={label}
+      placeholder={placeholder}
+      clearLabel={clearLabel}
+      containerClassName="mb-3 w-full"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onClear={() => {
+        onChange('');
+        input.current?.focus();
+      }}
+    />
   );
 }

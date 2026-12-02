@@ -7,6 +7,10 @@ type Card = { question: string; answer: string };
 type ImportRequest = { cards: Card[]; key: string | null; learner: string | null };
 
 const pastePage = '/library/decks/7/paste';
+async function removePreviewCard(scope: HTMLElement = document.body) {
+  fireEvent.click(await within(scope).findByRole('button', { name: 'Remove' }));
+}
+
 const MIXED_PASTE = `What is an archipelago?
 A group of islands.
 
@@ -99,17 +103,14 @@ describe('paste import', () => {
     const server = fakeDeckServer();
     renderApp(pastePage);
     await paste(MIXED_PASTE);
-    expect(screen.getByText('3 cards found')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: `Preview ${count(3, 'cards')}` }));
 
     expect(await screen.findByRole('heading', { name: 'Preview cards', level: 1 })).toBe(document.activeElement);
-    expect(screen.getByRole('button', { name: 'Card 2 of 3' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('heading', { name: 'Card 2 of 3' })).toBeDefined();
     const answer = screen.getByLabelText('Answer');
     expect(answer.getAttribute('aria-invalid')).toBe('true');
     expect(answer.getAttribute('aria-describedby')).toContain(screen.getByText('Add an answer.').id);
-    expect(previewRow(/^Card 3, What is an isthmus\? A narrow strip of land\.$/).getAttribute('aria-expanded')).toBe(
-      'false',
-    );
+    expect(previewRow(/^Card 3, What is an isthmus\?$/).getAttribute('aria-expanded')).toBe('false');
 
     expect(screen.queryByRole('button', { name: `Import ${count(3, 'cards')}` })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: `Fix ${count(1, 'card')}` }));
@@ -117,7 +118,6 @@ describe('paste import', () => {
     expect(document.activeElement).toBe(answer);
 
     fireEvent.change(answer, { target: { value: 'A narrow channel of water.' } });
-    expect(screen.getByText('Ready to import')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: `Import ${count(3, 'cards')}` }));
 
     expect(await screen.findByText('3 cards imported.')).toBeDefined();
@@ -133,7 +133,7 @@ describe('paste import', () => {
         learner: 'learner',
       },
     ]);
-    expect(await screen.findByRole('button', { name: /What is a strait\?/ })).toBeDefined();
+    expect(await screen.findByRole('button', { name: /^What is a strait\?/ })).toBeDefined();
   });
 
   it('on a wide screen shows the chosen card beside the list, moved by arrow keys, and opens the card to fix there', async () => {
@@ -146,7 +146,7 @@ describe('paste import', () => {
     const selectedCard = () => screen.getByRole('region', { name: 'Selected card' });
 
     expect(within(selectedCard()).getByRole('heading', { name: 'Card 2 of 3' })).toBeDefined();
-    expect(within(selectedCard()).queryByRole('button', { name: 'Done' })).toBeNull();
+    expect(within(selectedCard()).queryByRole('button', { name: 'Finish editing card' })).toBeNull();
     const strait = previewRow(/^Card 2, What is a strait\? Needs an answer$/);
     expect(strait.getAttribute('aria-pressed')).toBe('true');
     expect(previewRow(/^Card 1, What is an archipelago\?/).tabIndex).toBe(-1);
@@ -157,11 +157,10 @@ describe('paste import', () => {
     expect(isthmus.getAttribute('aria-pressed')).toBe('true');
     expect(within(selectedCard()).getByRole('heading', { name: 'Card 3 of 3' })).toBeDefined();
 
-    fireEvent.click(screen.getByRole('button', { name: `${count(1, 'card')} to fix` }));
+    fireEvent.click(screen.getByRole('button', { name: `Fix ${count(1, 'card')}` }));
     const answer = within(selectedCard()).getByLabelText('Answer');
     await waitFor(() => expect(document.activeElement).toBe(answer));
     fireEvent.change(answer, { target: { value: 'A narrow channel of water.' } });
-    expect(screen.getByText('Ready to import')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: `Import ${count(3, 'cards')}` }));
 
     expect(await screen.findByText('3 cards imported.')).toBeDefined();
@@ -177,7 +176,7 @@ describe('paste import', () => {
     await screen.findByRole('heading', { name: 'Preview cards', level: 1 });
     const selectedCard = () => screen.getByRole('region', { name: 'Selected card' });
 
-    fireEvent.click(within(selectedCard()).getByRole('button', { name: 'Remove card' }));
+    await removePreviewCard(selectedCard());
     const undo = await screen.findByRole('button', { name: 'Undo' });
     await waitFor(() => expect(document.activeElement).toBe(undo));
     expect(within(selectedCard()).getByRole('heading', { name: 'Card 1 of 2' })).toBeDefined();
@@ -195,11 +194,11 @@ describe('paste import', () => {
     const server = fakeDeckServer();
     renderApp(pastePage);
     await paste('Capital of Spain?\n\nCapital of France?\n\nCapital of Italy?');
-    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(3, 'cards')}` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview cards' }));
     await screen.findByRole('heading', { name: 'Preview cards', level: 1 });
     const selectedCard = () => screen.getByRole('region', { name: 'Selected card' });
 
-    fireEvent.click(within(selectedCard()).getByRole('button', { name: 'Remove card' }));
+    await removePreviewCard(selectedCard());
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' })));
     const answer = within(selectedCard()).getByLabelText('Answer');
     answer.focus();
@@ -208,7 +207,7 @@ describe('paste import', () => {
       expect(document.activeElement).toBe(answer);
       expect(within(selectedCard()).getByRole('heading', { name: 'Card 1 of 2' })).toBeDefined();
     }
-    expect(previewRow(/^Card 1, Capital of France\? Paris$/)).toBeDefined();
+    expect(previewRow(/^Card 1, Capital of France\?$/)).toBeDefined();
 
     fireEvent.click(previewRow(/^Card 2, Capital of Italy\?/));
     fireEvent.change(within(selectedCard()).getByLabelText('Answer'), { target: { value: 'Rome' } });
@@ -258,22 +257,51 @@ describe('paste import', () => {
     expect(server.imports).toHaveLength(0);
   });
 
-  it('removes a card from the import, offers Undo in its place and counts what will be saved', async () => {
+  it('selects only search matches and fixes and imports cards across the whole draft', async () => {
+    const server = fakeDeckServer();
+    renderApp(pastePage);
+    await paste(MIXED_PASTE);
+    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(3, 'cards')}` }));
+    const search = await screen.findByRole('searchbox', { name: 'Search cards' });
+    fireEvent.change(search, { target: { value: 'ISLANDS' } });
+    const list = screen.getByRole('list', { name: 'Cards to import' });
+    expect(within(list).getByRole('button', { name: /What is an archipelago/ })).toBeDefined();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Select cards' }));
+    const selection = await screen.findByRole('dialog', { name: 'Select cards' });
+    fireEvent.click(within(selection).getByRole('checkbox', { name: 'Select all 1 matching card' }));
+    expect(within(selection).getByText('1 of 1 selected')).toBeDefined();
+    fireEvent.click(within(selection).getByRole('button', { name: 'Close selection' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: `Fix ${count(1, 'card')}` }));
+    const answer = screen.getByLabelText('Answer');
+    expect(search).toHaveProperty('value', '');
+    expect(screen.getByLabelText('Question')).toHaveProperty('value', 'What is a strait?');
+    expect(document.activeElement).toBe(answer);
+    fireEvent.change(answer, { target: { value: 'A narrow channel of water.' } });
+    fireEvent.change(search, { target: { value: 'isthmus' } });
+    fireEvent.click(screen.getByRole('button', { name: `Import ${count(3, 'cards')}` }));
+    await screen.findByText('3 cards imported.');
+    expect(server.imports[0].cards).toHaveLength(3);
+  });
+
+  it('removes a card from the import, offers Undo in the toast and counts what will be saved', async () => {
     const server = fakeDeckServer();
     renderApp(pastePage);
     await paste(MIXED_PASTE);
     fireEvent.click(screen.getByRole('button', { name: `Preview ${count(3, 'cards')}` }));
     await screen.findByRole('heading', { name: 'Preview cards' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove card' }));
+    await removePreviewCard();
     const undo = await screen.findByRole('button', { name: 'Undo' });
     await waitFor(() => expect(document.activeElement).toBe(undo));
-    expect(screen.getByText('Card removed.')).toBeDefined();
+    expect(screen.getByText('Removed “What is a strait?”')).toBeDefined();
     expect(screen.getByRole('button', { name: `Import ${count(2, 'cards')}` })).toBeDefined();
 
     fireEvent.click(undo);
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Card 2 of 3' })));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove card' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Card 2 of 3' })));
+    await removePreviewCard();
     fireEvent.click(await screen.findByRole('button', { name: `Import ${count(2, 'cards')}` }));
 
     await screen.findByText('2 cards imported.');
@@ -281,6 +309,84 @@ describe('paste import', () => {
       'What is an archipelago?',
       'What is an isthmus?',
     ]);
+  });
+
+  it('keeps Undo out of the card selection dialog and restores it on close', async () => {
+    fakeDeckServer();
+    renderApp(pastePage);
+    await paste(MIXED_PASTE);
+    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(3, 'cards')}` }));
+    await removePreviewCard();
+    await screen.findByRole('button', { name: 'Undo' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select cards' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Select cards' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close selection' }));
+
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    expect(document.activeElement).not.toBe(undo);
+    fireEvent.click(undo);
+    expect(await screen.findByText('Card restored.')).toBeDefined();
+  });
+
+  it('selects and clears all preview cards, and keeps the selection on return from confirmation', async () => {
+    fakeDeckServer();
+    renderApp(pastePage);
+    await paste(MIXED_PASTE);
+    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(3, 'cards')}` }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Select cards' }));
+    const selection = within(await screen.findByRole('dialog', { name: 'Select cards' }));
+    const all = () => selection.getByRole('checkbox', { name: 'Select all' });
+    expect(all()).toHaveProperty('checked', false);
+    fireEvent.click(selection.getByRole('checkbox', { name: 'What is a strait?' }));
+    expect(all()).toHaveProperty('indeterminate', true);
+    fireEvent.click(all());
+    expect(selection.getByText('3 of 3 selected')).toBeDefined();
+    fireEvent.click(selection.getByRole('button', { name: `Remove ${count(3, 'cards')}` }));
+    const confirm = within(screen.getByRole('dialog', { name: `Remove ${count(3, 'cards')}?` }));
+    expect(confirm.getAllByRole('listitem')).toHaveLength(3);
+    fireEvent.click(confirm.getByRole('button', { name: 'Keep cards' }));
+    expect(all()).toHaveProperty('checked', true);
+    fireEvent.click(all());
+    expect(selection.getByText('0 of 3 selected')).toBeDefined();
+    expect(selection.getByRole('button', { name: 'Remove' })).toHaveProperty('disabled', true);
+  });
+
+  it('keeps the submitted batch fixed while the import is in flight', async () => {
+    let finishImport!: (response: Response) => void;
+    const response = new Promise<Response>((resolve) => {
+      finishImport = resolve;
+    });
+    const server = fakeDeckServer({ answerImport: () => response });
+    renderApp(pastePage);
+    await paste(MIXED_PASTE);
+    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(3, 'cards')}` }));
+    await removePreviewCard();
+    await screen.findByRole('button', { name: 'Undo' });
+
+    fireEvent.click(screen.getByRole('button', { name: `Import ${count(2, 'cards')}` }));
+    await screen.findByRole('button', { name: 'Importing…' });
+    await waitFor(() => expect(server.imports[0]?.cards).toHaveLength(2));
+    try {
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    } finally {
+      finishImport(jsonResponse(503));
+    }
+
+    await screen.findByRole('button', { name: 'Retry import' });
+    await screen.findByText('Couldn’t confirm the import.');
+  });
+
+  it('keeps a long removed question out of the Undo toast', async () => {
+    fakeDeckServer();
+    renderApp(pastePage);
+    await paste(`One?\n1\n\n${'Very long question. '.repeat(40)}\n2`);
+    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(2, 'cards')}` }));
+    await removePreviewCard();
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    const toast = undo.closest<HTMLElement>('.revue-toast')!;
+    expect(within(toast).getByText('Removed 1 card')).toBeDefined();
   });
 
   it('opens one card at a time and keeps focus on the card that opens or closes', async () => {
@@ -292,14 +398,13 @@ describe('paste import', () => {
     expect(within(screen.getByRole('list', { name: 'Cards to import' })).getAllByRole('listitem')).toHaveLength(3);
 
     fireEvent.click(previewRow(/^Card 3, What is an isthmus\?/));
-    const isthmus = await screen.findByRole('button', { name: 'Card 3 of 3' });
+    const isthmus = await screen.findByRole('heading', { name: 'Card 3 of 3' });
     await waitFor(() => expect(document.activeElement).toBe(isthmus));
-    expect(isthmus.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('button', { name: /^Card 2, What is a strait\? Needs an answer$/ })).toBeDefined();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish editing card' }));
     await waitFor(() => expect(document.activeElement).toBe(previewRow(/^Card 3, What is an isthmus\?/)));
-    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Finish editing card' })).toBeNull();
   });
 
   it('offers Undo and Edit text together after the last card is removed', async () => {
@@ -308,7 +413,7 @@ describe('paste import', () => {
     await paste('What is a strait?\nA narrow waterway.');
     fireEvent.click(screen.getByRole('button', { name: `Preview ${count(1, 'card')}` }));
     fireEvent.click(await screen.findByRole('button', { name: /^Card 1, What is a strait\?/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove card' }));
+    await removePreviewCard();
 
     const recovery = within(screen.getByRole('listitem'));
     expect(recovery.getByRole('heading', { name: 'No cards left to import' })).toBeDefined();
@@ -318,7 +423,7 @@ describe('paste import', () => {
     fireEvent.click(undo);
     expect(await screen.findByRole('button', { name: `Import ${count(1, 'card')}` })).toBeDefined();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove card' }));
+    await removePreviewCard();
     fireEvent.click(within(screen.getByRole('listitem')).getByRole('button', { name: 'Edit text' }));
     expect(await screen.findByLabelText('Questions and answers')).toHaveProperty('value', '');
     expect(server.imports).toHaveLength(0);
@@ -340,24 +445,22 @@ describe('paste import', () => {
     );
     fireEvent.change(text, { target: { value: `${text.value}\n\nWhat is a bay?\nA wide inlet.` } });
     fireEvent.click(screen.getByRole('button', { name: `Preview ${count(4, 'cards')}` }));
-    await screen.findByText('Ready to import');
+    await screen.findByRole('button', { name: `Import ${count(4, 'cards')}` });
   });
 
   it('imports a Quizlet export row by row, and Anki rows with their explanation and removed image marked', async () => {
     const server = fakeDeckServer();
     renderApp(pastePage);
     await paste('archipelago\tA group of islands\nstrait\tA narrow channel\nthat joins two seas');
-    expect(screen.getByText('2 cards found')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: `Preview ${count(2, 'cards')}` }));
-    expect(await screen.findByText('Ready to import')).toBeDefined();
+    await screen.findByRole('button', { name: `Import ${count(2, 'cards')}` });
     fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
 
     await paste(
       '#separator:tab\n#html:true\nWhich valve?<img src="valve.jpg">\tMitral\tBetween left atrium and ventricle',
     );
     fireEvent.click(screen.getByRole('button', { name: `Preview ${count(1, 'card')}` }));
-    const valve = await screen.findByRole('button', { name: /^Card 1, Which valve\? Mitral Had an image$/ });
-    expect(screen.getByText('Ready to import')).toBeDefined();
+    const valve = await screen.findByRole('button', { name: /^Card 1, Which valve\? Had an image$/ });
     fireEvent.click(valve);
     expect(await screen.findByText('Image removed. Check that the card still makes sense.')).toBeDefined();
     const explanation = screen.getByLabelText('Explanation');
@@ -399,10 +502,10 @@ describe('paste import', () => {
         'Q: How many chambers?\nA: Two atria, two ventricles',
     );
     fireEvent.click(screen.getByRole('button', { name: `Preview ${count(4, 'cards')}` }));
-    expect(await screen.findByRole('button', { name: /^Card 1, Which valve\? Mitral Had an image$/ })).toBeDefined();
-    expect(previewRow(/^Card 2, Which valve\? Mitral Had audio$/)).toBeDefined();
-    expect(previewRow(/^Card 3, Which valve\? Mitral$/)).toBeDefined();
-    expect(previewRow(/^Card 4, How many chambers\? Two atria, two ventricles Had audio$/)).toBeDefined();
+    expect(await screen.findByRole('button', { name: /^Card 1, Which valve\? Had an image$/ })).toBeDefined();
+    expect(previewRow(/^Card 2, Which valve\? Had audio$/)).toBeDefined();
+    expect(previewRow(/^Card 3, Which valve\?$/)).toBeDefined();
+    expect(previewRow(/^Card 4, How many chambers\? Had audio$/)).toBeDefined();
   });
 
   it('waits to import until the deck loads, and offers a retry when it can’t', async () => {
@@ -463,11 +566,10 @@ describe('paste import', () => {
     fireEvent.click(screen.getByRole('button', { name: `Preview ${count(2, 'cards')}` }));
     fireEvent.click(await screen.findByRole('button', { name: `Import ${count(2, 'cards')}` }));
 
-    expect(spoken(await screen.findByRole('alert'))).toBe(
-      'We couldn’t confirm the import. Check your connection, then import again. Trying again won’t add the cards twice.',
-    );
+    expect(await screen.findByText('Couldn’t confirm the import.')).toBeDefined();
+    expect(screen.getByText('Trying again won’t add the cards twice.')).toBeDefined();
+    expect(screen.getAllByRole('button', { name: 'Retry import' })).toHaveLength(1);
     expect(screen.getByRole('heading', { name: 'Preview cards' })).toBeDefined();
-    expect(screen.queryByText('Ready to import')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry import' }));
 
     await screen.findByText('2 cards imported.');
@@ -486,7 +588,6 @@ describe('paste import', () => {
     expect(spoken(await screen.findByRole('alert'))).toBe(
       `${roomForOne} Remove 2 cards from this import, or delete cards you no longer need.`,
     );
-    expect(screen.queryByText('Ready to import')).toBeNull();
     expect(screen.queryByRole('button', { name: `Import ${count(3, 'cards')}` })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Edit batch' }));
     expect(screen.getByLabelText('Questions and answers')).toHaveProperty('value', 'One?\n1\n\nTwo?\n2\n\nThree?\n3');
@@ -494,7 +595,7 @@ describe('paste import', () => {
     expect(await screen.findByRole('button', { name: 'Edit batch' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Retry import' })).toBeDefined();
     fireEvent.click(previewRow(/^Card 3, Three\?/));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove card' }));
+    await removePreviewCard();
     expect(spoken(screen.getByRole('alert'))).toBe(
       `${roomForOne} Remove 1 card from this import, or delete cards you no longer need.`,
     );
@@ -502,9 +603,9 @@ describe('paste import', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(spoken(screen.getByRole('alert'))).toContain('Remove 2 cards from this import');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove card' }));
+    await removePreviewCard();
     fireEvent.click(previewRow(/^Card 2, Two\?/));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove card' }));
+    await removePreviewCard();
     expect(await screen.findByRole('button', { name: `Import ${count(1, 'card')}` })).toBeDefined();
     expect(screen.queryByRole('alert')).toBeNull();
   });

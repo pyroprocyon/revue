@@ -21,6 +21,7 @@ async function savedSetReviewPath(page: import('@playwright/test').Page) {
 
 async function observeReviewFrame(page: import('@playwright/test').Page, trackHeight: boolean) {
   return page.locator('.review-card-content > .review-card-frame').evaluateHandle((frame, trackHeight) => {
+    const draft = frame.parentElement?.querySelector<HTMLDetailsElement>('.review-card-controls > details');
     const bounds = () => {
       const { x, y, width, height } = frame.getBoundingClientRect();
       const positionAndWidth = [x + scrollX, y + scrollY + (frame.parentElement?.scrollTop ?? 0), width];
@@ -31,7 +32,10 @@ async function observeReviewFrame(page: import('@playwright/test').Page, trackHe
     let animation = 0;
     function sample() {
       const current = bounds();
-      if (!changed && current.some((value, index) => Math.abs(value - initial[index]) > 0.01)) changed = current;
+      const writing = draft?.isConnected && draft.open;
+      if (!writing && !changed && current.some((value, index) => Math.abs(value - initial[index]) > 0.01)) {
+        changed = current;
+      }
       animation = requestAnimationFrame(sample);
     }
     sample();
@@ -178,6 +182,7 @@ test('review completion keeps one centered card and a focused exit while the nex
     const title = page.getByRole('heading', { name: 'Nice work!', exact: true });
     const back = page.getByRole('link', { name: 'Back to Today', exact: true });
     const completion = page.locator('.review-completion');
+    const summary = completion.locator('.review-completion-summary');
     const distanceFromCenter = () =>
       completion.evaluate((card) => {
         const { top, height } = card.getBoundingClientRect();
@@ -185,6 +190,19 @@ test('review completion keeps one centered card and a focused exit while the nex
         return Math.abs(top + height / 2 - (pageTop + window.innerHeight) / 2);
       });
     await expect(title).toBeVisible();
+    await expect(completion).toHaveCSS('overflow', 'clip');
+    await expect(summary).toHaveCSS('border-top-left-radius', '0px');
+    await expect(summary).toHaveCSS('border-top-right-radius', '0px');
+    const radii = await completion.evaluate((card) => {
+      const style = getComputedStyle(card);
+      return [
+        style.borderTopLeftRadius,
+        style.borderTopRightRadius,
+        style.borderBottomRightRadius,
+        style.borderBottomLeftRadius,
+      ];
+    });
+    expect(new Set(radii).size).toBe(1);
     await expect(back).toHaveCount(1);
     await back.focus();
     await expect.poll(distanceFromCenter).toBeLessThanOrEqual(1);
@@ -195,6 +213,7 @@ test('review completion keeps one centered card and a focused exit while the nex
     await expect(reviewNext).toBeVisible();
     await expect.poll(distanceFromCenter).toBeLessThanOrEqual(1);
     await expect(completion).toHaveCount(1);
+    await expect(completion).toHaveCSS('overflow', 'clip');
     await expect(title).toHaveCount(1);
     await expect(back).toHaveCount(1);
     await expect(back).toBeFocused();
@@ -293,7 +312,10 @@ test('Study rhythm sits above the review topics at every width', async ({ page, 
     await firstAction.scrollIntoViewIfNeeded();
     await expect(firstAction).toBeInViewport({ ratio: 1 });
     await expect(days.locator('li')).toHaveCount(7);
-    if (width === 768) {
+    if (width >= 768) {
+      const upNextLabel = (await next.getByRole('heading', { name: 'Up next' }).boundingBox())!;
+      const otherTopicsLabel = (await otherTopics.getByText('Other topics', { exact: true }).boundingBox())!;
+      expect(otherTopicsLabel.x).toBeCloseTo(upNextLabel.x, 0);
       await otherTopics.press('Enter');
       await expect(choices.getByRole('button')).toHaveCount(2);
       await expect(choices.getByRole('button', { name: 'Science quick review' })).toHaveCount(0);
@@ -527,7 +549,7 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     const backToQuestion = page.getByRole('button', { name: 'Back to question' });
     await backToQuestion.focus();
     await expect(backToQuestion).toHaveCSS('outline-style', 'solid');
-    await expect(backToQuestion).toHaveCSS('outline-color', 'rgb(24, 100, 171)');
+    await expect(backToQuestion).toHaveCSS('outline-color', 'rgb(255, 255, 255)');
     await backToQuestion.press('Enter');
     await expect(page.getByRole('heading', { name: 'Test question', exact: true })).toBeFocused();
     expect(await recapBeforeFlip.evaluate((label) => label.isConnected)).toBe(true);
@@ -539,7 +561,7 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     const backToAnswer = page.getByRole('button', { name: 'Back to answer' });
     await backToAnswer.focus();
     await expect(backToAnswer).toHaveCSS('outline-style', 'solid');
-    await expect(backToAnswer).toHaveCSS('outline-color', 'rgb(47, 42, 138)');
+    await expect(backToAnswer).toHaveCSS('outline-color', 'rgb(55, 48, 163)');
     await backToAnswer.press('Space');
     await expect(page.getByRole('heading', { name: 'Test answer', exact: true })).toBeFocused();
     expect(await recapBeforeFlip.evaluate((label) => label.isConnected)).toBe(true);

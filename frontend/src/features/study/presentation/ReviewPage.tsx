@@ -1,3 +1,6 @@
+import './review-result.css';
+import { pageTitle } from '../../../shared/ui/LayoutParts';
+import { randomUuid } from '../../../shared/randomUuid';
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useLocation, useParams, useOutletContext } from 'react-router';
@@ -17,21 +20,22 @@ import { RatingButtons } from './RatingButtons';
 import type { Rating } from './ratings';
 import { countDueCards, nextReviewText, reviewAction, statusPanel } from './reviewPresentation';
 import { ReviewHeading } from './ReviewHeading';
+import { StudyEmptyStateContent } from './StudyEmptyStateContent';
+import { StudyCompletionPanel } from './StudyCompletionPanel';
+import { StudyTopicAction, StudyTopicTitle, upNextLabel } from './StudyHandoffParts';
 import { REVIEW_BATCH_SIZE } from '../../../shared/product/studyRules';
+import { InlineWarning } from '../../../shared/ui/InlineWarning';
+import { ReadActionButton, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
 import { cardNoun } from '../../../shared/ui/cardCount';
-import {
-  accountLink,
-  blueAccentButton,
-  indigoGlassButton,
-  neutralGlassSurface,
-  secondaryButton,
-} from '../../../shared/ui/buttonStyles';
+import { accountLink, indigoGlassButton, neutralGlassSurface, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { TODAY_PATH, isReviewTopic, reviewTopicPath } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
+import { useFirstLoadNotice } from '../../../shared/ui/useFirstLoadNotice';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
+import { useActionFrame } from '../../../shared/ui/useActionFrame';
 
 export function ReviewPage({ includeNew = false }: Readonly<{ includeNew?: boolean }>) {
   const { topic } = useParams();
@@ -41,22 +45,31 @@ export function ReviewPage({ includeNew = false }: Readonly<{ includeNew?: boole
 
 function TopicReview({ selection }: Readonly<{ selection: ReviewSelection }>) {
   const [finished, setFinished] = useState<{ count: number; note: string; title: string } | null>(null);
+  const [showCompletion, setShowCompletion] = useState(false);
   const reviewed = useRef(new Set<string>());
+  const revealCompletion = useCallback(() => setShowCompletion(true), []);
   return (
     <div className="review-flow pb-4 sm:pb-6">
-      {finished ? (
+      {!showCompletion && (
+        <LoadBatch
+          selection={selection}
+          finishing={finished !== null}
+          onConfirmed={(id) => reviewed.current.add(id)}
+          onFinish={(title, note = '') => setFinished({ count: reviewed.current.size, title, note })}
+        />
+      )}
+      {finished && (
         <ReviewCompletion
           selection={selection}
           count={finished.count}
           title={finished.title}
           note={finished.note}
-          onContinue={() => setFinished(null)}
-        />
-      ) : (
-        <LoadBatch
-          selection={selection}
-          onConfirmed={(id) => reviewed.current.add(id)}
-          onFinish={(title, note = '') => setFinished({ count: reviewed.current.size, title, note })}
+          visible={showCompletion}
+          onReveal={revealCompletion}
+          onContinue={() => {
+            setFinished(null);
+            setShowCompletion(false);
+          }}
         />
       )}
     </div>
@@ -64,8 +77,13 @@ function TopicReview({ selection }: Readonly<{ selection: ReviewSelection }>) {
 }
 
 type Finish = (title: string, note?: string) => void;
-type BatchCallbacks = { onFinish: Finish; onConfirmed: (id: string) => void };
-function LoadBatch({ selection, onFinish, onConfirmed }: Readonly<BatchCallbacks & { selection: ReviewSelection }>) {
+type BatchCallbacks = { finishing: boolean; onFinish: Finish; onConfirmed: (id: string) => void };
+function LoadBatch({
+  selection,
+  finishing,
+  onFinish,
+  onConfirmed,
+}: Readonly<BatchCallbacks & { selection: ReviewSelection }>) {
   const query = useBatchQueue(selection);
   const { username, reviewHeader } = useOutletContext<{ username: string; reviewHeader: HTMLElement | null }>();
   useEffect(() => {
@@ -74,7 +92,7 @@ function LoadBatch({ selection, onFinish, onConfirmed }: Readonly<BatchCallbacks
     }
   }, [selection.includeNew, selection.topic, query.isSuccess, query.data, username]);
   if (query.data?.cards.length && !query.isError) {
-    return <ReviewBatch cards={query.data.cards} onFinish={onFinish} onConfirmed={onConfirmed} />;
+    return <ReviewBatch cards={query.data.cards} finishing={finishing} onFinish={onFinish} onConfirmed={onConfirmed} />;
   }
   let feedback;
   if (query.isPending) {
@@ -112,20 +130,18 @@ function NoCardsReady({
   const heading = useFocusOnMount<HTMLHeadingElement>();
   return (
     <div className="review-pause review-result screen-enter gap-4 text-center">
-      <span className="grid size-14 place-items-center rounded-control bg-saved-set-soft text-saved-set">
-        <CalendarClock aria-hidden="true" className="size-6" />
-      </span>
-      <div className="w-full max-w-[38ch] min-w-0 wrap-anywhere">
-        {topicTitle && <p className="mb-1 text-support font-semibold text-saved-set">{topicTitle}</p>}
-        <h1 {...heading} className="text-title font-extrabold tracking-tight text-balance outline-none">
-          {dailyNewCardLimitReached ? 'Daily new-card limit reached' : 'No cards ready right now'}
-        </h1>
-        <p className="mt-2 text-body text-pretty text-muted">
-          {dailyNewCardLimitReached
+      <StudyEmptyStateContent
+        centered
+        icon={CalendarClock}
+        topicTitle={topicTitle}
+        headingRef={heading.ref}
+        title={dailyNewCardLimitReached ? 'Daily new-card limit reached' : 'No cards ready right now'}
+        description={
+          dailyNewCardLimitReached
             ? 'You can start this topic’s new cards tomorrow.'
-            : 'Come back when more cards are due.'}
-        </p>
-      </div>
+            : 'Come back when more cards are due.'
+        }
+      />
       <Link className={`${indigoGlassButton} max-w-full`} to={TODAY_PATH}>
         <span className="min-w-0 wrap-anywhere">Back to Today</span>
         <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
@@ -134,7 +150,7 @@ function NoCardsReady({
   );
 }
 
-function ReviewBatch({ cards, onFinish, onConfirmed }: Readonly<{ cards: StudyCard[] } & BatchCallbacks>) {
+function ReviewBatch({ cards, finishing, onFinish, onConfirmed }: Readonly<{ cards: StudyCard[] } & BatchCallbacks>) {
   const { pathname } = useLocation();
   const { reviewHeader } = useOutletContext<{ reviewHeader: HTMLElement | null }>();
   const [batch, setBatch] = useState(cards);
@@ -199,7 +215,7 @@ function ReviewBatch({ cards, onFinish, onConfirmed }: Readonly<{ cards: StudyCa
     void submit({
       rating: values[rating],
       attemptMode: mode,
-      requestId: crypto.randomUUID(),
+      requestId: randomUuid(),
       expectedVersion: card.version,
       contentVersion: card.contentVersion,
     });
@@ -217,8 +233,8 @@ function ReviewBatch({ cards, onFinish, onConfirmed }: Readonly<{ cards: StudyCa
         className="sr-only"
       />
       {cardWasEdited && (
-        <output className="mb-3 block rounded-control bg-highlight-soft/60 p-4 text-body sm:mb-5">
-          This card was edited. Your rating wasn’t saved, so try the updated question.
+        <output className="mb-3 block sm:mb-5">
+          <InlineWarning>This card was edited. Your rating wasn’t saved, so try the updated question.</InlineWarning>
         </output>
       )}
       <SavedCard
@@ -226,12 +242,17 @@ function ReviewBatch({ cards, onFinish, onConfirmed }: Readonly<{ cards: StudyCa
         card={card}
         position={{ index, total: batch.length }}
         renderControls={(mode) => {
-          if (status === 'saving') return <LoadingStatus className="min-h-12">Saving your rating…</LoadingStatus>;
+          if (status === 'saving')
+            return (
+              <LoadingStatus className="min-h-12">
+                {finishing ? 'Finishing your review…' : 'Saving your rating…'}
+              </LoadingStatus>
+            );
           if (status === 'unknown')
             return (
-              <div className="rounded-control bg-highlight-soft/60 p-4 text-left">
-                <p role="alert" className="text-body">
-                  We couldn’t confirm your rating. Retry to check and save it safely.
+              <div className="p-4 text-left">
+                <p role="alert">
+                  <InlineWarning>We couldn’t confirm your rating. Retry to check and save it safely.</InlineWarning>
                 </p>
                 <button
                   ref={retryButton}
@@ -249,7 +270,11 @@ function ReviewBatch({ cards, onFinish, onConfirmed }: Readonly<{ cards: StudyCa
               </div>
             );
           return mode === 'SHOWN' ? (
-            <button type="button" onClick={() => rate('again', mode)} className={`${indigoGlassButton} w-full`}>
+            <button
+              type="button"
+              onClick={() => rate('again', mode)}
+              className={`${indigoGlassButton} review-advance-action w-full`}
+            >
               {index + 1 === batch.length ? 'Finish batch' : 'Next card'}
               <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
             </button>
@@ -277,8 +302,18 @@ function ReviewCompletion({
   count,
   title,
   note,
+  visible,
+  onReveal,
   onContinue,
-}: Readonly<{ selection: ReviewSelection; count: number; title: string; note: string; onContinue: () => void }>) {
+}: Readonly<{
+  selection: ReviewSelection;
+  count: number;
+  title: string;
+  note: string;
+  visible: boolean;
+  onReveal: () => void;
+  onContinue: () => void;
+}>) {
   const query = useTodayQueue(selection);
   const learnerWide = useTodayQueue();
   const { username } = useOutletContext<{ username: string }>();
@@ -311,21 +346,32 @@ function ReviewCompletion({
   const otherTopics = today?.topics?.filter((topic) => topic.id !== selection.topic && topic.dueCards > 0) ?? [];
   const nextTopic = otherTopics[0];
   const checkingNextReview = (!topic && query.isFetching) || (caughtUp && !today && learnerWide.isFetching);
+  const showChecking = useFirstLoadNotice(checkingNextReview);
+  const readyToReveal = !checkingNextReview || showChecking || Boolean(note);
+  const completionFrame = useRef<HTMLElement>(null);
+  useActionFrame(completionFrame, visible && count > 0, '.review-completion-actions > a');
+  useLayoutEffect(() => {
+    if (!visible && readyToReveal) onReveal();
+  }, [visible, readyToReveal, onReveal]);
+
+  if (!visible) return null;
+
   const celebrated = count > 0;
   return (
-    <section className={`review-result screen-enter ${celebrated ? 'review-completion' : 'result-panel mt-3'}`}>
-      <ReviewCompletionSummary
-        count={count}
-        status={topic ? remainingText(remaining, topic.availableCards, title) : title}
-      />
+    <StudyCompletionPanel
+      ref={completionFrame}
+      className={`review-result ${celebrated ? 'review-completion' : 'screen-enter result-panel mt-3'}`}
+      summary={
+        <ReviewCompletionSummary
+          count={count}
+          status={topic ? remainingText(remaining, topic.availableCards, title) : title}
+        />
+      }
+    >
       <div className={`review-completion-details ${celebrated ? 'review-completion-follow' : 'mt-4 space-y-4'}`}>
         <div className="review-completion-feedback space-y-3 empty:hidden">
           {note && <output className="block text-body text-muted">{note}</output>}
-          {checkingNextReview && (
-            <WhenSlow>
-              <LoadingStatus>Checking your remaining cards…</LoadingStatus>
-            </WhenSlow>
-          )}
+          {showChecking && <LoadingStatus>Checking your remaining cards…</LoadingStatus>}
           {query.isError && (
             <QueueError error={query.error} retry={() => void query.refetch()} busy={query.isFetching} />
           )}
@@ -341,7 +387,7 @@ function ReviewCompletion({
           backRef={backToToday}
         />
       </div>
-    </section>
+    </StudyCompletionPanel>
   );
 }
 
@@ -375,7 +421,7 @@ function ReviewCompletionSummary({ count, status }: Readonly<{ count: number; st
         </span>
       )}
       <div className="min-w-0 wrap-anywhere">
-        {celebrated && <h1 className="mb-1 text-title font-extrabold tracking-tight sm:text-title-lg">Nice work!</h1>}
+        {celebrated && <h1 className={`mb-1 ${pageTitle} sm:text-title-lg`}>Nice work!</h1>}
         <CountHeading
           {...heading}
           className={celebrated ? 'text-body font-medium outline-none' : 'text-title font-bold outline-none'}
@@ -408,21 +454,17 @@ function ReviewHandoff({ topic, actionRef }: Readonly<{ topic: ReviewTopic; acti
     <section aria-labelledby={labelId} className="review-completion-next-panel">
       <div className="review-completion-topic">
         <p id={labelId} className="text-support font-bold text-saved-set">
-          Up next
+          {upNextLabel}
         </p>
-        <h2 id={topicId} className="mt-1 text-section leading-tight font-bold tracking-tight wrap-anywhere">
-          {topic.title}
-        </h2>
+        <StudyTopicTitle as="h2" id={topicId} title={topic.title} className="mt-1" />
       </div>
-      <Link
-        ref={actionRef}
+      <StudyTopicAction
+        linkRef={actionRef}
         to={reviewTopicPath(topic.id)}
-        aria-describedby={topicId}
-        className={`${blueAccentButton} review-completion-next-action max-w-full`}
-      >
-        <span className="min-w-0 wrap-anywhere">{reviewAction(topic.dueCards)}</span>
-        <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
-      </Link>
+        descriptionId={topicId}
+        action={reviewAction(topic.dueCards)}
+        className="review-completion-next-action max-w-full"
+      />
     </section>
   );
 }
@@ -443,11 +485,13 @@ function CompletionActions({
   backRef: Ref<HTMLAnchorElement>;
 }>) {
   const hasNextTopic = dueElsewhere > 0;
+  const actionFrame = useRef<HTMLDivElement>(null);
+  useActionFrame(actionFrame);
   const group = hasNextTopic ? 'review-completion-footer' : 'review-completion-actions review-dock';
   const batchBack = remaining > 0 ? secondaryButton : indigoGlassButton;
   const back = hasNextTopic ? `${accountLink} ${neutralGlassSurface} max-w-full gap-2 border border-line` : batchBack;
   return (
-    <div className={celebrated || hasNextTopic ? group : 'flex flex-wrap gap-3'}>
+    <div ref={actionFrame} className={celebrated || hasNextTopic ? group : 'flex flex-wrap gap-3'}>
       {hasNextTopic && (
         <p className="text-support text-muted">
           {dueElsewhere === 1 ? '1 card is due in another topic.' : `${dueElsewhere} cards are due in other topics.`}
@@ -481,10 +525,8 @@ function QueueError({ error, retry, busy }: Readonly<{ error: Error; retry: () =
     return <SessionExpiredRedirect returnTo={pathname} />;
   return (
     <div>
-      <p role="alert">Your cards couldn’t load. Try again.</p>
-      <button type="button" disabled={busy} onClick={retry} className={`${indigoGlassButton} mt-4`}>
-        Try again
-      </button>
+      <ReadProblemMessage>Your cards couldn’t load. Try again.</ReadProblemMessage>
+      <ReadActionButton onClick={retry} disabled={busy} className={`${indigoGlassButton} mt-4`} />
     </div>
   );
 }

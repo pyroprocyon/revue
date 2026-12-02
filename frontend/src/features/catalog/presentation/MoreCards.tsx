@@ -1,9 +1,9 @@
+import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { useContext, useLayoutEffect, useRef } from 'react';
 import type { useDeckCards } from './useDecks';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
-import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
-import { WhenSlow } from '../../../shared/ui/WhenSlow';
-import { secondaryButton } from '../../../shared/ui/buttonStyles';
+import { LoadMoreStatus } from '../../../shared/ui/LoadingFeedback';
+import { ReadActionButton } from '../../../shared/ui/InlineRetryPanel';
 
 export function MoreCards({
   cards,
@@ -36,39 +36,28 @@ export function MoreCards({
     }
   }, [cards.isFetchNextPageError, pages, requestFocus]);
 
+  const loadFailed = cards.isFetchNextPageError && !cards.isFetchingNextPage;
+  useToastFeedback('error', loadFailed ? 'Couldn’t load more cards.' : null, {
+    detail: 'Check your connection.',
+  });
+
   if (!cards.hasNextPage && !onEarlier) return null;
   return (
     <div className="grid gap-2 [overflow-anchor:none]">
-      {onEarlier && (
-        <button type="button" className={secondaryButton} onClick={onEarlier}>
-          Show earlier cards
-        </button>
-      )}
-      {cards.isFetchNextPageError && (
-        <p role="alert" className="text-support text-muted">
-          Couldn’t load more cards. Check your connection.
-        </p>
-      )}
+      {onEarlier && <ReadActionButton label="Show earlier cards" onClick={onEarlier} />}
       {cards.hasNextPage && (
-        <button
+        <ReadActionButton
           ref={button}
-          type="button"
-          className={secondaryButton}
+          label={cards.isFetchNextPageError ? 'Try again' : 'Show more cards'}
           aria-disabled={cards.isFetching}
           onClick={(event) => {
             if (cards.isFetching || !pages) return;
             pending.current = { index: pages.length, scrollTop: event.detail === 0 ? null : window.scrollY };
             void cards.fetchNextPage({ cancelRefetch: false });
           }}
-        >
-          {cards.isFetchNextPageError ? 'Try again' : 'Show more cards'}
-        </button>
+        />
       )}
-      {cards.isFetchingNextPage && (
-        <WhenSlow>
-          <LoadingStatus>Loading more cards…</LoadingStatus>
-        </WhenSlow>
-      )}
+      {cards.isFetchingNextPage && <LoadMoreStatus>Loading more cards…</LoadMoreStatus>}
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import { pageTitle } from '../../shared/ui/LayoutParts';
+import { SettingHint, SettingTitle } from '../../shared/ui/SettingLabel';
 import { useCallback, useRef, type Ref } from 'react';
 import { Link, useLocation } from 'react-router';
 import { TODAY_PATH, HOME_PATH, PRIVACY_PATH, TERMS_PATH } from '../../shared/navigation/paths';
@@ -11,7 +13,7 @@ import { WorkspaceLayout } from '../../shared/ui/WorkspaceLayout';
 import { ArrowUpRight, ChevronRight, FileText, Mail, ShieldCheck } from 'lucide-react';
 
 const helpLink = 'help-directory-row pressable';
-const helpIcon = 'size-9 shrink-0 rounded-xl bg-accent-soft p-2 text-accent @max-[16rem]/help:hidden';
+const helpIcon = 'icon-tile shrink-0 bg-accent-soft p-2 text-accent @max-[16rem]/help:hidden';
 const linkArrow = 'size-4 shrink-0 text-muted';
 
 function useFocusAcrossLayoutSwitch() {
@@ -64,7 +66,7 @@ function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sec
           className={signedIn ? '@min-[40rem]/workspace:-mt-3' : ''}
         />
         <div className={signedIn ? 'workspace-titlebar sm:mb-8 sm:flex sm:items-center' : undefined}>
-          <h1 tabIndex={-1} className="text-title font-extrabold tracking-tight outline-none lg:text-title-lg">
+          <h1 tabIndex={-1} className={`${pageTitle} outline-none lg:text-title-lg`}>
             Help
           </h1>
         </div>
@@ -92,9 +94,7 @@ function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sec
         aria-labelledby="display-settings-title"
         className="mt-3 rounded-card border border-line bg-surface p-4 sm:p-5"
       >
-        <h2 id="display-settings-title" className="text-label font-bold">
-          Display
-        </h2>
+        <SettingTitle id="display-settings-title">Display</SettingTitle>
         <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 text-label font-semibold">
           <span>Solid controls</span>
           <span className="relative h-6 w-11 shrink-0">
@@ -109,9 +109,9 @@ function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sec
             <span className="settings-switch-track" aria-hidden="true" />
           </span>
         </label>
-        <p id="solid-controls-description" className="text-support text-muted">
+        <SettingHint id="solid-controls-description" flush>
           Turn off blur on floating navigation and study controls in this browser.
-        </p>
+        </SettingHint>
       </section>
     </section>
   );

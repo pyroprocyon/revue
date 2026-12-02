@@ -1,7 +1,8 @@
 import { ChevronRight } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, type MouseEvent, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { deckCollectionLink, type CollectionItem, type CollectionLinkItem } from './collectionItem';
+import { CollectionMetadata, CollectionTitle } from './CollectionPreviewParts';
 import { useCollectionLayoutVisible } from './useCollectionLayoutVisible';
 
 type OpenCollection = (event: MouseEvent<HTMLAnchorElement>) => void;
@@ -11,8 +12,13 @@ const PREFETCH_MARGIN = '0px 0px 240px';
 export function CollectionGrid({
   decks,
   onOpen,
-}: Readonly<{ decks: readonly CollectionItem[]; onOpen: OpenCollection }>) {
-  return <CollectionTiles items={decks.map(deckCollectionLink)} onOpen={onOpen} />;
+  deckActions,
+}: Readonly<{
+  decks: readonly CollectionItem[];
+  onOpen: OpenCollection;
+  deckActions?: (item: CollectionLinkItem) => ReactNode;
+}>) {
+  return <CollectionTiles items={decks.map(deckCollectionLink)} onOpen={onOpen} deckActions={deckActions} />;
 }
 
 export function CollectionTiles({
@@ -22,6 +28,7 @@ export function CollectionTiles({
   focusId,
   onRestoreFocus,
   onNearEnd,
+  deckActions,
 }: Readonly<{
   items: readonly CollectionLinkItem[];
   onOpen: OpenCollection;
@@ -29,6 +36,7 @@ export function CollectionTiles({
   focusId?: string;
   onRestoreFocus?: (link: HTMLAnchorElement) => void;
   onNearEnd?: () => void;
+  deckActions?: (item: CollectionLinkItem) => ReactNode;
 }>) {
   const grid = useRef<HTMLUListElement>(null);
   const toFocus = useRef<HTMLAnchorElement>(null);
@@ -65,6 +73,7 @@ export function CollectionTiles({
             kind={kind}
             linkRef={item.id === focusId ? toFocus : undefined}
             onOpen={onOpen}
+            actions={deckActions?.(item)}
           />
         ))}
     </ul>
@@ -76,16 +85,17 @@ function CollectionTile({
   onOpen,
   kind,
   linkRef,
+  actions,
 }: Readonly<{
   item: CollectionLinkItem;
   onOpen: OpenCollection;
   kind?: 'subjects' | 'topics';
   linkRef?: RefObject<HTMLAnchorElement | null>;
+  actions?: ReactNode;
 }>) {
   const countId = useId();
-  const Heading = kind ? 'h2' : 'h3';
   return (
-    <li className="min-w-0">
+    <li className={actions ? 'relative min-w-0' : 'min-w-0'}>
       <Link
         ref={linkRef}
         to={item.to}
@@ -98,22 +108,13 @@ function CollectionTile({
         className={`pressable flex h-full min-h-24 min-w-0 flex-col justify-between gap-3 rounded-control px-5 py-4 ${item.archived ? 'bg-subtle text-muted' : 'neutral-control-gradient shadow-control hover:shadow-card'} ${kind === 'subjects' ? 'border border-saved-set/25 bg-surface' : ''}`}
       >
         {item.icon}
-        <Heading className="text-section leading-snug font-bold tracking-tight text-balance wrap-anywhere">
-          {item.title}
-        </Heading>
+        <CollectionTitle as={kind ? 'h2' : 'h3'} title={item.title} />
         <div className="flex items-center justify-between gap-2">
-          <div id={countId} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <p
-              className={`collection-count rounded-full px-2.5 py-0.5 text-support font-medium tabular-nums ${item.archived ? 'bg-surface text-muted' : 'bg-accent-soft text-accent-strong'}`}
-            >
-              {item.countLabel}
-              {item.archived && <span className="sr-only">, paused</span>}
-            </p>
-            {item.inLibrary && <span className="collection-saved-badge">Saved</span>}
-          </div>
+          <CollectionMetadata item={item} id={countId} />
           <ChevronRight aria-hidden="true" className="collection-arrow size-5 shrink-0 text-accent" />
         </div>
       </Link>
+      {actions}
     </li>
   );
 }

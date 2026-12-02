@@ -2,11 +2,28 @@ import { test, expect } from './fixtures';
 import type { Locator } from '@playwright/test';
 import type { StudyCard } from '../src/features/study/application/reviews';
 
+const maxGeographyAnswer =
+  'A strait is a narrow waterway connecting two larger bodies of water. An isthmus is a narrow strip of land connecting two larger land areas. The San Juanico Strait is between Samar and Leyte.';
+const maxGeographyResponse =
+  'A strait is water joining two larger bodies of water. An isthmus is land joining two larger areas of land. The San Juanico Strait separates Samar and Leyte in the Philippines.';
+
 async function expectCenteredOnAnswerFace(face: Locator, answer: Locator) {
   const [faceBounds, answerBounds] = await Promise.all([face.boundingBox(), answer.boundingBox()]);
   const faceCenter = faceBounds!.y + faceBounds!.height / 2;
   const answerCenter = answerBounds!.y + answerBounds!.height / 2;
   expect(Math.abs(answerCenter - faceCenter)).toBeLessThan(1);
+}
+
+async function expectStudyPillAligned(pill: Locator) {
+  await expect
+    .poll(() =>
+      pill.evaluate((element) => {
+        const face = element.closest('.review-face')!.getBoundingClientRect();
+        const badge = element.getBoundingClientRect();
+        return Math.abs(badge.top - face.top - (badge.left - face.left));
+      }),
+    )
+    .toBeLessThan(1);
 }
 
 test('an empty saved review centers its message in the study layout', async ({ page }) => {
@@ -30,7 +47,7 @@ test('an empty saved review centers its message in the study layout', async ({ p
   }
 });
 
-test('expanding the optional answer keeps the phone review dock in place', async ({ page }) => {
+test('the optional answer clears a fixed phone dock with mouse and keyboard input', async ({ page }) => {
   const card = {
     id: '23',
     question: 'Question 1 about Human physiology',
@@ -43,7 +60,7 @@ test('expanding the optional answer keeps the phone review dock in place', async
     contentVersion: 1,
     version: 0,
   };
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 390, height: 763 });
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'focus_learner' } }));
   await page.route('**/api/v1/cards/due?*', (route) =>
     route.fulfill({
@@ -57,34 +74,333 @@ test('expanding the optional answer keeps the phone review dock in place', async
   await expect(dock).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const closed = (await dock.boundingBox())!;
+  const expectPanelClear = () =>
+    expect
+      .poll(() =>
+        input.evaluate((field) => {
+          const panel = field.closest('details')!.getBoundingClientRect();
+          const content = field.closest('.review-card-content')!.getBoundingClientRect();
+          const dock = document.querySelector('.review-dock')!.getBoundingClientRect();
+          return panel.top >= content.top && panel.bottom <= Math.min(content.bottom, dock.top);
+        }),
+      )
+      .toBe(true);
   await toggle.click();
-  await expect(input).toBeVisible();
+  await expectPanelClear();
   const open = (await dock.boundingBox())!;
   expect(Math.abs(open.x - closed.x)).toBeLessThan(1);
   expect(Math.abs(open.y - closed.y)).toBeLessThan(1);
   await toggle.press('Enter');
   await expect(input).toBeHidden();
   expect(Math.abs((await dock.boundingBox())!.y - closed.y)).toBeLessThan(1);
+  await toggle.press('Enter');
+  await expectPanelClear();
+  await page.setViewportSize({ width: 390, height: 710 });
+  await expectPanelClear();
+});
+
+test.describe('phone answer keyboard', () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 763 },
+    screen: { width: 390, height: 844 },
+  });
+
+  test('the whole optional answer clears the dock on expansion and while typing', async ({ page }) => {
+    const card = {
+      id: '23',
+      question: 'How is a strait different from an isthmus?',
+      answer: 'A strait connects bodies of water. An isthmus connects land areas.',
+      source: 'Study notes',
+      explanation: null,
+      memoryHook: null,
+      setTitle: 'Philippine geography',
+      publisherName: 'Revue',
+      contentVersion: 1,
+      version: 0,
+    };
+    await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'focus_learner' } }));
+    await page.route('**/api/v1/cards/due?*', (route) =>
+      route.fulfill({
+        json: { totalCards: 1, availableCards: 1, dueCards: 0, newCards: 1, nextReviewDate: null, cards: [card] },
+      }),
+    );
+    await page.goto('/review/set-1');
+    await page.locator('.review-draft-toggle').tap();
+    const draft = page.getByRole('textbox', { name: 'Your answer (optional)' });
+    const expectQuestionClear = () =>
+      expect
+        .poll(() =>
+          page.locator('.review-card-frame').evaluate((frame) => {
+            const content = frame.closest('.review-card-content')!.getBoundingClientRect();
+            const card = frame.getBoundingClientRect();
+            return card.top >= content.top && card.bottom <= content.bottom;
+          }),
+        )
+        .toBe(true);
+    const expectDraftClear = () =>
+      expect
+        .poll(() =>
+          draft.evaluate((field) => {
+            const { offsetTop, height } = window.visualViewport!;
+            const panel = field.closest('details')!.getBoundingClientRect();
+            const content = field.closest('.review-card-content')!.getBoundingClientRect();
+            const dock = document.querySelector('.review-dock')!.getBoundingClientRect();
+            const visibleTop = Math.max(content.top, offsetTop);
+            const visibleBottom = Math.min(content.bottom, dock.top, offsetTop + height);
+            const gap = visibleBottom - panel.bottom;
+            return panel.top >= visibleTop && gap >= 0 && gap <= 10;
+          }),
+        )
+        .toBe(true);
+    await expectDraftClear();
+    await expectQuestionClear();
+    await expect(draft).not.toBeFocused();
+    await draft.tap();
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperties(viewport, {
+        offsetTop: { configurable: true, value: 150 },
+        height: { configurable: true, value: 380 },
+      });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    await expectDraftClear();
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperties(viewport, {
+        offsetTop: { configurable: true, value: 430 },
+        height: { configurable: true, value: 328 },
+      });
+      viewport.dispatchEvent(new Event('scroll'));
+    });
+    await expectDraftClear();
+    await draft.pressSequentially('the quic');
+    await expectDraftClear();
+
+    const response =
+      'A strait connects two larger bodies of water.\nAn isthmus connects larger land areas.\nThe San Juanico Strait is between Samar and Leyte in the Philippines.';
+    await draft.fill(response);
+    await expect(draft).toBeFocused();
+    await expect(page.locator('.review-draft-mobile-count')).toBeVisible();
+    await expectDraftClear();
+
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Reflect.deleteProperty(viewport, 'height');
+      Reflect.deleteProperty(viewport, 'offsetTop');
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    await expectDraftClear();
+    await expectQuestionClear();
+    await page.getByRole('button', { name: 'Show answer', exact: true }).tap();
+    await expect(page.getByText('Your response', { exact: true })).toBeVisible();
+    await expect(page.getByText(response.split('\n')[0], { exact: false })).toBeVisible();
+  });
+
+  test('long questions scroll inside the card while the whole optional answer stays above the dock', async ({
+    page,
+  }) => {
+    const question = 'Water moves across the membrane toward the side with more dissolved particles. '.repeat(6).trim();
+    const answer = 'A membrane allows some particles to pass through.';
+    const response = 'The membrane lets water through.\n'.repeat(5).trim();
+    await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'focus_learner' } }));
+    await page.route('**/api/v1/cards/due?*', (route) =>
+      route.fulfill({
+        json: {
+          totalCards: 1,
+          availableCards: 1,
+          dueCards: 1,
+          newCards: 0,
+          nextReviewDate: null,
+          cards: [
+            {
+              id: '23',
+              question,
+              answer,
+              source: null,
+              contentVersion: 1,
+              version: 0,
+              setTitle: 'Biology review',
+              publisherName: null,
+            },
+          ],
+        },
+      }),
+    );
+
+    for (const [width, height] of [
+      [320, 568],
+      [390, 763],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/review/deck-1/start');
+      const toggle = page.locator('.review-draft-toggle');
+      await toggle.tap();
+      const draft = page.getByRole('textbox', { name: 'Your answer (optional)' });
+      await draft.fill(response);
+
+      const reading = page.getByRole('region', { name: 'Question', exact: true });
+      const expectLayoutToFit = () =>
+        expect
+          .poll(() =>
+            draft.evaluate((field) => {
+              const content = field.closest('.review-card-content')!.getBoundingClientRect();
+              const card = document.querySelector('.review-card-frame')!.getBoundingClientRect();
+              const panel = field.closest('details')!.getBoundingClientRect();
+              const dock = document.querySelector('.review-dock')!.getBoundingClientRect();
+              return (
+                card.top >= content.top &&
+                card.bottom <= panel.top &&
+                panel.bottom <= Math.min(content.bottom, dock.top)
+              );
+            }),
+          )
+          .toBe(true);
+      await expectLayoutToFit();
+      await expect(reading).toHaveAttribute('tabindex', '0');
+      await toggle.focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(reading).toBeFocused();
+      await page.keyboard.press('End');
+      await expect.poll(() => reading.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+      await expectLayoutToFit();
+      await page.getByRole('button', { name: 'Show answer', exact: true }).tap();
+      await expect(page.getByText('Your response', { exact: true })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Answer', exact: true }).getByText(answer)).toBeVisible();
+    }
+  });
+});
+
+test.describe('tablet answer keyboard', () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 768, height: 1024 },
+    screen: { width: 768, height: 1024 },
+  });
+
+  test('the whole optional answer clears the keyboard in tablet deck and saved reviewer sessions', async ({ page }) => {
+    const card = {
+      id: '23',
+      question: 'How is a strait different from an isthmus?',
+      answer: 'A strait connects bodies of water. An isthmus connects land areas.',
+      source: 'Study notes',
+      explanation: null,
+      memoryHook: null,
+      setTitle: 'Philippine geography',
+      publisherName: 'Revue',
+      contentVersion: 1,
+      version: 0,
+    };
+    await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'focus_learner' } }));
+    await page.route('**/api/v1/cards/due?*', (route) =>
+      route.fulfill({
+        json: { totalCards: 1, availableCards: 1, dueCards: 0, newCards: 1, nextReviewDate: null, cards: [card] },
+      }),
+    );
+    for (const topic of ['deck-1', 'set-1']) {
+      await page.goto(`/review/${topic}`);
+      await page.locator('.review-draft-toggle').tap();
+      const draft = page.getByRole('textbox', { name: 'Your answer (optional)' });
+      await expect(draft).toBeInViewport({ ratio: 1 });
+      await expect(draft).not.toBeFocused();
+      await draft.tap();
+      await page.evaluate(() => {
+        const viewport = window.visualViewport!;
+        Object.defineProperties(viewport, {
+          offsetTop: { configurable: true, value: 55 },
+          height: { configurable: true, value: 600 },
+        });
+        viewport.dispatchEvent(new Event('resize'));
+      });
+      await expect
+        .poll(() =>
+          draft.evaluate((field) => {
+            const { offsetTop, height } = window.visualViewport!;
+            const panel = field.closest('details')!.getBoundingClientRect();
+            return panel.top >= offsetTop && panel.bottom <= offsetTop + height;
+          }),
+        )
+        .toBe(true);
+      await expect(draft).toBeFocused();
+    }
+  });
+});
+
+test('phone comparison flips do not create a temporary scroll range', async ({ page }) => {
+  const card: StudyCard = {
+    id: '23',
+    question: 'How do you calculate the mean?',
+    answer: 'Add the values and divide by how many values there are.',
+    explanation: null,
+    memoryHook: null,
+    source: null,
+    setTitle: 'Statistics basics',
+    publisherName: null,
+    contentVersion: 1,
+    version: 0,
+  };
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'focus_learner' } }));
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      json: { totalCards: 1, availableCards: 1, dueCards: 1, newCards: 0, nextReviewDate: null, cards: [card] },
+    }),
+  );
+  await page.goto('/review/set-1');
+  await page.locator('.review-draft-toggle').click();
+  await page.getByRole('textbox', { name: 'Your answer (optional)' }).fill('Add the numbers and divide by the count.');
+  await page.getByRole('button', { name: 'Show answer', exact: true }).click();
+  const frame = page.locator('[data-card-frame]');
+  await frame.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished));
+    await document.fonts.ready;
+  });
+
+  for (const label of ['Back to question', 'Back to answer']) {
+    const scrollRanges = await page.getByRole('button', { name: label, exact: true }).evaluate(async (button) => {
+      const content = button.closest('.review-card-content')!;
+      const cardFrame = button.closest('[data-card-frame]')!;
+      (button as HTMLButtonElement).click();
+      await new Promise(requestAnimationFrame);
+      const flip = cardFrame
+        .getAnimations()
+        .find((animation) => animation instanceof CSSTransition && animation.transitionProperty === 'transform')!;
+      flip.pause();
+      const duration = Number(flip.effect!.getComputedTiming().activeDuration);
+      const ranges = [0, 0.3, 0.4, 0.6, 0.7, 1].map((progress) => {
+        flip.currentTime = duration * progress;
+        return content.scrollHeight - content.clientHeight;
+      });
+      flip.finish();
+      return ranges;
+    });
+    expect(scrollRanges).toEqual([0, 0, 0, 0, 0, 0]);
+  }
 });
 
 test('phone answer comparisons fit their text and keep the rating controls in place', async ({ page }) => {
   const examples = [
     {
-      answer: 'Land surrounded by water on most sides.',
-      response: 'Land almost surrounded by water.',
-      fontSize: '20px',
+      answer: 'The Sulu Sea',
+      response: 'Sulu Sea',
+      referenceSize: '28px',
+      responseSize: '20px',
     },
     {
       answer: 'A peninsula is land with water on most sides and a land connection to the mainland.',
       response: 'It’s land that sticks out into the water but stays connected to a larger land area.',
-      fontSize: '18px',
+      referenceSize: '24px',
+      responseSize: '18px',
     },
     {
-      answer:
-        'A strait is a narrow waterway connecting two larger bodies of water. An isthmus is a narrow strip of land connecting two larger land areas. The San Juanico Strait is between Samar and Leyte.',
-      response:
-        'A strait is water joining two larger bodies of water. An isthmus is land joining two larger areas of land. The San Juanico Strait separates Samar and Leyte in the Philippines.',
-      fontSize: '18px',
+      answer: maxGeographyAnswer,
+      response: maxGeographyResponse,
+      referenceSize: '20px',
+      responseSize: '18px',
     },
   ];
   let example = examples[0]!;
@@ -128,8 +444,12 @@ test('phone answer comparisons fit their text and keep the rating controls in pl
     await page.getByText('Write an answer', { exact: false }).click();
     await page.getByRole('textbox', { name: 'Your answer (optional)' }).fill(example.response);
     await page.getByRole('button', { name: 'Show answer', exact: true }).click();
-    await expect(answerFace.getByRole('heading', { name: example.answer })).toHaveCSS('font-size', example.fontSize);
-    await expect(answerFace.getByText(example.response, { exact: true })).toHaveCSS('font-size', example.fontSize);
+    const reference = answerFace.getByRole('heading', { name: example.answer });
+    await expect(reference).toHaveCSS('font-size', example.referenceSize);
+    await expect(reference).toHaveCSS('font-weight', '700');
+    await expect(reference).toHaveCSS('text-align', 'center');
+    await expect(answerFace.getByText(example.response, { exact: true })).toHaveCSS('font-size', example.responseSize);
+    await expect(frame.locator('.review-back .review-strip')).toHaveCSS('border-block-end-width', '0px');
     await expect(dock.getByRole('button', { name: /^Good:/ })).toBeInViewport({ ratio: 1 });
     const bounds = await dock.boundingBox();
     dockBounds ??= bounds;
@@ -140,8 +460,116 @@ test('phone answer comparisons fit their text and keep the rating controls in pl
     await page.getByRole('button', { name: 'Back to question' }).click();
     expect(await frame.boundingBox()).toEqual(card);
     await page.getByRole('button', { name: 'Back to answer' }).click();
-    await expect(answerFace.getByRole('heading', { name: example.answer })).toHaveCSS('font-size', example.fontSize);
+    await expect(reference).toHaveCSS('font-size', example.referenceSize);
     expect(await frame.boundingBox()).toEqual(card);
+  }
+});
+
+test('tablet and desktop share a card size and center the answer pair on the card', async ({ page }) => {
+  const examples = [
+    { answer: 'The Sulu Sea', response: 'Sulu Sea', referenceSize: '32px', responseSize: '24px', source: null },
+    {
+      answer: 'The Sulu Sea',
+      response: 'Sulu Sea',
+      referenceSize: '32px',
+      responseSize: '24px',
+      source: 'Geography notes',
+    },
+    {
+      answer: maxGeographyAnswer,
+      response: maxGeographyResponse,
+      referenceSize: '30px',
+      responseSize: /^(20|22)px$/,
+      source: 'Geography notes',
+    },
+    {
+      answer: 'A group of islands.',
+      response: 'Several islands\nClose to one another\nPart of the same group',
+      referenceSize: '32px',
+      responseSize: '22px',
+      source: null,
+    },
+    {
+      answer: 'A group of islands.',
+      response:
+        'Several islands\nClose to one another\nPart of the same group\nOften in the same sea\nSuch as the Philippines',
+      referenceSize: '32px',
+      responseSize: /^(20|22)px$/,
+      source: null,
+    },
+  ];
+  let example = examples[0]!;
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'focus_learner' } }));
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      json: {
+        totalCards: 1,
+        availableCards: 1,
+        dueCards: 1,
+        newCards: 0,
+        nextReviewDate: null,
+        cards: [
+          {
+            id: '23',
+            question: 'Which landform or waterway does this describe?',
+            answer: example.answer,
+            explanation: null,
+            source: example.source,
+            setTitle: 'Philippine geography',
+            publisherName: 'Revue',
+            contentVersion: 1,
+            version: 0,
+          },
+        ],
+      },
+    }),
+  );
+
+  const frame = page.locator('.review-card-frame');
+  const face = frame.locator('.review-back');
+  const reading = face.getByRole('region', { name: 'Answer', exact: true });
+  const comparison = reading.locator('.review-answer-comparison');
+  const expectedSize = { width: 640, height: 480 };
+  for (const viewport of [
+    { width: 768, height: 1024 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    for (example of examples) {
+      await page.goto('/review/set-1');
+      const reveal = page.getByRole('button', { name: 'Show answer', exact: true });
+      await expect(reveal).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      expect(await frame.boundingBox()).toMatchObject(expectedSize);
+      await page.locator('.review-draft-toggle').click();
+      await page.getByRole('textbox', { name: 'Your answer (optional)' }).fill(example.response);
+      await reveal.click();
+      await expectCenteredOnAnswerFace(face, comparison);
+      const reference = reading.getByRole('heading', { name: example.answer, exact: true });
+      await expect(reference).toHaveCSS('font-size', example.referenceSize);
+      await expect(reference).toHaveCSS('font-weight', '700');
+      await expect(reference).toHaveCSS('text-align', 'center');
+      const response = reading.getByText(example.response, { exact: false }).last();
+      await expect(response).toHaveCSS('font-size', example.responseSize);
+      await expect(response).toHaveCSS('text-align', 'center');
+      await expect(reading.getByText('Reference', { exact: true })).toHaveCSS('color', 'rgb(231, 245, 255)');
+      await expect(face.locator('.review-strip')).toHaveCSS('border-block-end-width', '0px');
+      const sections = comparison.locator(':scope > div');
+      await expect(sections.last()).toHaveCSS('border-block-start-width', '1px');
+      await expect(comparison).toHaveCSS('row-gap', '16px');
+      await expect(sections.last()).toHaveCSS('padding-block-start', '16px');
+      const upper = (await sections.first().boundingBox())!;
+      const lower = (await sections.last().boundingBox())!;
+      const area = (await reading.boundingBox())!;
+      const above = upper.y - area.y;
+      const below = area.y + area.height - lower.y - lower.height;
+      expect(Math.abs(above - below)).toBeLessThan(1);
+      expect(await frame.boundingBox()).toMatchObject(expectedSize);
+      await expect(page.getByRole('button', { name: /^Good:/ })).toBeInViewport({ ratio: 1 });
+      await page.getByRole('button', { name: 'Back to question' }).click();
+      expect(await frame.boundingBox()).toMatchObject(expectedSize);
+    }
   }
 });
 
@@ -149,7 +577,7 @@ test('both reveal actions fit reference-only answers and keep the card stable wh
   const answers = [
     { text: 'Land surrounded by water on most sides.', fontSize: '28px' },
     {
-      text: 'A strait is a narrow waterway connecting two larger bodies of water. An isthmus is a narrow strip of land connecting two larger land areas. The San Juanico Strait is between Samar and Leyte.',
+      text: maxGeographyAnswer,
       fontSize: '24px',
     },
   ];
@@ -281,9 +709,7 @@ for (const [revealAction, total, nextAction] of [
   });
 }
 
-test('Source opens before reveal and the combined details modal follows both revealed faces', async ({
-  page,
-}, info) => {
+test('Card details stays on the answer face and opens the combined details modal', async ({ page }, info) => {
   const memoryTipText = 'Picture an arrow through a membrane.';
   const explanation = 'Water moves across the membrane.\n\n'.repeat(45).trim();
   const card = {
@@ -320,11 +746,10 @@ test('Source opens before reveal and the combined details modal follows both rev
   const details = cardFrame.getByRole('button', { name: 'Card details', exact: true });
   const detailsDialog = page.getByRole('dialog', { name: 'Card details' });
   const source = cardFrame.getByRole('button', { name: 'Source', exact: true });
-  const sourceDialog = page.getByRole('dialog', { name: 'Source' });
   try {
     for (const [width, height, enlarged] of [
       [375, 667, false],
-      [390, 664, false],
+      [390, 763, false],
       [768, 900, false],
       [1366, 900, false],
       [844, 390, false],
@@ -335,13 +760,12 @@ test('Source opens before reveal and the combined details modal follows both rev
       await page.goto('/review/set-1');
       if (enlarged) await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
       await expect(questionLabel).toHaveText('Card 1 of 1');
+      await expectStudyPillAligned(questionLabel);
+      await expect(questionLabel).toHaveCSS('color', 'rgb(55, 48, 163)');
+      await expect(cardFrame.locator('.review-front')).toHaveCSS('background-image', /^linear-gradient\(/);
       await expect(details).toHaveCount(0);
-      await expect(source).toBeVisible();
+      await expect(source).toHaveCount(0);
       await expect(page.getByText('Published by Revue', { exact: true })).toBeVisible();
-      await source.press('Enter');
-      await expect(sourceDialog.getByRole('link', { name: 'Biology notes' })).toBeVisible();
-      await sourceDialog.getByRole('button', { name: 'Done' }).press('Enter');
-      await expect(source).toBeFocused();
       await page.getByRole('button', { name: 'Show answer' }).press('Enter');
       await expect(page.getByRole('heading', { name: card.answer, exact: true })).toBeFocused();
       await expect(details).toBeVisible();
@@ -352,21 +776,23 @@ test('Source opens before reveal and the combined details modal follows both rev
       );
       const answerFace = cardFrame.locator('.review-back');
       const answer = page.getByRole('heading', { name: card.answer, exact: true });
-      await expect(answerFace.locator('.review-strip p')).toHaveText('Answer');
-      await expect(answerFace).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-      await expect(answerFace).toHaveCSS('box-shadow', /rgb\(165, 216, 255\).*1\.5px inset/);
+      const answerLabel = answerFace.locator('.review-strip p');
+      await expect(answerLabel).toHaveText('Answer');
+      await expectStudyPillAligned(answerLabel);
+      await expect(answerFace).toHaveCSS('background-color', 'rgb(33, 27, 71)');
+      await expect(answerFace).toHaveCSS('background-image', /rgb\(60, 53, 157\)/);
       await expect(answerFace.locator('.review-strip')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-      await expect(answer).toHaveCSS('color', 'rgb(33, 37, 41)');
-      await expect(details).toHaveCSS('color', 'rgb(24, 100, 171)');
+      await expect(answer).toHaveCSS('color', 'rgb(255, 255, 255)');
+      await expect(details).toHaveCSS('color', 'rgb(255, 255, 255)');
       await expect(answerFace.getByRole('button', { name: 'Back to question' })).toHaveCSS(
         'color',
-        'rgb(24, 100, 171)',
+        'rgb(255, 255, 255)',
       );
       await expectCenteredOnAnswerFace(answerFace, answer);
       const frame = (await cardFrame.boundingBox())!;
       await details.press('Enter');
       await expect(detailsDialog).toHaveCSS('transition-duration', enlarged ? '0.12s' : '0s');
-      await expect(detailsDialog.getByRole('button', { name: 'Done', exact: true })).toHaveCSS(
+      await expect(detailsDialog.getByRole('button', { name: 'Close card details', exact: true })).toHaveCSS(
         'background-image',
         /^radial-gradient\(/,
       );
@@ -380,24 +806,18 @@ test('Source opens before reveal and the combined details modal follows both rev
       await detailsDialog.evaluate((element) => {
         element.scrollTop = element.scrollHeight;
       });
-      await expect(detailsDialog.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
+      await expect(detailsDialog.getByRole('button', { name: 'Close card details' })).toBeInViewport({ ratio: 1 });
       expect(await cardFrame.evaluate((element) => element.clientHeight)).toBe(Math.round(frame.height));
-      await detailsDialog.getByRole('button', { name: 'Done' }).press('Enter');
+      await detailsDialog.getByRole('button', { name: 'Close card details' }).press('Enter');
       await expect(details).toBeFocused();
       await expect(detailsDialog).toHaveCount(0);
 
       await page.getByRole('button', { name: 'Back to question' }).press('Enter');
       await expect(questionLabel).toBeVisible();
       await expect(questionLabel).toHaveText('Card 1 of 1');
-      await details.press('Enter');
-      await expect(detailsDialog.getByText(memoryTipText, { exact: true })).toBeVisible();
-      await expect(detailsDialog.getByRole('link', { name: 'Biology notes' })).toHaveAttribute(
-        'href',
-        'https://example.org/biology',
-      );
-      await expect(detailsDialog.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
-      await detailsDialog.getByRole('button', { name: 'Done' }).press('Enter');
-      await expect(details).toBeFocused();
+      await expectStudyPillAligned(questionLabel);
+      await expect(source).toHaveCount(0);
+      await expect(details).toHaveCount(0);
       await page.getByRole('button', { name: 'Back to answer' }).press('Enter');
       await expect(answer).toBeFocused();
       await expect(details).toBeVisible();
@@ -445,6 +865,12 @@ test('phones fit reference-only answers above the ratings and tablets keep the f
       question: 'What is osmosis?',
       answer: 'Water moving across a selectively permeable membrane from lower to higher solute concentration.',
     },
+    maximum: {
+      ...shared,
+      setTitle: 'Philippine geography',
+      question: 'How is a strait different from an isthmus?',
+      answer: maxGeographyAnswer,
+    },
   };
   let card = cards.short;
   await page.route('**/api/**', (route) => {
@@ -462,7 +888,11 @@ test('phones fit reference-only answers above the ratings and tablets keep the f
     { width: 360, height: 640, answer: 'short', fontSize: '28px' },
     { width: 360, height: 744, answer: 'long', fontSize: '24px' },
     { width: 390, height: 763, answer: 'long', fontSize: '24px' },
+    { width: 768, height: 1024, answer: 'short', fontSize: '32px' },
     { width: 768, height: 1024, answer: 'long', fontSize: '32px' },
+    { width: 768, height: 1024, answer: 'maximum', fontSize: '32px' },
+    { width: 1440, height: 900, answer: 'short', fontSize: '32px' },
+    { width: 1440, height: 900, answer: 'maximum', fontSize: '32px' },
   ] as const) {
     card = cards[answer];
     await page.setViewportSize({ width, height });
@@ -541,7 +971,7 @@ test('worst-case cards keep ratings reachable, read as paragraphs and open at th
   await details.click();
   const dialog = page.getByRole('dialog', { name: 'Card details' });
   await expect(dialog.getByText(card.explanation!.trim(), { exact: true })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.getByRole('button', { name: 'Close card details' }).click();
   await expect(details).toBeFocused();
   expect(await reading.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await expect(ratings).toBeInViewport({ ratio: 1 });

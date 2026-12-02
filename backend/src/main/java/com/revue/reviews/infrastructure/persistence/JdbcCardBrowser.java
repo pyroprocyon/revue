@@ -8,7 +8,9 @@ import com.revue.reviews.application.DeckStore.Progress;
 import com.revue.reviews.application.ReviewStore;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -22,7 +24,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 final class JdbcCardBrowser {
     private static final String DECK = """
         select id as collection_id, title, archived, id as deck_id, null::bigint as set_id
-        from decks where owner_id = :learner and id = :id
+        from decks where owner_id = :learner and id = :id and deletion_id is null
         """;
     private static final String SAVED_SET = """
         select s.id as collection_id, s.title, saved.reviews_paused as archived, null::bigint as deck_id, s.id as set_id
@@ -63,8 +65,11 @@ final class JdbcCardBrowser {
         """;
     private final NamedParameterJdbcTemplate jdbc;
 
-    JdbcCardBrowser(JdbcTemplate jdbc) {
+    private final Clock clock;
+
+    JdbcCardBrowser(JdbcTemplate jdbc, Clock clock) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.clock = clock;
     }
 
     Optional<CardBatch> deck(UUID owner, long deckId, CardQuery query) {
@@ -85,6 +90,7 @@ final class JdbcCardBrowser {
             .addValue("limit", query.limit())
             .addValue("dueOnly", query.dueOnly())
             .addValue("today", query.today())
+            .addValue(JdbcReviewStore.NOW_PARAMETER, clock.instant().atOffset(ZoneOffset.UTC))
             .addValue(JdbcReviewStore.DEFAULT_LIMIT_PARAMETER, ReviewStore.DEFAULT_DAILY_NEW_CARD_LIMIT);
         return jdbc.query(sql, parameters, JdbcCardBrowser::toCardBatch);
     }

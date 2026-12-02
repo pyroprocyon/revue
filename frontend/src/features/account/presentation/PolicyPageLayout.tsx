@@ -1,3 +1,4 @@
+import { pageTitle } from '../../../shared/ui/LayoutParts';
 import type { ReactNode } from 'react';
 import { ArrowRight, ChevronLeft } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -78,10 +79,7 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
               )
             )}
           </div>
-          <h1
-            {...headingFocus}
-            className="text-title font-extrabold tracking-tight wrap-anywhere outline-none sm:text-4xl"
-          >
+          <h1 {...headingFocus} className={`${pageTitle} wrap-anywhere outline-none sm:text-4xl`}>
             {policies[page].title}
           </h1>
         </header>

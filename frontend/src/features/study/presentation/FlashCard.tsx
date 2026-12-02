@@ -1,7 +1,9 @@
+import './flash-card.css';
 import { ArrowRight, Lightbulb, Repeat2 } from 'lucide-react';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
+import { blueAccentButton } from '../../../shared/ui/buttonStyles';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
+import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { RatingButtons } from './RatingButtons';
 import { CardDetails } from './ReviewDetail';
 
@@ -27,8 +29,7 @@ type FlashCardProps = {
   position: { index: number; total: number };
 };
 
-const sideSwitch =
-  'pressable -mr-2 min-h-12 rounded-control px-2 text-label font-semibold text-accent pointer-coarse:active:transform-none!';
+const sideSwitch = 'pressable rounded-full text-label font-semibold pointer-coarse:active:transform-none!';
 
 const sideText =
   'mx-auto w-full max-w-lg text-title font-bold tracking-tight text-center text-balance whitespace-pre-wrap outline-none sm:text-[2rem] sm:leading-tight';
@@ -41,14 +42,23 @@ const REVEALED_CARD_GAP = 18;
 const MINIMUM_GAP_FOR_EXPANSION = 40;
 const FITTED_ANSWER_SIZE = '--review-fitted-answer-size';
 const FITTED_CARD_HEIGHT = '--review-fitted-card-height';
-const COMPARISON_TYPE_SIZES = [
-  { fontSize: '1.25rem', maxLines: 2 },
-  { fontSize: '1.125rem', maxLines: 6 },
-];
+type AnswerSize = { rem: number; maxLines: number };
+
 const REFERENCE_TYPE_SIZES = [
-  { fontSize: '1.75rem', maxLines: 3 },
-  { fontSize: '1.5rem', maxLines: 8 },
-  { fontSize: '1.25rem', maxLines: Infinity },
+  { rem: 1.75, maxLines: 3 },
+  { rem: 1.5, maxLines: 8 },
+  { rem: 1.25, maxLines: Infinity },
+];
+const WIDE_REFERENCE_TYPE_SIZES = [2, 1.875, 1.75, 1.625, 1.5, 1.375].map((rem) => ({ rem, maxLines: Infinity }));
+const RESPONSE_TYPE_SIZES = [
+  { rem: 1.25, maxLines: 2 },
+  { rem: 1.125, maxLines: 8 },
+  { rem: 1, maxLines: Infinity },
+];
+const WIDE_RESPONSE_TYPE_SIZES = [
+  { rem: 1.5, maxLines: 2 },
+  { rem: 1.375, maxLines: 4 },
+  { rem: 1.25, maxLines: 6 },
 ];
 
 // Paragraph-length text reads better left-aligned at reading size than as a centered heading.
@@ -69,6 +79,8 @@ function keepSideTextInView(heading: HTMLElement | null) {
   if (!heading) return;
   const frame = heading.closest('.review-card-frame');
   if (!frame) return;
+  const comparisonReading = heading.closest('.review-reading:has(.review-answer-comparison)');
+  if (comparisonReading) comparisonReading.scrollTop = 0;
   const header = frame.closest('.study-layout')?.querySelector('.phone-page-header');
   const content = heading.closest('.review-card-content');
   const scrollArea =
@@ -100,22 +112,29 @@ function keepSideTextInView(heading: HTMLElement | null) {
   }
 }
 
-function fitAnswerText(
-  frame: HTMLElement,
-  answers: HTMLElement[],
-  sizes: typeof COMPARISON_TYPE_SIZES,
-  fitsHeight: () => boolean,
-) {
-  for (const { fontSize, maxLines } of sizes) {
-    frame.style.setProperty(FITTED_ANSWER_SIZE, fontSize);
-    const linesFit = answers.every((answer) => {
-      const lineHeight = Number.parseFloat(getComputedStyle(answer).lineHeight);
-      return Math.round(answer.offsetHeight / lineHeight) <= maxLines;
-    });
-    if (linesFit && fitsHeight()) return true;
+function fitAnswerText(answer: HTMLElement, sizes: AnswerSize[], fitsHeight: (rem: number) => boolean) {
+  for (const { rem, maxLines } of sizes) {
+    answer.style.setProperty(FITTED_ANSWER_SIZE, `${rem}rem`);
+    const linesFit =
+      maxLines === Infinity ||
+      answer.offsetHeight <= maxLines * Number.parseFloat(getComputedStyle(answer).lineHeight) + 1;
+    if (linesFit && fitsHeight(rem)) return rem;
   }
-  frame.style.removeProperty(FITTED_ANSWER_SIZE);
-  return false;
+  answer.style.removeProperty(FITTED_ANSWER_SIZE);
+  return undefined;
+}
+
+function fitComparison(reading: HTMLElement, reference: HTMLElement, response: HTMLElement, wide: boolean) {
+  const referenceSizes = wide ? WIDE_REFERENCE_TYPE_SIZES : REFERENCE_TYPE_SIZES;
+  const responseSizes = wide ? WIDE_RESPONSE_TYPE_SIZES : RESPONSE_TYPE_SIZES;
+  const fitsReadingArea = () => reading.scrollHeight <= reading.clientHeight;
+  response.style.setProperty(FITTED_ANSWER_SIZE, `${responseSizes.at(-1)!.rem}rem`);
+  const referenceSize = fitAnswerText(reference, referenceSizes, fitsReadingArea);
+  if (referenceSize === undefined) {
+    response.style.removeProperty(FITTED_ANSWER_SIZE);
+    return;
+  }
+  fitAnswerText(response, responseSizes, (size) => size < referenceSize && fitsReadingArea());
 }
 
 export function FlashCard({
@@ -136,23 +155,17 @@ export function FlashCard({
   const answerRef = useRef<HTMLHeadingElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
+  useActionFrame(dockRef);
   const ratingMeasureRef = useRef<HTMLDivElement>(null);
-  const referenceFrameHeight = useRef(0);
+  const referenceFrameSize = useRef({ width: 0, height: 0 });
   const revealDockHeight = useRef<number | null>(null);
   const dockResize = useRef<Animation | null>(null);
   const recallHintDescription = showRecallHint && !answerShown ? recallHintId : undefined;
   const requestFocus = useContext(FocusRequestContext);
-  const details = (
-    <CardDetails
-      source={card.source}
-      explanation={answerShown ? card.explanation : null}
-      tip={answerShown ? card.memoryHook : null}
-    />
-  );
   const beforeReveal = recallHintDescription ? (
     <p
       id={recallHintDescription}
-      className="flex min-h-12 items-center gap-2 rounded-control border border-line bg-accent-soft px-3 py-2 text-label font-semibold text-accent"
+      className="flex min-h-12 items-center gap-2 rounded-control border border-line bg-saved-set-soft px-3 py-2 text-label font-semibold text-saved-set"
     >
       <Lightbulb aria-hidden="true" className="size-7 shrink-0 rounded-inset bg-surface p-1.5" />
       Say the answer to yourself.
@@ -172,47 +185,49 @@ export function FlashCard({
     const review = content?.parentElement;
     const ratingMeasure = ratingMeasureRef.current;
     if (!frame || !content || !review || !ratingMeasure) return;
+    const editor = content.querySelector<HTMLDetailsElement>('.review-card-controls > details');
 
     const fit = () => {
+      if (editor?.open) return;
       const ratingsHeight = ratingMeasure.getBoundingClientRect().height;
       const topPadding = Number.parseFloat(getComputedStyle(content).paddingBlockStart);
       const availableHeight = ratingsHeight ? review.clientHeight - topPadding - ratingsHeight : 0;
       const maximumHeight = availableHeight - REVEALED_CARD_GAP;
-      frame.style.removeProperty(FITTED_ANSWER_SIZE);
-      delete frame.dataset.centeredComparison;
-
-      if (!learnerAnswer) {
+      const width = frame.clientWidth;
+      if (!learnerAnswer || width !== referenceFrameSize.current.width) {
         frame.style.removeProperty(FITTED_CARD_HEIGHT);
         const reference = frame.querySelector<HTMLElement>('.review-reference-text');
-        if (reference && ratingsHeight) {
-          fitAnswerText(frame, [reference], REFERENCE_TYPE_SIZES, () => frame.offsetHeight <= maximumHeight);
+        if (reference) {
+          reference.style.removeProperty(FITTED_ANSWER_SIZE);
+          if (ratingsHeight) {
+            fitAnswerText(reference, REFERENCE_TYPE_SIZES, () => frame.offsetHeight <= maximumHeight);
+          }
         }
-        referenceFrameHeight.current = frame.getBoundingClientRect().height;
+        referenceFrameSize.current = { width, height: frame.getBoundingClientRect().height };
       }
 
-      const naturalHeight = referenceFrameHeight.current;
+      const naturalHeight = referenceFrameSize.current.height;
       const height = availableHeight - naturalHeight > MINIMUM_GAP_FOR_EXPANSION ? maximumHeight : naturalHeight;
       frame.style.setProperty(FITTED_CARD_HEIGHT, `${height}px`);
 
-      const comparison = frame.querySelector<HTMLElement>('.review-answer-comparison');
-      const reading = comparison?.closest<HTMLElement>('.review-reading');
-      if (comparison && reading && ratingsHeight) {
-        const answers = Array.from(comparison.querySelectorAll<HTMLElement>('.review-answer-text'));
-        const fitsReadingArea = () => reading.scrollHeight <= reading.clientHeight;
-        fitAnswerText(frame, answers, COMPARISON_TYPE_SIZES, fitsReadingArea);
-        if (fitsReadingArea()) frame.dataset.centeredComparison = '';
-      }
+      const response = frame.querySelector<HTMLElement>('.review-comparison-response');
+      const reading = response?.closest<HTMLElement>('.review-reading');
+      const reference = answerRef.current;
+      const wide = window.matchMedia?.('(min-width: 40rem)').matches;
+      if (response && reading && reference) fitComparison(reading, reference, response, wide);
     };
     fit();
     const resize = new ResizeObserver(fit);
     resize.observe(review);
     resize.observe(ratingMeasure);
+    editor?.addEventListener('toggle', fit);
     document.fonts?.addEventListener('loadingdone', fit);
     return () => {
       resize.disconnect();
+      editor?.removeEventListener('toggle', fit);
       document.fonts?.removeEventListener('loadingdone', fit);
     };
-  }, [learnerAnswer]);
+  }, [answerShown, learnerAnswer]);
 
   useLayoutEffect(() => {
     const dock = dockRef.current;
@@ -262,7 +277,7 @@ export function FlashCard({
       type="button"
       onClick={revealAnswer}
       aria-describedby={recallHintDescription}
-      className={`${indigoGlassButton} w-full pointer-coarse:active:transform-none!`}
+      className={`${blueAccentButton} w-full focus-visible:outline-saved-set pointer-coarse:active:transform-none!`}
     >
       Show answer
       <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
@@ -301,7 +316,6 @@ export function FlashCard({
               footer={
                 <div className="review-credit">
                   <p>{attributionText(publisherName)}</p>
-                  {details}
                 </div>
               }
             >
@@ -336,14 +350,14 @@ export function FlashCard({
               {learnerAnswer ? (
                 <div className="review-answer-comparison">
                   <div>
-                    <p>Reference</p>
-                    <h2 ref={answerRef} tabIndex={-1} className="review-answer-text outline-none">
+                    <p className="review-reference-label">Reference</p>
+                    <h2 ref={answerRef} tabIndex={-1} className="review-comparison-reference outline-none">
                       {card.answer}
                     </h2>
                   </div>
                   <div>
                     <p>Your response</p>
-                    <p className="review-answer-text">{learnerAnswer}</p>
+                    <p className="review-comparison-response">{learnerAnswer}</p>
                   </div>
                 </div>
               ) : (

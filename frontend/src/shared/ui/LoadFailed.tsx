@@ -7,12 +7,18 @@ type LoadFailedProps = {
   onRetry: () => void;
   retrying: boolean;
   recoveryAction?: ReactNode;
+  retryButtonClassName?: string;
 };
 
-export function LoadFailed({ onRetry, retrying, recoveryAction }: Readonly<LoadFailedProps>) {
+export function LoadFailed({
+  onRetry,
+  retrying,
+  recoveryAction,
+  retryButtonClassName = indigoGlassButton,
+}: Readonly<LoadFailedProps>) {
   const retryButton = (
     <ActionRow>
-      <button type="button" onClick={onRetry} disabled={retrying} className={indigoGlassButton}>
+      <button type="button" onClick={onRetry} disabled={retrying} className={retryButtonClassName}>
         {retrying ? 'Retrying…' : 'Try again'}
       </button>
       {recoveryAction}

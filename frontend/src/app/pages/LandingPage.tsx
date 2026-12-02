@@ -1,9 +1,10 @@
+import { pageTitle } from '../../shared/ui/LayoutParts';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
 import { useCallback, useEffect } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import { usePublicContentQueries } from '../../features/catalog/presentation/PublicContentProvider';
-import { accountTonalButton, indigoGlassButton } from '../../shared/ui/buttonStyles';
+import { createAccountButton, indigoGlassButton } from '../../shared/ui/buttonStyles';
 import { AccountHeaderLink, HomeLink } from '../../shared/ui/HeaderLinks';
 import { SampleCard } from '../../features/study/presentation/SampleCard';
 import { REVIEW_STEPS_INTRO, REVIEW_STEPS_TITLE, ReviewSteps } from '../../features/study/presentation/ReviewSteps';
@@ -59,7 +60,7 @@ export function LandingPage() {
           <HomeLink />
           <Link
             to={HOW_IT_WORKS_PATH}
-            className="pressable -mr-2 ml-auto inline-flex min-h-12 items-center rounded-control px-2 text-label font-medium text-muted hover:text-accent lg:hidden"
+            className="pressable -mr-2 ml-auto inline-flex min-h-12 items-center rounded-full px-2 text-label font-medium text-muted hover:text-accent lg:hidden"
           >
             How it works
           </Link>
@@ -80,7 +81,7 @@ export function LandingPage() {
       >
         <h2
           id={`${HOW_IT_WORKS_SECTION}-heading`}
-          className="text-title font-extrabold tracking-tight text-balance lg:text-title-lg lg:tracking-[-0.02em]"
+          className={`${pageTitle} text-balance lg:text-title-lg lg:tracking-[-0.02em]`}
         >
           {REVIEW_STEPS_TITLE}
         </h2>
@@ -117,11 +118,11 @@ function HeroText() {
 
 function LandingActions() {
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-action-gap">
       <div className="landing-browse-in-footer">
         <BrowseSetsButton />
       </div>
-      <AccountActions className="flex flex-wrap gap-2" />
+      <AccountActions className="flex flex-wrap gap-action-gap" />
     </div>
   );
 }
@@ -133,7 +134,7 @@ function AccountActions({ className }: Readonly<{ className: string }>) {
   return (
     <nav aria-label="Account" className={`${className} ${visibility}`}>
       <AccountHeaderLink appearance="account" />
-      <Link to={JOIN_PATH} className={accountTonalButton}>
+      <Link to={JOIN_PATH} className={createAccountButton}>
         Create account
       </Link>
     </nav>

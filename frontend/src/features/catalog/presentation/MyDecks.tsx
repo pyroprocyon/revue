@@ -1,19 +1,26 @@
+import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
+import { EmptyStatePanel } from '../../../shared/ui/EmptyStatePanel';
+import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
+import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { useContext, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { Link, useOutletContext } from 'react-router';
 import { DeckFailure, type Deck } from '../application/decks';
 import type { useDecks } from './useDecks';
 import { CollectionGrid } from './CollectionGrid';
+import { CollectionMoreButton } from './CollectionMoreButton';
 import { CollectionSearch } from './CollectionSearch';
 import { CollectionStatusMenu } from './CollectionStatusMenu';
 import { DeckCarousel } from './DeckCarousel';
+import { DeferredDeckActions } from './DeferredDeckActions';
+import { useActionLongPress } from './useActionLongPress';
+import type { CollectionLinkItem } from './collectionItem';
 import { LIBRARY_PATH, NEW_DECK_PATH } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
-import { indigoGlassFill, indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassFill, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
-import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 import type { DeckGroup, LibraryBrowsing } from './LibraryBrowsingLayout';
 import { DECKS_UNAVAILABLE_TEXT, decksUnavailable } from './decksUnavailable';
 
@@ -21,7 +28,7 @@ export function CreateDeckLink() {
   return (
     <Link
       to={NEW_DECK_PATH}
-      className={`create-deck-link pressable inline-flex min-h-12 max-w-full items-center justify-center gap-1.5 rounded-control border border-transparent px-4 py-2 text-center text-body font-semibold @max-[20rem]:min-h-[48px] @max-[20rem]:px-2 @max-[20rem]:text-label ${indigoGlassFill}`}
+      className={`create-deck-link pressable inline-flex min-h-12 max-w-full items-center justify-center gap-1.5 rounded-full border border-transparent px-4 py-2 text-center text-body font-semibold @max-[20rem]:min-h-[48px] @max-[20rem]:px-2 @max-[20rem]:text-label ${indigoGlassFill}`}
     >
       <Plus aria-hidden="true" className="size-4 shrink-0" />
       <span className="min-w-0 wrap-anywhere">Create a deck</span>
@@ -32,14 +39,14 @@ export function CreateDeckLink() {
 export function MyDecks({
   decks,
   fillsScreen,
-  deletedDeckTitle,
-  focusDeletedDeckNotice,
+  onManage,
 }: Readonly<{
   decks: ReturnType<typeof useDecks>;
   fillsScreen: boolean;
-  deletedDeckTitle?: string;
-  focusDeletedDeckNotice: boolean;
+  onManage: () => void;
 }>) {
+  const [notice, setNotice] = useState('');
+  useToastFeedback('success', notice || null);
   if (decks.error instanceof DeckFailure && decks.error.reason === 'signed-out') {
     return <SessionExpiredRedirect returnTo={LIBRARY_PATH} />;
   }
@@ -52,33 +59,37 @@ export function MyDecks({
       <h2 id="my-decks-heading" className="sr-only">
         My decks
       </h2>
-      {deletedDeckTitle && <DeletedDeckNotice title={deletedDeckTitle} focusOnEntry={focusDeletedDeckNotice} />}
-      {decks.data &&
-        (decks.data.length === 0 ? (
-          <div className="library-empty-state flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface p-compact-gutter sm:p-6">
-            <p className="text-body text-muted">Make private flashcards for a class or exam.</p>
-            <CreateDeckLink />
-          </div>
-        ) : (
-          <DeckList decks={decks.data} fillsScreen={fillsScreen} restoreDeckFocus={!focusDeletedDeckNotice} />
-        ))}
+      {decks.data && (
+        <>
+          <DeckList
+            decks={decks.data}
+            fillsScreen={fillsScreen}
+            onChanged={setNotice}
+            onManage={() => {
+              setNotice('');
+              onManage();
+            }}
+            readNeedsCheck={decks.isError || decks.isPaused}
+          />
+          {decks.data.length === 0 && (
+            <EmptyStatePanel
+              className="library-empty-state"
+              description="Make private flashcards for a class or exam."
+              actions={<CreateDeckLink />}
+            />
+          )}
+        </>
+      )}
       {decks.isError && (
-        <div className={decks.data ? 'mt-4' : undefined}>
-          <p role="alert" className="mb-4 text-muted">
-            {decks.data ? 'Your decks couldn’t refresh. Check your connection and try again.' : loadMessage}
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              className={indigoGlassButton}
-              onClick={() => void decks.refetch()}
-              disabled={decks.isFetching}
-            >
-              {decks.isFetching ? 'Retrying…' : 'Retry decks'}
-            </button>
-            {!decks.data && !unavailable && <CreateDeckLink />}
-          </div>
-        </div>
+        <InlineRetryPanel
+          className={decks.data ? 'mt-4' : undefined}
+          message={decks.data ? 'Your decks couldn’t refresh. Check your connection and try again.' : loadMessage}
+          onRetry={() => void decks.refetch()}
+          retryLabel={decks.isFetching ? 'Retrying…' : 'Retry decks'}
+          disabled={decks.isFetching}
+        >
+          {!decks.data && !unavailable && <CreateDeckLink />}
+        </InlineRetryPanel>
       )}
       {decks.isPending && (
         <WhenSlow>
@@ -89,28 +100,26 @@ export function MyDecks({
   );
 }
 
-function DeletedDeckNotice({ title, focusOnEntry }: Readonly<{ title: string; focusOnEntry: boolean }>) {
-  const focus = useFocusOnMount<HTMLOutputElement>(focusOnEntry);
-  return (
-    <output
-      {...focus}
-      className="mb-4 block rounded-control bg-accent-soft p-compact-gutter text-support text-accent-strong wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-    >
-      Deleted “{title}” and its cards.
-    </output>
-  );
-}
-
 const groupOf = (deck: Deck): DeckGroup => (deck.archived ? 'paused' : 'active');
 
 function DeckList({
   decks,
   fillsScreen,
-  restoreDeckFocus,
-}: Readonly<{ decks: readonly Deck[]; fillsScreen: boolean; restoreDeckFocus: boolean }>) {
-  const { search, deckGroup, openedDeckId, searchDecks, showDeckGroup, rememberOpenedDeck } =
+  onChanged,
+  onManage,
+  readNeedsCheck,
+}: Readonly<{
+  decks: readonly Deck[];
+  fillsScreen: boolean;
+  onChanged: (notice: string) => void;
+  onManage: () => void;
+  readNeedsCheck: boolean;
+}>) {
+  const { username, search, deckGroup, openedDeckId, searchDecks, showDeckGroup, rememberOpenedDeck } =
     useOutletContext<LibraryBrowsing>();
-  const [returnDeckId] = useState(restoreDeckFocus ? openedDeckId : null);
+  const [deckForActions, setDeckForActions] = useState<Deck | null>(null);
+  const actionsTrigger = useRef<HTMLElement | null>(null);
+  const [returnDeckId] = useState(openedDeckId);
   const [returnGroup, setReturnGroup] = useState(() => {
     const returned = decks.find((deck) => deck.id === returnDeckId);
     return returned ? groupOf(returned) : null;
@@ -128,6 +137,31 @@ function DeckList({
     0,
     matches.findIndex((deck) => deck.id === openedDeckId),
   );
+
+  const longPress = useActionLongPress(openActions);
+
+  function openActions(id: string, trigger: HTMLElement) {
+    const deck = matches.find((item) => item.id === id);
+    if (!deck) return;
+    actionsTrigger.current = trigger;
+    setDeckForActions(deck);
+    onManage();
+  }
+
+  function closeActions() {
+    setDeckForActions(null);
+    requestAnimationFrame(() => {
+      const trigger = actionsTrigger.current;
+      const fallback = searchInput.current ?? list.current?.querySelector<HTMLElement>('[data-deck-more]');
+      requestFocus(
+        trigger?.getClientRects().length ? trigger : (fallback ?? document.querySelector('.library-page h1')),
+      );
+    });
+  }
+
+  function actionButton(item: CollectionLinkItem) {
+    return <CollectionMoreButton title={item.title} onOpen={(button) => openActions(item.id, button)} />;
+  }
 
   useEffect(() => {
     if (returnGroup !== null && returnGroup !== deckGroup) showDeckGroup(returnGroup);
@@ -151,7 +185,15 @@ function DeckList({
   }
 
   function openDeck(event: MouseEvent<HTMLAnchorElement>) {
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
     const id = event.currentTarget.dataset.libraryDeck;
     if (id) rememberOpenedDeck(id);
   }
@@ -167,7 +209,7 @@ function DeckList({
     />
   );
   return (
-    <div ref={list}>
+    <div ref={list} className="deck-action-targets" {...longPress}>
       {pausedCount > 0 ? (
         <CollectionStatusMenu
           group={group}
@@ -180,9 +222,9 @@ function DeckList({
         searchBox
       )}
       {term && (
-        <output className={matches.length ? 'sr-only' : 'block py-2 text-body text-muted'}>
+        <SearchResultStatus hasMatches={matches.length > 0}>
           {searchResult(matches.length, decks.length, group, otherGroupMatches)}
-        </output>
+        </SearchResultStatus>
       )}
       {matches.length === 0 && term && otherGroupMatches > 0 && (
         <button
@@ -193,7 +235,7 @@ function DeckList({
           Show {group === 'paused' ? 'active' : 'paused'} decks
         </button>
       )}
-      {matches.length === 0 && !term && (
+      {decks.length > 0 && matches.length === 0 && !term && (
         <p className="py-2 text-body text-muted">No active decks. Resume one from Paused, or create a deck.</p>
       )}
       {matches.length > 0 && (
@@ -204,9 +246,21 @@ function DeckList({
             fillsScreen={fillsScreen}
             initialIndex={initialIndex}
             onOpen={openDeck}
+            deckActions={actionButton}
           />
-          <CollectionGrid decks={matches} onOpen={openDeck} />
+          <CollectionGrid decks={matches} onOpen={openDeck} deckActions={actionButton} />
         </>
+      )}
+      {deckForActions && (
+        <DeferredDeckActions
+          deck={deckForActions}
+          latestDeck={decks.find(({ id }) => id === deckForActions.id)}
+          choices={matches.filter(({ archived }) => archived === deckForActions.archived)}
+          username={username}
+          onClose={closeActions}
+          onChanged={onChanged}
+          readNeedsCheck={readNeedsCheck}
+        />
       )}
     </div>
   );

@@ -1,8 +1,12 @@
 package com.revue.reviews.application;
 
+import com.revue.reviews.application.LibraryStore.SavedAction;
 import com.revue.reviews.domain.DailyReviewScheduler;
 import com.revue.reviews.domain.MemoryModel;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -32,6 +36,18 @@ public class LibraryService {
         LibraryStore.ReviewCounts counts) {
     }
 
+    /** The membership state shown before the learner confirms an action. */
+    public record SelectedReviewer(
+        @Nullable String id,
+        @Nullable Instant savedAt,
+        @Nullable Boolean reviewsPaused,
+        @Nullable Boolean canSaveAgain) {
+    }
+
+    /** A batch succeeds only while all selected memberships match the confirmation. */
+    public record ActionRequest(@Nullable SavedAction action, @Nullable List<@Nullable SelectedReviewer> reviewers) {
+    }
+
     /** Saves once under the learner's lock; retries return the existing membership. */
     @Transactional
     public LibraryStore.SavedSet save(long setId) {
@@ -52,6 +68,64 @@ public class LibraryService {
     @Transactional
     public void setReviewsPaused(long setId, boolean paused) {
         store.setReviewsPaused(learners.lockCurrent(), setId, paused);
+    }
+
+    @Transactional
+    public void applyAction(ActionRequest request) {
+        var action = request.action();
+        var reviewers = request.reviewers();
+        if (action == null
+            || reviewers == null
+            || reviewers.isEmpty()
+            || reviewers.size() > MAX_SAVED_SETS_PER_LEARNER) {
+            throw invalidSelection();
+        }
+        List<LibraryStore.ActionTarget> expected = new ArrayList<>();
+        List<String> rawIds = new ArrayList<>();
+        for (var reviewer : reviewers) {
+            if (reviewer == null
+                || reviewer.id() == null
+                || reviewer.savedAt() == null
+                || reviewer.reviewsPaused() == null
+                || reviewer.canSaveAgain() == null) {
+                throw invalidSelection();
+            }
+            rawIds.add(reviewer.id());
+            expected.add(
+                new LibraryStore.ActionTarget(
+                    reviewer.id(),
+                    reviewer.savedAt(),
+                    reviewer.reviewsPaused(),
+                    reviewer.canSaveAgain()));
+        }
+        var ids = actionIds(rawIds);
+        store.applyAction(learners.lockCurrent(), ids, expected, action);
+    }
+
+    public List<LibraryStore.ActionTarget> actionTargets(List<String> ids) {
+        return store.actionTargets(learners.current(), actionIds(ids));
+    }
+
+    private static List<Long> actionIds(List<String> rawIds) {
+        if (rawIds.isEmpty() || rawIds.size() > MAX_SAVED_SETS_PER_LEARNER) {
+            throw invalidSelection();
+        }
+        var ids = new HashSet<Long>();
+        for (String rawId : rawIds) {
+            try {
+                long id = Long.parseLong(rawId);
+                if (id <= 0 || !Long.toString(id).equals(rawId) || !ids.add(id)) {
+                    throw invalidSelection();
+                }
+            } catch (NumberFormatException _) {
+                throw invalidSelection();
+            }
+        }
+        return List.copyOf(ids);
+    }
+
+    private static LibraryProblem invalidSelection() {
+        return new LibraryProblem(LibraryProblem.Kind.INVALID_SELECTION);
     }
 
     /** Reads membership for the session's learner. */

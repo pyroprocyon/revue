@@ -1,4 +1,5 @@
 import { textLink, textLinkTarget } from './buttonStyles';
+import { cardDetailLabel } from './CardDetailContent';
 
 const WEB_ADDRESS = /https:\/\/\S+/;
 
@@ -26,10 +27,14 @@ export function CardSource({ source, citation = false }: Readonly<{ source: stri
   if (citation) {
     return (
       <section className="border-t border-line pt-3">
-        <h3 className="text-support font-semibold text-muted">Source</h3>
+        <h3 className="text-support font-semibold text-muted">{cardDetailLabel.source}</h3>
         <p className="text-support text-muted">{value}</p>
       </section>
     );
   }
-  return <p className="mt-3 text-support text-muted">Source: {value}</p>;
+  return (
+    <p className="mt-3 text-support text-muted">
+      {cardDetailLabel.source}: {value}
+    </p>
+  );
 }

@@ -1,5 +1,4 @@
 import { useId } from 'react';
-import { chip } from '../../../shared/ui/buttonStyles';
 import { NextReviewPanel } from './NextReviewPanel';
 import { RatingTag } from './ratings';
 
@@ -13,9 +12,12 @@ export function SampleCard() {
   return (
     <figure
       aria-labelledby={captionId}
-      className="grid min-w-0 gap-3 rounded-card border border-accent/14 bg-linear-160 from-accent-soft to-surface to-65% p-compact-gutter shadow-card sm:gap-4 sm:p-[clamp(1.25rem,3.2vw,1.75rem)] lg:gap-5 lg:p-6"
+      className="landing-sample-card grid min-w-0 gap-3 rounded-card border border-accent/14 bg-linear-160 from-accent-soft to-surface to-65% shadow-card sm:gap-4 lg:gap-5"
     >
-      <figcaption id={captionId} className={`${chip} w-fit px-2 py-0.5 text-sm lg:px-3 lg:py-1`}>
+      <figcaption
+        id={captionId}
+        className="landing-sample-label status-pill inline-flex w-fit bg-accent-soft text-sm font-semibold text-accent-strong"
+      >
         Sample card
       </figcaption>
       <div className="grid gap-2.5 sm:gap-3">

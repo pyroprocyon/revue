@@ -1,6 +1,7 @@
 import { BookOpenText, Lightbulb, Link2, type LucideIcon } from 'lucide-react';
 import type { Ref } from 'react';
 import type { DeckCard } from '../application/decks';
+import { CardDetailContent, cardDetailLabel } from '../../../shared/ui/CardDetailContent';
 
 type CardExtra = { label: string; value: string; icon: LucideIcon; tile: string };
 
@@ -12,16 +13,15 @@ const coralTile = 'bg-highlight-soft text-ink';
 export function cardExtras(card: DeckCard): CardExtra[] {
   const extras: CardExtra[] = [];
   if (card.explanation) {
-    extras.push({ label: 'Explanation', value: card.explanation, icon: BookOpenText, tile: indigoTile });
+    extras.push({ label: cardDetailLabel.explanation, value: card.explanation, icon: BookOpenText, tile: indigoTile });
   }
   if (card.memoryHook) {
-    extras.push({ label: 'Tip to remember', value: card.memoryHook, icon: Lightbulb, tile: coralTile });
+    extras.push({ label: cardDetailLabel.tip, value: card.memoryHook, icon: Lightbulb, tile: coralTile });
   }
-  if (card.source) extras.push({ label: 'Source', value: card.source, icon: Link2, tile: indigoTile });
+  if (card.source) extras.push({ label: cardDetailLabel.source, value: card.source, icon: Link2, tile: indigoTile });
   return extras;
 }
 
-const sideLabel = 'inline-flex rounded-full px-2.5 py-0.5 text-[0.8125rem] font-bold';
 const cardText = 'text-section whitespace-pre-wrap wrap-anywhere @min-[34rem]/preview:text-[1.5rem]';
 
 type CardPreviewProps = {
@@ -51,8 +51,12 @@ export function CardPreview({
       <h2 ref={questionRef} id={questionId} tabIndex={-1} className={`${cardText} font-bold outline-none`}>
         {card.question}
       </h2>
-      <div className={`mt-4 rounded-[1.25rem] px-4 pt-3.5 pb-4 ${savedSet ? 'bg-saved-set-soft' : 'bg-accent-soft'}`}>
-        <span className={`${sideLabel} bg-surface ${savedSet ? 'text-saved-set' : 'text-accent'}`}>Answer</span>
+      <div className={`mt-4 rounded-control px-4 pt-3.5 pb-4 ${savedSet ? 'bg-saved-set-soft' : 'bg-accent-soft'}`}>
+        <span
+          className={`status-pill-compact inline-flex bg-surface text-[0.8125rem] font-bold ${savedSet ? 'text-saved-set' : 'text-accent'}`}
+        >
+          Answer
+        </span>
         <p className={`mt-2 ${cardText} font-bold ${savedSet ? 'text-ink' : 'text-accent-strong'}`}>{card.answer}</p>
       </div>
       {extras.length > 0 && (
@@ -63,8 +67,7 @@ export function CardPreview({
                 <Icon className="size-4" />
               </span>
               <div>
-                <dt className="text-support font-bold">{label}</dt>
-                <dd className="mt-0.5 text-support text-muted whitespace-pre-wrap wrap-anywhere">{value}</dd>
+                <CardDetailContent title={label}>{value}</CardDetailContent>
               </div>
             </div>
           ))}

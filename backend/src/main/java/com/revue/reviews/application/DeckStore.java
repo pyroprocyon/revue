@@ -2,6 +2,7 @@ package com.revue.reviews.application;
 
 import com.revue.reviews.domain.CardText;
 import com.revue.reviews.domain.DeckTitle;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -13,6 +14,10 @@ import org.jspecify.annotations.Nullable;
 public interface DeckStore {
     /** A deck as its owner sees it in Library. */
     record Deck(String id, String title, long cardCount, boolean archived) {
+    }
+
+    /** Fields that must still match before a confirmed action writes any deck. */
+    record ActionTarget(long id, String title, boolean archived) {
     }
 
     /** A personal card with the text version that reviews record. */
@@ -53,9 +58,25 @@ public interface DeckStore {
     record InitialSchedule(String schedulerId, String state) {
     }
 
-    long countDecks(UUID owner);
+    /** Receipt for one atomic deletion, including its server-owned deadline. */
+    record Deletion(
+        UUID requestId,
+        List<String> deckIds,
+        Instant undoUntil,
+        boolean restored,
+        @Nullable String firstTitle) {
+        public Deletion {
+            deckIds = List.copyOf(deckIds);
+        }
+    }
 
-    long countCards(UUID owner);
+    /** Visible decks and pending receipts from the same database snapshot. */
+    record DeckList(List<Deck> items, List<Deletion> undoableDeletions, Instant serverTime) {
+    }
+
+    long countDecks(UUID owner, Instant now);
+
+    long countCards(UUID owner, Instant now);
 
     Optional<Deck> replayDeck(UUID owner, UUID requestId, DeckTitle title);
 
@@ -69,18 +90,26 @@ public interface DeckStore {
 
     void setArchived(UUID owner, long deckId, boolean archived);
 
+    /** Changes review status only if the selected decks match the learner's confirmation. */
+    void setArchived(UUID owner, List<ActionTarget> decks, boolean archived);
+
     Deck createDeck(UUID owner, DeckTitle title, @Nullable UUID requestId);
 
     /** Lists every deck the owner has, oldest first. */
-    List<Deck> decks(UUID owner);
+    DeckList decks(UUID owner, Instant now);
 
     boolean ownsDeck(UUID owner, long deckId);
 
-    /** Returns empty when the owner has no such deck. */
-    Optional<Deck> renameDeck(UUID owner, long deckId, DeckTitle title);
+    /** Returns empty for a missing deck and rejects a supplied title that is no longer current. */
+    Optional<Deck> renameDeck(UUID owner, long deckId, DeckTitle title, @Nullable String expectedTitle);
 
-    /** Deletes the deck with its cards, their schedules and review logs. False when the owner has no such deck. */
-    boolean deleteDeck(UUID owner, long deckId);
+    Deletion hideDecks(UUID owner, UUID requestId, List<Long> ids, List<ActionTarget> targets, Instant undoUntil);
+
+    /** An acknowledged Undo and the affected decks that are currently visible. */
+    record Restoration(List<Deck> items) {
+    }
+
+    Restoration undoDeletion(UUID owner, UUID requestId, Instant now);
 
     /** Adds the card after the deck's existing cards. The caller has confirmed that the owner has this deck. */
     Card addCard(UUID owner, long deckId, CardText text, @Nullable UUID requestId);
@@ -99,4 +128,19 @@ public interface DeckStore {
 
     /** Deletes the card with its schedule and review logs. False when the owner has no such card. */
     boolean deleteCard(UUID owner, long cardId);
+
+    /** Confirms which version of a card the learner agreed to delete. */
+    record CardDeleteTarget(long id, int contentVersion) {
+    }
+
+    void deleteCards(UUID owner, long deckId, List<CardDeleteTarget> targets);
+
+    /** What the learner owns now after an unconfirmed deletion. */
+    enum CardDeletionState {
+        DELETED,
+        UNCHANGED,
+        CHANGED
+    }
+
+    CardDeletionState cardDeletionState(UUID owner, long deckId, List<CardDeleteTarget> targets);
 }

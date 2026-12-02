@@ -1,7 +1,6 @@
 import { useId, type ReactNode, type Ref } from 'react';
-import { ArrowRight, Clock3, Play } from 'lucide-react';
-import { Link } from 'react-router';
-import { blueAccentButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
+import { Clock3, Play } from 'lucide-react';
+import { StudyTopicAction, StudyTopicTitle, upNextLabel } from './StudyHandoffParts';
 
 type Props = {
   kind: 'continue' | 'next';
@@ -19,7 +18,6 @@ export function TodayReviewCard({ kind, title, detail, to, action, linkRef, chil
   const continuing = kind === 'continue';
   const Icon = continuing ? Play : Clock3;
   const iconColor = continuing ? 'bg-accent-soft text-accent' : 'bg-saved-set-soft text-saved-set';
-  const button = continuing ? indigoGlassButton : blueAccentButton;
 
   return (
     <section
@@ -33,18 +31,23 @@ export function TodayReviewCard({ kind, title, detail, to, action, linkRef, chil
           </span>
           <div className="grid min-w-0 gap-0.5">
             <h2 id={headingId} className="text-support font-semibold text-muted">
-              {continuing ? 'Continue review' : 'Up next'}
+              {continuing ? 'Continue review' : upNextLabel}
             </h2>
             <div id={topicId} className="grid min-w-0 gap-0.5">
-              <h3 className="text-section leading-tight font-bold tracking-tight wrap-anywhere">{title}</h3>
+              <StudyTopicTitle title={title} />
               <p className="text-support text-muted">{detail}</p>
             </div>
           </div>
         </div>
-        <Link to={to} ref={linkRef} aria-describedby={topicId} className={`${button} w-full @min-[34rem]:px-4`}>
-          <span className="min-w-0 wrap-anywhere">{action}</span>
-          <ArrowRight aria-hidden="true" className="hidden size-5 shrink-0 @min-[12rem]:block" />
-        </Link>
+        <StudyTopicAction
+          to={to}
+          linkRef={linkRef}
+          descriptionId={topicId}
+          action={action}
+          className="w-full @min-[34rem]:px-4"
+          continuing={continuing}
+          adaptiveArrow
+        />
       </div>
       {children}
     </section>

@@ -1,8 +1,11 @@
-import { X } from 'lucide-react';
-import type { Ref } from 'react';
-import { useNavigate } from 'react-router';
-import type { Deck } from '../application/decks';
+import { randomUuid } from '../../../shared/randomUuid';
+import { useRef, type Ref } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useOutletContext } from 'react-router';
+import type { Deck, DeckDeletion } from '../application/decks';
 import { InlineDeckDelete } from './InlineDeckDelete';
+import { SettingsPaneHeading } from './CardBrowserParts';
+import type { LibraryBrowsing } from './LibraryBrowsingLayout';
 import { useDeckGateway } from './DeckProvider';
 import { DeckTitleForm } from './DeckTitleForm';
 import { DeckWriteProblem } from './DeckWriteProblem';
@@ -10,12 +13,13 @@ import { ReviewSettings } from './ReviewSettings';
 import { useDeckDraftGuard } from './UnsavedDeckChanges';
 import { useDeckWrite, type DeckWriteState } from './useDecks';
 import { LIBRARY_PATH } from '../../../shared/navigation/paths';
-import { deletedDeckState } from '../../../shared/navigation/routeState';
-import { cardCountLabel } from '../../../shared/ui/cardCount';
+import { checkDeckDeletion, requestDeckDeletion, recordDeckDeletion } from './DeckUndoNotices';
+import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { useStillMounted } from '../../../shared/ui/useStillMounted';
 
 type DeckSettingsProps = {
   deck: Deck;
+  initialTitle: string;
   titleDraft: string;
   onTitleDraftChange: (title: string) => void;
   headingRef: Ref<HTMLHeadingElement>;
@@ -27,6 +31,7 @@ type DeckSettingsProps = {
 
 export function DeckSettings({
   deck,
+  initialTitle,
   titleDraft,
   onTitleDraftChange,
   headingRef,
@@ -38,9 +43,40 @@ export function DeckSettings({
   const drafts = useDeckDraftGuard();
   const gateway = useDeckGateway();
   const navigate = useNavigate();
-  const write = useDeckWrite();
+  const { username } = useOutletContext<LibraryBrowsing>();
+  const renameWrite = useDeckWrite({ username });
+  const deleteWrite = useDeckWrite({ username, reconcileUnknown: reconcileDeletion, refreshBeforeReconcile: false });
+  const client = useQueryClient();
+  const deletionRequest = useRef<string | null>(null);
   const stillOnSettings = useStillMounted();
-  const removes = `${cardCountLabel(deck.cardCount)} and their review progress`;
+
+  const pendingDeletion = useRef<{ key: string; session: string } | null>(null);
+
+  async function confirmDeleted(deletion: DeckDeletion, session: string) {
+    await recordDeckDeletion(client, username, deletion, session);
+    if (!stillOnSettings.current || sessionSnapshot() !== session) return;
+    if (deletion.restored) {
+      onChanged('Deletion already undone.');
+    } else {
+      drafts.clear();
+      void navigate({ pathname: LIBRARY_PATH, search: '?shelf=decks' }, { replace: true });
+    }
+  }
+
+  async function reconcileDeletion() {
+    const operation = pendingDeletion.current;
+    if (operation?.session !== sessionSnapshot()) return false;
+    try {
+      const { undoableDeletions } = await checkDeckDeletion(client, gateway, username);
+      const receipt = undoableDeletions.find((deletion) => deletion.requestId === operation.key);
+      if (!receipt) return false;
+      await confirmDeleted(receipt, operation.session);
+      await deleteWrite.refresh();
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   function changeArchiveStatus() {
     const save = () => void onArchiveChange(!deck.archived);
@@ -51,42 +87,29 @@ export function DeckSettings({
   return (
     <fieldset
       className="min-w-0"
-      disabled={archiveState.status === 'saving' || write.saving}
+      disabled={archiveState.status === 'saving' || renameWrite.saving || deleteWrite.saving}
       aria-labelledby="deck-settings-title"
     >
-      <div className="flex items-start gap-3">
-        <h2
-          id="deck-settings-title"
-          ref={headingRef}
-          tabIndex={-1}
-          className="min-w-0 flex-1 text-section font-bold outline-none"
-        >
-          Deck settings
-        </h2>
-        {onClose && (
-          <button
-            type="button"
-            aria-label="Close deck settings"
-            onClick={onClose}
-            className="pressable -mt-1 -mr-2 grid size-12 shrink-0 place-items-center rounded-control text-muted"
-          >
-            <X aria-hidden="true" className="size-5" />
-          </button>
-        )}
-      </div>
+      <SettingsPaneHeading
+        id="deck-settings-title"
+        headingRef={headingRef}
+        title="Deck settings"
+        closeLabel="Close deck settings"
+        onClose={onClose}
+      />
       <div className="mt-6">
         <DeckTitleForm
           title={titleDraft}
           onTitleChange={onTitleDraftChange}
           saveOnlyWhenChanged
           prepareWrite={gateway.prepareWrite}
-          initialTitle={deck.title}
+          initialTitle={initialTitle}
           saveLabel="Save name"
-          saving={write.saving}
-          problem={<DeckWriteProblem state={write.state} namingDeck />}
+          saving={renameWrite.saving}
+          problem={<DeckWriteProblem state={renameWrite.state} namingDeck />}
           onSave={(title) =>
-            void write.run(
-              () => gateway.rename(deck.id, title),
+            void renameWrite.run(
+              () => gateway.rename(deck.id, title, initialTitle),
               () => onChanged('Deck renamed.'),
             )
           }
@@ -96,21 +119,33 @@ export function DeckSettings({
         <DeckWriteProblem state={archiveState} />
       </ReviewSettings>
       <InlineDeckDelete
-        title={deck.title}
-        removes={removes}
-        deleting={write.saving}
-        problem={<DeckWriteProblem state={write.state} />}
-        onOpen={write.clearProblem}
-        onDelete={() =>
-          void write.run(
-            () => gateway.remove(deck.id),
-            () => {
-              if (!stillOnSettings.current) return;
-              drafts.clear();
-              void navigate(LIBRARY_PATH, { replace: true, state: deletedDeckState(deck.title) });
-            },
-          )
+        deck={deck}
+        deleting={deleteWrite.saving}
+        deleteBlocked={
+          deleteWrite.state.status === 'failed' &&
+          ['stale-deck', 'not-found', 'outdated'].includes(deleteWrite.state.reason)
         }
+        problem={<DeckWriteProblem state={deleteWrite.state} />}
+        onOpen={() => {
+          deletionRequest.current ??= randomUuid();
+          gateway.prepareWrite();
+          deleteWrite.clearProblem();
+        }}
+        onDelete={(target) => {
+          const requestId = (deletionRequest.current ??= randomUuid());
+          const session = sessionSnapshot();
+          void deleteWrite
+            .run(
+              () => {
+                pendingDeletion.current = { key: requestId, session };
+                return requestDeckDeletion(gateway, username, [target], requestId, session);
+              },
+              (deletion) => confirmDeleted(deletion, session),
+            )
+            .finally(() => {
+              pendingDeletion.current = null;
+            });
+        }}
       />
     </fieldset>
   );

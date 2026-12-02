@@ -28,7 +28,7 @@ export function ReviewSteps() {
         <li key={title} className="flex min-w-0 flex-col gap-4 @min-[20rem]:flex-row">
           <span
             aria-hidden="true"
-            className="review-step-icon grid size-12 shrink-0 place-items-center rounded-control bg-accent-soft text-accent"
+            className="review-step-icon icon-tile grid shrink-0 place-items-center bg-accent-soft text-accent"
           >
             <Icon className="size-6" />
           </span>

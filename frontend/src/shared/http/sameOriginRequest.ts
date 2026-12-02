@@ -88,6 +88,11 @@ async function rejectedForSession(rejection: Response): Promise<Response> {
   return (await sessionSignedOut()) ? new Response(null, { status: 401 }) : rejection;
 }
 
+export async function sameOriginLearnerRead(path: string, username: string, signal?: AbortSignal): Promise<Response> {
+  const response = await sameOriginRequest(path, { headers: { [LEARNER_HEADER]: username }, signal });
+  return response.status === 403 ? rejectedForSession(response) : response;
+}
+
 const outdatedPageRefusals = new WeakSet<Response>();
 
 function refusedForOutdatedPage(): Response {
@@ -132,8 +137,8 @@ export async function answeredByOlderServer(response: Response): Promise<boolean
 export async function sameOriginWrite(
   path: string,
   init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> },
+  learner = boundLearner,
 ): Promise<Response> {
-  const learner = boundLearner;
   const { headerName, token, username } = await csrfToken();
   if (learner !== null && username === undefined) return refusedForOutdatedPage();
   if (learner !== null && username !== learner) return rejectedForSession(new Response(null, { status: 403 }));

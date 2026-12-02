@@ -15,17 +15,20 @@ import com.revue.reviews.application.DeckService;
 import com.revue.reviews.application.DeckStore;
 import com.revue.reviews.domain.CardText;
 import com.revue.reviews.domain.DeckTitle;
+import com.revue.reviews.infrastructure.persistence.ExpiredDeckCleanup;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +63,8 @@ class DeckHttpTests {
     @Autowired
     DeckStore store;
     @Autowired
+    ExpiredDeckCleanup cleanup;
+    @Autowired
     PlatformTransactionManager transactions;
     @MockitoBean
     Clock clock;
@@ -70,6 +75,276 @@ class DeckHttpTests {
     void setTime() {
         now.set(Instant.parse("2026-11-16T04:00:00Z"));
         when(clock.instant()).thenAnswer(_ -> now.get());
+    }
+
+    @Test
+    void bulkDeckActionsAreAtomicOwnerScopedAndPreservePauseProgress(CapturedOutput output) throws Exception {
+        var owner = new Browser();
+        var other = new Browser();
+        var first = owner.createDeck("First batch deck");
+        final var second = owner.createDeck("Second batch deck");
+        final var foreign = other.createDeck("Other learner's deck");
+        final long ratedCard = owner.addRatedCard(first, PRIVATE_TEXT);
+        String bulkPath = "/api/v1/decks/bulk";
+        var selected = body(owner.send(get("/api/v1/decks"))).get("items");
+        var mixed = List.of(selected.get(0), body(other.send(get("/api/v1/decks"))).at("/items/0"));
+
+        for (String action : List.of("PAUSE", "RESUME", "DELETE")) {
+            assertThat(owner.send(post(bulkPath), Map.of("decks", mixed, "action", action)).getResponse().getStatus())
+                .isEqualTo(404);
+        }
+        assertThat(body(owner.send(get(first + "/cards"))).at("/deck/archived").asBoolean()).isFalse();
+        assertThat(StructuredEvents.named(output, "deck.archived")).isEmpty();
+        assertThat(StructuredEvents.named(output, "deck.deleted")).isEmpty();
+        var duplicate = Map.of("decks", List.of(selected.get(0), selected.get(0)), "action", "DELETE");
+        assertThat(owner.send(post(bulkPath), duplicate).getResponse().getStatus()).isEqualTo(422);
+
+        for (String action : List.of("PAUSE", "PAUSE", "RESUME")) {
+            var request = Map.of("decks", body(owner.send(get("/api/v1/decks"))).get("items"), "action", action);
+            assertThat(owner.send(post(bulkPath), request).getResponse().getStatus()).isEqualTo(204);
+            boolean paused = action.equals("PAUSE");
+            assertThat(body(owner.send(get(first + "/cards"))).at("/deck/archived").asBoolean()).isEqualTo(paused);
+            assertThat(body(owner.send(get(second + "/cards"))).at("/deck/archived").asBoolean()).isEqualTo(paused);
+            assertThat(
+                jdbc.queryForObject("select count(*) from review_logs where card_id = ?", Integer.class, ratedCard))
+                .isEqualTo(1);
+        }
+        assertThat(StructuredEvents.named(output, "deck.archived")).hasSize(2);
+        assertThat(StructuredEvents.named(output, "deck.restored")).hasSize(2);
+
+        var deletion = Map.of("decks", selected, "action", "DELETE");
+        assertThat(owner.send(post(bulkPath), deletion).getResponse().getStatus()).isEqualTo(204);
+        assertThat(owner.send(post(bulkPath), deletion).getResponse().getStatus()).isEqualTo(404);
+        assertThat(body(owner.send(get("/api/v1/decks"))).get("items").isEmpty()).isTrue();
+        assertThat(other.send(get(foreign + "/cards")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(rowsFor("review_logs", ratedCard)).isEqualTo(1);
+        assertThat(StructuredEvents.named(output, "deck.deletion_scheduled")).hasSize(2);
+        now.updateAndGet(time -> time.plusSeconds(60));
+        cleanup.purgeExpired();
+        assertThat(rowsFor("review_logs", ratedCard)).isZero();
+        assertThat(
+            StructuredEvents.named(output, "deck.deleted")
+                .stream()
+                .filter(event -> owner.id.toString().equals(event.at("/actor/id").asString())))
+            .hasSize(2);
+        assertThat(output.getAll()).doesNotContain(PRIVATE_TEXT);
+    }
+
+    @Test
+    void bulkDeleteRollsBackEarlierDecksAndEventsWhenLaterDeleteFails(CapturedOutput output) throws Exception {
+        var owner = new Browser();
+        var first = owner.createDeck("First rollback deck");
+        var second = owner.createDeck("Blocked rollback deck");
+        final long ratedCard = owner.addRatedCard(first, "Question retained after rollback");
+        var selected = body(owner.send(get("/api/v1/decks"))).get("items");
+        jdbc.execute("create table test_bulk_delete_guard (deck_id bigint references decks(id))");
+        try {
+            long blockedDeck = Long.parseLong(second.substring(second.lastIndexOf('/') + 1));
+            jdbc.update("insert into test_bulk_delete_guard values (?)", blockedDeck);
+            assertThat(
+                owner.send(post("/api/v1/decks/bulk"), Map.of("decks", selected, "action", "DELETE"))
+                    .getResponse()
+                    .getStatus())
+                .isEqualTo(204);
+            now.updateAndGet(time -> time.plusSeconds(60));
+            cleanup.purgeExpired();
+            assertThat(body(owner.send(get("/api/v1/decks"))).get("items").isEmpty()).isTrue();
+            assertThat(jdbc.queryForObject("select count(*) from decks where owner_id = ?", Integer.class, owner.id))
+                .isEqualTo(2);
+            assertThat(
+                jdbc.queryForObject(
+                    "select count(*) from deck_deletions where owner_id = ? and purged_at is null",
+                    Integer.class,
+                    owner.id))
+                .isEqualTo(1);
+            assertThat(
+                jdbc.queryForObject("select count(*) from review_logs where card_id = ?", Integer.class, ratedCard))
+                .isEqualTo(1);
+            assertThat(StructuredEvents.named(output, "deck.deleted")).isEmpty();
+        } finally {
+            jdbc.execute("drop table test_bulk_delete_guard");
+        }
+    }
+
+    @Test
+    void undoRestoresTheExactBulkDecksCardsSchedulesAndHistory() throws Exception {
+        var owner = new Browser();
+        final var other = new Browser();
+        var first = owner.createDeck("Biology");
+        var second = owner.createDeck("Chemistry");
+        final long card = owner.addRatedCard(first, "Cell structure");
+        owner.addRatedCard(second, "Chemical reaction");
+        assertThat(owner.send(put(second + "/archive")).getResponse().getStatus()).isEqualTo(204);
+        final var beforeFirst = body(owner.send(get(first + "/cards")));
+        final var beforeSecond = body(owner.send(get(second + "/cards")));
+        var selection = body(owner.send(get("/api/v1/decks"))).get("items");
+        var request = Map.of("decks", selection, "action", "DELETE");
+        var key = UUID.randomUUID();
+        final String undo = "/api/v1/decks/deletions/" + key + "/undo";
+        var saved = body(owner.send(post("/api/v1/decks/deletions").header("Idempotency-Key", key), request));
+
+        assertThat(Instant.parse(saved.at("/deletion/undoUntil").asString())).isEqualTo(now.get().plusSeconds(60));
+        assertThat(other.send(post(undo)).getResponse().getStatus()).isEqualTo(404);
+        assertThat(owner.send(get(first + "/cards")).getResponse().getStatus()).isEqualTo(404);
+        assertThat(owner.send(put(second + "/archive")).getResponse().getStatus()).isEqualTo(404);
+        assertThat(owner.send(delete("/api/v1/cards/" + card)).getResponse().getStatus()).isEqualTo(404);
+        assertThat(owner.rate(card, 1).getResponse().getStatus()).isEqualTo(404);
+        assertThat(body(owner.send(get("/api/v1/cards/due"))).get("totalCards").asInt()).isZero();
+        assertThat(body(owner.send(get("/api/v1/decks"))).at("/undoableDeletions/0")).isEqualTo(saved.get("deletion"));
+        assertThat(body(owner.send(post("/api/v1/decks/deletions").header("Idempotency-Key", key), request)))
+            .isEqualTo(saved);
+
+        now.updateAndGet(time -> time.plusSeconds(59));
+        assertThat(body(owner.send(post(undo))).get("items")).isEqualTo(selection);
+        assertThat(body(owner.send(get(first + "/cards")))).isEqualTo(beforeFirst);
+        assertThat(body(owner.send(get(second + "/cards")))).isEqualTo(beforeSecond);
+        assertThat(rowsFor("review_logs", card)).isEqualTo(1);
+        now.updateAndGet(time -> time.plusSeconds(1));
+        cleanup.purgeExpired();
+        assertThat(body(owner.send(post(undo))).get("items")).isEqualTo(selection);
+        assertThat(
+            body(owner.send(post("/api/v1/decks/deletions").header("Idempotency-Key", key), request))
+                .at("/deletion/restored")
+                .asBoolean())
+            .isTrue();
+        assertThat(body(owner.send(get("/api/v1/decks"))).get("items")).isEqualTo(selection);
+    }
+
+    @Test
+    void undoExpiresAtTheDeadlineAndPurgeTimingDoesNotAffectToday() throws Exception {
+        var owner = new Browser();
+        var deck = owner.createDeck("Biology");
+        final long card = owner.addRatedCard(deck, "Cell structure");
+        var selection = body(owner.send(get("/api/v1/decks"))).get("items");
+        var key = UUID.randomUUID();
+        final String undo = "/api/v1/decks/deletions/" + key + "/undo";
+        assertThat(
+            owner
+                .send(
+                    post("/api/v1/decks/deletions").header("Idempotency-Key", key),
+                    Map.of("decks", selection, "action", "DELETE"))
+                .getResponse()
+                .getStatus())
+            .isEqualTo(200);
+        assertThat(store.countDecks(owner.id, now.get())).isEqualTo(1);
+        assertThat(body(owner.send(get("/api/v1/cards/due"))).get("studyDays").toString()).contains("\"studied\":true");
+
+        now.updateAndGet(time -> time.plusSeconds(60));
+        assertThat(owner.send(post(undo)).getResponse().getStatus()).isEqualTo(410);
+        assertThat(store.countDecks(owner.id, now.get())).isZero();
+        assertThat(body(owner.send(get("/api/v1/decks"))).get("undoableDeletions").isEmpty()).isTrue();
+        var beforePurge = body(owner.send(get("/api/v1/cards/due")));
+        assertThat(beforePurge.get("studyDays").toString()).doesNotContain("\"studied\":true");
+        assertThat(rowsFor("review_logs", card)).isEqualTo(1);
+
+        cleanup.purgeExpired();
+        assertThat(rowsFor("review_logs", card)).isZero();
+        assertThat(rowsFor("schedules", card)).isZero();
+        assertThat(body(owner.send(get("/api/v1/cards/due")))).isEqualTo(beforePurge);
+
+        now.updateAndGet(time -> time.minusSeconds(1));
+        assertThat(owner.send(post(undo)).getResponse().getStatus()).isEqualTo(410);
+    }
+
+    @Test
+    void cleanupContinuesPastTheFirstPageWhenAnOwnerIsLocked() throws Exception {
+        var locked = new Browser();
+        var available = new Browser();
+        locked.createDeck("Busy deck");
+        jdbc.update("""
+            insert into decks(owner_id, title, created_at, updated_at)
+            select ?, 'Expired deck ' || number, now(), now() from generate_series(1, 101) number
+            """, available.id);
+        jdbc.update("""
+            insert into deck_deletions(owner_id, request_id, deck_ids, request_hash, undo_until)
+            select owner_id, gen_random_uuid(), array[id], decode('00', 'hex'), ?
+            from decks where owner_id in (?, ?)
+            """, now.get().atOffset(ZoneOffset.UTC), locked.id, available.id);
+        jdbc.update("""
+            update decks d set deletion_id = r.request_id
+            from deck_deletions r where r.owner_id = d.owner_id and r.deck_ids[1] = d.id and d.owner_id in (?, ?)
+            """, locked.id, available.id);
+
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            new TransactionTemplate(transactions).executeWithoutResult(_ -> {
+                jdbc.queryForObject("select id from users where id = ? for no key update", UUID.class, locked.id);
+                var purge = workers.submit(cleanup::purgeExpired);
+                assertThat(purge).succeedsWithin(10, TimeUnit.SECONDS);
+                assertThat(
+                    jdbc.queryForObject("select count(*) from decks where owner_id = ?", Long.class, available.id))
+                    .isZero();
+                assertThat(jdbc.queryForObject("select count(*) from decks where owner_id = ?", Long.class, locked.id))
+                    .isEqualTo(1);
+            });
+        }
+        cleanup.purgeExpired();
+        assertThat(jdbc.queryForObject("select count(*) from decks where owner_id = ?", Long.class, locked.id))
+            .isZero();
+    }
+
+    @Test
+    void deckAndCardCapacityStayReservedOnlyDuringTheUndoWindow() throws Exception {
+        var owner = new Browser();
+        final String recipient = owner.createDeck("Keep this deck");
+        String removed = owner.createDeck("Remove this deck");
+        jdbc.update("""
+            insert into decks(owner_id, title, created_at, updated_at)
+            select ?, 'Deck ' || number, now(), now() from generate_series(1, ?) number
+            """, owner.id, DeckService.MAX_DECKS_PER_LEARNER - 2);
+        jdbc.update("""
+            insert into cards(deck_id, position, question, answer, created_at, updated_at)
+            select d.id, number, 'Question', 'Answer', now(), now()
+            from decks d cross join generate_series(1, ?) number
+            where d.owner_id = ? and d.title = 'Remove this deck'
+            """, DeckService.MAX_CARDS_PER_LEARNER, owner.id);
+        assertThat(owner.send(delete(removed)).getResponse().getStatus()).isEqualTo(204);
+
+        final var newDeck = Map.of("title", "Another deck");
+        final var importedCards = Map.of("cards", List.of(card("Imported question", "Answer")));
+        var refusedDeck = owner.send(post("/api/v1/decks"), newDeck);
+        assertThat(refusedDeck.getResponse().getStatus()).isEqualTo(409);
+        assertThat(body(refusedDeck).get("reason").asString()).isEqualTo("DECK_LIMIT");
+        final var importKey = UUID.randomUUID();
+        var refusedImport = owner.send(post(recipient + "/import").header("Idempotency-Key", importKey), importedCards);
+        assertThat(refusedImport.getResponse().getStatus()).isEqualTo(409);
+        assertThat(body(refusedImport).get("reason").asString()).isEqualTo("CARD_LIMIT");
+
+        now.updateAndGet(time -> time.plusSeconds(60));
+        assertThat(owner.send(post("/api/v1/decks"), newDeck).getResponse().getStatus()).isEqualTo(201);
+        assertThat(
+            owner.send(post(recipient + "/import").header("Idempotency-Key", importKey), importedCards)
+                .getResponse()
+                .getStatus())
+            .isEqualTo(201);
+        assertThat(store.countCards(owner.id, now.get())).isEqualTo(1);
+    }
+
+    @Test
+    void changedDeckRejectsTheWholeConfirmedAction() throws Exception {
+        var owner = new Browser();
+        var first = owner.createDeck("First deck");
+        var second = owner.createDeck("Second deck");
+        long reviewedCard = owner.addRatedCard(first, "A card to preserve");
+        var original = body(owner.send(get("/api/v1/decks"))).get("items");
+
+        assertThat(owner.send(patch(second), Map.of("title", "New title")).getResponse().getStatus()).isEqualTo(200);
+        var rename = owner
+            .send(patch(second + "/rename"), Map.of("title", "Old draft", "expectedTitle", "Second deck"));
+        assertThat(rename.getResponse().getStatus()).isEqualTo(409);
+        assertThat(body(rename).get("reason").asText()).isEqualTo("STALE_DECK");
+        var delete = owner.send(post("/api/v1/decks/bulk"), Map.of("decks", original, "action", "DELETE"));
+        assertThat(delete.getResponse().getStatus()).isEqualTo(409);
+        assertThat(body(delete).get("reason").asText()).isEqualTo("STALE_DECK");
+        assertThat(body(owner.send(get(second + "/cards"))).at("/deck/title").asText()).isEqualTo("New title");
+        assertThat(
+            jdbc.queryForObject("select count(*) from review_logs where card_id = ?", Integer.class, reviewedCard))
+            .isEqualTo(1);
+
+        var beforePause = body(owner.send(get("/api/v1/decks"))).get("items");
+        assertThat(owner.send(put(second + "/archive")).getResponse().getStatus()).isEqualTo(204);
+        var pause = owner.send(post("/api/v1/decks/bulk"), Map.of("decks", beforePause, "action", "PAUSE"));
+        assertThat(pause.getResponse().getStatus()).isEqualTo(409);
+        assertThat(body(owner.send(get(first + "/cards"))).at("/deck/archived").asBoolean()).isFalse();
     }
 
     @Test
@@ -453,7 +728,15 @@ class DeckHttpTests {
         assertThat(atLimit.get("newCardsLeftToday").asInt()).isZero();
         assertThat(atLimit.get("newCards").asInt()).isEqualTo(1);
 
-        now.set(now.get().plus(Duration.ofDays(1)));
+        assertThat(
+            owner.send(delete(studiedDeck.substring(0, studiedDeck.length() - "/cards".length())))
+                .getResponse()
+                .getStatus())
+            .isEqualTo(204);
+        assertThat(newCardsLeftToday(owner, otherDeck)).isZero();
+        now.updateAndGet(time -> time.plusSeconds(60));
+        assertThat(newCardsLeftToday(owner, otherDeck)).isEqualTo(10);
+        now.updateAndGet(time -> time.plus(Duration.ofDays(1)));
         assertThat(newCardsLeftToday(owner, otherDeck)).isEqualTo(10);
     }
 
@@ -574,7 +857,88 @@ class DeckHttpTests {
         owner.send(delete(deckPath));
         assertThat(owner.send(post("/api/v1/decks").header("Idempotency-Key", key), title).getResponse().getStatus())
             .isEqualTo(409);
-        assertThat(store.countDecks(owner.id)).isZero();
+        assertThat(store.countDecks(owner.id, now.get())).isEqualTo(1);
+    }
+
+    @Test
+    void bulkCardDeletionRequiresTheWholeConfirmedSelection(CapturedOutput output) throws Exception {
+        var owner = new Browser();
+        var deck = owner.createDeck("Selected cards");
+        final long first = owner.addRatedCard(deck, PRIVATE_TEXT);
+        long second = owner.addRatedCard(deck, "Second");
+        long outsideDeck = owner.addRatedCard(owner.createDeck("Another deck"), "Outside");
+        var other = new Browser();
+        long foreign = other.addRatedCard(other.createDeck("Other learner"), "Foreign");
+        var selected = body(owner.send(get(deck + "/cards"))).get("items");
+        final var confirmed = List.of(selected.get(0), selected.get(1));
+        String path = deck + "/cards/bulk-delete";
+
+        for (long unavailable : List.of(outsideDeck, foreign)) {
+            var mixed = List.of(selected.get(0), Map.of("id", Long.toString(unavailable), "contentVersion", 1));
+            assertThat(owner.send(post(path), Map.of("cards", mixed)).getResponse().getStatus()).isEqualTo(404);
+        }
+        var duplicate = Map.of("cards", List.of(selected.get(0), selected.get(0)));
+        assertThat(owner.send(post(path), duplicate).getResponse().getStatus()).isEqualTo(422);
+        var stale = List.of(selected.get(0), Map.of("id", Long.toString(second), "contentVersion", 999));
+        assertThat(owner.send(post(path), Map.of("cards", stale)).getResponse().getStatus()).isEqualTo(409);
+        assertThat(rowsFor("review_logs", first)).isEqualTo(1);
+        assertThat(rowsFor("schedules", second)).isEqualTo(1);
+        assertThat(StructuredEvents.named(output, "card.deleted")).isEmpty();
+
+        assertThat(owner.send(post(path), Map.of("cards", confirmed)).getResponse().getStatus()).isEqualTo(204);
+        assertThat(body(owner.send(get(deck + "/cards"))).get("items").isEmpty()).isTrue();
+        assertThat(rowsFor("review_logs", first)).isZero();
+        assertThat(rowsFor("schedules", second)).isZero();
+        assertThat(rowsFor("schedules", outsideDeck)).isEqualTo(1);
+        assertThat(rowsFor("schedules", foreign)).isEqualTo(1);
+        assertThat(StructuredEvents.named(output, "card.deleted")).hasSize(2);
+        assertThat(output.getAll()).doesNotContain(PRIVATE_TEXT);
+    }
+
+    @Test
+    void bulkDeletionCheckDistinguishesUnchangedChangedAndDeletedSelections(CapturedOutput output) throws Exception {
+        var owner = new Browser();
+        var deck = owner.createDeck("Check pending deletion");
+        var card = owner.addRatedCard(deck, "Question to check");
+        final var other = new Browser();
+        final String path = deck + "/cards/bulk-delete";
+        final var selection = Map.of("cards", List.of(Map.of("id", Long.toString(card), "contentVersion", 1)));
+        assertThat(body(owner.send(post(path + "/check"), selection)).asString()).isEqualTo("UNCHANGED");
+        assertThat(other.send(post(path + "/check"), selection).getResponse().getStatus()).isEqualTo(404);
+        assertThat(
+            owner.send(patch("/api/v1/cards/" + card).header("X-Content-Version", 1), card("Edited question", "Answer"))
+                .getResponse()
+                .getStatus())
+            .isEqualTo(200);
+        assertThat(body(owner.send(post(path + "/check"), selection)).asString()).isEqualTo("CHANGED");
+        assertThat(rowsFor("review_logs", card)).isEqualTo(1);
+        assertThat(StructuredEvents.named(output, "card.deleted")).isEmpty();
+
+        var updated = Map.of("cards", List.of(Map.of("id", Long.toString(card), "contentVersion", 2)));
+        assertThat(owner.send(post(path), updated).getResponse().getStatus()).isEqualTo(204);
+        assertThat(body(owner.send(post(path + "/check"), updated)).asString()).isEqualTo("DELETED");
+        assertThat(StructuredEvents.named(output, "card.deleted")).hasSize(1);
+    }
+
+    @Test
+    void bulkCardDeletionRollsBackSchedulesAndHistoryWhenDeleteFails(CapturedOutput output) throws Exception {
+        var owner = new Browser();
+        var deck = owner.createDeck("Blocked card deletion");
+        final var first = owner.addRatedCard(deck, "The first card must stay");
+        final var second = owner.addRatedCard(deck, "A blocked card");
+        final var selection = body(owner.send(get(deck + "/cards"))).get("items");
+        jdbc.execute("create table test_bulk_card_delete_guard (card_id bigint references cards(id))");
+        try {
+            jdbc.update("insert into test_bulk_card_delete_guard values (?)", second);
+            assertThatThrownBy(() -> owner.send(post(deck + "/cards/bulk-delete"), Map.of("cards", selection)))
+                .hasCauseInstanceOf(DataIntegrityViolationException.class);
+            assertThat(body(owner.send(get(deck + "/cards"))).get("items").size()).isEqualTo(2);
+            assertThat(rowsFor("review_logs", first)).isEqualTo(1);
+            assertThat(rowsFor("schedules", second)).isEqualTo(1);
+            assertThat(StructuredEvents.named(output, "card.deleted")).isEmpty();
+        } finally {
+            jdbc.execute("drop table test_bulk_card_delete_guard");
+        }
     }
 
     @Test
@@ -597,6 +961,10 @@ class DeckHttpTests {
 
         assertThat(owner.send(delete(deckPath)).getResponse().getStatus()).isEqualTo(204);
         assertThat(owner.send(delete(deckPath)).getResponse().getStatus()).isEqualTo(404);
+        assertThat(rowsFor("review_logs", secondCard)).isEqualTo(1);
+        assertThat(rowsFor("schedules", secondCard)).isEqualTo(1);
+        now.updateAndGet(time -> time.plusSeconds(60));
+        cleanup.purgeExpired();
         assertThat(rowsFor("review_logs", secondCard)).isZero();
         assertThat(rowsFor("schedules", secondCard)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from decks where owner_id = ?", Integer.class, owner.id))
@@ -657,7 +1025,7 @@ class DeckHttpTests {
         assertThat(owner.send(post(deckPath + "/cards"), card("Question", "Answer")).getResponse().getStatus())
             .isEqualTo(401);
         assertThat(body(new Browser().send(get("/api/v1/decks"))).get("items").isEmpty()).isTrue();
-        assertThat(store.countCards(owner.id)).isZero();
+        assertThat(store.countCards(owner.id, now.get())).isZero();
     }
 
     @Test
@@ -744,7 +1112,7 @@ class DeckHttpTests {
             assertThat(refused.getResponse().getStatus()).isEqualTo(409);
             assertThat(body(refused).get("reason").asString()).isEqualTo("CREATE_CONFLICT");
         });
-        assertThat(store.countCards(owner.id)).isEqualTo(4);
+        assertThat(store.countCards(owner.id, now.get())).isEqualTo(4);
 
         var events = StructuredEvents.named(output, "deck.cards_imported");
         assertThat(events).hasSize(1);
@@ -768,7 +1136,7 @@ class DeckHttpTests {
                 assertThat(body(result.get()).get("importedCards").asInt()).isEqualTo(2);
             }
         }
-        assertThat(store.countCards(owner.id)).isEqualTo(2);
+        assertThat(store.countCards(owner.id, now.get())).isEqualTo(2);
         assertThat(StructuredEvents.named(output, "deck.cards_imported")).hasSize(1);
     }
 
@@ -788,7 +1156,7 @@ class DeckHttpTests {
             var results = workers.invokeAll(List.of(confirm, confirm));
             assertThat(List.of(results.get(0).get(), results.get(1).get())).containsExactlyInAnyOrder(201, 409);
         }
-        assertThat(store.countCards(owner.id)).isEqualTo(DeckService.MAX_CARDS_PER_LEARNER);
+        assertThat(store.countCards(owner.id, now.get())).isEqualTo(DeckService.MAX_CARDS_PER_LEARNER);
     }
 
     @Test
@@ -806,7 +1174,7 @@ class DeckHttpTests {
         assertThat(tooMany.getResponse().getStatus()).isEqualTo(409);
         assertThat(body(tooMany).get("reason").asString()).isEqualTo("CARD_LIMIT");
         assertThat(body(tooMany).get("availableCards").asInt()).isEqualTo(1);
-        assertThat(store.countCards(owner.id)).isEqualTo(DeckService.MAX_CARDS_PER_LEARNER - 1);
+        assertThat(store.countCards(owner.id, now.get())).isEqualTo(DeckService.MAX_CARDS_PER_LEARNER - 1);
 
         String key = UUID.randomUUID().toString();
         var lastCard = pasted(card("Last", "Card"));
@@ -843,7 +1211,7 @@ class DeckHttpTests {
         }
         var withoutKey = owner.send(post(deckPath + "/import"), pasted(card("Question", "Answer")));
         assertThat(withoutKey.getResponse().getStatus()).isEqualTo(400);
-        assertThat(store.countCards(owner.id)).isZero();
+        assertThat(store.countCards(owner.id, now.get())).isZero();
         assertThat(StructuredEvents.named(output, "deck.cards_imported")).isEmpty();
 
         var largest = Map.of(
@@ -875,7 +1243,7 @@ class DeckHttpTests {
         assertThat(body(replay).get("importedCards").asInt()).isEqualTo(1);
         var fresh = owner.send(post(deckPath + "/import").header("Idempotency-Key", UUID.randomUUID()), rows);
         assertThat(fresh.getResponse().getStatus()).isEqualTo(422);
-        assertThat(store.countCards(owner.id)).isEqualTo(1);
+        assertThat(store.countCards(owner.id, now.get())).isEqualTo(1);
     }
 
     @Test
@@ -894,17 +1262,17 @@ class DeckHttpTests {
                 .header("X-Revue-Learner", owner.username),
             rows);
         assertThat(namingOwner.getResponse().getStatus()).isEqualTo(403);
-        assertThat(store.countCards(other.id)).isZero();
+        assertThat(store.countCards(other.id, now.get())).isZero();
 
         var ownImport = owner.send(post(deckPath + "/import").header("Idempotency-Key", key), rows);
         assertThat(ownImport.getResponse().getStatus()).isEqualTo(201);
-        assertThat(store.countCards(owner.id)).isEqualTo(1);
+        assertThat(store.countCards(owner.id, now.get())).isEqualTo(1);
         var csrfless = post(deckPath + "/import").header("Idempotency-Key", UUID.randomUUID())
             .contentType("application/json")
             .content(json.writeValueAsString(rows))
             .cookie(owner.cookies.get("SESSION"));
         assertThat(mvc.perform(csrfless).andReturn().getResponse().getStatus()).isEqualTo(403);
-        assertThat(store.countCards(owner.id)).isEqualTo(1);
+        assertThat(store.countCards(owner.id, now.get())).isEqualTo(1);
     }
 
     @Test

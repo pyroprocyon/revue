@@ -1,0 +1,269 @@
+import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X } from 'lucide-react';
+import { useCallback, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { IconButton, roundIconButton } from './IconButton';
+import type { ToastEntry, ToastMessage } from './toast';
+
+const icons = { success: CircleCheck, info: Info, warning: TriangleAlert, error: CircleAlert, pending: LoaderCircle };
+const TOAST_FADE_OUT_MS = 110;
+
+export default function ToastViewport({
+  entries,
+  paused,
+}: Readonly<{ entries: readonly ToastEntry[]; paused: boolean }>) {
+  const modal = useOpenDialog();
+  const parent = toastParent(modal, entries.at(-1)?.message.dialog, paused);
+  const viewport = useRef<HTMLDivElement>(null);
+  const focusedEntry = useRef(0);
+  const claimFocus = useCallback((id: number) => {
+    if (focusedEntry.current >= id) return false;
+    focusedEntry.current = id;
+    return true;
+  }, []);
+  const focusSuperseded = useCallback((id: number) => focusedEntry.current > id, []);
+  useToastPosition(viewport, parent);
+  const visible = entries.filter((entry) => toastParent(modal, entry.message.dialog, paused) === parent);
+  if (!parent) return null;
+
+  return createPortal(
+    <div ref={viewport} className="toast-viewport" data-toast-stack={visible.length > 1 || undefined}>
+      {visible.map((entry) => (
+        <ToastSurface
+          key={entry.id}
+          entry={entry}
+          parent={parent}
+          claimFocus={claimFocus}
+          focusSuperseded={focusSuperseded}
+        />
+      ))}
+    </div>,
+    parent,
+  );
+}
+
+function ToastSurface({
+  entry,
+  parent,
+  claimFocus,
+  focusSuperseded,
+}: Readonly<{
+  entry: ToastEntry;
+  parent: HTMLElement;
+  claimFocus: (id: number) => boolean;
+  focusSuperseded: (id: number) => boolean;
+}>) {
+  const surface = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const titleRef = useRef<HTMLElement>(null);
+  const focusedControl = useRef<HTMLElement | null>(null);
+  const titleId = useId();
+  const detailId = useId();
+  const { expiresAt } = entry;
+  const { tone, title, detail, focusTitle, action } = entry.message;
+  const Icon = icons[tone];
+  const hasAction = action !== undefined;
+  useLayoutEffect(() => {
+    const element = surface.current;
+    if (!parent || !element?.animate) return;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const frames = reduceMotion
+      ? [{ opacity: 0 }, { opacity: 1 }]
+      : [
+          { opacity: 0, transform: 'scale(0.97)' },
+          { opacity: 1, transform: 'scale(1)' },
+        ];
+    const entrance = element.animate(frames, {
+      duration: reduceMotion ? 100 : 180,
+      easing: getComputedStyle(element).getPropertyValue('--ease-enter').trim() || 'ease-out',
+      fill: 'backwards',
+    });
+    return () => entrance.cancel();
+  }, [entry.id, parent]);
+  useLayoutEffect(() => {
+    if (!parent || expiresAt === undefined) return;
+    const fade = surface.current?.animate?.([{ opacity: 1 }, { opacity: 0 }], {
+      duration: TOAST_FADE_OUT_MS,
+      delay: expiresAt - performance.now() - TOAST_FADE_OUT_MS,
+      fill: 'forwards',
+    });
+    return () => fade?.cancel();
+  }, [expiresAt, parent]);
+  useLayoutEffect(() => {
+    if (!parent) return;
+    const focusedTitle = focusTitle ? titleRef.current : null;
+    const displayed = surface.current;
+    const autoFocusTarget = action?.focus ? button.current : focusedTitle;
+    if (autoFocusTarget && claimFocus(entry.id)) autoFocusTarget.focus({ preventScroll: true });
+    return () => {
+      const active = document.activeElement;
+      const lastFocused = focusedControl.current;
+      const lostFocus = active === document.body && lastFocused && !lastFocused.isConnected;
+      if (!displayed?.contains(active) && !lostFocus) return;
+      const fallback =
+        parent.closest('dialog')?.querySelector<HTMLElement>('[tabindex="-1"]') ??
+        document.querySelector<HTMLElement>('main h1') ??
+        document.querySelector<HTMLElement>('main');
+      queueMicrotask(() => {
+        const sameToast = displayed?.isConnected && displayed.dataset.toastViewport === String(entry.id);
+        if (focusSuperseded(entry.id) || sameToast) return;
+        if (displayed?.contains(document.activeElement) || document.activeElement === document.body) {
+          fallback?.focus({ preventScroll: true });
+        }
+      });
+    };
+  }, [entry.id, hasAction, action?.focus, focusTitle, parent, claimFocus, focusSuperseded]);
+  if (!parent) return null;
+  const titleProps = {
+    id: titleId,
+    ref: (element: HTMLElement | null) => {
+      titleRef.current = element;
+    },
+    tabIndex: focusTitle ? -1 : undefined,
+    className: 'toast-title',
+  };
+
+  return (
+    <div
+      ref={surface}
+      className="revue-toast"
+      data-toast-viewport={entry.id}
+      data-tone={tone}
+      data-prominent-action={action?.prominent || undefined}
+      onFocus={(event) => {
+        focusedControl.current = event.target;
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) focusedControl.current = null;
+      }}
+    >
+      <span className="toast-icon">
+        <Icon aria-hidden="true" />
+      </span>
+      <div className="toast-copy">
+        {tone === 'error' ? (
+          <p {...titleProps} role="alert">
+            {title}
+          </p>
+        ) : (
+          <output {...titleProps}>{title}</output>
+        )}
+        {detail && (
+          <p id={detailId} className="toast-detail">
+            {detail}
+          </p>
+        )}
+        {action && (
+          <button
+            ref={button}
+            type="button"
+            className="toast-action pressable"
+            aria-describedby={detail ? `${titleId} ${detailId}` : titleId}
+            onClick={() => void action.run()}
+          >
+            <span>{action.label}</span>
+          </button>
+        )}
+      </div>
+      <IconButton
+        label="Dismiss notification"
+        aria-describedby={detail ? `${titleId} ${detailId}` : titleId}
+        className={`toast-dismiss ${roundIconButton}`}
+        onClick={entry.dismiss}
+      >
+        <X aria-hidden="true" className="size-[min(1rem,24px)]" />
+      </IconButton>
+    </div>
+  );
+}
+
+function openDialog() {
+  return [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
+}
+
+function useOpenDialog() {
+  const [modal, setModal] = useState(openDialog);
+  useLayoutEffect(() => {
+    const update = () => setModal(openDialog());
+    const changes = new MutationObserver(update);
+    changes.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+    update();
+    return () => changes.disconnect();
+  }, []);
+  return modal;
+}
+
+function toastParent(modal: HTMLDialogElement | undefined, dialog: ToastMessage['dialog'], paused: boolean) {
+  if (paused) return null;
+  if (!modal) return document.body;
+  return dialog && modal.classList.contains(dialog) ? modal : null;
+}
+
+function useToastPosition(viewport: RefObject<HTMLDivElement | null>, parent: HTMLElement | null) {
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (!element) return;
+    let frame = 0;
+    const cardScreen = parent?.classList.contains('workspace-sheet');
+    const phone = window.matchMedia?.('(width < 40rem)');
+    const desktop = window.matchMedia?.('(width >= 64rem)');
+    const nav = document.querySelector<HTMLElement>('.workspace-navigation');
+    const heading = document.querySelector<HTMLElement>('.workspace-content h1');
+    let dock: Element | null = null;
+    const dimensions = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+
+    const update = () => {
+      const measuredDock = document.querySelector('.paste-preview-page .paste-actions');
+      if (measuredDock !== dock) {
+        if (dock) dimensions?.unobserve(dock);
+        if (measuredDock) dimensions?.observe(measuredDock);
+        dock = measuredDock;
+      }
+      const bottom = (phone?.matches ?? window.innerWidth < 640) ? bottomInset(cardScreen, nav, dock) : 12;
+      const top =
+        (desktop?.matches ?? window.innerWidth >= 1024)
+          ? 40
+          : tabletTop(element.offsetHeight, nav?.getBoundingClientRect(), heading);
+      element.style.setProperty('--toast-top', `${top}px`);
+      element.style.setProperty('--toast-bottom', `${bottom}px`);
+    };
+
+    function schedule() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    }
+
+    const changes = new MutationObserver(schedule);
+    changes.observe(document.body, { subtree: true, childList: true });
+    dimensions?.observe(element);
+    if (nav) dimensions?.observe(nav);
+    if (heading) dimensions?.observe(heading);
+    update();
+    window.addEventListener('resize', schedule);
+    window.addEventListener('scroll', schedule, { passive: true });
+    return () => {
+      changes.disconnect();
+      dimensions?.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', schedule);
+    };
+  }, [parent, viewport]);
+}
+
+function bottomInset(cardScreen: boolean | undefined, nav: HTMLElement | null, dock: Element | null) {
+  if (cardScreen) return 48;
+  return window.innerHeight - Math.min(floatingTop(nav), floatingTop(dock)) + 12;
+}
+
+function floatingTop(control: Element | null) {
+  if (!control) return window.innerHeight;
+  const { position } = getComputedStyle(control);
+  if (position !== 'fixed' && position !== 'sticky') return window.innerHeight;
+  const { top, height } = control.getBoundingClientRect();
+  return height > 0 && top > 0 && top < window.innerHeight ? top : window.innerHeight;
+}
+
+function tabletTop(height: number, nav: DOMRect | undefined, heading: HTMLElement | null) {
+  if (!nav?.height || nav.bottom < 16 || !heading) return 24;
+  return nav.bottom + Math.max(8, (heading.getBoundingClientRect().top - nav.bottom - height) / 2);
+}

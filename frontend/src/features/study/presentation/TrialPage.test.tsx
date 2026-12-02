@@ -37,7 +37,7 @@ describe('Five-card trial', () => {
     expect(screen.getByText('Card 1 of 5')).toBeDefined();
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Question 1?' }));
     expect(screen.queryByRole('heading', { name: 'Answer 1.' })).toBeNull();
-    expect(screen.queryByRole('dialog', { name: 'Source' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Source|Card details)$/ })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Rate your answer' })).toBeNull();
     const checkAnswer = screen.getByRole('button', { name: 'Show answer', description: recallHintText });
     expect(screen.getByRole('heading', { name: 'Question 1?', description: recallHintText })).toBeDefined();
@@ -61,7 +61,7 @@ describe('Five-card trial', () => {
       'Source',
     ]);
     expect(details.getByText('Grade 6 book, page 45')).toBeDefined();
-    click('Done');
+    click('Close card details');
     expect(screen.getByText('Published by Revue')).toBeDefined();
     const ratings = within(screen.getByRole('group', { name: 'Rate your answer' }))
       .getAllByRole('button')
@@ -81,9 +81,9 @@ describe('Five-card trial', () => {
     click('Show answer');
 
     expect(screen.getByRole('heading', { name: 'Answer 2.' })).toBeDefined();
-    click('Source');
+    click('Card details');
     expect(
-      within(screen.getByRole('dialog', { name: 'Source' })).getByText('Source: Class notes, page 2'),
+      within(screen.getByRole('dialog', { name: 'Card details' })).getByText('Source: Class notes, page 2'),
     ).toBeDefined();
     expect(screen.getByText('Published by Revue')).toBeDefined();
     expect(screen.queryByText(/^Note/)).toBeNull();
@@ -96,7 +96,7 @@ describe('Five-card trial', () => {
 
     click('Show answer');
 
-    click('Source');
+    click('Card details');
     expect(screen.getByRole('link', { name: 'Class handout' }).getAttribute('href')).toBe(
       'https://example.com/handout-3',
     );

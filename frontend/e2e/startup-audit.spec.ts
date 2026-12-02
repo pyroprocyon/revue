@@ -419,7 +419,7 @@ async function seedLearner(browser: Browser, origin: string) {
     await page.getByLabel('Answer', { exact: true }).fill('Water crossing a membrane.');
     await page.getByRole('button', { name: 'Save card', exact: true }).click();
     const editor = page.getByRole('dialog', { name: 'New card' });
-    await editor.getByRole('button', { name: 'Done', exact: true }).click();
+    await editor.getByRole('button', { name: 'Close new card editor', exact: true }).click();
     const review = await page.getByRole('link', { name: 'Start review', exact: true }).getAttribute('href');
     if (!review) throw new Error('Seeded deck is missing its review link');
     return { deck: new URL(page.url()).pathname, review, storage: await context.storageState() };

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { focusManager } from '@tanstack/react-query';
 import { historyCards, historySet } from '../test/fixtures';
 import { jsonResponse, renderApp } from '../test/renderApp';
-import { indigoGlassButton, secondaryButton } from '../shared/ui/buttonStyles';
+import { blueAccentButton, secondaryButton } from '../shared/ui/buttonStyles';
 import { shouldWaitForSession, saveSignedInHint } from '../shared/navigation/signedInHint';
 
 function pendingSession() {
@@ -183,7 +183,7 @@ describe('session-dependent navigation', () => {
       expect(another.className).toBe(secondaryButton);
       expect(back.className).toBe(secondaryButton);
       await session.finish(signedIn);
-      await waitFor(() => expect((signedIn ? back : another).className).toBe(indigoGlassButton));
+      await waitFor(() => expect((signedIn ? back : another).className).toContain(blueAccentButton));
       expect((signedIn ? another : back).className).toBe(secondaryButton);
       expect(document.activeElement).toBe(heading);
     },

@@ -5,7 +5,9 @@ import com.revue.reviews.domain.DailyReviewScheduler;
 import com.revue.reviews.domain.DeckTitle;
 import com.revue.reviews.domain.MemoryModel;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -20,6 +22,7 @@ public class DeckService {
     public static final int MAX_DECKS_PER_LEARNER = 50;
     public static final int MAX_CARDS_PER_LEARNER = 5000;
     public static final int MAX_CARDS_PER_IMPORT = 200;
+    private static final Duration DELETION_WINDOW = Duration.ofSeconds(60);
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_SEARCH_LENGTH = 200;
     private final LearnerAccess learners;
@@ -36,6 +39,25 @@ public class DeckService {
 
     /** A deck title as the learner typed it, before it is checked. */
     public record DeckDraft(@Nullable String title) {
+    }
+
+    /** A rename confirmed against the exact title the learner saw. */
+    public record RenameDraft(@Nullable String title, @Nullable String expectedTitle) {
+    }
+
+    /** Pause and resume preserve the existing review history; delete removes it. */
+    public enum BulkAction {
+        PAUSE,
+        RESUME,
+        DELETE
+    }
+
+    /** The identity and state of one selected deck before confirmation. */
+    public record SelectedDeck(@Nullable String id, @Nullable String title, @Nullable Boolean archived) {
+    }
+
+    /** One action applied atomically to every confirmed target. */
+    public record BulkDraft(@Nullable List<@Nullable SelectedDeck> decks, @Nullable BulkAction action) {
     }
 
     /** Card text as the learner typed it, before it is checked. */
@@ -61,7 +83,7 @@ public class DeckService {
     }
 
     public DeckStore.Deck createDeck(DeckDraft draft, @Nullable UUID requestId) {
-        DeckTitle title = checkedTitle(draft);
+        DeckTitle title = checkedTitle(draft.title());
         UUID learner = learners.lockCurrent();
         if (requestId != null) {
             var replay = store.replayDeck(learner, requestId, title);
@@ -69,31 +91,78 @@ public class DeckService {
                 return replay.get();
             }
         }
-        if (store.countDecks(learner) >= MAX_DECKS_PER_LEARNER) {
+        if (store.countDecks(learner, clock.instant()) >= MAX_DECKS_PER_LEARNER) {
             throw new DeckProblem(DeckProblem.Kind.DECK_LIMIT);
         }
         return store.createDeck(learner, title, requestId);
     }
 
     @Transactional(propagation = Propagation.SUPPORTS)
-    public List<DeckStore.Deck> decks() {
-        return store.decks(learners.current());
+    public DeckStore.DeckList decks() {
+        return store.decks(learners.current(), clock.instant());
     }
 
-    public DeckStore.Deck renameDeck(long deckId, DeckDraft draft) {
-        DeckTitle title = checkedTitle(draft);
-        return store.renameDeck(learners.lockCurrent(), deckId, title).orElseThrow(DeckService::notFound);
+    public DeckStore.Deck renameDeck(long deckId, @Nullable String newTitle, @Nullable String expectedTitle) {
+        DeckTitle title = checkedTitle(newTitle);
+        return store.renameDeck(learners.lockCurrent(), deckId, title, expectedTitle)
+            .orElseThrow(DeckService::notFound);
     }
 
     public void setArchived(long deckId, boolean archived) {
         store.setArchived(learners.lockCurrent(), deckId, archived);
     }
 
-    /** Deletes the deck together with its cards and the learner's review history of them. */
-    public void deleteDeck(long deckId) {
-        if (!store.deleteDeck(learners.lockCurrent(), deckId)) {
-            throw notFound();
+    public DeckStore.Deletion deleteDeck(long deckId, UUID requestId) {
+        return hideDecks(learners.lockCurrent(), requestId, List.of(deckId), List.of());
+    }
+
+    public DeckStore.@Nullable Deletion applyBulkAction(BulkDraft draft, UUID requestId) {
+        BulkAction action = draft.action();
+        if (action == null) {
+            throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
         }
+        var targets = checkedDeckSelection(draft.decks());
+        UUID learner = learners.lockCurrent();
+        if (action == BulkAction.DELETE) {
+            return hideDecks(learner, requestId, targets.stream().map(DeckStore.ActionTarget::id).toList(), targets);
+        }
+        store.setArchived(learner, targets, action == BulkAction.PAUSE);
+        return null;
+    }
+
+    private DeckStore.Deletion hideDecks(
+        UUID learner,
+        UUID requestId,
+        List<Long> ids,
+        List<DeckStore.ActionTarget> targets) {
+        return store.hideDecks(learner, requestId, ids, targets, clock.instant().plus(DELETION_WINDOW));
+    }
+
+    public DeckStore.Restoration undoDeletion(UUID requestId) {
+        return store.undoDeletion(learners.lockCurrent(), requestId, clock.instant());
+    }
+
+    private static List<DeckStore.ActionTarget> checkedDeckSelection(@Nullable List<@Nullable SelectedDeck> decks) {
+        if (decks == null || decks.isEmpty() || decks.size() > MAX_DECKS_PER_LEARNER) {
+            throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
+        }
+        var ids = new HashSet<Long>();
+        var targets = new ArrayList<DeckStore.ActionTarget>(decks.size());
+        for (SelectedDeck deck : decks) {
+            if (deck == null || deck.id() == null || deck.title() == null || deck.archived() == null) {
+                throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
+            }
+            try {
+                long id = Long.parseLong(deck.id());
+                if (id <= 0 || !ids.add(id)) {
+                    throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
+                }
+                targets.add(new DeckStore.ActionTarget(id, deck.title(), deck.archived()));
+            } catch (NumberFormatException error) {
+                throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION, error);
+            }
+        }
+        return targets;
     }
 
     /** Reads the deck and the cards that follow the given card, in the order they were added. */
@@ -180,8 +249,58 @@ public class DeckService {
         }
     }
 
+    /** All cards in this selection are deleted in one transaction. */
+    public record CardDeletion(@Nullable List<@Nullable SelectedCard> cards) {
+    }
+
+    /** Card identity and the content version shown before confirmation. */
+    public record SelectedCard(@Nullable String id, @Nullable Integer contentVersion) {
+    }
+
+    public void deleteCards(long deckId, CardDeletion draft) {
+        var targets = checkedCardSelection(draft);
+        store.deleteCards(learners.lockCurrent(), deckId, targets);
+    }
+
+    public DeckStore.CardDeletionState cardDeletionState(long deckId, CardDeletion draft) {
+        var targets = checkedCardSelection(draft);
+        return store.cardDeletionState(learners.lockCurrent(), deckId, targets);
+    }
+
+    private static List<DeckStore.CardDeleteTarget> checkedCardSelection(CardDeletion draft) {
+        var selection = draft.cards();
+        if (selection == null || selection.isEmpty() || selection.size() > MAX_CARDS_PER_LEARNER) {
+            throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
+        }
+        var ids = new HashSet<Long>();
+        var targets = new ArrayList<DeckStore.CardDeleteTarget>(selection.size());
+        for (SelectedCard card : selection) {
+            var target = checkedCardDeletion(card);
+            if (!ids.add(target.id())) {
+                throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
+            }
+            targets.add(target);
+        }
+        return targets;
+    }
+
+    private static DeckStore.CardDeleteTarget checkedCardDeletion(@Nullable SelectedCard card) {
+        if (card == null || card.id() == null || card.contentVersion() == null || card.contentVersion() < 1) {
+            throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
+        }
+        try {
+            long id = Long.parseLong(card.id());
+            if (id <= 0) {
+                throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
+            }
+            return new DeckStore.CardDeleteTarget(id, card.contentVersion());
+        } catch (NumberFormatException error) {
+            throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION, error);
+        }
+    }
+
     private void requireRoomFor(UUID learner, int newCards) {
-        long availableCards = Math.max(0, MAX_CARDS_PER_LEARNER - store.countCards(learner));
+        long availableCards = Math.max(0, MAX_CARDS_PER_LEARNER - store.countCards(learner, clock.instant()));
         if (newCards > availableCards) {
             throw DeckProblem.cardLimit(availableCards);
         }
@@ -208,9 +327,9 @@ public class DeckService {
         }
     }
 
-    private static DeckTitle checkedTitle(DeckDraft draft) {
+    private static DeckTitle checkedTitle(@Nullable String title) {
         try {
-            return new DeckTitle(draft.title());
+            return new DeckTitle(title);
         } catch (IllegalArgumentException invalid) {
             throw new DeckProblem(DeckProblem.Kind.INVALID_TEXT, invalid);
         }

@@ -71,8 +71,22 @@ test('reviewer search keeps touch focus and restores the keyboard ring', async (
 test('daily limit choices show a ring for keyboard selection and use the selected style on touch', async ({ page }) => {
   await page.route('**/api/v1/me/study-settings', (route) => route.fulfill({ json: { dailyNewCardLimit: 10 } }));
   await page.goto('/account');
+  const choices = page.getByRole('group', { name: 'Daily new cards' });
   const limit = page.getByRole('radio', { name: '20 per day' });
   const label = limit.locator('..');
+  await expect(choices).toBeVisible();
+  const corner = await choices.evaluate((element) => {
+    const frame = element.getBoundingClientRect();
+    const option = element.querySelector('label')!.getBoundingClientRect();
+    return {
+      inlineInset: option.left - frame.left,
+      blockInset: option.top - frame.top,
+      frameRadius: Math.min(frame.height / 2, Number.parseFloat(getComputedStyle(element).borderTopLeftRadius)),
+      optionRadius: option.height / 2,
+    };
+  });
+  expect(corner.inlineInset).toBeCloseTo(corner.blockInset);
+  expect(corner.frameRadius).toBeCloseTo(corner.optionRadius + corner.blockInset);
   await label.tap();
   await expect(limit).toBeChecked();
   await expect(label).toHaveCSS('outline-style', 'none');

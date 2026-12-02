@@ -82,11 +82,16 @@ class SessionAndPoolSettingsTests {
             .filter(CronTask.class::isInstance)
             .map(CronTask.class::cast)
             .toList();
-        assertThat(cronTasks).singleElement().extracting(CronTask::getExpression).isEqualTo("0 0 12 * * *");
+        assertThat(cronTasks).extracting(CronTask::getExpression)
+            .containsExactlyInAnyOrder("0 0 12 * * *", "0 5 12 * * *");
+        var sessionTask = cronTasks.stream()
+            .filter(task -> task.getExpression().equals("0 0 12 * * *"))
+            .findFirst()
+            .orElseThrow();
 
         // 11:00 in Manila (UTC+8, no daylight saving) is 03:00 UTC; noon there is 04:00 UTC.
         Clock elevenInManila = Clock.fixed(Instant.parse("2026-11-06T03:00:00Z"), ZoneOffset.UTC);
-        Instant nextRun = cronTasks.getFirst().getTrigger().nextExecution(new SimpleTriggerContext(elevenInManila));
+        Instant nextRun = sessionTask.getTrigger().nextExecution(new SimpleTriggerContext(elevenInManila));
         assertThat(nextRun).isEqualTo(Instant.parse("2026-11-06T04:00:00Z"));
     }
 

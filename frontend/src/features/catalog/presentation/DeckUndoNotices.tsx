@@ -1,0 +1,423 @@
+import { useContext, useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { deckKeys } from '../../../shared/cache/queryKeys';
+import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
+import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
+import { toast, type ToastMessage } from '../../../shared/ui/toast';
+import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
+import { useLocation } from 'react-router';
+import {
+  DeckFailure,
+  type Deck,
+  type DeckActionTarget,
+  type DeckDeletion,
+  type DeckGateway,
+  type DeckList,
+} from '../application/decks';
+import { useDeckGateway } from './DeckProvider';
+import { refreshDeckQueries, refreshDeckStudyQueries } from './useDecks';
+
+const hintKey = 'revue.deck-undo-window';
+const recoveryDelays = [750, 2_000, 6_000, 12_000];
+
+type UndoHint = { session: string; expiresAt: number; pending: Record<string, number> };
+
+function readUndoHint(session: string): UndoHint {
+  const empty: UndoHint = { session, expiresAt: 0, pending: {} };
+  try {
+    const value = JSON.parse(sessionStorage.getItem(hintKey) ?? 'null') as UndoHint | null;
+    if (value?.session !== session) return empty;
+    const now = Date.now();
+    return {
+      ...value,
+      pending: Object.fromEntries(Object.entries(value.pending ?? {}).filter(([, until]) => until > now)),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function writeUndoHint(hint: UndoHint) {
+  try {
+    sessionStorage.setItem(hintKey, JSON.stringify(hint));
+  } catch {
+    // Library can discover outstanding deletions from its normal server response.
+  }
+}
+
+function rememberUndoWindow(session: string, expiresAt: number, resolvedRequest?: string) {
+  const hint = readUndoHint(session);
+  if (resolvedRequest) delete hint.pending[resolvedRequest];
+  writeUndoHint({ ...hint, expiresAt: Math.max(hint.expiresAt, expiresAt) });
+}
+
+export async function requestDeckDeletion(
+  gateway: DeckGateway,
+  username: string,
+  targets: DeckActionTarget[],
+  requestId: string,
+  session: string,
+) {
+  const hint = readUndoHint(session);
+  hint.pending[requestId] = Date.now() + 90_000;
+  writeUndoHint(hint);
+  try {
+    return await gateway.deleteConfirmed(username, targets, requestId);
+  } catch (error) {
+    if (session === sessionSnapshot() && error instanceof DeckFailure && error.reason !== 'unknown') {
+      rememberUndoWindow(session, 0, requestId);
+    }
+    throw error;
+  }
+}
+
+export function recordDeckDeletion(client: QueryClient, username: string, deletion: DeckDeletion, session: string) {
+  return recordDeckDeletions(client, username, [deletion], session);
+}
+
+async function recordDeckDeletions(client: QueryClient, username: string, deletions: DeckDeletion[], session: string) {
+  if (sessionSnapshot() !== session) return;
+  for (const deletion of deletions) {
+    rememberUndoWindow(session, deletion.restored ? 0 : deletion.expiresAt, deletion.requestId);
+  }
+  const hiddenDeletions = deletions.filter(({ restored }) => !restored);
+  if (!hiddenDeletions.length) return;
+  const hiddenIds = new Set(hiddenDeletions.flatMap(({ deckIds }) => deckIds));
+  const requestIds = new Set(hiddenDeletions.map(({ requestId }) => requestId));
+  const queryKey = deckKeys.list(username);
+  const pages = Array.from(hiddenIds, (id) => ({ queryKey: deckKeys.cardPages(username, id) }));
+  await Promise.all([client.cancelQueries({ queryKey }), ...pages.map((page) => client.cancelQueries(page))]);
+  if (sessionSnapshot() !== session) return;
+  pages.forEach((page) => client.removeQueries(page));
+  const now = Date.now();
+  client.setQueryData<DeckList>(queryKey, (previous) => ({
+    items: previous?.items?.filter((deck) => !hiddenIds.has(deck.id)),
+    undoableDeletions: [
+      ...(previous?.undoableDeletions ?? []).filter(
+        (item) => !requestIds.has(item.requestId) && item.studyRefreshAt > now,
+      ),
+      ...hiddenDeletions.filter(({ studyRefreshAt }) => studyRefreshAt >= now),
+    ],
+  }));
+}
+
+export async function checkDeckDeletion(
+  client: QueryClient,
+  gateway: ReturnType<typeof useDeckGateway>,
+  username: string,
+) {
+  const queryKey = deckKeys.list(username);
+  await client.cancelQueries({ queryKey });
+  return client.query({
+    queryKey,
+    queryFn: ({ signal }) => gateway.list(username, signal),
+    staleTime: 0,
+    retry: false,
+    networkMode: 'always',
+  });
+}
+
+export function DeckUndoNotices({ username }: Readonly<{ username: string }>) {
+  const gateway = useDeckGateway();
+  const client = useQueryClient();
+  const location = useLocation();
+  const paused = useContext(InteractionPausedContext);
+  const { data } = useQuery({
+    queryKey: deckKeys.list(username),
+    queryFn: ({ signal }) => gateway.list(username, signal),
+    enabled: false,
+  });
+
+  useEffect(() => {
+    if (paused) return;
+    const session = sessionSnapshot();
+    const hint = readUndoHint(session);
+    const queryKey = deckKeys.list(username);
+    const hasPendingWrite = Object.keys(hint.pending).length > 0;
+    const hasList = client.getQueryData<DeckList>(queryKey)?.items !== undefined;
+    if (!hasPendingWrite && (hasList || hint.expiresAt <= Date.now())) return;
+    const listQuery = {
+      queryKey,
+      queryFn: ({ signal }: { signal: AbortSignal }) => gateway.list(username, signal),
+      retry: false,
+      staleTime: 0,
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+
+    async function recover(attempt: number) {
+      if (cancelled || sessionSnapshot() !== session) return;
+      try {
+        const result = await client.query(listQuery);
+        if (cancelled || sessionSnapshot() !== session) return;
+        const pending = readUndoHint(session).pending;
+        const recovered = result.undoableDeletions.filter((deletion) => pending[deletion.requestId] !== undefined);
+        if (recovered.length) await recordDeckDeletions(client, username, recovered, session);
+        if (recovered.length && sessionSnapshot() === session) {
+          await refreshDeckQueries(client, username, 'none');
+        }
+      } catch {
+        if (cancelled || sessionSnapshot() !== session) return;
+      }
+      const delay = recoveryDelays[attempt];
+      const pending = Object.values(readUndoHint(session).pending);
+      if (delay !== undefined && pending.some((until) => until > Date.now() + delay)) {
+        timer = setTimeout(() => void recover(attempt + 1), delay);
+      }
+    }
+
+    void recover(0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [client, gateway, location.key, paused, username]);
+
+  useRefreshWhenDeletionEnds(client, gateway, username, data?.undoableDeletions);
+
+  const [feedback, setFeedback] = useState<{ title: string; tone?: 'success' | 'warning' } | null>(null);
+  useToastFeedback(feedback?.tone ?? 'success', feedback?.title ?? null);
+  return data?.undoableDeletions.map((deletion) => (
+    <DeckUndoNotice key={deletion.requestId} username={username} deletion={deletion} onRestored={setFeedback} />
+  ));
+}
+
+function useRefreshWhenDeletionEnds(
+  client: QueryClient,
+  gateway: DeckGateway,
+  username: string,
+  pending?: DeckDeletion[],
+) {
+  const refreshed = useRef(new Map<string, 'expired' | 'restored'>());
+  useEffect(() => {
+    const receipts = pending ?? [];
+    const current = new Set(receipts.map(({ requestId }) => requestId));
+    for (const id of refreshed.current.keys()) {
+      if (!current.has(id)) refreshed.current.delete(id);
+    }
+    if (!receipts.length) return;
+
+    const session = sessionSnapshot();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let checkingList = false;
+
+    function refreshStudy(ended: DeckDeletion[], visibleDeckIds?: Set<string>) {
+      let changed = false;
+      for (const { requestId, deckIds } of ended) {
+        const outcome = deckIds.some((id) => visibleDeckIds?.has(id)) ? 'restored' : 'expired';
+        const previous = refreshed.current.get(requestId);
+        if (previous === outcome || previous === 'restored') continue;
+        // An Undo accepted just before the deadline can commit after the expiry read.
+        refreshed.current.set(requestId, outcome);
+        changed = true;
+      }
+      if (changed) void refreshDeckStudyQueries(client, username);
+    }
+
+    function refreshExpired() {
+      clearTimeout(timer);
+      if (sessionSnapshot() !== session || document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      let nextDeadline = Infinity;
+      const expired = [];
+      for (const deletion of receipts) {
+        if (refreshed.current.has(deletion.requestId)) continue;
+        if (deletion.studyRefreshAt <= now) {
+          expired.push(deletion);
+        } else {
+          nextDeadline = Math.min(nextDeadline, deletion.studyRefreshAt);
+        }
+      }
+      refreshStudy(expired);
+      if (Number.isFinite(nextDeadline)) timer = setTimeout(refreshExpired, nextDeadline - now);
+    }
+
+    async function checkDeletions() {
+      if (checkingList) return;
+      checkingList = true;
+      try {
+        const fresh = await client.query({
+          queryKey: deckKeys.list(username),
+          queryFn: ({ signal }) => gateway.list(username, signal),
+          staleTime: 0,
+          retry: false,
+        });
+        if (sessionSnapshot() !== session) return;
+        const stillPending = new Set(fresh.undoableDeletions.map(({ requestId }) => requestId));
+        const visibleDeckIds = new Set(fresh.items?.map(({ id }) => id));
+        refreshStudy(
+          receipts.filter(({ requestId }) => !stillPending.has(requestId)),
+          visibleDeckIds,
+        );
+      } catch {
+        // A later return or the expiry timer can refresh the study data.
+      } finally {
+        checkingList = false;
+      }
+    }
+
+    function onReturn() {
+      if (sessionSnapshot() !== session || document.visibilityState === 'hidden') return;
+      refreshExpired();
+      void checkDeletions();
+    }
+
+    refreshExpired();
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+  }, [client, gateway, pending, username]);
+}
+
+function DeckUndoNotice({
+  username,
+  deletion,
+  onRestored,
+}: Readonly<{
+  username: string;
+  deletion: DeckDeletion;
+  onRestored: (message: { title: string; tone?: 'success' | 'warning' } | null) => void;
+}>) {
+  const gateway = useDeckGateway();
+  const client = useQueryClient();
+  const [{ requestId, expiresAt, deckIds, firstTitle }] = useState(deletion);
+  const count = deckIds.length;
+
+  useEffect(() => {
+    if (expiresAt <= Date.now()) return;
+    let mounted = true;
+    let saving = false;
+    let unconfirmed = false;
+    const session = sessionSnapshot();
+    const label = count === 1 ? 'Deck' : `${count} decks`;
+    const detail = count > 1 && firstTitle ? `${firstTitle} and ${count - 1} more` : (firstTitle ?? undefined);
+    const undoAction = { label: 'Undo', run: undo, prominent: true };
+    rememberUndoWindow(session, expiresAt);
+    const message: ToastMessage = {
+      tone: 'success',
+      title: `${label} deleted.`,
+      detail,
+      deadlineAt: expiresAt,
+      keepActionVisible: true,
+      action: undoAction,
+    };
+    const notice = toast.show(message);
+
+    async function undo() {
+      if (saving || (!unconfirmed && Date.now() >= expiresAt) || sessionSnapshot() !== session) return;
+      saving = true;
+      const focused = Boolean(document.activeElement?.closest('.toast-viewport'));
+      onRestored(null);
+      notice.update({ tone: 'pending', title: count === 1 ? 'Restoring deck…' : 'Restoring decks…', detail });
+      try {
+        const items = await gateway.undoDeletion(username, requestId);
+        if (sessionSnapshot() !== session) return;
+        await applyRestoration(client, username, requestId, items, session);
+        if (sessionSnapshot() !== session) return;
+        onRestored({ title: items.length ? `${label} restored.` : 'Undo already completed.' });
+        if (focused) {
+          requestAnimationFrame(() => {
+            if (sessionSnapshot() === session) focusRestoredDeck(deckIds);
+          });
+        }
+      } catch (error) {
+        if (!mounted || sessionSnapshot() !== session) return;
+        await showUndoFailure(error);
+      } finally {
+        saving = false;
+      }
+    }
+
+    async function showUndoFailure(error: unknown) {
+      switch (error instanceof DeckFailure ? error.reason : undefined) {
+        case 'undo-expired':
+          notice.update({ tone: 'warning', title: 'The Undo window has ended.' });
+          break;
+        case 'signed-out':
+          notice.dismiss();
+          break;
+        case 'unknown':
+          await reconcileUndo();
+          break;
+        default:
+          if (Date.now() < expiresAt) {
+            notice.update({ ...message, tone: 'warning', title: 'Couldn’t confirm Undo. Try again.' });
+          } else {
+            notice.update({ tone: 'warning', title: 'Couldn’t confirm Undo. Check your Library.' });
+          }
+      }
+    }
+
+    async function reconcileUndo() {
+      try {
+        const fresh = await checkDeckDeletion(client, gateway, username);
+        if (sessionSnapshot() !== session) return;
+        if (deckIds.every((id) => fresh.items?.some((deck) => deck.id === id))) {
+          onRestored({ title: `${label} restored.` });
+          await refreshDeckQueries(client, username);
+          return;
+        }
+        if (!fresh.undoableDeletions.some((item) => item.requestId === requestId)) {
+          onRestored({ tone: 'warning', title: 'Couldn’t confirm Undo. Your Library is up to date.' });
+          return;
+        }
+      } catch {
+        if (sessionSnapshot() !== session) return;
+      }
+      if (!mounted) return;
+      unconfirmed = true;
+      notice.update({
+        ...message,
+        deadlineAt: undefined,
+        tone: 'warning',
+        title: 'Couldn’t confirm Undo.',
+        action: { ...undoAction, label: 'Check Undo' },
+      });
+    }
+
+    return () => {
+      mounted = false;
+      notice.dismiss();
+    };
+  }, [client, count, deckIds, expiresAt, firstTitle, gateway, onRestored, requestId, username]);
+
+  return null;
+}
+
+async function applyRestoration(
+  client: QueryClient,
+  username: string,
+  requestId: string,
+  restored: Deck[],
+  session: string,
+) {
+  const queryKey = deckKeys.list(username);
+  await client.cancelQueries({ queryKey });
+  if (sessionSnapshot() !== session) return;
+  client.setQueryData<DeckList>(queryKey, (previous) => {
+    if (!previous) return previous;
+    const undoableDeletions = previous.undoableDeletions.filter((item) => item.requestId !== requestId);
+    const hidden = new Set(undoableDeletions.flatMap((item) => item.deckIds));
+    const items = previous.items && new Map(previous.items.map((item) => [item.id, item]));
+    for (const item of restored) {
+      if (!hidden.has(item.id)) items?.set(item.id, item);
+    }
+    return {
+      items: items && [...items.values()].sort((a, b) => a.id.length - b.id.length || a.id.localeCompare(b.id)),
+      undoableDeletions,
+    };
+  });
+  await refreshDeckQueries(client, username);
+}
+
+function focusRestoredDeck(deckIds: readonly string[]) {
+  if (document.activeElement !== document.body && !document.activeElement?.closest('.toast-viewport')) return;
+  const restored = Array.from(document.querySelectorAll<HTMLElement>('.library-page [data-library-deck]')).find(
+    (link) => deckIds.includes(link.dataset.libraryDeck ?? '') && link.getClientRects().length > 0,
+  );
+  restored?.focus();
+}

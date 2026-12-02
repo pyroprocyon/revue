@@ -51,6 +51,7 @@ async function post(path: string, values?: Record<string, string>): Promise<Resp
       body: new URLSearchParams(values),
     });
   } catch {
+    forgetCsrfToken();
     throw new Error(REQUEST_UNCONFIRMED);
   }
   if (!response.ok) {

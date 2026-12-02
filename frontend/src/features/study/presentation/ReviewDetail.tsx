@@ -1,14 +1,16 @@
+import { NativeDialog } from '../../../shared/ui/NativeDialog';
+import { CardDetailContent, cardDetailLabel } from '../../../shared/ui/CardDetailContent';
 import { useCallback, useContext, useId, useLayoutEffect, useRef } from 'react';
-import { BookOpenText } from 'lucide-react';
-import { blueGlassOutlineButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { BookOpenText, X } from 'lucide-react';
+import { blueGlassOutlineButton, iconButtonSize, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { CardSource } from '../../../shared/ui/CardSource';
 import { FocusRequestContext, InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
+import { IconButton } from '../../../shared/ui/IconButton';
 
 const detailButton =
-  'pressable inline-flex min-h-12 items-center gap-1.5 rounded-control border border-accent/30 bg-surface px-2.5 py-2 text-left text-label font-semibold text-accent';
+  'pressable inline-flex min-h-12 items-center gap-1.5 rounded-full border border-accent/30 bg-surface px-2.5 py-2 text-left text-label font-semibold text-accent';
 
-const detailsDoneButton = `${blueGlassOutlineButton} shrink-0 px-3! focus-visible:after:opacity-0!`;
-const defaultDoneButton = `${secondaryButton} shrink-0 px-3! text-label!`;
+const detailCloseButton = `${blueGlassOutlineButton} focus-visible:after:opacity-0!`;
 
 export function CardDetails({
   source,
@@ -21,14 +23,11 @@ export function CardDetails({
   const requestFocus = useContext(FocusRequestContext);
   const interactionsPaused = useContext(InteractionPausedContext);
   const hasNotes = Boolean(explanation || tip);
-  const label = hasNotes ? 'Card details' : 'Source';
-  const horizontalPadding = hasNotes ? 'px-6 @max-[12rem]:px-compact-gutter' : 'px-compact-gutter sm:px-6';
-  const headerStyle = hasNotes
-    ? 'card-details-header pt-6 pb-3 @max-[12rem]:pt-compact-gutter'
-    : 'bg-surface pt-compact-gutter pb-2 sm:pt-6';
+  const label = 'Card details';
+  const headerStyle = hasNotes ? 'card-details-header' : 'bg-surface';
   const iconStyle = hasNotes
     ? 'size-8 bg-saved-set-soft text-saved-set @min-[16rem]:grid'
-    : 'size-10 bg-accent-soft text-accent @min-[18rem]:grid';
+    : 'review-detail-source-icon size-10 bg-accent-soft text-accent @min-[18rem]:grid';
 
   const closeImmediately = useCallback(() => {
     const element = dialog.current;
@@ -78,18 +77,15 @@ export function CardDetails({
         <BookOpenText aria-hidden="true" className="size-4 shrink-0" />
         {label}
       </button>
-      <dialog
+      <NativeDialog
         ref={dialog}
         inert={interactionsPaused}
         aria-labelledby={titleId}
-        onCancel={(event) => {
-          event.preventDefault();
-          close();
-        }}
-        className="review-detail-dialog @container m-auto max-h-[calc(100dvh-2*max(1rem,var(--phone-edge-gutter)))] w-[calc(100%-2*var(--dialog-side-gutter))] max-w-lg overflow-y-auto rounded-card bg-surface text-left text-ink shadow-card backdrop:bg-scrim/40"
+        onDismiss={close}
+        className="dialog-frame dialog-frame-reading review-detail-dialog @container text-left"
       >
         <div
-          className={`sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 ${horizontalPadding} ${headerStyle} ${hasNotes ? '@max-[12rem]:gap-x-2' : ''}`}
+          className={`dialog-frame-header flex flex-wrap items-center gap-x-3 gap-y-2 ${headerStyle} ${hasNotes ? '@max-[12rem]:gap-x-2' : ''}`}
         >
           <span aria-hidden="true" className={`hidden shrink-0 place-items-center rounded-inset ${iconStyle}`}>
             <BookOpenText className="size-5" />
@@ -100,39 +96,34 @@ export function CardDetails({
           >
             {label}
           </h2>
-          <button
-            type="button"
-            className={`ms-auto self-start ${hasNotes ? detailsDoneButton : defaultDoneButton}`}
+          <IconButton
+            label="Close card details"
+            className={`ms-auto self-start ${iconButtonSize} ${hasNotes ? detailCloseButton : secondaryButton}`}
             onClick={close}
           >
-            Done
-          </button>
+            <X aria-hidden="true" className="size-5" />
+          </IconButton>
         </div>
         <div
-          className={`text-body wrap-anywhere ${horizontalPadding} ${hasNotes ? 'grid gap-3 pt-4 pb-5 leading-[1.45]' : 'space-y-4 pt-2 pb-6'}`}
+          className={`dialog-frame-body text-body wrap-anywhere ${hasNotes ? 'grid gap-3 leading-[1.45]' : 'space-y-4'}`}
         >
-          {explanation && <DetailSection title="Explanation">{explanation}</DetailSection>}
+          {explanation && (
+            <section>
+              <CardDetailContent title={cardDetailLabel.explanation} reading>
+                {explanation}
+              </CardDetailContent>
+            </section>
+          )}
           {tip && (
-            <DetailSection title="Tip to remember" className="card-details-tip">
-              {tip}
-            </DetailSection>
+            <section className="card-details-tip">
+              <CardDetailContent title={cardDetailLabel.tip} reading>
+                {tip}
+              </CardDetailContent>
+            </section>
           )}
           {source && <CardSource source={source} citation={hasNotes} />}
         </div>
-      </dialog>
+      </NativeDialog>
     </>
-  );
-}
-
-function DetailSection({
-  title,
-  children,
-  className,
-}: Readonly<{ title: string; children: string; className?: string }>) {
-  return (
-    <section className={className}>
-      <h3 className="text-label leading-snug font-bold">{title}</h3>
-      <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{children}</p>
-    </section>
   );
 }

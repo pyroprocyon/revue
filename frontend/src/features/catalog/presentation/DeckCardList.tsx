@@ -1,18 +1,24 @@
-import { ChevronRight } from 'lucide-react';
 import { useId, type ReactNode, type Ref } from 'react';
 import type { DeckCard } from '../application/decks';
+import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
+import { CardActionButton, selectCardsButton } from './CardActionButton';
+import { CardListRow, cardListQuestion } from './CardListRow';
+import { useActionLongPress } from './useActionLongPress';
 import { cardExtras } from './CardPreview';
 import { ROW_SELECTION_HINT, moveRowSelection } from './rowSelection';
 
 type DeckCardListProps = {
   cards: DeckCard[];
   dueIds: ReadonlySet<string>;
-  emptyMessage: string | null;
+  emptyState: ReactNode;
   /** Wide screens select a card for the side pane; phones open it full screen. */
   wide: boolean;
+  phoneActions?: boolean;
   selectedId: string | null;
   onOpen: (card: DeckCard) => void;
   resultsRef: Ref<HTMLElement>;
+  tools?: ReactNode;
+  onActions?: (id: string | null, trigger: HTMLElement) => void;
 };
 
 export function DeckCardsHeader({ filter, pagination }: Readonly<{ filter: ReactNode; pagination: ReactNode }>) {
@@ -28,41 +34,89 @@ export function DeckCardsHeader({ filter, pagination }: Readonly<{ filter: React
   );
 }
 
+export function CardListEmptyState({
+  search,
+  paginated,
+  dueOnly,
+  emptyMessage,
+}: Readonly<{ search: string; paginated: boolean; dueOnly: boolean; emptyMessage?: string }>) {
+  if (!paginated && search) {
+    return (
+      <SearchResultStatus>
+        {dueOnly ? 'No due cards match your search.' : 'No cards match your search.'}
+      </SearchResultStatus>
+    );
+  }
+  const emptyListMessage = dueOnly ? 'No cards are due.' : emptyMessage;
+  const message = paginated ? 'There are no cards on this page.' : emptyListMessage;
+  return message ? <output className="block text-body text-muted">{message}</output> : null;
+}
+
 export function DeckCardList({
   cards,
   dueIds,
-  emptyMessage,
+  emptyState,
   wide,
+  phoneActions = false,
   selectedId,
   onOpen,
   resultsRef,
+  tools,
+  onActions,
 }: Readonly<DeckCardListProps>) {
+  const listActions = phoneActions ? undefined : onActions;
+  const hold = useActionLongPress((id, trigger) => listActions?.(id, trigger), 'card', Boolean(listActions));
   const keysHintId = useId();
   const dotColumn = cards.some((card) => dueIds.has(card.id));
   // One row stays reachable by Tab even when the pane shows something other than a card.
   const tabStopId = cards.some((card) => card.id === selectedId) ? selectedId : cards[0]?.id;
   return (
-    <section ref={resultsRef} aria-label="Cards" tabIndex={-1} className="min-w-0 outline-none">
-      {cards.length === 0 && emptyMessage && <output className="block text-body text-muted">{emptyMessage}</output>}
+    <section
+      {...(listActions && hold)}
+      ref={resultsRef}
+      aria-label="Cards"
+      tabIndex={-1}
+      className="min-w-0 outline-none"
+    >
+      {tools}
+      {cards.length === 0 && emptyState}
+      {cards.length > 0 && listActions && (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          className={`${selectCardsButton} mb-2`}
+          onClick={(event) => listActions(null, event.currentTarget)}
+        >
+          Select cards
+        </button>
+      )}
       {cards.length > 0 && (
         <ul
           aria-label="Cards"
           data-due-column={dotColumn || undefined}
           data-wide={wide || undefined}
+          data-phone-actions={phoneActions || undefined}
           className="deck-card-list loading-reveal @container/cards grid rounded-card bg-surface p-1 shadow-control"
         >
           {cards.map((card) => (
             <li key={card.id} className="grid min-w-0">
-              <CardRow
-                card={card}
-                due={dueIds.has(card.id)}
-                dotColumn={dotColumn}
-                wide={wide}
-                selected={wide && card.id === selectedId}
-                tabStop={card.id === tabStopId}
-                keysHintId={keysHintId}
-                onOpen={onOpen}
-              />
+              <div className="flex min-w-0 items-center">
+                <CardRow
+                  card={card}
+                  due={dueIds.has(card.id)}
+                  dotColumn={dotColumn}
+                  wide={wide}
+                  phoneActions={phoneActions}
+                  selected={wide && card.id === selectedId}
+                  tabStop={card.id === tabStopId}
+                  keysHintId={keysHintId}
+                  onOpen={onOpen}
+                  canHold={Boolean(listActions)}
+                />
+                {listActions && (!wide || card.id === tabStopId) && (
+                  <CardActionButton question={card.question} onOpen={(trigger) => listActions(card.id, trigger)} />
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -81,26 +135,40 @@ type CardRowProps = {
   due: boolean;
   dotColumn: boolean;
   wide: boolean;
+  phoneActions: boolean;
   selected: boolean;
   tabStop: boolean;
   keysHintId: string;
+  canHold: boolean;
   onOpen: (card: DeckCard) => void;
 };
 
-function CardRow({ card, due, dotColumn, wide, selected, tabStop, keysHintId, onOpen }: Readonly<CardRowProps>) {
+function CardRow({
+  card,
+  due,
+  dotColumn,
+  wide,
+  phoneActions,
+  selected,
+  tabStop,
+  keysHintId,
+  onOpen,
+  canHold,
+}: Readonly<CardRowProps>) {
   const extras = cardExtras(card);
   const described = [due && 'Due today', ...extras.map(({ label }) => label)].filter(Boolean).join(', ');
   return (
-    <button
-      type="button"
+    <CardListRow
+      indicator={wide ? undefined : 'open'}
       data-card-row={card.id}
+      data-card-hold={canHold ? card.id : undefined}
       aria-pressed={wide ? selected : undefined}
       tabIndex={wide && !tabStop ? -1 : undefined}
       aria-describedby={wide && tabStop ? keysHintId : undefined}
       aria-haspopup={wide ? undefined : 'dialog'}
       onClick={() => onOpen(card)}
       onKeyDown={wide ? moveRowSelection : undefined}
-      className={`deck-card-row group pressable relative my-0.5 grid min-h-[48px] w-full scroll-mt-[calc(var(--deck-toolbar-bottom,0px)_+_0.5rem)] items-center gap-3 rounded-[calc(var(--radius-card)-0.25rem)] py-3 text-start @max-[20rem]/cards:grid-cols-1 ${wide ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]'}`}
+      className={`group my-0.5 min-h-[48px] flex-1 scroll-mt-[calc(var(--deck-toolbar-bottom,0px)_+_0.5rem)] py-3 ${phoneActions ? '' : '@max-[20rem]/cards:grid-cols-1'} ${wide ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]'}`}
     >
       <span
         className={`grid min-w-0 gap-x-(--card-due-size) ${dotColumn ? 'grid-cols-[var(--card-due-size)_minmax(0,1fr)]' : 'grid-cols-1'}`}
@@ -112,7 +180,9 @@ function CardRow({ card, due, dotColumn, wide, selected, tabStop, keysHintId, on
           />
         )}
         <span className="min-w-0">
-          <span className="line-clamp-2 text-label font-semibold whitespace-pre-line wrap-anywhere group-aria-pressed:text-accent-strong @min-[20rem]/workspace:@max-[20rem]/cards:line-clamp-3 @max-[20rem]/workspace:line-clamp-5">
+          <span
+            className={`${cardListQuestion} group-aria-pressed:text-accent-strong @min-[20rem]/workspace:@max-[20rem]/cards:line-clamp-3 @max-[20rem]/workspace:line-clamp-5`}
+          >
             {card.question}
           </span>
           {extras.length > 0 && (
@@ -125,10 +195,6 @@ function CardRow({ card, due, dotColumn, wide, selected, tabStop, keysHintId, on
           {described && <span className="sr-only">{described}</span>}
         </span>
       </span>
-      {selected && (
-        <ChevronRight aria-hidden="true" className="absolute end-3 top-1/2 size-4 -translate-y-1/2 text-accent" />
-      )}
-      {!wide && <ChevronRight aria-hidden="true" className="size-5 text-muted @max-[20rem]/cards:hidden" />}
-    </button>
+    </CardListRow>
   );
 }

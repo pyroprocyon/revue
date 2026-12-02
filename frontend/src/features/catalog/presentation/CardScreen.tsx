@@ -1,3 +1,4 @@
+import { NativeDialog } from '../../../shared/ui/NativeDialog';
 import { ChevronLeft } from 'lucide-react';
 import {
   createContext,
@@ -10,6 +11,7 @@ import {
   type RefObject,
 } from 'react';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
+import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 
 export type CardControls = { edit: ReactNode; remove: ReactNode };
 
@@ -40,6 +42,8 @@ export function CardScreen({
   children,
 }: Readonly<CardScreenProps>) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useTouchFieldVisibility(body, 'pane');
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null);
   const bar = useMemo(() => (formActionsInBar ? { slot: barSlot } : null), [formActionsInBar, barSlot]);
   const interactionsPaused = useContext(InteractionPausedContext);
@@ -78,17 +82,16 @@ export function CardScreen({
   }, [view, focusTarget]);
 
   return (
-    <dialog
+    <NativeDialog
       ref={dialog}
       aria-label={label}
-      onCancel={(event) => {
-        event.preventDefault();
+      onDismiss={(event) => {
         const formIsSaving = event.currentTarget.querySelector('form[aria-busy="true"]') !== null;
         if (event.target === event.currentTarget && !formIsSaving) onBack();
       }}
       className="workspace-sheet m-0 h-dvh max-h-none w-full max-w-none bg-page p-0 text-ink backdrop:bg-transparent open:flex open:flex-col"
     >
-      <div className="page-gutters flex shrink-0 flex-wrap items-center gap-2 border-b border-line pt-[calc(max(0.5rem,var(--reading-header-inset))_+_var(--page-top-gutter))] pb-2">
+      <div className="page-gutters flex shrink-0 flex-wrap items-center gap-action-gap border-b border-line pt-[calc(max(0.5rem,var(--reading-header-inset))_+_var(--page-top-gutter))] pb-2">
         {formActionsInBar ? (
           <div ref={setBarSlot} className="contents" />
         ) : (
@@ -106,9 +109,9 @@ export function CardScreen({
           </>
         )}
       </div>
-      <div className="page-gutters min-h-0 flex-1 overflow-y-auto pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div ref={body} className="card-screen-body page-gutters min-h-0 flex-1 overflow-y-auto pt-5">
         <CardScreenBar value={bar}>{children}</CardScreenBar>
       </div>
-    </dialog>
+    </NativeDialog>
   );
 }

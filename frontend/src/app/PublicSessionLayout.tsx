@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Suspense, useEffect, useRef } from 'react';
-import { Navigate, Outlet, useLocation, useNavigationType, useSearchParams } from 'react-router';
+import { matchPath, Navigate, Outlet, useLocation, useNavigationType, useSearchParams } from 'react-router';
 import { safeAccountReturnPath } from '../features/account/application/account';
 import { useAccountGateway } from '../features/account/presentation/AccountProvider';
 import {
@@ -9,7 +9,7 @@ import {
   recentConfirmationTime,
 } from '../features/account/presentation/confirmedProfile';
 import { forgetCsrfToken } from '../shared/http/sameOriginRequest';
-import { SIGN_IN_PATH, TODAY_PATH } from '../shared/navigation/paths';
+import { SIGN_IN_PATH, TODAY_PATH, TRIAL_ROUTE } from '../shared/navigation/paths';
 import { PublicSessionContext, publicSessionKey, usePublicSession } from '../shared/navigation/publicSession';
 import { routeState } from '../shared/navigation/routeState';
 import { onSessionChange, sessionRevision } from '../shared/navigation/sessionChanges';
@@ -18,6 +18,7 @@ import { SessionCheckScreen } from '../shared/ui/MessageScreen';
 import { LoadingStatus } from '../shared/ui/LoadingFeedback';
 import { RouteErrorBoundary, RouteErrorPage } from '../shared/ui/RouteError';
 import { WhenSlow } from '../shared/ui/WhenSlow';
+import { ToastHost } from '../shared/ui/ToastHost';
 
 /** Gives public pages session-aware navigation while private pages confirm access at their own boundary. */
 export function PublicSessionLayout() {
@@ -79,11 +80,16 @@ export function PublicSessionLayout() {
   }, [confirmedSignedIn]);
   return (
     <PublicSessionContext value={status}>
+      <ToastHost />
       <RouteErrorBoundary resetKey={location.pathname} fallback={<RouteErrorPage signedIn={status === 'signed-in'} />}>
         <Suspense
           fallback={
             <WhenSlow>
-              <LoadingStatus>Loading…</LoadingStatus>
+              <LoadingStatus
+                className={matchPath(TRIAL_ROUTE, location.pathname) ? '[--loading-color:var(--color-saved-set)]' : ''}
+              >
+                Loading…
+              </LoadingStatus>
             </WhenSlow>
           }
         >

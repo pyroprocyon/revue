@@ -1,19 +1,30 @@
-import { BookOpen, ChevronRight, Info, X } from 'lucide-react';
+import { dividedSettingSection, SettingHint, SettingTitle } from '../../../shared/ui/SettingLabel';
+import { LinkedRowText } from './CollectionPreviewParts';
+import { ReadActionButton, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
+import { BookOpen, ChevronRight, Info } from 'lucide-react';
 import { useCallback, useContext, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { DeckCard, DeckCardQuery } from '../application/decks';
 import { LibraryFailure, type SavedSet } from '../application/library';
 import { CardPreview } from './CardPreview';
+import { CardBrowserPane, SettingsPaneHeading } from './CardBrowserParts';
 import { CardScreen } from './CardScreen';
-import { DeckCardList, DeckCardsHeader } from './DeckCardList';
-import { cardToolButton, DeckStatus, DeckStudyAction, DeckToolbar } from './DeckToolbar';
+import { CardListEmptyState, DeckCardList, DeckCardsHeader } from './DeckCardList';
+import {
+  cardToolButton,
+  DeckHeadingActions,
+  DeckListTools,
+  DeckStatus,
+  DeckToolbar,
+  useDeckHeading,
+} from './DeckToolbar';
 import { DueFilter } from './DueFilter';
 import { RemoveSetAction, useRemoveSetAction } from './RemoveSetAction';
 import { ReviewSettings } from './ReviewSettings';
 import { setReviewPauseProblem, useSetReviewPause } from './useSetReviewPause';
 import { MoreCards } from './MoreCards';
-import { belowToolbar, cardPaneGutters, onePane, paneBelowStickyToolbar, twoPanes } from './cardBrowserLayout';
+import { belowToolbar, onePane, paneBelowStickyToolbar, twoPanes } from './cardBrowserLayout';
 import type { useSavedSetCards, CardPages } from './useDecks';
 import { savedReviewerCardQuery } from './useSavedSets';
 import { useTwoPanes } from './useTwoPanes';
@@ -21,13 +32,13 @@ import { libraryKeys } from '../../../shared/cache/queryKeys';
 import { LIBRARY_PATH, setPath } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { OPENED_FROM_LIBRARY, routeState } from '../../../shared/navigation/routeState';
+import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
-import { NavigationLink } from '../../../shared/ui/NavigationLink';
+import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 import { PageControls } from '../../../shared/ui/PageControls';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
-import { secondaryButton } from '../../../shared/ui/buttonStyles';
 
 type Props = {
   set: SavedSet;
@@ -48,7 +59,9 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
     cards,
   );
   const [panes, wide] = useTwoPanes();
-  const [toolbarBottom, setToolbarBottom] = useState<number | null>(null);
+  const [compactToolbarBottom, setCompactToolbarBottom] = useState<number | null>(null);
+  const heading = useDeckHeading(wide);
+  const toolbarBottom = wide ? heading.bottom : compactToolbarBottom;
   const settings = useSetSettings();
   const { selected, phoneCard, openCard, closeCard, results } = useCardSelection(wide, items, settings.control.open);
   const question = useRef<HTMLHeadingElement>(null);
@@ -73,56 +86,52 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
       onNext={nextCursor ? () => pageTo(nextCursor, [...cursors, after]) : undefined}
     />
   );
-  const emptyMessage = savedCardEmptyMessage(cards.isSuccess && items.length === 0, search, dueOnly, Boolean(after));
   const filter = (dueOnly || (progress?.dueCards ?? 0) > 0) && <DueFilter dueOnly={dueOnly} onChange={onDue} />;
-  const studyAction = (
-    <DeckStudyAction
-      wide={wide}
-      deck={deck}
-      progress={progress}
-      onResume={() => pause.mutate(false)}
-      resuming={pause.isPending || removal.state === 'removing'}
-      savedReviewer
-    />
-  );
+  const actions = {
+    deck,
+    progress,
+    onResume: () => pause.mutate(false),
+    resuming: pause.isPending || removal.state === 'removing',
+    savedReviewer: true,
+    settings: settings.control,
+    settingsButton: settings.button,
+    collectionAction: (
+      <button
+        type="button"
+        title="About this reviewer"
+        aria-label="About this reviewer"
+        aria-expanded={aboutOpen}
+        aria-controls={aboutId}
+        className={cardToolButton}
+        onClick={() => setAboutOpen(!aboutOpen)}
+      >
+        <Info aria-hidden="true" className="size-5" />
+      </button>
+    ),
+  };
+  const cardSearch = { term: search, onSearch, onClearSearch: () => onSearch('') };
   return (
     <WorkspacePage
       title={set.title}
-      className="saved-reviewer-page"
       headingId="saved-set-title"
       aboveTitle={<SavedSetBack to={backTo} />}
       subtitle={<DeckStatus deck={deck} progress={progress ?? { dueCards: 0, newCards: 0, nextReviewDate: null }} />}
+      {...(wide ? heading.headerProps : undefined)}
+      headingAction={wide && <DeckHeadingActions {...actions} />}
     >
-      <DeckToolbar
-        wide={wide}
-        deck={deck}
-        term={search}
-        onSearch={onSearch}
-        onClearSearch={() => onSearch('')}
-        savedSetBack={backTo}
-        reviewerStudyAction={studyAction}
-        stickyBottom={toolbarBottom}
-        onHeldBottomChange={setToolbarBottom}
-        settings={settings.control}
-        settingsButton={settings.button}
-        filter={!wide && filter}
-        collectionAction={
-          <button
-            type="button"
-            title="About this reviewer"
-            aria-label="About this reviewer"
-            aria-expanded={aboutOpen}
-            aria-controls={aboutId}
-            className={cardToolButton}
-            onClick={() => setAboutOpen(!aboutOpen)}
-          >
-            <Info aria-hidden="true" className="size-5" />
-          </button>
-        }
-      />
+      {!wide && (
+        <DeckToolbar
+          {...actions}
+          {...cardSearch}
+          savedSetBack={backTo}
+          stickyBottom={compactToolbarBottom}
+          onHeldBottomChange={setCompactToolbarBottom}
+          filter={filter}
+        />
+      )}
       {!settings.control.open && pause.error && (
-        <p role="alert" className="my-3 text-support text-muted">
-          {setReviewPauseProblem(pause.error)}
+        <p role="alert" className="my-3">
+          <InlineWarning>{setReviewPauseProblem(pause.error)}</InlineWarning>
         </p>
       )}
       <div
@@ -146,7 +155,17 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
         <DeckCardList
           cards={items}
           dueIds={dueIds}
-          emptyMessage={emptyMessage}
+          emptyState={
+            cards.isSuccess &&
+            items.length === 0 && (
+              <CardListEmptyState
+                search={search}
+                paginated={Boolean(after)}
+                dueOnly={dueOnly}
+                emptyMessage="There are no cards here."
+              />
+            )
+          }
           wide={wide}
           selectedId={selected?.id ?? null}
           onOpen={(card) => {
@@ -154,23 +173,21 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
             openCard(card);
           }}
           resultsRef={results}
+          tools={wide && <DeckListTools {...cardSearch} />}
         />
         {!wide && !unavailable && <MoreCards key={view} cards={cards} onEarlier={earlier} />}
         {wide && selected && (
-          <section
-            aria-label="Selected card"
+          <CardBrowserPane
+            label="Selected card"
             tabIndex={previewTabIndex /* NOSONAR S6845: WebKit skips unfocusable scroll panes. */}
-            className={`${paneClass} ${cardPaneGutters} rounded-card border border-saved-set/25 bg-surface py-5 shadow-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-saved-set`}
+            className={paneClass}
+            reviewerCard
           >
             <CardPreview card={selected} questionId={questionId} savedSet />
-          </section>
+          </CardBrowserPane>
         )}
         {wide && settings.control.open && (
-          <section
-            id={settings.control.id}
-            aria-label="Reviewer settings"
-            className={`${paneClass} ${cardPaneGutters} rounded-card bg-surface py-5 shadow-card`}
-          >
+          <CardBrowserPane id={settings.control.id} label="Reviewer settings" className={paneClass}>
             <SetSettingsContents
               set={set}
               removal={removal}
@@ -178,7 +195,7 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
               pause={pause}
               onClose={settings.close}
             />
-          </section>
+          </CardBrowserPane>
         )}
       </div>
       {!wide && phoneCard && (
@@ -209,12 +226,9 @@ function SavedSetBack({ to }: Readonly<{ to: string }>) {
   const navigate = useNavigate();
   const state = routeState(useLocation());
   return (
-    <NavigationLink
+    <LibraryBackLink
       to={to}
-      back
       state={{ previousCursors: state.previousCursors }}
-      aria-label="Back to Library"
-      className="workspace-page-back -mt-2 -ml-2 mb-1"
       onClick={(event) => {
         if (
           event.button === 0 &&
@@ -228,9 +242,7 @@ function SavedSetBack({ to }: Readonly<{ to: string }>) {
           void navigate(-1);
         }
       }}
-    >
-      Library
-    </NavigationLink>
+    />
   );
 }
 
@@ -275,21 +287,12 @@ function SetSettingsContents({
   const confirmingRemoval = removal.state === 'confirming';
   return (
     <>
-      <div className="flex items-start gap-3">
-        <h2 {...heading} className="min-w-0 flex-1 text-section font-bold outline-none">
-          Reviewer settings
-        </h2>
-        {onClose && (
-          <button
-            type="button"
-            className="pressable -mt-1 -mr-2 grid size-12 shrink-0 place-items-center rounded-control text-muted"
-            aria-label="Close reviewer settings"
-            onClick={onClose}
-          >
-            <X aria-hidden="true" className="size-5" />
-          </button>
-        )}
-      </div>
+      <SettingsPaneHeading
+        headingRef={heading.ref}
+        title="Reviewer settings"
+        closeLabel="Close reviewer settings"
+        onClose={onClose}
+      />
       <div className="@container/settings mt-6">
         {!set.retired && (
           <Link
@@ -302,12 +305,12 @@ function SetSettingsContents({
             <span className="hidden size-[min(2.25rem,36px)] place-items-center rounded-inset bg-saved-set-soft @min-[14rem]/settings:grid">
               <BookOpen aria-hidden="true" className="size-[min(1.125rem,20px)]" />
             </span>
-            <span className="min-w-0 wrap-anywhere">
-              <span className="block text-label font-bold">Public preview</span>
-              <span id={previewDescription} className="mt-0.5 block text-support text-muted">
-                Open the shareable page for this reviewer.
-              </span>
-            </span>
+            <LinkedRowText
+              settings
+              title="Public preview"
+              description="Open the shareable page for this reviewer."
+              descriptionId={previewDescription}
+            />
             <ChevronRight aria-hidden="true" className="size-[min(1rem,20px)]" />
           </Link>
         )}
@@ -318,16 +321,16 @@ function SetSettingsContents({
           onToggle={() => pause.mutate(!paused)}
         >
           {pause.error && (
-            <p role="alert" className="mt-2 text-support text-muted">
-              {setReviewPauseProblem(pause.error)}
+            <p role="alert" className="mt-2">
+              <InlineWarning>{setReviewPauseProblem(pause.error)}</InlineWarning>
             </p>
           )}
         </ReviewSettings>
-        <fieldset disabled={pause.isPending} className="mt-7 min-w-0 border-t border-line pt-5">
+        <fieldset disabled={pause.isPending} className={`min-w-0 ${dividedSettingSection}`}>
           {!confirmingRemoval && (
             <>
-              <h3 className="text-label font-bold">Remove from Library</h3>
-              <p className="mt-1 text-support text-muted">Your review progress stays saved.</p>
+              <SettingTitle as="h3">Remove from Library</SettingTitle>
+              <SettingHint>Your review progress stays saved.</SettingHint>
             </>
           )}
           <div className={confirmingRemoval ? undefined : 'mt-3'}>
@@ -434,13 +437,6 @@ function useCardSelection(wide: boolean, items: DeckCard[], settingsOpen: boolea
   return { selected, phoneCard, openCard, closeCard, results };
 }
 
-function savedCardEmptyMessage(empty: boolean, search: string, dueOnly: boolean, paged: boolean) {
-  if (!empty) return null;
-  if (paged) return 'There are no cards on this page.';
-  if (dueOnly) return search ? 'No due cards match your search.' : 'No cards are due.';
-  return search ? 'No cards match your search.' : 'There are no cards here.';
-}
-
 function SavedCardsFeedback({
   cards,
   showLoading,
@@ -467,21 +463,12 @@ function SavedCardsFeedback({
   if (!unavailable && (!cards.isError || cards.isFetchNextPageError)) return null;
   return (
     <div className="mb-4">
-      <p className="mb-2 text-support text-muted" role="alert">
+      <ReadProblemMessage className="mb-2">
         {unavailable
           ? 'This reviewer isn’t in your Library.'
           : 'Couldn’t load these cards. Check your connection and try again.'}
-      </p>
-      {!unavailable && (
-        <button
-          type="button"
-          className={secondaryButton}
-          onClick={() => void cards.refetch()}
-          disabled={cards.isFetching}
-        >
-          Try again
-        </button>
-      )}
+      </ReadProblemMessage>
+      {!unavailable && <ReadActionButton onClick={() => void cards.refetch()} disabled={cards.isFetching} />}
     </div>
   );
 }
