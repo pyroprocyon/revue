@@ -626,6 +626,32 @@ describe('paste import', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('clears the reservation wait as soon as the edited batch fits and imports it immediately', async () => {
+    const server = fakeDeckServer({
+      answerImport: ({ cards }) =>
+        cards.length > 1
+          ? jsonResponse(409, { reason: 'CARD_LIMIT', availableCards: 1, retryAfterSeconds: 60 })
+          : jsonResponse(201, { deckId: '7', importedCards: 1 }),
+    });
+    renderApp(pastePage);
+    await paste('One?\n1\n\nTwo?\n2\n\nThree?\n3');
+    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(3, 'cards')}` }));
+    fireEvent.click(await screen.findByRole('button', { name: `Import ${count(3, 'cards')}` }));
+    const wait = /try again in 60 seconds/i;
+    expect(await screen.findByText(wait)).toBeDefined();
+
+    fireEvent.click(previewRow(/^Card 3, Three\?/));
+    await removePreviewCard();
+    expect(screen.getByText(wait)).toBeDefined();
+
+    fireEvent.click(previewRow(/^Card 2, Two\?/));
+    await removePreviewCard();
+    expect(screen.queryByText(wait)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: `Import ${count(1, 'card')}` }));
+    await screen.findByText('1 card imported.');
+    expect(server.imports.map(({ cards }) => cards.length)).toEqual([3, 1]);
+  });
+
   it('keeps the preview and says Revue changed when the server has no import route, as after a rollback', async () => {
     fakeDeckServer({ answerImport: () => jsonResponse(404) });
     renderApp(pastePage);
