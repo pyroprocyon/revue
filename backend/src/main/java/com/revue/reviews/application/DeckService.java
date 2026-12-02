@@ -6,10 +6,12 @@ import com.revue.reviews.domain.DeckTitle;
 import com.revue.reviews.domain.MemoryModel;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.ToLongFunction;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -91,8 +93,11 @@ public class DeckService {
                 return replay.get();
             }
         }
-        if (store.countDecks(learner, clock.instant()) >= MAX_DECKS_PER_LEARNER) {
-            throw new DeckProblem(DeckProblem.Kind.DECK_LIMIT);
+        Instant now = clock.instant();
+        long occupied = store.countDecks(learner, now);
+        if (occupied >= MAX_DECKS_PER_LEARNER) {
+            throw DeckProblem.deckLimit(
+                capacityWait(learner, now, occupied - MAX_DECKS_PER_LEARNER + 1, DeckStore.ReservedCapacity::decks));
         }
         return store.createDeck(learner, title, requestId);
     }
@@ -104,8 +109,8 @@ public class DeckService {
 
     public DeckStore.Deck renameDeck(long deckId, @Nullable String newTitle, @Nullable String expectedTitle) {
         DeckTitle title = checkedTitle(newTitle);
-        return store.renameDeck(learners.lockCurrent(), deckId, title, expectedTitle)
-            .orElseThrow(DeckService::notFound);
+        String confirmation = expectedTitle == null ? null : checkedConfirmationTitle(expectedTitle);
+        return store.renameDeck(learners.lockCurrent(), deckId, title, confirmation).orElseThrow(DeckService::notFound);
     }
 
     public void setArchived(long deckId, boolean archived) {
@@ -157,7 +162,7 @@ public class DeckService {
                 if (id <= 0 || !ids.add(id)) {
                     throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
                 }
-                targets.add(new DeckStore.ActionTarget(id, deck.title(), deck.archived()));
+                targets.add(new DeckStore.ActionTarget(id, checkedConfirmationTitle(deck.title()), deck.archived()));
             } catch (NumberFormatException error) {
                 throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION, error);
             }
@@ -300,10 +305,28 @@ public class DeckService {
     }
 
     private void requireRoomFor(UUID learner, int newCards) {
-        long availableCards = Math.max(0, MAX_CARDS_PER_LEARNER - store.countCards(learner, clock.instant()));
+        Instant now = clock.instant();
+        long availableCards = MAX_CARDS_PER_LEARNER - store.countCards(learner, now);
         if (newCards > availableCards) {
-            throw DeckProblem.cardLimit(availableCards);
+            throw DeckProblem.cardLimit(
+                Math.max(0, availableCards),
+                capacityWait(learner, now, newCards - availableCards, DeckStore.ReservedCapacity::cards));
         }
+    }
+
+    private long capacityWait(
+        UUID learner,
+        Instant now,
+        long shortfall,
+        ToLongFunction<DeckStore.ReservedCapacity> units) {
+        long remaining = shortfall;
+        for (var reservation : store.reservedCapacity(learner, now)) {
+            remaining -= units.applyAsLong(reservation);
+            if (remaining <= 0) {
+                return Duration.between(now, reservation.undoUntil()).plusNanos(999_999_999).toSeconds();
+            }
+        }
+        return 0;
     }
 
     private static List<CardText> checkedImport(ImportDraft draft) {
@@ -330,6 +353,14 @@ public class DeckService {
     private static DeckTitle checkedTitle(@Nullable String title) {
         try {
             return new DeckTitle(title);
+        } catch (IllegalArgumentException invalid) {
+            throw new DeckProblem(DeckProblem.Kind.INVALID_TEXT, invalid);
+        }
+    }
+
+    private static String checkedConfirmationTitle(String title) {
+        try {
+            return DeckTitle.confirmationValue(title);
         } catch (IllegalArgumentException invalid) {
             throw new DeckProblem(DeckProblem.Kind.INVALID_TEXT, invalid);
         }

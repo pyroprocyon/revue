@@ -6,6 +6,7 @@ import org.jspecify.annotations.Nullable;
 public class DeckProblem extends RuntimeException {
     private final Kind kind;
     private final long availableCards;
+    private final long retryAfterSeconds;
 
     /** Distinguishes rejected input, a deck or card the learner cannot use, and account limits. */
     public enum Kind {
@@ -28,17 +29,26 @@ public class DeckProblem extends RuntimeException {
 
     /** Keeps the validation failure that explains why the text was rejected. */
     public DeckProblem(Kind kind, @Nullable Throwable cause) {
-        this(kind, cause, 0);
+        this(kind, cause, 0, 0);
     }
 
-    private DeckProblem(Kind kind, @Nullable Throwable cause, long availableCards) {
+    private DeckProblem(Kind kind, @Nullable Throwable cause, long availableCards, long retryAfterSeconds) {
         super(kind.name(), cause);
         this.kind = kind;
         this.availableCards = availableCards;
+        this.retryAfterSeconds = retryAfterSeconds;
     }
 
-    public static DeckProblem cardLimit(long availableCards) {
-        return new DeckProblem(Kind.CARD_LIMIT, null, availableCards);
+    public static DeckProblem cardLimit(long availableCards, long retryAfterSeconds) {
+        return new DeckProblem(Kind.CARD_LIMIT, null, availableCards, retryAfterSeconds);
+    }
+
+    public static DeckProblem deckLimit(long retryAfterSeconds) {
+        return new DeckProblem(Kind.DECK_LIMIT, null, 0, retryAfterSeconds);
+    }
+
+    public long retryAfterSeconds() {
+        return retryAfterSeconds;
     }
 
     public Kind kind() {

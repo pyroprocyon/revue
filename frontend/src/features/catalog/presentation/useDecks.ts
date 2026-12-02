@@ -151,7 +151,8 @@ export async function removeCachedCards(
 }
 
 export type DeckWriteState =
-  { status: 'idle' | 'saving' } | { status: 'failed'; reason: DeckFailureReason; availableCards?: number };
+  | { status: 'idle' | 'saving' }
+  | { status: 'failed'; reason: DeckFailureReason; availableCards?: number; retryAfterSeconds?: number };
 
 /**
  * Runs one deck or card change at a time and reports success only after the server confirms it.
@@ -186,7 +187,12 @@ export function useDeckWrite(scope: {
       const shown = !recovered && (failure.reason === 'signed-out' || formStillOpen());
       setState(
         shown
-          ? { status: 'failed', reason: failure.reason, availableCards: failure.availableCards }
+          ? {
+              status: 'failed',
+              reason: failure.reason,
+              availableCards: failure.availableCards,
+              retryAfterSeconds: failure.retryAfterSeconds,
+            }
           : { status: 'idle' },
       );
     } finally {

@@ -544,6 +544,118 @@ test('a reload recovers Undo when the first read beats the delete commit', async
   }
 });
 
+test('a delete that commits after scheduled recovery can still be checked', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await registerDeckLearner(page, pilot.origin);
+  await createDeckWithCard(page, 'Field notes', 'What is erosion?', 'The movement of sediment.');
+  const deck = new URL(page.url()).pathname;
+  await page.reload();
+  await page.clock.install();
+  await page.getByRole('button', { name: 'Deck settings' }).click();
+  await page.getByRole('region', { name: 'Delete deck', exact: true }).getByRole('button', { name: 'Delete' }).click();
+
+  let submitted!: (request: { headers: Record<string, string>; body: unknown }) => void;
+  const submission = new Promise<Parameters<typeof submitted>[0]>((resolve) => {
+    submitted = resolve;
+  });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/v1/decks/deletions', async (route) => {
+    submitted({ headers: await route.request().allHeaders(), body: route.request().postDataJSON() });
+    await held;
+    await route.abort().catch(() => {});
+  });
+
+  await page.getByRole('region', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  const { headers, body } = await submission;
+  try {
+    await page.reload();
+    await expect(page.getByText('What is erosion?', { exact: true }).first()).toBeVisible();
+    for (const delay of [750, 2_000, 6_000, 12_000, 20_000]) {
+      const read = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === '/api/v1/decks' && response.request().method() === 'GET',
+      );
+      await page.clock.fastForward(delay);
+      expect((await (await read).json()).undoableDeletions).toEqual([]);
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    }
+  } finally {
+    release();
+  }
+  const check = page.getByRole('button', { name: 'Check again', exact: true });
+  await expect(check).toBeVisible();
+  await expect(
+    await page.request.post('/api/v1/decks/deletions', {
+      headers: {
+        'Idempotency-Key': headers['idempotency-key'],
+        'X-XSRF-TOKEN': headers['x-xsrf-token'],
+        'X-Revue-Learner': headers['x-revue-learner'],
+      },
+      data: body,
+    }),
+  ).toBeOK();
+  await check.click();
+  await expect(page.getByText('What is erosion?', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page).toHaveURL(deck);
+  await expect(page.getByText('What is erosion?', { exact: true }).first()).toBeVisible();
+});
+
+test('a slow delete rechecks its Undo deadline', async ({ page, pilot }) => {
+  await registerDeckLearner(page, pilot.origin);
+  await createDeckWithCard(page, 'Minerals', 'What is quartz?', 'A mineral.');
+  await page.clock.install();
+  await page.getByRole('button', { name: 'Deck settings' }).click();
+  await page.getByRole('region', { name: 'Delete deck', exact: true }).getByRole('button', { name: 'Delete' }).click();
+  await page.route(
+    '**/api/v1/decks/deletions',
+    async (route) => {
+      await page.clock.fastForward(7_500);
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.getByRole('region', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeVisible();
+  await expect(page.getByText('Make private flashcards for a class or exam.', { exact: true })).toBeVisible();
+  const receipt = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/v1/decks' && response.request().method() === 'GET',
+  );
+  await page.clock.fastForward(54_000);
+  await expect(undo).toBeVisible();
+  expect((await (await receipt).json()).undoableDeletions).toHaveLength(1);
+  await undo.click();
+  await expect(page.getByText('Deck restored.', { exact: true })).toBeVisible();
+});
+
+test('deck Undo remains available during review without clearing the current answer', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await registerDeckLearner(page, pilot.origin);
+  await createDeckWithCard(page, 'Review this', 'What is granite?', 'An igneous rock.');
+  await createDeckWithCard(page, 'Restore this', 'What is sand?', 'Small grains.');
+  await page.getByRole('button', { name: 'Deck settings' }).click();
+  await page.getByRole('region', { name: 'Delete deck', exact: true }).getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('region', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeVisible();
+  await page.getByRole('link', { name: /Review this/ }).click();
+  await page.getByRole('link', { name: 'Start review' }).click();
+  await page.getByText('Write an answer', { exact: false }).click();
+  const draft = page.getByRole('textbox', { name: 'Your answer (optional)' });
+  await draft.fill('My answer before Undo');
+  await expect(undo).toBeVisible();
+  await expect(undo).toBeInViewport();
+  await undo.click();
+  await expect(page.getByText('Deck restored.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What is granite?' })).toBeVisible();
+  await expect(draft).toHaveValue('My answer before Undo');
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  await expect(page.getByText('My answer before Undo', { exact: true })).toBeVisible();
+});
+
 test('a deck delete retry cannot use a replacement session', async ({ page, context, browser, pilot }) => {
   await seedActionDecks(page, pilot.origin);
   const original = await context.storageState();

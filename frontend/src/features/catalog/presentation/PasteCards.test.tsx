@@ -311,6 +311,22 @@ describe('paste import', () => {
     ]);
   });
 
+  it('offers a new Undo after removing a different card with the same question', async () => {
+    const server = fakeDeckServer();
+    wideLayout();
+    renderApp(pastePage);
+    await paste('Same question\nFirst answer\n\nSame question\nSecond answer\n\nAnother question\nThird answer');
+    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(3, 'cards')}` }));
+    await removePreviewCard();
+    await screen.findByRole('button', { name: 'Undo' });
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+    await removePreviewCard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: `Import ${count(2, 'cards')}` }));
+    await screen.findByText('2 cards imported.');
+    expect(server.imports[0].cards.map(({ answer }) => answer)).toEqual(['Second answer', 'Third answer']);
+  });
+
   it('keeps Undo out of the card selection dialog and restores it on close', async () => {
     fakeDeckServer();
     renderApp(pastePage);

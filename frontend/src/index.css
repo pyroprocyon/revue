@@ -3277,6 +3277,12 @@ details[open] > .review-draft-toggle > .draft-icon::before {
   }
 }
 
+@media (width < 40rem) {
+  :root:has(.study-layout .review-dock) .toast-viewport {
+    inset-block: var(--toast-study-top, 4.75rem) auto;
+  }
+}
+
 .toast-viewport[data-toast-stack] {
   display: grid;
   gap: 0.5rem;

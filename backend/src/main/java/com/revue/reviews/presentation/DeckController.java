@@ -190,6 +190,9 @@ public class DeckController {
         if (problem.kind() == DeckProblem.Kind.CARD_LIMIT) {
             body.setProperty("availableCards", problem.availableCards());
         }
+        if (problem.retryAfterSeconds() > 0) {
+            body.setProperty("retryAfterSeconds", problem.retryAfterSeconds());
+        }
         return privateResponse(status, body);
     }
 
