@@ -615,11 +615,10 @@ function ImportProblem({
 }: Readonly<{ state: DeckWriteState; cardCount: number; deckId: string }>) {
   if (state.status !== 'failed') return null;
   if (state.reason === 'card-limit') {
-    const wait = reservedCapacityMessage(state.retryAfterSeconds);
-    if (wait) return <ImportProblemMessage message={wait} />;
     const availableCards = capacityBelowBatch(state, cardCount);
     if (availableCards === null) return null;
-    return <ImportProblemMessage message={cardLimitText(availableCards, cardCount)} />;
+    const message = reservedCapacityMessage(state.retryAfterSeconds) ?? cardLimitText(availableCards, cardCount);
+    return <ImportProblemMessage message={message} />;
   }
   if (state.reason === 'create-conflict') {
     return (

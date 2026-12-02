@@ -142,53 +142,90 @@ export function DeckUndoNotices({ username }: Readonly<{ username: string }>) {
     let cancelled = false;
     let checking = false;
     let warning: ReturnType<typeof toast.show> | undefined;
+    let checkedExpired: [string, number][] = [];
     const isCurrent = () => !cancelled && sessionSnapshot() === session;
 
-    function offerCheck() {
+    function forgetCheckedRequests() {
+      if (!isCurrent() || checkedExpired.length === 0) return;
+      const latest = readUndoHint(session);
+      for (const [requestId, until] of checkedExpired) {
+        if (latest.pending[requestId] === until) delete latest.pending[requestId];
+      }
+      writeUndoHint(latest);
+    }
+
+    function offerCheck(pendingWrite: boolean, expiresAt: number) {
       const message: ToastMessage = {
         tone: 'warning',
-        title: 'Couldn’t confirm the deck deletion.',
-        detail: 'Check your Library again before retrying the deletion.',
+        title: pendingWrite ? 'Couldn’t confirm the deck deletion.' : 'Couldn’t check for deleted decks.',
+        detail: pendingWrite ? 'Check your Library again before retrying the deletion.' : undefined,
+        deadlineAt: pendingWrite ? undefined : expiresAt,
         action: { label: 'Check again', run: () => recover() },
         keepActionVisible: true,
+        onUserDismiss: forgetCheckedRequests,
       };
       if (warning) warning.update(message);
       else warning = toast.show(message);
     }
 
+    function continueRecovery(attempt: number | undefined, lookupFailed: boolean) {
+      if (!isCurrent()) return;
+      const latest = readUndoHint(session);
+      const pending = Object.values(latest.pending);
+      const now = Date.now();
+      const waitingForReceipt = lookupFailed && latest.expiresAt > now;
+      if (pending.length === 0 && !waitingForReceipt) {
+        warning?.dismiss();
+        warning = undefined;
+        return;
+      }
+      const delay = attempt === undefined ? undefined : recoveryDelays[attempt];
+      if (attempt !== undefined && delay !== undefined) {
+        const retryAt = now + delay;
+        if (pending.some((until) => until > retryAt) || (waitingForReceipt && latest.expiresAt > retryAt)) {
+          timer = setTimeout(() => void recover(attempt + 1), delay);
+          return;
+        }
+      }
+      offerCheck(pending.length > 0, latest.expiresAt);
+    }
+
     async function recover(attempt?: number) {
       if (!isCurrent() || checking) return;
       checking = true;
+      if (attempt === undefined) {
+        warning?.update({
+          tone: 'pending',
+          title: 'Checking for deleted decks…',
+          keepActionVisible: true,
+          onUserDismiss: forgetCheckedRequests,
+        });
+      }
+      const startedAt = Date.now();
+      const requested = readUndoHint(session).pending;
+      let lookupFailed = false;
       try {
         const result = await client.query(listQuery);
         if (!isCurrent()) return;
+        checkedExpired = Object.entries(requested).filter(([, until]) => until <= startedAt);
         const pending = readUndoHint(session).pending;
         const recovered = result.undoableDeletions.filter((deletion) => pending[deletion.requestId] !== undefined);
         if (recovered.length) await recordDeckDeletions(client, username, recovered, session);
         if (!isCurrent()) return;
         if (recovered.length || attempt === undefined) await refreshDeckQueries(client, username, 'none');
       } catch {
-        // The write can still commit after a failed check.
+        lookupFailed = true;
       } finally {
         checking = false;
       }
-      if (!isCurrent()) return;
-      const pending = Object.values(readUndoHint(session).pending);
-      if (pending.length === 0) {
-        warning?.dismiss();
-        warning = undefined;
-        return;
-      }
-      const delay = attempt === undefined ? undefined : recoveryDelays[attempt];
-      if (attempt !== undefined && delay !== undefined && pending.some((until) => until > Date.now() + delay)) {
-        timer = setTimeout(() => void recover(attempt + 1), delay);
-      } else {
-        offerCheck();
-      }
+      continueRecovery(attempt, lookupFailed);
     }
 
-    if (hasPendingWrite && !Object.values(hint.pending).some((until) => until > Date.now())) offerCheck();
-    else void recover(0);
+    if (hasPendingWrite && !Object.values(hint.pending).some((until) => until > Date.now())) {
+      offerCheck(true, hint.expiresAt);
+    } else {
+      void recover(0);
+    }
     return () => {
       cancelled = true;
       clearTimeout(timer);

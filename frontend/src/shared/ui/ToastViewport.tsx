@@ -168,7 +168,10 @@ function ToastSurface({
         label="Dismiss notification"
         aria-describedby={detail ? `${titleId} ${detailId}` : titleId}
         className={`toast-dismiss ${roundIconButton}`}
-        onClick={entry.dismiss}
+        onClick={() => {
+          entry.dismiss();
+          entry.message.onUserDismiss?.();
+        }}
       >
         <X aria-hidden="true" className="size-[min(1rem,24px)]" />
       </IconButton>
@@ -226,7 +229,9 @@ function useToastPosition(viewport: RefObject<HTMLDivElement | null>, parent: HT
           : tabletTop(element.offsetHeight, nav?.getBoundingClientRect(), heading);
       element.style.setProperty('--toast-top', `${top}px`);
       if (studyHeader) {
-        element.style.setProperty('--toast-study-top', `${studyHeader.getBoundingClientRect().bottom + 12}px`);
+        const lowestTop = window.innerHeight - element.offsetHeight - 12;
+        const studyTop = Math.max(12, Math.min(studyHeader.getBoundingClientRect().bottom + 12, lowestTop));
+        element.style.setProperty('--toast-study-top', `${studyTop}px`);
       }
       element.style.setProperty('--toast-bottom', `${bottom}px`);
     };
