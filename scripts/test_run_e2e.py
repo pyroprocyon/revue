@@ -154,7 +154,8 @@ class ImageLifecycleTests(unittest.TestCase):
     def test_build_timeout_still_checks_for_partial_export(self):
         spec = importlib.util.spec_from_file_location("run_e2e", RUNNER)
         runner = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(runner)
+        with patch.object(sys, "path", [str(RUNNER.parent), *sys.path]):
+            spec.loader.exec_module(runner)
         with patch.dict(os.environ, {**self.env, "OWNED_IMAGE": "image-created-before-timeout"}), patch.object(
                 runner, "CACHE", Path(self.env["HOME"]) / ".cache/revue"):
             timeout = subprocess.TimeoutExpired("build", 600)
