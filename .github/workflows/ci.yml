@@ -15,14 +15,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  checks:
-    name: Tests and builds
+  source_checks:
+    name: Source checks and SonarQube
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    env:
-      REVUE_APP_IMAGE: revue-ci-app:${{ github.sha }}
-      REVUE_DEV_IMAGE: revue-ci-dev:${{ github.sha }}
-      DOCKER_BUILD_RECORD_UPLOAD: 'false'
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,12 +43,6 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
           package-manager-cache: false
 
-      - name: Cache the Playwright browser
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}
-
       - name: Cache the SonarQube scanner and analyzers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -60,6 +50,51 @@ jobs:
             backend/target/quality/sonar-scanner-cli.jar
             ~/.sonar/cache
           key: sonar-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/check-sonar.py') }}
+
+      - name: Run source checks and SonarQube
+        run: python3 scripts/check-sonar.py check
+
+      - name: Save static analysis reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: static-analysis-reports
+          path: |
+            backend/target/checkstyle-result.xml
+            backend/target/quality/sonar-issues.json
+            backend/target/quality/sonar-gate.json
+            backend/target/quality/sonar-scope.json
+            backend/target/quality/sonar-hotspots.json
+            backend/target/quality/sonar-scanner.log
+          retention-days: 7
+
+  browser_checks:
+    name: Browser tests and smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      REVUE_APP_IMAGE: revue-ci-app:${{ github.sha }}
+      REVUE_DEV_IMAGE: revue-ci-dev:${{ github.sha }}
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+          package-manager-cache: false
+
+      - name: Cache the Playwright browser
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}
 
       - name: Prepare Docker dependency inputs
         id: docker-inputs
@@ -69,8 +104,16 @@ jobs:
           mkdir -p "$maven_cache/repository" "$npm_cache"
           {
             printf 'maven_repository=%s\n' "$maven_cache/repository"
+            printf 'node_arch=%s\n' "$(node -p 'process.arch')"
             printf 'npm_cacache=%s\n' "$npm_cache"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Maven cache from source checks
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # setup-java uses Node's architecture and the absolute repository path for this cache.
+          path: ${{ steps.docker-inputs.outputs.maven_repository }}
+          key: setup-java-${{ runner.os }}-${{ steps.docker-inputs.outputs.node_arch }}-maven-${{ hashFiles('backend/pom.xml', 'backend/.mvn/wrapper/maven-wrapper.properties') }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -87,8 +130,8 @@ jobs:
           cache-from: type=gha,scope=revue-app
           cache-to: type=gha,scope=revue-app,mode=max,ignore-error=true
 
-      - name: Run the shared quality checks
-        run: make quality PLAYWRIGHT_INSTALL_FLAGS=--with-deps
+      - name: Run the browser suite
+        run: make e2e PLAYWRIGHT_INSTALL_FLAGS=--with-deps
 
       - name: Build the Vite image for the smoke check
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -104,7 +147,7 @@ jobs:
       - name: Check the local app using the prebuilt images
         run: make smoke COMPOSE_UP_BUILD=--no-build
 
-      - name: Save quality reports
+      - name: Save browser reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -112,12 +155,6 @@ jobs:
           path: |
             frontend/playwright-report/
             frontend/test-results/
-            backend/target/checkstyle-result.xml
-            backend/target/quality/sonar-issues.json
-            backend/target/quality/sonar-gate.json
-            backend/target/quality/sonar-scope.json
-            backend/target/quality/sonar-hotspots.json
-            backend/target/quality/sonar-scanner.log
           retention-days: 7
 
       - name: Show container logs on failure
@@ -133,3 +170,18 @@ jobs:
           if [ -f .env ]; then
             docker compose down --volumes --remove-orphans
           fi
+
+  checks:
+    name: Tests and builds
+    needs: [source_checks, browser_checks]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require both jobs to pass
+        env:
+          SOURCE_RESULT: ${{ needs.source_checks.result }}
+          BROWSER_RESULT: ${{ needs.browser_checks.result }}
+        run: |
+          printf 'Source checks: %s\nBrowser checks: %s\n' "$SOURCE_RESULT" "$BROWSER_RESULT"
+          [[ "$SOURCE_RESULT" == success && "$BROWSER_RESULT" == success ]]
