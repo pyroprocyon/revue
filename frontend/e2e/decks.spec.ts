@@ -493,16 +493,18 @@ test('a reload recovers Undo when the first read beats the delete commit', async
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(
-    '**/api/v1/decks/deletions',
-    async (route) => {
-      submitted({ headers: await route.request().allHeaders(), body: route.request().postDataJSON() });
-      await held;
-      await route.abort().catch(() => {});
-    },
-    { times: 1 },
-  );
-  // Model a request already sent to the server. Its database write is held until after the reload's first read.
+  let attempted = false;
+  await page.route('**/api/v1/decks/deletions', async (route) => {
+    if (!attempted) {
+      attempted = true;
+      await route.abort('failed');
+      return;
+    }
+    submitted({ headers: await route.request().allHeaders(), body: route.request().postDataJSON() });
+    await held;
+    await route.abort().catch(() => {});
+  });
+  // Model a retry already sent to the server. Its database write is held until after the reload's first read.
   await page.getByRole('region', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
   const { headers, body } = await submission;
   const firstRead = page.waitForResponse(
@@ -781,16 +783,16 @@ test('signed-in Help recovers a committed delete whose response was lost', async
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(
-    '**/api/v1/decks/deletions',
-    async (route) => {
+  let sent = false;
+  await page.route('**/api/v1/decks/deletions', async (route) => {
+    if (!sent) {
+      sent = true;
       expect((await route.fetch()).status()).toBe(200);
       committed();
-      await held;
-      await route.abort().catch(() => {});
-    },
-    { times: 1 },
-  );
+    }
+    await held;
+    await route.abort().catch(() => {});
+  });
   try {
     await page
       .getByRole('region', { name: 'Delete deck?' })
