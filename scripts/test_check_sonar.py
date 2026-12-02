@@ -41,6 +41,7 @@ from pathlib import Path
 import signal
 import sys
 
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
 spec = importlib.util.spec_from_file_location("check_sonar", sys.argv[1])
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
@@ -224,6 +225,46 @@ class ProcessGroupTests(unittest.TestCase):
             self.addCleanup(shell.stdout.close)
             child = int(shell.stdout.readline())
         self.assertFalse(running(child))
+
+    def test_interrupt_during_process_start_still_stops_the_child(self):
+        start_process = subprocess.Popen
+        child = None
+
+        def start_then_interrupt(*args, **kwargs):
+            nonlocal child
+            child = start_process(*args, **kwargs)
+            signal.raise_signal(signal.SIGINT)
+            return child
+
+        try:
+            with (patch.object(subprocess, "Popen", side_effect=start_then_interrupt),
+                  self.assertRaises(KeyboardInterrupt)):
+                with quality.process_group(("sleep", "60")):
+                    self.fail("the pending interrupt should reach the caller")
+            self.assertIsNotNone(child.poll())
+        finally:
+            if child and child.poll() is None:
+                child.kill()
+                child.wait()
+
+    def test_interrupt_during_process_stop_does_not_leave_the_child_running(self):
+        stop_group = quality.stop_group
+        child = None
+
+        def interrupt_then_stop(*args, **kwargs):
+            signal.raise_signal(signal.SIGINT)
+            stop_group(*args, **kwargs)
+
+        try:
+            with (patch("process_control.stop_group", side_effect=interrupt_then_stop),
+                  self.assertRaises(KeyboardInterrupt)):
+                with quality.process_group(("sleep", "60")) as child:
+                    pass
+            self.assertIsNotNone(child.poll())
+        finally:
+            if child and child.poll() is None:
+                child.kill()
+                child.wait()
 
     def test_a_command_that_ignores_termination_is_killed_after_the_grace_period(self):
         ignores_termination = ("import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "

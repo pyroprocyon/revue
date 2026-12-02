@@ -23,6 +23,8 @@ import urllib.parse
 import urllib.request
 import uuid
 
+from process_control import process_group, run_stoppable, stop_group
+
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "backend/target/quality"
 IMAGE = "sonarqube:26.11.0.134175-community@sha256:1ce197471f5f2bac347694a336862fd2c23e9f57c6edb46acebbfbe70f2c7d9c"
@@ -168,45 +170,6 @@ def analysis_lock():
             raise SystemExit("Another SonarQube analysis is running in this checkout. "
                              "Run this again after it finishes.") from None
         yield
-
-
-@contextlib.contextmanager
-def process_group(command, **options):
-    """Runs a command in its own process group. Leaving the block, even on cancellation, stops whatever still runs in
-    that group and waits for all of it to exit, so the checkout lock is never released while it runs."""
-    process = subprocess.Popen(command, start_new_session=True, **options)
-    try:
-        yield process
-    finally:
-        stop_group(process)
-
-
-def stop_group(process, grace_seconds=30):
-    signal_group(process.pid, signal.SIGTERM)
-    deadline = time.monotonic() + grace_seconds
-    while process.poll() is None or group_running(process.pid):
-        if time.monotonic() > deadline:
-            signal_group(process.pid, signal.SIGKILL)
-        time.sleep(0.05)
-
-
-def group_running(group):
-    try:
-        os.killpg(group, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
-def signal_group(group, signum):
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(group, signum)
-
-
-def run_stoppable(command, **options):
-    with process_group(command, **options) as process:
-        if process.wait():
-            raise subprocess.CalledProcessError(process.returncode, command)
 
 
 def start_server(container):
