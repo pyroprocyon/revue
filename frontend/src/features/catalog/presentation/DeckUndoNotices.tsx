@@ -20,7 +20,12 @@ import { refreshDeckQueries, refreshDeckStudyQueries } from './useDecks';
 const hintKey = 'revue.deck-undo-window';
 const recoveryDelays = [750, 2_000, 6_000, 12_000, 20_000];
 
-type UndoHint = { session: string; expiresAt: number; pending: Record<string, number> };
+type UndoHint = {
+  session: string;
+  expiresAt: number;
+  pending: Record<string, number>;
+  dismissed?: Record<string, number>;
+};
 
 function readUndoHint(session: string): UndoHint {
   const empty: UndoHint = { session, expiresAt: 0, pending: {} };
@@ -33,8 +38,9 @@ function readUndoHint(session: string): UndoHint {
   }
 }
 
-export function hasLiveDeckUndo() {
-  return readUndoHint(sessionSnapshot()).expiresAt > Date.now();
+export function hasDeckUndoRecovery() {
+  const { expiresAt, pending } = readUndoHint(sessionSnapshot());
+  return expiresAt > Date.now() || Object.keys(pending).length > 0;
 }
 
 function writeUndoHint(hint: UndoHint) {
@@ -49,6 +55,14 @@ function rememberUndoWindow(session: string, expiresAt: number, resolvedRequest?
   const hint = readUndoHint(session);
   if (resolvedRequest) delete hint.pending[resolvedRequest];
   writeUndoHint({ ...hint, expiresAt: Math.max(hint.expiresAt, expiresAt) });
+}
+
+function rememberDismissedUndo(session: string, requestId: string, until: number) {
+  const hint = readUndoHint(session);
+  const now = Date.now();
+  const dismissed = Object.fromEntries(Object.entries(hint.dismissed ?? {}).filter(([, expiresAt]) => expiresAt > now));
+  dismissed[requestId] = until;
+  writeUndoHint({ ...hint, dismissed });
 }
 
 export async function requestDeckDeletion(
@@ -356,12 +370,13 @@ function DeckUndoNotice({
 
   useEffect(() => {
     const { expiresAt, studyRefreshAt } = currentReceipt.current;
-    if (studyRefreshAt <= Date.now()) return;
+    const session = sessionSnapshot();
+    const now = Date.now();
+    if (studyRefreshAt <= now || (readUndoHint(session).dismissed?.[requestId] ?? 0) > now) return;
     let deadline = studyRefreshAt;
     let mounted = true;
     let saving = false;
     let unconfirmed = false;
-    const session = sessionSnapshot();
     const label = count === 1 ? 'Deck' : `${count} decks`;
     const detail = count > 1 && firstTitle ? `${firstTitle} and ${count - 1} more` : (firstTitle ?? undefined);
     const undoAction = { label: 'Undo', run: undo, prominent: true };
@@ -373,6 +388,9 @@ function DeckUndoNotice({
       deadlineAt: deadline,
       keepActionVisible: true,
       action: undoAction,
+      onUserDismiss() {
+        if (sessionSnapshot() === session) rememberDismissedUndo(session, requestId, studyRefreshAt);
+      },
     };
     const notice = toast.show(message);
     // The send-time estimate may expire before the server's window when delivery was slow.
@@ -405,7 +423,12 @@ function DeckUndoNotice({
       saving = true;
       const focused = Boolean(document.activeElement?.closest('.toast-viewport'));
       onRestored(null);
-      notice.update({ tone: 'pending', title: count === 1 ? 'Restoring deck…' : 'Restoring decks…', detail });
+      notice.update({
+        tone: 'pending',
+        title: count === 1 ? 'Restoring deck…' : 'Restoring decks…',
+        detail,
+        onUserDismiss: message.onUserDismiss,
+      });
       try {
         const items = await gateway.undoDeletion(username, requestId);
         if (sessionSnapshot() !== session) return;

@@ -767,6 +767,101 @@ test('a live deck deletion can be undone from signed-in Help, including after a 
   expect(privateReads).toEqual([]);
 });
 
+test('signed-in Help recovers a committed delete whose response was lost', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 1366, height: 673 });
+  await registerDeckLearner(page, pilot.origin);
+  await createDeckWithCard(page, 'Pending notes', 'What is erosion?', 'The movement of sediment.');
+  await page.getByRole('button', { name: 'Deck settings' }).click();
+  await page.getByRole('region', { name: 'Delete deck', exact: true }).getByRole('button', { name: 'Delete' }).click();
+  let committed!: () => void;
+  const deleted = new Promise<void>((resolve) => {
+    committed = resolve;
+  });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    '**/api/v1/decks/deletions',
+    async (route) => {
+      expect((await route.fetch()).status()).toBe(200);
+      committed();
+      await held;
+      await route.abort().catch(() => {});
+    },
+    { times: 1 },
+  );
+  try {
+    await page
+      .getByRole('region', { name: 'Delete deck?' })
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
+    await deleted;
+    await page.goto('/help');
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeVisible();
+  await undo.click();
+  await expect(page.getByText('Deck restored.', { exact: true })).toBeVisible();
+});
+
+test('Help offers Check again after the Undo profile lookup fails', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 1366, height: 673 });
+  await registerDeckLearner(page, pilot.origin);
+  await createDeckWithCard(page, 'Retry notes', 'What is granite?', 'An igneous rock.');
+  await page.getByRole('button', { name: 'Deck settings' }).click();
+  await page.getByRole('region', { name: 'Delete deck', exact: true }).getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('region', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Help', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible();
+  await page.route('**/api/v1/me', (route) => route.fulfill({ status: 503 }), { times: 1 });
+  let deckReads = 0;
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/v1/decks') deckReads++;
+  });
+
+  await page.reload();
+  const check = page.getByRole('button', { name: 'Check again' });
+  await expect(check).toBeVisible();
+  expect(deckReads).toBe(0);
+  await check.click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  expect(deckReads).toBeGreaterThan(0);
+  await expect(page.getByText('Deck restored.', { exact: true })).toBeVisible();
+});
+
+test('dismissed deck Undo stays closed on Help and a new deletion gets its own notice', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 1366, height: 673 });
+  await registerDeckLearner(page, pilot.origin);
+  await createDeckWithCard(page, 'Older notes', 'What is erosion?', 'The movement of sediment.');
+  const olderDeck = new URL(page.url()).pathname;
+  await createDeckWithCard(page, 'Newer notes', 'What is granite?', 'An igneous rock.');
+  const newerDeck = new URL(page.url()).pathname;
+  await page.goto(olderDeck);
+  await page.getByRole('button', { name: 'Deck settings' }).click();
+  await page.getByRole('region', { name: 'Delete deck', exact: true }).getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('region', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  const oldNotice = page.locator('.revue-toast').filter({ hasText: 'Older notes' });
+  await oldNotice.getByRole('button', { name: 'Dismiss notification' }).click();
+  await page.getByRole('navigation', { name: 'Your workspace' }).getByRole('link', { name: 'Today' }).click();
+  await expect(page.getByRole('heading', { name: 'Your review' })).toBeVisible();
+  await page.getByRole('link', { name: 'Help', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible();
+  await expect(oldNotice).toHaveCount(0);
+
+  await page.goto(newerDeck);
+  await page.getByRole('button', { name: 'Deck settings' }).click();
+  await page.getByRole('region', { name: 'Delete deck', exact: true }).getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('region', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  const newNotice = page.locator('.revue-toast').filter({ hasText: 'Newer notes' });
+  await expect(newNotice.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+  await expect(oldNotice).toHaveCount(0);
+});
+
 test('deck Undo stays tappable after a long review question scrolls the header away in landscape', async ({
   page,
   pilot,

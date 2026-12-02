@@ -9,7 +9,7 @@ import {
   lastConfirmedProfile,
   recentConfirmationTime,
 } from '../features/account/presentation/confirmedProfile';
-import { DeckUndoNotices, hasLiveDeckUndo } from '../features/catalog/presentation/DeckUndoNotices';
+import { DeckUndoNotices, hasDeckUndoRecovery } from '../features/catalog/presentation/DeckUndoNotices';
 import { forgetCsrfToken } from '../shared/http/sameOriginRequest';
 import { HELP_PATH, SIGN_IN_PATH, TODAY_PATH, TRIAL_ROUTE } from '../shared/navigation/paths';
 import { PublicSessionContext, publicSessionKey, usePublicSession } from '../shared/navigation/publicSession';
@@ -21,6 +21,7 @@ import { LoadingStatus } from '../shared/ui/LoadingFeedback';
 import { RouteErrorBoundary, RouteErrorPage } from '../shared/ui/RouteError';
 import { WhenSlow } from '../shared/ui/WhenSlow';
 import { ToastHost } from '../shared/ui/ToastHost';
+import { useToastFeedback } from '../shared/ui/useToastFeedback';
 
 /** Gives public pages session-aware navigation while private pages confirm access at their own boundary. */
 export function PublicSessionLayout() {
@@ -112,7 +113,7 @@ export function PublicSessionLayout() {
 
 function HelpDeckUndo({ recentUsername }: Readonly<{ recentUsername?: string }>) {
   const gateway = useAccountGateway();
-  const needsProfile = !recentUsername && hasLiveDeckUndo();
+  const needsProfile = !recentUsername && hasDeckUndoRecovery();
   const profile = useQuery({
     queryKey: ['account', 'help-undo-profile', sessionSnapshot()],
     queryFn: ({ signal }) => gateway.current(signal),
@@ -120,6 +121,15 @@ function HelpDeckUndo({ recentUsername }: Readonly<{ recentUsername?: string }>)
     retry: false,
     networkMode: 'always',
     gcTime: 0,
+  });
+  const showRetry = needsProfile && profile.isError && !profile.isFetching;
+  useToastFeedback('warning', showRetry ? 'Couldn’t check your account for Undo.' : null, {
+    action: {
+      label: 'Check again',
+      run: () => {
+        void profile.refetch();
+      },
+    },
   });
   const username =
     recentUsername ?? (needsProfile && profile.isSuccess && !profile.isFetching ? profile.data?.username : undefined);
