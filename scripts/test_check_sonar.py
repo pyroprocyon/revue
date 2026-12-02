@@ -16,7 +16,8 @@ from unittest.mock import patch
 SCRIPT = Path(__file__).with_name("check-sonar.py")
 spec = importlib.util.spec_from_file_location("check_sonar", SCRIPT)
 quality = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(quality)
+with patch.object(sys, "path", [str(SCRIPT.parent), *sys.path]):
+    spec.loader.exec_module(quality)
 
 
 def running(pid):
@@ -229,6 +230,7 @@ class ProcessGroupTests(unittest.TestCase):
     def test_interrupt_during_process_start_still_stops_the_child(self):
         start_process = subprocess.Popen
         child = None
+        entered = False
 
         def start_then_interrupt(*args, **kwargs):
             nonlocal child
@@ -240,7 +242,8 @@ class ProcessGroupTests(unittest.TestCase):
             with (patch.object(subprocess, "Popen", side_effect=start_then_interrupt),
                   self.assertRaises(KeyboardInterrupt)):
                 with quality.process_group(("sleep", "60")):
-                    self.fail("the pending interrupt should reach the caller")
+                    entered = True
+            self.assertFalse(entered)
             self.assertIsNotNone(child.poll())
         finally:
             if child and child.poll() is None:
