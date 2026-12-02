@@ -12,6 +12,7 @@ import {
   SET_ROUTE,
   SET_SHARE_ROUTE,
   SETS_PATH,
+  SIGN_IN_PATH,
   START_TOPIC_ROUTE,
   TERMS_PATH,
   TODAY_PATH,
@@ -36,6 +37,7 @@ const publicPages = {
   [SETS_PATH]: 'features/catalog/presentation/SetsPage',
   [SET_ROUTE]: 'features/catalog/presentation/SetPage',
   [SET_SHARE_ROUTE]: 'features/catalog/presentation/SetPage',
+  [SIGN_IN_PATH]: 'features/account/presentation/AccountForm',
   [TERMS_PATH]: 'features/account/presentation/TermsPage',
   [TRIAL_ROUTE]: 'features/study/presentation/TrialPage',
 };

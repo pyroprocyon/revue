@@ -1,6 +1,7 @@
+import { DisclosureChevron, disclosureRow } from '../../../shared/ui/Disclosure';
 import { rateTrial, startTrial, trialSummary } from '../domain/trialSession';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, Flag } from 'lucide-react';
+import { Flag } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { PublicContentReader, PublicSet, TrialCard, TrialCards } from '../../catalog/application/publicContent';
@@ -13,7 +14,7 @@ import {
 } from '../../catalog/application/publicContentQueries';
 import { TRIAL_CARD_COUNT } from '../../../shared/product/studyRules';
 import { cardNoun } from '../../../shared/ui/cardCount';
-import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { blueAccentButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { BackButton, HomeLink } from '../../../shared/ui/HeaderLinks';
 import { LoadFailed } from '../../../shared/ui/LoadFailed';
 import { LoadingScreen, MessageScreen } from '../../../shared/ui/MessageScreen';
@@ -26,7 +27,11 @@ import { routeState } from '../../../shared/navigation/routeState';
 import { SETS_PATH, setPath } from '../../../shared/navigation/paths';
 import { FlashCard } from './FlashCard';
 import { RatingButtons } from './RatingButtons';
+import { StudySessionHeading } from './ReviewHeading';
+import { StudyCompletionPanel } from './StudyCompletionPanel';
 import { RATINGS, RecallMeter, type Rating } from './ratings';
+
+const trialPrimaryButton = `${blueAccentButton} focus-visible:outline-saved-set`;
 
 /** "Try 5 cards": a set's first five cards, practiced in the browser and never saved. */
 export function TrialPage({ reader }: Readonly<{ reader: Pick<PublicContentReader, 'trialCards'> }>) {
@@ -71,7 +76,13 @@ function TrialEntry({
     );
   }
   if (trialCards.isLoadingError || needsFreshCards) {
-    return <LoadFailed onRetry={() => void trialCards.refetch()} retrying={trialCards.isFetching} />;
+    return (
+      <LoadFailed
+        onRetry={() => void trialCards.refetch()}
+        retrying={trialCards.isFetching}
+        retryButtonClassName={trialPrimaryButton}
+      />
+    );
   }
   if (trialCards.data.value === null) {
     return (
@@ -125,13 +136,12 @@ function Trial({ setKey, initialContent }: Readonly<{ setKey: string; initialCon
 
 function TrialHeader({ setKey, title }: Readonly<{ setKey: string; title: string }>) {
   return (
-    <div className="study-session-heading flex w-full flex-wrap items-center justify-between gap-x-3">
-      <div className="min-w-0 flex-[1_1_8rem]">
-        <p className="text-lg leading-tight font-bold wrap-anywhere sm:text-section">{title}</p>
-        <p className="mt-1 text-support text-muted">Trial · Progress isn’t saved</p>
-      </div>
-      <BackButton label="Exit trial" fallbackPath={setPath(setKey)} />
-    </div>
+    <StudySessionHeading
+      kind="trial"
+      title={title}
+      subtitle="Trial · Progress isn’t saved"
+      action={<BackButton label="Exit trial" fallbackPath={setPath(setKey)} className="trial-exit" />}
+    />
   );
 }
 
@@ -153,31 +163,38 @@ function TrialFinished({ setKey, cards, ratings }: Readonly<TrialFinishedProps>)
   const groups = trialSummary(cards, ratings);
   return (
     <PageLayout top={<HomeLink />}>
-      <div className="trial-result mx-auto mt-3 w-full max-w-study rounded-card border border-line bg-surface shadow-card">
-        <header className="trial-result-heading p-compact-gutter sm:p-6">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-accent-strong shadow-control">
-              <Flag aria-hidden="true" size={22} />
-            </span>
-            <h1
-              {...heading}
-              className="min-w-0 text-2xl leading-tight font-extrabold tracking-tight text-balance wrap-anywhere outline-none sm:text-title"
-            >
-              You practiced {cards.length} cards.
-            </h1>
+      <StudyCompletionPanel
+        as="div"
+        className="trial-result mx-auto mt-3 w-full max-w-study overflow-clip rounded-card border border-line bg-surface shadow-card"
+        summary={
+          <header className="trial-result-heading p-compact-gutter sm:p-6">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-saved-set shadow-control">
+                <Flag aria-hidden="true" size={22} />
+              </span>
+              <h1
+                {...heading}
+                className="min-w-0 text-2xl leading-tight font-extrabold tracking-tight text-balance wrap-anywhere outline-none sm:text-title"
+              >
+                You practiced {cards.length} cards.
+              </h1>
+            </div>
+            <p className="mt-1.5 text-body text-muted">This practice wasn’t saved.</p>
+          </header>
+        }
+        actions={
+          <div className="trial-result-actions border-t border-line px-compact-gutter py-3 sm:px-6">
+            <SetLinks setKey={setKey} primary={primaryLinkBySession[session]} />
           </div>
-          <p className="mt-1.5 text-body text-muted">This practice wasn’t saved.</p>
-        </header>
+        }
+      >
         <section aria-label="Example schedule" className="border-t border-line px-compact-gutter pt-4 sm:px-6">
           <h2 className="mb-1.5 text-section font-bold">Example schedule</h2>
           {groups.map((group, index) => (
             <ReviewTimingGroup key={group.when} when={group.when} cards={group.cards} first={index === 0} />
           ))}
         </section>
-        <div className="trial-result-actions border-t border-line px-compact-gutter py-3 sm:px-6">
-          <SetLinks setKey={setKey} primary={primaryLinkBySession[session]} />
-        </div>
-      </div>
+      </StudyCompletionPanel>
     </PageLayout>
   );
 }
@@ -197,14 +214,14 @@ function ReviewTimingGroup({ when, cards, first }: Readonly<ReviewTimingGroupPro
   const headingId = useId();
   return (
     <details open={first} className="group border-t border-line">
-      <summary className="trial-timing-summary flex min-h-12 cursor-pointer items-center gap-2 py-2 wrap-anywhere font-semibold">
+      <summary className={`trial-timing-summary ${disclosureRow} gap-2 py-2 wrap-anywhere font-semibold`}>
         <span className="flex flex-wrap items-baseline gap-x-2">
           <span id={headingId}>{when}</span>
           <span className="text-support text-muted">
             {cards.length} {cardNoun(cards.length)}
           </span>
         </span>
-        <ChevronDown aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted group-open:rotate-180" />
+        <DisclosureChevron className="ml-auto text-muted" />
       </summary>
       <ul aria-labelledby={headingId} className="divide-y divide-line">
         {cards.map(({ card, rating }) => (
@@ -241,7 +258,7 @@ function SetLinks({ setKey, primary }: Readonly<SetLinksProps>) {
   if (fromPublished) {
     return (
       <ActionRow>
-        <button type="button" className={indigoGlassButton} onClick={() => void navigate(-2)}>
+        <button type="button" className={trialPrimaryButton} onClick={() => void navigate(-2)}>
           Browse reviewers
         </button>
         <button type="button" className={secondaryButton} onClick={() => void navigate(-1)}>
@@ -252,10 +269,10 @@ function SetLinks({ setKey, primary }: Readonly<SetLinksProps>) {
   }
   return (
     <ActionRow>
-      <Link to={SETS_PATH} className={primary === 'another-set' ? indigoGlassButton : secondaryButton}>
+      <Link to={SETS_PATH} className={primary === 'another-set' ? trialPrimaryButton : secondaryButton}>
         Browse reviewers
       </Link>
-      <Link to={setPath(setKey)} className={primary === 'back-to-set' ? indigoGlassButton : secondaryButton}>
+      <Link to={setPath(setKey)} className={primary === 'back-to-set' ? trialPrimaryButton : secondaryButton}>
         View topic details
       </Link>
     </ActionRow>

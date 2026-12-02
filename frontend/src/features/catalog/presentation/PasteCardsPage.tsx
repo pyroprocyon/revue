@@ -1,8 +1,11 @@
+import { randomUuid } from '../../../shared/randomUuid';
+import { disclosureTarget } from '../../../shared/ui/Disclosure';
+import './paste-cards.css';
 import { ChevronRight } from 'lucide-react';
 import { useContext, useEffect, useId, useMemo, useRef, useState, type SubmitEvent } from 'react';
 import { useOutletContext, useParams } from 'react-router';
 import { noConvertedFields, type ConvertedFields } from '../application/ankiFields';
-import type { Deck } from '../application/decks';
+import { DeckFailure, type Deck } from '../application/decks';
 import {
   MAX_CARDS_PER_IMPORT,
   formatPastedCards,
@@ -12,18 +15,23 @@ import {
 } from '../application/pastedCards';
 import { useDeckGateway } from './DeckProvider';
 import type { LibraryBrowsing } from './LibraryBrowsingLayout';
+import { PasteActions } from './PasteActions';
 import { PastePreview, type ImportDestination } from './PastePreview';
 import { decksUnavailable } from './decksUnavailable';
 import { textFieldStyle } from './TextField';
 import { useUnsavedDeckForm } from './UnsavedDeckChanges';
 import { useDecks, useDeckWrite } from './useDecks';
+import { usePasteKeyboard } from './usePasteKeyboard';
 import { LIBRARY_PATH, deckPath } from '../../../shared/navigation/paths';
+import { FieldHint, FieldLayout } from '../../../shared/ui/FieldLayout';
+import { FieldWarning } from '../../../shared/ui/InlineWarning';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { NavigationLink } from '../../../shared/ui/NavigationLink';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
+import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 
 const PASTE_EXAMPLE =
   'What is an archipelago?\nA group of islands.\n\nWhat is a strait?\nA narrow channel connecting two bodies of water.';
@@ -38,12 +46,12 @@ export function PasteCardsPage() {
 function PasteCards({ username, deckId }: Readonly<{ username: string; deckId: string }>) {
   const decks = useDecks(username, true);
   const deck = decks.data?.find((item) => item.id === deckId);
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => randomUuid());
   const [text, setText] = useState('');
   const [writtenCards, setWrittenCards] = useState<PastedCard[]>([]);
   const [converted] = useState(noConvertedFields);
   const [previewCards, setPreviewCards] = useState<PastedCard[] | null>(null);
-  const write = useDeckWrite();
+  const write = useDeckWrite({ username });
   const hasText = text.trim() !== '';
   const draft = useUnsavedDeckForm(hasText);
   const previewing = previewCards !== null;
@@ -87,6 +95,7 @@ function PasteCards({ username, deckId }: Readonly<{ username: string; deckId: s
 }
 
 function importDestination(decks: ReturnType<typeof useDecks>, deck: Deck | undefined): ImportDestination {
+  if (decks.error instanceof DeckFailure && decks.error.reason === 'signed-out') return { status: 'signed-out' };
   if (deck) return { status: 'found', title: deck.title };
   if (decks.isPending) return { status: 'loading' };
   if (decks.isSuccess) return { status: 'missing' };
@@ -141,11 +150,16 @@ function PasteStep({
   const field = useRef<HTMLTextAreaElement>(null);
   const fieldId = useId();
   const helpId = useId();
-  const countId = useId();
   const problemId = useId();
   const tooMany = cards.length > MAX_CARDS_PER_IMPORT;
   const canPreview = !tooMany && text.trim() !== '';
+  const hasQuestionAndAnswer = cards.some(({ question, answer }) => question !== '' && answer !== '');
+  const showPreviewCount = !tooMany && hasQuestionAndAnswer;
   const problem = pasteProblem(cards.length, triedEmpty);
+  const form = useRef<HTMLFormElement>(null);
+  const keyboard = usePasteKeyboard(form);
+  const dockPreview = showPreviewCount && keyboard === null;
+  useTouchFieldVisibility(form);
 
   function preview(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -161,6 +175,7 @@ function PasteStep({
 
   return (
     <WorkspacePage
+      className="paste-entry-page"
       title="Paste cards"
       aboveTitle={
         <NavigationLink to={deckPath(deckId)} back className="-ml-2">
@@ -170,67 +185,61 @@ function PasteStep({
       subtitle={`Up to ${MAX_CARDS_PER_IMPORT} cards at once`}
     >
       <form
+        ref={form}
         onSubmit={preview}
         onInput={firstInput}
         noValidate
-        className="paste-text-form w-full max-w-2xl rounded-card bg-surface p-compact-gutter py-5 shadow-card sm:p-6"
+        className="paste-text-form touch-field-form w-full max-w-2xl rounded-card bg-surface p-compact-gutter py-5 shadow-card sm:p-6"
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <label htmlFor={fieldId} className="text-label font-semibold">
-            Questions and answers
-          </label>
-          <span
-            id={countId}
-            className={`text-label font-bold tabular-nums ${tooMany ? 'text-missed' : 'text-accent-strong'}`}
-          >
-            {cards.length > 0 && `${cardCountLabel(cards.length)} found`}
-          </span>
-        </div>
-        {problem ? (
-          <p id={problemId} role="alert" className="mt-2 rounded-inset bg-highlight-soft p-3 text-support text-ink">
-            {problem}
-          </p>
-        ) : (
-          <p id={helpId} className="mt-1.5 text-support text-muted">
-            Question on one line, answer on the next. Leave a blank line between cards.
-          </p>
-        )}
-        <textarea
-          ref={field}
-          id={fieldId}
-          rows={6}
-          value={text}
-          placeholder="Paste here"
-          aria-describedby={`${problem ? problemId : helpId} ${countId}`}
-          aria-invalid={problem ? true : undefined}
-          onChange={(event) => {
-            setTriedEmpty(false);
-            onTextChange(event.target.value);
-          }}
-          className={`${textFieldStyle} mt-3 min-h-40 resize-y sm:min-h-72 ${problem ? 'border-missed' : ''}`}
-        />
-        <details className="mt-2.5 text-support text-muted">
-          <summary className="pressable min-h-12 cursor-pointer content-center rounded-control font-semibold text-accent-strong">
-            Example and other formats
-          </summary>
-          <pre className="mb-3 rounded-control border border-line bg-accent-soft p-3.5 font-sans wrap-anywhere whitespace-pre-wrap text-ink">
-            {PASTE_EXAMPLE}
-          </pre>
-          <p className="mb-3">
-            Copy two columns from a spreadsheet, or paste a tab-separated Quizlet export or an Anki plain-text export.
-            Q:&nbsp;and&nbsp;A: labels also work.
-          </p>
-        </details>
-        <div className="mt-1 flex justify-end border-t border-line pt-3">
+        <FieldLayout className="paste-text-fields" htmlFor={fieldId} label="Questions and answers">
+          {problem ? (
+            <FieldWarning id={problemId} role="alert" className="mt-2">
+              {problem}
+            </FieldWarning>
+          ) : (
+            <FieldHint id={helpId} className="mt-1.5">
+              Question on one line, answer on the next. Leave a blank line between cards.
+            </FieldHint>
+          )}
+          <textarea
+            ref={field}
+            id={fieldId}
+            rows={6}
+            value={text}
+            placeholder="Paste here"
+            aria-describedby={problem ? problemId : helpId}
+            aria-invalid={problem ? true : undefined}
+            onChange={(event) => {
+              setTriedEmpty(false);
+              onTextChange(event.target.value);
+            }}
+            className={`${textFieldStyle} mt-3 min-h-40 resize-none sm:min-h-72 ${problem ? 'border-missed' : ''}`}
+          />
+          <details className="mt-2.5 text-support text-muted">
+            <summary
+              className={`pressable ${disclosureTarget} content-center rounded-control font-semibold text-accent-strong`}
+            >
+              Example and other formats
+            </summary>
+            <pre className="mb-3 rounded-control border border-line bg-accent-soft p-3.5 font-sans wrap-anywhere whitespace-pre-wrap text-ink">
+              {PASTE_EXAMPLE}
+            </pre>
+            <p className="mb-3">
+              Copy two columns from a spreadsheet, or paste a tab-separated Quizlet export or an Anki plain-text export.
+              Q:&nbsp;and&nbsp;A: labels also work.
+            </p>
+          </details>
+        </FieldLayout>
+        <PasteActions placement="form" dockOnPhone={dockPreview}>
           <button
             type="submit"
             className={`${indigoGlassButton} w-full border border-transparent disabled:border-line sm:w-auto`}
             disabled={!canPreview}
           >
-            {cards.length > 0 && !tooMany ? `Preview ${cardCountLabel(cards.length)}` : 'Preview cards'}
+            {showPreviewCount ? `Preview ${cardCountLabel(cards.length)}` : 'Preview cards'}
             <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
           </button>
-        </div>
+        </PasteActions>
       </form>
     </WorkspacePage>
   );

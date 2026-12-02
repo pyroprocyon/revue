@@ -1,6 +1,11 @@
-import { useEffect, useId, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
+import { disclosureRow } from '../../../shared/ui/Disclosure';
+import { FieldHint } from '../../../shared/ui/FieldLayout';
+import { TextareaMirror } from '../../../shared/ui/TextareaMirror';
+import { useId, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
 import type { RatingRequest, StudyCard } from '../application/reviews';
 import { FlashCard } from './FlashCard';
+import { useReviewDraftVisibility } from './useReviewDraftVisibility';
+import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { indigoGlassButton, neutralOutlineButton } from '../../../shared/ui/buttonStyles';
 
 type Props = {
@@ -20,38 +25,11 @@ export function SavedCard({ card, position, renderControls }: Readonly<Props>) {
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [draft, setDraft] = useState('');
   const [pasteTooLong, setPasteTooLong] = useState(false);
-  const revealFrame = useRef<number | null>(null);
   const draftFeedbackId = useId();
+  const editorRef = useRef<HTMLDetailsElement>(null);
   const learnerAnswer = attempt?.mode === 'ANSWERED' ? attempt.answer : '';
   const showDraftCount = !pasteTooLong && draft.length >= DRAFT_COUNT_THRESHOLD;
-
-  useEffect(
-    () => () => {
-      if (revealFrame.current !== null) cancelAnimationFrame(revealFrame.current);
-    },
-    [],
-  );
-
-  function revealAfterFeedback(button: HTMLButtonElement, nextAttempt: Attempt, reveal: () => void) {
-    if (revealFrame.current !== null) return;
-    if (nextAttempt.mode === 'SHOWN') {
-      setAttempt(nextAttempt);
-      reveal();
-      return;
-    }
-
-    button.setAttribute('aria-busy', 'true');
-    // Give the pressed state a frame before fitting the answer and moving focus.
-    revealFrame.current = requestAnimationFrame(() => {
-      revealFrame.current = requestAnimationFrame(() => {
-        revealFrame.current = null;
-        button.removeAttribute('aria-busy');
-        if (button.closest('[inert]')) return;
-        setAttempt(nextAttempt);
-        reveal();
-      });
-    });
-  }
+  useReviewDraftVisibility(editorRef, attempt === null);
 
   function pasteDraft(event: ClipboardEvent<HTMLTextAreaElement>) {
     const { value, selectionStart, selectionEnd } = event.currentTarget;
@@ -71,8 +49,13 @@ export function SavedCard({ card, position, renderControls }: Readonly<Props>) {
       position={position}
       learnerAnswer={learnerAnswer}
       questionDetails={
-        <details className="tonal-control-gradient rounded-control border border-line bg-accent-soft px-3 text-left">
-          <summary className="review-draft-toggle pressable flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 text-label font-semibold text-accent">
+        <details
+          ref={editorRef}
+          className="tonal-control-gradient rounded-control border border-line bg-accent-soft px-3 text-left"
+        >
+          <summary
+            className={`review-draft-toggle pressable ${disclosureRow} list-none justify-between gap-2 text-label font-semibold text-accent`}
+          >
             <span>
               Write an answer <span className="font-normal">(optional)</span>
             </span>
@@ -86,10 +69,8 @@ export function SavedCard({ card, position, renderControls }: Readonly<Props>) {
             )}
             <span className="draft-icon" aria-hidden="true" />
           </summary>
-          <div className="review-draft-field mb-3">
-            <div className="review-draft-size" aria-hidden="true">
-              {draft + '\u200b'}
-            </div>
+          <div className="review-draft-field mb-field-warning">
+            <TextareaMirror className="review-draft-size" text={draft} />
             <textarea
               aria-label="Your answer (optional)"
               aria-describedby={pasteTooLong || showDraftCount ? draftFeedbackId : undefined}
@@ -106,14 +87,14 @@ export function SavedCard({ card, position, renderControls }: Readonly<Props>) {
             />
           </div>
           {pasteTooLong ? (
-            <output id={draftFeedbackId} className="mb-3 block text-support text-missed">
-              Shorten the pasted text to fit {MAX_LEARNER_ANSWER} characters.
+            <output id={draftFeedbackId} className="mb-3 block">
+              <InlineWarning>Shorten the pasted text to fit {MAX_LEARNER_ANSWER} characters.</InlineWarning>
             </output>
           ) : (
             showDraftCount && (
-              <p id={draftFeedbackId} className="mb-3 text-support text-muted max-sm:sr-only">
+              <FieldHint id={draftFeedbackId} className="mb-3 max-sm:sr-only">
                 {draft.length} of {MAX_LEARNER_ANSWER} characters
-              </p>
+              </FieldHint>
             )
           )}
         </details>
@@ -122,16 +103,20 @@ export function SavedCard({ card, position, renderControls }: Readonly<Props>) {
         <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
-            onClick={({ currentTarget }) =>
-              revealAfterFeedback(currentTarget, { mode: 'ANSWERED', answer: draft.trim() }, reveal)
-            }
+            onClick={() => {
+              setAttempt({ mode: 'ANSWERED', answer: draft.trim() });
+              reveal();
+            }}
             className={`${indigoGlassButton} ${compactRevealButton}`}
           >
             Show answer
           </button>
           <button
             type="button"
-            onClick={({ currentTarget }) => revealAfterFeedback(currentTarget, { mode: 'SHOWN' }, reveal)}
+            onClick={() => {
+              setAttempt({ mode: 'SHOWN' });
+              reveal();
+            }}
             className={`${neutralOutlineButton} ${compactRevealButton}`}
           >
             I don’t know

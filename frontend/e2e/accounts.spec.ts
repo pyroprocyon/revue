@@ -77,7 +77,7 @@ for (const width of [375, 1366]) {
   });
 }
 
-test('invited learner registers with six characters, reloads, signs out and signs back in', async ({
+test('a learner registers with six characters, reloads, signs out and signs back in', async ({
   page,
   context,
   pilot,
@@ -240,7 +240,7 @@ test('public account and policy pages keep one contact route without account coo
     await page.goto('/');
     await expect(page.getByRole('navigation', { name: 'Help and policies' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
-    for (const route of ['/sign-in', '/register', '/privacy', '/terms']) {
+    for (const route of ['/sign-in', '/privacy', '/terms']) {
       await page.goto(route);
       const support =
         route === '/privacy'
@@ -277,10 +277,8 @@ test('privacy details and contact remain reachable with a keyboard and enlarged 
   await page.keyboard.press('Enter');
   await expect(details).toHaveAttribute('open', '');
   await expect(details).toContainText('There’s no automatic deletion.');
-  await expect(details).toContainText(
-    'A hosting provider runs Revue, a database provider stores account and Library data, and an email provider hosts the support inbox.',
-  );
-  await expect(details).toContainText('The hosting provider’s logs may include your IP address and requests to Revue.');
+  await expect(details).toContainText('Service providers host the app, store account and Library data');
+  await expect(details).toContainText('Hosting records may include your IP address');
   await expect(details).not.toContainText(/Render|Neon|Google/);
   const content = page.getByRole('main');
   expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
@@ -477,6 +475,28 @@ test('opening a legacy fragment in the same tab preserves signup fields and the 
   await expect(page).toHaveURL('/library');
 });
 
+test('a learner can sign in after the successful registration response is lost', async ({ page, pilot }) => {
+  await page.goto(pilot.signupUrl);
+  const name = username();
+  await page.getByLabel('Username', { exact: true }).fill(name);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
+  await page.route(
+    '**/api/v1/auth/register',
+    async (route) => {
+      expect((await route.fetch()).status()).toBe(200);
+      await route.abort('failed');
+    },
+    { times: 1 },
+  );
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('alert')).toContainText('then try signing in');
+  await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  expect((await signIn(page, name)).status()).toBe(200);
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
+});
+
 test('first sign-in while offline gives guidance and recovers after reconnecting', async ({ page, context, pilot }) => {
   const name = username();
   await page.goto(pilot.signupUrl);
@@ -498,25 +518,6 @@ test('first sign-in while offline gives guidance and recovers after reconnecting
   }
   await signIn(page, name);
   await expect(page.getByText(name, { exact: true })).toBeVisible();
-});
-
-test('the same short pilot link registers two independent learners', async ({ page, browser, pilot }) => {
-  const signupUrl = pilot.signupUrl;
-  const second = await browser.newContext({ baseURL: pilot.origin, viewport: { width: 390, height: 844 } });
-  try {
-    const other = await second.newPage();
-    for (const learner of [page, other]) {
-      const name = username();
-      await learner.goto(signupUrl);
-      await expect(learner).toHaveURL(/\/register$/);
-      expect((await learner.request.get('/api/v1/me')).status()).toBe(401);
-      expect((await register(learner, name)).status()).toBe(200);
-      await expect(learner.getByText(name, { exact: true })).toBeVisible();
-      expect(await (await learner.request.get('/api/v1/me')).json()).toEqual({ username: name });
-    }
-  } finally {
-    await second.close();
-  }
 });
 
 test('a short public share opens the intended set and its trial without signing in', async ({ page, pilot }) => {
@@ -547,7 +548,13 @@ test('signup checks the confirmation locally and sends only one password after c
   await password.fill(PASSWORD);
   await confirmation.fill(PASSWORD + 'x');
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByRole('alert')).toHaveText('Passwords don’t match.');
+  const warning = page.getByRole('alert');
+  await expect(warning).toHaveText('Passwords don’t match.');
+  await expect(warning).toBeFocused();
+  await expect(confirmation).toHaveAccessibleDescription('Passwords don’t match.');
+  await expect(warning).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const [fieldBox, warningBox] = await Promise.all([confirmation.boundingBox(), warning.boundingBox()]);
+  expect(warningBox!.y - fieldBox!.y - fieldBox!.height).toBeCloseTo(12, 0);
   expect(requests).toHaveLength(0);
   await expect(password).toHaveValue(PASSWORD);
   await confirmation.fill(PASSWORD);

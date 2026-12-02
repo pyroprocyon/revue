@@ -312,6 +312,31 @@ function isTestCode(file: string): boolean {
 }
 
 describe('frontend architecture', () => {
+  it('keeps search field and bulk selection row styling in shared UI', () => {
+    const production = Object.entries(sources).filter(([file]) => !isTestCode(file));
+    const searchOwners: string[] = [];
+    for (const [file, source] of production) {
+      if (!source.includes('search')) continue;
+      const visitor = new Visitor({
+        JSXAttribute(node) {
+          if (
+            node.name.type === 'JSXIdentifier' &&
+            node.name.name === 'type' &&
+            node.value?.type === 'Literal' &&
+            node.value.value === 'search'
+          ) {
+            searchOwners.push(file);
+          }
+        },
+      });
+      visitor.visit(parseSync(file, source).program);
+    }
+    expect(searchOwners).toEqual(['./shared/ui/SearchField.tsx']);
+
+    const rowOwners = production.filter(([, source]) => source.includes('bulk-selection-row')).map(([file]) => file);
+    expect(rowOwners).toEqual(['./shared/ui/bulkSelectionStyles.ts']);
+  });
+
   it('keeps the domain pure and wires adapters only at the application root', () => {
     const production = Object.entries(sources);
     expect(production.length).toBeGreaterThan(0);

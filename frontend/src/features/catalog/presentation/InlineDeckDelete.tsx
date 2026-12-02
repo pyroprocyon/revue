@@ -1,22 +1,27 @@
-import { Trash2, TriangleAlert } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import type { DeckActionTarget } from '../application/decks';
 import {
   destructiveGlassOutlineButton,
   inlineConfirmationButton,
   neutralGlassOutlineButton,
 } from '../../../shared/ui/buttonStyles';
+import { DeckUndoWindow } from './DeckUndoWindow';
+import { InlineConfirmationActions, InlineConfirmationHeading } from '../../../shared/ui/InlineConfirmation';
+import { dividedSettingSection } from '../../../shared/ui/SettingLabel';
 
 type Props = {
-  title: string;
-  removes: string;
+  deck: DeckActionTarget;
   deleting: boolean;
+  deleteBlocked: boolean;
   problem: ReactNode;
   onOpen: () => void;
-  onDelete: () => void;
+  onDelete: (target: DeckActionTarget) => void;
 };
 
-export function InlineDeckDelete({ title, removes, deleting, problem, onOpen, onDelete }: Readonly<Props>) {
-  const [confirming, setConfirming] = useState(false);
+export function InlineDeckDelete({ deck, deleting, deleteBlocked, problem, onOpen, onDelete }: Readonly<Props>) {
+  const [target, setTarget] = useState<DeckActionTarget | null>(null);
+  const confirming = target !== null;
   const trigger = useRef<HTMLButtonElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
@@ -35,7 +40,7 @@ export function InlineDeckDelete({ title, removes, deleting, problem, onOpen, on
 
   function cancel() {
     returnFocus.current = true;
-    setConfirming(false);
+    setTarget(null);
   }
 
   function cancelOnEscape(event: KeyboardEvent<HTMLButtonElement>) {
@@ -45,34 +50,34 @@ export function InlineDeckDelete({ title, removes, deleting, problem, onOpen, on
   }
 
   return (
-    <section className="mt-7 border-t border-line pt-5" aria-labelledby={titleId}>
-      <h3 id={titleId} className="text-label font-bold">
-        {confirming ? 'Delete deck?' : 'Delete deck'}
-      </h3>
-      <p className="mt-1 text-support text-muted">
-        {confirming ? (
-          <>
-            Permanently removes “{title}”, {removes}.
-          </>
-        ) : (
-          <>Removes {removes}.</>
-        )}
-      </p>
-      <p id={warningId} className="mt-2 flex items-center gap-1.5 text-support font-bold text-destructive">
-        <TriangleAlert aria-hidden="true" className="size-[1.125em] shrink-0" />
-        This can’t be undone.
-      </p>
+    <section className={dividedSettingSection} aria-labelledby={titleId}>
+      <InlineConfirmationHeading
+        titleId={titleId}
+        title={confirming ? 'Delete deck?' : 'Delete deck'}
+        descriptionClassName="mt-1 text-support wrap-anywhere"
+      >
+        {target
+          ? `This removes “${target.title}”, its cards, and review history.`
+          : 'Removes the cards and their review progress.'}
+      </InlineConfirmationHeading>
       {confirming ? (
+        <DeckUndoWindow id={warningId} />
+      ) : (
+        <p id={warningId} className="mt-2 text-support text-muted">
+          You can undo this for one minute.
+        </p>
+      )}
+      {target ? (
         <form
           className="mt-3"
           aria-busy={deleting}
           onSubmit={(event) => {
             event.preventDefault();
-            if (!deleting) onDelete();
+            if (!deleting && !deleteBlocked) onDelete(target);
           }}
         >
           {problem}
-          <div className="flex flex-wrap gap-2">
+          <InlineConfirmationActions>
             <button
               ref={keep}
               type="button"
@@ -88,12 +93,12 @@ export function InlineDeckDelete({ title, removes, deleting, problem, onOpen, on
               type="submit"
               aria-describedby={warningId}
               className={`${destructiveGlassOutlineButton} ${inlineConfirmationButton}`}
-              disabled={deleting}
+              disabled={deleting || deleteBlocked}
             >
               <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
               {deleting ? 'Deleting…' : 'Delete'}
             </button>
-          </div>
+          </InlineConfirmationActions>
         </form>
       ) : (
         <button
@@ -103,7 +108,8 @@ export function InlineDeckDelete({ title, removes, deleting, problem, onOpen, on
           className={`${destructiveGlassOutlineButton} mt-3 w-full`}
           onClick={() => {
             onOpen();
-            setConfirming(true);
+            const { id, title, archived } = deck;
+            setTarget({ id, title, archived });
           }}
         >
           <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />

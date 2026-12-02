@@ -22,6 +22,25 @@ test('a public reviewer starts downloading before the shared app finishes loadin
   await expect(page.getByRole('heading', { name: 'Philippine History', exact: true })).toBeVisible();
 });
 
+test('a direct sign-in loads its form in parallel with the shared app', async ({ page }) => {
+  let releaseShell!: () => void;
+  const shell = new Promise<void>((resolve) => {
+    releaseShell = resolve;
+  });
+  await page.route('**/assets/vendor-*.js', async (route) => {
+    await shell;
+    await route.continue();
+  });
+  const form = page.waitForResponse('**/assets/AccountForm-*.js', { timeout: 5_000 });
+  try {
+    const [, chunk] = await Promise.all([page.goto('/sign-in', { waitUntil: 'commit' }), form]);
+    expect(chunk.ok()).toBe(true);
+  } finally {
+    releaseShell();
+  }
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+});
+
 test('an available trial downloads its code before the first tap on a shared reviewer', async ({ page }) => {
   const summary = await page.request.get('/api/v1/public-sets/philippine-history');
   expect(summary.ok()).toBe(true);
@@ -169,6 +188,41 @@ test('Library reads the selected shelf while its view code is still loading', as
   expect(deckReads).toBe(1);
 });
 
+test('Library loads deck actions only on request and responds while the module arrives', async ({ page }) => {
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'startup_learner' } }));
+  await page.route('**/api/v1/me/saved-sets?*', (route) => route.fulfill({ json: { items: [], nextCursor: null } }));
+  await page.route('**/api/v1/decks', (route) =>
+    route.fulfill({ json: { items: [{ id: '7', title: 'Cell Biology', cardCount: 1, archived: false }] } }),
+  );
+  let actionRequests = 0;
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/assets/DeckActionsDialog-*.js', async (route) => {
+    actionRequests++;
+    await wait;
+    await route.continue();
+  });
+  const more = page.getByRole('button', { name: 'More actions for Cell Biology' });
+  try {
+    await page.goto('/library');
+    await expect(more).toBeVisible();
+    expect(actionRequests).toBe(0);
+    await more.click();
+    const dialog = page.getByRole('dialog', { name: 'Cell Biology' });
+    await expect(dialog.getByText('Loading deck actions…', { exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(more).toBeFocused();
+    release();
+    await more.click();
+    await expect(dialog.getByRole('button', { name: 'Select more' })).toBeVisible();
+    expect(actionRequests).toBe(1);
+  } finally {
+    release();
+  }
+});
+
 test('a deck shows its cards before loading the editing and settings panels', async ({ page }) => {
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'startup_learner' } }));
   await page.route('**/api/v1/decks/7/cards', (route) =>
@@ -204,6 +258,7 @@ test('a deck shows its cards before loading the editing and settings panels', as
     await route.continue();
   });
   try {
+    await page.getByRole('button', { name: 'Add cards', exact: true }).click();
     await page.getByRole('button', { name: 'Add card', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'New card', exact: true });
     await expect(dialog.getByText('Loading card editor…')).toBeVisible();
@@ -390,6 +445,14 @@ test('a slow tab keeps the header steady and fades in the content once it arrive
 test('a slow direct trial keeps its exit in place while the first card loads', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  let releaseChunk!: () => void;
+  const chunk = new Promise<void>((resolve) => {
+    releaseChunk = resolve;
+  });
+  await page.route('**/assets/TrialPage-*.js', async (route) => {
+    await chunk;
+    await route.continue();
+  });
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
@@ -398,12 +461,22 @@ test('a slow direct trial keeps its exit in place while the first card loads', a
     await pending;
     await route.fulfill({ json: historyCards });
   });
-  await page.goto('/sets/philippine-history/try');
   const exit = page.getByRole('button', { name: 'Exit trial' });
   const skeleton = page.locator('[data-loading-shape="study"] .loading-card');
   try {
+    await page.goto('/sets/philippine-history/try', { waitUntil: 'commit' });
+    const loadingPage = page.getByText('Loading…', { exact: true });
+    await expect(loadingPage).toBeVisible();
+    expect(await loadingPage.evaluate((status) => getComputedStyle(status, '::before').backgroundColor)).toBe(
+      'rgb(24, 100, 171)',
+    );
+    releaseChunk();
     await expect(exit).toBeVisible();
-    await expect(page.getByText('Loading the cards…')).toBeVisible();
+    const loadingCards = page.getByText('Loading the cards…');
+    await expect(loadingCards).toBeVisible();
+    expect(await loadingCards.evaluate((status) => getComputedStyle(status, '::before').backgroundColor)).toBe(
+      'rgb(24, 100, 171)',
+    );
     await page.evaluate(() => document.fonts.ready);
     const waitingPosition = await exit.boundingBox();
     const placeholder = (await skeleton.boundingBox())!;
@@ -414,8 +487,27 @@ test('a slow direct trial keeps its exit in place while the first card loads', a
     expect({ top: card.y, height: card.height }).toEqual({ top: placeholder.y, height: placeholder.height });
     await expect(page.getByText('Loading the cards…')).toHaveCount(0);
   } finally {
+    releaseChunk();
     release();
   }
+});
+
+test('a failed trial load offers a blue retry and returns to the first card by keyboard', async ({ page }) => {
+  const cards = '**/api/v1/public-sets/philippine-history/demo-cards';
+  let fail = true;
+  await page.route(cards, (route) => route.fulfill(fail ? { status: 500 } : { json: historyCards }));
+  await page.goto('/sets/philippine-history/try');
+
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeVisible({ timeout: 12_000 });
+  await expect(retry).toHaveCSS('background-color', 'rgb(24, 100, 171)');
+  await retry.focus();
+  await expect(retry).toHaveCSS('outline-color', 'rgb(24, 100, 171)');
+  fail = false;
+  await retry.press('Enter');
+
+  await expect(page.getByRole('heading', { name: 'Question 1?' })).toBeFocused();
+  await expect(page.getByText('Card 1 of 5')).toBeVisible();
 });
 
 test('the trial revalidates prefetched cards without downloading the same body twice', async ({ page, pilot }) => {

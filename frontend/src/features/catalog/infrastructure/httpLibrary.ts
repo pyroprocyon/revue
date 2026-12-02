@@ -5,8 +5,23 @@ import {
   type LibraryGateway,
   type LibraryPage,
   type SavedSet,
+  type SavedReviewerTarget,
 } from '../application/library';
-import { sameOriginRequest, sameOriginWrite } from '../../../shared/http/sameOriginRequest';
+import {
+  isOutdatedPageRefusal,
+  sameOriginLearnerRead,
+  sameOriginRequest,
+  sameOriginWrite,
+} from '../../../shared/http/sameOriginRequest';
+
+const SAVED_ACTIONS_PATH = '/api/v1/me/saved-sets/actions';
+
+function checkActionsRoute(response: Response) {
+  if (isOutdatedPageRefusal(response) || [400, 404, 405].includes(response.status)) {
+    throw new LibraryFailure('outdated');
+  }
+  check(response);
+}
 
 function check(response: Response) {
   if (response.status === 401) throw new LibraryFailure('signed-out');
@@ -79,5 +94,25 @@ export const httpLibrary: LibraryGateway = {
   },
   async setReviewsPaused(id, paused) {
     await writeLibrary(`/api/v1/me/saved-sets/${encodeURIComponent(id)}/pause`, paused ? 'PUT' : 'DELETE');
+  },
+  async actionTargets(username, ids) {
+    const query = new URLSearchParams({ ids: ids.join(',') });
+    const response = await sameOriginLearnerRead(`${SAVED_ACTIONS_PATH}?${query}`, username);
+    checkActionsRoute(response);
+    return response.json() as Promise<SavedReviewerTarget[]>;
+  },
+  async applyAction(action, reviewers) {
+    try {
+      const response = await sameOriginWrite(SAVED_ACTIONS_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, reviewers }),
+      });
+      if (response.status === 409) throw new LibraryFailure('selection-changed');
+      checkActionsRoute(response);
+    } catch (error) {
+      if (error instanceof LibraryFailure) throw error;
+      throw new LibraryFailure('unknown');
+    }
   },
 };

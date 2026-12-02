@@ -1,3 +1,6 @@
+import { segmentedControl } from '../../../shared/ui/SegmentedChoice';
+import { SettingHint, SettingTitle } from '../../../shared/ui/SettingLabel';
+import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -7,10 +10,11 @@ import { secondaryButton } from '../../../shared/ui/buttonStyles';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { useFirstLoadNotice } from '../../../shared/ui/useFirstLoadNotice';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
+import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { useAccountGateway } from './AccountProvider';
 
 const saveBar =
-  'inline-flex min-h-12 min-w-0 items-center justify-center rounded-[0.875rem] px-4 py-2 text-center text-label font-semibold wrap-anywhere';
+  'inline-flex min-h-12 min-w-0 items-center justify-center rounded-full px-4 py-2 text-center text-label font-semibold wrap-anywhere';
 
 export function DailyNewCardSettings({ username }: Readonly<{ username: string }>) {
   const gateway = useAccountGateway();
@@ -24,6 +28,8 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
   const [draft, setDraft] = useState<DailyNewCardLimit>();
   const confirmedLimit = settings.data?.dailyNewCardLimit;
   const limit = draft ?? confirmedLimit;
+  const optionsFrame = useRef<HTMLFieldSetElement>(null);
+  useActionFrame(optionsFrame, limit !== undefined);
   const loading = limit === undefined && settings.isPending;
   const showLoading = useFirstLoadNotice(loading);
   const saveButton = useRef<HTMLButtonElement>(null);
@@ -42,6 +48,7 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
     },
   });
   const canSave = limit !== undefined && (limit !== confirmedLimit || save.isError);
+  const showSave = canSave || save.isPending;
 
   useEffect(() => {
     if (!save.isSuccess || !restoreOptionFocus.current) return;
@@ -49,12 +56,13 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
     if (document.activeElement === document.body) requestFocus(selectedOption.current);
   }, [requestFocus, save.isSuccess]);
 
-  const limitSlot =
-    'mt-3.5 min-w-0 @min-[36rem]:mt-0 @min-[36rem]:w-full @min-[36rem]:max-w-64 @min-[36rem]:justify-self-end';
+  const limitSlot = 'mt-3.5 min-w-0 @min-[36rem]:mt-0 @min-[36rem]:w-full @min-[36rem]:justify-self-end';
+  const limitWidth = showSave ? '@min-[36rem]:max-w-84' : '@min-[36rem]:max-w-64';
+  const columns = showSave ? '@min-[36rem]:grid-cols-[minmax(0,1fr)_minmax(19rem,1.25fr)]' : '@min-[36rem]:grid-cols-2';
   let loadFeedback;
   if (loading) {
     loadFeedback = (
-      <div className={`${limitSlot} grid min-h-14 items-center`}>
+      <div className={`${limitSlot} ${limitWidth} grid min-h-14 items-center`}>
         {showLoading && <LoadingStatus>Loading your daily limit…</LoadingStatus>}
       </div>
     );
@@ -66,22 +74,22 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
     );
   }
 
+  useToastFeedback('success', save.isSuccess ? 'Daily limit saved.' : null);
+  useToastFeedback('error', save.isError ? 'Couldn’t confirm your daily limit. Try saving again.' : null);
   return (
     <section
-      className="p-4 sm:p-5 @min-[36rem]:grid @min-[36rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @min-[36rem]:items-center @min-[36rem]:gap-5"
+      className={`p-4 sm:p-5 @min-[36rem]:grid @min-[36rem]:items-center @min-[36rem]:gap-5 ${columns}`}
       aria-labelledby="daily-new-cards-label"
     >
       <div>
-        <h2 id="daily-new-cards-label" className="text-lg/6 font-bold">
+        <SettingTitle id="daily-new-cards-label" prominent>
           Daily new cards
-        </h2>
-        <p id="daily-new-cards-scope" className="mt-1 text-support text-muted">
-          Shared across your decks and saved reviewers.
-        </p>
+        </SettingTitle>
+        <SettingHint id="daily-new-cards-scope">Shared across your decks and saved reviewers.</SettingHint>
       </div>
       {limit !== undefined ? (
         <form
-          className={`${limitSlot} loading-reveal`}
+          className={`${limitSlot} ${limitWidth} loading-reveal flex flex-wrap items-center justify-end gap-2`}
           aria-busy={save.isPending}
           onSubmit={(event) => {
             event.preventDefault();
@@ -90,57 +98,44 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
             save.mutate(limit);
           }}
         >
-          <div className="grid gap-2">
-            <fieldset
-              aria-labelledby="daily-new-cards-label"
-              aria-describedby="daily-new-cards-scope"
-              className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,6.75rem),1fr))] gap-1 rounded-control bg-subtle p-1"
-              disabled={save.isPending}
-            >
-              {DAILY_NEW_CARD_LIMITS.map((option) => (
-                <label
-                  key={option}
-                  className="daily-new-card-option relative flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-[0.875rem] px-2 py-1.5 text-center text-label font-semibold has-checked:text-accent-strong has-disabled:cursor-wait"
-                >
-                  <input
-                    ref={limit === option ? selectedOption : undefined}
-                    type="radio"
-                    name="daily-new-card-limit"
-                    value={option}
-                    className="sr-only"
-                    checked={limit === option}
-                    onChange={() => {
-                      setDraft(option === confirmedLimit && !save.isError ? undefined : option);
-                      if (save.isSuccess) save.reset();
-                    }}
-                  />
-                  {limit === option && <Check aria-hidden="true" className="size-4 shrink-0" />}
-                  <span className="min-w-0 wrap-anywhere">{option} per day</span>
-                </label>
-              ))}
-            </fieldset>
-            {(canSave || save.isPending) && (
-              <button
-                ref={saveButton}
-                type="submit"
-                aria-disabled={save.isPending}
-                className={`${saveBar} pressable tonal-control-gradient bg-accent-soft text-accent-strong aria-disabled:bg-subtle aria-disabled:text-muted`}
+          <fieldset
+            ref={optionsFrame}
+            aria-labelledby="daily-new-cards-label"
+            aria-describedby="daily-new-cards-scope"
+            className={`${segmentedControl} grid min-w-0 max-w-full flex-[1_1_14rem] grid-cols-[repeat(auto-fit,minmax(min(100%,6.75rem),1fr))]`}
+            disabled={save.isPending}
+          >
+            {DAILY_NEW_CARD_LIMITS.map((option) => (
+              <label
+                key={option}
+                className="daily-new-card-option relative flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-1.5 px-2 py-1.5 text-center text-label font-semibold has-disabled:cursor-wait"
               >
-                {save.isPending ? 'Saving…' : 'Save'}
-              </button>
-            )}
-            <div
-              aria-live="polite"
-              aria-atomic="true"
-              className={save.isSuccess ? `${saveBar} bg-success-soft text-success` : 'sr-only'}
+                <input
+                  ref={limit === option ? selectedOption : undefined}
+                  type="radio"
+                  name="daily-new-card-limit"
+                  value={option}
+                  className="sr-only"
+                  checked={limit === option}
+                  onChange={() => {
+                    setDraft(option === confirmedLimit && !save.isError ? undefined : option);
+                    if (save.isSuccess) save.reset();
+                  }}
+                />
+                {limit === option && <Check aria-hidden="true" className="size-4 shrink-0" />}
+                <span className="min-w-0 wrap-anywhere">{option} per day</span>
+              </label>
+            ))}
+          </fieldset>
+          {showSave && (
+            <button
+              ref={saveButton}
+              type="submit"
+              aria-disabled={save.isPending}
+              className={`${saveBar} pressable tonal-control-gradient max-w-full flex-none bg-accent-soft text-accent-strong aria-disabled:bg-subtle aria-disabled:text-muted`}
             >
-              {save.isSuccess && 'Daily limit saved.'}
-            </div>
-          </div>
-          {save.isError && (
-            <p role="alert" className="mt-2 text-support text-muted">
-              Couldn’t confirm your daily limit. Try saving again.
-            </p>
+              {save.isPending ? 'Saving…' : 'Save'}
+            </button>
           )}
         </form>
       ) : (

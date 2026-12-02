@@ -1,4 +1,16 @@
 export type Deck = { id: string; title: string; cardCount: number; archived: boolean };
+export type BulkDeckAction = 'PAUSE' | 'RESUME' | 'DELETE';
+export type DeckActionTarget = Pick<Deck, 'id' | 'title' | 'archived'>;
+export type DeckDeletion = {
+  requestId: string;
+  deckIds: string[];
+  expiresAt: number;
+  studyRefreshAt: number;
+  restored: boolean;
+  firstTitle?: string | null;
+};
+export type DeckList = { items?: Deck[]; undoableDeletions: DeckDeletion[] };
+export const deckListItems = (list: DeckList) => list.items;
 export type DeckCard = {
   id: string;
   question: string;
@@ -34,6 +46,20 @@ export type DeckCardQuery = { after?: string; search?: string; dueOnly?: boolean
 
 /** The server enforces the same limits; the forms use them so a learner sees the limit while typing. */
 export const DECK_TITLE_MAX_LENGTH = 50;
+
+// Java String.strip() keeps nonbreaking spaces and BOMs, and strips the ASCII information separators.
+export function storedDeckTitle(title: string): string {
+  let start = 0;
+  let end = title.length;
+  while (start < end && deckTitleWhitespace(title.charAt(start))) start++;
+  while (end > start && deckTitleWhitespace(title.charAt(end - 1))) end--;
+  return title.slice(start, end);
+}
+
+function deckTitleWhitespace(character: string): boolean {
+  const code = character.codePointAt(0) ?? 0;
+  return (code >= 0x1c && code <= 0x1f) || (character.trim() === '' && !'\u00a0\u2007\u202f\ufeff'.includes(character));
+}
 export const CARD_SEARCH_MAX_LENGTH = 200;
 export const CARD_FIELD_MAX_LENGTH = {
   question: 500,
@@ -51,6 +77,9 @@ export type DeckFailureReason =
   | 'deck-limit'
   | 'card-limit'
   | 'stale-card'
+  | 'stale-deck'
+  | 'undo-expired'
+  | 'deletion-unavailable'
   | 'create-conflict'
   | 'outdated'
   | 'unknown';
@@ -68,21 +97,31 @@ export class DeckFailure extends Error {
 }
 
 /** One confirmed import. A retry of the same import returns the same count. */
+export type CardDeletionTarget = Pick<DeckCard, 'id' | 'contentVersion'>;
+export type CardDeletionState = 'DELETED' | 'UNCHANGED' | 'CHANGED';
+
 export type CardImport = { deckId: string; importedCards: number };
 export type CardToImport = { question: string; answer: string; explanation?: string };
 
 /** A learner's private decks and cards. Every result is confirmed by the server. */
 export interface DeckGateway {
   prepareWrite: (this: void) => void;
-  list: () => Promise<Deck[]>;
+  list: (username: string, signal?: AbortSignal) => Promise<DeckList>;
   create: (title: string, requestId: string) => Promise<Deck>;
-  rename: (deckId: string, title: string) => Promise<Deck>;
+  rename: (deckId: string, title: string, expectedTitle?: string) => Promise<Deck>;
   setArchived: (deckId: string, archived: boolean) => Promise<void>;
-  remove: (deckId: string) => Promise<void>;
+  deleteConfirmed: (username: string, decks: DeckActionTarget[], requestId: string) => Promise<DeckDeletion>;
+  undoDeletion: (username: string, requestId: string) => Promise<Deck[]>;
+  applyBulkAction: (decks: DeckActionTarget[], action: Exclude<BulkDeckAction, 'DELETE'>) => Promise<void>;
   cards: (this: void, deckId: string, query: DeckCardQuery, signal?: AbortSignal) => Promise<DeckCardPage>;
   addCard: (deckId: string, draft: CardDraft, requestId: string) => Promise<DeckCard>;
   /** Saves all the cards or none. Reusing the request ID for the same deck and cards returns the first result. */
   importCards: (deckId: string, cards: CardToImport[], requestId: string) => Promise<CardImport>;
   editCard: (cardId: string, draft: CardDraft, expectedVersion: number) => Promise<DeckCard>;
-  removeCard: (cardId: string) => Promise<void>;
+  removeCards: (username: string, deckId: string, cards: readonly CardDeletionTarget[]) => Promise<void>;
+  cardDeletionState: (
+    username: string,
+    deckId: string,
+    cards: readonly CardDeletionTarget[],
+  ) => Promise<CardDeletionState>;
 }

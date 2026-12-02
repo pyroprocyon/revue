@@ -9,6 +9,8 @@ public class LibraryProblem extends RuntimeException {
         UNAUTHENTICATED,
         UNAVAILABLE,
         INVALID_PAGE,
+        INVALID_SELECTION,
+        SELECTION_CHANGED,
         SAVED_SET_LIMIT
     }
 

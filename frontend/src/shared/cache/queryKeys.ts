@@ -33,6 +33,7 @@ export const deckKeys = {
 
 export const reviewKeys = {
   all: ['reviews'] as const,
+  of: (username: string) => ['reviews', username] as const,
   today: (username: string) => ['reviews', username, 'today'] as const,
   topic: (username: string, topic: string, includeNew: boolean) =>
     ['reviews', username, 'today', topic, includeNew] as const,

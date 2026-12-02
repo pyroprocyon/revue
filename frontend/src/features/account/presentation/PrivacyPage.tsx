@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react';
+import { DisclosureChevron, disclosureRow, disclosureWithoutMarker } from '../../../shared/ui/Disclosure';
 import { TERMS_PATH } from '../../../shared/navigation/paths';
 import { PolicyCrossLink, PolicyPageLayout, PolicySection } from './PolicyPageLayout';
 
@@ -23,9 +23,11 @@ export function PrivacyPage() {
         <PolicyCrossLink to={`${TERMS_PATH}#help-and-corrections`}>Contact us</PolicyCrossLink>
       </PolicySection>
       <details className="group border-t border-line">
-        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 rounded-sm py-3 text-support font-semibold text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+        <summary
+          className={`${disclosureRow} ${disclosureWithoutMarker} justify-between gap-2 rounded-sm py-3 text-support font-semibold text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
+        >
           <span className="wrap-anywhere">More privacy details</span>
-          <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
+          <DisclosureChevron />
         </summary>
         <div className="space-y-3 pb-2 text-support">
           <p>
@@ -33,8 +35,8 @@ export function PrivacyPage() {
             from earlier pilots.
           </p>
           <p>
-            A hosting provider runs Revue, a database provider stores account and Library data, and an email provider
-            hosts the support inbox. The hosting provider’s logs may include your IP address and requests to Revue.
+            Service providers host the app, store account and Library data, and run the support inbox. Hosting records
+            may include your IP address and requests to the app.
           </p>
           <p>If you email us, we receive your email address and message so we can reply.</p>
           <p>

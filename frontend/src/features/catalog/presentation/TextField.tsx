@@ -1,5 +1,7 @@
-import { CircleAlert } from 'lucide-react';
 import { useId } from 'react';
+import { FieldHint, FieldLayout } from '../../../shared/ui/FieldLayout';
+import { TextareaMirror } from '../../../shared/ui/TextareaMirror';
+import { FieldWarning } from '../../../shared/ui/InlineWarning';
 
 type TextFieldProps = {
   label: string;
@@ -17,9 +19,9 @@ type TextFieldProps = {
   errorPlacement?: 'above' | 'below';
 };
 
-const fieldStyle =
-  'mt-1 block min-h-12 w-full rounded-control border border-field-edge bg-field py-2 text-body text-ink placeholder:text-muted sm:mt-2 sm:py-3';
-export const textFieldStyle = `${fieldStyle} px-3`;
+const fieldStyle = 'text-entry-field block min-h-12 py-2 placeholder:text-muted sm:py-3';
+const fieldSpacing = 'mt-1 sm:mt-2';
+export const textFieldStyle = `${fieldStyle} ${fieldSpacing} px-3`;
 const invalidFieldStyle = 'border-missed bg-highlight-soft/40';
 const NEAR_LIMIT_SHARE = 0.9;
 
@@ -43,23 +45,17 @@ export function TextField({
   const descriptionId = useId();
   const limitId = useId();
   const errorId = useId();
-  const controlStyle = `${fieldStyle} ${growWithText ? 'px-[min(0.75rem,12px)]' : 'px-3'} ${error ? invalidFieldStyle : ''}`;
+  const showsErrorAbove = errorPlacement === 'above';
+  const topSpacing = error && showsErrorAbove ? 'mt-field-warning' : fieldSpacing;
+  const controlStyle = `${fieldStyle} ${topSpacing} ${growWithText ? 'px-[min(0.75rem,12px)]' : 'px-3'} ${error ? invalidFieldStyle : ''}`;
   const nearLimit = value.length >= maxLength * NEAR_LIMIT_SHARE;
   const describedBy = [error && errorId, note && noteId, description && descriptionId, nearLimit && limitId]
     .filter(Boolean)
     .join(' ');
-  const showsErrorAbove = errorPlacement === 'above';
   const errorMessage = error && (
-    <p
-      id={errorId}
-      className={`mt-1.5 text-support font-semibold text-missed ${showsErrorAbove ? '' : 'flex items-start gap-1.5'}`}
-    >
-      <CircleAlert
-        aria-hidden="true"
-        className={`size-4 ${showsErrorAbove ? 'me-1.5 inline-block align-text-bottom' : 'mt-[0.2em] shrink-0'}`}
-      />
+    <FieldWarning id={errorId} className={showsErrorAbove ? 'mt-1.5' : undefined}>
       {error}
-    </p>
+    </FieldWarning>
   );
   const shared = {
     id: fieldId,
@@ -71,26 +67,27 @@ export function TextField({
     'aria-describedby': describedBy || undefined,
   };
   return (
-    <div>
-      <div className="flex flex-wrap items-baseline gap-x-2">
-        <label htmlFor={fieldId} className="text-label font-semibold">
-          {label}
-        </label>
-        {note && (
-          <span id={noteId} className="text-support text-muted">
+    <FieldLayout
+      htmlFor={fieldId}
+      label={label}
+      labelLayout="row"
+      note={
+        note && (
+          <FieldHint as="span" id={noteId}>
             {note}
-          </span>
-        )}
-      </div>
+          </FieldHint>
+        )
+      }
+    >
       {showsErrorAbove && errorMessage}
       {rows === undefined ? (
         <input {...shared} type="text" className={controlStyle} onChange={(event) => onChange(event.target.value)} />
       ) : (
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
           {growWithText && (
-            <span
-              aria-hidden="true"
-              data-text={(value || placeholder || '') + '\u200b'}
+            <TextareaMirror
+              generated
+              text={value || placeholder || ''}
               className={`${controlStyle} invisible col-start-1 row-start-1 whitespace-pre-wrap wrap-anywhere after:content-[attr(data-text)]`}
             />
           )}
@@ -104,16 +101,16 @@ export function TextField({
       )}
       {!showsErrorAbove && errorMessage}
       {description && (
-        <p id={descriptionId} className="mt-2 text-support text-muted">
+        <FieldHint id={descriptionId} className="mt-2">
           {description}
-        </p>
+        </FieldHint>
       )}
       {nearLimit && (
-        <p id={limitId} className="mt-1 text-support text-muted">
+        <FieldHint id={limitId} className="mt-1">
           {value.length.toLocaleString('en-US')} of {maxLength.toLocaleString('en-US')} characters
           {nearLimitNote && `. ${nearLimitNote}`}
-        </p>
+        </FieldHint>
       )}
-    </div>
+    </FieldLayout>
   );
 }

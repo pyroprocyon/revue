@@ -1,3 +1,5 @@
+import { randomUuid } from '../randomUuid';
+
 const SESSION_REVISION = 'revue.session-revision';
 const fallbackChecks = new Set<() => void>();
 let fallbackChannel: BroadcastChannel | null = null;
@@ -17,7 +19,7 @@ export function sessionSnapshot(): string {
 
 export function announceSessionChange() {
   try {
-    localStorage.setItem(SESSION_REVISION, crypto.randomUUID());
+    localStorage.setItem(SESSION_REVISION, randomUuid());
   } catch {
     // Storage can be blocked or full. Awake tabs can still receive a direct notification.
     const channel = fallbackChannel ?? openSessionChannel();

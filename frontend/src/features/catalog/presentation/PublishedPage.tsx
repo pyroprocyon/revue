@@ -4,13 +4,14 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { Link, useLocation, useNavigationType, useOutletContext, useSearchParams } from 'react-router';
 import { PUBLISHED_PATH, setPath } from '../../../shared/navigation/paths';
 import { OPENED_FROM_PUBLISHED } from '../../../shared/navigation/routeState';
+import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
+import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
 import { FocusRequestContext, InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { CollectionIcon } from '../../../shared/ui/CollectionIcon';
-import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
+import { LoadingPlaceholder, LoadMoreStatus } from '../../../shared/ui/LoadingFeedback';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
-import { secondaryButton } from '../../../shared/ui/buttonStyles';
 import { CollectionSearch } from './CollectionSearch';
 import { CollectionTiles } from './CollectionGrid';
 import { CollectionLayoutSwitch } from './CollectionLayoutSwitch';
@@ -191,14 +192,7 @@ export function PublishedPage() {
         </WhenSlow>
       )}
       {catalog.isError && !hasCatalog && (
-        <section className="rounded-card border border-line bg-surface p-4">
-          <p role="alert" className="font-semibold">
-            Reviewers couldn’t load.
-          </p>
-          <button type="button" className={`${secondaryButton} mt-3`} onClick={() => void catalog.refetch()}>
-            Try again
-          </button>
-        </section>
+        <InlineRetryPanel message="Reviewers couldn’t load." onRetry={() => void catalog.refetch()} />
       )}
       {hasCatalog && subjects.length === 0 && (
         <p className="screen-enter text-muted">No reviewers are available yet.</p>
@@ -239,7 +233,7 @@ export function PublishedPage() {
         />
       )}
       {!selected && subjects.length > 0 && matches.length === 0 && (
-        <output className="block text-muted">No matching subjects.</output>
+        <SearchResultStatus>No matching subjects.</SearchResultStatus>
       )}
     </WorkspacePage>
   );
@@ -346,26 +340,21 @@ function SubjectTopics({
             />
           </>
         )}
-        {topics.isFetchingNextPage && (
-          <WhenSlow>
-            <LoadingStatus className="mt-3">Loading more topics…</LoadingStatus>
-          </WhenSlow>
-        )}
-        {items.length === 0 && !topics.isError && <output className="block text-muted">No matching topics.</output>}
+        {topics.isFetchingNextPage && <LoadMoreStatus className="mt-3">Loading more topics…</LoadMoreStatus>}
+        {items.length === 0 &&
+          !topics.isError &&
+          (search ? (
+            <SearchResultStatus>No matching topics.</SearchResultStatus>
+          ) : (
+            <output className="block text-muted">No matching topics.</output>
+          ))}
         {topics.isError && (
-          <section className="mt-3 rounded-card border border-line bg-surface p-4">
-            <p role="alert" className="font-semibold">
-              Topics couldn’t load.
-            </p>
-            <button
-              type="button"
-              className={`${secondaryButton} mt-3`}
-              disabled={topics.isFetching}
-              onClick={() => void (topics.isFetchNextPageError ? topics.fetchNextPage() : topics.refetch())}
-            >
-              Try again
-            </button>
-          </section>
+          <InlineRetryPanel
+            className="mt-3"
+            message="Topics couldn’t load."
+            onRetry={() => void (topics.isFetchNextPageError ? topics.fetchNextPage() : topics.refetch())}
+            disabled={topics.isFetching}
+          />
         )}
       </div>
     </CollectionStackContext>

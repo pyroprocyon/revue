@@ -1,9 +1,18 @@
 import type { ReactNode } from 'react';
+import { WhenSlow } from './WhenSlow';
 
 type PlaceholderKind = 'collection' | 'rows' | 'deck' | 'preview' | 'study' | 'today';
 
 export function LoadingStatus({ children, className = '' }: Readonly<{ children: ReactNode; className?: string }>) {
   return <output className={`loading-status ${className}`}>{children}</output>;
+}
+
+export function LoadMoreStatus({ children, className }: Readonly<{ children: string; className?: string }>) {
+  return (
+    <WhenSlow>
+      <LoadingStatus className={className}>{children}</LoadingStatus>
+    </WhenSlow>
+  );
 }
 
 export function LoadingPlaceholder({

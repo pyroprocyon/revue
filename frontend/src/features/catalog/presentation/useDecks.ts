@@ -11,6 +11,7 @@ import {
 import { useRef, useState } from 'react';
 import {
   DeckFailure,
+  deckListItems,
   type DeckCard,
   type DeckCardPage,
   type DeckCardQuery,
@@ -24,12 +25,25 @@ export function useDecks(username: string, enabled: boolean) {
   const gateway = useDeckGateway();
   const refetchOnMount = useListRefetchOnMount();
   return useQuery({
-    refetchOnMount,
+    refetchOnMount: (query) => !query.state.data?.items || refetchOnMount(query),
+    select: deckListItems,
     queryKey: deckKeys.list(username),
-    queryFn: () => gateway.list(),
+    queryFn: ({ signal }) => gateway.list(username, signal),
     enabled,
     retry: false,
   });
+}
+
+export function usePendingDeckDeletion(username: string, deckId: string) {
+  const gateway = useDeckGateway();
+  return (
+    useQuery({
+      queryKey: deckKeys.list(username),
+      queryFn: ({ signal }) => gateway.list(username, signal),
+      select: (list) => list.undoableDeletions.some(({ deckIds }) => deckIds.includes(deckId)),
+      enabled: false,
+    }).data === true
+  );
 }
 
 function useDeckCardOptions(username: string, deckId: string, query: DeckCardQuery) {
@@ -99,8 +113,8 @@ export async function updateCachedCards(
   cardId: string,
   edited?: DeckCard,
 ) {
-  await client.cancelQueries({ queryKey });
   if (edited) {
+    await client.cancelQueries({ queryKey });
     updateDeckPages(client, queryKey, (page) => {
       const current = page.items.find((card) => card.id === cardId);
       if (!current || current.contentVersion > edited.contentVersion) return page;
@@ -111,13 +125,26 @@ export async function updateCachedCards(
     });
     return;
   }
+  await removeCachedCards(client, queryKey, new Set([cardId]));
+}
+
+export async function removeCachedCards(
+  client: QueryClient,
+  queryKey: readonly unknown[],
+  removed: ReadonlySet<string>,
+) {
+  await client.cancelQueries({ queryKey });
   client.setQueriesData<CardPages>({ queryKey }, (cached) => {
-    if (!cached?.pages.some((page) => page.items.some((card) => card.id === cardId))) return cached;
+    if (!cached) return cached;
+    const present = new Set(
+      cached.pages.flatMap((page) => page.items.filter((card) => removed.has(card.id)).map((card) => card.id)),
+    );
+    if (present.size === 0) return cached;
     const pages = cached.pages.map((page) => ({
       ...page,
-      deck: { ...page.deck, cardCount: page.deck.cardCount - 1 },
-      items: page.items.filter((card) => card.id !== cardId),
-      dueCardIds: page.dueCardIds.filter((id) => id !== cardId),
+      deck: { ...page.deck, cardCount: page.deck.cardCount - present.size },
+      items: page.items.filter((card) => !removed.has(card.id)),
+      dueCardIds: page.dueCardIds.filter((id) => !removed.has(id)),
     }));
     return { ...cached, pages };
   });
@@ -130,7 +157,11 @@ export type DeckWriteState =
  * Runs one deck or card change at a time and reports success only after the server confirms it.
  * Decks decide Today's cards, so every attempt also discards Today's cached summary.
  */
-export function useDeckWrite() {
+export function useDeckWrite(scope: {
+  username: string;
+  reconcileUnknown?: () => Promise<boolean>;
+  refreshBeforeReconcile?: boolean;
+}) {
   const client = useQueryClient();
   const [state, setState] = useState<DeckWriteState>({ status: 'idle' });
   const busy = useRef(false);
@@ -146,14 +177,13 @@ export function useDeckWrite() {
     try {
       const result = await write();
       await onConfirmed(result);
-      refreshDecks();
+      await refreshDecks();
       setState({ status: 'idle' });
     } catch (error) {
       const failure = error instanceof DeckFailure ? error : new DeckFailure('unknown');
-      if (failure.reason === 'signed-out') client.clear();
-      else refreshDecks();
+      const recovered = await recover(failure);
       // Signing out still shows, because its problem sends the learner to sign in.
-      const shown = failure.reason === 'signed-out' || formStillOpen();
+      const shown = !recovered && (failure.reason === 'signed-out' || formStillOpen());
       setState(
         shown
           ? { status: 'failed', reason: failure.reason, availableCards: failure.availableCards }
@@ -164,15 +194,46 @@ export function useDeckWrite() {
     }
   }
 
-  function refreshDecks() {
-    void client.invalidateQueries({ queryKey: deckKeys.all });
-    client.removeQueries({ queryKey: reviewKeys.all });
+  async function recover(failure: DeckFailure) {
+    if (failure.reason === 'signed-out' || failure.reason === 'deletion-unavailable') return false;
+    if (failure.reason === 'unknown' && scope.reconcileUnknown) {
+      if (scope.refreshBeforeReconcile !== false) await refreshDecks('none');
+      return scope.reconcileUnknown();
+    }
+    await refreshDecks();
+    return false;
+  }
+
+  function refreshDecks(refetchType: 'active' | 'none' = 'active') {
+    return refreshDeckQueries(client, scope.username, refetchType);
   }
 
   return {
     state,
     saving: state.status === 'saving',
     run,
+    refresh: refreshDecks,
     clearProblem: () => setState((current) => (current.status === 'saving' ? current : { status: 'idle' })),
   };
+}
+
+export async function refreshDeckQueries(
+  client: QueryClient,
+  username: string,
+  refetchType: 'active' | 'none' = 'active',
+) {
+  const list = { queryKey: deckKeys.list(username) };
+  await Promise.all([client.cancelQueries(list), refreshDeckStudyQueries(client, username)]);
+  void client.invalidateQueries({ ...list, refetchType });
+}
+
+export async function refreshDeckStudyQueries(client: QueryClient, username: string) {
+  const cards = { queryKey: deckKeys.allCardPages(username) };
+  const saved = { queryKey: libraryKeys.cardPagesOf(username) };
+  const today = { queryKey: reviewKeys.today(username) };
+  await Promise.all([client.cancelQueries(cards), client.cancelQueries(saved), client.cancelQueries(today)]);
+  client.removeQueries({ queryKey: reviewKeys.of(username), type: 'inactive' });
+  void client.invalidateQueries(cards);
+  void client.invalidateQueries(saved);
+  void client.invalidateQueries(today);
 }

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -55,6 +56,17 @@ public class LibraryController {
     @GetMapping("/api/v1/me/saved-sets/keys")
     ResponseEntity<List<String>> savedKeys() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore().cachePrivate()).body(library.savedKeys());
+    }
+
+    @GetMapping("/api/v1/me/saved-sets/actions")
+    ResponseEntity<List<LibraryStore.ActionTarget>> actionTargets(@RequestParam List<String> ids) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore().cachePrivate()).body(library.actionTargets(ids));
+    }
+
+    @PostMapping("/api/v1/me/saved-sets/actions")
+    ResponseEntity<Void> applyAction(@RequestBody LibraryService.ActionRequest request) {
+        library.applyAction(request);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore().cachePrivate()).build();
     }
 
     @GetMapping("/api/v1/me/saved-sets/{id}")
@@ -97,8 +109,8 @@ public class LibraryController {
         HttpStatus status = switch (problem.kind()) {
             case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
             case UNAVAILABLE -> HttpStatus.NOT_FOUND;
-            case INVALID_PAGE -> HttpStatus.BAD_REQUEST;
-            case SAVED_SET_LIMIT -> HttpStatus.CONFLICT;
+            case INVALID_PAGE, INVALID_SELECTION -> HttpStatus.BAD_REQUEST;
+            case SAVED_SET_LIMIT, SELECTION_CHANGED -> HttpStatus.CONFLICT;
         };
         return ResponseEntity.status(status).cacheControl(CacheControl.noStore()).body(ProblemDetail.forStatus(status));
     }

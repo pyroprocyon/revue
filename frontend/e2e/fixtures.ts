@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
@@ -7,7 +7,18 @@ import { join } from 'node:path';
 import { leaseTestImage } from './build-test-image';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-type PilotApp = { origin: string; signupUrl: string; addSaveableSet: () => void };
+const saveableSets = {
+  primary: { key: 'published-test-set', title: 'Published test set', cardKey: 'published-test-card' },
+  secondary: { key: 'second-test-set', title: 'Second test reviewer', cardKey: 'second-test-card' },
+  retirement: { key: 'retirement-test-set', title: 'Test reviewer to retire', cardKey: 'retirement-test-card' },
+};
+type SaveableSet = keyof typeof saveableSets;
+type PilotApp = {
+  origin: string;
+  signupUrl: string;
+  addSaveableSet: (variant?: SaveableSet) => void;
+  retireTestSet: () => void;
+};
 type TestImage = { image: string; owner: string };
 
 export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }>({
@@ -81,26 +92,51 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
           )
           .toBe(true);
 
-        let saveableSetAdded = false;
+        const addedSets = new Set<string>();
+
+        function fixtureSql(sql: string, variables: string[]) {
+          return compose(
+            [
+              'exec',
+              '-T',
+              'db',
+              'psql',
+              '-U',
+              'e2e',
+              '-d',
+              'e2e',
+              '-v',
+              'ON_ERROR_STOP=1',
+              ...variables.flatMap((variable) => ['-v', variable]),
+            ],
+            sql,
+          );
+        }
 
         await provide({
           origin,
           signupUrl: `${origin}/register`,
-          addSaveableSet() {
-            if (saveableSetAdded) return;
-            compose(
-              ['exec', '-T', 'db', 'psql', '-U', 'e2e', '-d', 'e2e', '-v', 'ON_ERROR_STOP=1'],
+          addSaveableSet(variant = 'primary') {
+            const { key, title, cardKey } = saveableSets[variant];
+            if (addedSets.has(key)) return;
+            fixtureSql(
               `
             insert into sets(set_key,title,description,publisher_name,subject,save_allowed,created_at,updated_at)
-            values ('published-test-set','Published test set','A test publication.','Revue','History',true,now(),now())
+            values (:'set_key',:'set_title','A test publication.','Revue','History',true,now(),now())
             on conflict (set_key) do nothing;
             insert into cards(set_id,content_key,position,question,answer,explanation,source,created_at,updated_at)
-            select id,'published-test-card',0,'Test question','Test answer','','',now(),now()
-            from sets where set_key = 'published-test-set'
+            select id,:'card_key',0,'Test question','Test answer','','',now(),now()
+            from sets where set_key = :'set_key'
             on conflict (content_key) do nothing;
           `,
+              [`set_key=${key}`, `set_title=${title}`, `card_key=${cardKey}`],
             );
-            saveableSetAdded = true;
+            addedSets.add(key);
+          },
+          retireTestSet() {
+            fixtureSql("update sets set retired_at = now() where set_key = :'set_key';", [
+              `set_key=${saveableSets.retirement.key}`,
+            ]);
           },
         });
       } finally {
@@ -117,6 +153,14 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
     await provide(pilot.origin);
   },
 });
+
+export async function registrationHeaders(request: APIRequestContext, origin = '') {
+  const csrf = await request.get(`${origin}/api/v1/auth/csrf`);
+  await expect(csrf).toBeOK();
+  const { headerName, token } = await csrf.json();
+  const headers = { [headerName]: token };
+  return headers;
+}
 
 export { expect } from '@playwright/test';
 

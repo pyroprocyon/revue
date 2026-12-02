@@ -1,5 +1,7 @@
+import { DisclosureChevron, disclosureRow, disclosureWithoutMarker } from '../../../shared/ui/Disclosure';
+import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
-import { ChevronDown } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useUnsavedDeckForm } from './UnsavedDeckChanges';
 import { useContext, useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -9,11 +11,13 @@ import { CARD_FIELD_MAX_LENGTH, type CardDraft, type DeckCard } from '../applica
 import { DeckWriteProblem } from './DeckWriteProblem';
 import type { DeckWriteState } from './useDecks';
 import { TextField } from './TextField';
-import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { iconButtonSize, indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 
-const formAction = 'w-24 min-w-0 max-w-full border px-3! text-label wrap-anywhere';
-const barButton = `${formAction} shrink-0 @max-[21rem]/workspace:w-22 @max-[21rem]/workspace:px-2! @max-[17rem]/workspace:flex-1 @max-[17rem]/workspace:px-1!`;
+const actionWidth = 'w-24 min-w-0 max-w-full';
+const formAction = `${actionWidth} border px-3! text-label wrap-anywhere`;
+const barActionWidth = `${actionWidth} shrink-0 @max-[21rem]/workspace:w-22 @max-[17rem]/workspace:flex-1`;
+const barButton = `${barActionWidth} border px-3! text-label wrap-anywhere @max-[21rem]/workspace:px-2! @max-[17rem]/workspace:px-1!`;
 
 type CardFormProps = {
   heading: string;
@@ -48,6 +52,8 @@ export function CardForm({
   const dirty = draftChanged(draft, initialDraft);
   const canSave = dirty && !saving;
   const guard = useUnsavedDeckForm(dirty);
+  const cancelLabel = card ? 'Cancel' : 'Close new card editor';
+  const cancelContent = card ? 'Cancel' : <X aria-hidden="true" className="size-5" />;
   const bar = useContext(CardScreenBar);
   const headingFocus = useFocusOnMount<HTMLHeadingElement>(bar?.slot !== null);
   const formId = useId();
@@ -74,7 +80,7 @@ export function CardForm({
   }
 
   const cancel = () => guard.cancel(onCancel);
-  const status = added && <output className="text-support font-semibold text-accent-strong">Card added.</output>;
+  useToastFeedback('success', added ? 'Card added.' : null, { dialog: 'workspace-sheet' });
 
   return (
     <form
@@ -92,18 +98,22 @@ export function CardForm({
       className="@container/card-form scroll-mt-20 scroll-mb-24 rounded-card border border-line bg-surface sm:scroll-mb-4"
     >
       {bar === null && (
-        <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-t-card border-b border-line bg-surface px-compact-gutter py-3">
+        <div
+          data-card-form-bar
+          className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-t-card border-b border-line bg-surface px-compact-gutter py-3"
+        >
           <h2 {...headingFocus} className="text-section font-bold outline-none">
             {heading}
           </h2>
-          <div className="flex min-w-0 flex-wrap gap-2">
+          <div className="flex min-w-0 flex-wrap gap-action-gap">
             <button
               type="button"
-              className={`${secondaryButton} ${formAction} border-transparent`}
+              aria-label={cancelLabel}
+              className={`${secondaryButton} ${card ? formAction : iconButtonSize} border-transparent`}
               onClick={cancel}
               disabled={saving}
             >
-              {card ? 'Cancel' : 'Done'}
+              {cancelContent}
             </button>
             <button
               type="submit"
@@ -114,26 +124,27 @@ export function CardForm({
               {saving ? 'Saving…' : 'Save'}
             </button>
           </div>
-          {status && <div className="basis-full">{status}</div>}
         </div>
       )}
       <fieldset disabled={saving} className={`grid min-w-0 gap-2.5 p-compact-gutter sm:gap-4 ${bar ? 'sm:p-6' : ''}`}>
         {bar?.slot &&
           createPortal(
             <div className="flex w-full flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={cancel}
-                disabled={saving}
-                className={`${secondaryButton} ${barButton} border-transparent`}
-              >
-                {card ? 'Cancel' : 'Done'}
-              </button>
+              <div className={card ? 'contents' : barActionWidth}>
+                <button
+                  type="button"
+                  aria-label={cancelLabel}
+                  onClick={cancel}
+                  disabled={saving}
+                  className={`${secondaryButton} ${card ? barButton : iconButtonSize} border-transparent`}
+                >
+                  {cancelContent}
+                </button>
+              </div>
               <div className="min-w-20 flex-1 text-center leading-tight @max-[17rem]/workspace:order-first @max-[17rem]/workspace:basis-full">
                 <h2 {...headingFocus} className="text-label font-bold outline-none">
                   {heading}
                 </h2>
-                {status}
               </div>
               <button
                 type="submit"
@@ -170,9 +181,11 @@ export function CardForm({
           {...field('source')}
         />
         <details open={detailsInitiallyOpen} className="group mt-1 border-t border-line pt-1">
-          <summary className="pressable -mx-2 flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-control px-2 text-label font-semibold text-accent [&::-webkit-details-marker]:hidden">
+          <summary
+            className={`pressable -mx-2 ${disclosureRow} ${disclosureWithoutMarker} justify-between gap-3 rounded-control px-2 text-label font-semibold text-accent`}
+          >
             Optional details
-            <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
+            <DisclosureChevron />
           </summary>
           <div className="grid min-w-0 gap-2.5 pb-1 sm:gap-4">
             <TextField label="Explanation" growWithText rows={3} optional {...field('explanation')} />

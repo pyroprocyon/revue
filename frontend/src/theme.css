@@ -53,8 +53,6 @@
   --color-on-saved-set: var(--oc-white);
   --color-topic: var(--oc-teal-9);
   --color-topic-soft: var(--oc-teal-0);
-  --color-review-question-edge: var(--oc-indigo-2);
-  --color-review-answer-edge: var(--oc-blue-2);
   --color-personal-deck: var(--oc-violet-9);
   --color-personal-deck-soft: var(--oc-violet-1);
   --color-highlight: var(--revue-coral);

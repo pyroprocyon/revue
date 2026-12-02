@@ -2,21 +2,32 @@ import { Trash2 } from 'lucide-react';
 import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import { destructiveGlassOutlineButton, neutralGlassOutlineButton } from '../../../shared/ui/buttonStyles';
+import { InlineConfirmationActions, InlineConfirmationHeading } from '../../../shared/ui/InlineConfirmation';
 import { DeckWriteProblem } from './DeckWriteProblem';
 import type { DeckWriteState } from './useDecks';
 
 type Props = {
   questionId: string;
+  contentVersion: number;
+  compact?: boolean;
   writeState: DeckWriteState;
   onOpen: () => void;
-  onDelete: (confirmation: HTMLFormElement) => void;
+  onDelete: (confirmation: HTMLFormElement, contentVersion: number) => void;
 };
 
 const scrollMargin = 'scroll-mb-[max(1rem,env(safe-area-inset-bottom))]';
 const confirmationButton = `${scrollMargin} min-w-0 aria-disabled:cursor-wait aria-disabled:opacity-60 max-sm:px-2.5`;
 
-export function InlineCardDelete({ questionId, writeState, onOpen, onDelete }: Readonly<Props>) {
-  const [confirming, setConfirming] = useState(false);
+export function InlineCardDelete({
+  questionId,
+  contentVersion,
+  compact,
+  writeState,
+  onOpen,
+  onDelete,
+}: Readonly<Props>) {
+  const [confirmedVersion, setConfirmedVersion] = useState<number | null>(null);
+  const confirming = confirmedVersion !== null;
   const trigger = useRef<HTMLButtonElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
@@ -24,6 +35,8 @@ export function InlineCardDelete({ questionId, writeState, onOpen, onDelete }: R
   const consequenceId = useId();
   const interactionsPaused = useContext(InteractionPausedContext);
   const deleting = writeState.status === 'saving';
+  const deleteBlocked =
+    deleting || (writeState.status === 'failed' && ['stale-card', 'not-found', 'outdated'].includes(writeState.reason));
 
   useEffect(() => {
     if (interactionsPaused) return;
@@ -40,7 +53,7 @@ export function InlineCardDelete({ questionId, writeState, onOpen, onDelete }: R
   function cancel() {
     if (deleting) return;
     returnFocus.current = true;
-    setConfirming(false);
+    setConfirmedVersion(null);
   }
 
   function cancelOnEscape(event: KeyboardEvent<HTMLButtonElement>) {
@@ -57,11 +70,11 @@ export function InlineCardDelete({ questionId, writeState, onOpen, onDelete }: R
         ref={trigger}
         type="button"
         aria-describedby={questionId}
-        className={`${destructiveGlassOutlineButton} w-full disabled:cursor-wait disabled:opacity-60`}
+        className={`${destructiveGlassOutlineButton} ${compact ? '' : 'w-full'} disabled:cursor-wait disabled:opacity-60`}
         disabled={deleting}
         onClick={() => {
           onOpen();
-          setConfirming(true);
+          setConfirmedVersion(contentVersion);
         }}
       >
         <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
@@ -72,27 +85,24 @@ export function InlineCardDelete({ questionId, writeState, onOpen, onDelete }: R
 
   return (
     <section
-      className={scrollMargin}
+      className={`${scrollMargin} min-w-0 basis-full`}
       aria-labelledby={titleId}
       aria-describedby={questionId}
       hidden={interactionsPaused}
     >
-      <h3 id={titleId} className="text-label font-bold">
-        Delete card?
-      </h3>
-      <p id={consequenceId} className="mt-1 text-support text-muted">
+      <InlineConfirmationHeading titleId={titleId} descriptionId={consequenceId} title="Delete card?">
         This permanently deletes the card and its review progress.
-      </p>
+      </InlineConfirmationHeading>
       <form
         className="mt-3"
         aria-busy={deleting}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!deleting) onDelete(event.currentTarget);
+          if (!deleteBlocked) onDelete(event.currentTarget, confirmedVersion);
         }}
       >
-        <DeckWriteProblem state={writeState} />
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-2">
+        <DeckWriteProblem state={writeState} deletingCard />
+        <InlineConfirmationActions equalWidth>
           <button
             ref={keep}
             type="button"
@@ -107,14 +117,14 @@ export function InlineCardDelete({ questionId, writeState, onOpen, onDelete }: R
           <button
             type="submit"
             aria-describedby={consequenceId}
-            aria-disabled={deleting}
+            aria-disabled={deleteBlocked}
             className={`${destructiveGlassOutlineButton} ${confirmationButton}`}
             onKeyDown={cancelOnEscape}
           >
             <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
             {deleting ? 'Deleting…' : 'Delete card'}
           </button>
-        </div>
+        </InlineConfirmationActions>
       </form>
     </section>
   );

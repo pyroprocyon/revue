@@ -59,6 +59,76 @@ class LibraryHttpTests {
     private final JsonMapper json = JsonMapper.builder().build();
 
     @Test
+    void reviewerActionsAreAtomicAndKeepSchedulesWhenMembershipsAreRemoved(CapturedOutput output) throws Exception {
+        var learner = new Browser();
+        var other = new Browser();
+        learner.register();
+        other.register();
+        long first = publication();
+        long second = publication();
+        var firstSaved = body(learner.send(post(path(first))));
+        var secondSaved = body(learner.send(post(path(second))));
+        var otherSaved = body(other.send(post(path(first))));
+        var active = List.of(reviewerActionTarget(firstSaved), reviewerActionTarget(secondSaved));
+        var foreignSelection = List.of(reviewerActionTarget(otherSaved), reviewerActionTarget(secondSaved));
+        final var before = jdbc.queryForList("select * from schedules where user_id = ? order by card_id", learner.id);
+
+        assertThat(learner.send(reviewerAction("PAUSE", foreignSelection)).getResponse().getStatus()).isEqualTo(409);
+        assertThat(
+            learner.send(reviewerAction("PAUSE", List.of(active.getFirst(), active.getFirst())))
+                .getResponse()
+                .getStatus())
+            .isEqualTo(400);
+        assertThat(StructuredEvents.named(output, "library.set_reviews_paused")).isEmpty();
+        assertThat(learner.send(reviewerAction("PAUSE", active)).getResponse().getStatus()).isEqualTo(204);
+        assertThat(StructuredEvents.named(output, "library.set_reviews_paused")).hasSize(2);
+        var paused = active.stream()
+            .map(
+                target -> Map.of(
+                    "id",
+                    target.get("id"),
+                    "savedAt",
+                    target.get("savedAt"),
+                    "reviewsPaused",
+                    true,
+                    "canSaveAgain",
+                    true))
+            .toList();
+        assertThat(learner.send(reviewerAction("RESUME", paused)).getResponse().getStatus()).isEqualTo(204);
+        assertThat(StructuredEvents.named(output, "library.set_reviews_resumed")).hasSize(2);
+
+        jdbc.update("update sets set save_allowed = false where id = ?", second);
+        assertThat(learner.send(reviewerAction("REMOVE", active)).getResponse().getStatus()).isEqualTo(409);
+        assertThat(StructuredEvents.named(output, "library.set_removed")).isEmpty();
+        var current = body(learner.send(get("/api/v1/me/saved-sets/actions").param("ids", first + "," + second)));
+        assertThat(current.size()).isEqualTo(2);
+        assertThat(learner.send(reviewerAction("REMOVE", current)).getResponse().getStatus()).isEqualTo(204);
+        assertThat(StructuredEvents.named(output, "library.set_removed")).hasSize(2);
+        assertThat(body(learner.send(get("/api/v1/me/saved-sets"))).get("items").size()).isZero();
+        assertThat(body(other.send(get(path(first)))).get("saved").asBoolean()).isTrue();
+        assertThat(learner.send(post(path(first))).getResponse().getStatus()).isEqualTo(200);
+        assertThat(jdbc.queryForList("select * from schedules where user_id = ? order by card_id", learner.id))
+            .isEqualTo(before);
+    }
+
+    private MockHttpServletRequestBuilder reviewerAction(String action, Object reviewers) throws Exception {
+        return post("/api/v1/me/saved-sets/actions").contentType("application/json")
+            .content(json.writeValueAsString(Map.of("action", action, "reviewers", reviewers)));
+    }
+
+    private static Map<String, Object> reviewerActionTarget(JsonNode saved) {
+        return Map.of(
+            "id",
+            saved.get("id").asString(),
+            "savedAt",
+            saved.get("savedAt").asString(),
+            "reviewsPaused",
+            false,
+            "canSaveAgain",
+            true);
+    }
+
+    @Test
     void savedCardsAreSearchableAndRequireCurrentMembershipWithoutChangingSchedules() throws Exception {
         var owner = new Browser();
         var other = new Browser();

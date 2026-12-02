@@ -62,7 +62,7 @@
   align-items: center;
   min-block-size: 3rem;
   padding-inline: 0.875rem;
-  border-radius: var(--radius-control);
+  @apply rounded-control;
 }
 
 .loading-field::before, .loading-bar, [data-loading-shape='study'] .loading-card::after {
@@ -81,7 +81,7 @@
   align-content: center;
   gap: 0.875rem;
   padding: var(--spacing-compact-gutter);
-  border-radius: var(--radius-card);
+  @apply rounded-card;
 }
 
 .loading-icon {

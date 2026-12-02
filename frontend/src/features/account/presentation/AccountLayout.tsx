@@ -1,3 +1,4 @@
+import { pageTitle } from '../../../shared/ui/LayoutParts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
@@ -30,6 +31,7 @@ import { StudyLayout } from '../../../shared/ui/StudyLayout';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { WorkspaceLayout } from '../../../shared/ui/WorkspaceLayout';
 import { FocusRequestContext, InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
+import { ToastHost } from '../../../shared/ui/ToastHost';
 import { pendingLoginKey } from '../../../shared/cache/queryKeys';
 
 type Session =
@@ -49,10 +51,12 @@ export function AccountLayout({
   focused = false,
   loadingHeader,
   pendingReads: PendingReads,
+  feedback: Feedback,
 }: Readonly<{
   focused?: boolean;
   loadingHeader?: ReactNode;
   pendingReads?: React.ComponentType<{ username: string }>;
+  feedback?: React.ComponentType<{ username: string }>;
 }>) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -294,6 +298,8 @@ export function AccountLayout({
       {session.status === 'ready' && (
         <div ref={privateContent} inert={interactionsPaused} className={outdatedReview ? 'opacity-50' : undefined}>
           <InteractionPausedContext value={interactionsPaused}>
+            <ToastHost />
+            {Feedback && <Feedback key={session.profile.username} username={session.profile.username} />}
             <FocusRequestContext value={requestFocus}>
               <RouteErrorBoundary resetKey={location.pathname + location.search} fallback={<RouteErrorCard signedIn />}>
                 <Outlet key={session.profile.username} context={{ ...session.profile, reviewHeader }} />
@@ -342,7 +348,7 @@ function AccountNotice({
 }: Readonly<{ level: 'h1' | 'h2'; title: string; message: string; action: string; onAction: () => void }>) {
   return (
     <section className="mb-6 rounded-card bg-surface p-compact-gutter shadow-card sm:p-6">
-      <Heading className="text-title font-extrabold tracking-tight">{title}</Heading>
+      <Heading className={pageTitle}>{title}</Heading>
       <p role="alert" className="mt-3 text-body text-muted">
         {message}
       </p>

@@ -460,7 +460,7 @@ test('a successful trial opens after the device clock moves backward', async ({ 
 });
 
 test('a slow preview keeps its sample label and study actions in place', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 390, height: 763 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.clock.install();
   let showSample!: () => void;
@@ -471,16 +471,13 @@ test('a slow preview keeps its sample label and study actions in place', async (
   const membershipResponse = new Promise<void>((resolve) => {
     showMembership = resolve;
   });
-  const question =
-    '“Nag-heart siya sa story ko. May gusto to sakin.” “Beh, delulu ka na naman.” Anong ibig sabihin ng tropa mo?';
+  const question = historyCards.cards[0]!.question;
   await page.route('**/api/v1/public-sets/philippine-history', (route) =>
     route.fulfill({ json: { ...historySet, saveAllowed: true } }),
   );
   await page.route('**/api/v1/public-sets/philippine-history/demo-cards', async (route) => {
     await sampleResponse;
-    await route.fulfill({
-      json: { ...historyCards, cards: [{ ...historyCards.cards[0]!, question }, ...historyCards.cards.slice(1)] },
-    });
+    await route.fulfill({ json: historyCards });
   });
   await page.route('**/api/v1/sets/1/save', async (route) => {
     await membershipResponse;
@@ -513,8 +510,7 @@ test('a slow preview keeps its sample label and study actions in place', async (
     await expect(sample).toBeVisible();
     await expect(save).toHaveCount(0);
     const initialSample = await sample.boundingBox();
-    await copy.focus();
-    const initialCopy = await copy.boundingBox();
+    await expect(copy).toBeHidden();
     expect(await actions.boundingBox()).toEqual(initialActions);
 
     await page.clock.resume();
@@ -523,13 +519,7 @@ test('a slow preview keeps its sample label and study actions in place', async (
     await expect(indicators).toHaveCount(1);
     expect(await sample.boundingBox()).toEqual(initialSample);
     expect(await actions.boundingBox()).toEqual(initialActions);
-    expect(await copy.boundingBox()).toEqual(initialCopy);
-    await expect(copy).toBeFocused();
-    const questionArea = page.getByRole('region', { name: 'Sample question' });
-    await questionArea.focus();
-    await questionArea.press('End');
-    await expect.poll(() => questionArea.evaluate((area) => area.scrollTop)).toBeGreaterThan(0);
-
+    await expect(copy).toBeVisible();
     showMembership();
     await expect(save).toBeEnabled();
     await expect(indicators).toHaveCount(0);
@@ -539,6 +529,78 @@ test('a slow preview keeps its sample label and study actions in place', async (
     showMembership();
   }
 });
+
+test('a long preview sample fits its card and keeps Copy link in place when the trial loads', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const question =
+    '“Nag-heart siya sa story ko. May gusto to sakin.” “Beh, delulu ka na naman.” Anong ibig sabihin ng tropa mo?';
+  const trial = holdResponse();
+  await page.route('**/api/v1/public-sets/philippine-history', (route) =>
+    route.fulfill({ json: { ...historySet, sampleQuestion: question } }),
+  );
+  await page.route('**/api/v1/public-sets/philippine-history/demo-cards', async (route) => {
+    await trial.ready;
+    await route.fulfill({
+      json: { ...historyCards, cards: [{ ...historyCards.cards[0]!, question }, ...historyCards.cards.slice(1)] },
+    });
+  });
+
+  try {
+    await page.goto('/sets');
+    await page.getByRole('link', { name: /^Philippine History/ }).click();
+    const sample = page.getByRole('region', { name: 'Sample question' });
+    await expect(sample).toHaveText(question);
+    await page.evaluate(() => document.fonts.ready);
+    expect(await sample.evaluate((area) => area.scrollHeight - area.clientHeight)).toBeLessThanOrEqual(1);
+    const copy = page.getByRole('button', { name: 'Copy link' });
+    await copy.focus();
+    const initialCopy = await copy.boundingBox();
+
+    trial.release();
+    await expect(page.locator('[data-loading-slot="trial-availability"]')).toHaveCount(0);
+    await expect(sample).toHaveText(question);
+    expect(await copy.boundingBox()).toEqual(initialCopy);
+    await expect(copy).toBeFocused();
+  } finally {
+    trial.release();
+  }
+});
+
+for (const viewport of [
+  { width: 390, height: 763 },
+  { width: 768, height: 1024 },
+  { width: 1440, height: 900 },
+]) {
+  test(`a long trial fallback lays out sharing once at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const question = 'Explain the significance of this event and describe its consequences. '.repeat(8).slice(0, 500);
+    const trial = holdResponse();
+    await page.route('**/api/v1/public-sets/philippine-history', (route) =>
+      route.fulfill({ json: { ...historySet, sampleQuestion: undefined } }),
+    );
+    await page.route('**/api/v1/public-sets/philippine-history/demo-cards', async (route) => {
+      await trial.ready;
+      await route.fulfill({
+        json: { ...historyCards, cards: [{ ...historyCards.cards[0]!, question }, ...historyCards.cards.slice(1)] },
+      });
+    });
+    try {
+      await page.goto('/sets');
+      await page.getByRole('link', { name: /^Philippine History/ }).click();
+      await expect(page.locator('[data-loading-slot="sample"]')).toBeVisible();
+      const copy = page.getByRole('button', { name: 'Copy link' });
+      await expect(copy).toBeHidden();
+      trial.release();
+      const sample = page.getByRole('region', { name: 'Sample question' });
+      await expect(sample).toHaveText(question.trimEnd());
+      await expect(copy).toBeVisible();
+      expect(await sample.evaluate((area) => area.scrollHeight - area.clientHeight)).toBeLessThanOrEqual(1);
+    } finally {
+      trial.release();
+    }
+  });
+}
 
 test('the public list shows exactly the three onboarding reviewers across previews and reloads', async ({
   page,

@@ -1,3 +1,5 @@
+import { pageTitle } from '../../../shared/ui/LayoutParts';
+import { LinkedRowText } from './CollectionPreviewParts';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router';
@@ -36,7 +38,7 @@ export function SetsPage() {
   return (
     <PageLayout top={top} compactOnDesktop>
       <section className="pt-2">
-        <h1 className="text-title font-extrabold tracking-tight">Reviewers</h1>
+        <h1 className={pageTitle}>Reviewers</h1>
         <p className="mt-2 text-body text-muted">Try a five-card practice session.</p>
         {publicSets.isPending && (
           <WhenSlow>
@@ -63,10 +65,7 @@ function SetChoice({ publicSet }: Readonly<{ publicSet: PublicSet }>) {
       to={setPath(publicSet.setKey)}
       className="reviewer-choice pressable flex items-center gap-3 rounded-card bg-surface p-compact-gutter shadow-card sm:p-6"
     >
-      <span className="min-w-0 flex-1">
-        <span className="block text-section font-extrabold tracking-tight">{publicSet.title}</span>
-        <span className="mt-1 block text-body text-muted">{publicSet.description}</span>
-      </span>
+      <LinkedRowText title={publicSet.title} description={publicSet.description} />
       <ChevronRight
         aria-hidden="true"
         size={24}

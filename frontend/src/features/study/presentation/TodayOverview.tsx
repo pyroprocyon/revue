@@ -1,8 +1,11 @@
+import { DisclosureChevron, disclosureRow, disclosureWithoutMarker } from '../../../shared/ui/Disclosure';
 import { useContext, useId, useLayoutEffect, useRef, useState } from 'react';
-import { CalendarCheck, CalendarDays, ChevronDown, Check, Layers, Minus, PartyPopper } from 'lucide-react';
+import { CalendarCheck, CalendarDays, Check, Layers, Minus, PartyPopper } from 'lucide-react';
 import { Link } from 'react-router';
 import { ContinueReview } from './ContinueReview';
 import { TodayReviewCard } from './TodayReviewCard';
+import { StudyEmptyStateContent } from './StudyEmptyStateContent';
+import { StudyCompletionPanel } from './StudyCompletionPanel';
 import type { ReviewTopic, StudyDay, StudyQueue } from '../application/reviews';
 import type { useTodayOverview } from './ReviewProvider';
 import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
@@ -70,26 +73,32 @@ function TodayCelebration({
 }: Readonly<{ canStartNewCards: boolean; nextReviewDate: string | null }>) {
   const heading = useId();
   return (
-    <section
-      aria-labelledby={heading}
+    <StudyCompletionPanel
+      labelledBy={heading}
       className="grid justify-items-center gap-2 rounded-card border border-line bg-linear-to-br from-saved-set-soft to-surface to-80% px-4 py-6 text-center wrap-anywhere shadow-control short-phone:py-4 sm:px-6"
+      summary={
+        <>
+          <span className="mb-1.5 grid size-15 place-items-center rounded-full border border-saved-set/20 bg-surface text-saved-set short-phone:size-12">
+            <PartyPopper aria-hidden="true" className="size-6" />
+          </span>
+          <h2 id={heading} className="text-2xl leading-tight font-extrabold tracking-tight short-phone:text-section">
+            Nice work today!
+          </h2>
+          <p className="text-base text-pretty text-muted">
+            {canStartNewCards
+              ? 'Scheduled reviews complete. Start new cards if you’d like.'
+              : 'Today’s reviews are complete.'}
+          </p>
+        </>
+      }
+      actions={
+        canStartNewCards && (
+          <Link to={LIBRARY_PATH} className={`${blueAccentButton} mt-2`}>
+            Open Library
+          </Link>
+        )
+      }
     >
-      <span className="mb-1.5 grid size-15 place-items-center rounded-full border border-saved-set/20 bg-surface text-saved-set short-phone:size-12">
-        <PartyPopper aria-hidden="true" className="size-6" />
-      </span>
-      <h2 id={heading} className="text-2xl leading-tight font-extrabold tracking-tight short-phone:text-section">
-        Nice work today!
-      </h2>
-      <p className="text-base text-pretty text-muted">
-        {canStartNewCards
-          ? 'Scheduled reviews complete. Start new cards if you’d like.'
-          : 'Today’s reviews are complete.'}
-      </p>
-      {canStartNewCards && (
-        <Link to={LIBRARY_PATH} className={`${blueAccentButton} mt-2`}>
-          Open Library
-        </Link>
-      )}
       {!canStartNewCards && nextReviewDate && (
         <p className="mt-2 grid w-full max-w-64 gap-0.5 rounded-control border border-saved-set/20 bg-surface px-3 py-3.5">
           <span className="text-label font-medium text-muted">Next review</span>
@@ -98,7 +107,7 @@ function TodayCelebration({
           </time>
         </p>
       )}
-    </section>
+    </StudyCompletionPanel>
   );
 }
 
@@ -118,7 +127,7 @@ function StudyRhythm({ days }: Readonly<{ days: readonly StudyDay[] }>) {
             {studiedCount} {dayLabel} studied
           </h2>
         </div>
-        <CalendarDays aria-hidden="true" className="size-9 rounded-inset bg-surface/70 p-2 text-accent-strong" />
+        <CalendarDays aria-hidden="true" className="icon-tile bg-surface/70 p-2 text-accent-strong" />
       </div>
       <ol aria-label="Recent study days" className="study-week mt-4">
         {days.map((day, index) => {
@@ -168,18 +177,20 @@ function NextTopic({ topics }: Readonly<{ topics: readonly ReviewTopic[] }>) {
     >
       {alternatives.length > 0 && (
         <details className="group/picker mt-3 @min-[34rem]:ml-12">
-          <summary className="pressable flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 rounded-control px-2 py-2 text-label font-semibold text-saved-set [&::-webkit-details-marker]:hidden">
+          <summary
+            className={`pressable ${disclosureRow} ${disclosureWithoutMarker} justify-between gap-2 rounded-control px-2 py-2 text-label font-semibold text-saved-set @min-[34rem]:px-0`}
+          >
             <span className="min-w-0 wrap-anywhere">Other topics</span>
             <span className="ml-auto flex min-w-0 items-center gap-2">
               <span className="rounded-inset bg-saved-set-soft px-2.5 py-1 text-support font-semibold wrap-anywhere">
                 {cardCountLabel(countDueCards(alternatives))} due
               </span>
-              <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open/picker:rotate-180" />
+              <DisclosureChevron group="picker" />
             </span>
           </summary>
           <ul
             aria-label="Review topics"
-            className="ms-2 mt-0.5 divide-y divide-line border-s-2 border-s-[color:color-mix(in_srgb,var(--color-saved-set)_24%,var(--color-line))] ps-2.5"
+            className="ms-2 mt-0.5 divide-y divide-line border-s-2 border-s-[color:color-mix(in_srgb,var(--color-saved-set)_24%,var(--color-line))] ps-2.5 @min-[34rem]:ms-0"
           >
             {alternatives.map((topic) => (
               <li key={topic.id}>
@@ -187,7 +198,7 @@ function NextTopic({ topics }: Readonly<{ topics: readonly ReviewTopic[] }>) {
                   type="button"
                   aria-labelledby={`${pickerId}-${topic.id}-title`}
                   aria-describedby={`${pickerId}-${topic.id}-due`}
-                  className="pressable flex min-h-12 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-control py-2 ps-1.5 pe-2 text-left text-label font-semibold wrap-anywhere"
+                  className="pressable flex min-h-12 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-control py-2 ps-1.5 pe-2 text-left text-label font-semibold wrap-anywhere @min-[34rem]:pe-0"
                   onClick={() => setSelectedId(topic.id)}
                 >
                   <span id={`${pickerId}-${topic.id}-title`} className="min-w-0">
@@ -216,11 +227,7 @@ function TodayContent({ queue }: Readonly<{ queue: StudyQueue }>) {
   const text = emptyStateText(queue);
   return (
     <>
-      <span className="mb-5 grid size-12 place-items-center rounded-control bg-accent-soft text-accent">
-        <Icon aria-hidden="true" className="size-6" />
-      </span>
-      <h2 className="text-section font-bold">{text.title}</h2>
-      <p className="mt-3 text-body text-muted">{text.description}</p>
+      <StudyEmptyStateContent icon={Icon} title={text.title} description={text.description} />
       {!empty && !unavailable && queue.newCards === 0 && queue.nextReviewDate && (
         <p className="mt-4 text-label font-semibold text-accent">Next review: {nextReviewText(queue.nextReviewDate)}</p>
       )}

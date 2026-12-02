@@ -1,16 +1,22 @@
+import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 import type { ReviewCounts, ReviewGroup, SavedSet } from '../application/library';
 import { DeckCarousel } from './DeckCarousel';
 import { CollectionGrid } from './CollectionGrid';
+import { CollectionMoreButton } from './CollectionMoreButton';
 import { CollectionSearch } from './CollectionSearch';
 import { CollectionStatusMenu } from './CollectionStatusMenu';
 import { LIBRARY_PATH, savedSetListParams } from '../../../shared/navigation/paths';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
+import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
 import { routeState } from '../../../shared/navigation/routeState';
 import type { LibraryRouteData } from './LibraryRoute';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
+import { DeferredSavedReviewerActions } from './DeferredSavedReviewerActions';
+import { useActionLongPress } from './useActionLongPress';
+import type { CollectionLinkItem } from './collectionItem';
 
 type Props = Readonly<{
   sets?: SavedSet[];
@@ -22,6 +28,8 @@ type Props = Readonly<{
   counts?: ReviewCounts;
   username: string;
   paginated: boolean;
+  readNeedsCheck: boolean;
+  onManage: () => void;
   onRemoved: (title: string, focus: boolean) => void;
 }>;
 
@@ -35,20 +43,29 @@ export function SavedSets({
   counts,
   username,
   paginated,
+  readNeedsCheck,
+  onManage,
   onRemoved,
 }: Props) {
   const [params, setParams] = useSearchParams();
-  const { detail, browser, cards } = linkedSet;
+  const { detail } = linkedSet;
   const location = useLocation();
   const requestFocus = useContext(FocusRequestContext);
   const previousDetail = useRef<string | null>(null);
   const [opened, setOpened] = useState<string | null>(params.get('set'));
   const list = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const actionsTrigger = useRef<HTMLElement | null>(null);
+  const [action, setAction] = useState<{ reviewer: SavedSet; view: string } | null>(null);
+  const [notice, setNotice] = useState('');
+  useToastFeedback('info', notice || null);
   const term = params.get('q') ?? '';
+  const view = `${group}:${params.get('after') ?? ''}:${term}`;
   const groupSets = (sets ?? []).filter((set) => Boolean(set.reviewsPaused) === (group === 'paused'));
   const matches = loading ? [] : groupSets.filter((set) => set.title.toLowerCase().includes(term.trim().toLowerCase()));
-  const showStatus = group === 'paused' || sets === undefined || (counts?.paused ?? 0) > 0;
+  const showStatus = group === 'paused' || !counts || counts.paused > 0;
   const showing = detail?.id ?? null;
+  const longPress = useActionLongPress(openActions);
   useEffect(() => {
     const previous = previousDetail.current;
     previousDetail.current = showing;
@@ -76,13 +93,47 @@ export function SavedSets({
     });
   }
   function onOpen(event: MouseEvent<HTMLAnchorElement>) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.shiftKey
+    )
+      return;
     const id = event.currentTarget.dataset.libraryDeck;
     if (!id) return;
     event.preventDefault();
     setOpened(id);
     setParam('set', id);
   }
+  function openActions(id: string, trigger: HTMLElement) {
+    const reviewer = matches.find((item) => item.id === id);
+    if (!reviewer) return;
+    actionsTrigger.current = trigger;
+    setNotice('');
+    setAction({ reviewer, view });
+    onManage();
+  }
+
+  function closeActions() {
+    setAction(null);
+    requestAnimationFrame(() => {
+      const trigger = actionsTrigger.current;
+      const status = list.current?.querySelector<HTMLElement>('[data-collection-status]');
+      requestFocus(
+        trigger?.getClientRects().length
+          ? trigger
+          : (searchInput.current ?? status ?? document.querySelector('.library-page h1')),
+      );
+    });
+  }
+
+  function actionButton(item: CollectionLinkItem) {
+    return <CollectionMoreButton title={item.title} onOpen={(button) => openActions(item.id, button)} />;
+  }
+
   function chooseGroup(option: ReviewGroup) {
     if (option === group) return;
     const next = new URLSearchParams(params);
@@ -107,7 +158,13 @@ export function SavedSets({
       clearLabel="Clear reviewer search"
       value={term}
       onChange={(value) => setParam('q', value)}
+      inputRef={searchInput}
     />
+  );
+  const emptyResults = term ? (
+    <SearchResultStatus>No saved reviewers match your search.</SearchResultStatus>
+  ) : (
+    <output>{emptyShelfMessage(group, paginated)}</output>
   );
   const results = items.length ? (
     <>
@@ -120,26 +177,18 @@ export function SavedSets({
           items.findIndex((set) => set.id === opened),
         )}
         onOpen={onOpen}
+        deckActions={actionButton}
       />
-      <CollectionGrid decks={items} onOpen={onOpen} />
+      <CollectionGrid decks={items} onOpen={onOpen} deckActions={actionButton} />
     </>
   ) : (
-    <output>{emptyMessage(term, group, paginated)}</output>
+    emptyResults
   );
   if (detail) {
-    if (!browser)
-      return showLoading ? (
-        <LoadingPlaceholder kind="rows" blue>
-          Loading the saved reviewer…
-        </LoadingPlaceholder>
-      ) : null;
-    if ('error' in browser) throw browser.error;
-    const SavedSetBrowser = browser.component;
     return (
-      <SavedSetBrowser
-        key={`${username}:${detail.id}`}
+      <SavedSetDetails
         set={detail}
-        cards={cards}
+        linkedSet={linkedSet}
         showLoading={showLoading}
         username={username}
         backTo={`${LIBRARY_PATH}?${savedSetListParams(params)}`}
@@ -153,7 +202,7 @@ export function SavedSets({
         Saved reviewers
       </h2>
       {detailFeedback || (
-        <div ref={list}>
+        <div ref={list} className="deck-action-targets saved-reviewer-actions" {...longPress}>
           {showStatus ? (
             <CollectionStatusMenu saved group={group} counts={counts} onChoose={chooseGroup}>
               {search}
@@ -170,12 +219,58 @@ export function SavedSets({
           )}
         </div>
       )}
+      {action?.view === view && !detailFeedback && (
+        <DeferredSavedReviewerActions
+          reviewer={action.reviewer}
+          choices={matches}
+          username={username}
+          readNeedsCheck={readNeedsCheck || loading}
+          onClose={closeActions}
+          onChanged={setNotice}
+        />
+      )}
     </section>
   );
 }
 
-function emptyMessage(term: string, group: ReviewGroup, paginated: boolean) {
-  if (term) return 'No saved reviewers match your search.';
+function SavedSetDetails({
+  set,
+  linkedSet: { browser, cards },
+  showLoading,
+  username,
+  backTo,
+  onRemoved,
+}: Readonly<{
+  set: SavedSet;
+  linkedSet: Props['linkedSet'];
+  showLoading: boolean;
+  username: string;
+  backTo: string;
+  onRemoved: Props['onRemoved'];
+}>) {
+  if (!browser) {
+    return showLoading ? (
+      <LoadingPlaceholder kind="rows" blue>
+        Loading the saved reviewer…
+      </LoadingPlaceholder>
+    ) : null;
+  }
+  if ('error' in browser) throw browser.error;
+  const SavedSetBrowser = browser.component;
+  return (
+    <SavedSetBrowser
+      key={`${username}:${set.id}`}
+      set={set}
+      cards={cards}
+      showLoading={showLoading}
+      username={username}
+      backTo={backTo}
+      onRemoved={onRemoved}
+    />
+  );
+}
+
+function emptyShelfMessage(group: ReviewGroup, paginated: boolean) {
   if (paginated) return 'No more saved reviewers.';
   return `No ${group} saved reviewers.`;
 }

@@ -8,10 +8,12 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import { Link } from 'react-router';
 import { deckCollectionLink, type CollectionItem, type CollectionLinkItem } from './collectionItem';
+import { CollectionMetadata, CollectionTitle } from './CollectionPreviewParts';
 import { useCollectionLayoutVisible } from './useCollectionLayoutVisible';
 
 const PREVIOUS_DECKS_DRAWN = 2;
@@ -33,6 +35,7 @@ type CarouselNavigation = Readonly<{
   fillsScreen: boolean;
   initialIndex: number;
   onOpen: (event: MouseEvent<HTMLAnchorElement>) => void;
+  deckActions?: (item: CollectionLinkItem) => ReactNode;
 }>;
 
 export function DeckCarousel({ decks, ...navigation }: CarouselNavigation & { decks: readonly CollectionItem[] }) {
@@ -59,6 +62,7 @@ export function CollectionCarousel({
   fillsScreen,
   initialIndex,
   onOpen,
+  deckActions,
 }: CarouselNavigation &
   Readonly<{
     items: readonly CollectionLinkItem[];
@@ -213,6 +217,7 @@ export function CollectionCarousel({
                   nativeScroll={nativeScroll}
                   onBringToFront={bringToFront}
                   onOpen={onOpen}
+                  actions={index === frontIndex ? deckActions?.(drawnDeck) : undefined}
                 />
               );
             })}
@@ -278,6 +283,7 @@ type StackedDeckProps = Readonly<{
   nativeScroll: boolean;
   onBringToFront: (index: number) => void;
   onOpen: (event: MouseEvent<HTMLAnchorElement>) => void;
+  actions?: ReactNode;
 }>;
 
 function StackedDeck({
@@ -291,6 +297,7 @@ function StackedDeck({
   nativeScroll,
   onBringToFront,
   onOpen,
+  actions,
 }: StackedDeckProps) {
   const distanceFromFront = Math.abs(stepsFromFront);
   const atFront = distanceFromFront === 0;
@@ -311,7 +318,7 @@ function StackedDeck({
       role={atFront ? undefined : 'presentation'}
       aria-roledescription={atFront ? 'slide' : undefined}
       aria-label={atFront ? slideLabel : undefined}
-      className="deck-carousel-card"
+      className={actions ? 'deck-carousel-card relative' : 'deck-carousel-card'}
       data-slot={atFront ? 'front' : undefined}
       data-adjacent={adjacent ? '' : undefined}
       data-paused={deck.archived ? '' : undefined}
@@ -324,10 +331,10 @@ function StackedDeck({
           deck={deck}
           index={index}
           position={position}
-          kind={kind}
           frontLink={frontLink}
           onBringToFront={onBringToFront}
           onOpen={onOpen}
+          showChevron={catalog}
         />
       ) : (
         <>
@@ -348,6 +355,7 @@ function StackedDeck({
           />
         </>
       )}
+      {actions}
     </article>
   );
 }
@@ -414,13 +422,14 @@ function StackPreviewDetails({ deck, detailsId }: Readonly<{ deck: CollectionLin
 
 function FrontDeckLink({
   deck,
-  kind,
   index,
   position,
   frontLink,
   onBringToFront,
   onOpen,
-}: Pick<StackedDeckProps, 'deck' | 'kind' | 'index' | 'position' | 'frontLink' | 'onBringToFront' | 'onOpen'>) {
+  showChevron,
+}: Pick<StackedDeckProps, 'deck' | 'index' | 'position' | 'frontLink' | 'onBringToFront' | 'onOpen'> &
+  Readonly<{ showChevron: boolean }>) {
   const countId = useId();
   return (
     <Link
@@ -436,36 +445,34 @@ function FrontDeckLink({
         event.preventDefault();
         onBringToFront(event.key === 'ArrowUp' ? index - 1 : index + 1);
       }}
-      className={`pressable size-full rounded-card ${position ? 'grid grid-rows-[1fr_auto_1fr]' : 'block'}`}
+      className={`pressable size-full rounded-card ${position ? 'deck-carousel-front-link' : 'block'}`}
     >
       {position && (
         <span
           aria-hidden="true"
-          className={`deck-carousel-position mx-compact-gutter mt-2 self-start justify-self-end rounded-full border bg-surface px-2.5 py-0.5 text-[0.8125rem] leading-snug font-medium tabular-nums sm:text-support ${kind === 'saved' ? 'border-saved-set/30 text-saved-set' : 'border-accent/30 text-accent-strong'}`}
+          className="deck-carousel-position text-[0.8125rem] font-medium tabular-nums sm:text-support"
         >
           {position}
         </span>
       )}
-      <DeckSummary deck={deck} countId={countId} />
+      <DeckSummary deck={deck} countId={countId} showChevron={showChevron} />
     </Link>
   );
 }
 
-function DeckSummary({ deck, countId }: Readonly<{ deck: CollectionLinkItem; countId: string }>) {
+function DeckSummary({
+  deck,
+  countId,
+  showChevron,
+}: Readonly<{ deck: CollectionLinkItem; countId: string; showChevron: boolean }>) {
   return (
     <div className="deck-carousel-summary flex size-full items-center gap-3 p-compact-gutter @max-[24rem]:gap-2 @max-[22rem]:px-3">
       {deck.icon}
       <div className="relative min-w-0 flex-1">
-        <h3 className="deck-carousel-title text-section font-bold tracking-tight wrap-anywhere @max-[24rem]:text-body">
-          {deck.title}
-        </h3>
-        <p id={countId} className="mt-1 flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-support text-muted">
-          {deck.countLabel}
-          {deck.archived && <span className="sr-only">, paused</span>}
-          {deck.inLibrary && <span className="collection-saved-badge">Saved</span>}
-        </p>
+        <CollectionTitle title={deck.title} stack />
+        <CollectionMetadata item={deck} id={countId} stack />
       </div>
-      <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-accent @max-[17rem]:hidden" />
+      {showChevron && <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-accent @max-[17rem]:hidden" />}
     </div>
   );
 }

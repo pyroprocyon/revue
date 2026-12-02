@@ -1,5 +1,5 @@
-import { Search, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type SubmitEvent } from 'react';
+import { SearchField } from '../../../shared/ui/SearchField';
+import { useCallback, useEffect, useRef, useState, type ComponentPropsWithRef, type SubmitEvent } from 'react';
 import { CARD_SEARCH_MAX_LENGTH } from '../application/decks';
 import { useReadDeckDrafts, useHasUnsavedDeckChanges } from './UnsavedDeckChanges';
 
@@ -56,15 +56,9 @@ export function DeckSearch({
 
   function clear() {
     window.clearTimeout(timer.current);
-    setInput((current) => ({ ...current, value: '' }));
+    setInput((current) => ({ ...current, value: '', requestedTerm: '' }));
     field.current?.focus();
     onClear();
-  }
-
-  function escape(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key !== 'Escape' || event.nativeEvent.isComposing || !input.value) return;
-    event.preventDefault();
-    clear();
   }
 
   return (
@@ -74,42 +68,45 @@ export function DeckSearch({
       onSubmit={search}
       className="flex min-w-32 flex-1 basis-0 flex-wrap items-center gap-y-1 @min-[38rem]:min-w-40"
     >
-      <div className="relative min-w-0 flex-1 basis-full">
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted"
-        />
-        <input
-          ref={field}
-          type="search"
-          aria-label="Search cards"
-          enterKeyHint="search"
-          onKeyDown={escape}
-          value={input.value}
-          onChange={(event) => {
-            const nextValue = event.target.value;
-            setInput((current) => ({ ...current, value: nextValue }));
-          }}
-          onCompositionStart={() => setComposing(true)}
-          onCompositionEnd={() => setComposing(false)}
-          placeholder="Search cards"
-          maxLength={CARD_SEARCH_MAX_LENGTH}
-          className="block min-h-12 w-full min-w-0 rounded-full border border-field-edge bg-field py-2 pr-12 pl-10 text-body text-ink placeholder:text-muted placeholder-shown:pr-3 [&::-webkit-search-cancel-button]:hidden"
-        />
-        {input.value && (
-          <button
-            type="button"
-            aria-label="Clear card search"
-            onClick={clear}
-            className="pressable absolute top-0 right-0 grid size-12 place-items-center rounded-full text-muted"
-          >
-            <X aria-hidden="true" className="size-5" />
-          </button>
-        )}
-      </div>
+      <CardSearchField
+        ref={field}
+        value={input.value}
+        onChange={(event) => {
+          const nextValue = event.target.value;
+          setInput((current) => ({ ...current, value: nextValue }));
+        }}
+        onCompositionStart={() => setComposing(true)}
+        onCompositionEnd={() => setComposing(false)}
+        onClear={clear}
+      />
       {hasDrafts && value !== term && (
         <output className="basis-full text-support text-muted">Finish editing to update results.</output>
       )}
     </form>
+  );
+}
+
+type CardSearchFieldProps = Omit<
+  ComponentPropsWithRef<typeof SearchField>,
+  'label' | 'clearLabel' | 'placeholder' | 'enterKeyHint' | 'maxLength' | 'containerClassName' | 'onKeyDown'
+>;
+
+export function CardSearchField({ onClear, value, ...input }: Readonly<CardSearchFieldProps>) {
+  return (
+    <SearchField
+      {...input}
+      value={value}
+      onClear={onClear}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing || !value) return;
+        event.preventDefault();
+        onClear();
+      }}
+      label="Search cards"
+      clearLabel="Clear card search"
+      enterKeyHint="search"
+      placeholder="Search cards"
+      maxLength={CARD_SEARCH_MAX_LENGTH}
+    />
   );
 }

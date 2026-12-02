@@ -26,6 +26,17 @@ public interface LibraryStore {
     record ReviewCounts(long active, long paused) {
     }
 
+    /** Review participation and membership changes leave schedules intact. */
+    enum SavedAction {
+        PAUSE,
+        RESUME,
+        REMOVE
+    }
+
+    /** The save time distinguishes a re-saved membership from the one a learner confirmed. */
+    record ActionTarget(String id, Instant savedAt, boolean reviewsPaused, boolean canSaveAgain) {
+    }
+
     /** Page rows and whole-library counts from the same database snapshot. */
     record SavedSetPage(List<SavedSet> items, ReviewCounts counts) {
         public SavedSetPage {
@@ -40,6 +51,10 @@ public interface LibraryStore {
     void remove(UUID learner, long setId);
 
     void setReviewsPaused(UUID learner, long setId, boolean paused);
+
+    List<ActionTarget> actionTargets(UUID learner, List<Long> setIds);
+
+    void applyAction(UUID learner, List<Long> setIds, List<ActionTarget> expected, SavedAction action);
 
     /** Reads one learner's bounded page, including retired publications. */
     SavedSetPage list(UUID learner, long after, int limit, @Nullable Boolean paused);

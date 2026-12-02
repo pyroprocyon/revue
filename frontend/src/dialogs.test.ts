@@ -14,6 +14,15 @@ function modalsIgnoringPause(files: Record<string, string>): string[] {
 }
 
 describe('modal dialogs', () => {
+  it('keeps the confirmation list recipe in the shared component', () => {
+    const owners = Object.entries(sources)
+      .filter(([file]) => !file.endsWith('.test.tsx'))
+      .filter(([, source]) => source.includes('action-confirmation-list'))
+      .map(([file]) => file);
+
+    expect(owners).toEqual(['./shared/ui/ConfirmationList.tsx']);
+  });
+
   it('respond when the session check pauses private interactions', () => {
     expect(Object.values(sources).some((source) => source.includes('.showModal('))).toBe(true);
     expect(modalsIgnoringPause(sources)).toEqual([]);

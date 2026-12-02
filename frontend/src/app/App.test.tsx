@@ -58,9 +58,8 @@ describe('App', () => {
   });
 
   it('clears signup passwords and mismatch feedback when switching to sign-in', async () => {
-    window.history.replaceState({}, '', '/i#viewtest');
-    stubFetch(200, [historySet, natureSet]);
-    renderApp('/i');
+    stubFetch(404);
+    renderApp('/register');
     fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'student' } });
     const password = crypto.randomUUID();
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } });
@@ -68,7 +67,7 @@ describe('App', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Create account' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Passwords don’t match.');
     fireEvent.click(screen.getByRole('link', { name: 'Sign in' }));
-    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeDefined();
+    await screen.findByRole('heading', { name: 'Welcome back' });
     expect(screen.queryByRole('alert')).toBeNull();
     expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
     expect(screen.queryByLabelText('Confirm password')).toBeNull();
@@ -124,7 +123,7 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: 'You’ll need an invitation' })).toBeDefined();
     fireEvent.click(screen.getByRole('link', { name: 'Sign in' }));
-    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeDefined();
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/v1/auth/session', expect.anything());
   });
 

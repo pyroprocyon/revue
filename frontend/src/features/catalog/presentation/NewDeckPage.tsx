@@ -1,3 +1,4 @@
+import { randomUuid } from '../../../shared/randomUuid';
 import { useEffect, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router';
 import { CreateDeckSteps } from './CreateDeckSteps';
@@ -8,7 +9,7 @@ import { useDeckWrite } from './useDecks';
 import { LIBRARY_PATH, deckPath } from '../../../shared/navigation/paths';
 import { CREATED_DECK } from '../../../shared/navigation/routeState';
 import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
-import { NavigationLink } from '../../../shared/ui/NavigationLink';
+import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
 import { WorkspaceHelpLink } from '../../../shared/ui/WorkspaceHelpLink';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 import { useStillMounted } from '../../../shared/ui/useStillMounted';
@@ -17,14 +18,14 @@ import type { LibraryBrowsing } from './LibraryBrowsingLayout';
 const MIN_SOFTWARE_KEYBOARD_HEIGHT = 120;
 
 export function NewDeckPage() {
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => randomUuid());
   const [title, setTitle] = useState('');
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const stillOnForm = useStillMounted();
   const gateway = useDeckGateway();
   const navigate = useNavigate();
-  const { searchDecks, rememberOpenedDeck } = useOutletContext<LibraryBrowsing>();
-  const write = useDeckWrite();
+  const { username, searchDecks, rememberOpenedDeck } = useOutletContext<LibraryBrowsing>();
+  const write = useDeckWrite({ username });
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -42,9 +43,7 @@ export function NewDeckPage() {
       title="Create a deck"
       aboveTitle={
         <div className="flex items-start justify-between">
-          <NavigationLink to={LIBRARY_PATH} aria-label="Back to Library" back className="-ml-2">
-            Library
-          </NavigationLink>
+          <LibraryBackLink className="-ml-2" />
           <WorkspaceHelpLink phoneHeader />
         </div>
       }

@@ -7,15 +7,19 @@ import com.revue.reviews.application.LibraryStore;
 import com.revue.shared.infrastructure.AfterCommit;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /** PostgreSQL membership and schedules; publication text stays in its existing shared rows. */
@@ -55,12 +59,22 @@ public class JdbcLibraryStore implements LibraryStore {
         from counts left join page on true
         order by page.id
         """.formatted(SAVED_SET_FIELDS);
+    private static final String SAVED_ACTION_TARGETS = """
+        select saved.set_id, saved.saved_at, saved.reviews_paused,
+            s.retired_at is null and s.save_allowed as can_save_again
+        from saved_sets saved join sets s on s.id = saved.set_id
+        where saved.user_id = :learner and saved.set_id in (:ids)
+        """;
+    private static final String LOCKED_SAVED_ACTION_TARGETS = SAVED_ACTION_TARGETS + "order by s.id for share of s";
+
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate named;
     private final JdbcCardBrowser browser;
 
-    public JdbcLibraryStore(JdbcTemplate jdbc) {
+    public JdbcLibraryStore(JdbcTemplate jdbc, Clock clock) {
         this.jdbc = jdbc;
-        this.browser = new JdbcCardBrowser(jdbc);
+        this.named = new NamedParameterJdbcTemplate(jdbc);
+        this.browser = new JdbcCardBrowser(jdbc, clock);
     }
 
     @Override
@@ -108,17 +122,61 @@ public class JdbcLibraryStore implements LibraryStore {
             where user_id = ? and set_id = ? and reviews_paused <> ?
             """, paused, learner, setId, paused);
         if (changed == 1) {
-            AfterCommit.log(
-                () -> logSetChange(
-                    learner,
-                    setId,
-                    paused ? "library.set_reviews_paused" : "library.set_reviews_resumed",
-                    paused ? ACTIVE : PAUSED,
-                    paused ? PAUSED : ACTIVE,
-                    "Saved set review participation changed"));
+            logPauseAfterCommit(learner, setId, paused);
         } else if (!contains(learner, setId)) {
             throw new LibraryProblem(LibraryProblem.Kind.UNAVAILABLE);
         }
+    }
+
+    @Override
+    public List<ActionTarget> actionTargets(UUID learner, List<Long> setIds) {
+        return named.query(SAVED_ACTION_TARGETS, selection(learner, setIds), JdbcLibraryStore::mapActionTarget);
+    }
+
+    @Override
+    public void applyAction(UUID learner, List<Long> setIds, List<ActionTarget> expected, SavedAction action) {
+        var selection = selection(learner, setIds);
+        // Hold publication eligibility through the write so a removal cannot outlive its re-save warning.
+        var current = named.query(LOCKED_SAVED_ACTION_TARGETS, selection, JdbcLibraryStore::mapActionTarget);
+        if (!Set.copyOf(current).equals(Set.copyOf(expected))) {
+            throw new LibraryProblem(LibraryProblem.Kind.SELECTION_CHANGED);
+        }
+        if (action == SavedAction.REMOVE) {
+            named.queryForList("""
+                delete from saved_sets where user_id = :learner and set_id in (:ids) returning set_id
+                """, selection, Long.class)
+                .forEach(id -> AfterCommit.log(() -> logMembershipChange(learner, id, false)));
+        } else {
+            boolean paused = action == SavedAction.PAUSE;
+            named.queryForList("""
+                update saved_sets set reviews_paused = :pauseReviews
+                where user_id = :learner and set_id in (:ids) and reviews_paused <> :pauseReviews returning set_id
+                """, selection.addValue("pauseReviews", paused), Long.class)
+                .forEach(id -> logPauseAfterCommit(learner, id, paused));
+        }
+    }
+
+    private static ActionTarget mapActionTarget(ResultSet row, int index) throws SQLException {
+        return new ActionTarget(
+            row.getString("set_id"),
+            row.getTimestamp("saved_at").toInstant(),
+            row.getBoolean("reviews_paused"),
+            row.getBoolean("can_save_again"));
+    }
+
+    private static MapSqlParameterSource selection(UUID learner, List<Long> setIds) {
+        return new MapSqlParameterSource("learner", learner).addValue("ids", setIds);
+    }
+
+    private static void logPauseAfterCommit(UUID learner, long setId, boolean paused) {
+        AfterCommit.log(
+            () -> logSetChange(
+                learner,
+                setId,
+                paused ? "library.set_reviews_paused" : "library.set_reviews_resumed",
+                paused ? ACTIVE : PAUSED,
+                paused ? PAUSED : ACTIVE,
+                "Saved set review participation changed"));
     }
 
     @Override

@@ -1,5 +1,7 @@
+import { SegmentedChoice } from '../../../shared/ui/SegmentedChoice';
 import { ChevronDown, Download, Share } from 'lucide-react';
 import { useState } from 'react';
+import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { neutralGlassSurface } from '../../../shared/ui/buttonStyles';
 import { installRevue, useInstallOffer } from './homeScreenInstall';
 
@@ -80,7 +82,7 @@ export function InstallRevue() {
 
   return (
     <div
-      className={`help-install-card @container/help mt-3 rounded-[1.25rem] border p-1.5 text-saved-set ${!offer && !error ? 'lg:pointer-fine:hidden' : ''}`}
+      className={`help-install-card @container/help mt-3 rounded-control border text-saved-set ${!offer && !error ? 'lg:pointer-fine:hidden' : ''}`}
     >
       <button
         type="button"
@@ -91,30 +93,31 @@ export function InstallRevue() {
       >
         <Download
           aria-hidden="true"
-          className="size-9 shrink-0 rounded-xl bg-saved-set-soft p-2 @max-[16rem]/help:hidden"
+          className="size-9 shrink-0 rounded-inset bg-saved-set-soft p-2 @max-[16rem]/help:hidden"
         />
         <span className="flex-1">Install Revue</span>
         {!offer && <ChevronDown aria-hidden="true" className={`size-4 shrink-0 ${open ? 'rotate-180' : ''}`} />}
       </button>
       {open && !offer && (
-        <div className="help-install-steps mt-1.5 space-y-3 rounded-[0.875rem] border bg-surface p-3 text-support text-ink @max-[16rem]/help:p-2">
+        <div className="help-install-steps mt-1.5 space-y-3 rounded-control border bg-surface p-3 text-support text-ink @max-[16rem]/help:p-2">
           {error && (
-            <output className="block">The installer couldn’t open. You can use the browser menu instead.</output>
+            <output className="block">
+              <InlineWarning>The installer couldn’t open. You can use the browser menu instead.</InlineWarning>
+            </output>
           )}
           {!detectedPhone && (
             <>
               <p>Choose your phone for setup instructions.</p>
               <fieldset className="flex flex-wrap gap-2" aria-label="Phone instructions">
                 {(['iPhone', 'Android'] as const).map((option) => (
-                  <button
+                  <SegmentedChoice
                     key={option}
-                    type="button"
-                    aria-pressed={option === phone}
+                    selected={option === phone}
                     onClick={() => setSelectedPhone(option)}
-                    className={`pressable min-h-12 rounded-control border border-line px-4 font-semibold ${option === phone ? 'bg-accent-soft text-accent-strong' : neutralGlassSurface}`}
+                    className={`pressable min-h-12 rounded-full border border-line px-4 font-semibold ${option === phone ? 'bg-accent-soft text-accent-strong' : neutralGlassSurface}`}
                   >
                     {option}
-                  </button>
+                  </SegmentedChoice>
                 ))}
               </fieldset>
             </>

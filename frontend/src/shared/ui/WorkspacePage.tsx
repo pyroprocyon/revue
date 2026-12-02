@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { pageTitle } from './LayoutParts';
+import type { ReactNode, Ref } from 'react';
 import { useFocusOnMount } from './useFocusOnMount';
 
 type WorkspacePageProps = {
@@ -10,6 +11,8 @@ type WorkspacePageProps = {
   subtitle?: ReactNode;
   status?: ReactNode;
   headingAction?: ReactNode;
+  headerClassName?: string;
+  headerRef?: Ref<HTMLDivElement>;
   headerControls?: ReactNode;
   focusHeading?: boolean;
   children: ReactNode;
@@ -25,6 +28,8 @@ export function WorkspacePage({
   subtitle,
   status,
   headingAction,
+  headerClassName,
+  headerRef,
   headerControls,
   focusHeading = true,
   children,
@@ -34,7 +39,7 @@ export function WorkspacePage({
     <h1
       {...headingFocus}
       id={headingId}
-      className={`min-w-0 text-title font-extrabold tracking-tight wrap-anywhere outline-none lg:text-title-lg ${headingIcon ? 'flex items-center gap-3' : ''}`}
+      className={`min-w-0 ${pageTitle} wrap-anywhere outline-none lg:text-title-lg ${headingIcon ? 'flex items-center gap-3' : ''}`}
     >
       {headingIcon}
       {headingIcon ? <span className="min-w-0 wrap-anywhere">{title}</span> : title}
@@ -43,7 +48,10 @@ export function WorkspacePage({
   return (
     <section className={`workspace-page ${className}`}>
       {(title !== undefined || aboveTitle || headerControls) && (
-        <div className="workspace-page-header">
+        <div
+          ref={headerRef}
+          className={headerClassName ? `workspace-page-header ${headerClassName}` : 'workspace-page-header'}
+        >
           {aboveTitle}
           {title !== undefined && (
             <div

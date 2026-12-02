@@ -6,6 +6,7 @@ import { libraryKeys } from '../../../shared/cache/queryKeys';
 
 const setPath = '/sets/philippine-history';
 const savePath = `/api/v1/sets/${Number.parseInt(historySet.shareCode, 36)}/save`;
+const actionsPath = '/api/v1/me/saved-sets/actions';
 const savedSet = {
   id: '1',
   setKey: historySet.setKey,
@@ -33,12 +34,15 @@ function api({
       return jsonResponse(200, { token: 'csrf', headerName: 'X-XSRF-TOKEN', username: 'learner' });
     if (path === '/api/v1/public-sets/philippine-history')
       return jsonResponse(200, { ...historySet, saveAllowed: true });
+    if (path === actionsPath && init?.method === 'POST') {
+      const response = await remove();
+      if (response.ok) saved = false;
+      return response;
+    }
+    if (path === `${actionsPath}?ids=1`) {
+      return jsonResponse(200, saved ? [{ id: savedSet.id, savedAt: savedSet.savedAt }] : []);
+    }
     if (path === savePath) {
-      if (init?.method === 'DELETE') {
-        const response = await remove();
-        if (response.ok) saved = false;
-        return response;
-      }
       if (init?.method === 'POST') {
         const response = await save();
         if (response.ok) saved = true;
@@ -337,7 +341,9 @@ describe('saved shared sets', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Reviewer settings' }));
     fireEvent.click(await screen.findByRole('button', { name: `Remove from Library: ${historySet.title}` }));
     expect(screen.getByText(/Your progress is kept/)).toBeDefined();
-    expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(0);
+    expect(fetcher.mock.calls.filter(([path, init]) => path === actionsPath && init?.method === 'POST')).toHaveLength(
+      0,
+    );
     fireEvent.click(screen.getByRole('button', { name: /^Remove$/ }));
     expect(await screen.findByRole('button', { name: 'Removing…' })).toHaveProperty('disabled', true);
     expect(screen.getByRole('heading', { name: historySet.title })).toBeDefined();
@@ -349,8 +355,11 @@ describe('saved shared sets', () => {
     expect(screen.queryByRole('heading', { name: 'Saved reviewers' })).toBeNull();
     expect(screen.queryByRole('heading', { name: historySet.title })).toBeNull();
     expect(fetcher).toHaveBeenCalledWith(
-      savePath,
-      expect.objectContaining({ method: 'DELETE', headers: { 'X-XSRF-TOKEN': 'csrf', 'X-Revue-Learner': 'learner' } }),
+      actionsPath,
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ 'X-XSRF-TOKEN': 'csrf', 'X-Revue-Learner': 'learner' }),
+      }),
     );
   });
 
@@ -379,7 +388,9 @@ describe('saved shared sets', () => {
     await waitFor(() => expect(queryClient.getQueryData(libraryKeys.savedKeys('learner'))).toEqual([]));
     expect(router.state.location.pathname).toBe('/account');
     expect(screen.getByRole('heading', { name: 'Your account' })).toBeDefined();
-    expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(1);
+    expect(fetcher.mock.calls.filter(([path, init]) => path === actionsPath && init?.method === 'POST')).toHaveLength(
+      1,
+    );
   });
 
   it('keeps the Saved shelf and status menu available after a Paused read fails', async () => {
@@ -420,7 +431,9 @@ describe('saved shared sets', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Reviewer settings' }));
     fireEvent.click(await screen.findByRole('button', { name: `Remove from Library: ${historySet.title}` }));
     expect(screen.getByText(/you won’t be able to save it again/)).toBeDefined();
-    expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(0);
+    expect(fetcher.mock.calls.filter(([path, init]) => path === actionsPath && init?.method === 'POST')).toHaveLength(
+      0,
+    );
     fireEvent.click(screen.getByRole('button', { name: /^Keep$/ }));
     expect(screen.queryByText(/you won’t be able to save it again/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: `Remove from Library: ${historySet.title}` }));
@@ -437,13 +450,12 @@ describe('saved shared sets', () => {
         if (path === '/api/v1/me') return jsonResponse(200, { username: 'learner' });
         if (path === '/api/v1/auth/csrf')
           return jsonResponse(200, { token: 'csrf', headerName: 'X-XSRF-TOKEN', username: 'learner' });
-        if (path === savePath) {
-          if (init?.method === 'DELETE') {
-            removed = true;
-            return jsonResponse(204);
-          }
-          return jsonResponse(200, { saved: !removed });
+        if (path === actionsPath && init?.method === 'POST') {
+          removed = true;
+          return jsonResponse(204);
         }
+        if (path === `${actionsPath}?ids=1`) return jsonResponse(200, removed ? [] : [{ id: savedSet.id }]);
+        if (path === savePath) return jsonResponse(200, { saved: !removed });
         if (path === '/api/v1/decks') return jsonResponse(200, { items: [] });
         if (path === '/api/v1/me/saved-sets?limit=50&paused=false') {
           if (removed) return new Promise<Response>(() => {});
@@ -482,5 +494,24 @@ describe('saved shared sets', () => {
     expect(screen.queryByText(/^Removed “/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try removing again' }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Saved reviewers' })).toBeNull());
+  });
+
+  it('does not claim removal when the account changes before checking the result', async () => {
+    const fetcher = api({ saved: true, remove: async () => jsonResponse(409) });
+    const respond = fetcher.getMockImplementation()!;
+    fetcher.mockImplementation((path, init) => {
+      if (path === `${actionsPath}?ids=1`) {
+        expect(new Headers(init?.headers).get('X-Revue-Learner')).toBe('learner');
+        return Promise.resolve(jsonResponse(401));
+      }
+      if (path === savePath && !init?.method) return Promise.resolve(jsonResponse(200, { saved: false }));
+      return respond(path, init);
+    });
+    const { router } = renderApp('/library?shelf=saved&set=1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Reviewer settings' }));
+    fireEvent.click(await screen.findByRole('button', { name: `Remove from Library: ${historySet.title}` }));
+    fireEvent.click(screen.getByRole('button', { name: /^Remove$/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'));
+    expect(screen.queryByText(/^Removed “/)).toBeNull();
   });
 });

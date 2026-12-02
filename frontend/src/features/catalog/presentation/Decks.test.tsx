@@ -32,6 +32,17 @@ const osmosis: StoredCard = {
   contentVersion: 1,
 };
 const emptyQueue = { totalCards: 0, availableCards: 0, dueCards: 0, newCards: 0, nextReviewDate: null, cards: [] };
+const savedReviewer = {
+  id: '1',
+  setKey: 'statistics',
+  title: 'Statistics practice',
+  description: 'Practice descriptive statistics.',
+  publisherName: 'Revue',
+  cardCount: 1,
+  retired: false,
+  saveAllowed: true,
+  savedAt: '2026-11-13T00:00:00Z',
+};
 
 /** A small in-memory server: writes change what later reads return, like the real one. */
 function api({
@@ -47,12 +58,23 @@ function api({
   oldCardPages = false,
   newCardsLeftToday = 10,
   allowanceUnknown = false,
+  nextCursor = null as string | null,
 } = {}) {
   let deckTitle: string | null = initialTitle;
   let leftToday = newCardsLeftToday;
   let archived = paused;
   let stored = [...cards];
+  let today = emptyQueue;
+  let savedCardsRead: Promise<void> | undefined;
   const writes: Write[] = [];
+  let deletion: { requestId: string; deckIds: string[]; undoUntil: string; restored: boolean } | undefined;
+  let deletedTitle: string | null = null;
+  function restoreDeck() {
+    if (deletion) {
+      deckTitle = deletedTitle;
+      deletion.restored = true;
+    }
+  }
   const fetcher = vi.fn(async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
     if (path === '/api/v1/auth/session') return jsonResponse(200, { signedIn: true });
@@ -61,14 +83,30 @@ function api({
       return jsonResponse(200, { token: 'csrf', headerName: 'X-XSRF-TOKEN', username: 'learner' });
     if (path === '/api/v1/me/saved-sets?limit=50&paused=false')
       return jsonResponse(200, { items: [], nextCursor: null });
-    if (path.split('?')[0] === '/api/v1/cards/due') return jsonResponse(200, emptyQueue);
+    if (path === '/api/v1/me/saved-sets/1') return jsonResponse(200, savedReviewer);
+    if (path === '/api/v1/me/saved-sets/1/cards') {
+      if (savedCardsRead) await savedCardsRead;
+      return jsonResponse(200, {
+        deck: { id: '1', title: savedReviewer.title, cardCount: 1, archived: false },
+        progress: { dueCards: 0, newCards: 1, newCardsLeftToday: leftToday, nextReviewDate: null },
+        items: [{ id: '40', question: 'What is the median?', answer: 'The middle value in order.' }],
+        dueCardIds: [],
+        nextCursor: null,
+      });
+    }
+    if (path.split('?')[0] === '/api/v1/cards/due') return jsonResponse(200, today);
     const deck = { id: '7', title: deckTitle, cardCount: stored.length, archived };
     if (method === 'GET') {
       if (path === '/api/v1/decks') {
         const items = deckTitle === null ? [] : [deck];
         if (anotherDeck) items.push({ id: '8', title: 'Chemistry', cardCount: 0, archived: false });
         if (pausedDeck) items.push({ id: '9', title: 'Physics past exam', cardCount: 3, archived: true });
-        return jsonResponse(200, { items });
+        return jsonResponse(200, {
+          items,
+          undoableDeletions:
+            deletion && !deletion.restored && Date.parse(deletion.undoUntil) > Date.now() ? [deletion] : [],
+          serverTime: new Date().toISOString(),
+        });
       }
       if (path.split('?')[0] === '/api/v1/decks/7/cards' && deckTitle !== null) {
         const dueIds = archived ? [] : due.filter((id) => stored.some((card) => card.id === id));
@@ -83,7 +121,7 @@ function api({
         if (oldCardPages) return jsonResponse(200, { deck, items, nextCursor: null });
         return failRefresh && writes.length
           ? jsonResponse(503)
-          : jsonResponse(200, { deck, progress, items, dueCardIds: dueIds, nextCursor: null });
+          : jsonResponse(200, { deck, progress, items, dueCardIds: dueIds, nextCursor });
       }
       return deckNotFound();
     }
@@ -94,7 +132,7 @@ function api({
       deckTitle = (body as { title: string }).title;
       return jsonResponse(201, { id: '7', title: deckTitle, cardCount: 0 });
     }
-    if (method === 'PATCH' && path === '/api/v1/decks/7') {
+    if (method === 'PATCH' && path === '/api/v1/decks/7/rename') {
       deckTitle = (body as { title: string }).title;
       return jsonResponse(200, { ...deck, title: deckTitle });
     }
@@ -102,10 +140,25 @@ function api({
       archived = method === 'PUT';
       return jsonResponse(204);
     }
-    if (method === 'DELETE' && path === '/api/v1/decks/7') {
-      deckTitle = null;
-      return jsonResponse(204);
+    if (method === 'POST' && path === '/api/v1/decks/deletions') {
+      const requestId = new Headers(init?.headers).get('Idempotency-Key')!;
+      if (deletion?.requestId !== requestId) {
+        deletedTitle = deckTitle;
+        deckTitle = null;
+        deletion = {
+          requestId,
+          deckIds: ['7'],
+          undoUntil: new Date(Date.now() + 60_000).toISOString(),
+          restored: false,
+        };
+      }
+      return jsonResponse(200, { deletion, serverTime: new Date().toISOString() });
     }
+    if (method === 'POST' && deletion && path === `/api/v1/decks/deletions/${deletion.requestId}/undo`) {
+      restoreDeck();
+      return jsonResponse(200, { items: [{ ...deck, title: deckTitle }] });
+    }
+    if (method === 'POST' && path === '/api/v1/decks/bulk') return jsonResponse(204);
     if (method === 'POST' && path === '/api/v1/decks/7/cards') {
       const added = { ...osmosis, ...(body as object), id: String(40 + stored.length) };
       stored = [...stored, added];
@@ -116,8 +169,9 @@ function api({
       stored = stored.map((card) => (card.id === '31' ? edited : card));
       return jsonResponse(200, edited);
     }
-    if (method === 'DELETE' && path === '/api/v1/cards/31') {
-      stored = stored.filter((card) => card.id !== '31');
+    if (method === 'POST' && path === '/api/v1/decks/7/cards/bulk-delete') {
+      const ids = new Set((body as { cards: { id: string }[] }).cards.map(({ id }) => id));
+      stored = stored.filter((card) => !ids.has(card.id));
       return jsonResponse(204);
     }
     return deckNotFound();
@@ -126,6 +180,13 @@ function api({
   return {
     writes,
     fetcher,
+    restoreDeck,
+    holdSavedCardsRead: (pending: Promise<void>) => {
+      savedCardsRead = pending;
+    },
+    setToday: (queue: typeof emptyQueue & { unintroducedCards?: number }) => {
+      today = queue;
+    },
     replaceCards: (next: StoredCard[]) => {
       stored = [...next];
     },
@@ -213,11 +274,15 @@ function serverThatRollsBack(fetcher: ReturnType<typeof api>['fetcher']) {
 }
 
 function editorRecovery() {
-  return screen.getByText(/^Revue changed while this page was open, so this wasn’t sent/).parentElement!;
+  return screen.getByText(/^Revue changed while this page was open, so this wasn’t sent/).closest('[role="alert"]')!
+    .parentElement!;
 }
 
 async function openNewCard() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Add card' }));
+  const action = await screen.findByRole('button', { name: /^Add cards?$/ });
+  fireEvent.click(action);
+  const menu = screen.queryByRole('dialog', { name: 'Add cards' });
+  if (menu) fireEvent.click(within(menu).getByRole('button', { name: 'Add card' }));
   await screen.findByRole('heading', { name: 'New card' });
 }
 
@@ -283,11 +348,11 @@ describe('personal decks', () => {
     const review = await screen.findByRole('link', { name: 'Review 1 due' });
     expect(review.getAttribute('href')).toBe('/review/deck-7');
     expect(screen.getByRole('button', { name: /What is photosynthesis\?.*Due today/ })).toBeDefined();
-    expect(screen.queryByRole('button', { name: /What is osmosis\?.*Due today/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^What is osmosis\?.*Due today/ })).toBeNull();
 
     const dueOnly = within(screen.getByRole('group', { name: 'Show cards' })).getByRole('button', { name: 'Due only' });
     fireEvent.click(dueOnly);
-    await waitFor(() => expect(screen.queryByRole('button', { name: /What is osmosis\?/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^What is osmosis\?/ })).toBeNull());
     expect(fetcher.mock.calls.some(([path]) => String(path).includes('due=true'))).toBe(true);
     expect(dueOnly.getAttribute('aria-pressed')).toBe('true');
   });
@@ -297,7 +362,7 @@ describe('personal decks', () => {
     renderApp(`${deckPage}?due=1`);
     expect(await screen.findByText('No cards are due.')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'All cards' }));
-    expect(await screen.findByRole('button', { name: /What is osmosis/ })).toBeDefined();
+    expect(await screen.findByRole('button', { name: /^What is osmosis/ })).toBeDefined();
     expect(screen.queryByRole('group', { name: 'Show cards' })).toBeNull();
   });
 
@@ -439,11 +504,11 @@ describe('personal decks', () => {
     const { writes } = api({ cards: [osmosis, { ...osmosis, id: '32', question: 'Second question' }] });
     renderApp(deckPage);
     const preview = () => within(screen.getByRole('region', { name: 'Selected card' }));
-    expect(await screen.findByRole('button', { name: /What is osmosis\?/, pressed: true })).toBeDefined();
+    expect(await screen.findByRole('button', { name: /^What is osmosis\?/, pressed: true })).toBeDefined();
     fireEvent.click(preview().getByRole('button', { name: 'Edit card' }));
     type('Answer', 'Unsaved correction');
 
-    const second = screen.getByRole('button', { name: /Second question/ });
+    const second = screen.getByRole('button', { name: /^Second question/ });
     fireEvent.click(second);
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
     expect(screen.getByLabelText('Answer')).toHaveProperty('value', 'Unsaved correction');
@@ -459,7 +524,7 @@ describe('personal decks', () => {
   it('opens, edits and adds cards full screen on phones', async () => {
     api({ cards: [osmosis] });
     renderApp(deckPage);
-    const row = await screen.findByRole('button', { name: /What is osmosis\?/ });
+    const row = await screen.findByRole('button', { name: /^What is osmosis\?/ });
     expect(row.getAttribute('aria-haspopup')).toBe('dialog');
     expect(screen.queryByRole('region', { name: 'Selected card' })).toBeNull();
 
@@ -479,7 +544,7 @@ describe('personal decks', () => {
     const cardScreen = screen.getByRole('dialog', { name: osmosis.question });
     expect(document.activeElement).toBe(within(cardScreen).getByRole('heading', { name: osmosis.question }));
     fireEvent.click(within(cardScreen).getByRole('button', { name: 'Back to cards' }));
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: /What is osmosis\?/ }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^What is osmosis\?/ }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
     const newCard = screen.getByRole('dialog', { name: 'New card' });
@@ -488,7 +553,7 @@ describe('personal decks', () => {
       newCard.querySelector('form')?.id,
     );
     type('Question', 'Unsaved question');
-    fireEvent.click(within(newCard).getByRole('button', { name: 'Done' }));
+    fireEvent.click(within(newCard).getByRole('button', { name: 'Close new card editor' }));
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add card' }));
@@ -704,7 +769,7 @@ describe('personal decks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     const editor = await screen.findByRole('dialog', { name: 'New card' });
     await waitFor(() => expect(router.state.location.state).not.toMatchObject({ createdDeck: true }));
-    fireEvent.click(within(editor).getByRole('button', { name: 'Done' }));
+    fireEvent.click(within(editor).getByRole('button', { name: 'Close new card editor' }));
     await act(() => router.navigate('/library'));
     await act(() => router.navigate(-1));
 
@@ -738,14 +803,16 @@ describe('personal decks', () => {
     expect(follows(deckTitle, firstCardSteps)).toBe(true);
   });
 
-  it('leaves the first card closed when a search is cleared after Done', async () => {
+  it('leaves the first card closed when a search is cleared after closing the editor', async () => {
     api();
     const { router } = renderApp('/library/decks/new');
     await screen.findByLabelText('Name');
     type('Name', 'Chemistry finals');
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     fireEvent.click(
-      within(await screen.findByRole('dialog', { name: 'New card' })).getByRole('button', { name: 'Done' }),
+      within(await screen.findByRole('dialog', { name: 'New card' })).getByRole('button', {
+        name: 'Close new card editor',
+      }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Search cards' }));
     fireEvent.change(await screen.findByRole('searchbox', { name: 'Search cards' }), { target: { value: 'osmosis' } });
@@ -789,14 +856,14 @@ describe('personal decks', () => {
     );
     api({ cards: [osmosis], failWrite });
     renderApp(deckPage);
-    fireEvent.click(await screen.findByRole('button', { name: 'Add card' }));
+    await openNewCard();
     type('Question', 'First question');
     type('Answer', 'First answer');
     fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
     await waitFor(() => expect(held.release).toBeDefined());
-    fireEvent.click(screen.getByRole('button', { name: /What is osmosis\?/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^What is osmosis\?/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
+    await openNewCard();
     expect(screen.getByRole('button', { name: 'Saving…' })).toBeDefined();
     expect(isLocked('Question')).toBe(true);
 
@@ -814,7 +881,7 @@ describe('personal decks', () => {
     );
     api({ cards: [osmosis], failWrite });
     renderApp(deckPage);
-    fireEvent.click(await screen.findByRole('button', { name: /What is osmosis\?/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^What is osmosis\?/ }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Edit card' }));
     type('Answer', 'First correction');
     fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
@@ -846,9 +913,9 @@ describe('personal decks', () => {
     type('Answer', 'First correction');
     fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
     await waitFor(() => expect(held.release).toBeDefined());
-    fireEvent.click(screen.getByRole('button', { name: /Second question/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Second question/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
-    fireEvent.click(screen.getByRole('button', { name: /What is osmosis\?/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^What is osmosis\?/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit card' }));
     expect(isLocked('Answer')).toBe(true);
 
@@ -909,7 +976,7 @@ describe('personal decks', () => {
     type('Answer', 'A correction');
     fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
     await waitFor(() => expect(held.release).toBeDefined());
-    fireEvent.click(screen.getByRole('button', { name: /Second question/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Second question/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit card' }));
 
@@ -924,14 +991,14 @@ describe('personal decks', () => {
     const { held, failWrite } = firstWriteHeld(() => jsonResponse(409, { reason: 'CARD_LIMIT' }));
     api({ cards: [osmosis], failWrite });
     renderApp(deckPage);
-    fireEvent.click(await screen.findByRole('button', { name: 'Add card' }));
+    await openNewCard();
     type('Question', 'First question');
     type('Answer', 'First answer');
     fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
     await waitFor(() => expect(held.release).toBeDefined());
-    fireEvent.click(screen.getByRole('button', { name: /What is osmosis\?/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^What is osmosis\?/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
+    await openNewCard();
 
     await act(async () => held.release!());
     await waitFor(() => expect(isLocked('Question')).toBe(false));
@@ -942,10 +1009,17 @@ describe('personal decks', () => {
     wideLayout();
     api();
     renderApp(deckPage);
-    await openNewCard();
+    const add = await screen.findByRole('button', { name: 'Add card' });
+    expect(screen.getByRole('link', { name: 'Paste cards' }).getAttribute('href')).toBe(`${deckPage}/paste`);
+    expect(screen.queryByRole('searchbox', { name: 'Search cards' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Deck settings' })).toBeDefined();
+    fireEvent.click(add);
+    await screen.findByRole('heading', { name: 'New card' });
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'Save card' }).textContent).toBe('Save');
+    fireEvent.click(screen.getByRole('button', { name: 'Close new card editor' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add card' }));
   });
 
   it('sends exactly the typed card, confirms it and clears the form for the next card', async () => {
@@ -1182,7 +1256,14 @@ describe('personal decks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     fireEvent.click(screen.getByRole('button', { name: /^Delete card$/ }));
     expect(await screen.findByText('Card deleted.')).toBeDefined();
-    expect(writes).toEqual([{ method: 'DELETE', path: '/api/v1/cards/31', body: undefined, csrf: 'csrf' }]);
+    expect(writes).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/decks/7/cards/bulk-delete',
+        body: { cards: [{ id: '31', contentVersion: osmosis.contentVersion }] },
+        csrf: 'csrf',
+      },
+    ]);
     expect((await screen.findByRole('alert')).textContent).toContain('Couldn’t refresh this deck.');
     await waitFor(() => expect(screen.queryByText(osmosis.question)).toBeNull());
   });
@@ -1197,7 +1278,44 @@ describe('personal decks', () => {
     await waitFor(() =>
       expect(within(screen.getByRole('region', { name: 'Selected card' })).getByText('Second question')).toBeDefined(),
     );
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Second question/, pressed: true }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Second question/, pressed: true }));
+  });
+
+  it('names and selects only the loaded cards when the deck has more pages', async () => {
+    wideLayout();
+    const { writes } = api({
+      cards: [osmosis, { ...osmosis, id: '32', question: 'Second question' }],
+      nextCursor: '2',
+    });
+    renderApp(deckPage);
+    const results = within(await screen.findByRole('region', { name: 'Cards' }));
+    expect(results.getByRole('searchbox', { name: 'Search cards' })).toBeDefined();
+    expect(results.queryByRole('button', { name: /^More actions for / })).toBeNull();
+    fireEvent.click(results.getByRole('button', { name: /^Select cards$/ }));
+    const selection = within(await screen.findByRole('dialog', { name: 'Select cards' }));
+    fireEvent.click(selection.getByRole('checkbox', { name: 'Select all 2 loaded cards' }));
+    expect(selection.getByText('2 of 2 selected')).toBeDefined();
+    fireEvent.click(selection.getByRole('button', { name: /Delete 2\scards/ }));
+    const confirm = within(screen.getByRole('dialog', { name: /Delete 2\scards\?/ }));
+    expect(confirm.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      osmosis.question,
+      'Second question',
+    ]);
+    expect(writes).toEqual([]);
+  });
+
+  it('shows a new toast for each consecutive card deletion', async () => {
+    wideLayout();
+    api({ cards: [osmosis, { ...osmosis, id: '32', question: 'Second question' }] });
+    renderApp(deckPage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete card' }));
+    const first = await screen.findByText('Card deleted.');
+    await within(screen.getByRole('region', { name: 'Selected card' })).findByText('Second question');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(first.isConnected).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete card' }));
+    expect(await screen.findByText('Card deleted.')).toBeDefined();
   });
 
   it('keeps the current card selected when an earlier inline deletion finishes', async () => {
@@ -1216,7 +1334,7 @@ describe('personal decks', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     fireEvent.click(screen.getByRole('button', { name: /^Delete card$/ }));
     await waitFor(() => expect(writes).toHaveLength(1));
-    const thirdRow = screen.getByRole('button', { name: /Third question/ });
+    const thirdRow = screen.getByRole('button', { name: /^Third question/ });
     thirdRow.focus();
     fireEvent.click(thirdRow);
     expect((screen.getByRole('button', { name: 'Delete' }) as HTMLButtonElement).disabled).toBe(true);
@@ -1237,9 +1355,9 @@ describe('personal decks', () => {
       ],
     });
     renderApp(deckPage);
-    const first = await screen.findByRole('button', { name: /What is osmosis\?/ });
-    const second = screen.getByRole('button', { name: /Second question/ });
-    const third = screen.getByRole('button', { name: /Third question/ });
+    const first = await screen.findByRole('button', { name: /^What is osmosis\?/ });
+    const second = screen.getByRole('button', { name: /^Second question/ });
+    const third = screen.getByRole('button', { name: /^Third question/ });
     expect([first, second, third].map((row) => row.tabIndex)).toEqual([0, -1, -1]);
     expect(first.getAttribute('aria-describedby')).toBeTruthy();
 
@@ -1279,7 +1397,7 @@ describe('personal decks', () => {
       releaseDeletion = resolve;
     });
     fetcher.mockImplementation(async (path: string, init?: RequestInit) => {
-      if (init?.method === 'DELETE' && path === '/api/v1/decks/7') await deletionAnswer;
+      if (init?.method === 'POST' && path === '/api/v1/decks/deletions') await deletionAnswer;
       return respond(path, init);
     });
     const { router } = renderApp(deckPage);
@@ -1296,13 +1414,134 @@ describe('personal decks', () => {
 
     expect(router.state.location.pathname).toBe('/today');
     expect(screen.getByRole('heading', { name: 'Your review', level: 1 })).toBeDefined();
-    expect(screen.queryByText(/^Deleted “Biology quiz”/)).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Undo' })).toBeDefined();
+  });
+
+  it.each([
+    {
+      screenName: 'Today',
+      route: '/today',
+      endpoint: '/api/v1/cards/due',
+      before: /today’s new-card limit/i,
+      backgrounded: false,
+      restored: false,
+    },
+    {
+      screenName: 'a saved reviewer',
+      route: '/library?shelf=saved&set=1',
+      endpoint: '/api/v1/me/saved-sets/1/cards',
+      before: /New cards tomorrow/,
+      backgrounded: false,
+      restored: false,
+    },
+    {
+      screenName: 'a backgrounded saved reviewer',
+      route: '/library?shelf=saved&set=1',
+      endpoint: '/api/v1/me/saved-sets/1/cards',
+      before: /New cards tomorrow/,
+      backgrounded: true,
+      restored: false,
+    },
+    {
+      screenName: 'a saved reviewer when an accepted Undo commits just after expiry',
+      route: '/library?shelf=saved&set=1',
+      endpoint: '/api/v1/me/saved-sets/1/cards',
+      before: /New cards tomorrow/,
+      backgrounded: false,
+      restored: true,
+    },
+  ])('refreshes $screenName after the Undo deadline', async ({ route, endpoint, before, backgrounded, restored }) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-11-20T04:00:00Z') });
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    let releaseRead!: () => void;
+    const heldRead = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+    try {
+      const server = api({ cards: [osmosis], anotherDeck: true, newCardsLeftToday: 0 });
+      const queue = { ...emptyQueue, totalCards: 1, availableCards: 1, unintroducedCards: 1 };
+      server.setToday(queue);
+      const { router } = renderApp(deckPage);
+      await screen.findByRole('heading', { name: 'Biology quiz', level: 1 });
+      fireEvent.click(screen.getByRole('button', { name: 'Deck settings' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      const confirmation = screen.getByRole('region', { name: 'Delete deck?' });
+      fireEvent.click(within(confirmation).getByRole('button', { name: /^Delete$/ }));
+      await screen.findByRole('heading', { name: 'Library', level: 1 });
+      await screen.findByRole('button', { name: 'Undo' });
+
+      await act(() => router.navigate(route));
+      await screen.findByText(before);
+      const reads = () => server.fetcher.mock.calls.filter(([path]) => path.split('?')[0] === endpoint);
+      const beforeExpiry = reads().length;
+      await act(() => vi.advanceTimersByTimeAsync(55_000));
+      expect(reads()).toHaveLength(beforeExpiry);
+
+      if (backgrounded) {
+        visibility.mockReturnValue('hidden');
+        fireEvent(document, new Event('visibilitychange'));
+        server.holdSavedCardsRead(heldRead);
+      }
+      server.setToday({ ...queue, newCards: 1 });
+      server.setNewCardsLeftToday(1);
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      if (backgrounded) {
+        expect(reads()).toHaveLength(beforeExpiry);
+        const listReads = () => server.fetcher.mock.calls.filter(([path]) => path === '/api/v1/decks');
+        const beforeReturn = listReads().length;
+        visibility.mockReturnValue('visible');
+        await act(async () => {
+          fireEvent(document, new Event('visibilitychange'));
+          fireEvent(window, new Event('focus'));
+          await vi.advanceTimersByTimeAsync(10);
+        });
+        expect(listReads()).toHaveLength(beforeReturn + 1);
+        expect(reads()).toHaveLength(beforeExpiry + 1);
+        await act(async () => releaseRead());
+      }
+      expect(reads()).toHaveLength(beforeExpiry + 1);
+      await waitFor(() => expect(screen.queryByText(before)).toBeNull());
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+      if (restored) {
+        server.restoreDeck();
+        server.setNewCardsLeftToday(0);
+        fireEvent(window, new Event('focus'));
+        await screen.findByText(before);
+        expect(reads()).toHaveLength(beforeExpiry + 2);
+      }
+    } finally {
+      releaseRead();
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows a definitive deletion refusal without retrying or leaving a pending write', async () => {
+    const { writes } = api({
+      cards: [osmosis],
+      failWrite: async () => jsonResponse(503, { reason: 'DELETION_UNAVAILABLE' }),
+    });
+    renderApp(deckPage);
+    await screen.findByRole('heading', { name: 'Biology quiz', level: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Deck settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const confirmation = screen.getByRole('region', { name: 'Delete deck?' });
+    fireEvent.click(within(confirmation).getByRole('button', { name: /^Delete$/ }));
+
+    await screen.findByText('Deck deletion is temporarily unavailable. Try again later.');
+    expect(writes).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'Biology quiz', level: 1 })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(JSON.parse(sessionStorage.getItem('revue.deck-undo-window') ?? '{}').pending).toEqual({});
   });
 
   it('renames a deck and deletes it with its cards after confirmation', async () => {
     const { writes } = api({ cards: [osmosis], anotherDeck: true, pausedDeck: true });
-    const { router } = renderApp(deckPage);
-    fireEvent.click(await screen.findByRole('button', { name: 'Deck settings' }));
+    renderApp(deckPage);
+    const settings = await screen.findByRole('button', { name: 'Deck settings' });
+    await waitFor(() => expect(settings.closest('[inert]')).toBeNull());
+    fireEvent.click(settings);
+    await screen.findByLabelText('Name');
     type('Name', 'Biology finals');
     fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
     expect(await screen.findByRole('heading', { name: 'Biology finals', level: 1 })).toBeDefined();
@@ -1310,22 +1549,25 @@ describe('personal decks', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Deck settings' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Deck settings' }));
-    expect(screen.getByText(/Removes 1\scard and their review progress/)).toBeDefined();
-    expect(screen.getByText('This can’t be undone.')).toBeDefined();
+    expect(screen.getByText('Removes the cards and their review progress.')).toBeDefined();
+    expect(screen.getByText('You can undo this for one minute.')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const confirmation = screen.getByRole('region', { name: 'Delete deck?' });
-    expect(within(confirmation).getByText(/permanently removes .*1\scard and their review progress/i)).toBeDefined();
+    expect(within(confirmation).getByText(/removes .*its cards, and review history/i)).toBeDefined();
+    expect(within(confirmation).getByText('Undo is available for one minute.')).toBeDefined();
     fireEvent.click(within(confirmation).getByRole('button', { name: /^Delete$/ }));
-    expect(await screen.findByText('Deleted “Biology finals” and its cards.')).toBeDefined();
-    expect(screen.getByRole('heading', { name: 'Library', level: 1 })).toBeDefined();
-    await waitFor(() => expect(router.state.location.state).toEqual({}));
-    expect(screen.getByText('Deleted “Biology finals” and its cards.')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Review status: Active' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Paused/ }));
-    expect(screen.queryByText('Deleted “Biology finals” and its cards.')).toBeNull();
+    expect(await screen.findByText('Deck deleted.')).toBeDefined();
+    await screen.findByRole('heading', { name: 'Library', level: 1 });
+    await screen.findAllByRole('link', { name: 'Open Chemistry' });
+    expect(screen.queryByRole('link', { name: 'Open Biology finals' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Deck restored.')).toBeDefined();
+    type('Search decks', 'Biology finals');
+    expect((await screen.findAllByRole('link', { name: 'Open Biology finals' })).length).toBeGreaterThan(0);
     expect(writes.map((write) => `${write.method} ${write.path}`)).toEqual([
-      'PATCH /api/v1/decks/7',
-      'DELETE /api/v1/decks/7',
+      'PATCH /api/v1/decks/7/rename',
+      'POST /api/v1/decks/deletions',
+      expect.stringMatching(/^POST \/api\/v1\/decks\/deletions\/[^/]+\/undo$/),
     ]);
   });
 

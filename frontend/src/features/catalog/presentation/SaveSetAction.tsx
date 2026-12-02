@@ -9,6 +9,7 @@ import { forgetCsrfToken } from '../../../shared/http/sameOriginRequest';
 import { LIBRARY_PATH, setPath, signInPath } from '../../../shared/navigation/paths';
 import { publicSessionKey } from '../../../shared/navigation/publicSession';
 import { onSessionChange, sessionRevision, sessionSnapshot } from '../../../shared/navigation/sessionChanges';
+import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { accountOutlinedButton } from '../../../shared/ui/buttonStyles';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 
@@ -101,14 +102,16 @@ function SaveSetMembership({ id, setKey, session }: Readonly<{ id: string; setKe
   if (state === 'unavailable')
     return (
       <p ref={focusResult} tabIndex={-1} role="alert">
-        This reviewer is no longer available to save.
+        <InlineWarning>This reviewer is no longer available to save.</InlineWarning>
       </p>
     );
   if (state === 'saved-set-limit')
     return (
       <div className="space-y-2">
-        <p role="alert" className="text-support text-muted">
-          Your Library holds up to {SAVED_SET_LIMIT} saved reviewers. Remove a reviewer to make room.
+        <p role="alert">
+          <InlineWarning>
+            Your Library holds up to {SAVED_SET_LIMIT} saved reviewers. Remove a reviewer to make room.
+          </InlineWarning>
         </p>
         <Link ref={focusResult} to={`${LIBRARY_PATH}?shelf=saved`} className={saveButton}>
           Open Library
@@ -126,10 +129,12 @@ function SaveSetMembership({ id, setKey, session }: Readonly<{ id: string; setKe
         >
           Try saving again
         </button>
-        <p role="alert" className="mt-2 px-1 text-support text-muted">
-          {state === 'unknown'
-            ? 'We couldn’t confirm the save. Trying again won’t create a duplicate.'
-            : 'Your form expired. Please try again.'}
+        <p role="alert" className="mt-2 px-1">
+          <InlineWarning>
+            {state === 'unknown'
+              ? 'We couldn’t confirm the save. Trying again won’t create a duplicate.'
+              : 'Your form expired. Please try again.'}
+          </InlineWarning>
         </p>
       </div>
     );
@@ -160,8 +165,8 @@ function SaveSetMembership({ id, setKey, session }: Readonly<{ id: string; setKe
         >
           Check again
         </button>
-        <p role="alert" className="mt-2 px-1 text-support text-muted">
-          Saved status couldn’t load.
+        <p role="alert" className="mt-2 px-1">
+          <InlineWarning>Saved status couldn’t load.</InlineWarning>
         </p>
       </div>
     );
@@ -183,7 +188,7 @@ function SaveSetMembership({ id, setKey, session }: Readonly<{ id: string; setKe
         <span id={`${savedStatusId}-link`}>Open Library</span>
         <span
           aria-hidden="true"
-          className="inline-flex items-center gap-1 rounded-full bg-saved-set-soft px-1.5 py-0.5 text-xs font-semibold text-saved-set"
+          className="status-pill-compact inline-flex items-center gap-1 bg-saved-set-soft px-1.5 text-xs font-semibold text-saved-set"
         >
           <Check className="size-[0.8125rem] shrink-0" />
           Saved

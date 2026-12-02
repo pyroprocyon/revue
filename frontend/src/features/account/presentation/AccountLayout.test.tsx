@@ -7,6 +7,7 @@ import type { AccountGateway, AccountProfile } from '../application/account';
 import { announceSessionChange } from '../../../shared/navigation/sessionChanges';
 import { sameOriginWrite } from '../../../shared/http/sameOriginRequest';
 import { pendingLoginKey } from '../../../shared/cache/queryKeys';
+import { toast } from '../../../shared/ui/toast';
 import { AccountProvider } from './AccountProvider';
 import { AccountLayout } from './AccountLayout';
 import { AccountPage } from './AccountPage';
@@ -84,6 +85,33 @@ function blurAsChromiumDoesInsideInertContent(element: HTMLElement) {
 }
 
 describe('signed-in layout', () => {
+  it('suspends page toast actions while it verifies the session', async () => {
+    const { gateway } = setup(true);
+    const draft = await screen.findByRole('textbox', { name: 'Draft' });
+    const run = vi.fn();
+    const showUndo = () =>
+      toast.show({ tone: 'info', title: 'Card removed.', action: { label: 'Undo', run, focus: true } });
+    let feedback!: ReturnType<typeof showUndo>;
+    act(() => {
+      feedback = showUndo();
+    });
+    await screen.findByRole('button', { name: 'Undo' });
+    draft.focus();
+    const pending = deferredProfile();
+    vi.mocked(gateway.current).mockReturnValueOnce(pending.promise);
+    try {
+      returnAfterWindowExpires();
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+      await act(async () => pending.resolve({ username: 'first_student' }));
+      const undo = await screen.findByRole('button', { name: 'Undo' });
+      expect(document.activeElement).not.toBe(undo);
+      fireEvent.click(undo);
+      expect(run).toHaveBeenCalledOnce();
+    } finally {
+      act(() => feedback.dismiss());
+    }
+  });
+
   it('shows an initial failure and retries without mounting private content early', async () => {
     const current = vi
       .fn()

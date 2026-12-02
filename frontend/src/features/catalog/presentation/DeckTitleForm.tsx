@@ -1,6 +1,7 @@
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { useUnsavedDeckForm } from './UnsavedDeckChanges';
-import type { ReactNode, SubmitEvent } from 'react';
+import { useRef, type ReactNode, type SubmitEvent } from 'react';
+import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { DECK_TITLE_MAX_LENGTH } from '../application/decks';
 import { TextField } from './TextField';
 import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
@@ -22,6 +23,7 @@ type DeckTitleFormProps = {
   onSave: (title: string, saved: () => void) => void;
   onCancel?: () => void;
   saveOnlyWhenChanged?: boolean;
+  saveDisabled?: boolean;
 };
 
 export function DeckTitleForm({
@@ -41,7 +43,10 @@ export function DeckTitleForm({
   onSave,
   onCancel,
   saveOnlyWhenChanged = false,
+  saveDisabled = false,
 }: Readonly<DeckTitleFormProps>) {
+  const actionFrame = useRef<HTMLDivElement>(null);
+  useActionFrame(actionFrame);
   const firstInput = useFirstInput(prepareWrite);
   const titleTooLong = title.length > DECK_TITLE_MAX_LENGTH;
 
@@ -50,7 +55,7 @@ export function DeckTitleForm({
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!titleTooLong) onSave(title, guard.saved);
+    if (!titleTooLong && !saveDisabled) onSave(title, guard.saved);
   }
 
   return (
@@ -73,9 +78,13 @@ export function DeckTitleForm({
           )}
           {problem}
         </div>
-        <div className="deck-title-form-actions flex flex-wrap gap-3 empty:hidden">
+        <div ref={actionFrame} className="deck-title-form-actions flex flex-wrap gap-3 empty:hidden">
           {(!saveOnlyWhenChanged || title !== initialTitle) && (
-            <button type="submit" className={`${submitButtonClass} ${sharedRow}`} disabled={saving || titleTooLong}>
+            <button
+              type="submit"
+              className={`${submitButtonClass} ${sharedRow}`}
+              disabled={saving || titleTooLong || saveDisabled}
+            >
               {saving ? savingLabel : saveLabel}
             </button>
           )}

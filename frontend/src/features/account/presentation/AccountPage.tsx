@@ -13,6 +13,8 @@ import {
   neutralGlassOutlineButton,
 } from '../../../shared/ui/buttonStyles';
 import { SIGN_IN_PATH } from '../../../shared/navigation/paths';
+import { InlineWarning } from '../../../shared/ui/InlineWarning';
+import { InlineConfirmationActions, InlineConfirmationHeading } from '../../../shared/ui/InlineConfirmation';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 
 const signOutScrollMargin = 'scroll-mb-24 sm:scroll-mb-4';
@@ -74,7 +76,7 @@ export function AccountPage() {
       <div className="account-settings-group screen-enter rounded-card border border-line bg-surface">
         <div className="p-4 sm:p-5">
           <div className="flex min-w-0 flex-wrap items-center gap-3">
-            <span className="grid size-13 shrink-0 place-items-center rounded-[1.125rem] bg-accent-soft text-accent">
+            <span className="grid size-13 shrink-0 place-items-center rounded-inset bg-accent-soft text-accent">
               <UserRound aria-hidden="true" className="size-6" />
             </span>
             <dl className="min-w-0 flex-1 basis-24">
@@ -93,18 +95,21 @@ export function AccountPage() {
             aria-busy={busy}
             className={`${signOutScrollMargin} p-4 sm:p-5`}
           >
-            <h2 id="sign-out-title" className="text-label font-bold">
-              Sign out of Revue?
-            </h2>
-            <p id="sign-out-description" className="mt-2 text-body text-muted">
+            <InlineConfirmationHeading
+              as="h2"
+              titleId="sign-out-title"
+              descriptionId="sign-out-description"
+              title="Sign out of Revue?"
+              descriptionClassName="mt-2 text-body"
+            >
               You’ll need to sign in again to continue studying with this account.
-            </p>
+            </InlineConfirmationHeading>
             {error && (
-              <p role="alert" className="mt-3 text-body">
-                {error}
+              <p role="alert" className="mt-3">
+                <InlineWarning>{error}</InlineWarning>
               </p>
             )}
-            <div className="mt-4 flex flex-wrap gap-2">
+            <InlineConfirmationActions className="mt-4">
               <button
                 ref={stay}
                 type="button"
@@ -125,7 +130,7 @@ export function AccountPage() {
                 <LogOut aria-hidden="true" className="size-4 shrink-0" />
                 {busy ? 'Signing out…' : 'Sign out'}
               </button>
-            </div>
+            </InlineConfirmationActions>
           </section>
         ) : (
           <div className="px-1 py-1 sm:px-2">

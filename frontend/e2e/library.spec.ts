@@ -23,6 +23,283 @@ async function signIn(page: Page, username: string) {
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
 
+test.describe('Saved reviewer actions', () => {
+  test.use({ hasTouch: true });
+
+  test('a cached earlier page keeps Paused reachable after a later-page write', async ({ page, pilot }) => {
+    pilot.addSaveableSet();
+    pilot.addSaveableSet('secondary');
+    await register(page, pilot.signupUrl);
+    for (const key of ['published-test-set', 'second-test-set']) {
+      await page.goto(`/sets/${key}`);
+      await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
+      await expect(page.getByRole('link', { name: 'Open Library' })).toBeVisible();
+    }
+    let failEarlierRead = false;
+    await page.route(savedSetsPath, async (route) => {
+      const url = new URL(route.request().url());
+      if (failEarlierRead && !url.searchParams.has('after') && url.searchParams.get('paused') === 'false') {
+        return route.abort('failed');
+      }
+      url.searchParams.set('limit', '1');
+      await route.fulfill({ response: await route.fetch({ url: url.href }) });
+    });
+    await page.goto('/library?shelf=saved');
+    await expect(page.getByRole('link', { name: 'Open Published test set', exact: true })).toBeVisible();
+    const paging = page.getByRole('navigation', { name: 'Library pages' });
+    await paging.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByRole('button', { name: 'More actions for Second test reviewer' }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: 'Pause reviews', exact: true }).click();
+    await page.getByRole('button', { name: 'Pause reviewer', exact: true }).click();
+    await expect(page.getByText('Paused “Second test reviewer”.', { exact: true })).toBeVisible();
+    failEarlierRead = true;
+    await paging.getByRole('button', { name: 'Previous', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Open Published test set', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Review status: Active' }).click();
+    await page.getByRole('button', { name: /^Paused(?: 1)?$/ }).click();
+    await expect(page.getByRole('link', { name: 'Open Second test reviewer', exact: true })).toBeVisible();
+  });
+
+  test('the first paused reviewer stays reachable after the Active list refresh fails', async ({ page, pilot }) => {
+    pilot.addSaveableSet();
+    await register(page, pilot.signupUrl);
+    await page.goto('/sets/published-test-set');
+    await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Open Library' })).toBeVisible();
+    await page.goto('/library?shelf=saved');
+    await page.getByRole('button', { name: 'More actions for Published test set' }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: 'Pause reviews', exact: true }).click();
+    await page.route(savedSetsPath, (route) =>
+      new URL(route.request().url()).searchParams.get('paused') === 'false' ? route.abort('failed') : route.continue(),
+    );
+    await page.getByRole('button', { name: 'Pause reviewer', exact: true }).click();
+    await expect(page.getByText('Paused “Published test set”.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open Published test set', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Review status: Active' }).click();
+    await page.getByRole('button', { name: 'Paused 1', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Open Published test set', exact: true })).toBeVisible();
+  });
+
+  test('an uncertain removal cannot be confirmed by a replacement session', async ({
+    page,
+    pilot,
+    context,
+    browser,
+  }) => {
+    pilot.addSaveableSet();
+    const replacement = await browser.newContext();
+    try {
+      await register(await replacement.newPage(), pilot.signupUrl);
+      await register(page, pilot.signupUrl);
+      await page.goto('/sets/published-test-set');
+      await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
+      await expect(page.getByRole('link', { name: 'Open Library' })).toBeVisible();
+      await page.goto('/library?shelf=saved');
+      const learnerState = await context.storageState();
+
+      await page.route('**/api/v1/me/saved-sets/actions**', async (route) => {
+        if (route.request().method() !== 'POST') return route.continue();
+        await context.addCookies(await replacement.cookies());
+        await route.abort('failed');
+      });
+      await page.getByRole('button', { name: 'More actions for Published test set' }).filter({ visible: true }).click();
+      await page.getByRole('button', { name: 'Remove from Library', exact: true }).click();
+      const checked = page.waitForResponse(
+        (response) => response.url().includes('/saved-sets/actions?') && response.request().method() === 'GET',
+      );
+      await page.getByRole('button', { name: 'Remove reviewer', exact: true }).click();
+      expect((await checked).status()).toBe(403);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByText(/Removed.*Published test set/)).toHaveCount(0);
+
+      const original = await browser.newContext({ storageState: learnerState });
+      try {
+        const response = await original.request.get(`${pilot.origin}/api/v1/me/saved-sets`);
+        expect(response.ok()).toBe(true);
+        expect(await response.json()).toMatchObject({ items: [{ title: 'Published test set' }] });
+      } finally {
+        await original.close();
+      }
+    } finally {
+      await replacement.close();
+    }
+  });
+
+  for (const reply of ['delivered', 'lost']) {
+    test(`a saved reviewer action refreshes Library after leaving when the response is ${reply}`, async ({
+      page,
+      pilot,
+    }) => {
+      pilot.addSaveableSet();
+      await register(page, pilot.signupUrl);
+      await page.goto('/sets/published-test-set');
+      await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
+      await page.getByRole('link', { name: 'Open Library' }).click();
+      await page.getByRole('link', { name: 'Back to Library' }).click();
+      await page.getByRole('button', { name: 'More actions for Published test set' }).filter({ visible: true }).click();
+      await page.getByRole('button', { name: 'Remove from Library', exact: true }).click();
+
+      let resolve!: () => void;
+      let started!: () => void;
+      const deliver = new Promise<void>((release) => {
+        resolve = release;
+      });
+      const requested = new Promise<void>((release) => {
+        started = release;
+      });
+      await page.route('**/api/v1/me/saved-sets/actions', async (route) => {
+        started();
+        await deliver;
+        const response = await route.fetch();
+        expect(response.status()).toBe(204);
+        if (reply === 'lost') await route.abort();
+        else await route.fulfill({ response });
+      });
+      try {
+        await page.getByRole('button', { name: 'Remove reviewer', exact: true }).click();
+        await requested;
+        await page.goBack();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+
+        resolve();
+        await expect(page.getByText('This reviewer is no longer in your Library.')).toBeVisible();
+        await page.goForward();
+        await expect(page.getByRole('link', { name: 'Open Published test set', exact: true })).toHaveCount(0);
+      } finally {
+        resolve();
+      }
+    });
+  }
+
+  test('saved reviewer actions recover when the current server predates the action route', async ({ page, pilot }) => {
+    pilot.addSaveableSet();
+    await register(page, pilot.signupUrl);
+    await page.goto('/sets/published-test-set');
+    await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Open Library', exact: true })).toBeVisible();
+    await page.goto('/library?shelf=saved');
+    await page.getByRole('button', { name: 'More actions for Published test set' }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: 'Remove from Library', exact: true }).click();
+    await page.route('**/api/v1/me/saved-sets/actions', (route) => route.fulfill({ status: 405 }));
+    await page.getByRole('button', { name: 'Remove reviewer', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Reload Revue' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Remove reviewer', exact: true })).toHaveCount(0);
+  });
+
+  test('a touch hold opens actions and a batch can pause, resume and recover a lost removal response', async ({
+    page,
+    pilot,
+    context,
+  }) => {
+    pilot.addSaveableSet();
+    pilot.addSaveableSet('secondary');
+    await page.setViewportSize({ width: 390, height: 763 });
+    await register(page, pilot.signupUrl);
+    for (const key of ['published-test-set', 'second-test-set']) {
+      await page.goto(`/sets/${key}`);
+      await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
+      await expect(page.getByRole('link', { name: 'Open Library' })).toBeVisible();
+    }
+    const actionModules: string[] = [];
+    page.on('request', (request) => {
+      if (/\/assets\/SavedReviewerActions-.*\.js$/.test(request.url())) actionModules.push(request.url());
+    });
+    await page.goto('/library?shelf=saved&q=Published');
+    const first = page.getByRole('link', { name: 'Open Published test set', exact: true }).filter({ visible: true });
+    await expect(first).toBeVisible();
+    expect(actionModules).toHaveLength(0);
+    const box = (await first.boundingBox())!;
+    const touch = await context.newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    });
+    const menu = page.getByRole('dialog', { name: 'Published test set', exact: true });
+    await expect(menu.getByRole('button', { name: 'Select more' })).toBeVisible();
+    await expect(menu).toHaveCSS('user-select', 'none');
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page).toHaveURL(/\/library\?shelf=saved&q=Published$/);
+    expect(actionModules).toHaveLength(1);
+
+    await menu.getByRole('button', { name: 'Pause reviews' }).click();
+    const single = page.getByRole('dialog', { name: 'Pause reviewer?' });
+    await expect(single).toContainText('Published test set');
+    await expect(single.getByRole('list')).toHaveCSS('background-image', /^linear-gradient/);
+    await expect(single.getByRole('button', { name: 'Pause reviewer', exact: true })).toHaveCSS(
+      'background-image',
+      /^radial-gradient/,
+    );
+    await single.getByRole('button', { name: 'Cancel' }).click();
+    await menu.getByRole('button', { name: 'Remove from Library' }).click();
+    const singleRemoval = page.getByRole('dialog', { name: 'Remove from Library?' });
+    await expect(singleRemoval).toContainText('Published test set');
+    await singleRemoval.getByRole('button', { name: 'Keep' }).click();
+    await menu.getByRole('button', { name: 'Select more' }).click();
+    const select = page.getByRole('dialog', { name: 'Select reviewers' });
+    await expect(select.getByRole('checkbox')).toHaveCount(1);
+    await expect(select.getByText('1 selected')).toBeVisible();
+    await select.getByRole('button', { name: 'Close reviewer selection', exact: true }).click();
+    await page.getByRole('button', { name: 'Clear reviewer search' }).click();
+    await page.getByRole('button', { name: 'More actions for Published test set' }).filter({ visible: true }).click();
+    await menu.getByRole('button', { name: 'Select more' }).click();
+    await select.getByRole('checkbox', { name: 'Select Second test reviewer' }).check();
+    await expect(select.getByText('2 selected')).toBeVisible();
+    await select.getByRole('button', { name: 'Pause', exact: true }).click();
+    const pause = page.getByRole('dialog', { name: 'Pause 2 reviewers?' });
+    await pause.getByRole('button', { name: 'Cancel' }).click();
+    await expect(select.getByRole('checkbox', { checked: true })).toHaveCount(2);
+    await select.getByRole('button', { name: 'Pause', exact: true }).click();
+    await pause.getByRole('button', { name: 'Pause 2 reviewers' }).click();
+    await expect(page.getByText('Paused 2 reviewers.', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Review status: Active' }).click();
+    await page.getByRole('button', { name: 'Paused 2' }).click();
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const more = page.getByRole('button', { name: 'More actions for Published test set' }).filter({ visible: true });
+    await more.press('Enter');
+    await menu.getByRole('button', { name: 'Select more' }).click();
+    await select.getByRole('checkbox', { name: 'Select Second test reviewer' }).check();
+    await select.getByRole('button', { name: 'Resume', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Resume 2 reviewers?' })
+      .getByRole('button', { name: 'Resume 2 reviewers' })
+      .click();
+    await expect(page.getByText('Resumed 2 reviewers.', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Review status: Paused' }).click();
+    await page.getByRole('button', { name: 'Active 2' }).click();
+    await more.click();
+    await menu.getByRole('button', { name: 'Select more' }).click();
+    await select.getByRole('checkbox', { name: 'Select Second test reviewer' }).check();
+
+    let writes = 0;
+    let checks = 0;
+    await page.route('**/api/v1/me/saved-sets/actions**', async (route) => {
+      if (route.request().method() === 'POST') {
+        writes++;
+        const response = await route.fetch();
+        expect(response.status()).toBe(204);
+        await route.abort('failed');
+        return;
+      }
+      checks++;
+      if (checks === 1) await route.abort('failed');
+      else await route.continue();
+    });
+    await select.getByRole('button', { name: 'Remove', exact: true }).click();
+    const remove = page.getByRole('dialog', { name: 'Remove 2 reviewers?' });
+    await expect(remove).toContainText('Your review progress stays saved.');
+    await remove.getByRole('button', { name: 'Remove 2 reviewers' }).click();
+    const check = remove.getByRole('button', { name: 'Check Library' });
+    await expect(check).toBeVisible();
+    await expect(remove.getByRole('button', { name: 'Remove 2 reviewers' })).toHaveCount(0);
+    await check.click();
+    await expect(page.getByText('Removed 2 reviewers from your Library. Your progress is kept.')).toBeVisible();
+    await expect(page).toHaveURL(/\/library\?shelf=saved$/);
+    expect(writes).toBe(1);
+    expect(checks).toBe(2);
+  });
+});
+
 test('Back restores the Saved shelf after its reviewer bundle fails to load offline', async ({ page, pilot }) => {
   pilot.addSaveableSet();
   await register(page, pilot.signupUrl);
@@ -145,14 +422,17 @@ test('saved cards can be searched and opened read-only on a phone and tablet', a
   await expect(reader.getByRole('button', { name: /Edit|Delete|Rate/ })).toHaveCount(0);
   await reader.getByRole('button', { name: 'Back to cards' }).click();
   await expect(row).toBeFocused();
-  await page.getByRole('button', { name: 'Search cards' }).click();
   const search = page.getByRole('searchbox', { name: 'Search cards' });
+  await expect(search).toBeVisible();
+  expect((await search.boundingBox())!.y).toBeGreaterThan((await about.boundingBox())!.y);
   await search.fill('no matching question');
   await search.press('Enter');
   await expect(page.getByText('No cards match your search.')).toBeVisible();
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear card search', exact: true }).click();
+  await expect(search).toBeFocused();
   await expect(row).toBeVisible();
   await page.setViewportSize({ width: 920, height: 900 });
+  await expect(page.getByRole('region', { name: 'Cards', exact: true }).getByRole('searchbox')).toBeVisible();
   const selectedCard = page.getByRole('region', { name: 'Selected card' });
   await expect(selectedCard.getByRole('heading', { name: question })).toBeVisible();
   await row.focus();
@@ -266,7 +546,7 @@ test('removal refreshes Library, supports resaving, and recovers a lost response
   await page.screenshot({ path: info.outputPath('library-removed-phone.png'), fullPage: true });
   await page.clock.fastForward(6_000);
   await expect(notice).toHaveCount(0);
-  await expect(page.getByRole('main')).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Library', level: 1 })).toBeFocused();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Saved reviewers', exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: 'Account', exact: true }).click();
@@ -277,8 +557,8 @@ test('removal refreshes Library, supports resaving, and recovers a lost response
   await page.getByRole('link', { name: 'Open Library', exact: true }).click();
   await page.getByRole('button', { name: 'Reviewer settings' }).click();
   let lost = false;
-  await page.route('**/api/v1/sets/*/save', async (route) => {
-    if (route.request().method() === 'DELETE' && !lost) {
+  await page.route('**/api/v1/me/saved-sets/actions', async (route) => {
+    if (route.request().method() === 'POST' && !lost) {
       lost = true;
       const response = await route.fetch();
       expect(response.status()).toBe(204);
@@ -292,7 +572,7 @@ test('removal refreshes Library, supports resaving, and recovers a lost response
   expect((await (await page.request.get('/api/v1/me/saved-sets')).json()).items).toHaveLength(0);
   await page.getByRole('button', { name: 'Try removing again', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Saved reviewers', exact: true })).toHaveCount(0);
-  await page.unroute('**/api/v1/sets/*/save');
+  await page.unroute('**/api/v1/me/saved-sets/actions');
   await page.goto('/sets/published-test-set');
   await page.getByRole('button', { name: 'Save to Library' }).click();
   await page.getByRole('link', { name: 'Open Library', exact: true }).click();
@@ -310,6 +590,34 @@ test('removal refreshes Library, supports resaving, and recovers a lost response
   await expect(page).toHaveURL(new URL(reviewerPath, page.url()).href);
   await expect(page.getByRole('heading', { name: 'Published test set', exact: true })).toBeVisible();
   expect((await (await page.request.get('/api/v1/me/saved-sets')).json()).items).toHaveLength(1);
+});
+
+test('an open reviewer removal confirmation cannot remove a replacement membership', async ({ page, pilot }) => {
+  pilot.addSaveableSet();
+  await register(page, pilot.signupUrl);
+  await page.goto('/sets/published-test-set');
+  await page.getByRole('button', { name: 'Save to Library' }).click();
+  await page.getByRole('link', { name: 'Open Library', exact: true }).click();
+  await page.getByRole('button', { name: 'Reviewer settings' }).click();
+  await page.getByRole('button', { name: 'Remove from Library: Published test set' }).click();
+  const confirmation = page.getByRole('region', { name: 'Remove from Library?' });
+  await expect(confirmation.getByRole('button', { name: 'Keep' })).toBeFocused();
+  const { items } = await (await page.request.get('/api/v1/me/saved-sets')).json();
+  const original = items[0];
+  const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
+  const headers = { [headerName]: token };
+  const save = `/api/v1/sets/${original.id}/save`;
+  await expect(await page.request.delete(save, { headers })).toBeOK();
+  const replaced = await page.request.post(save, { headers });
+  await expect(replaced).toBeOK();
+  const replacement = await replaced.json();
+  expect(replacement.savedAt).not.toBe(original.savedAt);
+
+  await confirmation.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('This reviewer changed in another tab.');
+  const list = await (await page.request.get('/api/v1/me/saved-sets')).json();
+  expect(list.items).toMatchObject([{ id: original.id, savedAt: replacement.savedAt }]);
+  await expect(page.getByRole('button', { name: 'Back to reviewer' })).toBeFocused();
 });
 
 test('onboarding samples offer practice and reject direct saves', async ({ page, pilot }) => {
@@ -361,21 +669,18 @@ test('retired-set removal warns, supports keyboard cancellation and fits narrow 
   page,
   pilot,
 }, info) => {
-  pilot.addSaveableSet();
+  pilot.addSaveableSet('retirement');
   await register(page, pilot.signupUrl);
-  await page.goto('/sets/published-test-set');
+  await page.goto('/sets/retirement-test-set');
   await page.getByRole('button', { name: 'Save to Library' }).click();
-  // Exercise the retired presentation without retiring shared fixtures used by other journeys.
-  await page.route(/\/api\/v1\/me\/saved-sets\/\d+$/, async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), retired: true } });
-  });
+  await expect(page.getByRole('link', { name: 'Open Library', exact: true })).toBeVisible();
+  pilot.retireTestSet();
   await page.getByRole('link', { name: 'Open Library', exact: true }).click();
   await page.getByRole('button', { name: 'Reviewer settings' }).click();
-  const remove = page.getByRole('button', { name: 'Remove from Library: Published test set' });
+  const remove = page.getByRole('button', { name: 'Remove from Library: Test reviewer to retire' });
   let writes = 0;
   page.on('request', (request) => {
-    if (request.method() === 'DELETE') writes += 1;
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/me/saved-sets/actions') writes += 1;
   });
   await remove.focus();
   await page.keyboard.press('Enter');
@@ -591,9 +896,25 @@ test('Library read failures retain an explicit retry instead of showing an empty
   const emptyActionStyle = await createDeck.getAttribute('class');
   await page.route('**/api/v1/decks', (route) => route.fulfill({ status: 503 }));
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Retry decks' })).toBeVisible();
+  const retry = page.getByRole('button', { name: 'Retry decks' });
+  await expect(retry).toBeVisible();
+  await expect(retry).toHaveClass(/\bneutral-glass-control\b/);
   await expect(createDeck).toHaveAttribute('class', emptyActionStyle!);
   await expect(createDeck).toHaveAttribute('href', '/library/decks/new');
+  const panel = page.getByRole('alert').locator('..');
+  for (const width of [768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(panel).toHaveCSS('max-width', '600px');
+    await expect
+      .poll(() =>
+        panel.evaluate((element) => {
+          const left = Number.parseFloat(getComputedStyle(element).marginLeft);
+          const right = Number.parseFloat(getComputedStyle(element).marginRight);
+          return { hasGutter: left > 0, centered: Math.abs(left - right) <= 1 };
+        }),
+      )
+      .toEqual({ hasGutter: true, centered: true });
+  }
 });
 
 test('the collection switch opens Saved by keyboard and keeps its count beside the label', async ({ page, pilot }) => {
@@ -833,7 +1154,25 @@ test('Saved reviewers keep their place, preview return and blue identity in the 
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator('.collection-grid').getByRole('link')).toHaveCount(12);
   await expect(page.locator('.deck-carousel-stage')).toHaveCount(0);
+  const [layout, create] = await Promise.all([
+    page.getByRole('group', { name: 'Collection layout' }).boundingBox(),
+    page.getByRole('link', { name: 'Create a deck', exact: true }).boundingBox(),
+  ]);
+  expect(create!.x - (layout!.x + layout!.width)).toBeCloseTo(12, 0);
+  expect(create!.y + create!.height / 2).toBeCloseTo(layout!.y + layout!.height / 2, 0);
   await expect(selected.locator('.saved-set-icon')).toHaveCSS('color', 'rgb(24, 100, 171)');
+  const more = page.getByRole('button', { name: 'More actions for Philippine Nature', exact: true });
+  const tileBounds = (await selected.boundingBox())!;
+  const moreBounds = (await more.boundingBox())!;
+  await page.mouse.move(tileBounds.x + tileBounds.width / 2, tileBounds.y + tileBounds.height / 2);
+  await page.mouse.down();
+  await expect.poll(async () => (await selected.boundingBox())!.width / tileBounds.width).toBeCloseTo(0.97, 2);
+  const pressedTile = (await selected.boundingBox())!;
+  const pressedMore = (await more.boundingBox())!;
+  expect(pressedMore.width / moreBounds.width).toBeCloseTo(pressedTile.width / tileBounds.width, 2);
+  expect((pressedMore.x - pressedTile.x) / (moreBounds.x - tileBounds.x)).toBeCloseTo(0.97, 2);
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
   await page.getByRole('button', { name: 'Stack', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Next reviewer: Study set 3' })).toBeVisible();
   await page.getByRole('button', { name: 'Next reviewer: Study set 3' }).click();

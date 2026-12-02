@@ -62,7 +62,7 @@ export function CollectionStatusMenu({ group, counts, onChoose, saved = false, c
           aria-controls={menu}
           onClick={() => setOpen(!open)}
           onKeyDown={escape}
-          className={`pressable inline-flex min-h-12 max-w-full items-center gap-1.5 rounded-control px-3 py-2 text-label font-bold wrap-anywhere ${accent}`}
+          className={`pressable inline-flex min-h-12 max-w-full items-center gap-1.5 rounded-full px-3 py-2 text-label font-bold wrap-anywhere ${accent}`}
         >
           {labels[group]}
           <ChevronDown aria-hidden="true" className="size-[1em] shrink-0" />

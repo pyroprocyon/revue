@@ -44,8 +44,189 @@ async function hasSidewaysScroll(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 }
 
+test('an expired paste destination offers sign-in and keeps the draft until discarded', async ({ page, pilot }) => {
+  const username = await signup(page, pilot.signupUrl);
+  await createDeckAndOpenPaste(page, 'Geography notes');
+  const path = new URL(page.url()).pathname;
+  await page.route(
+    '**/api/v1/decks',
+    async (route) => {
+      await page.context().clearCookies();
+      await route.fulfill({ status: 401, json: {} });
+    },
+    { times: 1 },
+  );
+  await page.reload();
+  const text = 'What is a strait?\nA narrow waterway.';
+  await previewPaste(page, text);
+  await expect(page.getByRole('button', { name: 'Import 1 card' })).toHaveCount(0);
+  const signIn = page.getByRole('button', { name: 'Sign in again' });
+  await signIn.click();
+  const confirmation = page.getByRole('dialog', { name: 'Discard your changes?' });
+  await confirmation.getByRole('button', { name: 'Keep editing' }).click();
+  await page.getByRole('button', { name: 'Edit text' }).click();
+  await expect(page.getByLabel('Questions and answers')).toHaveValue(text);
+  await page.getByRole('button', { name: 'Preview 1 card' }).click();
+  await signIn.click();
+  await confirmation.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page).toHaveURL((url) => url.pathname === '/sign-in' && url.searchParams.get('returnTo') === path);
+  await page.getByLabel('Username', { exact: true }).fill(username);
+  await page.getByLabel('Password', { exact: true }).fill('kanjii');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === path);
+  await expect(page.getByLabel('Questions and answers')).toHaveValue('');
+  expect(await deckCardCount(page)).toEqual([0]);
+});
+
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true });
+
+  test('the phone Preview button docks when ready and returns to the form while typing', async ({ page, pilot }) => {
+    const phone = { width: 390, height: 763 };
+    await page.setViewportSize(phone);
+    await signup(page, pilot.signupUrl);
+    await createDeckAndOpenPaste(page, 'Phone paste entry');
+
+    const field = page.getByLabel('Questions and answers');
+    const preview = page.getByRole('button', { name: /^Preview / });
+    const actions = preview.locator('..');
+    const nav = page.getByRole('navigation', { name: 'Your workspace' });
+    await expect(preview).toBeDisabled();
+    await expect(actions).toHaveCSS('position', 'static');
+    await field.fill('What is a strait?');
+    await expect(preview).toBeEnabled();
+    await expect(preview).toHaveText('Preview cards');
+    await expect(actions).toHaveCSS('position', 'static');
+    await field.fill(MIXED_PASTE);
+    await expect(preview).toHaveText('Preview 3 cards');
+    await expect(actions).toHaveCSS('position', 'sticky');
+    const navGap = async () => (await nav.boundingBox())!.y - (await actions.boundingBox())!.y;
+    const gap = await navGap();
+    await page.getByText('Example and other formats', { exact: true }).tap();
+    await expect.poll(navGap).toBeCloseTo(gap, 0);
+
+    await field.tap();
+    await page.setViewportSize({ ...phone, height: 610 });
+    await expect(actions).toHaveCSS('position', 'static');
+    await expect(field).toBeFocused();
+    await page.setViewportSize(phone);
+    await expect(actions).toHaveCSS('position', 'sticky');
+
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, 'height', { configurable: true, value: 410 });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    await expect(actions).toHaveCSS('position', 'static');
+    const fieldBox = (await field.boundingBox())!;
+    const actionsBox = (await actions.boundingBox())!;
+    expect(actionsBox.y).toBeGreaterThan(fieldBox.y + fieldBox.height);
+    await expect(field).toBeFocused();
+    await preview.tap();
+    await expect(page.getByRole('heading', { name: 'Preview cards', exact: true })).toBeFocused();
+  });
+
+  test('Paste Cards keeps a scrollable field and the phone import bar stays put when a card expands', async ({
+    page,
+    pilot,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 763 });
+    await signup(page, pilot.signupUrl);
+    await createDeckAndOpenPaste(page, 'Pinned import');
+    const field = page.getByLabel('Questions and answers');
+    const cards = Array.from({ length: 3 }, (_, index) => `Question ${index + 1}?\nAnswer ${index + 1}.`).join('\n\n');
+    await field.fill(cards);
+    await expect(field).toHaveCSS('resize', 'none');
+    expect(await field.evaluate((input) => input.scrollHeight > input.clientHeight)).toBe(true);
+    await previewPaste(page, cards);
+
+    const button = page.getByRole('button', { name: 'Import 3 cards', exact: true });
+    const nav = page.getByRole('navigation', { name: 'Your workspace' });
+    const gap = async () => (await nav.boundingBox())!.y - (await button.boundingBox())!.y;
+    await expect.poll(gap).toBeLessThanOrEqual(100);
+    const start = await gap();
+    await page.getByRole('button', { name: /^Card 3, Question 3\?/ }).tap();
+    await expect(page.getByRole('textbox', { name: 'Answer', exact: true })).toBeVisible();
+    await expect.poll(gap).toBeCloseTo(start, 0);
+    await page.getByRole('button', { name: 'Finish editing card', exact: true }).tap();
+    await expect.poll(gap).toBeCloseTo(start, 0);
+    await button.tap();
+    await expect(page.getByText('3 cards imported.', { exact: true })).toBeVisible();
+    expect(await deckCardCount(page)).toEqual([3]);
+  });
+
+  test('the first tablet paste preview field clears the keyboard in both viewport modes', async ({ page, pilot }) => {
+    const tablet = { width: 768, height: 1024 };
+    await page.setViewportSize(tablet);
+    await signup(page, pilot.signupUrl);
+    await createDeckAndOpenPaste(page, 'Tablet preview');
+    for (const visualOnly of [true, false]) {
+      await previewPaste(page, 'What is an archipelago?\nA group of islands.');
+      const pane = page.getByRole('region', { name: 'Selected card' });
+      const answer = pane.getByRole('textbox', { name: 'Answer', exact: true });
+      await answer.tap();
+      if (visualOnly) {
+        await page.evaluate(() => {
+          const viewport = window.visualViewport!;
+          Object.defineProperty(viewport, 'height', { configurable: true, value: 420 });
+          viewport.dispatchEvent(new Event('resize'));
+        });
+      } else {
+        await page.setViewportSize({ width: tablet.width, height: 600 });
+      }
+      await expect
+        .poll(() =>
+          answer.evaluate((input) => {
+            const viewport = window.visualViewport!;
+            const pane = input.closest('section')!.getBoundingClientRect();
+            const label = (input as HTMLTextAreaElement).labels![0].getBoundingClientRect();
+            return (
+              label.top >= Math.max(viewport.offsetTop, pane.top) &&
+              input.getBoundingClientRect().bottom <= Math.min(viewport.offsetTop + viewport.height, pane.bottom)
+            );
+          }),
+        )
+        .toBe(true);
+      await expect(answer).toBeFocused();
+      await answer.fill('A group of islands surrounded by water.');
+      await page.evaluate(() => {
+        Reflect.deleteProperty(window.visualViewport!, 'height');
+        window.visualViewport!.dispatchEvent(new Event('resize'));
+      });
+      await page.setViewportSize(tablet);
+      if (visualOnly) await page.getByRole('button', { name: 'Edit text', exact: true }).click();
+      else {
+        await page.getByRole('button', { name: 'Import 1 card', exact: true }).click();
+        await expect(page.getByText('1 card imported.', { exact: true })).toBeVisible();
+      }
+    }
+  });
+
+  test('the inline paste preview adjusts when the primary pointer changes', async ({ page, pilot }) => {
+    await page.setViewportSize({ width: 390, height: 763 });
+    await signup(page, pilot.signupUrl);
+    await createDeckAndOpenPaste(page, 'Pointer preview');
+    await previewPaste(page, 'What is an archipelago?\nA group of islands.');
+    const pointer = await page.context().newCDPSession(page);
+    await pointer.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await expect.poll(() => page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
+    await page.getByRole('button', { name: /^Card 1, What is an archipelago\?/ }).click();
+    const answer = page.getByRole('textbox', { name: 'Answer', exact: true });
+    await expect(answer).toBeVisible();
+    await pointer.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    await expect.poll(() => page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    await answer.tap();
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, 'height', { configurable: true, value: 360 });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    const importButton = page.getByRole('button', { name: 'Import 1 card', exact: true });
+    await expect(importButton).toBeHidden();
+    await expect(answer).toBeFocused();
+    await pointer.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await expect(importButton).toBeVisible();
+  });
 
   test('paste validation keeps touch focus in place and leaves the keyboard focus ring available', async ({
     page,
@@ -79,7 +260,12 @@ test.describe('on a touch screen', () => {
     await expect(field).toHaveCSS('border-top-color', 'rgb(201, 42, 42)');
     const feedbackBox = (await problem.boundingBox())!;
     const fieldBox = (await field.boundingBox())!;
-    expect(fieldBox.y - feedbackBox.y - feedbackBox.height).toBeGreaterThanOrEqual(20);
+    expect(fieldBox.y - feedbackBox.y - feedbackBox.height).toBeCloseTo(12, 0);
+    await expect(problem.getByText('This text has 201 cards.', { exact: false })).toHaveCSS(
+      'color',
+      'rgb(201, 42, 42)',
+    );
+    await expect(problem).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await page.screenshot({ path: info.outputPath('paste-limit-touch.png') });
   });
 
@@ -105,25 +291,33 @@ test.describe('on a touch screen', () => {
     await page.screenshot({ path: info.outputPath('paste-preview-320.png') });
 
     await page.keyboard.type('A narrow channel of water.');
-    await expect(page.getByText('Ready to import', { exact: true })).toBeVisible();
+    await expect(importButton).toBeEnabled();
     await importButton.tap();
-    const confirmation = page.locator('[data-import-summary]');
+    const confirmation = page.locator('[data-toast-viewport]');
     await expect(confirmation.getByRole('status')).toHaveText(/^3\scards imported\.$/);
     const start = page.getByRole('link', { name: 'Start review', exact: true });
-    await expect(confirmation.getByRole('link', { name: 'Start review', exact: true })).toBeInViewport({ ratio: 1 });
-    await expect(start).toHaveText('Start review');
-    const paste = page.getByRole('link', { name: 'Paste cards', exact: true });
-    await expect(paste).toHaveCSS('backdrop-filter', /^blur\(/);
-    const glass = await paste.evaluate((link) => {
-      const style = getComputedStyle(link);
+    await expect(confirmation.getByRole('button')).toHaveCount(1);
+    await expect(confirmation.getByRole('button', { name: 'Dismiss notification' })).toBeVisible();
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(start).toHaveText('Start');
+    const glass = await page.getByRole('button', { name: 'Add cards', exact: true }).evaluate((button) => {
+      const style = getComputedStyle(button);
       return { gradient: style.backgroundImage, shadow: style.boxShadow, blur: style.backdropFilter };
     });
-    for (const name of ['Add card', 'Deck settings']) {
-      const control = page.getByRole('button', { name, exact: true });
-      await expect(control).toHaveCSS('background-image', glass.gradient);
-      await expect(control).toHaveCSS('box-shadow', glass.shadow);
-      await expect(control).toHaveCSS('backdrop-filter', glass.blur);
-    }
+    expect(glass.blur).toMatch(/^blur\(/);
+    const select = page.getByRole('button', { name: 'Select cards', exact: true });
+    await expect(select).toHaveCSS('background-image', glass.gradient);
+    await expect(select).toHaveCSS('box-shadow', glass.shadow);
+    await expect(select).toHaveCSS('backdrop-filter', glass.blur);
+    const settings = page.getByRole('button', { name: 'Deck settings', exact: true });
+    await expect(settings).toHaveCSS('background-image', /^radial-gradient\(/);
+    await expect(settings).toHaveCSS('border-inline-end-style', 'solid');
+    const outline = await settings.evaluate((button) => ({
+      radius: parseFloat(getComputedStyle(button).borderTopRightRadius),
+      height: button.getBoundingClientRect().height,
+    }));
+    expect(outline.height).toBeGreaterThanOrEqual(48);
+    expect(outline.radius).toBeGreaterThanOrEqual(outline.height / 2);
     await expect(page.getByRole('heading', { name: 'Philippine geography', level: 1 })).toBeVisible();
     await page.reload();
     await expect(page.locator('[data-card-row]')).toHaveText([
@@ -143,6 +337,218 @@ test.describe('on a touch screen', () => {
     await page.getByRole('button', { name: /^Good:/ }).click();
     await expect(page.getByRole('heading', { name: 'What is a strait?', exact: true })).toBeFocused();
   });
+
+  for (const visualOnly of [false, true]) {
+    test(`the active paste editor stays above the keyboard when the ${visualOnly ? 'visual' : 'layout'} viewport shrinks`, async ({
+      page,
+      pilot,
+    }, info) => {
+      await page.setViewportSize({ width: 390, height: 763 });
+      await signup(page, pilot.signupUrl);
+      await createDeckAndOpenPaste(page, 'Keyboard preview');
+      await previewPaste(page, Array.from({ length: 15 }, (_, index) => `Question ${index + 1}?\nAnswer`).join('\n\n'));
+      const card = page.getByRole('button', { name: /^Card 14, Question 14\?/ });
+      await card.tap();
+      const question = page.getByRole('textbox', { name: 'Question', exact: true });
+      await expect
+        .poll(() =>
+          question.evaluate((field) => {
+            const row = field.closest('li')!.getBoundingClientRect();
+            const dock = document.querySelector('.paste-preview-page .paste-actions')!.getBoundingClientRect();
+            const nav = document.querySelector('.workspace-navigation')!.getBoundingClientRect();
+            return row.top >= 0 && row.bottom <= Math.min(dock.top, nav.top, window.innerHeight);
+          }),
+        )
+        .toBe(true);
+      await expect(question).not.toBeFocused();
+      await question.tap();
+      const top = visualOnly ? 60 : 0;
+      const height = 360;
+      if (visualOnly) {
+        await page.evaluate(
+          ({ height, top }) => {
+            const viewport = window.visualViewport!;
+            Object.defineProperties(viewport, {
+              height: { configurable: true, value: height },
+              offsetTop: { configurable: true, value: top },
+            });
+            viewport.dispatchEvent(new Event('resize'));
+          },
+          { height, top },
+        );
+      } else {
+        for (const step of [710, 650, 590, 530, 470, 410, height]) {
+          await page.setViewportSize({ width: 390, height: step });
+          await page.evaluate(async () => {
+            await new Promise(requestAnimationFrame);
+            await new Promise(requestAnimationFrame);
+          });
+        }
+      }
+      await expect(question).toBeFocused();
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await expect
+        .poll(async () => {
+          const box = await question.boundingBox();
+          return Boolean(box && box.y >= top && box.y + box.height <= top + height);
+        })
+        .toBe(true);
+      const importButton = page.getByRole('button', { name: /^Import 15\scards$/ });
+      await expect(importButton).toBeHidden();
+
+      const answer = page.getByRole('textbox', { name: 'Answer', exact: true });
+      await answer.tap();
+      await answer.fill('The edited answer stays on this card.');
+      await page.screenshot({ path: info.outputPath('paste-keyboard-emulated.png') });
+      const done = page.getByRole('button', { name: 'Finish editing card', exact: true });
+      if (visualOnly) {
+        await done.tap();
+        await page.evaluate(() => {
+          const viewport = window.visualViewport!;
+          Reflect.deleteProperty(viewport, 'height');
+          Reflect.deleteProperty(viewport, 'offsetTop');
+          viewport.dispatchEvent(new Event('resize'));
+        });
+      } else {
+        await page.setViewportSize({ width: 390, height: 763 });
+        await done.tap();
+      }
+      await expect(importButton).toBeVisible();
+      await expect(card).toBeFocused();
+      await card.tap();
+      await expect(page.getByRole('textbox', { name: 'Answer', exact: true })).toHaveValue(
+        'The edited answer stays on this card.',
+      );
+    });
+  }
+});
+
+test.describe('card actions', () => {
+  test.use({ hasTouch: true });
+
+  test('a failed first selection dialog load keeps the edited paste draft', async ({ page, pilot }) => {
+    await page.setViewportSize({ width: 390, height: 763 });
+    await signup(page, pilot.signupUrl);
+    await createDeckAndOpenPaste(page, 'Retained draft');
+    await previewPaste(page, 'First question?\nFirst answer.');
+    await page.getByRole('button', { name: /^Card 1, First question/ }).click();
+    await page.getByRole('textbox', { name: 'Answer', exact: true }).fill('Keep this change');
+    await page.route('**/CardActionsDialog-*.js', (route) => route.abort(), { times: 1 });
+    await page.getByRole('button', { name: 'Select cards', exact: true }).click();
+    const actions = page.getByRole('dialog', { name: 'Card actions' });
+    await expect(actions.getByText('Card actions couldn’t load.')).toBeVisible();
+    await actions.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Answer', exact: true })).toHaveValue('Keep this change');
+    await expect(page.getByRole('button', { name: 'Import 1 card', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Select cards', exact: true }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Select cards' }).getByRole('checkbox', { name: 'First question?' }),
+    ).toBeVisible();
+  });
+
+  test('a lost bulk delete waits for a verified result before enabling another delete', async ({ page, pilot }) => {
+    await signup(page, pilot.signupUrl);
+    await createDeckAndOpenPaste(page, 'Bulk result');
+    await previewPaste(page, 'First question?\nFirst answer.\n\nSecond question?\nSecond answer.');
+    await page.getByRole('button', { name: 'Import 2 cards' }).click();
+    await expect(page.getByRole('heading', { name: 'Bulk result', exact: true })).toBeVisible();
+
+    let calls = 0;
+    let allowCardRead = true;
+    const cardsPath = /\/api\/v1\/decks\/\d+\/cards(?:\?|$)/;
+    await page.route(cardsPath, (route) => (allowCardRead ? route.continue() : route.abort()));
+    await page.route('**/cards/bulk-delete', async (route) => {
+      calls += 1;
+      const response = await route.fetch();
+      expect(response.status()).toBe(204);
+      allowCardRead = false;
+      await route.abort();
+    });
+    await page.route('**/cards/bulk-delete/check', (route) => route.abort());
+    await page.getByRole('button', { name: 'Select cards', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Select all', exact: true }).check();
+    await expect(page.getByText('2 of 2 selected', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Delete 2 cards' }).click();
+    const confirm = page.getByRole('dialog', { name: 'Delete 2 cards?' });
+    const deleteButton = confirm.getByRole('button', { name: 'Delete 2 cards', exact: true });
+    await deleteButton.click();
+    const recheck = confirm.getByRole('button', { name: 'Check again', exact: true });
+    await expect(recheck).toBeVisible();
+    await expect(deleteButton).toBeDisabled();
+    await page.unroute('**/cards/bulk-delete/check');
+    allowCardRead = true;
+    const refreshed = page.waitForResponse((response) => cardsPath.test(response.url()) && response.ok());
+    await recheck.click();
+    expect((await (await refreshed).json()).deck.cardCount).toBe(0);
+    await expect(confirm).toBeHidden();
+    await expect(page.getByText('2 cards deleted.', { exact: true })).toBeVisible();
+    expect(calls).toBe(1);
+    expect(await deckCardCount(page)).toEqual([0]);
+  });
+
+  test('preview hold supports undo and mobile deck Select supports confirmed bulk deletion', async ({
+    page,
+    pilot,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 763 });
+    await signup(page, pilot.signupUrl);
+    await createDeckAndOpenPaste(page, 'Card actions');
+    await previewPaste(
+      page,
+      'First question?\nFirst answer.\n\nSecond question?\nSecond answer.\n\nThird question?\nThird answer.',
+    );
+    async function hold(ariaName: RegExp) {
+      const row = page.getByRole('button', { name: ariaName });
+      await row.dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true, button: 0, pointerId: 19 });
+      await expect(page.getByRole('dialog', { name: 'Card actions' })).toBeVisible();
+      await row.dispatchEvent('pointerup', { pointerType: 'touch', isPrimary: true, pointerId: 19 });
+    }
+    async function selectSecondCard() {
+      await page.getByRole('button', { name: 'Select more', exact: true }).click();
+      await page.getByRole('checkbox', { name: 'Second question?' }).check();
+    }
+
+    await hold(/Card 1,.*First question/);
+    await selectSecondCard();
+    await page.getByRole('button', { name: 'Remove 2 cards' }).click();
+    await page.getByRole('dialog', { name: 'Remove 2 cards?' }).getByRole('button', { name: 'Remove 2 cards' }).click();
+    await expect(page.getByRole('button', { name: 'Import 1 card' })).toBeVisible();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await page.getByRole('button', { name: 'Import 3 cards' }).click();
+    await expect(page.getByRole('heading', { name: 'Card actions', exact: true })).toBeVisible();
+
+    await expect(page.getByRole('link', { name: 'Paste cards', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Add cards', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Add cards', exact: true })
+      .getByRole('link', { name: 'Paste cards', exact: true })
+      .click();
+    await expect(page.getByRole('heading', { name: 'Paste cards', exact: true })).toBeVisible();
+    await page.goBack();
+
+    const search = page.getByRole('searchbox', { name: 'Search cards' });
+    await search.fill('Third question');
+    await expect(page.locator('[data-card-row]')).toHaveText(['Third question?']);
+    await page.getByRole('button', { name: 'Clear card search' }).click();
+    await expect(page.locator('[data-card-row]')).toHaveCount(3);
+
+    const firstRow = page.getByRole('button', { name: /^First question/ });
+    await expect(firstRow).not.toHaveAttribute('data-card-hold');
+    await expect(page.getByRole('button', { name: 'More actions for First question?' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Select cards', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'First question?' }).check();
+    await page.getByRole('checkbox', { name: 'Second question?' }).check();
+    await page.getByRole('button', { name: 'Delete 2 cards' }).click();
+    const confirm = page.getByRole('dialog', { name: 'Delete 2 cards?' });
+    await confirm.getByRole('button', { name: 'Keep cards' }).click();
+    await page.getByRole('button', { name: 'Delete 2 cards' }).click();
+    await confirm.getByRole('button', { name: 'Delete 2 cards' }).click();
+    await expect(page.getByText('2 cards deleted.', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('button', { name: /^Third question/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^First question/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Second question/ })).toHaveCount(0);
+  });
 });
 
 test('the preview fits 320 pixels at 200% text and keeps every action reachable', async ({ page, pilot }, info) => {
@@ -155,7 +561,7 @@ test('the preview fits 320 pixels at 200% text and keeps every action reachable'
   expect(await hasSidewaysScroll(page)).toBe(false);
   await previewPaste(page, MIXED_PASTE);
   expect(await hasSidewaysScroll(page)).toBe(false);
-  for (const name of [/^Fix 1\scard$/, /^1\scard to fix$/, /^Remove card$/, /^Done$/]) {
+  for (const name of [/^Fix 1\scard$/, /^Remove$/, /^Finish editing card$/]) {
     const control = page.getByRole('button', { name });
     await control.scrollIntoViewIfNeeded();
     const box = (await control.boundingBox())!;
@@ -163,6 +569,12 @@ test('the preview fits 320 pixels at 200% text and keeps every action reachable'
     expect(box.x + box.width).toBeLessThanOrEqual(320);
   }
   await page.screenshot({ path: info.outputPath('paste-preview-320-200.png'), fullPage: true });
+
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeInViewport({ ratio: 1 });
+  await undo.click();
+  await expect(page.getByText('Card restored.', { exact: true })).toBeAttached();
 });
 
 test('a long answer keeps its correction guidance visible in a short enlarged viewport', async ({
@@ -184,7 +596,9 @@ test('a long answer keeps its correction guidance visible in a short enlarged vi
   await expect(answer).toHaveValue(original);
   await expect(feedback).toBeInViewport({ ratio: 1 });
   const editor = (await answer.boundingBox())!;
-  expect((await feedback.boundingBox())!.y).toBeLessThan(editor.y);
+  const feedbackBox = (await feedback.boundingBox())!;
+  expect(editor.y - feedbackBox.y - feedbackBox.height).toBeCloseTo(24, 0);
+  await expect(answer).toHaveAccessibleDescription(/Max 190 characters/);
   expect(editor.height).toBeLessThanOrEqual(121);
   expect(await answer.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
   await page.screenshot({ path: info.outputPath('long-answer-320-200.png') });
@@ -208,8 +622,39 @@ test('on a tablet the preview shows the chosen card beside the list and keeps th
   await expect(selectedCard.getByRole('heading', { name: 'Card 2 of 3' })).toBeVisible();
   await page.getByRole('button', { name: /^Card 3, What is an isthmus/ }).click();
   await expect(selectedCard.getByRole('heading', { name: 'Card 3 of 3' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Fix 1\scard$/ })).toBeInViewport({ ratio: 1 });
+  const fix = page.getByRole('button', { name: /^Fix 1\scard$/ });
+  await expect(fix).toBeInViewport({ ratio: 1 });
+  const editor = (await selectedCard.boundingBox())!;
+  const action = (await fix.boundingBox())!;
+  expect(action.y - (editor.y + editor.height)).toBeCloseTo(24, 0);
+  expect(action.x + action.width).toBeCloseTo(editor.x + editor.width, 0);
   expect(await hasSidewaysScroll(page)).toBe(false);
+
+  await fix.click();
+  const answer = selectedCard.getByRole('textbox', { name: 'Answer', exact: true });
+  await expect(answer).toBeFocused();
+  await answer.fill('A narrow channel connecting two bodies of water.');
+  await page.getByRole('button', { name: 'Import 3 cards', exact: true }).click();
+  await expect(page.getByText('3 cards imported.', { exact: true })).toBeVisible();
+});
+
+test('the empty paste preview centers the undo panel on a tablet', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await signup(page, pilot.signupUrl);
+  await createDeckAndOpenPaste(page, 'Tablet paste');
+  await previewPaste(page, 'What is a strait?\nA narrow sea channel.');
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  const panel = page.getByRole('listitem').filter({ hasText: 'No cards left to import' });
+  const gaps = await panel.evaluate((item) => {
+    const parent = item.parentElement!.getBoundingClientRect();
+    const bounds = item.getBoundingClientRect();
+    return { start: bounds.left - parent.left, end: parent.right - bounds.right };
+  });
+  expect(gaps.start).toBeGreaterThan(0);
+  expect(gaps.start).toBeCloseTo(gaps.end, 0);
+  await expect(panel.getByRole('button', { name: 'Edit text' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: 'Import 1 card' })).toBeEnabled();
 });
 
 test('rows from Quizlet, a spreadsheet or an older Anki import one card per row, and only HTML fields read as HTML', async ({
@@ -233,8 +678,7 @@ test('rows from Quizlet, a spreadsheet or an older Anki import one card per row,
       'heart\tFour<br>chambers<img src="/pasted-image.png">',
     ].join('\n'),
   );
-  await expect(page.getByText('Ready to import', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Card 5, heart Four chambers Had an image$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Card 5, heart Had an image$/ })).toBeVisible();
   await page.getByRole('button', { name: /^Import 5\scards$/ }).click();
   await expect(page.getByText(/^5\scards imported\.$/)).toBeVisible();
   expect(imageRequests).toEqual([]);
@@ -279,13 +723,13 @@ test('a lost response and an overlapping confirmation of the same import save ea
 
   const importButton = page.getByRole('button', { name: /^Import 2\scards$/ });
   await importButton.click();
-  await expect(page.getByRole('alert')).toContainText('Trying again won’t add the cards twice.');
+  await expect(page.locator('[data-toast-viewport]')).toContainText('Trying again won’t add the cards twice.');
   await page.getByRole('button', { name: 'Retry import', exact: true }).click();
   await expect(page.getByText(/^2\scards imported\.$/)).toBeVisible();
   expect(await deckCardCount(page)).toEqual([2]);
 });
 
-test('an import problem shows beside the Import button after scrolling to the end of a long preview', async ({
+test('an import problem keeps the toast and Retry import visible after scrolling a long preview', async ({
   page,
   pilot,
 }) => {
@@ -297,15 +741,17 @@ test('an import problem shows beside the Import button after scrolling to the en
 
   await page.getByRole('button', { name: /^Card 40, Question 40\?/ }).scrollIntoViewIfNeeded();
   await page.getByRole('button', { name: /^Import 40\scards$/ }).click();
-  await expect(page.getByRole('alert')).toContainText('We couldn’t confirm the import.');
-  await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  const toast = page.locator('[data-toast-viewport]');
+  await expect(toast).toContainText('Couldn’t confirm the import.');
+  await expect(toast).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Retry import' })).toBeInViewport({ ratio: 1 });
 });
 
 async function fieldClearsDock(page: Page, label: string) {
   return page.evaluate((text) => {
     const fieldLabel = [...document.querySelectorAll('label')].find((item) => item.textContent === text);
     const field = fieldLabel?.control;
-    const dock = document.querySelector('.paste-dock');
+    const dock = document.querySelector('.paste-preview-page .paste-actions');
     if (!fieldLabel || !field || !dock) return false;
     const visibleBottom = Math.min(dock.getBoundingClientRect().top, window.innerHeight);
     const describedBy = field.getAttribute('aria-describedby')?.split(' ') ?? [];
@@ -336,10 +782,9 @@ test('the card to fix and its label stay clear of the dock beside an import prob
   await page.getByRole('button', { name: /^Import 30\scards$/ }).click();
   await expect(page.getByRole('alert')).toContainText('room for 10 more cards');
   await expect(page.getByRole('button', { name: 'Edit batch', exact: true })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByText('Ready to import', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: /^Card 25, Question 25\?/ }).click();
   await page.getByRole('textbox', { name: 'Answer' }).fill('');
-  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Finish editing card' }).click();
 
   for (const [width, height, textSize] of [
     [375, 667, '100%'],
@@ -351,9 +796,9 @@ test('the card to fix and its label stay clear of the dock beside an import prob
       document.documentElement.style.fontSize = size;
       window.scrollTo(0, 0);
     }, textSize);
-    await page.getByRole('button', { name: /^1\scard to fix$/ }).click();
+    await page.getByRole('button', { name: /^Fix 1\scard$/ }).click();
     await expect(page.getByRole('textbox', { name: 'Answer' })).toBeFocused();
-    expect(await fieldClearsDock(page, 'Answer')).toBe(true);
+    await expect.poll(() => fieldClearsDock(page, 'Answer')).toBe(true);
   }
 });
 

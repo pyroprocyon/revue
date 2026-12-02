@@ -1,3 +1,4 @@
+import { pageTitle } from '../../shared/ui/LayoutParts';
 import { Link } from 'react-router';
 import { REVIEW_STEPS_INTRO, REVIEW_STEPS_TITLE, ReviewSteps } from '../../features/study/presentation/ReviewSteps';
 import { SETS_PATH } from '../../shared/navigation/paths';
@@ -17,9 +18,9 @@ export function HowItWorksPage() {
         </Link>
       }
     >
-      <section className="how-it-works-guide @container pt-4 pb-2 sm:py-8 lg:py-12">
+      <section className="how-it-works-guide @container pt-4 pb-2 sm:pt-8 sm:pb-0 lg:pt-12">
         <div className="how-it-works-intro rounded-card bg-highlight-soft p-compact-gutter sm:p-6">
-          <h1 {...headingFocus} className="text-title font-extrabold tracking-tight text-balance outline-none">
+          <h1 {...headingFocus} className={`${pageTitle} text-balance outline-none`}>
             {REVIEW_STEPS_TITLE}
           </h1>
           <p className="mt-3 text-body text-muted">{REVIEW_STEPS_INTRO}</p>

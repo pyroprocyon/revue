@@ -7,7 +7,7 @@ type NextReviewPanelProps = {
 /** The coral-tinted "comes back" panel with a small calendar, on the landing page's sample card. */
 export function NextReviewPanel({ label, when, note }: Readonly<NextReviewPanelProps>) {
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-control bg-highlight-soft px-3 py-2 sm:p-3">
+    <div className="landing-sample-schedule flex flex-wrap items-center gap-2 rounded-control bg-highlight-soft px-3 py-2 sm:p-3">
       <div className="min-w-0 flex-[1_1_10rem]">
         <p className="text-[0.8125rem] leading-tight font-bold">{label}</p>
         <p className="text-section leading-tight font-extrabold tracking-[-0.01em] sm:text-2xl/tight">{when}</p>

@@ -1,14 +1,10 @@
+import { SegmentedChoice, underlinedSegment } from '../../../shared/ui/SegmentedChoice';
 /** The study action already shows the due count, so the filter labels leave it out. */
 export function DueFilter({ dueOnly, onChange }: Readonly<{ dueOnly: boolean; onChange: (dueOnly: boolean) => void }>) {
   const option = (label: string, isDue: boolean) => (
-    <button
-      type="button"
-      aria-pressed={dueOnly === isDue}
-      onClick={() => onChange(isDue)}
-      className="pressable flex min-h-12 min-w-0 items-center justify-center border-b-2 border-transparent px-2 text-center text-label leading-tight font-bold text-muted wrap-anywhere aria-pressed:border-accent aria-pressed:text-accent-strong"
-    >
+    <SegmentedChoice selected={dueOnly === isDue} onClick={() => onChange(isDue)} className={underlinedSegment}>
       {label}
-    </button>
+    </SegmentedChoice>
   );
   return (
     <fieldset className="card-due-filter grid w-51 max-w-full min-w-0 grid-cols-2 gap-1 border-b border-line">

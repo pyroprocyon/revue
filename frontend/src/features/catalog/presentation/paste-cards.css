@@ -1,0 +1,213 @@
+@reference "../../../index.css";
+
+.paste-preview-answer :is(textarea, [data-text]) {
+  max-block-size: min(12lh, 40dvh);
+}
+
+.paste-preview-answer [data-text] {
+  overflow: hidden;
+}
+
+.paste-preview-list > [data-inline-editor] {
+  position: relative;
+}
+
+.paste-preview-list > [data-inline-editor]::before {
+  position: absolute;
+  inset: 0 var(--card-row-inset) auto;
+  margin-inline: 0;
+}
+
+:root:has(.paste-preview-list [data-keyboard-edit]) {
+  overflow: hidden;
+}
+.workspace-layout:has(.paste-preview-list [data-keyboard-edit]) {
+  visibility: hidden;
+}
+
+.paste-preview-list [data-keyboard-edit] {
+  @apply rounded-card bg-surface shadow-card;
+  position: fixed;
+  inset-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+  z-index: 30;
+  margin: 0 auto;
+  max-inline-size: 40rem;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  visibility: visible;
+}
+
+.paste-preview-list > [data-keyboard-edit]::before {
+  content: none;
+}
+
+.paste-preview-pane {
+  position: sticky;
+  top: 1rem;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  max-block-size: max(16rem, calc(100dvh - 8rem));
+  margin-block-end: var(--touch-field-scroll-room, 0px);
+  min-inline-size: 0;
+  @apply rounded-card;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.paste-preview-fields {
+  padding-block-end: calc(0.5rem + var(--touch-field-scroll-room, 0px));
+}
+
+@utility paste-dock-surface {
+  z-index: 12;
+  display: grid;
+  padding: 0.75rem 1rem 1rem;
+  border-block-start: 1px solid var(--floating-control-edge, var(--color-line));
+  background: var(--solid-control-fill, var(--color-surface));
+}
+
+.paste-actions {
+  --paste-dock-shadow: 0 0.5rem 1rem -0.5rem color-mix(in srgb, var(--color-elevation) 15%, transparent);
+}
+.paste-actions[data-placement='form'] {
+  @apply mt-1 flex justify-end border-t border-line pt-3;
+}
+.paste-actions:not([data-placement='form']) {
+  @apply paste-dock-surface;
+  position: relative;
+  min-inline-size: 0;
+  gap: var(--spacing-action-gap);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  corner-shape: squircle;
+}
+.paste-actions[data-placement='list'] {
+  box-shadow: var(--paste-dock-shadow);
+}
+.paste-actions[data-placement='pane'] {
+  justify-items: end;
+  margin-inline: 1.25rem;
+  padding-inline: 0;
+}
+
+@media (width < 40rem) and (height >= 33rem) and (orientation: portrait) {
+  @container workspace (20rem <= width < 40rem) {
+    .workspace-content:has(.paste-actions[data-dock-on-phone]) {
+      --paste-dock-bottom: calc(var(--workspace-action-rail-base) + var(--action-frame-inset));
+      padding-block-end: var(--paste-dock-bottom);
+      overflow-x: clip;
+    }
+
+    .workspace-content:has(.paste-actions[data-dock-on-phone]),
+    .workspace-content:has(.paste-actions[data-dock-on-phone]) > div,
+    .workspace-content div:has(> :is(.paste-preview-page, .paste-entry-page) .paste-actions[data-dock-on-phone]),
+    :is(.paste-preview-page, .paste-preview-page > fieldset, .paste-preview-content, .paste-entry-page, .paste-text-form):has(
+        .paste-actions[data-dock-on-phone]
+      ) {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+    }
+
+    .paste-preview-content {
+      gap: 0.75rem;
+    }
+
+    .paste-text-form:has(> .paste-actions[data-dock-on-phone]) {
+      gap: 0.75rem;
+      padding: 0;
+      background: none;
+      box-shadow: none;
+    }
+
+    .paste-text-form:has(> .paste-actions[data-dock-on-phone]) > .paste-text-fields {
+      @apply rounded-card bg-surface p-compact-gutter py-5 shadow-card;
+    }
+
+    .paste-actions[data-placement='form'][data-dock-on-phone] {
+      @apply paste-dock-surface;
+      justify-content: stretch;
+      box-shadow: var(--paste-dock-shadow);
+    }
+
+    .workspace-content:has(.paste-actions[data-dock-on-phone]) :is(textarea, button) {
+      scroll-margin-block-end: calc(var(--paste-dock-bottom) + 4.5rem);
+    }
+
+    .workspace-content [data-keyboard-edit] :is(textarea, button) {
+      scroll-margin-block-end: 0;
+    }
+
+    .paste-actions[data-dock-on-phone],
+    .paste-actions[data-placement='form'][data-dock-on-phone] {
+      --floating-control-filter: none;
+      position: sticky;
+      inset-block-end: var(--paste-dock-bottom);
+      margin-block-start: auto;
+      @apply action-frame floating-control-surface;
+    }
+
+    .paste-actions[data-dock-on-phone]:has(> :not(button)) {
+      --action-frame-shape: squircle;
+    }
+
+    .paste-actions[data-dock-on-phone]::before {
+      content: '';
+      position: absolute;
+      inset: 100% calc(50% - 50vw) calc(-1 * var(--paste-dock-bottom));
+      z-index: -1;
+      background: var(
+        --paste-dock-underlay,
+        linear-gradient(
+          color-mix(in srgb, var(--color-page) 92%, transparent),
+          color-mix(in srgb, var(--color-page) 78%, transparent) 2.5rem,
+          var(--color-page)
+        )
+      );
+      -webkit-backdrop-filter: var(--paste-dock-underlay-filter, blur(6px));
+      backdrop-filter: var(--paste-dock-underlay-filter, blur(6px));
+      pointer-events: none;
+    }
+  }
+}
+
+@container workspace (width >= 40rem) {
+  .paste-actions[data-placement='list'] {
+    position: sticky;
+    inset-block-end: max(1.5rem, env(safe-area-inset-bottom));
+  }
+
+  .paste-actions[data-placement='pane'] > :not(button) {
+    max-inline-size: 30rem;
+  }
+}
+
+@container workspace (width >= 40rem) {
+  .paste-preview-page .workspace-titlebar {
+    margin-block-end: 1rem;
+  }
+
+  .paste-preview-content,
+  .paste-preview-pane {
+    row-gap: var(--spacing-card-action);
+  }
+
+  .paste-preview-pane {
+    background: none;
+    box-shadow: none;
+  }
+
+  .paste-preview-fields {
+    padding-block-end: calc(1rem + var(--touch-field-scroll-room, 0px));
+    @apply rounded-card;
+    background: var(--color-surface);
+    box-shadow: var(--shadow-card);
+  }
+
+  .paste-actions[data-placement='pane'] {
+    margin-inline: 0;
+    padding: 0;
+    border-block-start: 0;
+    background: none;
+  }
+}

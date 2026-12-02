@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { neutralGlassSurface, secondaryButton } from './buttonStyles';
+import { glassOutlineSurface, quietGlassOutline, secondaryButton } from './buttonStyles';
 
 type PageControlsProps = {
   label: string;
@@ -21,14 +21,14 @@ export function PageControls({
   onNext,
 }: Readonly<PageControlsProps>) {
   const layout = compact
-    ? `${neutralGlassSurface} inline-flex shrink-0 rounded-control border border-line shadow-none`
+    ? `${glassOutlineSurface} ${quietGlassOutline} inline-flex shrink-0 rounded-full border`
     : 'flex flex-wrap gap-3';
   const labelClass = compact ? 'max-sm:sr-only' : undefined;
   return (
     <nav aria-label={label} className={`${layout} ${className}`}>
       <button
         type="button"
-        className={compact ? `${compactButton} rounded-l-control` : pageButton}
+        className={compact ? `${compactButton} rounded-s-full` : pageButton}
         onClick={onPrevious}
         disabled={!onPrevious}
       >
@@ -37,7 +37,7 @@ export function PageControls({
       </button>
       <button
         type="button"
-        className={compact ? `${compactButton} rounded-r-control border-l border-line` : pageButton}
+        className={compact ? `${compactButton} rounded-e-full border-s border-line` : pageButton}
         onClick={onNext}
         disabled={!onNext}
       >

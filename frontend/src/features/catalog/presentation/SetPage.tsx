@@ -1,7 +1,7 @@
 import { SaveSetAction } from './SaveSetAction';
 import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { ArrowRight, Layers2 } from 'lucide-react';
-import { useEffect, useId, useState, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import type { PublicSet, PublicSetPage } from '../application/publicContent';
 import {
@@ -20,11 +20,12 @@ import { BackButton, HomeLink, ReviewerCatalogLink } from '../../../shared/ui/He
 import { LoadFailed } from '../../../shared/ui/LoadFailed';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { MessageScreen } from '../../../shared/ui/MessageScreen';
-import { ActionRow } from '../../../shared/ui/LayoutParts';
+import { ActionRow, pageTitle } from '../../../shared/ui/LayoutParts';
 import { PageLayout } from '../../../shared/ui/PageLayout';
 import { ShareLinks } from '../../../shared/ui/ShareLinks';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { useFirstLoadNotice } from '../../../shared/ui/useFirstLoadNotice';
+import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { routeState } from '../../../shared/navigation/routeState';
 import { LIBRARY_PATH, PUBLISHED_PATH, setSharePath, trialPath } from '../../../shared/navigation/paths';
 
@@ -118,6 +119,8 @@ function SetDetails({
   preloadTrialPage: () => void;
 }>) {
   const sampleHeadingId = useId();
+  const actionFrame = useRef<HTMLFieldSetElement>(null);
+  useActionFrame(actionFrame);
   const { trialCardsQuery } = usePublicContentQueries();
   const trial = useQuery({
     ...trialCardsQuery(publicSet.setKey),
@@ -144,6 +147,7 @@ function SetDetails({
   const refetchTrial = trial.refetch;
   const recheckTrial = conflictingRead && trial.fetchStatus === 'idle' && canRecheckTrial(trial.error, previewFinished);
   const checkingTrial = publicSet.trialAvailable && (trial.isPending || trial.isFetching || recheckTrial);
+  const waitingForSample = !sampleQuestion && checkingTrial;
   useEffect(() => {
     if (recheckTrial) void refetchTrial({ cancelRefetch: false });
   }, [recheckTrial, refetchTrial]);
@@ -159,7 +163,7 @@ function SetDetails({
           <ReviewerSubjectIcon subject={publicSet.subject} />
           {publicSet.saveAllowed ? 'Reviewer' : 'Practice only'}
         </p>
-        <h1 className="mt-3 text-title font-extrabold tracking-tight wrap-anywhere">{publicSet.title}</h1>
+        <h1 className={`mt-3 ${pageTitle} wrap-anywhere`}>{publicSet.title}</h1>
         <FactLine
           facts={[`Published by ${publicSet.publisherName}`, cardCountLabel(publicSet.cardCount)]}
           className="mt-1.5 text-support font-medium text-muted"
@@ -175,7 +179,6 @@ function SetDetails({
           {question ? (
             <section
               aria-labelledby={sampleHeadingId}
-              tabIndex={0 /* NOSONAR S6845: WebKit needs a focusable scroll area for native keyboard scrolling. */}
               className="set-detail-question loading-reveal text-section font-bold"
             >
               <p className="whitespace-pre-wrap wrap-anywhere">{question}</p>
@@ -190,7 +193,7 @@ function SetDetails({
           )}
         </section>
       )}
-      <div className="set-detail-actions">
+      <div className={`set-detail-actions ${waitingForSample ? 'invisible' : ''}`} inert={waitingForSample}>
         {!trialAvailable && (
           <p id="trial-unavailable-note" className="pt-1 pb-3 text-support text-muted">
             {publicSet.trialAvailable
@@ -200,7 +203,7 @@ function SetDetails({
         )}
         <ShareLinks key={publicSet.shareCode} title={publicSet.title} path={setSharePath(publicSet.shareCode)} />
       </div>
-      <fieldset className="set-detail-study">
+      <fieldset ref={actionFrame} className="set-detail-study">
         <legend className="sr-only">Reviewer actions</legend>
         <TrialAction
           setKey={publicSet.setKey}
