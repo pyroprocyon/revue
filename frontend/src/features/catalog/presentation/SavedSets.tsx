@@ -151,7 +151,7 @@ export function SavedSets({
     return { ...set, archived: set.reviewsPaused, savedSetPath: `${LIBRARY_PATH}?${next}` };
   });
   const searchLabel = paginated ? 'Search reviewers on this page' : 'Search reviewers';
-  const search = ((sets?.length ?? 0) > 1 || term || paginated || showStatus) && (
+  const search = (Boolean(sets?.length) || term || paginated || showStatus) && (
     <CollectionSearch
       label={searchLabel}
       placeholder={searchLabel}

@@ -33,6 +33,10 @@ function readUndoHint(session: string): UndoHint {
   }
 }
 
+export function hasLiveDeckUndo() {
+  return readUndoHint(sessionSnapshot()).expiresAt > Date.now();
+}
+
 function writeUndoHint(hint: UndoHint) {
   try {
     sessionStorage.setItem(hintKey, JSON.stringify(hint));
@@ -221,11 +225,9 @@ export function DeckUndoNotices({ username }: Readonly<{ username: string }>) {
       continueRecovery(attempt, lookupFailed);
     }
 
-    if (hasPendingWrite && !Object.values(hint.pending).some((until) => until > Date.now())) {
-      offerCheck(true, hint.expiresAt);
-    } else {
-      void recover(0);
-    }
+    const needsManualCheck = hasPendingWrite && !Object.values(hint.pending).some((until) => until > Date.now());
+    if (needsManualCheck) offerCheck(true, hint.expiresAt);
+    if (!needsManualCheck || hint.expiresAt > Date.now()) void recover(0);
     return () => {
       cancelled = true;
       clearTimeout(timer);

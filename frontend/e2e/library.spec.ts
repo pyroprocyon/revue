@@ -957,6 +957,59 @@ test('the collection switch opens Saved by keyboard and keeps its count beside t
   await expect(help).toBeVisible();
 });
 
+test('Saved keeps Search and the desktop layout switch as it grows from one reviewer to two', async ({
+  page,
+  pilot,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 673 });
+  pilot.addSaveableSet();
+  pilot.addSaveableSet('secondary');
+  await register(page, pilot.signupUrl);
+  await page.goto('/sets/published-test-set');
+  await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Open Library' })).toBeVisible();
+  await page.goto('/library?shelf=saved');
+
+  const search = page.getByRole('searchbox', { name: 'Search reviewers', exact: true });
+  const layout = page.getByRole('group', { name: 'Collection layout' });
+  const reviewer = page.getByRole('link', { name: 'Open Published test set', exact: true });
+  await expect(reviewer).toBeVisible();
+  for (const viewport of [
+    { width: 390, height: 763 },
+    { width: 768, height: 1024 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(search).toBeVisible();
+    await expect(layout).toBeHidden();
+  }
+  await page.setViewportSize({ width: 1366, height: 673 });
+  await expect(search).toBeVisible();
+  await expect(layout).toBeVisible();
+  const [controls, create] = await Promise.all([
+    layout.boundingBox(),
+    page.getByRole('link', { name: 'Create a deck', exact: true }).boundingBox(),
+  ]);
+  expect(create!.x - (controls!.x + controls!.width)).toBeCloseTo(12, 0);
+  expect(create!.y + create!.height / 2).toBeCloseTo(controls!.y + controls!.height / 2, 0);
+  await search.fill('missing');
+  await expect(page.getByText('No saved reviewers match your search.')).toBeVisible();
+  await search.clear();
+  await layout.getByRole('button', { name: 'Stack', exact: true }).click();
+  await expect(
+    page.locator('.deck-carousel-stage').getByRole('link', { name: 'Open Published test set' }),
+  ).toBeVisible();
+  await layout.getByRole('button', { name: 'Grid', exact: true }).click();
+  await expect(page.locator('.collection-grid').getByRole('link', { name: 'Open Published test set' })).toBeVisible();
+
+  await page.goto('/sets/second-test-set');
+  await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Open Library' })).toBeVisible();
+  await page.goto('/library?shelf=saved');
+  await expect(page.getByRole('link', { name: 'Open Second test reviewer', exact: true })).toBeVisible();
+  await expect(search).toBeVisible();
+  await expect(layout.getByRole('button', { name: 'Grid', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('Library lists refresh at 30 seconds or after a browser return', async ({ page, pilot }) => {
   await register(page, pilot.signupUrl);
   const reads: string[] = [];

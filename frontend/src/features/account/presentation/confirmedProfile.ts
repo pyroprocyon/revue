@@ -23,7 +23,6 @@ export function rememberConfirmedProfile(
   profile: AccountProfile,
   revision: ConfirmedProfile['revision'],
 ) {
-  // No screen reads this entry while a public page is open, so it must not expire on its own.
   queryClient.setQueryDefaults(confirmedProfileKey, { gcTime: Infinity });
   queryClient.setQueryData<ConfirmedProfile>(confirmedProfileKey, { profile, revision });
 }

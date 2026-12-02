@@ -43,7 +43,7 @@ export function LibraryPage({ data, showLoading }: Readonly<{ data: LibraryRoute
   const defaultToSaved = managingSaved || (deckCount === 0 && !managingMyDecks);
   const saved = browsingSet || isSavedShelf(shelf, firstPage, showCollections, defaultToSaved);
   const showCreate = saved || (firstPage && Boolean(deckCount));
-  const showLayout = saved ? (library.data?.items.length ?? 0) > 1 : Boolean(deckCount);
+  const showLayout = saved ? Boolean(library.data?.items.length) : Boolean(deckCount);
   const loadingShelf =
     !browsingSet && firstPage && !removed && isLoadingLibraryShelf(shelf, saved, defaultToSaved, decks, library);
   const showLinkedSetNotice = showLoading && linkedSet.loadingDetail;
