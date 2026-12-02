@@ -57,15 +57,15 @@ export function WorkspacePage({
             <div
               className={`workspace-titlebar mb-4 flex flex-wrap justify-between gap-x-3 gap-y-2 sm:mb-8 ${subtitle ? 'items-end' : 'items-center'}`}
             >
-              {subtitle ? (
-                <div className="min-w-0">
-                  {heading}
-                  <p className="mt-1 text-support text-muted">{subtitle}</p>
-                  {status && <div className="mt-2">{status}</div>}
-                </div>
-              ) : (
-                heading
-              )}
+              <div className={subtitle ? 'min-w-0' : 'contents'}>
+                {heading}
+                {subtitle ? (
+                  <>
+                    <p className="mt-1 text-support text-muted">{subtitle}</p>
+                    {status && <div className="mt-2">{status}</div>}
+                  </>
+                ) : null}
+              </div>
               {headingAction}
             </div>
           )}

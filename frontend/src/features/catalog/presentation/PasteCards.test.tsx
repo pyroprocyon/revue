@@ -22,7 +22,12 @@ A: A narrow strip of land.`;
 function fakeDeckServer({
   answerImport,
   failedDeckLists = 0,
-}: { answerImport?: (request: ImportRequest) => Response | Promise<Response>; failedDeckLists?: number } = {}) {
+  waitForDeckList,
+}: {
+  answerImport?: (request: ImportRequest) => Response | Promise<Response>;
+  failedDeckLists?: number;
+  waitForDeckList?: Promise<void>;
+} = {}) {
   let signedInAs = 'learner';
   let deckListsToFail = failedDeckLists;
   let stored: Card[] = [];
@@ -36,6 +41,7 @@ function fakeDeckServer({
     if (path === '/api/v1/me/saved-sets') return jsonResponse(200, { items: [], nextCursor: null });
     const deck = { id: '7', title: 'Philippine geography', cardCount: stored.length, archived: false };
     if (path === '/api/v1/decks') {
+      if (waitForDeckList) await waitForDeckList;
       if (deckListsToFail > 0) {
         deckListsToFail -= 1;
         return jsonResponse(503);
@@ -522,6 +528,24 @@ describe('paste import', () => {
     expect(previewRow(/^Card 2, Which valve\? Had audio$/)).toBeDefined();
     expect(previewRow(/^Card 3, Which valve\?$/)).toBeDefined();
     expect(previewRow(/^Card 4, How many chambers\? Had audio$/)).toBeDefined();
+  });
+
+  it('keeps focus on the preview title when the deck title arrives', async () => {
+    let finishDeckList!: () => void;
+    const deckList = new Promise<void>((resolve) => {
+      finishDeckList = resolve;
+    });
+    fakeDeckServer({ waitForDeckList: deckList });
+    renderApp(pastePage);
+    fireEvent.change(await screen.findByLabelText('Questions and answers'), { target: { value: 'One?\n1' } });
+    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(1, 'card')}` }));
+
+    const heading = await screen.findByRole('heading', { name: 'Preview cards', level: 1 });
+    expect(document.activeElement).toBe(heading);
+    finishDeckList();
+
+    await screen.findByText('Philippine geography');
+    expect(document.activeElement).toBe(heading);
   });
 
   it('waits to import until the deck loads, and offers a retry when it can’t', async () => {
