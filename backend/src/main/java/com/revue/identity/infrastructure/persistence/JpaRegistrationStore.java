@@ -1,9 +1,9 @@
 package com.revue.identity.infrastructure.persistence;
 
-import com.revue.AfterCommit;
 import com.revue.identity.application.RegistrationStore;
 import com.revue.identity.domain.Account;
 import com.revue.identity.domain.PasswordHash;
+import com.revue.shared.infrastructure.AfterCommit;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import org.slf4j.Logger;

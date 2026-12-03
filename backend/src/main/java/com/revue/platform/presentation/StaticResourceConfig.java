@@ -1,4 +1,4 @@
-package com.revue.platform.web;
+package com.revue.platform.presentation;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;

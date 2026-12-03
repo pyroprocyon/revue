@@ -1,4 +1,4 @@
-package com.revue.platform.web;
+package com.revue.platform.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

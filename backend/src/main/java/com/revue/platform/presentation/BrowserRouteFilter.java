@@ -1,4 +1,4 @@
-package com.revue.platform.web;
+package com.revue.platform.presentation;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

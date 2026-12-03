@@ -1,5 +1,7 @@
 package com.revue;
 
+import static com.tngtech.archunit.base.DescribedPredicate.alwaysTrue;
+import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
@@ -15,6 +17,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -27,6 +30,44 @@ class ArchitectureTests {
         .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
         .importPackages("com.revue");
 
+    private static final String COMPOSITION_ROOT = "com.revue";
+
+    private static final String SHARED = "com.revue.shared..";
+
+    private static final String[] ADAPTER_LAYERS = {"infrastructure", "presentation"};
+
+    private static final String[] JDK_ADAPTER_PACKAGES = {"java.sql..", "java.net.http..", "java.nio.file.."};
+
+    @Test
+    void everyClassLivesInModuleLayersOrTheCompositionRoot() {
+        checkPlacement(PRODUCTION);
+    }
+
+    static void checkPlacement(JavaClasses importedClasses) {
+        classes().that()
+            .resideOutsideOfPackage(COMPOSITION_ROOT)
+            .should()
+            .resideInAnyPackage(
+                "com.revue.*.domain..",
+                "com.revue.*.application..",
+                "com.revue.*.infrastructure..",
+                "com.revue.*.presentation..")
+            .check(importedClasses);
+        classes().that()
+            .resideInAPackage(COMPOSITION_ROOT)
+            .and()
+            .areTopLevelClasses()
+            .should()
+            .beMetaAnnotatedWith(Configuration.class)
+            .check(importedClasses);
+        noClasses().that()
+            .resideOutsideOfPackage(COMPOSITION_ROOT)
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage(COMPOSITION_ROOT)
+            .check(importedClasses);
+    }
+
     @Test
     void domainsDependOnlyOnTheirOwnModelsAndTheJavaLibrary() {
         checkDomainDependencies(PRODUCTION);
@@ -38,8 +79,9 @@ class ArchitectureTests {
             classes().that()
                 .resideInAPackage(domain)
                 .should()
-                .onlyDependOnClassesThat()
-                .resideInAnyPackage("java..", domain, "org.jspecify.annotations..")
+                .onlyDependOnClassesThat(
+                    resideInAnyPackage("java..", domain, "org.jspecify.annotations..")
+                        .and(not(resideInAnyPackage(JDK_ADAPTER_PACKAGES))))
                 .check(importedClasses);
         }
     }
@@ -60,7 +102,8 @@ class ArchitectureTests {
                         "java..",
                         ownContext + ".application..",
                         ownContext + ".domain..",
-                        "org.jspecify.annotations..").or(type(Service.class))
+                        "org.jspecify.annotations..").and(not(resideInAnyPackage(JDK_ADAPTER_PACKAGES)))
+                        .or(type(Service.class))
                         .or(type(Transactional.class))
                         .or(type(Propagation.class))
                         .or(type(Isolation.class)))
@@ -131,7 +174,38 @@ class ArchitectureTests {
     }
 
     @Test
+    void sharedCodeDependsOnNoModuleAndServesOnlyItsOwnLayer() {
+        checkSharedDependencies(PRODUCTION);
+    }
+
+    static void checkSharedDependencies(JavaClasses importedClasses) {
+        noClasses().that()
+            .resideInAPackage(SHARED)
+            .should()
+            .dependOnClassesThat(resideInAPackage("com.revue..").and(not(resideInAPackage(SHARED))))
+            .allowEmptyShould(true)
+            .check(importedClasses);
+        for (String layer : ADAPTER_LAYERS) {
+            noClasses().that()
+                .resideOutsideOfPackage(".." + layer + "..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage("com.revue.shared." + layer + "..")
+                .allowEmptyShould(true)
+                .check(importedClasses);
+        }
+    }
+
+    @Test
     void contextsDoNotReachIntoEachOther() {
-        slices().matching("com.revue.(*)..").should().notDependOnEachOther().check(PRODUCTION);
+        checkModuleIsolation(PRODUCTION);
+    }
+
+    static void checkModuleIsolation(JavaClasses importedClasses) {
+        slices().matching("com.revue.(*)..")
+            .should()
+            .notDependOnEachOther()
+            .ignoreDependency(alwaysTrue(), resideInAPackage(SHARED))
+            .check(importedClasses);
     }
 }

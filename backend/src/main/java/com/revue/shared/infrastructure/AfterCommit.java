@@ -1,4 +1,4 @@
-package com.revue;
+package com.revue.shared.infrastructure;
 
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;

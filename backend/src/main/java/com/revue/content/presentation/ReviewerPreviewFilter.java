@@ -1,8 +1,8 @@
 package com.revue.content.presentation;
 
-import com.revue.AcceptedEncodings;
 import com.revue.content.application.PublicSetService;
 import com.revue.content.application.PublicSetSummary;
+import com.revue.shared.presentation.AcceptedEncodings;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

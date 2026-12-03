@@ -1,4 +1,4 @@
-package com.revue;
+package com.revue.shared.presentation;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Collections;
