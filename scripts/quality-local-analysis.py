@@ -4,9 +4,11 @@
 SonarQube boots and the SonarQube for IDE scan runs while the browser tests run, instead of one after another.
 Measured November 17, 2026 on a 12-core WSL machine: the full gate took 368 s instead of 414 s, and the browser
 tests took about a minute longer.
+Set REVUE_LOCAL_E2E_WORKERS=1 to run local browser tests with one worker.
 """
 
 import importlib.util
+import os
 from pathlib import Path
 import signal
 import subprocess
@@ -15,10 +17,6 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = ("make", "check")
 IDE_SCAN = ("bash", "scripts/with-node.sh", "bash", "scripts/scan-sonar-ide.sh")
-BROWSER_TESTS = (
-    ("npx", "--no-install", "playwright", "install", "--only-shell", "chromium"),
-    ("npm", "run", "test:e2e"),
-)
 
 
 def load_server_analysis():
@@ -32,7 +30,12 @@ server_analysis = load_server_analysis()
 
 
 def run_browser_tests():
-    for command in BROWSER_TESTS:
+    workers = os.environ.get("REVUE_LOCAL_E2E_WORKERS", "2")
+    commands = (
+        ("npx", "--no-install", "playwright", "install", "--only-shell", "chromium"),
+        ("npm", "run", "test:e2e", "--", f"--workers={workers}"),
+    )
+    for command in commands:
         server_analysis.run_stoppable(("bash", "../scripts/with-node.sh", *command), cwd=ROOT / "frontend")
 
 
