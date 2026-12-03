@@ -152,6 +152,7 @@ export function DeckContent({
   const [cardActions, setCardActions] = useState<{
     opening: CardActionOpening;
     cards: DeckCard[];
+    visibleCards: DeckCard[];
     loadedOnly: boolean;
   } | null>(null);
   const [sheetCard, setSheetCard] = useState<DeckCard | null>(null);
@@ -411,6 +412,7 @@ export function DeckContent({
       setCardActions({
         opening: { id, trigger, confirmDelete: Boolean(detailCard) },
         cards: targets,
+        visibleCards: listed,
         loadedOnly: Boolean(pagination),
       });
     });
@@ -443,7 +445,9 @@ export function DeckContent({
 
   function finishCardDeletion(ids: readonly string[]) {
     const removed = new Set(ids);
-    const next = listed.find((card) => !removed.has(card.id));
+    const remaining = listed.filter((card) => !removed.has(card.id));
+    const neighbor = ids.length === 1 && cardActions ? cardAfterDeletion(cardActions.visibleCards, ids[0]) : null;
+    const next = remaining.find((card) => card.id === neighbor) ?? remaining[0];
     pendingFocus.current = next ? { row: next.id } : 'results';
     setSelectedId((current) => (current && !removed.has(current) ? current : (next?.id ?? null)));
     setSheetCard((current) => (current && removed.has(current.id) ? null : current));
