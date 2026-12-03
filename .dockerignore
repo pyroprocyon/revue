@@ -14,6 +14,7 @@ content/*
 **/node_modules
 backend/target
 frontend/dist
+frontend/public/favicon.ico
 frontend/public/icons
 frontend/coverage
 **/.idea

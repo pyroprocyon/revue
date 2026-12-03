@@ -1,5 +1,6 @@
 node_modules
 dist
+public/favicon.ico
 public/icons
 coverage
 **/.[Ee][Nn][Vv]
