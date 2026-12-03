@@ -123,6 +123,9 @@ test('saved review survives a lost response, exact retry, reload and removal', a
   await page.getByRole('button', { name: 'Reviewer settings' }).click();
   await page.getByRole('button', { name: 'Remove from Library: Published test set', exact: true }).click();
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(
+    page.getByText('Removed “Published test set” from your Library. Your progress is kept.', { exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Saved reviewers', exact: true })).toHaveCount(0);
   await page.goto('/sets/published-test-set');
   await page.getByRole('button', { name: 'Save to Library' }).click();
