@@ -273,7 +273,6 @@ describe('frontend architecture', () => {
   });
 
   const fixtureDirectory = mkdtempSync(join(tmpdir(), 'revue-architecture-'));
-  afterAll(() => rmSync(fixtureDirectory, { recursive: true, force: true }));
   const fixtureRoot = join(fixtureDirectory, 'src');
   const fixtureFiles = {
     './features/account/domain/account.ts': 'export type AccountId = string;',
@@ -550,4 +549,6 @@ describe('frontend architecture', () => {
   it.each(['application', 'infrastructure'])('keeps JSX out of the %s layer', async (layer) => {
     expect(await violations(`./features/account/${layer}/example.tsx`, 'export const value = 1;')).toHaveLength(1);
   });
+
+  afterAll(() => rmSync(fixtureDirectory, { recursive: true, force: true }));
 });
