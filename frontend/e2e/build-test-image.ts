@@ -31,7 +31,9 @@ export async function leaseTestImage(browserName: string) {
     interrupted = true;
     runner.kill(signal);
   };
-  process.on('SIGINT', stopBuild).on('SIGTERM', stopBuild);
+  // Playwright can exit the worker before its signal handler runs.
+  const stopBuildOnExit = () => stopBuild('SIGTERM');
+  process.on('SIGINT', stopBuild).on('SIGTERM', stopBuild).once('exit', stopBuildOnExit);
   const closed = new Promise<number | null>((resolve, reject) => {
     runner.once('error', reject);
     runner.once('close', resolve);
@@ -50,7 +52,7 @@ export async function leaseTestImage(browserName: string) {
       throw new Error(`Revue ${browserName} image runner exited before the image was ready (${status ?? 'signal'})`);
     }),
   ]).finally(() => {
-    process.off('SIGINT', stopBuild).off('SIGTERM', stopBuild);
+    process.off('SIGINT', stopBuild).off('SIGTERM', stopBuild).off('exit', stopBuildOnExit);
   });
 
   return {
