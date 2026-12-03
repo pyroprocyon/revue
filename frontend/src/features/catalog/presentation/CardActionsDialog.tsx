@@ -31,13 +31,15 @@ type BaseActions = Readonly<{
   onRemove: (ids: readonly string[]) => void;
 }>;
 
-type DeckActions = BaseActions &
+type DeckActions = Omit<BaseActions, 'onRemove'> &
   Readonly<{
     preview?: false;
     username: string;
     deckId: string;
     cards: readonly (CardActionItem & CardDeletionTarget)[];
     loadedOnly: boolean;
+    findAdjacentCard: (id: string) => string | null;
+    onRemove: (ids: readonly string[], adjacentCardId: string | null) => void;
   }>;
 
 type PreviewActions = BaseActions &
@@ -55,11 +57,14 @@ export default function CardActions(props: CardActionsProps) {
 
 type CheckState = 'idle' | 'checking' | 'unavailable' | 'changed' | 'unchanged' | 'signed-out' | 'outdated';
 
-function DeckCardActions({ username, deckId, cards, onRemove, ...dialog }: DeckActions) {
+function DeckCardActions({ username, deckId, cards, findAdjacentCard, onRemove, ...dialog }: DeckActions) {
   const gateway = useDeckGateway();
   const client = useQueryClient();
   const stillMounted = useStillMounted();
-  const pending = useRef<readonly CardDeletionTarget[]>([]);
+  const pending = useRef<{ targets: readonly CardDeletionTarget[]; adjacentCardId: string | null }>({
+    targets: [],
+    adjacentCardId: null,
+  });
   const checking = useRef(false);
   const [checkState, setCheckState] = useState<CheckState>('idle');
   const write = useDeckWrite({
@@ -69,9 +74,10 @@ function DeckCardActions({ username, deckId, cards, onRemove, ...dialog }: DeckA
   });
 
   async function finish() {
-    const ids = pending.current.map(({ id }) => id);
+    const { targets, adjacentCardId } = pending.current;
+    const ids = targets.map(({ id }) => id);
     await removeCachedCards(client, deckKeys.cardPages(username, deckId), new Set(ids));
-    if (stillMounted.current) onRemove(ids);
+    if (stillMounted.current) onRemove(ids, adjacentCardId);
   }
 
   async function checkResult() {
@@ -79,7 +85,7 @@ function DeckCardActions({ username, deckId, cards, onRemove, ...dialog }: DeckA
     checking.current = true;
     setCheckState('checking');
     try {
-      const result = await gateway.cardDeletionState(username, deckId, pending.current);
+      const result = await gateway.cardDeletionState(username, deckId, pending.current.targets);
       if (result === 'DELETED') {
         await finish();
         return true;
@@ -99,12 +105,16 @@ function DeckCardActions({ username, deckId, cards, onRemove, ...dialog }: DeckA
   function remove(ids: readonly string[]) {
     if (write.saving || checking.current || blockDeletion(checkState, write.state)) return;
     const selected = new Set(ids);
-    pending.current = cards
+    const targets = cards
       .filter(({ id }) => selected.has(id))
       .map(({ id, contentVersion }) => ({ id, contentVersion }));
-    if (!pending.current.length) return;
+    if (!targets.length) return;
+    pending.current = {
+      targets,
+      adjacentCardId: targets.length === 1 ? findAdjacentCard(targets[0].id) : null,
+    };
     setCheckState('idle');
-    void write.run(() => gateway.removeCards(username, deckId, pending.current), finish);
+    void write.run(() => gateway.removeCards(username, deckId, targets), finish);
   }
 
   function prepareDelete() {

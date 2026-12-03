@@ -1419,6 +1419,83 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
   await expect(page.getByRole('heading', { name: 'No cards to review yet' })).toBeVisible();
 });
 
+for (const change of ['removes the next card', 'appends a new card'] as const) {
+  test(`phone Delete uses the refreshed card order after another tab ${change}`, async ({ page, pilot }) => {
+    await page.setViewportSize({ width: 390, height: 763 });
+    await registerDeckLearner(page, pilot.origin);
+    const headers = await registrationHeaders(page.request);
+    const deck = await page.request.post('/api/v1/decks', { headers, data: { title: 'Card order' } });
+    expect(deck.status()).toBe(201);
+    const { id } = await deck.json();
+    const path = `/library/decks/${id}`;
+    const cardsPath = `/api/v1/decks/${id}/cards`;
+    for (const question of ['First question', 'Second question', 'Third question', 'Fourth question']) {
+      const created = await page.request.post(cardsPath, { headers, data: { question, answer: 'An answer' } });
+      expect(created.status()).toBe(201);
+    }
+
+    const removesNext = change === 'removes the next card';
+    const target = removesNext ? 'Second question' : 'Fourth question';
+    const next = removesNext ? 'Fourth question' : 'Fifth question';
+    await page.goto(path);
+    const rows = page.locator('[data-card-row]');
+    await expect(rows).toHaveText([/^First question/, /^Second question/, /^Third question/, /^Fourth question/]);
+    const targetRow = rows.filter({ hasText: target });
+    await targetRow.press('Enter');
+    await page
+      .getByRole('dialog', { name: target })
+      .getByRole('button', { name: 'Delete', exact: true })
+      .press('Enter');
+    const confirmation = page.getByRole('dialog', { name: 'Delete card?' });
+    await expect(confirmation.getByRole('button', { name: 'Keep card' })).toBeFocused();
+
+    const other = await page.context().newPage();
+    try {
+      await other.goto(path);
+      if (removesNext) {
+        const { items } = await (await other.request.get(cardsPath)).json();
+        const { id: cardId, contentVersion } = items[2];
+        const deletion = await other.request.post(`${cardsPath}/bulk-delete`, {
+          headers,
+          data: { cards: [{ id: cardId, contentVersion }] },
+        });
+        await expect(deletion).toBeOK();
+      } else {
+        const created = await other.request.post(cardsPath, { headers, data: { question: next, answer: 'An answer' } });
+        expect(created.status()).toBe(201);
+      }
+    } finally {
+      await other.close();
+    }
+    await page.bringToFront();
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    await expect(rows).toHaveText(
+      removesNext
+        ? [/^First question/, /^Second question/, /^Fourth question/]
+        : [/^First question/, /^Second question/, /^Third question/, /^Fourth question/, /^Fifth question/],
+    );
+
+    if (!removesNext) {
+      await page.route(
+        '**/cards/bulk-delete',
+        async (route) => {
+          const committed = await route.fetch();
+          expect(committed.ok()).toBe(true);
+          await route.abort('failed');
+        },
+        { times: 1 },
+      );
+      await page.route('**/cards/bulk-delete/check', (route) => route.fulfill({ status: 503 }), { times: 1 });
+    }
+    await confirmation.getByRole('button', { name: 'Delete card', exact: true }).press('Enter');
+    await expect(targetRow).toHaveCount(0);
+    if (!removesNext) await confirmation.getByRole('button', { name: 'Check again', exact: true }).click();
+    await expect(rows.filter({ hasText: next })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: next }).getByRole('heading', { name: next })).toBeFocused();
+  });
+}
+
 test('a failed card deletion keeps its confirmation, and Escape returns focus', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await registerDeckLearner(page, pilot.origin);
