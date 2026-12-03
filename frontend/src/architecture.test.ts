@@ -17,7 +17,9 @@ async function browserResolver(root: string) {
   const builder = await createBuilder({ root: dirname(root), mode: 'production' });
   const client = builder.environments.client;
   const resolveId = createIdResolver(client.config, { isProduction: true });
-  return (specifier: string, importer: string) => resolveId(client, specifier, importer);
+  const resolveRequire = createIdResolver(client.config, { isProduction: true, isRequire: true });
+  return (specifier: string, importer: string, isRequire = false) =>
+    (isRequire ? resolveRequire : resolveId)(client, specifier, importer);
 }
 
 function readProject(root: string) {
@@ -65,38 +67,43 @@ const allowedPackages = {
 interface Dependency {
   path: string;
   names: readonly string[];
+  isRequire?: boolean;
 }
 
 const everyExport = ['*'];
 
-function parseDependencies(file: string, source: string): Dependency[] {
+function parseDependencies(file: string, source: string) {
   const parsed = parseSync(file, source);
   expect(parsed.errors, file).toEqual([]);
-  const result: Dependency[] = [];
+  const imports: Dependency[] = [];
+  let usesRequire = false;
   const visitor = new Visitor({
+    Identifier: (node) => {
+      if (node.name === 'require') usesRequire = true;
+    },
     ImportDeclaration: (node) => {
       const names = node.specifiers.map((specifier) => {
         if (specifier.type === 'ImportDefaultSpecifier') return 'default';
         if (specifier.type === 'ImportNamespaceSpecifier') return '*';
         return exportName(specifier.imported);
       });
-      result.push({ path: node.source.value, names });
+      imports.push({ path: node.source.value, names });
     },
     ExportNamedDeclaration: (node) => {
       if (node.source) {
-        result.push({ path: node.source.value, names: node.specifiers.map(({ local }) => exportName(local)) });
+        imports.push({ path: node.source.value, names: node.specifiers.map(({ local }) => exportName(local)) });
       }
     },
     ExportAllDeclaration: (node) => {
-      result.push({ path: node.source.value, names: everyExport });
+      imports.push({ path: node.source.value, names: everyExport });
     },
     TSImportType: (node) => {
       let name = node.qualifier;
       while (name?.type === 'TSQualifiedName') name = name.left;
-      result.push({ path: node.source.value, names: name ? [name.name] : everyExport });
+      imports.push({ path: node.source.value, names: name ? [name.name] : everyExport });
     },
     TSExternalModuleReference: (node) => {
-      result.push({ path: node.expression.value, names: everyExport });
+      imports.push({ path: node.expression.value, names: everyExport, isRequire: true });
     },
     MemberExpression: (node) => {
       if (node.object.type !== 'MetaProperty' || node.object.meta.name !== 'import') return;
@@ -105,39 +112,44 @@ function parseDependencies(file: string, source: string): Dependency[] {
         (!node.computed && property.type === 'Identifier' && property.name === 'glob') ||
         (node.computed && property.type === 'Literal' && property.value === 'glob')
       ) {
-        result.push({ path: globImport, names: everyExport });
+        imports.push({ path: globImport, names: everyExport });
       }
     },
     ImportExpression: (node) => {
       if (node.source.type !== 'Literal' || typeof node.source.value !== 'string') {
         throw new Error(`${file}: imports must have a statically checkable path`);
       }
-      result.push({ path: node.source.value, names: everyExport });
+      imports.push({ path: node.source.value, names: everyExport });
     },
   });
   visitor.visit(parsed.program);
-  return result;
+  return { imports, usesRequire };
 }
 
 async function dependencies(file: string, source: string, root: string): Promise<Dependency[]> {
-  let imports = parseDependencies(file, source);
-  if (!imports.some((dependency) => dependency.path === globImport)) return imports;
+  const parsed = parseDependencies(file, source);
+  let imports = parsed.imports;
+  if (!parsed.usesRequire && !imports.some((dependency) => dependency.path === globImport)) return imports;
+  const required: Dependency[] = [];
 
   const entry = resolve(root, file);
   const bundle = await rolldown({
     input: entry,
-    external: (_id, importer) => Boolean(importer),
     plugins: [
       {
         name: 'architecture-source',
-        resolveId: (id) => (id === entry ? entry : null),
+        resolveId(id, importer, options) {
+          if (!importer) return id === entry ? entry : null;
+          if (options.kind === 'require-call') required.push({ path: id, names: everyExport, isRequire: true });
+          return { id, external: true };
+        },
         load: (id) => (id === entry ? source : null),
       },
       viteImportGlobPlugin({ root: dirname(root) }),
       {
         name: 'architecture-glob-imports',
         transform(code, id) {
-          if (id === entry) imports = parseDependencies(file, code);
+          if (id === entry) imports = parseDependencies(file, code).imports;
         },
       },
     ],
@@ -147,7 +159,7 @@ async function dependencies(file: string, source: string, root: string): Promise
   } finally {
     await bundle.close();
   }
-  return imports;
+  return [...imports, ...required];
 }
 
 function exportName(name: { type: 'Identifier'; name: string } | { type: 'Literal'; value: string }): string {
@@ -171,7 +183,7 @@ async function violations(file: string, source: string, tree = project): Promise
   const rejected = [];
   const layer = feature?.[2];
   for (const dependency of await dependencies(file, source, tree.root)) {
-    const target = await importTarget(file, dependency.path, tree);
+    const target = await importTarget(file, dependency, tree);
     if (dependency.path === globImport || violatesLayer(target, feature, shared)) {
       rejected.push(dependency.path);
     } else if (
@@ -222,7 +234,7 @@ async function innerLayerMayImport(
   if (!target.startsWith('/shared/') || checked.has(file)) return true;
   checked.add(file);
   for (const next of await dependencies(file, source, project.root)) {
-    const resolved = await importTarget(file, next.path, project);
+    const resolved = await importTarget(file, next, project);
     if (!(await innerLayerMayImport(resolved, next, allowed, project, checked))) return false;
   }
   return true;
@@ -234,12 +246,12 @@ function modulePath(specifier: string): string {
   return suffix === -1 ? specifier : specifier.slice(0, start + suffix);
 }
 
-async function importTarget(file: string, specifier: string, tree = project): Promise<string> {
+async function importTarget(file: string, { path: specifier, isRequire }: Dependency, tree = project): Promise<string> {
   const local = specifier.startsWith('.') || specifier.startsWith('/');
   const path = modulePath(specifier);
   const importer = resolve(tree.root, file);
   const resolveId = await tree.resolveId;
-  const resolved = await resolveId(path, importer);
+  const resolved = await resolveId(path, importer, isRequire);
   if (!local) {
     if (!resolved) return specifier;
     const packageName = /^(?:@[^/]+\/)?[^/]+/.exec(specifier)?.[0];
@@ -265,7 +277,7 @@ async function featureCycles(production: [string, string][]): Promise<string[]> 
     const targets = graph.get(from) ?? new Set<string>();
     graph.set(from, targets);
     for (const dependency of await dependencies(file, source, project.root)) {
-      const to = featureName(await importTarget(file, dependency.path));
+      const to = featureName(await importTarget(file, dependency));
       if (to && to !== from) targets.add(to);
     }
   }
@@ -311,6 +323,10 @@ describe('frontend architecture', () => {
   const fixtureFiles = {
     '../package.json': JSON.stringify({
       imports: {
+        '#conditional': {
+          require: './src/features/account/infrastructure/reader.ts',
+          import: './src/features/account/application/commands.ts',
+        },
         '#paths': './src/shared/navigation/paths.ts',
         '#screen': './src/features/account/presentation/Screen.tsx',
       },
@@ -321,6 +337,7 @@ describe('frontend architecture', () => {
       include: ['src/**/*.ts'],
     }),
     './features/account/application/implicit.ts': 'export type View = React.ReactNode;',
+    './features/account/infrastructure/reader.ts': 'export const read = String;',
     './features/account/infrastructure/local.ts':
       'namespace React { export type ReactNode = string; } export type View = React.ReactNode;',
     './shared/ui/view.ts': 'export type View = React.JSX.Element;',
@@ -445,6 +462,17 @@ describe('frontend architecture', () => {
     const file = './features/account/application/remap/example.ts';
     expect(await violations(file, "import '../../../../shared/safe-formatter';", fixtures)).toEqual([]);
     expect(await violations(file, "import { queryOptions } from '@tanstack/react-query';", fixtures)).toHaveLength(1);
+  });
+
+  it('checks bundled CommonJS imports using their require conditions', async () => {
+    const file = './features/account/presentation/screen.cjs';
+    expect(await violations(file, "module.exports = require('../infrastructure/reader');", fixtures)).toHaveLength(1);
+    expect(await violations(file, "module.exports = require('../application/commands');", fixtures)).toEqual([]);
+    expect(await violations(file, "module.exports = require('#conditional');", fixtures)).toHaveLength(1);
+    expect(await violations(file, "import('#conditional');", fixtures)).toEqual([]);
+    expect(
+      await violations(file, "module.exports = (require) => require('../infrastructure/reader');", fixtures),
+    ).toEqual([]);
   });
 
   it('checks package-import mappings against the resolved layer', async () => {
