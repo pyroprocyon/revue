@@ -166,6 +166,29 @@ test('a short desktop review keeps Show answer and the ratings in view', async (
     await expect(ratings.getByRole('button')).toHaveCount(4);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   }
+
+  const tall = { width: 1366, height: 900 };
+  const short = { width: 1366, height: 673 };
+  await page.setViewportSize(tall);
+  await page.goto(reviewPath);
+  const frame = page.locator('.review-card-frame');
+  const showAnswer = page.getByRole('button', { name: 'Show answer', exact: true });
+  await expect(frame).toHaveCSS('min-height', '480px');
+  await page.setViewportSize(short);
+  await expect(showAnswer).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  await page.setViewportSize(tall);
+  await expect(frame).toHaveCSS('min-height', '480px');
+  await page.getByText('Write an answer', { exact: false }).click();
+  await page.getByLabel('Your answer (optional)').fill('My answer before resizing.');
+  await showAnswer.click();
+  await expect(page.getByText('Your response', { exact: true })).toBeVisible();
+  const ratings = page.getByRole('group', { name: 'Rate your answer' });
+  await expect(ratings).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize(short);
+  await expect(ratings).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
 test('review completion keeps one centered card and a focused exit while the next topic loads', async ({
