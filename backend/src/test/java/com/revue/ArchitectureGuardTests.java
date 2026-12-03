@@ -103,9 +103,9 @@ class ArchitectureGuardTests {
     }
 
     @Test
-    void layeredClassesAndTheApplicationConfigurationArePlacedCorrectly() {
-        assertThatNoException().isThrownBy(
-            () -> ArchitectureTests.checkPlacement(importPlacementFixture(ArchitectureDomainFixtures.Value.class)));
+    void layeredClassesConfigurationAndPackageMetadataArePlacedCorrectly() throws ClassNotFoundException {
+        var metadata = Class.forName("com.revue.package-info");
+        assertThatNoException().isThrownBy(() -> ArchitectureTests.checkPlacement(importPlacementFixture(metadata)));
     }
 
     @ParameterizedTest

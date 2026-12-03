@@ -6,6 +6,8 @@ import { createBuilder, createIdResolver } from 'vite';
 import { rolldown } from 'rolldown';
 import { viteImportGlobPlugin } from 'rolldown/experimental';
 import { parseSync, Visitor } from 'rolldown/utils';
+import { API, SymbolFlags } from 'typescript/unstable/sync';
+import { SyntaxKind } from 'typescript/unstable/ast';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const sourceRoot = dirname(fileURLToPath(import.meta.url));
@@ -26,7 +28,30 @@ function readProject(root: string) {
     const file = './' + relative(root, path).split(sep).join('/');
     if (!isTestCode(file)) sources[file] = readFileSync(path, 'utf8');
   }
-  return { root, sources, resolveId: browserResolver(root) };
+  return { root, sources, resolveId: browserResolver(root), uiGlobals: implicitUiDependencies(root, sources) };
+}
+
+function implicitUiDependencies(root: string, sources: Record<string, string>): Map<string, string> {
+  const found = new Map<string, string>();
+  const config = resolve(root, '../tsconfig.json');
+  const api = new API({ cwd: dirname(config) });
+  try {
+    const project = api.updateSnapshot({ openProjects: [config] }).getProject(config);
+    if (!project) throw new Error(`Cannot load TypeScript project at ${config}`);
+    const candidates = Object.keys(sources).filter((file) =>
+      /^\.\/(?:shared|features\/[^/]+\/(?:domain|application|infrastructure))\/.*\.ts$/.test(file),
+    );
+    for (const name of ['React', 'ReactDOM', 'ReactDOMServer']) {
+      const symbol = project.checker.resolveName(name, SymbolFlags.Namespace | SymbolFlags.Alias);
+      if (!symbol?.declarations.some((node) => node.kind === SyntaxKind.NamespaceExportDeclaration)) continue;
+      for (const file of candidates) {
+        if (project.checker.getReferencesToSymbolInFile(resolve(root, file), symbol).length > 0) found.set(file, name);
+      }
+    }
+  } finally {
+    api.close();
+  }
+  return found;
 }
 
 const project = readProject(sourceRoot);
@@ -141,6 +166,8 @@ async function violations(file: string, source: string, tree = project): Promise
   if ((feature?.[2] === 'application' || feature?.[2] === 'infrastructure') && !file.endsWith('.ts')) {
     return [`${file}: ${feature[2]} code must use .ts because JSX belongs in presentation`];
   }
+  const uiGlobal = tree.uiGlobals.get(file);
+  if (feature && uiGlobal) return [`${file} -> ${uiGlobal}`];
   const rejected = [];
   const layer = feature?.[2];
   for (const dependency of await dependencies(file, source, tree.root)) {
@@ -182,7 +209,7 @@ async function innerLayerMayImport(
   project: ReturnType<typeof readProject>,
   checked = new Set<string>(),
 ): Promise<boolean> {
-  if (/[?#]/.test(dependency.path)) return false;
+  if (modulePath(dependency.path) !== dependency.path) return false;
   if (!target.startsWith('/')) {
     const names = allowed.get(target);
     return names !== undefined && dependency.names.length > 0 && dependency.names.every((name) => names.includes(name));
@@ -191,6 +218,7 @@ async function innerLayerMayImport(
   const file = '.' + target;
   const source = project.sources[file];
   if (source === undefined || isTestCode(file) || !file.endsWith('.ts')) return false;
+  if (project.uiGlobals.has(file)) return false;
   if (!target.startsWith('/shared/') || checked.has(file)) return true;
   checked.add(file);
   for (const next of await dependencies(file, source, project.root)) {
@@ -200,9 +228,15 @@ async function innerLayerMayImport(
   return true;
 }
 
+function modulePath(specifier: string): string {
+  const start = specifier.startsWith('#') ? 1 : 0;
+  const suffix = specifier.slice(start).search(/[?#]/);
+  return suffix === -1 ? specifier : specifier.slice(0, start + suffix);
+}
+
 async function importTarget(file: string, specifier: string, tree = project): Promise<string> {
   const local = specifier.startsWith('.') || specifier.startsWith('/');
-  const path = specifier.split(/[?#]/, 1)[0];
+  const path = modulePath(specifier);
   const importer = resolve(tree.root, file);
   const resolveId = await tree.resolveId;
   const resolved = await resolveId(path, importer);
@@ -275,6 +309,21 @@ describe('frontend architecture', () => {
   const fixtureDirectory = mkdtempSync(join(tmpdir(), 'revue-architecture-'));
   const fixtureRoot = join(fixtureDirectory, 'src');
   const fixtureFiles = {
+    '../package.json': JSON.stringify({
+      imports: {
+        '#paths': './src/shared/navigation/paths.ts',
+        '#screen': './src/features/account/presentation/Screen.tsx',
+      },
+    }),
+    '../tsconfig.json': JSON.stringify({
+      compilerOptions: { types: [], skipLibCheck: true },
+      files: [join(dirname(fileURLToPath(import.meta.resolve('@types/react/package.json'))), 'index.d.ts')],
+      include: ['src/**/*.ts'],
+    }),
+    './features/account/application/implicit.ts': 'export type View = React.ReactNode;',
+    './features/account/infrastructure/local.ts':
+      'namespace React { export type ReactNode = string; } export type View = React.ReactNode;',
+    './shared/ui/view.ts': 'export type View = React.JSX.Element;',
     './features/account/domain/account.ts': 'export type AccountId = string;',
     './features/account/application/commands.ts': 'export interface AccountCommands {}',
     './features/account/presentation/Screen.tsx': 'export const Screen = () => <p />;',
@@ -396,6 +445,21 @@ describe('frontend architecture', () => {
     const file = './features/account/application/remap/example.ts';
     expect(await violations(file, "import '../../../../shared/safe-formatter';", fixtures)).toEqual([]);
     expect(await violations(file, "import { queryOptions } from '@tanstack/react-query';", fixtures)).toHaveLength(1);
+  });
+
+  it('checks package-import mappings against the resolved layer', async () => {
+    const file = './features/account/application/example.ts';
+    expect(await violations(file, "export * from '#paths';", fixtures)).toEqual([]);
+    expect(await violations(file, "export * from '#screen';", fixtures)).toHaveLength(1);
+    expect(await violations(file, "import '#paths?url';", fixtures)).toHaveLength(1);
+  });
+
+  it('checks ambient React types directly and through shared modules while allowing a local namespace', async () => {
+    const implicit = './features/account/application/implicit.ts';
+    const local = './features/account/infrastructure/local.ts';
+    expect(await violations(implicit, fixtures.sources[implicit], fixtures)).toHaveLength(1);
+    expect(await violations(local, fixtures.sources[local], fixtures)).toEqual([]);
+    expect(await violations(local, "import '../../../shared/ui/view';", fixtures)).toHaveLength(1);
   });
 
   it('checks assets loaded by an inner-layer glob', async () => {
