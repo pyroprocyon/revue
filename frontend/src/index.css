@@ -914,7 +914,7 @@ details[open] > .review-draft-toggle > .draft-icon::before {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.125rem;
     padding: var(--wrapped-nav-padding);
-    border-radius: 0.75rem;
+    border-radius: calc(var(--radius-inset) + var(--wrapped-nav-padding));
   }
   .workspace-navigation .workspace-link {
     min-width: 0;

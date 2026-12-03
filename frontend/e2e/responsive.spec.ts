@@ -723,6 +723,7 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
   await page.getByLabel('Confirm password').fill(password);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page).toHaveURL(/\/today$/);
+  const navigation = page.getByRole('navigation', { name: 'Your workspace' });
 
   for (const [width, height, textSize] of [
     [390, 844, '100%'],
@@ -737,6 +738,7 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
     await page.evaluate((size) => {
       document.documentElement.style.fontSize = size;
     }, textSize);
+    if (width === 390) await expect(navigation).toHaveCSS('border-top-left-radius', '999px');
     const tablet = width >= 640 && width < 1024;
     const tabletHeaderPositions: number[][] = [];
     const headingEdges: number[] = [];
@@ -757,7 +759,7 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
       headingEdges.push((await heading.boundingBox())!.x);
       if (destination === 'Help' && width < 1024) await expect(link).toHaveCount(0);
       else await expect(link).toHaveAttribute('aria-current', 'page');
-      await expect(page.getByRole('navigation', { name: 'Your workspace' })).toHaveCount(1);
+      await expect(navigation).toHaveCount(1);
       await expect(page.getByRole('link', { name: 'Browse reviewers', exact: true })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
@@ -773,7 +775,6 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
 
       if (tablet) {
         const brand = page.getByRole('link', { name: 'Revue', exact: true });
-        const navigation = page.getByRole('navigation', { name: 'Your workspace' });
         await expect(brand).toBeVisible();
         const boxes = await Promise.all([brand, navigation].map((element) => element.boundingBox()));
         expect(boxes[1]!.x).toBeCloseTo((await heading.boundingBox())!.x);
@@ -822,9 +823,9 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
           expect(control!.y).toBeLessThan(label!.y + label!.height);
         }
         if (width === 390) {
-          const navigation = (await page.getByRole('navigation', { name: 'Your workspace' }).boundingBox())!;
+          const navBox = (await navigation.boundingBox())!;
           const action = (await signOut.boundingBox())!;
-          expect(action.y + action.height).toBeLessThanOrEqual(navigation.y);
+          expect(action.y + action.height).toBeLessThanOrEqual(navBox.y);
         }
       }
       await page.screenshot({ path: info.outputPath(`${destination.toLowerCase()}-${width}.png`), fullPage: true });
@@ -836,6 +837,18 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
       for (const header of tabletHeaderPositions) expect(header).toEqual(tabletHeaderPositions[0]);
     }
   }
+
+  await page.evaluate(() => document.documentElement.style.setProperty('--radius-inset', '0.375rem'));
+  const { outerRadius, innerRadius, inset } = await navigation.evaluate((element) => {
+    const outer = getComputedStyle(element);
+    const inner = getComputedStyle(element.querySelector('[aria-current="page"]')!);
+    return {
+      outerRadius: Number.parseFloat(outer.borderTopLeftRadius),
+      innerRadius: Number.parseFloat(inner.borderTopLeftRadius),
+      inset: Number.parseFloat(outer.paddingTop) + Number.parseFloat(outer.borderTopWidth),
+    };
+  });
+  expect(outerRadius).toBeCloseTo(innerRadius + inset);
 });
 
 test('only Android phones get the larger workspace navigation inset', async ({ browser, pilot }, info) => {
