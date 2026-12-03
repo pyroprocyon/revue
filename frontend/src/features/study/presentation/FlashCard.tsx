@@ -157,7 +157,7 @@ export function FlashCard({
   const dockRef = useRef<HTMLDivElement>(null);
   useActionFrame(dockRef);
   const ratingMeasureRef = useRef<HTMLDivElement>(null);
-  const referenceFrameSize = useRef({ width: 0, height: 0 });
+  const referenceFrameSize = useRef({ width: 0, viewportHeight: 0, height: 0 });
   const revealDockHeight = useRef<number | null>(null);
   const dockResize = useRef<Animation | null>(null);
   const recallHintDescription = showRecallHint && !answerShown ? recallHintId : undefined;
@@ -194,7 +194,12 @@ export function FlashCard({
       const availableHeight = ratingsHeight ? review.clientHeight - topPadding - ratingsHeight : 0;
       const maximumHeight = availableHeight - REVEALED_CARD_GAP;
       const width = frame.clientWidth;
-      if (!learnerAnswer || width !== referenceFrameSize.current.width) {
+      const viewportHeight = window.innerHeight;
+      if (
+        !learnerAnswer ||
+        width !== referenceFrameSize.current.width ||
+        viewportHeight !== referenceFrameSize.current.viewportHeight
+      ) {
         frame.style.removeProperty(FITTED_CARD_HEIGHT);
         const reference = frame.querySelector<HTMLElement>('.review-reference-text');
         if (reference) {
@@ -203,7 +208,7 @@ export function FlashCard({
             fitAnswerText(reference, REFERENCE_TYPE_SIZES, () => frame.offsetHeight <= maximumHeight);
           }
         }
-        referenceFrameSize.current = { width, height: frame.getBoundingClientRect().height };
+        referenceFrameSize.current = { width, viewportHeight, height: frame.getBoundingClientRect().height };
       }
 
       const naturalHeight = referenceFrameSize.current.height;
@@ -220,10 +225,12 @@ export function FlashCard({
     const resize = new ResizeObserver(fit);
     resize.observe(review);
     resize.observe(ratingMeasure);
+    window.addEventListener('resize', fit);
     editor?.addEventListener('toggle', fit);
     document.fonts?.addEventListener('loadingdone', fit);
     return () => {
       resize.disconnect();
+      window.removeEventListener('resize', fit);
       editor?.removeEventListener('toggle', fit);
       document.fonts?.removeEventListener('loadingdone', fit);
     };
