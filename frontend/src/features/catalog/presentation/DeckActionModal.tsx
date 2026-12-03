@@ -146,14 +146,14 @@ export function DeckActionCloseButton({
   onClose,
   quiet,
 }: Readonly<{ label: string; onClose: () => void; quiet?: boolean }>) {
-  const style = quiet ? 'size-[44px] text-ink' : `${glassOutlineSurface} size-[48px] border text-accent-strong`;
+  const style = quiet ? '-m-[2px] text-ink' : `${glassOutlineSurface} border text-accent-strong`;
   const icon = <X aria-hidden="true" className="size-[min(1rem,24px)]" />;
   return (
     <IconButton
       label={label}
       data-deck-dialog-focus=""
       onClick={onClose}
-      className={`${roundIconButton} shrink-0 ${style}`}
+      className={`${roundIconButton} size-[48px] shrink-0 ${style}`}
     >
       {quiet ? (
         <span className={`${glassOutlineSurface} grid size-[34px] place-items-center rounded-full border`}>{icon}</span>

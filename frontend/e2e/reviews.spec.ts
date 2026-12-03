@@ -559,11 +559,10 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     await page.getByRole('button', { name: 'Show answer' }).focus();
     await page.keyboard.press('Enter');
     const rotatingCard = page.locator('[data-card-frame]');
-    const flipMs = width >= 640 ? 480 : 360;
-    await expect(rotatingCard).toHaveCSS('transition-duration', width === 320 ? '0s' : `${flipMs / 1000}s`);
+    await expect(rotatingCard).toHaveCSS('transition-duration', width === 320 ? '0s' : '0.36s');
     await expect(page.locator('.animate-review-actions-in')).toHaveCSS(
       'animation-duration',
-      width === 320 ? '0s' : `${flipMs / 2000}s`,
+      width === 320 ? '0s' : '0.18s',
     );
     const revealedHeight = await settledCardHeight(rotatingCard);
     await expect(page.getByRole('heading', { name: 'Test answer', exact: true })).toBeFocused();
@@ -624,6 +623,20 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     await expect(ratings).toBeVisible();
     await ratingsBeforeFlip.dispose();
     expect(await settledCardHeight(rotatingCard)).toBe(revealedHeight);
+    if (width === 768 || width === 1366) {
+      const reversedDuringFlip = await backToQuestion.evaluate(async (button: HTMLButtonElement) => {
+        const card = button.closest('[data-card-frame]')!;
+        await Promise.all(card.getAnimations().map((animation) => animation.finished));
+        button.click();
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const flipping = card.getAnimations().some((animation) => animation.playState === 'running');
+        card.querySelector<HTMLButtonElement>('.review-front button')!.click();
+        return flipping;
+      });
+      expect(reversedDuringFlip).toBe(true);
+      await expect(page.getByRole('heading', { name: 'Test answer', exact: true })).toBeFocused();
+      await expect(ratings).toBeVisible();
+    }
     const measured = await frame.evaluate((stop) => stop());
     expect(measured.final, `card frame at ${width} × ${height} / ${textSize}`).toEqual(measured.initial);
     await frame.dispose();

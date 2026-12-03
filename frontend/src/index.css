@@ -1999,12 +1999,6 @@ details[open] > .review-draft-toggle > .draft-icon::before {
   padding-block-start: var(--page-top-gutter);
 }
 
-@media (width >= 40rem) {
-  :root {
-    --card-flip: 480ms;
-  }
-}
-
 @media (width < 40rem) and (pointer: coarse) {
   html:has(.workspace-layout, .study-layout, .reviewer-preview) {
     overscroll-behavior-y: none;
@@ -2149,8 +2143,6 @@ details[open] > .review-draft-toggle > .draft-icon::before {
       inset 0 0 0 1px color-mix(in srgb, var(--revue-indigo) 6%, var(--color-surface)),
       inset 0 1px 0 var(--color-surface),
       var(--shadow-control);
-    -webkit-backdrop-filter: var(--floating-control-filter, none);
-    backdrop-filter: var(--floating-control-filter, none);
   }
 
   .glass-outline-control {
