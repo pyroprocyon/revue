@@ -14,6 +14,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "scripts/run-e2e.py"
 MANAGED_TAG = "revue-e2e-app:run-8586b7b9-92cc-4d2f-801a-b30269eca12a"
+OWNER_KEY = "com.revuetayo.e2e.owner"
+OWNER = "c9ba8f8d99484fb98773cfcf3572705c"
 
 FAKE_DOCKER = """#!/usr/bin/env python3
 import json, os, signal, sys, time
@@ -24,7 +26,9 @@ if sys.argv[1:3] == ["buildx", "build"]:
     sys.exit(int(os.environ.get("BUILD_STATUS", "0")))
 if sys.argv[1:3] == ["image", "ls"]:
     print(os.environ.get("OWNED_IMAGE", ""))
-if sys.argv[1:3] == ["image", "inspect"]:
+if sys.argv[1:5] == ["image", "inspect", "--format", "{{.Id}}"]:
+    print("test-prebuilt-image")
+elif sys.argv[1:3] == ["image", "inspect"]:
     print(json.dumps({"Created": os.environ["CREATED"],
                       "Config": {"Labels": {os.environ["LABEL_KEY"]: os.environ["LABEL_VALUE"]}}}))
 if sys.argv[1:3] == ["image", "rm"]:
@@ -38,6 +42,12 @@ if sys.argv[1:3] == ["ps", "--format"]:
     print(os.environ.get("RUNNING_CONTAINERS", ""))
 if sys.argv[1:3] == ["ps", "--all"]:
     print(os.environ.get("REFERENCING_CONTAINERS", ""))
+if sys.argv[1:4] == ["buildx", "history", "ls"]:
+    print(os.environ.get("BUILD_HISTORY", ""))
+if sys.argv[1:3] == ["volume", "ls"]:
+    print("\\n".join(json.loads(os.environ.get("DETACHED_VOLUMES", "{}"))))
+if sys.argv[1:3] == ["volume", "inspect"]:
+    print(json.dumps(json.loads(os.environ["DETACHED_VOLUMES"])[sys.argv[-1]]))
 """
 
 TEST_COMMAND = """import json, os, signal, sys, time
@@ -45,6 +55,8 @@ if os.environ.get("IGNORE_INTERRUPT") == "1":
     signal.signal(signal.SIGINT, signal.SIG_IGN)
 with open(os.environ["EVENTS"], "a") as log:
     print(json.dumps(["test", os.environ.get("REVUE_APP_IMAGE"), *sys.argv[1:]]), file=log)
+if os.environ.get("REPORT_OWNER") == "1":
+    print(os.environ.get("REVUE_E2E_OWNER", ""))
 time.sleep(int(os.environ.get("TEST_SECONDS", "0")))
 sys.exit(int(os.environ.get("TEST_STATUS", "0")))"""
 
@@ -85,6 +97,14 @@ class ImageLifecycleTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls(), [["test", "preview:keep", "--grep", "one journey"]])
 
+    def test_managed_and_prebuilt_runs_identify_their_scratch_volumes(self):
+        self.write_owner()
+        for image in ("", "preview:keep"):
+            with self.subTest(image=image):
+                result = self.run_e2e(REVUE_APP_IMAGE=image, REVUE_E2E_OWNER="foreign", REPORT_OWNER="1")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(OWNER, result.stdout.splitlines())
+
     def test_missing_command_fails_before_docker_work(self):
         result = subprocess.run([sys.executable, str(RUNNER), "missing-playwright-executable"],
                                 env=self.env, capture_output=True, text=True, timeout=5)
@@ -118,6 +138,64 @@ class ImageLifecycleTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(RUNNER), "playwright", "test", *args],
                               env=self.env, capture_output=True, text=True, timeout=15)
 
+    def run_direct_playwright(self, *, kill_worker=False, **overrides):
+        frontend = ROOT / "frontend"
+        playwright = frontend / "node_modules/.bin/playwright"
+        if not shutil.which("node") or not playwright.is_file():
+            self.skipTest("Direct Playwright checks require Node and the frontend npm install")
+        temporary = self.events.parent
+        config = temporary / "playwright.config.cjs"
+        (temporary / "package.json").write_text('{"type":"module"}')
+        config.write_text("module.exports = " + json.dumps({"globalSetup": str(frontend / "e2e/build-test-image.ts"),
+                                                            "reporter": "line", "workers": 1}))
+        spec = temporary / "image.spec.ts"
+        expected_image = json.dumps(overrides.get("REVUE_APP_IMAGE"))
+        interrupt = "process.kill(process.pid, 'SIGKILL');" if kill_worker else ""
+        spec.write_text(f"""import {{ test, expect }} from {json.dumps(str(frontend / 'e2e/fixtures.ts'))};
+test.use({{ baseURL: 'http://127.0.0.1:1' }});
+test('worker acquires the app image', async ({{ appImage }}) => {{
+  expect(appImage.image).toMatch({expected_image} ?? /^revue-e2e-app:run-/);
+  expect(appImage.owner).toBe('{OWNER}');
+  {interrupt}
+}});
+""")
+        self.write_owner()
+        return subprocess.run([str(playwright), "test", "--config", str(config)], cwd=frontend,
+                              env={**self.env, **overrides}, capture_output=True, text=True, timeout=20)
+
+    def test_direct_playwright_uses_a_managed_image_for_its_worker(self):
+        result = self.run_direct_playwright()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        build, cleanup = self.calls()
+        self.assertEqual(build[:2], ["buildx", "build"])
+        tag = build[build.index("--tag") + 1]
+        self.assertEqual(cleanup, ["image", "rm", "--no-prune", tag])
+
+    def test_failed_direct_build_still_cleans_partial_export(self):
+        result = self.run_direct_playwright(BUILD_STATUS="18", OWNED_IMAGE="image-created-before-build-failed")
+        self.assertNotEqual(result.returncode, 0)
+        build, probe, cleanup = self.calls()
+        self.assertEqual(build[:2], ["buildx", "build"])
+        tag = build[build.index("--tag") + 1]
+        self.assertEqual(probe, ["image", "ls", "--filter", f"reference={tag}", "--quiet"])
+        self.assertEqual(cleanup, ["image", "rm", "--no-prune", tag])
+
+    def test_direct_prebuilt_image_gets_a_volume_owner_without_rebuilding(self):
+        result = self.run_direct_playwright(REVUE_APP_IMAGE="preview:keep")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.calls(), [["image", "inspect", "--format", "{{.Id}}", "preview:keep"]])
+
+    def test_killed_direct_worker_releases_the_managed_image(self):
+        result = self.run_direct_playwright(kill_worker=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SIGKILL", result.stdout + result.stderr)
+        deadline = time.monotonic() + 5
+        while len(self.calls()) < 2 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        build, cleanup = self.calls()
+        tag = build[build.index("--tag") + 1]
+        self.assertEqual(cleanup, ["image", "rm", "--no-prune", tag])
+
     def test_prebuilt_run_holds_lease_without_changing_supplied_image(self):
         self.cancel_e2e({**self.env, "TEST_SECONDS": "60", "REVUE_APP_IMAGE": MANAGED_TAG},
                         expected_calls=[["test", MANAGED_TAG, "--grep", "one journey"]])
@@ -130,13 +208,15 @@ class ImageLifecycleTests(unittest.TestCase):
         self.assertEqual(probe, ["image", "ls", "--filter", f"reference={tag}", "--quiet"])
         self.assertEqual(cleanup, ["image", "rm", "--no-prune", tag])
 
-    def prune_managed_image(self, **overrides):
-        owner = "c9ba8f8d99484fb98773cfcf3572705c"
+    def write_owner(self):
         owner_file = Path(self.env["HOME"]) / ".cache/revue/e2e-image-owner"
         owner_file.parent.mkdir(parents=True, exist_ok=True)
-        owner_file.write_text(owner)
+        owner_file.write_text(OWNER)
+
+    def prune_managed_image(self, **overrides):
+        self.write_owner()
         env = {**self.env, "OWNED_IMAGE": MANAGED_TAG + "\npreview:keep", "CREATED": "2020-01-01T00:00:00.012309907Z",
-               "LABEL_KEY": "com.revuetayo.e2e.owner", "LABEL_VALUE": owner, **overrides}
+               "LABEL_KEY": OWNER_KEY, "LABEL_VALUE": OWNER, **overrides}
         result = subprocess.run([sys.executable, str(RUNNER), "--prune"], env=env,
                                 capture_output=True, text=True, timeout=5)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -172,6 +252,43 @@ class ImageLifecycleTests(unittest.TestCase):
                                 capture_output=True, text=True, timeout=5)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("buildx", {call[0] for call in self.calls()})
+
+    def test_cache_cleanup_waits_for_running_builds(self):
+        for statuses, should_prune in (("Completed\nRunning\nError", False), ("Completed\nError", True)):
+            with self.subTest(statuses=statuses):
+                self.events.write_text("")
+                result = subprocess.run([sys.executable, str(RUNNER), "--prune"],
+                                        env={**self.env, "BUILD_HISTORY": statuses},
+                                        capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                prunes = [call for call in self.calls() if call[:2] == ["buildx", "prune"]]
+                self.assertEqual(bool(prunes), should_prune)
+                if should_prune:
+                    self.assertIn("type!=exec.cachemount", prunes[0])
+
+    def test_idle_prune_removes_only_stale_owned_detached_test_data(self):
+        self.write_owner()
+        volumes = {}
+        for case in ("old", "fresh", "foreign", "legacy", "other-volume", "preview"):
+            project = f"revue-e2e-chromium-01234567-{len(volumes):03x}"
+            if case == "preview":
+                project = "revue-iphone-preview"
+            labels = {"com.docker.compose.project": project, "com.docker.compose.volume": "data"}
+            if case != "legacy":
+                labels[OWNER_KEY] = "foreign" if case == "foreign" else OWNER
+            if case == "other-volume":
+                labels["com.docker.compose.volume"] = "other"
+            volumes[project + "_data"] = {"CreatedAt": "2099-01-01T00:00:00Z" if case == "fresh"
+                                           else "2020-01-01T00:00:00Z", "Labels": labels}
+        result = subprocess.run([sys.executable, str(RUNNER), "--prune"],
+                                env={**self.env, "DETACHED_VOLUMES": json.dumps(volumes)},
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        volume_list, = [call for call in self.calls() if call[:2] == ["volume", "ls"]]
+        self.assertIn("dangling=true", volume_list)
+        self.assertIn(f"label={OWNER_KEY}={OWNER}", volume_list)
+        self.assertEqual([call for call in self.calls() if call[:2] == ["volume", "rm"]],
+                         [["volume", "rm", "revue-e2e-chromium-01234567-000_data"]])
 
     def test_failed_cleanup_preserves_the_test_exit_status(self):
         result = self.run_e2e(TEST_STATUS="17", CLEANUP_STATUS="1")
