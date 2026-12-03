@@ -21,8 +21,17 @@ export default function checkPrebuiltTestImage() {
 export async function leaseTestImage(browserName: string) {
   const runner = spawn('python3', ['scripts/run-e2e.py', process.execPath, '-e', HOLD_IMAGE], {
     cwd: ROOT,
+    // The worker releases a ready image after Compose teardown, including on Ctrl+C.
+    detached: true,
     stdio: ['pipe', 'pipe', 'inherit'],
   });
+  let interrupted = false;
+  const stopBuild = (signal: NodeJS.Signals) => {
+    if (interrupted) return;
+    interrupted = true;
+    runner.kill(signal);
+  };
+  process.on('SIGINT', stopBuild).on('SIGTERM', stopBuild);
   const closed = new Promise<number | null>((resolve, reject) => {
     runner.once('error', reject);
     runner.once('close', resolve);
@@ -31,8 +40,8 @@ export async function leaseTestImage(browserName: string) {
     const output = createInterface({ input: runner.stdout });
     output.on('line', (line) => {
       const match = /^REVUE_E2E_READY (\S+) ([0-9a-f]{32})$/.exec(line);
-      if (match) resolve({ image: match[1], owner: match[2] });
-      else console.log(line);
+      if (!match) console.log(line);
+      else if (!interrupted) resolve({ image: match[1], owner: match[2] });
     });
   });
   const image = await Promise.race([
@@ -40,7 +49,9 @@ export async function leaseTestImage(browserName: string) {
     closed.then((status) => {
       throw new Error(`Revue ${browserName} image runner exited before the image was ready (${status ?? 'signal'})`);
     }),
-  ]);
+  ]).finally(() => {
+    process.off('SIGINT', stopBuild).off('SIGTERM', stopBuild);
+  });
 
   return {
     ...image,
