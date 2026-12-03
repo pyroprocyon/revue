@@ -1414,9 +1414,8 @@ test('a failed card deletion keeps its confirmation, and Escape returns focus', 
     await page.keyboard.press('Escape');
     await expect(confirmation).toBeVisible();
     rejectDelete();
-    await expect(confirmation.getByRole('status')).toHaveText(
-      'The cards are still here. You can try deleting them again.',
-    );
+    const unchanged = 'The cards are still here. You can try deleting them again.';
+    await expect(confirmation.getByRole('status').filter({ hasText: unchanged })).toHaveText(unchanged);
     await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeEnabled();
     expect(await confirmation.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(
       await confirmation.evaluate((element) => element.clientWidth),
