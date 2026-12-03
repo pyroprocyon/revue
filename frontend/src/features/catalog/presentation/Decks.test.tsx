@@ -681,8 +681,9 @@ describe('personal decks', () => {
     const reactLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     api({ oldCardPages: true });
     renderApp(deckPage);
-    const heading = await screen.findByRole('heading', { name: 'Something went wrong', level: 1 });
-    expect(document.activeElement).toBe(heading);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Something went wrong', level: 1 })),
+    );
     expect(screen.getByText('This page stopped working. Cards and progress you saved are safe.')).toBeDefined();
     expect(screen.getByRole('link', { name: 'Go to Today' }).getAttribute('href')).toBe('/today');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
