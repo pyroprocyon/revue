@@ -298,13 +298,14 @@ test.describe('on a touch screen', () => {
     const start = page.getByRole('link', { name: 'Start review', exact: true });
     await expect(confirmation.getByRole('button')).toHaveCount(1);
     await expect(confirmation.getByRole('button', { name: 'Dismiss notification' })).toBeVisible();
+    await expect(confirmation).toHaveCSS('backdrop-filter', /^blur\(/);
     await expect(start).toBeInViewport({ ratio: 1 });
     await expect(start).toHaveText('Start');
     const glass = await page.getByRole('button', { name: 'Add cards', exact: true }).evaluate((button) => {
       const style = getComputedStyle(button);
       return { gradient: style.backgroundImage, shadow: style.boxShadow, blur: style.backdropFilter };
     });
-    expect(glass.blur).toMatch(/^blur\(/);
+    expect(glass.blur).toBe('none');
     const select = page.getByRole('button', { name: 'Select cards', exact: true });
     await expect(select).toHaveCSS('background-image', glass.gradient);
     await expect(select).toHaveCSS('box-shadow', glass.shadow);

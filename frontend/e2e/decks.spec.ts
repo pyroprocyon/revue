@@ -1780,6 +1780,25 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
       await page.evaluate(() => document.fonts.ready);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       if (screen === 'deck') {
+        const select = page.getByRole('button', { name: 'Select cards', exact: true });
+        await select.click();
+        const selection = page.getByRole('dialog', { name: 'Select cards', exact: true });
+        const close = selection.getByRole('button', { name: 'Close selection', exact: true });
+        const [target, circle, title] = await Promise.all([
+          close.boundingBox(),
+          close.locator(':scope > span').boundingBox(),
+          selection.getByRole('heading').boundingBox(),
+        ]);
+        expect(target!.width).toBe(48);
+        expect(target!.height).toBe(48);
+        expect(circle!.width).toBe(34);
+        expect(circle!.height).toBe(34);
+        expect(circle!.x - target!.x).toBeCloseTo(7);
+        expect(circle!.y - target!.y).toBeCloseTo(7);
+        expect(target!.x).toBeGreaterThanOrEqual(title!.x + title!.width);
+        await expect(close).toBeInViewport({ ratio: 1 });
+        await close.click({ position: { x: 24, y: 3 } });
+        await expect(selection).toBeHidden();
         if (label === 'phone') {
           const help = (await page.getByRole('link', { name: 'Help', exact: true }).boundingBox())!;
           const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
