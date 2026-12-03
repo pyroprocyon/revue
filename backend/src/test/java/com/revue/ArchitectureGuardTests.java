@@ -9,9 +9,11 @@ import com.revue.identity.domain.ArchitectureDomainFixtures;
 import com.revue.identity.infrastructure.ArchitectureInfrastructureFixtures;
 import com.revue.identity.presentation.ArchitecturePresentationFixtures;
 import com.revue.reviews.domain.ReviewRating;
+import com.revue.shared.application.ArchitectureSharedUseCase;
 import com.revue.shared.infrastructure.ArchitectureSharedFixtures;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import example.ArchitectureOutsideRoot;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,6 +42,8 @@ class ArchitectureGuardTests {
             Arguments
                 .of(ArchitectureDomainFixtures.SecurityLeak.class, "org.springframework.security.core.Authentication"),
             Arguments.of(ArchitectureDomainFixtures.ForeignDomainLeak.class, "com.revue.reviews.domain.ReviewRating"),
+            Arguments.of(ArchitectureDomainFixtures.FilePrinter.class, "java.io.PrintWriter"),
+            Arguments.of(ArchitectureDomainFixtures.FileLeak.class, "java.io.FileInputStream"),
             Arguments.of(ArchitectureDomainFixtures.JdbcLeak.class, "java.sql.Connection"));
     }
 
@@ -119,6 +123,18 @@ class ArchitectureGuardTests {
     }
 
     @Test
+    void placementChecksAllPackagesInTheCompiledOutput() {
+        var output = ArchitectureTests.importOutputOf(ArchitectureOutsideRoot.class);
+        assertThatThrownBy(() -> ArchitectureTests.checkPlacement(output)).isInstanceOf(AssertionError.class)
+            .hasMessageContaining(ArchitectureOutsideRoot.class.getName());
+    }
+
+    @Test
+    void domainCanUseInMemoryStreams() {
+        ArchitectureTests.checkDomainDependencies(importFixture(ArchitectureDomainFixtures.InMemory.class));
+    }
+
+    @Test
     void adaptersCanUseSharedCodeFromTheirOwnLayer() {
         var classes = importSharedFixture(ArchitectureInfrastructureFixtures.UsesSharedInfrastructure.class);
         assertThatNoException().isThrownBy(() -> ArchitectureTests.checkSharedDependencies(classes));
@@ -135,6 +151,7 @@ class ArchitectureGuardTests {
 
     static Stream<Arguments> invalidSharedDependencies() {
         return Stream.of(
+            Arguments.of(ArchitectureSharedUseCase.class, ArchitectureSharedUseCase.class.getName()),
             Arguments.of(ArchitectureSharedFixtures.ModuleLeak.class, ArchitectureDomainFixtures.Value.class.getName()),
             Arguments.of(
                 ArchitecturePresentationFixtures.SharedInfrastructureLeak.class,

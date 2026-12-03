@@ -1,19 +1,31 @@
 package com.revue;
 
-import static com.tngtech.archunit.base.DescribedPredicate.alwaysTrue;
+import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
+import static com.tngtech.archunit.lang.conditions.ArchConditions.callConstructorWhere;
+import static com.tngtech.archunit.lang.conditions.ArchConditions.never;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchCondition;
+import java.io.File;
+import java.io.FileDescriptor;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.io.PrintStream;
+import java.io.PrintWriter;
+import java.io.RandomAccessFile;
 import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
@@ -26,9 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** Dependency rules apply to every production class, including classes added later. */
 class ArchitectureTests {
 
-    private static final JavaClasses PRODUCTION = new ClassFileImporter()
-        .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-        .importPackages("com.revue");
+    private static final JavaClasses PRODUCTION = importOutputOf(RevueApplication.class);
 
     private static final String COMPOSITION_ROOT = "com.revue";
 
@@ -36,7 +46,32 @@ class ArchitectureTests {
 
     private static final String[] ADAPTER_LAYERS = {"infrastructure", "presentation"};
 
-    private static final String[] JDK_ADAPTER_PACKAGES = {"java.sql..", "java.net.http..", "java.nio.file.."};
+    private static final Set<String> FILE_TYPES = Set.of(
+        File.class.getName(),
+        FileDescriptor.class.getName(),
+        FileInputStream.class.getName(),
+        FileOutputStream.class.getName(),
+        FileReader.class.getName(),
+        FileWriter.class.getName(),
+        RandomAccessFile.class.getName());
+
+    private static final DescribedPredicate<JavaClass> JDK_ADAPTER_TYPE = resideInAnyPackage(
+        "java.sql..",
+        "java.net.http..",
+        "java.nio.file..")
+        .or(describe("a file-backed java.io type", candidate -> FILE_TYPES.contains(candidate.getName())));
+
+    private static final ArchCondition<JavaClass> AVOID_FILE_PRINTERS = never(
+        callConstructorWhere(describe("opens a print stream or writer by filename", call -> {
+            var target = call.getTarget();
+            return (target.getOwner().isEquivalentTo(PrintStream.class)
+                || target.getOwner().isEquivalentTo(PrintWriter.class))
+                && target.getRawParameterTypes().getFirst().isEquivalentTo(String.class);
+        })));
+
+    static JavaClasses importOutputOf(Class<?> anchor) {
+        return new ClassFileImporter().importUrl(anchor.getProtectionDomain().getCodeSource().getLocation());
+    }
 
     @Test
     void everyClassLivesInModuleLayersOrTheCompositionRoot() {
@@ -80,8 +115,8 @@ class ArchitectureTests {
                 .resideInAPackage(domain)
                 .should()
                 .onlyDependOnClassesThat(
-                    resideInAnyPackage("java..", domain, "org.jspecify.annotations..")
-                        .and(not(resideInAnyPackage(JDK_ADAPTER_PACKAGES))))
+                    resideInAnyPackage("java..", domain, "org.jspecify.annotations..").and(not(JDK_ADAPTER_TYPE)))
+                .andShould(AVOID_FILE_PRINTERS)
                 .check(importedClasses);
         }
     }
@@ -102,11 +137,12 @@ class ArchitectureTests {
                         "java..",
                         ownContext + ".application..",
                         ownContext + ".domain..",
-                        "org.jspecify.annotations..").and(not(resideInAnyPackage(JDK_ADAPTER_PACKAGES)))
+                        "org.jspecify.annotations..").and(not(JDK_ADAPTER_TYPE))
                         .or(type(Service.class))
                         .or(type(Transactional.class))
                         .or(type(Propagation.class))
                         .or(type(Isolation.class)))
+                .andShould(AVOID_FILE_PRINTERS)
                 .check(importedClasses);
         }
     }
@@ -185,9 +221,15 @@ class ArchitectureTests {
             .dependOnClassesThat(resideInAPackage("com.revue..").and(not(resideInAPackage(SHARED))))
             .allowEmptyShould(true)
             .check(importedClasses);
+        classes().that()
+            .resideInAPackage(SHARED)
+            .should()
+            .resideInAnyPackage("com.revue.shared.infrastructure..", "com.revue.shared.presentation..")
+            .allowEmptyShould(true)
+            .check(importedClasses);
         for (String layer : ADAPTER_LAYERS) {
             noClasses().that()
-                .resideOutsideOfPackage(".." + layer + "..")
+                .resideOutsideOfPackage("com.revue.*." + layer + "..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage("com.revue.shared." + layer + "..")
@@ -205,7 +247,12 @@ class ArchitectureTests {
         slices().matching("com.revue.(*)..")
             .should()
             .notDependOnEachOther()
-            .ignoreDependency(alwaysTrue(), resideInAPackage(SHARED))
+            .ignoreDependency(
+                resideInAPackage("com.revue.*.infrastructure.."),
+                resideInAPackage("com.revue.shared.infrastructure.."))
+            .ignoreDependency(
+                resideInAPackage("com.revue.*.presentation.."),
+                resideInAPackage("com.revue.shared.presentation.."))
             .check(importedClasses);
     }
 }
