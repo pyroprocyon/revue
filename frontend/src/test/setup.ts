@@ -1,6 +1,9 @@
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 import { bindWritesTo, forgetCsrfToken } from '../shared/http/sameOriginRequest';
+
+// Lazy routes can stay on their loading placeholder past one second on the parallel CI runner.
+configure({ asyncUtilTimeout: 2500 });
 
 // jsdom has no layout, so it doesn't implement scrolling; the app scrolls each new page to the top.
 window.scrollTo = () => {};
