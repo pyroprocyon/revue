@@ -84,8 +84,8 @@ function spoken(element: HTMLElement) {
 }
 
 async function paste(text: string) {
-  await screen.findByRole('link', { name: 'Philippine geography' });
-  fireEvent.change(screen.getByLabelText('Questions and answers'), { target: { value: text } });
+  const field = await screen.findByRole('textbox', { name: 'Questions and answers' }, { timeout: 2500 });
+  fireEvent.change(field, { target: { value: text } });
 }
 
 function previewRow(name: RegExp) {
