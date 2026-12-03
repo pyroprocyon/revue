@@ -395,6 +395,7 @@ export function DeckContent({
     edit: () => replaceForm(() => undefined),
     settings: closeSettings,
     card: (card) => {
+      cancelCardActionFocus();
       pendingFocus.current = { row: card.id };
       setSheetCard(null);
     },

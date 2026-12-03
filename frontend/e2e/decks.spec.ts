@@ -1279,6 +1279,7 @@ test('the desktop first-card step keeps the steps and the way back in view', asy
 });
 
 test('cards can be corrected and deleted by keyboard, and deleting a deck empties Today', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
   await registerDeckLearner(page, pilot.origin);
   await page.goto('/library/decks/new');
   await page.getByLabel('Name', { exact: true }).fill('Wrong handout');
@@ -1326,6 +1327,18 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
   await page.clock.install();
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
   try {
+    await page.keyboard.press('Escape');
+    await expect(confirm).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(secondRow).toBeFocused();
+    await page.clock.runFor(32);
+    await expect(secondRow).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(sheet.getByRole('heading', { name: 'Second question' })).toBeFocused();
+
+    await remove.press('Enter');
+    await expect(confirm).toBeVisible();
     await keep.press('Enter');
     await expect(confirm).toBeHidden();
     await expect(secondRow).toHaveCount(1);
