@@ -7,38 +7,65 @@ const sources = import.meta.glob<string>('./**/*.{ts,tsx}', {
   eager: true,
 });
 
-function dependencies(file: string, source: string): string[] {
+const productionModules: ReadonlyMap<string, string> = new Map(
+  Object.entries(sources).filter(([file]) => !isTestCode(file)),
+);
+
+const allowedPackages = {
+  application: new Map([['@tanstack/react-query', ['queryOptions', 'infiniteQueryOptions']]]),
+  infrastructure: new Map<string, readonly string[]>(),
+};
+
+interface Dependency {
+  path: string;
+  names: readonly string[];
+}
+
+const everyExport = ['*'];
+
+function dependencies(file: string, source: string): Dependency[] {
   const parsed = parseSync(file, source);
   expect(parsed.errors, file).toEqual([]);
-  const result: string[] = [];
+  const result: Dependency[] = [];
   const visitor = new Visitor({
     ImportDeclaration: (node) => {
-      result.push(node.source.value);
+      const names = node.specifiers.map((specifier) => {
+        if (specifier.type === 'ImportDefaultSpecifier') return 'default';
+        if (specifier.type === 'ImportNamespaceSpecifier') return '*';
+        return exportName(specifier.imported);
+      });
+      result.push({ path: node.source.value, names });
     },
     ExportNamedDeclaration: (node) => {
-      if (node.source) result.push(node.source.value);
+      if (node.source) {
+        result.push({ path: node.source.value, names: node.specifiers.map(({ local }) => exportName(local)) });
+      }
     },
     ExportAllDeclaration: (node) => {
-      result.push(node.source.value);
+      result.push({ path: node.source.value, names: everyExport });
     },
     TSImportType: (node) => {
-      result.push(node.source.value);
+      result.push({ path: node.source.value, names: everyExport });
     },
     TSExternalModuleReference: (node) => {
-      result.push(node.expression.value);
+      result.push({ path: node.expression.value, names: everyExport });
     },
     ImportExpression: (node) => {
       if (node.source.type !== 'Literal' || typeof node.source.value !== 'string') {
         throw new Error(`${file}: imports must have a statically checkable path`);
       }
-      result.push(node.source.value);
+      result.push({ path: node.source.value, names: everyExport });
     },
   });
   visitor.visit(parsed.program);
   return result;
 }
 
-function violations(file: string, source: string): string[] {
+function exportName(name: { type: 'Identifier'; name: string } | { type: 'Literal'; value: string }): string {
+  return name.type === 'Literal' ? name.value : name.name;
+}
+
+function violations(file: string, source: string, modules = productionModules): string[] {
   const feature = /^\.\/features\/([^/]+)\/(domain|application|infrastructure|presentation)\//.exec(file);
   const shared = file.startsWith('./shared/');
   if (file !== './main.tsx' && !file.startsWith('./app/') && !shared && !feature) {
@@ -47,9 +74,12 @@ function violations(file: string, source: string): string[] {
   if (feature?.[2] === 'domain' && file.endsWith('.tsx')) {
     return [`${file}: domain code must use .ts so the no-DOM compilation checks it`];
   }
+  if ((feature?.[2] === 'application' || feature?.[2] === 'infrastructure') && file.endsWith('.tsx')) {
+    return [`${file}: ${feature[2]} code must use .ts because JSX belongs in presentation`];
+  }
   return dependencies(file, source)
     .filter((dependency) => {
-      const target = importTarget(file, dependency);
+      const target = importTarget(file, dependency.path);
       const targetFeature = /^\/features\/([^/]+)\/(domain|application|infrastructure|presentation)(\/|$)/.exec(target);
       const targetLayer = targetFeature?.[2];
       const compositionRoot = target === '/app' || target.startsWith('/app/') || /^\/main(?:\.[jt]sx?)?$/.test(target);
@@ -58,6 +88,12 @@ function violations(file: string, source: string): string[] {
       if (!feature) return false;
       const [, featureName, layer] = feature;
       if (targetFeature && targetFeature[1] !== featureName && targetLayer !== 'application') return true;
+      if (
+        (layer === 'application' || layer === 'infrastructure') &&
+        !innerLayerMayImport(target, dependency.names, allowedPackages[layer], modules)
+      ) {
+        return true;
+      }
       if (layer === 'domain') {
         const ownDomain = `/features/${featureName}/domain/`;
         return target !== ownDomain.slice(0, -1) && !target.startsWith(ownDomain);
@@ -73,7 +109,64 @@ function violations(file: string, source: string): string[] {
       }
       return false;
     })
-    .map((dependency) => `${file} -> ${dependency}`);
+    .map((dependency) => `${file} -> ${dependency.path}`);
+}
+
+function innerLayerMayImport(
+  target: string,
+  names: readonly string[],
+  allowed: ReadonlyMap<string, readonly string[]>,
+  modules: ReadonlyMap<string, string>,
+): boolean {
+  const targetPackage = packageName(target);
+  if (targetPackage !== undefined) return packageAllowed(allowed, targetPackage, names);
+  if (namesNonTypeScriptFile(target)) return false;
+  return !target.startsWith('/shared/') || reachesOnlyAllowedPackages(target, allowed, modules);
+}
+
+function namesNonTypeScriptFile(target: string): boolean {
+  const lastSegment = target.slice(target.lastIndexOf('/') + 1);
+  return lastSegment.includes('.') && !lastSegment.endsWith('.ts');
+}
+
+function packageName(target: string): string | undefined {
+  if (target.startsWith('.') || target.startsWith('/')) return undefined;
+  const [scopeOrName, name] = target.split('/');
+  return scopeOrName.startsWith('@') ? `${scopeOrName}/${name}` : scopeOrName;
+}
+
+function packageAllowed(allowed: ReadonlyMap<string, readonly string[]>, target: string, names: readonly string[]) {
+  const allowedNames = allowed.get(target);
+  return allowedNames !== undefined && names.every((name) => allowedNames.includes(name));
+}
+
+function reachesOnlyAllowedPackages(
+  target: string,
+  allowed: ReadonlyMap<string, readonly string[]>,
+  modules: ReadonlyMap<string, string>,
+  checked = new Set<string>(),
+): boolean {
+  const resolved = resolveModule(target, modules);
+  if (!resolved?.[0].endsWith('.ts')) return false;
+  const [file, source] = resolved;
+  if (checked.has(file)) return true;
+  checked.add(file);
+  return dependencies(file, source).every((dependency) => {
+    const next = importTarget(file, dependency.path);
+    const nextPackage = packageName(next);
+    return nextPackage === undefined
+      ? reachesOnlyAllowedPackages(next, allowed, modules, checked)
+      : packageAllowed(allowed, nextPackage, dependency.names);
+  });
+}
+
+function resolveModule(target: string, modules: ReadonlyMap<string, string>): [string, string] | undefined {
+  for (const suffix of ['', '.ts', '.tsx', '/index.ts', '/index.tsx']) {
+    const file = `.${target}${suffix}`;
+    const source = modules.get(file);
+    if (source !== undefined) return [file, source];
+  }
+  return undefined;
 }
 
 function importTarget(file: string, dependency: string): string {
@@ -92,7 +185,7 @@ function featureCycles(production: [string, string][]): string[] {
     const targets = graph.get(from) ?? new Set<string>();
     graph.set(from, targets);
     for (const dependency of dependencies(file, source)) {
-      const to = featureName(importTarget(file, dependency));
+      const to = featureName(importTarget(file, dependency.path));
       if (to && to !== from) targets.add(to);
     }
   }
@@ -258,5 +351,70 @@ describe('frontend architecture', () => {
         ['./features/catalog/application/publicContent.ts', 'export type SetKey = string;'],
       ]),
     ).toEqual([]);
+  });
+
+  it.each([
+    ['application', "import { useQuery } from '@tanstack/react-query';"],
+    ['application', "import { useEffect } from 'react';"],
+    ['application', "import type { ReactNode } from 'react';"],
+    ['application', "type Client = import('@tanstack/react-query').QueryClient;"],
+    ['application', "export { useQuery } from '@tanstack/react-query';"],
+    ['application', "export * from '@tanstack/react-query';"],
+    ['infrastructure', "import { queryOptions } from '@tanstack/react-query';"],
+    ['infrastructure', "import ky from 'ky';"],
+  ])('rejects unlisted packages and names in the %s layer: %s', (layer, source) => {
+    expect(violations(`./features/account/${layer}/example.ts`, source)).toHaveLength(1);
+  });
+
+  it('allows the query option factories that other features reuse', () => {
+    expect(
+      violations(
+        './features/catalog/application/example.ts',
+        "import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';",
+      ),
+    ).toEqual([]);
+  });
+
+  const sharedModules = new Map([
+    ['./shared/navigation/paths.ts', "export const home = '/';"],
+    ['./shared/navigation/useHome.ts', "import { useState } from 'react';"],
+    ['./shared/navigation/index.ts', "export * from './useHome';"],
+    ['./shared/http/request.ts', "import { home } from '../navigation/paths';"],
+    ['./shared/ui/Notice.tsx', 'export const Notice = () => <p />;'],
+    ['./shared/ui/theme.ts', "import './theme.css';"],
+  ]);
+
+  it.each([
+    ['application', '../../../shared/navigation/useHome'],
+    ['application', '../../../shared/navigation'],
+    ['infrastructure', '../../../shared/ui/Notice'],
+    ['infrastructure', '../../../shared/ui/theme'],
+  ])('rejects UI code that the %s layer reaches through %s', (layer, path) => {
+    expect(violations(`./features/account/${layer}/example.ts`, `import '${path}';`, sharedModules)).toHaveLength(1);
+  });
+
+  it('allows UI-free shared code in inner layers and any shared code in presentation', () => {
+    expect(
+      violations(
+        './features/account/infrastructure/example.ts',
+        "import '../../../shared/http/request';",
+        sharedModules,
+      ),
+    ).toEqual([]);
+    expect(
+      violations('./features/account/presentation/example.ts', "import '../../../shared/navigation';", sharedModules),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['application', "import './styles.css';"],
+    ['infrastructure', "import rules from '../domain/rules.json';"],
+    ['application', "import help from './help.md?raw';"],
+  ])('rejects files other than TypeScript modules in the %s layer: %s', (layer, source) => {
+    expect(violations(`./features/account/${layer}/example.ts`, source)).toHaveLength(1);
+  });
+
+  it.each(['application', 'infrastructure'])('keeps JSX out of the %s layer', (layer) => {
+    expect(violations(`./features/account/${layer}/example.tsx`, 'export const value = 1;')).toHaveLength(1);
   });
 });

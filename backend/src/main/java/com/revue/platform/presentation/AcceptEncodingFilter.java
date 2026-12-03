@@ -1,6 +1,6 @@
-package com.revue.platform.web;
+package com.revue.platform.presentation;
 
-import com.revue.AcceptedEncodings;
+import com.revue.shared.presentation.AcceptedEncodings;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

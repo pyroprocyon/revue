@@ -1,10 +1,10 @@
 package com.revue.reviews.infrastructure.persistence;
 
-import com.revue.AfterCommit;
 import com.revue.reviews.application.DeckStore.CardBatch;
 import com.revue.reviews.application.DeckStore.CardQuery;
 import com.revue.reviews.application.LibraryProblem;
 import com.revue.reviews.application.LibraryStore;
+import com.revue.shared.infrastructure.AfterCommit;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;

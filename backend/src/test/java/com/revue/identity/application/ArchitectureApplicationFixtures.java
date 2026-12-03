@@ -4,6 +4,7 @@ import com.revue.content.application.PublicSetService;
 import com.revue.identity.domain.ArchitectureDomainFixtures.Value;
 import com.revue.identity.infrastructure.SecurityConfig;
 import jakarta.persistence.EntityManager;
+import java.net.http.HttpClient;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -38,5 +39,9 @@ public final class ArchitectureApplicationFixtures {
 
     /** Application fixture with a forbidden foreign application dependency. */
     public record ForeignApplicationLeak(PublicSetService publicSets) {
+    }
+
+    /** Application fixture with a forbidden HTTP client dependency. */
+    public record HttpClientLeak(HttpClient client) {
     }
 }

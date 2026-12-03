@@ -1,8 +1,8 @@
 package com.revue.identity.infrastructure.persistence;
 
-import com.revue.AfterCommit;
 import com.revue.identity.application.PasswordResetStore;
 import com.revue.identity.domain.PasswordHash;
+import com.revue.shared.infrastructure.AfterCommit;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

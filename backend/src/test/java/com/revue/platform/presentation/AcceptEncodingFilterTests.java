@@ -1,8 +1,8 @@
-package com.revue.platform.web;
+package com.revue.platform.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.revue.AcceptedEncodings;
+import com.revue.shared.presentation.AcceptedEncodings;
 import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;

@@ -3,10 +3,13 @@ package com.revue;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.revue.identity.ArchitectureUnlayeredFixture;
 import com.revue.identity.application.ArchitectureApplicationFixtures;
 import com.revue.identity.domain.ArchitectureDomainFixtures;
 import com.revue.identity.infrastructure.ArchitectureInfrastructureFixtures;
 import com.revue.identity.presentation.ArchitecturePresentationFixtures;
+import com.revue.reviews.domain.ReviewRating;
+import com.revue.shared.infrastructure.ArchitectureSharedFixtures;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import java.util.stream.Stream;
@@ -36,7 +39,8 @@ class ArchitectureGuardTests {
         return Stream.of(
             Arguments
                 .of(ArchitectureDomainFixtures.SecurityLeak.class, "org.springframework.security.core.Authentication"),
-            Arguments.of(ArchitectureDomainFixtures.ForeignDomainLeak.class, "com.revue.reviews.domain.ReviewRating"));
+            Arguments.of(ArchitectureDomainFixtures.ForeignDomainLeak.class, "com.revue.reviews.domain.ReviewRating"),
+            Arguments.of(ArchitectureDomainFixtures.JdbcLeak.class, "java.sql.Connection"));
     }
 
     @Test
@@ -68,7 +72,8 @@ class ArchitectureGuardTests {
                 .of(ArchitectureApplicationFixtures.TransportLeak.class, "org.springframework.http.ResponseEntity"),
             Arguments.of(
                 ArchitectureApplicationFixtures.ForeignApplicationLeak.class,
-                "com.revue.content.application.PublicSetService"));
+                "com.revue.content.application.PublicSetService"),
+            Arguments.of(ArchitectureApplicationFixtures.HttpClientLeak.class, "java.net.http.HttpClient"));
     }
 
     @Test
@@ -90,6 +95,67 @@ class ArchitectureGuardTests {
         var classes = importAdapterFixture(ArchitectureInfrastructureFixtures.PresentationLeak.class);
         assertThatThrownBy(() -> ArchitectureTests.checkAdapterDependencies(classes)).isInstanceOf(AssertionError.class)
             .hasMessageContaining(ArchitecturePresentationFixtures.UsesApplication.class.getName());
+    }
+
+    @Test
+    void layeredClassesAndTheApplicationConfigurationArePlacedCorrectly() {
+        assertThatNoException().isThrownBy(
+            () -> ArchitectureTests.checkPlacement(importPlacementFixture(ArchitectureDomainFixtures.Value.class)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("misplacedClasses")
+    void classesOutsideModuleLayersOrDependingOnTheCompositionRootAreRejected(Class<?> fixture, String rejectedType) {
+        var classes = importPlacementFixture(fixture);
+        assertThatThrownBy(() -> ArchitectureTests.checkPlacement(classes)).isInstanceOf(AssertionError.class)
+            .hasMessageContaining(rejectedType);
+    }
+
+    static Stream<Arguments> misplacedClasses() {
+        return Stream.of(
+            Arguments.of(ArchitectureUnlayeredFixture.class, ArchitectureUnlayeredFixture.class.getName()),
+            Arguments.of(ArchitectureRootHelperFixture.class, ArchitectureRootHelperFixture.class.getName()),
+            Arguments.of(ArchitectureDomainFixtures.CompositionRootLeak.class, RevueApplication.class.getName()));
+    }
+
+    @Test
+    void adaptersCanUseSharedCodeFromTheirOwnLayer() {
+        var classes = importSharedFixture(ArchitectureInfrastructureFixtures.UsesSharedInfrastructure.class);
+        assertThatNoException().isThrownBy(() -> ArchitectureTests.checkSharedDependencies(classes));
+        assertThatNoException().isThrownBy(() -> ArchitectureTests.checkModuleIsolation(classes));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidSharedDependencies")
+    void sharedCodeRejectsModuleDependenciesAndOtherLayers(Class<?> fixture, String forbiddenType) {
+        var classes = importSharedFixture(fixture);
+        assertThatThrownBy(() -> ArchitectureTests.checkSharedDependencies(classes)).isInstanceOf(AssertionError.class)
+            .hasMessageContaining(forbiddenType);
+    }
+
+    static Stream<Arguments> invalidSharedDependencies() {
+        return Stream.of(
+            Arguments.of(ArchitectureSharedFixtures.ModuleLeak.class, ArchitectureDomainFixtures.Value.class.getName()),
+            Arguments.of(
+                ArchitecturePresentationFixtures.SharedInfrastructureLeak.class,
+                ArchitectureSharedFixtures.Helper.class.getName()));
+    }
+
+    @Test
+    void modulesStillCannotUseEachOther() {
+        var classes = new ClassFileImporter()
+            .importClasses(ArchitectureDomainFixtures.ForeignDomainLeak.class, ReviewRating.class);
+        assertThatThrownBy(() -> ArchitectureTests.checkModuleIsolation(classes)).isInstanceOf(AssertionError.class)
+            .hasMessageContaining(ReviewRating.class.getName());
+    }
+
+    private static JavaClasses importPlacementFixture(Class<?> fixture) {
+        return new ClassFileImporter()
+            .importClasses(fixture, RevueApplication.class, ArchitectureDomainFixtures.Value.class);
+    }
+
+    private static JavaClasses importSharedFixture(Class<?> fixture) {
+        return new ClassFileImporter().importClasses(fixture, ArchitectureSharedFixtures.Helper.class);
     }
 
     private static JavaClasses importAdapterFixture(Class<?> fixture) {
