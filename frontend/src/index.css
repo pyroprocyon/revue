@@ -321,7 +321,7 @@ html:has(.review-card-frame) {
     container-type: inline-size;
   }
   .review-flow:not([data-trial]) :is(.review-card-frame, [data-loading-shape='study']) {
-    --review-card-height: 75cqi;
+    --review-card-height: min(75cqi, max(16rem, calc(100svh - 19rem)));
   }
 
 }

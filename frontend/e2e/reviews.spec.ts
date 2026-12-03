@@ -138,6 +138,36 @@ test('saved review survives a lost response, exact retry, reload and removal', a
   await expect(page.getByRole('heading', { name: 'Nice work today!', exact: true })).toBeVisible();
 });
 
+test('a short desktop review keeps Show answer and the ratings in view', async ({ page, pilot }) => {
+  pilot.addSaveableSet();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await signup(page, pilot.signupUrl);
+  await page.goto('/sets/published-test-set');
+  await page.getByRole('button', { name: 'Save to Library' }).click();
+  await expect(page.getByText('Saved to your Library')).toBeVisible();
+  const reviewPath = await savedSetReviewPath(page);
+
+  for (const [width, height] of [
+    [1366, 673],
+    [1280, 633],
+    [1024, 704],
+    [1536, 730],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(reviewPath);
+    const showAnswer = page.getByRole('button', { name: 'Show answer', exact: true });
+    await expect(showAnswer).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(showAnswer).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await showAnswer.click();
+    const ratings = page.getByRole('group', { name: 'Rate your answer' });
+    await expect(ratings).toBeInViewport({ ratio: 1 });
+    await expect(ratings.getByRole('button')).toHaveCount(4);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  }
+});
+
 test('review completion keeps one centered card and a focused exit while the next topic loads', async ({
   page,
   pilot,
