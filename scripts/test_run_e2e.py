@@ -23,6 +23,15 @@ from pathlib import Path
 with Path(os.environ["EVENTS"]).open("a") as log:
     print(json.dumps(sys.argv[1:]), file=log)
 if sys.argv[1:3] == ["buildx", "build"]:
+    if os.environ.get("WAIT_FOR_BUILD_INTERRUPT") == "1":
+        def stop_build(signum, _frame):
+            with Path(os.environ["EVENTS"]).open("a") as log:
+                print(json.dumps(["build-stopped"]), file=log)
+            sys.exit(128 + signum)
+        signal.signal(signal.SIGTERM, stop_build)
+        with Path(os.environ["EVENTS"]).open("a") as log:
+            print(json.dumps(["build-waiting"]), file=log)
+        time.sleep(8)
     sys.exit(int(os.environ.get("BUILD_STATUS", "0")))
 if sys.argv[1:3] == ["image", "ls"]:
     print(os.environ.get("OWNED_IMAGE", ""))
@@ -138,7 +147,7 @@ class ImageLifecycleTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(RUNNER), "playwright", "test", *args],
                               env=self.env, capture_output=True, text=True, timeout=15)
 
-    def run_direct_playwright(self, *, kill_worker=False, **overrides):
+    def run_direct_playwright(self, *, kill_worker=False, interrupt_at=None, **overrides):
         frontend = ROOT / "frontend"
         playwright = frontend / "node_modules/.bin/playwright"
         if not shutil.which("node") or not playwright.is_file():
@@ -151,17 +160,53 @@ class ImageLifecycleTests(unittest.TestCase):
         spec = temporary / "image.spec.ts"
         expected_image = json.dumps(overrides.get("REVUE_APP_IMAGE"))
         interrupt = "process.kill(process.pid, 'SIGKILL');" if kill_worker else ""
-        spec.write_text(f"""import {{ test, expect }} from {json.dumps(str(frontend / 'e2e/fixtures.ts'))};
-test.use({{ baseURL: 'http://127.0.0.1:1' }});
-test('worker acquires the app image', async ({{ appImage }}) => {{
-  expect(appImage.image).toMatch({expected_image} ?? /^revue-e2e-app:run-/);
-  expect(appImage.owner).toBe('{OWNER}');
-  {interrupt}
+        spec.write_text(f"""import {{ appendFileSync }} from 'node:fs';
+import {{ test, expect }} from {json.dumps(str(frontend / 'e2e/fixtures.ts'))};
+const withStack = test.extend({{
+  stack: async ({{ appImage }}, use) => {{
+    const record = (event) => appendFileSync(process.env.EVENTS, JSON.stringify([event, appImage.image]) + '\\n');
+    record('stack-ready');
+    try {{
+      await use();
+    }} finally {{
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      record('stack-down');
+    }}
+  }},
 }});
+test.use({{ baseURL: 'http://127.0.0.1:1' }});
+if ({json.dumps(interrupt_at)} === 'stack-ready') {{
+  withStack('interrupt waits for the dependent fixture', async ({{ stack }}) => {{
+    await new Promise((resolve) => setTimeout(resolve, 60000));
+  }});
+}} else {{
+  test('worker acquires the app image', async ({{ appImage }}) => {{
+    expect(appImage.image).toMatch({expected_image} ?? /^revue-e2e-app:run-/);
+    expect(appImage.owner).toBe('{OWNER}');
+    {interrupt}
+  }});
+}}
 """)
         self.write_owner()
-        return subprocess.run([str(playwright), "test", "--config", str(config)], cwd=frontend,
-                              env={**self.env, **overrides}, capture_output=True, text=True, timeout=20)
+        command = [str(playwright), "test", "--config", str(config)]
+        options = {"cwd": frontend, "env": {**self.env, **overrides}, "text": True}
+        if interrupt_at is None:
+            return subprocess.run(command, **options, capture_output=True, timeout=20)
+        with subprocess.Popen(command, **options, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              start_new_session=True) as process:
+            try:
+                deadline = time.monotonic() + 8
+                while not any(call[0] == interrupt_at for call in self.calls()):
+                    if process.poll() is not None or time.monotonic() > deadline:
+                        self.fail(f"Direct Playwright never reached {interrupt_at}: {self.calls()}")
+                    time.sleep(0.02)
+                os.killpg(process.pid, signal.SIGINT)
+                stdout, stderr = process.communicate(timeout=12)
+                return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+            finally:
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
 
     def test_direct_playwright_uses_a_managed_image_for_its_worker(self):
         result = self.run_direct_playwright()
@@ -189,12 +234,39 @@ test('worker acquires the app image', async ({{ appImage }}) => {{
         result = self.run_direct_playwright(kill_worker=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("SIGKILL", result.stdout + result.stderr)
-        deadline = time.monotonic() + 5
-        while len(self.calls()) < 2 and time.monotonic() < deadline:
-            time.sleep(0.02)
-        build, cleanup = self.calls()
+        build, cleanup = self.wait_for_image_cleanup()
         tag = build[build.index("--tag") + 1]
         self.assertEqual(cleanup, ["image", "rm", "--no-prune", tag])
+
+    def test_interrupt_during_direct_test_tears_down_before_releasing_image(self):
+        result = self.run_direct_playwright(interrupt_at="stack-ready")
+        self.assertEqual(result.returncode, 130, result.stdout + result.stderr)
+        build, started, stopped, cleanup = self.calls()
+        tag = build[build.index("--tag") + 1]
+        self.assertEqual(started, ["stack-ready", tag])
+        self.assertEqual(stopped, ["stack-down", tag])
+        self.assertEqual(cleanup, ["image", "rm", "--no-prune", tag])
+        self.assertNotIn("image runner failed to clean up", result.stdout + result.stderr)
+
+    def test_interrupt_during_direct_build_stops_and_cleans_partial_image(self):
+        result = self.run_direct_playwright(interrupt_at="build-waiting", WAIT_FOR_BUILD_INTERRUPT="1",
+                                            OWNED_IMAGE="image-created-before-build-was-interrupted")
+        self.assertEqual(result.returncode, 130, result.stdout + result.stderr)
+        build, waiting, stopped, lookup, cleanup = self.wait_for_image_cleanup()
+        tag = build[build.index("--tag") + 1]
+        self.assertEqual(waiting, ["build-waiting"])
+        self.assertEqual(stopped, ["build-stopped"])
+        self.assertEqual(lookup, ["image", "ls", "--filter", f"reference={tag}", "--quiet"])
+        self.assertEqual(cleanup, ["image", "rm", "--no-prune", tag])
+
+    def wait_for_image_cleanup(self):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            calls = self.calls()
+            if any(call[:2] == ["image", "rm"] for call in calls):
+                return calls
+            time.sleep(0.02)
+        self.fail(f"Direct Playwright image was never removed: {self.calls()}")
 
     def test_prebuilt_run_holds_lease_without_changing_supplied_image(self):
         self.cancel_e2e({**self.env, "TEST_SECONDS": "60", "REVUE_APP_IMAGE": MANAGED_TAG},
