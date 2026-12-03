@@ -1287,6 +1287,8 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
   await expect(page.getByRole('heading', { name: 'New card', exact: true })).toBeFocused();
   await addCard(page, 'First question', 'First answer');
   await addCard(page, 'Second question', 'Second answer');
+  await addCard(page, 'Third question', 'Third answer');
+  await addCard(page, 'Fourth question', 'Fourth answer');
   await page.getByRole('button', { name: 'Close new card editor', exact: true }).click();
 
   await editCard(page, 'First question');
@@ -1298,7 +1300,9 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
   await expect(page.getByRole('dialog').getByText('A corrected answer', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Back to cards' }).click();
 
-  const secondRow = page.locator('[data-card-row]').filter({ hasText: 'Second question' });
+  const rows = page.locator('[data-card-row]');
+  await expect(rows).toHaveText([/^First question/, /^Second question/, /^Third question/, /^Fourth question/]);
+  const secondRow = rows.filter({ hasText: 'Second question' });
   await secondRow.focus();
   await page.keyboard.press('Enter');
   const sheet = page.getByRole('dialog', { name: 'Second question' });
@@ -1354,8 +1358,24 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
   await page.keyboard.press('Enter');
   await expect(page.getByText('Card deleted.', { exact: true })).toBeVisible();
   await expect(sheet).toBeHidden();
-  await expect(page.locator('[data-card-row]').filter({ hasText: 'First question' })).toBeFocused();
-  await expect(page.getByText('Second question')).toHaveCount(0);
+  const thirdRow = rows.filter({ hasText: 'Third question' });
+  await expect(thirdRow).toBeFocused();
+  await expect(secondRow).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  const thirdCard = page.getByRole('dialog', { name: 'Third question' });
+  await expect(thirdCard).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(thirdCard).toBeHidden();
+
+  const fourthRow = rows.filter({ hasText: 'Fourth question' });
+  await fourthRow.press('Enter');
+  await page
+    .getByRole('dialog', { name: 'Fourth question' })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .press('Enter');
+  await confirm.getByRole('button', { name: 'Delete card', exact: true }).press('Enter');
+  await expect(fourthRow).toHaveCount(0);
+  await expect(thirdRow).toBeFocused();
 
   const csrf = await (await page.request.get('/api/v1/auth/csrf')).json();
   const otherDeck = await page.request.post('/api/v1/decks', {
