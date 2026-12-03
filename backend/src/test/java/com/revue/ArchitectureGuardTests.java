@@ -42,6 +42,7 @@ class ArchitectureGuardTests {
             Arguments
                 .of(ArchitectureDomainFixtures.SecurityLeak.class, "org.springframework.security.core.Authentication"),
             Arguments.of(ArchitectureDomainFixtures.ForeignDomainLeak.class, "com.revue.reviews.domain.ReviewRating"),
+            Arguments.of(ArchitectureDomainFixtures.FilenamePrinter.class, "java.io.PrintWriter"),
             Arguments.of(ArchitectureDomainFixtures.FilePrinter.class, "java.io.PrintWriter"),
             Arguments.of(ArchitectureDomainFixtures.FileLeak.class, "java.io.FileInputStream"),
             Arguments.of(ArchitectureDomainFixtures.JdbcLeak.class, "java.sql.Connection"));

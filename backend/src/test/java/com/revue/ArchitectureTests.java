@@ -5,7 +5,7 @@ import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
-import static com.tngtech.archunit.lang.conditions.ArchConditions.callConstructorWhere;
+import static com.tngtech.archunit.lang.conditions.ArchConditions.accessTargetWhere;
 import static com.tngtech.archunit.lang.conditions.ArchConditions.never;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -13,8 +13,10 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.AccessTarget.CodeUnitAccessTarget;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchCondition;
 import java.io.File;
@@ -62,12 +64,14 @@ class ArchitectureTests {
         .or(describe("a file-backed java.io type", candidate -> FILE_TYPES.contains(candidate.getName())));
 
     private static final ArchCondition<JavaClass> AVOID_FILE_PRINTERS = never(
-        callConstructorWhere(describe("opens a print stream or writer by filename", call -> {
-            var target = call.getTarget();
-            return (target.getOwner().isEquivalentTo(PrintStream.class)
-                || target.getOwner().isEquivalentTo(PrintWriter.class))
-                && target.getRawParameterTypes().getFirst().isEquivalentTo(String.class);
-        })));
+        accessTargetWhere(
+            describe(
+                "opens a print stream or writer by filename",
+                access -> access.getTarget() instanceof CodeUnitAccessTarget target
+                    && target.getName().equals(JavaConstructor.CONSTRUCTOR_NAME)
+                    && (target.getOwner().isEquivalentTo(PrintStream.class)
+                        || target.getOwner().isEquivalentTo(PrintWriter.class))
+                    && target.getRawParameterTypes().getFirst().isEquivalentTo(String.class))));
 
     static JavaClasses importOutputOf(Class<?> anchor) {
         return new ClassFileImporter().importUrl(anchor.getProtectionDomain().getCodeSource().getLocation());
