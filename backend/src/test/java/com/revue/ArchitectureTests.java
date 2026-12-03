@@ -83,6 +83,10 @@ class ArchitectureTests {
     }
 
     static void checkPlacement(JavaClasses importedClasses) {
+        var implementationClasses = importedClasses.that(
+            describe(
+                "classes other than package metadata",
+                candidate -> !candidate.getSimpleName().equals("package-info")));
         classes().that()
             .resideOutsideOfPackage(COMPOSITION_ROOT)
             .should()
@@ -91,20 +95,20 @@ class ArchitectureTests {
                 "com.revue.*.application..",
                 "com.revue.*.infrastructure..",
                 "com.revue.*.presentation..")
-            .check(importedClasses);
+            .check(implementationClasses);
         classes().that()
             .resideInAPackage(COMPOSITION_ROOT)
             .and()
             .areTopLevelClasses()
             .should()
             .beMetaAnnotatedWith(Configuration.class)
-            .check(importedClasses);
+            .check(implementationClasses);
         noClasses().that()
             .resideOutsideOfPackage(COMPOSITION_ROOT)
             .should()
             .dependOnClassesThat()
             .resideInAPackage(COMPOSITION_ROOT)
-            .check(importedClasses);
+            .check(implementationClasses);
     }
 
     @Test
