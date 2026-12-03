@@ -147,7 +147,7 @@ class ImageLifecycleTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(RUNNER), "playwright", "test", *args],
                               env=self.env, capture_output=True, text=True, timeout=15)
 
-    def run_direct_playwright(self, *, kill_worker=False, interrupt_at=None, **overrides):
+    def run_direct_playwright(self, *, kill_worker=False, interrupt_at=None, signal_process_group=True, **overrides):
         frontend = ROOT / "frontend"
         playwright = frontend / "node_modules/.bin/playwright"
         if not shutil.which("node") or not playwright.is_file():
@@ -200,7 +200,10 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
                     if process.poll() is not None or time.monotonic() > deadline:
                         self.fail(f"Direct Playwright never reached {interrupt_at}: {self.calls()}")
                     time.sleep(0.02)
-                os.killpg(process.pid, signal.SIGINT)
+                if signal_process_group:
+                    os.killpg(process.pid, signal.SIGINT)
+                else:
+                    process.send_signal(signal.SIGINT)
                 stdout, stderr = process.communicate(timeout=12)
                 return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
             finally:
@@ -249,7 +252,15 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
         self.assertNotIn("image runner failed to clean up", result.stdout + result.stderr)
 
     def test_interrupt_during_direct_build_stops_and_cleans_partial_image(self):
-        result = self.run_direct_playwright(interrupt_at="build-waiting", WAIT_FOR_BUILD_INTERRUPT="1",
+        self.check_interrupted_direct_build(signal_process_group=True)
+
+    def test_worker_shutdown_during_direct_build_stops_and_cleans_partial_image(self):
+        # Playwright can shut down the worker over IPC before its own SIGINT callback runs.
+        self.check_interrupted_direct_build(signal_process_group=False)
+
+    def check_interrupted_direct_build(self, *, signal_process_group):
+        result = self.run_direct_playwright(interrupt_at="build-waiting", signal_process_group=signal_process_group,
+                                            WAIT_FOR_BUILD_INTERRUPT="1",
                                             OWNED_IMAGE="image-created-before-build-was-interrupted")
         self.assertEqual(result.returncode, 130, result.stdout + result.stderr)
         build, waiting, stopped, lookup, cleanup = self.wait_for_image_cleanup()
