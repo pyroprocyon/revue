@@ -84,7 +84,9 @@ function spoken(element: HTMLElement) {
 }
 
 async function paste(text: string) {
-  const field = await screen.findByRole('textbox', { name: 'Questions and answers' }, { timeout: 2500 });
+  // The textarea can render before the deck is ready to accept an import.
+  await screen.findByRole('link', { name: 'Philippine geography' }, { timeout: 2500 });
+  const field = screen.getByRole('textbox', { name: 'Questions and answers' });
   fireEvent.change(field, { target: { value: text } });
 }
 
