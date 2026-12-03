@@ -26,6 +26,21 @@ public final class ArchitectureDomainFixtures {
     public record JdbcLeak(Connection connection) {
     }
 
+    /** A domain dependency that would let the model open a file. */
+    public record FileLeak(java.io.FileInputStream input) {
+    }
+
+    /** A printer opens the named file itself. */
+    public static final class FilePrinter {
+        static java.io.PrintWriter open(String filename) throws java.io.FileNotFoundException {
+            return new java.io.PrintWriter(filename);
+        }
+    }
+
+    /** A stream backed by memory is permitted in the domain. */
+    public record InMemory(java.io.ByteArrayInputStream input) {
+    }
+
     /** Module fixture with a forbidden composition-root dependency. */
     public record CompositionRootLeak(RevueApplication application) {
     }
