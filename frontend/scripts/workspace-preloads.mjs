@@ -70,7 +70,9 @@ function preloadRoute(publicRoutes, workspaceRoutes, signedInHint) {
   if (!match) return;
   for (const href of match[1]) {
     const link = document.createElement('link');
-    link.rel = 'modulepreload';
+    const stylesheet = href.endsWith('.css');
+    link.rel = stylesheet ? 'preload' : 'modulepreload';
+    if (stylesheet) link.as = 'style';
     link.fetchPriority = 'low';
     link.crossOrigin = 'anonymous';
     link.href = href;
@@ -78,13 +80,19 @@ function preloadRoute(publicRoutes, workspaceRoutes, signedInHint) {
   }
 }
 
-function routePreloads(pages, manifest, initial) {
+function stylesFor(manifest, chunks) {
+  return new Set([...chunks].flatMap((id) => manifest[id].css ?? []));
+}
+
+function routePreloads(pages, manifest, initial, initialStyles) {
   return Object.entries(pages).map(([path, source]) => {
     const pattern = path.replace(/:\w+/g, (parameter) =>
       parameter === ':topic' ? '(?:deck|set)-[1-9][0-9]{0,18}' : '[^/]+',
     );
     const modules = moduleFiles(manifest, `src/${source}.tsx`).difference(initial);
-    return [new RegExp(`^${pattern}$`).source, [...modules].map((id) => `/${manifest[id].file}`)];
+    const scripts = [...modules].map((id) => manifest[id].file);
+    const styles = path === TRIAL_ROUTE ? stylesFor(manifest, modules).difference(initialStyles) : [];
+    return [new RegExp(`^${pattern}$`).source, [...scripts, ...styles].map((file) => `/${file}`)];
   });
 }
 
@@ -94,8 +102,9 @@ export async function writeRoutePreloader(dist, manifest) {
   const marker = '<!-- workspace-preloads -->';
   if (!html.includes(marker)) return;
   const initial = moduleFiles(manifest, 'index.html');
-  const publicRoutes = routePreloads(publicPages, manifest, initial);
-  const workspaceRoutes = routePreloads(workspacePages, manifest, initial);
+  const initialStyles = stylesFor(manifest, initial);
+  const publicRoutes = routePreloads(publicPages, manifest, initial, initialStyles);
+  const workspaceRoutes = routePreloads(workspacePages, manifest, initial, initialStyles);
   const script = `(${preloadRoute.toString()})(${JSON.stringify(publicRoutes)},${JSON.stringify(workspaceRoutes)},${JSON.stringify(SIGNED_IN_HINT_KEY)});\n`;
   await writeFile(indexPath, html.replace(marker, `<script>${script}</script>`));
 }
