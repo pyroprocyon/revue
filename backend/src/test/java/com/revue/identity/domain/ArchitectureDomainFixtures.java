@@ -37,8 +37,20 @@ public final class ArchitectureDomainFixtures {
         }
     }
 
+    /** Captures the constructor that opens a file by name. */
+    public interface FilenamePrinter {
+        java.io.PrintWriter open(String filename) throws java.io.FileNotFoundException;
+
+        static FilenamePrinter factory() {
+            return java.io.PrintWriter::new;
+        }
+    }
+
     /** A stream backed by memory is permitted in the domain. */
     public record InMemory(java.io.ByteArrayInputStream input) {
+        static java.util.function.Function<java.io.Writer, java.io.PrintWriter> printer() {
+            return java.io.PrintWriter::new;
+        }
     }
 
     /** Module fixture with a forbidden composition-root dependency. */
