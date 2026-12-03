@@ -84,6 +84,28 @@ test('an available trial downloads its code before the first tap on a shared rev
   expect(trialChunks).toHaveLength(2);
 });
 
+test('a direct trial downloads its card styles before the shared app finishes loading', async ({ page }) => {
+  let releaseShell!: () => void;
+  const shell = new Promise<void>((resolve) => {
+    releaseShell = resolve;
+  });
+  await page.route('**/assets/vendor-*.js', async (route) => {
+    await shell;
+    await route.continue();
+  });
+  const styles = page.waitForResponse('**/assets/FlashCard-*.css', { timeout: 5_000 });
+  try {
+    const [, response] = await Promise.all([
+      page.goto('/sets/philippine-history/try', { waitUntil: 'commit' }),
+      styles,
+    ]);
+    expect(response.ok()).toBe(true);
+  } finally {
+    releaseShell();
+  }
+  await expect(page.getByRole('button', { name: 'Show answer', exact: true })).toBeVisible();
+});
+
 test('a direct review starts downloading before the shared app finishes loading', async ({ page }) => {
   await page.addInitScript((key) => localStorage.setItem(key, 'true'), SIGNED_IN_HINT_KEY);
   let releaseShell!: () => void;
