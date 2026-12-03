@@ -1323,12 +1323,19 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
   await expect(remove).toBeFocused();
   await remove.press('Enter');
   await expect(confirm.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(confirm).toBeHidden();
-  await expect(remove).toBeFocused();
-  await expect(secondRow).toHaveCount(1);
-  await remove.press('Enter');
-  await expect(confirm.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+  try {
+    await keep.press('Enter');
+    await expect(confirm).toBeHidden();
+    await expect(secondRow).toHaveCount(1);
+    await remove.press('Enter');
+    await expect(confirm).toBeVisible();
+    await page.clock.runFor(32);
+    await expect(keep).toBeFocused();
+  } finally {
+    await page.clock.resume();
+  }
   await page.keyboard.press('Tab');
   await expect(confirm.getByRole('button', { name: 'Delete card', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');

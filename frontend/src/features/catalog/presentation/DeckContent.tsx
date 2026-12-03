@@ -165,6 +165,12 @@ export function DeckContent({
   const settingsButton = useRef<HTMLButtonElement>(null);
   const settingsHeading = useRef<HTMLHeadingElement>(null);
   const pendingFocus = useRef<FocusTarget | null>(null);
+  const cardActionFocusFrame = useRef<number | undefined>(undefined);
+  const cancelCardActionFocus = useCallback(() => {
+    if (cardActionFocusFrame.current !== undefined) cancelAnimationFrame(cardActionFocusFrame.current);
+    cardActionFocusFrame.current = undefined;
+  }, []);
+  useEffect(() => cancelCardActionFocus, [cancelCardActionFocus]);
   const setSettingsHeading = useCallback(
     (element: HTMLHeadingElement | null) => {
       settingsHeading.current = element;
@@ -398,6 +404,7 @@ export function DeckContent({
     const targets = detailCard ? [detailCard] : listed;
     if (!targets.length || addWrite.saving || editWrite.saving || deleteWrite.saving) return;
     replaceForm(() => {
+      cancelCardActionFocus();
       prepareCardDeletion();
       if (detailCard) gateway.prepareWrite();
       setCardActions({
@@ -426,7 +433,11 @@ export function DeckContent({
   function closeCardActions() {
     const trigger = cardActions?.opening.trigger;
     setCardActions(null);
-    requestAnimationFrame(() => requestFocus(trigger?.isConnected ? trigger : results.current));
+    cancelCardActionFocus();
+    cardActionFocusFrame.current = requestAnimationFrame(() => {
+      cardActionFocusFrame.current = undefined;
+      requestFocus(trigger?.isConnected ? trigger : results.current);
+    });
   }
 
   function finishCardDeletion(ids: readonly string[]) {
