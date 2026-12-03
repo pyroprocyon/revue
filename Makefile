@@ -78,8 +78,11 @@ reset: $(PREREQS) ## Delete containers AND the local database (asks first; CONFI
 	fi
 	$(COMPOSE) down --volumes --remove-orphans
 
-.PHONY: backend-test frontend-test
-test: backend-test frontend-test ## Run both test suites (make -j2 test runs them in parallel)
+.PHONY: backend-test frontend-test frontend-and-tooling-checks
+TEST_TARGETS := backend-test frontend-test
+CHECK_TARGETS := lint $(TEST_TARGETS) build tooling-test
+
+test: $(TEST_TARGETS) ## Run both test suites (make -j2 test runs them in parallel)
 
 backend-test: check-docker check-java ## Run backend verification, including database tests
 	@test -d "$(BACKEND_DIR)" || { echo "Missing $(BACKEND_DIR)/. Run make test from the repo root."; exit 1; }
@@ -94,7 +97,10 @@ frontend-install: ## Install frontend packages with the pinned Node version
 build: frontend-install ## Type-check and build the frontend for production
 	cd "$(FRONTEND_DIR)" && bash "$(NODE_RUN)" npm run build
 
-check: lint test build tooling-test ## Run lint, tests, type checking and the frontend production build
+check: $(CHECK_TARGETS) ## Run lint, tests, type checking and the frontend production build
+
+frontend-and-tooling-checks:
+	$(MAKE) -j1 $(filter-out backend-test,$(CHECK_TARGETS))
 
 lint: frontend-install ## Lint frontend code and validate Python/shell tooling syntax
 	cd "$(FRONTEND_DIR)" && bash "$(NODE_RUN)" npm run lint

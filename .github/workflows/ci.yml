@@ -52,7 +52,7 @@ jobs:
           key: sonar-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/check-sonar.py') }}
 
       - name: Run source checks and SonarQube
-        run: python3 scripts/check-sonar.py check
+        run: python3 scripts/check-sonar.py -j2 backend-test frontend-and-tooling-checks
 
       - name: Save static analysis reports
         if: always()
