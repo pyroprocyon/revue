@@ -13,8 +13,9 @@ describe('BrandMark', () => {
     expect(mark?.getAttribute('viewBox')).toBe(favicon.documentElement.getAttribute('viewBox'));
     expect(mark?.getAttribute('aria-hidden')).toBe('true');
     expect(mark?.getAttribute('focusable')).toBe('false');
-    const shapes = Array.from(mark?.querySelectorAll('rect') ?? []);
-    const expectedShapes = Array.from(favicon.querySelectorAll('rect'));
+    const shapes = Array.from(mark?.querySelectorAll('path') ?? []);
+    const expectedShapes = Array.from(favicon.querySelectorAll('path'));
+    expect(expectedShapes).toHaveLength(2);
     expect(shapes).toHaveLength(expectedShapes.length);
     for (const [index, shape] of shapes.entries()) {
       for (const attribute of expectedShapes[index].attributes) {

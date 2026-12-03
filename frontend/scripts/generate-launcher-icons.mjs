@@ -4,6 +4,7 @@ import { Resvg } from '@resvg/resvg-js';
 const publicDir = new URL('../public/', import.meta.url);
 const mark = readFileSync(new URL('favicon.svg', publicDir), 'utf8');
 const outputDir = new URL('icons/', publicDir);
+const faviconSizes = [16, 32];
 mkdirSync(outputDir, { recursive: true });
 
 function glassIcon({ size, extent, radius, tileInset = 0 }) {
@@ -28,11 +29,40 @@ function glassIcon({ size, extent, radius, tileInset = 0 }) {
   </svg>`;
 }
 
+function renderPng(svg, size) {
+  return new Resvg(svg, { fitTo: { mode: 'width', value: size } }).render().asPng();
+}
+
+function legacyFavicon(svg) {
+  const headerLength = 6;
+  const entryLength = 16;
+  const directory = Buffer.alloc(headerLength + faviconSizes.length * entryLength);
+  // In an ICO directory, type 1 means icon and each entry points to its encoded image.
+  directory.writeUInt16LE(1, 2);
+  directory.writeUInt16LE(faviconSizes.length, 4);
+  const images = [];
+  let imageOffset = directory.length;
+  for (const [index, size] of faviconSizes.entries()) {
+    const png = renderPng(svg, size);
+    const entry = headerLength + index * entryLength;
+    directory[entry] = size;
+    directory[entry + 1] = size;
+    directory.writeUInt16LE(1, entry + 4);
+    directory.writeUInt16LE(32, entry + 6);
+    directory.writeUInt32LE(png.length, entry + 8);
+    directory.writeUInt32LE(imageOffset, entry + 12);
+    images.push(png);
+    imageOffset += png.length;
+  }
+  return Buffer.concat([directory, ...images]);
+}
+
+writeFileSync(new URL('favicon.ico', publicDir), legacyFavicon(mark));
+
 const tabIcon = glassIcon({ size: 32, extent: 5 / 6, radius: 10, tileInset: 1 });
 writeFileSync(new URL('favicon-glass.svg', outputDir), tabIcon);
-for (const size of [16, 32]) {
-  const png = new Resvg(tabIcon, { fitTo: { mode: 'width', value: size } }).render().asPng();
-  writeFileSync(new URL(`favicon-${size}.png`, outputDir), png);
+for (const size of faviconSizes) {
+  writeFileSync(new URL(`favicon-${size}.png`, outputDir), renderPng(tabIcon, size));
 }
 
 // The maskable artwork fits inside the centered safe circle with a radius of 40% of the icon width.

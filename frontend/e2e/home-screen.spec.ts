@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
+import { Resvg } from '@resvg/resvg-js';
 import { expect, test } from './fixtures';
 
 const setupName = 'Install Revue';
@@ -59,6 +61,31 @@ test('launcher metadata and icons are public and a signed-out launch preserves T
   }
   await page.goto(manifest.start_url);
   await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Ftoday$/);
+});
+
+test('the legacy favicon preserves both sizes and renders the current logo', async ({ request }) => {
+  const [response, mark, previous] = await Promise.all([
+    request.get('/favicon.ico'),
+    request.get('/favicon.svg'),
+    readFile(new URL('./fixtures/legacy-favicon.ico', import.meta.url)),
+  ]);
+  expect(response.ok()).toBe(true);
+  expect(response.headers()['content-type']).toBe('image/x-icon');
+  expect(mark.ok()).toBe(true);
+
+  const icon = await response.body();
+  const svg = await mark.text();
+  const headerLength = 6;
+  const entryLength = 16;
+  expect(icon.subarray(0, headerLength)).toEqual(previous.subarray(0, headerLength));
+  for (const [index, size] of [16, 32].entries()) {
+    const entry = headerLength + index * entryLength;
+    expect(icon.subarray(entry, entry + 8)).toEqual(previous.subarray(entry, entry + 8));
+    const length = icon.readUInt32LE(entry + 8);
+    const offset = icon.readUInt32LE(entry + 12);
+    const png = new Resvg(svg, { fitTo: { mode: 'width', value: size } }).render().asPng();
+    expect(icon.subarray(offset, offset + length)).toEqual(Buffer.from(png));
+  }
 });
 
 test('Help keeps words intact on a narrow phone with enlarged text', async ({ page }) => {
@@ -144,15 +171,16 @@ test.describe('iPhone Home Screen', () => {
   });
   test('the phone logo opens Help and Account offers Safari setup', async ({ page, pilot }) => {
     await registerLearner(page, pilot.signupUrl);
+    const revueLogo = 'svg[viewBox="0 0 36 36"]';
     const help = page.getByRole('link', { name: 'Help', exact: true });
-    await expect(help.locator('svg rect').first()).toBeVisible();
+    await expect(help.locator(revueLogo)).toBeVisible();
     await expect(help.getByText('Help', { exact: true })).toBeHidden();
     await help.tap();
     await expect(page.getByRole('link', { name: 'Privacy notice' })).toBeVisible();
     await expect(page.getByRole('button', { name: setupName })).toHaveCount(0);
     await page.getByRole('link', { name: 'Account', exact: true }).tap();
     const install = page.getByRole('button', { name: setupName });
-    await expect(install.locator('svg rect')).toHaveCount(0);
+    await expect(install.locator(revueLogo)).toHaveCount(0);
     await install.tap();
     await expect(page.getByText('Open as Web App', { exact: true })).toBeVisible();
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
