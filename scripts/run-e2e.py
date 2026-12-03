@@ -17,7 +17,9 @@ from process_control import defer_signals, process_group
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path.home() / ".cache/revue"
+OWNER_LABEL = "com.revuetayo.e2e.owner"
 OWNED_TAG = re.compile(r"revue-e2e-app:run-[0-9a-f-]{36}")
+TEST_DATA_VOLUME = re.compile(r"(revue-e2e-(?:chromium|firefox|webkit)-[0-9a-f]{8}-[0-9a-f]{3})_data")
 BUILD_TIMEOUT = 600
 INFORMATION_FLAGS = {"--list", "--help", "--version"}
 SHORT_INFORMATION_FLAG = re.compile(r"^-[^-]*[hV]")
@@ -46,7 +48,7 @@ def docker(*args, **options):
     return subprocess.run(("docker", *args), **options, text=True)
 
 
-def owner_label():
+def owner_id():
     path = CACHE / "e2e-image-owner"
     if not path.exists():
         with tempfile.NamedTemporaryFile(mode="w", dir=CACHE) as candidate:
@@ -54,8 +56,7 @@ def owner_label():
             candidate.flush()
             with contextlib.suppress(FileExistsError):
                 os.link(candidate.name, path)
-    owner = uuid.UUID(hex=path.read_text().strip()).hex
-    return f"com.revuetayo.e2e.owner={owner}"
+    return uuid.UUID(hex=path.read_text().strip()).hex
 
 
 def docker_output(*args, timeout=30):
@@ -67,18 +68,19 @@ def prune():
     os.environ["DOCKER_CONTEXT"] = "default"
     try:
         with image_lease(fcntl.LOCK_EX | fcntl.LOCK_NB):
-            image_status = prune_idle_images()
+            owner = owner_id()
+            cutoff = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0) - datetime.timedelta(days=1)
+            image_status = prune_idle_images(owner, cutoff)
+            volume_status = prune_idle_volumes(owner, cutoff)
             cache_status = prune_old_cache()
-            return image_status or cache_status
+            return image_status or volume_status or cache_status
     except BlockingIOError:
-        print("Revue E2E is using a temporary image. Skipping image cleanup.")
+        print("Revue E2E is active. Skipping Docker cleanup.")
         return 0
 
 
-def prune_idle_images():
-    label = owner_label()
-    key, value = label.split("=", 1)
-    cutoff = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0) - datetime.timedelta(days=1)
+def prune_idle_images(owner, cutoff):
+    label = f"{OWNER_LABEL}={owner}"
     candidates = docker_output("image", "ls", "--filter", f"label={label}",
                                "--filter", "reference=revue-e2e-app:run-*", "--format", "{{.Repository}}:{{.Tag}}")
     status = 0
@@ -89,11 +91,37 @@ def prune_idle_images():
         timestamp = re.sub(r"\.\d+", "", metadata["Created"]).replace("Z", "+00:00")
         created = datetime.datetime.fromisoformat(timestamp)
         labels = metadata["Config"].get("Labels") or {}
-        if labels.get(key) != value or created >= cutoff or docker_output(
+        if labels.get(OWNER_LABEL) != owner or created >= cutoff or docker_output(
                 "ps", "--all", "--quiet", "--filter", f"ancestor={image}"):
             continue
         print(f"Removing abandoned Revue E2E image {image}", flush=True)
         cleanup = docker("image", "rm", "--no-prune", image, timeout=30)
+        status = status or cleanup.returncode
+    return status
+
+
+def prune_idle_volumes(owner, cutoff):
+    label = f"{OWNER_LABEL}={owner}"
+    candidates = docker_output("volume", "ls", "--filter", "dangling=true", "--filter", f"label={label}",
+                               "--format", "{{.Name}}")
+    status = 0
+    for volume in candidates.splitlines():
+        match = TEST_DATA_VOLUME.fullmatch(volume)
+        if not match:
+            continue
+        metadata = json.loads(docker_output("volume", "inspect", "--format", "{{json .}}", volume))
+        labels = metadata.get("Labels") or {}
+        if (labels.get(OWNER_LABEL) != owner or labels.get("com.docker.compose.project") != match[1]
+                or labels.get("com.docker.compose.volume") != "data"):
+            continue
+        try:
+            created = datetime.datetime.fromisoformat(metadata["CreatedAt"].replace("Z", "+00:00"))
+        except (KeyError, AttributeError, ValueError):
+            continue
+        if created.tzinfo is None or created >= cutoff:
+            continue
+        print(f"Removing abandoned Revue E2E volume {volume}", flush=True)
+        cleanup = docker("volume", "rm", volume, timeout=30)
         status = status or cleanup.returncode
     return status
 
@@ -107,9 +135,10 @@ def prune_old_cache():
     if any(status in {"Running", "Started", "Active"} for status in statuses.splitlines()):
         print("A Docker build is active. Skipping build cache cleanup.")
         return 0
+    # BuildKit applies the target to private cache. Buildx reports private and shared bytes separately.
     return docker("buildx", "prune", "--builder", "default", "--force",
                   "--filter", "until=24h", "--filter", "type!=exec.cachemount",
-                  "--max-used-space", "20GB", "--reserved-space", "12GB", timeout=240).returncode
+                  "--max-used-space", "20GiB", "--reserved-space", "12GiB", timeout=240).returncode
 
 
 def wait(command, *, timeout=None, **options):
@@ -121,7 +150,7 @@ def wait(command, *, timeout=None, **options):
 def build(image):
     try:
         return wait(("docker", "buildx", "build", "--load", "--progress=plain", "--label",
-                     owner_label(), "--tag", image, "."), cwd=ROOT, timeout=BUILD_TIMEOUT)
+                     f"{OWNER_LABEL}={owner_id()}", "--tag", image, "."), cwd=ROOT, timeout=BUILD_TIMEOUT)
     except subprocess.TimeoutExpired:
         print(f"Temporary Revue E2E image build timed out after {BUILD_TIMEOUT} seconds.", file=sys.stderr)
         return 124
@@ -131,11 +160,21 @@ def remove_run_image(image, built):
     try:
         if not built and not docker_output("image", "ls", "--filter", f"reference={image}", "--quiet", timeout=8):
             return 0
-        print(f"Removing temporary Revue E2E image {image}", flush=True)
-        return docker("image", "rm", "--no-prune", image, timeout=8).returncode
+        with contextlib.suppress(BrokenPipeError):
+            print(f"Removing temporary Revue E2E image {image}", flush=True)
+        cleanup = docker("image", "rm", "--no-prune", image, capture_output=True, timeout=8)
+        with contextlib.suppress(BrokenPipeError):
+            print(cleanup.stderr, end="", file=sys.stderr, flush=True)
+            print(cleanup.stdout, end="", flush=True)
+        return cleanup.returncode
     except (OSError, subprocess.SubprocessError) as error:
         print(f"Unable to clean up {image}: {error}", file=sys.stderr)
         return 1
+
+
+def run_tests(command, image):
+    return wait(command, stop_signal=signal.SIGINT,
+                env={**os.environ, "REVUE_APP_IMAGE": image, "REVUE_E2E_OWNER": owner_id()})
 
 
 def run(command):
@@ -148,7 +187,7 @@ def run(command):
             status = build(image)
             if status == 0:
                 built = True
-                status = wait(command, stop_signal=signal.SIGINT, env={**os.environ, "REVUE_APP_IMAGE": image})
+                status = run_tests(command, image)
         finally:
             with defer_signals():
                 cleanup_status = remove_run_image(image, built)
@@ -187,9 +226,10 @@ def main(command):
         os.execvp(command[0], command)
     signal.signal(signal.SIGTERM, stop_on_signal)
     signal.signal(signal.SIGINT, stop_on_signal)
-    if os.environ.get("REVUE_APP_IMAGE"):
+    image = os.environ.get("REVUE_APP_IMAGE")
+    if image:
         with image_lease(fcntl.LOCK_SH):
-            return wait(command, stop_signal=signal.SIGINT)
+            return run_tests(command, image)
     return run(command)
 
 

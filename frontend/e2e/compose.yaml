@@ -48,3 +48,5 @@ services:
       - "127.0.0.1::8080"
 volumes:
   data:
+    labels:
+      com.revuetayo.e2e.owner: ${REVUE_E2E_OWNER:-}

@@ -4,26 +4,27 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { buildTestImage } from './build-test-image';
+import { leaseTestImage } from './build-test-image';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 type PilotApp = { origin: string; signupUrl: string; addSaveableSet: () => void };
+type TestImage = { image: string; owner: string };
 
-export const test = base.extend<object, { appImage: string; pilot: PilotApp }>({
+export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }>({
   appImage: [
     async ({ browserName }, provide) => {
       const prebuiltImage = process.env.REVUE_APP_IMAGE;
-      if (prebuiltImage) {
-        await provide(prebuiltImage);
+      const owner = process.env.REVUE_E2E_OWNER;
+      if (prebuiltImage && owner) {
+        await provide({ image: prebuiltImage, owner });
         return;
       }
 
-      const image = `revue-e2e-app:${browserName}-${randomUUID()}`;
-      const removeImage = buildTestImage(image);
+      const lease = await leaseTestImage(browserName);
       try {
-        await provide(image);
+        await provide(lease);
       } finally {
-        removeImage();
+        await lease.release();
       }
     },
     { scope: 'worker', timeout: 600_000 },
@@ -33,7 +34,8 @@ export const test = base.extend<object, { appImage: string; pilot: PilotApp }>({
       const project = `revue-e2e-${browserName}-${randomUUID().slice(0, 12)}`;
       const environment = {
         ...process.env,
-        REVUE_APP_IMAGE: appImage,
+        REVUE_APP_IMAGE: appImage.image,
+        REVUE_E2E_OWNER: appImage.owner,
         REVUE_E2E_DB_PASSWORD: randomBytes(32).toString('base64url'),
       };
       mkdirSync(worker.project.outputDir, { recursive: true });
