@@ -154,6 +154,17 @@ test.describe('phone answer keyboard', () => {
           }),
         )
         .toBe(true);
+    const expectDockAboveKeyboard = () =>
+      expect
+        .poll(() =>
+          page.locator('.review-dock').evaluate((dock) => {
+            const { offsetTop, height } = window.visualViewport!;
+            const bounds = dock.getBoundingClientRect();
+            const gap = offsetTop + height - bounds.bottom;
+            return bounds.top >= offsetTop && gap >= 0 && gap <= 10;
+          }),
+        )
+        .toBe(true);
     await expectDraftClear();
     await expectQuestionClear();
     await expect(draft).not.toBeFocused();
@@ -167,6 +178,7 @@ test.describe('phone answer keyboard', () => {
       viewport.dispatchEvent(new Event('resize'));
     });
     await expectDraftClear();
+    await expectDockAboveKeyboard();
     await page.evaluate(() => {
       const viewport = window.visualViewport!;
       Object.defineProperties(viewport, {
@@ -176,6 +188,7 @@ test.describe('phone answer keyboard', () => {
       viewport.dispatchEvent(new Event('scroll'));
     });
     await expectDraftClear();
+    await expectDockAboveKeyboard();
     await draft.pressSequentially('the quic');
     await expectDraftClear();
 
@@ -185,6 +198,18 @@ test.describe('phone answer keyboard', () => {
     await expect(draft).toBeFocused();
     await expect(page.locator('.review-draft-mobile-count')).toBeVisible();
     await expectDraftClear();
+
+    // iOS 26 can keep reporting the shrunken viewport after its keyboard closes.
+    await draft.blur();
+    await expect
+      .poll(() =>
+        page.locator('.study-layout').evaluate((layout) => {
+          const content = layout.querySelector<HTMLElement>('.review-card-content')!;
+          const scrollRoom = Number.parseFloat(content.style.getPropertyValue('--review-draft-scroll-room') || '0');
+          return !layout.hasAttribute('data-keyboard-open') && scrollRoom <= 8;
+        }),
+      )
+      .toBe(true);
 
     await page.evaluate(() => {
       const viewport = window.visualViewport!;

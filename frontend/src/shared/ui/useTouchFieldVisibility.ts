@@ -1,5 +1,7 @@
 import { useEffect, type RefObject } from 'react';
 import { observeTouchPointer } from './observeTouchPointer';
+import { isTextEntryField } from './textEntryField';
+import { followsSoftwareKeyboard, visibleViewportEdges } from './useSoftwareKeyboard';
 
 const FIELD_CLEARANCE = 8;
 const KEYBOARD_ROOM = '--touch-field-scroll-room';
@@ -25,13 +27,13 @@ function trackFields(scope: HTMLElement, mode: 'page' | 'pane', scrollRoom: HTML
 
   const update = () => {
     frame = undefined;
-    const target = disclosure?.open ? disclosure : focusedTextField(scope);
+    const field = focusedTextField(scope);
+    const target = disclosure?.open ? disclosure : field;
     const followEnd =
       target === typed && target instanceof HTMLTextAreaElement && target.selectionEnd === target.value.length;
     disclosure = null;
     typed = null;
-    const viewportTop = viewport?.offsetTop ?? 0;
-    const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
+    const { top: viewportTop, bottom: viewportBottom } = visibleViewportEdges(field !== null);
     const room = Math.max(0, window.innerHeight - viewportBottom);
     if (!room) scrollRoom.style.removeProperty(KEYBOARD_ROOM);
     if (!target) return;
@@ -55,8 +57,13 @@ function trackFields(scope: HTMLElement, mode: 'page' | 'pane', scrollRoom: HTML
     schedule();
   };
 
-  if (mode === 'pane') scope.addEventListener('click', revealDisclosure);
+  const paneResize = new ResizeObserver(schedule);
+  if (mode === 'pane') {
+    scope.addEventListener('click', revealDisclosure);
+    paneResize.observe(scope);
+  }
   scope.addEventListener('focusin', schedule);
+  scope.addEventListener('focusout', schedule);
   scope.addEventListener('input', onInput);
   window.addEventListener('resize', schedule);
   viewport?.addEventListener('resize', schedule);
@@ -65,8 +72,10 @@ function trackFields(scope: HTMLElement, mode: 'page' | 'pane', scrollRoom: HTML
   return () => {
     if (frame !== undefined) cancelAnimationFrame(frame);
     scrollRoom.style.removeProperty(KEYBOARD_ROOM);
+    paneResize.disconnect();
     scope.removeEventListener('click', revealDisclosure);
     scope.removeEventListener('focusin', schedule);
+    scope.removeEventListener('focusout', schedule);
     scope.removeEventListener('input', onInput);
     window.removeEventListener('resize', schedule);
     viewport?.removeEventListener('resize', schedule);
@@ -84,11 +93,13 @@ function keepFieldVisible(
 ) {
   const header = scope.querySelector('[data-card-form-bar]');
   if (mode === 'pane' && getComputedStyle(scope).overflowY === 'auto') {
+    const followsKeyboard = followsSoftwareKeyboard(scope);
     const alignPane = () => {
       const bounds = scope.getBoundingClientRect();
-      const top = Math.max(bounds.top, viewportTop, header?.getBoundingClientRect().bottom ?? 0);
-      const bottom = Math.min(bounds.bottom, viewportBottom);
-      scrollFieldIntoView(scope, target, top, bottom, followEnd);
+      const visibleTop = followsKeyboard ? bounds.top : Math.max(bounds.top, viewportTop);
+      const visibleBottom = followsKeyboard ? bounds.bottom : Math.min(bounds.bottom, viewportBottom);
+      const top = Math.max(visibleTop, header?.getBoundingClientRect().bottom ?? 0);
+      scrollFieldIntoView(scope, target, top, visibleBottom, followEnd);
     };
     alignPane();
     if (scope.closest('dialog[open]')) return;
@@ -106,15 +117,7 @@ function keepFieldVisible(
 
 function focusedTextField(scope: HTMLElement) {
   const active = document.activeElement;
-  if (!scope.contains(active)) return null;
-  if (active instanceof HTMLTextAreaElement) return active;
-  if (
-    active instanceof HTMLInputElement &&
-    ['text', 'password', 'email', 'search', 'tel', 'url'].includes(active.type)
-  ) {
-    return active;
-  }
-  return null;
+  return scope.contains(active) && isTextEntryField(active) ? active : null;
 }
 
 function scrollFieldIntoView(

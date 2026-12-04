@@ -38,7 +38,6 @@ import { ROW_SELECTION_HINT, moveRowSelection } from './rowSelection';
 import { TextField } from './TextField';
 import { DECKS_UNAVAILABLE_TEXT } from './decksUnavailable';
 import type { DeckWriteState, useDeckWrite } from './useDecks';
-import { usePasteKeyboard } from './usePasteKeyboard';
 import { useTwoPanes } from './useTwoPanes';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import { deckPath, pasteCardsPath } from '../../../shared/navigation/paths';
@@ -46,6 +45,8 @@ import { importedCardsState } from '../../../shared/navigation/routeState';
 import { useSessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { NavigationLink } from '../../../shared/ui/NavigationLink';
+import { useFocusWithoutPageScroll } from '../../../shared/ui/useFocusWithoutPageScroll';
+import { useSoftwareKeyboard } from '../../../shared/ui/useSoftwareKeyboard';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 import {
@@ -787,7 +788,8 @@ function PaneCardEditor({
 
 function InlineCardEditor({ dock, ...props }: CardEditorProps & { dock: RefObject<HTMLDivElement | null> }) {
   const editor = useRef<HTMLLIElement>(null);
-  const keyboard = usePasteKeyboard(editor);
+  const keyboard = useSoftwareKeyboard(editor);
+  useFocusWithoutPageScroll(editor);
   const previousPin = useRef(false);
   const height = keyboard?.height;
 

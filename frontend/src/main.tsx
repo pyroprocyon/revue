@@ -6,6 +6,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router';
 import { preloadWorkspacePage } from './app/App';
 import { appRoutes } from './app/routes';
 import { watchPhoneInstall } from './features/account/presentation/homeScreenInstall';
+import { watchKeyboardDismissal } from './app/keyboardDismissal';
 import { watchTouchFocus } from './app/touchFocus';
 import { watchPagePreloadErrors } from './shared/navigation/pageLoads';
 import { watchSolidControls } from './shared/ui/solidControls';
@@ -20,6 +21,7 @@ document.documentElement.toggleAttribute('data-android-phone', /Android.*Mobile/
 watchSolidControls();
 watchPhoneInstall();
 watchTouchFocus();
+watchKeyboardDismissal();
 watchPagePreloadErrors();
 preloadWorkspacePage(window.location);
 const queryClient = new QueryClient();

@@ -357,6 +357,15 @@
     .study-layout:has(.saved-review-card, .review-dock-after-reveal) {
       block-size: var(--page-height);
     }
+    .study-layout[data-keyboard-open]:has(.saved-review-card) {
+      --phone-dock-inset: 0.5rem;
+      --keyboard-draft-max-block-size: calc(var(--keyboard-viewport-height) / 4);
+      position: fixed;
+      inset-inline: 0;
+      inset-block-start: calc(var(--keyboard-viewport-top) + var(--page-top-gutter));
+      block-size: calc(var(--keyboard-viewport-height) - var(--page-top-gutter));
+      min-block-size: 0;
+    }
 
     .study-layout > main:has(.saved-review-card, .review-dock-after-reveal),
     .study-layout > main > div:has(.saved-review-card, .review-dock-after-reveal),
@@ -431,7 +440,7 @@
       }
 
       :is(.review-draft, .review-draft-size) {
-        max-block-size: min(6lh, 25svh);
+        max-block-size: min(6lh, 25svh, var(--keyboard-draft-max-block-size, 25svh));
         overflow-y: auto;
       }
     }

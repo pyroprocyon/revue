@@ -21,7 +21,7 @@ import { decksUnavailable } from './decksUnavailable';
 import { textFieldStyle } from './TextField';
 import { useUnsavedDeckForm } from './UnsavedDeckChanges';
 import { useDecks, useDeckWrite } from './useDecks';
-import { usePasteKeyboard } from './usePasteKeyboard';
+import { useSoftwareKeyboard } from '../../../shared/ui/useSoftwareKeyboard';
 import { LIBRARY_PATH, deckPath } from '../../../shared/navigation/paths';
 import { FieldHint, FieldLayout } from '../../../shared/ui/FieldLayout';
 import { FieldWarning } from '../../../shared/ui/InlineWarning';
@@ -157,7 +157,7 @@ function PasteStep({
   const showPreviewCount = !tooMany && hasQuestionAndAnswer;
   const problem = pasteProblem(cards.length, triedEmpty);
   const form = useRef<HTMLFormElement>(null);
-  const keyboard = usePasteKeyboard(form);
+  const keyboard = useSoftwareKeyboard(form);
   const dockPreview = showPreviewCount && keyboard === null;
   useTouchFieldVisibility(form);
 
