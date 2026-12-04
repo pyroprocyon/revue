@@ -40,14 +40,14 @@ it('dismisses only the chosen Undo toast and returns focus without running Undo'
     tone: 'success',
     title: 'Deck deleted.',
     detail: 'Biology',
-    keepActionVisible: true,
+    keepVisible: true,
     action: { label: 'Undo', run },
   });
   const second = show({
     tone: 'success',
     title: 'Deck deleted.',
     detail: 'Chemistry',
-    keepActionVisible: true,
+    keepVisible: true,
     action: { label: 'Undo', run },
   });
   try {
@@ -87,7 +87,7 @@ it('identifies each Undo action and restores keyboard focus when the focused act
     tone: 'success',
     title: 'Deck deleted.',
     detail: 'Biology',
-    keepActionVisible: true,
+    keepVisible: true,
     deadlineAt: at + 1_000,
     action: { label: 'Undo', run() {} },
   });
@@ -95,7 +95,7 @@ it('identifies each Undo action and restores keyboard focus when the focused act
     tone: 'success',
     title: 'Deck deleted.',
     detail: 'Chemistry',
-    keepActionVisible: true,
+    keepVisible: true,
     deadlineAt: at + 2_000,
     action: { label: 'Undo', run() {} },
   });

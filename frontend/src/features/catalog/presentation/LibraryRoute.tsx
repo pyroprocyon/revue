@@ -1,14 +1,19 @@
+import { useEffect, useState } from 'react';
 import { useLocation, useOutletContext, useSearchParams } from 'react-router';
 import { LibraryFailure, type ReviewGroup } from '../application/library';
 import { useDecks, useSavedSetCards } from './useDecks';
 import { savedReviewerCardQuery, useSavedSet, useSavedSets } from './useSavedSets';
 import type { LibraryBrowsing } from './LibraryBrowsingLayout';
 import { pageModule } from '../../../shared/navigation/usePageModule';
-import { LIBRARY_PATH, isPositiveLongId } from '../../../shared/navigation/paths';
+import { LIBRARY_PATH, isPositiveLongId, savedSetListParams } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { useFirstLoadNotice } from '../../../shared/ui/useFirstLoadNotice';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
+import { SavedSetDetails, SavedSetLoadFeedback } from './SavedReviewerContent';
+import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
+import { TOAST_DURATION_MS } from '../../../shared/ui/toast';
+import { routeState } from '../../../shared/navigation/routeState';
 
 const { usePageModule: useLibraryPage, preload: preloadLibraryPage } = pageModule(() =>
   import('./LibraryPage').then(({ LibraryPage }) => LibraryPage),
@@ -23,26 +28,72 @@ export type LibraryRouteData = ReturnType<typeof useLibraryRouteData>;
 
 export function LibraryRoute() {
   const { username } = useOutletContext<LibraryBrowsing>();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const location = useLocation();
   const after = params.get('after') ?? undefined;
   const data = useLibraryRouteData(username, params, after);
-  const view = useLibraryPage();
+  const [initialReviewerId] = useState(() => (data.browsingSet ? params.get('set') : null));
+  const view = useLibraryPage(!data.browsingSet);
+  const { removed, setRemoved } = useRemovalNotice(data.browsingSet);
+  function onRemoved(title: string, restoreFocus: boolean) {
+    setRemoved({ title, restoreFocus });
+    setParams(savedSetListParams(params), {
+      replace: true,
+      state: { previousCursors: routeState(location).previousCursors },
+    });
+  }
   const waitingForShelves =
     !data.browsingSet && (data.library.isPending || (after === undefined && data.decks.isPending));
-  const showLoading = useFirstLoadNotice(!view || waitingForShelves || data.linkedSet.loading);
+  const showLoading = useFirstLoadNotice((!view && !data.browsingSet) || waitingForShelves || data.linkedSet.loading);
   if (data.signedOut) return <SessionExpiredRedirect returnTo={LIBRARY_PATH + location.search} />;
   if (view) {
     if ('error' in view) throw view.error;
     const LibraryPage = view.component;
-    return <LibraryPage data={data} showLoading={showLoading} />;
+    return (
+      <LibraryPage
+        data={data}
+        showLoading={showLoading}
+        removed={Boolean(removed)}
+        onRemoved={onRemoved}
+        initialReviewerId={initialReviewerId}
+      />
+    );
   }
-  const loadingMessage = data.browsingSet ? 'Loading the saved reviewer…' : 'Loading your Library…';
+  if (data.browsingSet) {
+    const { linkedSet } = data;
+    return (
+      <WorkspacePage className="library-page" focusHeading={false}>
+        <div className="library-collections loading-reveal">
+          {linkedSet.detail ? (
+            <SavedSetDetails
+              set={linkedSet.detail}
+              linkedSet={linkedSet}
+              showLoading={showLoading}
+              username={username}
+              backTo={`${LIBRARY_PATH}?${savedSetListParams(params)}`}
+              onRemoved={onRemoved}
+            />
+          ) : (
+            <section aria-labelledby="saved-sets-heading">
+              <h2 id="saved-sets-heading" className="sr-only">
+                Saved reviewers
+              </h2>
+              <SavedSetLoadFeedback
+                selectedSet={linkedSet.selected}
+                unavailable={linkedSet.unavailable}
+                showNotice={showLoading && linkedSet.loadingDetail}
+              />
+            </section>
+          )}
+        </div>
+      </WorkspacePage>
+    );
+  }
   return (
-    <WorkspacePage title={data.browsingSet ? undefined : 'Library'} focusHeading={false}>
+    <WorkspacePage title="Library" focusHeading={false}>
       {showLoading && (
-        <LoadingPlaceholder kind={data.browsingSet ? 'rows' : 'collection'} blue={params.get('shelf') === 'saved'}>
-          {loadingMessage}
+        <LoadingPlaceholder kind="collection" blue={params.get('shelf') === 'saved'}>
+          Loading your Library…
         </LoadingPlaceholder>
       )}
     </WorkspacePage>
@@ -84,4 +135,19 @@ function useLinkedSavedSet(
     loading: loadingDetail || (detail !== undefined && (browser === undefined || cards.isPending)),
     unavailable: !validId || (selected.error instanceof LibraryFailure && selected.error.reason === 'unavailable'),
   };
+}
+
+function useRemovalNotice(browsingSet: boolean) {
+  const [removed, setRemoved] = useState<{ title: string; restoreFocus: boolean } | null>(null);
+  useToastFeedback(
+    'info',
+    removed && !browsingSet ? `Removed “${removed.title}” from your Library. Your progress is kept.` : null,
+    { focusTitle: removed?.restoreFocus },
+  );
+  useEffect(() => {
+    if (!removed || browsingSet) return;
+    const timer = window.setTimeout(() => setRemoved(null), TOAST_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [removed, browsingSet]);
+  return { removed, setRemoved };
 }

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { ArrowRight, ChevronLeft } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { HELP_PATH, PRIVACY_PATH, SIGN_IN_PATH, TERMS_PATH, TODAY_PATH } from '../../../shared/navigation/paths';
@@ -44,6 +44,10 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
   // A link to a section scrolls to that section, so only a plain visit moves focus to the title.
   const opensAtSection = location.hash !== '';
   const headingFocus = useFocusOnMount<HTMLHeadingElement>(!opensAtSection);
+  useLayoutEffect(() => {
+    // The destination can mount after the parent router's scroll effect on a code-split visit.
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, [location.hash]);
   const navigate = useNavigate();
   const signedIn = session === 'signed-in';
   const other = policies[page === 'privacy' ? 'terms' : 'privacy'];

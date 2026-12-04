@@ -10,11 +10,13 @@ export function DeckSearch({
   onSearch,
   onClear,
   focusOnMount = false,
+  compact = false,
 }: Readonly<{
   term: string;
   onSearch: (value: string) => void;
   onClear: () => void;
   focusOnMount?: boolean;
+  compact?: boolean;
 }>) {
   const [input, setInput] = useState({ term, value: term, requestedTerm: null as string | null });
   const [composing, setComposing] = useState(false);
@@ -66,7 +68,7 @@ export function DeckSearch({
       aria-label="Search this deck"
       role="search"
       onSubmit={search}
-      className="flex min-w-32 flex-1 basis-0 flex-wrap items-center gap-y-1 @min-[38rem]:min-w-40"
+      className={`flex flex-1 basis-0 flex-wrap items-center gap-y-1 ${compact ? 'min-w-[min(6.5rem,100%)]' : 'min-w-32 @min-[38rem]:min-w-40'}`}
     >
       <CardSearchField
         ref={field}
@@ -78,6 +80,7 @@ export function DeckSearch({
         onCompositionStart={() => setComposing(true)}
         onCompositionEnd={() => setComposing(false)}
         onClear={clear}
+        placeholder={compact ? 'Search' : undefined}
       />
       {hasDrafts && value !== term && (
         <output className="basis-full text-support text-muted">Finish editing to update results.</output>
@@ -88,10 +91,15 @@ export function DeckSearch({
 
 type CardSearchFieldProps = Omit<
   ComponentPropsWithRef<typeof SearchField>,
-  'label' | 'clearLabel' | 'placeholder' | 'enterKeyHint' | 'maxLength' | 'containerClassName' | 'onKeyDown'
+  'label' | 'clearLabel' | 'enterKeyHint' | 'maxLength' | 'containerClassName' | 'onKeyDown'
 >;
 
-export function CardSearchField({ onClear, value, ...input }: Readonly<CardSearchFieldProps>) {
+export function CardSearchField({
+  onClear,
+  value,
+  placeholder = 'Search cards',
+  ...input
+}: Readonly<CardSearchFieldProps>) {
   return (
     <SearchField
       {...input}
@@ -105,7 +113,7 @@ export function CardSearchField({ onClear, value, ...input }: Readonly<CardSearc
       label="Search cards"
       clearLabel="Clear card search"
       enterKeyHint="search"
-      placeholder="Search cards"
+      placeholder={placeholder}
       maxLength={CARD_SEARCH_MAX_LENGTH}
     />
   );

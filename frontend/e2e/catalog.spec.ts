@@ -497,7 +497,7 @@ test('a slow preview keeps its sample label and study actions in place', async (
     await page.keyboard.press('Enter');
     await expect
       .poll(async () => {
-        await page.clock.runFor(1);
+        await page.clock.runFor(17);
         return slots.count();
       })
       .toBe(2);

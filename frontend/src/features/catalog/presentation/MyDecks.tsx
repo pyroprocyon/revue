@@ -23,6 +23,7 @@ import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import type { DeckGroup, LibraryBrowsing } from './LibraryBrowsingLayout';
 import { DECKS_UNAVAILABLE_TEXT, decksUnavailable } from './decksUnavailable';
+import { LibrarySearchRow } from './LibraryRecoveryLink';
 
 export function CreateDeckLink() {
   return (
@@ -59,6 +60,7 @@ export function MyDecks({
       <h2 id="my-decks-heading" className="sr-only">
         My decks
       </h2>
+      {!decks.data && <LibrarySearchRow />}
       {decks.data && (
         <>
           <DeckList
@@ -210,17 +212,19 @@ function DeckList({
   );
   return (
     <div ref={list} className="deck-action-targets" {...longPress}>
-      {pausedCount > 0 ? (
-        <CollectionStatusMenu
-          group={group}
-          counts={{ active: decks.length - pausedCount, paused: pausedCount }}
-          onChoose={chooseGroup}
-        >
-          {searchBox}
-        </CollectionStatusMenu>
-      ) : (
-        searchBox
-      )}
+      <LibrarySearchRow>
+        {pausedCount > 0 ? (
+          <CollectionStatusMenu
+            group={group}
+            counts={{ active: decks.length - pausedCount, paused: pausedCount }}
+            onChoose={chooseGroup}
+          >
+            {searchBox}
+          </CollectionStatusMenu>
+        ) : (
+          searchBox
+        )}
+      </LibrarySearchRow>
       {term && (
         <SearchResultStatus hasMatches={matches.length > 0}>
           {searchResult(matches.length, decks.length, group, otherGroupMatches)}

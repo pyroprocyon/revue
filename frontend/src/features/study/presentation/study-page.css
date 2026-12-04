@@ -1,0 +1,213 @@
+@reference "../../../index.css";
+
+html:has(.review-card-frame) {
+  overflow-y: scroll;
+}
+.review-card-frame {
+  --review-card-accent: var(--revue-indigo);
+  --review-card-accent-soft: var(--oc-violet-0);
+  --review-card-tint: #3c359d;
+  --review-card-depth: #211b47;
+  display: flex;
+  flex-direction: column;
+  min-height: var(--review-fitted-card-height, var(--review-card-height));
+  @apply rounded-card;
+}
+[data-trial] .review-card-frame {
+  --review-card-accent: var(--color-saved-set);
+  --review-card-accent-soft: var(--color-saved-set-soft);
+  --review-card-tint: #185b9c;
+  --review-card-depth: #142749;
+}
+.review-flow {
+  margin-block-end: var(--review-draft-scroll-room, 0px);
+}
+
+@media (width >= 40rem) {
+
+  .review-flow:not([data-trial]) {
+    container-type: inline-size;
+  }
+
+}
+
+@media (width < 40rem) and (height >= 35rem) and (orientation: portrait) {
+  @container workspace (width >= 18rem) {
+    .study-layout > main > div:has(.review-dock),
+    .study-layout > main > div > div:has(.review-dock),
+    .review-flow:has(.review-dock) {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+    }
+
+    .study-layout > main:has(.review-dock) {
+      padding-block-end: 0;
+    }
+    .review-flow:has(.review-dock) {
+      padding-block-end: var(--phone-dock-inset);
+    }
+
+    .review-flow .review-dock:not(.review-dock-after-reveal) {
+      position: sticky;
+      inset-block-end: var(--phone-dock-inset);
+      margin-block-start: auto;
+      z-index: 12;
+    }
+  }
+}
+
+.review-draft-panel {
+  --review-draft-gutter: 0.75rem;
+  padding-inline: var(--review-draft-gutter);
+}
+
+.review-draft-toggle {
+  --inset-outer-radius: var(--radius-control);
+  --inset-padding: 0.25rem;
+  @apply inset-radius;
+  margin-inline: calc(-1 * var(--review-draft-gutter));
+  padding-inline: var(--review-draft-gutter);
+  list-style: none;
+}
+
+.review-draft-toggle::after,
+.review-draft-toggle:focus-visible::before {
+  inset: var(--inset-padding);
+  border-radius: var(--inset-radius);
+  corner-shape: squircle;
+}
+
+.review-draft-toggle:focus-visible {
+  outline: none;
+}
+
+.review-draft-toggle:focus-visible::before {
+  --focus-ring-offset: -2px;
+  @apply focus-ring;
+  content: '';
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.review-draft-toggle::-webkit-details-marker {
+  display: none;
+}
+.review-draft-toggle > .draft-icon::before {
+  content: '+';
+  font-size: 1.25rem;
+}
+details[open] > .review-draft-toggle > .draft-icon::before {
+  content: '−';
+}
+@media (width < 40rem) {
+  details[open] > .review-draft-toggle > .review-draft-mobile-count {
+    display: inline;
+  }
+}
+.review-draft-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+:is(.review-draft, .review-draft-size) {
+  grid-area: 1 / 1;
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--color-field-edge);
+  font-size: 1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.review-draft {
+  resize: none;
+  overflow: hidden;
+  @apply rounded-control;
+  background-color: var(--color-field);
+  color: var(--color-ink);
+}
+.review-draft-size {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .review-detail-dialog[open],
+  .review-detail-dialog[open]::backdrop {
+    transition: opacity 120ms var(--ease-standard) !important;
+  }
+
+  .review-detail-dialog[data-closing],
+  .review-detail-dialog[data-closing]::backdrop {
+    opacity: 0;
+  }
+}
+
+@supports (color: color-mix(in srgb, white, transparent)) and
+  ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .review-flow[data-trial] {
+    --floating-control-background: linear-gradient(
+      var(--control-gradient-angle),
+      color-mix(in srgb, var(--color-surface) 94%, transparent),
+      color-mix(in srgb, var(--color-saved-set-soft) 84%, transparent)
+    );
+  }
+}
+
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .review-flow[data-trial] {
+    --floating-control-background: color-mix(in srgb, var(--color-saved-set-soft) 46%, var(--color-surface));
+  }
+}
+.header-link.trial-exit {
+  --tonal-control-gradient: linear-gradient(
+    var(--control-gradient-angle),
+    var(--color-surface),
+    var(--color-saved-set-soft)
+  );
+  color: var(--color-saved-set);
+}
+
+:is(.header-link, .help-directory-row, .review-credit > button):focus-visible {
+  background-image: var(--tonal-control-gradient);
+}
+
+@media (hover: hover) {
+  :is(.header-link, .help-directory-row, .review-credit > button):hover {
+    background-image: var(--tonal-control-gradient);
+  }
+}
+.trial-result-heading {
+  background: radial-gradient(
+    ellipse 135% 100% at 110% -20%,
+    color-mix(in srgb, var(--color-saved-set) 10%, var(--color-surface)),
+    transparent 88%
+  ), var(--color-surface);
+}
+.trial-timing-summary::-webkit-details-marker {
+  display: none;
+}
+.trial-result-actions > div {
+  display: grid;
+  gap: 0.625rem;
+  max-inline-size: 23rem;
+}
+@media (width >= 40rem) {
+  .trial-result-actions > div {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  }
+}
+.trial-result-actions :is(a, button) {
+  min-inline-size: 0;
+  padding-inline: clamp(0.5rem, 2vw, 1rem);
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  overflow-wrap: anywhere;
+}
+
+@media (width < 40rem) {
+  :root:has(.study-layout .review-dock) .toast-viewport {
+    inset-block: var(--toast-study-top, 4.75rem) auto;
+  }
+}

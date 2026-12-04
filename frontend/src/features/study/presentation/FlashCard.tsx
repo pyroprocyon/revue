@@ -1,3 +1,4 @@
+import './study-page.css';
 import './flash-card.css';
 import { ArrowRight, Lightbulb, Repeat2 } from 'lucide-react';
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';

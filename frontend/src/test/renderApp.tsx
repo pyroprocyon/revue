@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryHistory, parsePath } from 'history';
 import { vi } from 'vitest';
-import { appRoutes } from '../app/routes';
+import { App } from '../app/App';
+import { WorkspaceRouter } from '../shared/navigation/WorkspaceRouter';
 
 /**
  * Renders the whole app at a browser route, without retries, so a failed request fails at once.
@@ -11,13 +12,23 @@ import { appRoutes } from '../app/routes';
 export function renderApp(paths: string | string[]) {
   const history = typeof paths === 'string' ? [paths] : paths;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const router = createMemoryRouter(appRoutes, {
-    initialEntries: history,
-    initialIndex: history.length - 1,
-  });
+  const initialEntries = history.map((path, index) => (index === 0 ? { ...parsePath(path), key: 'default' } : path));
+  const navigation = createMemoryHistory({ initialEntries });
+  const router = {
+    get state() {
+      return { location: navigation.location };
+    },
+    navigate(to: string | number): Promise<void> {
+      if (typeof to === 'number') navigation.go(to);
+      else navigation.push(to);
+      return Promise.resolve();
+    },
+  };
   const view = render(
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      <WorkspaceRouter history={navigation}>
+        <App />
+      </WorkspaceRouter>
     </QueryClientProvider>,
   );
   return { ...view, queryClient, router };

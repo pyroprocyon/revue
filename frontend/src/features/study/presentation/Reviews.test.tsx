@@ -1092,7 +1092,7 @@ describe('signed-in navigation without flicker', () => {
     renderApp('/help');
     await waitFor(() => expect(answerSession).toBeDefined());
     expect(screen.getByRole('heading', { name: 'Help' })).toBeDefined();
-    expect(screen.getByRole('switch', { name: 'Solid controls' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Privacy notice' })).toBeDefined();
     expect(screen.queryByRole('navigation', { name: 'Your workspace' })).toBeNull();
     await act(async () => answerSession!());
     expect(await screen.findByRole('heading', { name: 'Help' })).toBeDefined();

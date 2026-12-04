@@ -31,8 +31,10 @@ export async function verifyDist(dist, publicDir, manifest) {
   const publicInput = await inventory(publicDir);
   if (publicInput.symmetricDifference(publicFiles).size) throw new Error('Public asset inventory changed');
 
-  await verifyEntryScript(dist, manifest['index.html']);
-  const expected = new Set([...publicFiles, 'index.html']);
+  const documents = ['index.html', 'card-browser.html'];
+  await verifyEntryScript(dist, manifest['index.html'], 'index.html');
+  await verifyEntryScript(dist, manifest['index.html'], 'card-browser.html');
+  const expected = new Set([...publicFiles, ...documents]);
   for (const { file, assets = [], css = [] } of Object.values(manifest)) {
     for (const name of [file, ...assets, ...css]) {
       if (!/^assets\/[^/]+\.(?:js|css|woff2)$/.test(name)) throw new Error(`Unexpected Vite asset: ${name}`);
@@ -47,16 +49,18 @@ export async function verifyDist(dist, publicDir, manifest) {
   await Promise.all([...output.difference(expected)].map((name) => verifyCompressed(dist, expected, name)));
 }
 
-async function verifyEntryScript(dist, entry) {
+async function verifyEntryScript(dist, entry, name) {
   if (!entry?.isEntry || !/^assets\/[^/]+\.js$/.test(entry.file)) throw new Error('Missing Vite entry for index.html');
-  const html = await readFile(join(dist, 'index.html'), 'utf8');
+  const html = await readFile(join(dist, name), 'utf8');
   const origin = 'https://build.invalid';
   const expected = new URL(entry.file, origin).href;
-  for (const route of ['/', '/sets/published-test-set']) {
+  const routes =
+    name === 'index.html' ? ['/', '/sets/published-test-set'] : ['/library/decks/1', '/library?shelf=saved&set=1'];
+  for (const route of routes) {
     const { document } = new JSDOM(html, { url: new URL(route, origin).href }).window;
     const scripts = document.querySelectorAll('script[type="module"][src]');
     if (![...scripts].some((script) => script.src === expected))
-      throw new Error(`Homepage does not load its entry script from ${route}`);
+      throw new Error(`${name} does not load its entry script from ${route}`);
   }
 }
 

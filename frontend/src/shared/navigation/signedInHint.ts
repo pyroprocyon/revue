@@ -1,4 +1,5 @@
 export const SIGNED_IN_HINT_KEY = 'revue.signed-in-hint';
+export const SESSION_REVISION_KEY = 'revue.session-revision';
 
 /**
  * Remembers in this browser whether the last confirmed session was signed in. The hint can choose

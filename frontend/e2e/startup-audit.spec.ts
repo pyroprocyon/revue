@@ -27,7 +27,7 @@ const homeRoute: Route = {
   name: 'Home',
   path: '/',
   readySelector: 'main h1',
-  settledSelector: 'nav[aria-label="Account"] a[href="/join"]',
+  settledSelector: 'nav[aria-label="Account"] a[href="/join"], .landing-menu:has(a[href="/join"]) > button',
 };
 const reviewerPreviewRoute: Route = {
   name: 'Reviewer preview',
@@ -43,6 +43,7 @@ const saveablePreviewRoute: Route = {
 const reviewCardHeading = '[data-card-frame] .review-front h2';
 
 test('startup audit waits for Home account actions after the heading is ready', async ({ page }) => {
+  await page.setViewportSize(profile.viewport);
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
@@ -59,6 +60,7 @@ test('startup audit waits for Home account actions after the heading is ready', 
     expect(await page.evaluate(() => performance.getEntriesByName('startup-settled').length)).toBe(0);
     release();
     await page.waitForFunction(() => performance.getEntriesByName('startup-settled').length > 0);
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Create account' })).toBeVisible();
   } finally {
@@ -154,6 +156,90 @@ function holdResponse() {
   return { pending, release };
 }
 
+test('cold Library verifies the session while the app bundle downloads', async ({ page }) => {
+  const app = holdResponse();
+  await page.addInitScript(() => localStorage.setItem('revue.signed-in-hint', 'true'));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'startup_learner' } }));
+  await page.route('**/assets/index-*.js', async (route) => {
+    await app.pending;
+    await route.continue();
+  });
+  try {
+    const [profile] = await Promise.all([
+      page.waitForResponse('**/api/v1/me', { timeout: 5000 }),
+      page.goto('/library', { waitUntil: 'commit' }),
+    ]);
+    expect(profile.ok()).toBe(true);
+  } finally {
+    app.release();
+  }
+});
+
+test('a rejected startup saved shelf read rechecks the signed-in learner', async ({ page }) => {
+  const app = holdResponse();
+  const shelfLearners: (string | undefined)[] = [];
+  let profileReads = 0;
+  await page.addInitScript(() => localStorage.setItem('revue.signed-in-hint', 'true'));
+  await page.route('**/assets/index-*.js', async (route) => {
+    await app.pending;
+    await route.continue();
+  });
+  await page.route('**/api/v1/me', (route) =>
+    route.fulfill({ json: { username: ++profileReads === 1 ? 'previous_learner' : 'current_learner' } }),
+  );
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me/saved-sets?*', (route) => {
+    const learner = route.request().headers()['x-revue-learner'];
+    shelfLearners.push(learner);
+    if (learner === 'previous_learner') return route.fulfill({ status: 403 });
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            ...historySet,
+            id: '1',
+            title: learner === 'current_learner' ? 'Current learner reviewer' : 'Unbound reviewer',
+            retired: false,
+            saveAllowed: true,
+            savedAt: '2026-01-01T00:00:00Z',
+          },
+        ],
+        nextCursor: null,
+      },
+    });
+  });
+  try {
+    const [profile] = await Promise.all([
+      page.waitForResponse('**/api/v1/me', { timeout: 5000 }),
+      page.goto('/library?shelf=saved&after=qa-cursor', { waitUntil: 'commit' }),
+    ]);
+    expect(profile.ok()).toBe(true);
+    app.release();
+    await expect(page.getByRole('link', { name: 'Open Current learner reviewer' })).toBeVisible();
+    await expect(page.getByText('Unbound reviewer', { exact: true })).toHaveCount(0);
+    expect(shelfLearners).toEqual(['previous_learner', 'current_learner']);
+    expect(profileReads).toBe(2);
+  } finally {
+    app.release();
+  }
+});
+
+test('cold Home preloads its page and announces a slow public route', async ({ page }) => {
+  const code = holdResponse();
+  await page.route('**/assets/PublicRoutes-*.js', async (route) => {
+    await code.pending;
+    await route.continue();
+  });
+  try {
+    await page.goto('/', { waitUntil: 'commit' });
+    await expect(page.getByRole('status').filter({ hasText: 'Loading…' })).toBeVisible();
+    await expect(page.locator('link[rel="modulepreload"][href*="/LandingPage-"]')).not.toHaveCount(0);
+  } finally {
+    code.release();
+  }
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+});
+
 for (const route of [
   {
     path: '/today',
@@ -217,6 +303,7 @@ test('a saved reviewer keeps its loading feedback through details, browser code 
   const cards = holdResponse();
   const detailRequest = '**/api/v1/me/saved-sets/1';
   const cardsRequest = '**/api/v1/me/saved-sets/1/cards';
+  await page.route('**/assets/LibraryPage-*.js', (route) => route.abort());
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'startup_learner' } }));
   await page.route(detailRequest, async (route) => {
     await detail.pending;
@@ -270,6 +357,112 @@ test('a saved reviewer keeps its loading feedback through details, browser code 
   }
 });
 
+for (const scenario of ['deck', 'saved reviewer', 'deck after session change'] as const) {
+  test(`cold ${scenario} reads cards while the app bundle downloads`, async ({ page }) => {
+    const code = holdResponse();
+    const saved = scenario === 'saved reviewer';
+    const changesLearner = scenario === 'deck after session change';
+    const path = saved ? '/library?shelf=saved&set=1' : '/library/decks/1';
+    const cards = saved ? '/api/v1/me/saved-sets/1/cards' : '/api/v1/decks/1/cards';
+    const question = 'Which question was loaded first?';
+    const previousQuestion = 'Which question belonged to the previous account?';
+    let profileReads = 0;
+    let cardReads = 0;
+    await page.addInitScript(() => localStorage.setItem('revue.signed-in-hint', 'true'));
+    await page.route('**/assets/vendor-*.js', async (route) => {
+      await code.pending;
+      await route.continue();
+    });
+    await page.route('**/api/v1/me', (route) => {
+      profileReads += 1;
+      const username = changesLearner && profileReads > 1 ? 'current_learner' : 'startup_learner';
+      return route.fulfill({ json: { username } });
+    });
+    await page.route('**/api/v1/me/saved-sets/1', (route) =>
+      route.fulfill({ json: { ...historySet, id: '1', retired: false, saveAllowed: true } }),
+    );
+    await page.route(`**${cards}`, (route) => {
+      cardReads += 1;
+      const cardQuestion = changesLearner && cardReads === 1 ? previousQuestion : question;
+      return route.fulfill({
+        json: {
+          deck: { id: '1', title: 'Startup practice', cardCount: 1, archived: false },
+          progress: { dueCards: 0, newCards: 1, nextReviewDate: null },
+          items: [{ id: '1', question: cardQuestion, answer: 'A startup test answer.', version: 1, contentVersion: 1 }],
+          dueCardIds: [],
+          nextCursor: null,
+        },
+      });
+    });
+    try {
+      const earlyRead = page.waitForResponse(`**${cards}`, { timeout: 5_000 });
+      await page.goto(path, { waitUntil: 'commit' });
+      const response = await earlyRead;
+      expect(response.request().headers()['x-revue-learner']).toBe('startup_learner');
+      if (changesLearner) {
+        await page.evaluate(() => localStorage.setItem('revue.session-revision', 'updated-session'));
+      }
+      code.release();
+      await expect(page.getByText(question, { exact: true }).first()).toBeVisible();
+      await expect(page.getByText(previousQuestion, { exact: true })).toHaveCount(0);
+      expect(profileReads).toBe(changesLearner ? 2 : 1);
+      expect(cardReads).toBe(changesLearner ? 2 : 1);
+    } finally {
+      code.release();
+    }
+  });
+}
+
+for (const saved of [false, true]) {
+  test(`a rejected startup ${saved ? 'saved reviewer' : 'deck'} read rechecks the signed-in learner`, async ({
+    page,
+  }) => {
+    const collection = saved ? '/api/v1/me/saved-sets/1' : '/api/v1/decks/1';
+    const path = saved ? '/library?shelf=saved&set=1' : '/library/decks/1';
+    const question = 'Which question belongs to the current learner?';
+    const unboundQuestion = 'This question came from an unbound read.';
+    const cardLearners: (string | undefined)[] = [];
+    const detailLearners: (string | undefined)[] = [];
+    let profileReads = 0;
+    await page.addInitScript(() => localStorage.setItem('revue.signed-in-hint', 'true'));
+    await page.route('**/api/v1/me', (route) =>
+      route.fulfill({ json: { username: ++profileReads === 1 ? 'previous_learner' : 'current_learner' } }),
+    );
+    await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+    await page.route(`**${collection}`, (route) => {
+      detailLearners.push(route.request().headers()['x-revue-learner']);
+      return route.fulfill({ json: { ...historySet, id: '1', retired: false, saveAllowed: true } });
+    });
+    await page.route(`**${collection}/cards`, (route) => {
+      const learner = route.request().headers()['x-revue-learner'];
+      cardLearners.push(learner);
+      if (learner === 'previous_learner') return route.fulfill({ status: 403 });
+      return route.fulfill({
+        json: {
+          deck: { id: '1', title: 'Startup practice', cardCount: 1, archived: false },
+          progress: { dueCards: 0, newCards: 1, nextReviewDate: null },
+          items: [
+            {
+              id: '1',
+              question: learner === 'current_learner' ? question : unboundQuestion,
+              answer: 'A startup test answer.',
+              version: 1,
+              contentVersion: 1,
+            },
+          ],
+          dueCardIds: [],
+          nextCursor: null,
+        },
+      });
+    });
+    await page.goto(path);
+    await expect(page.getByText(question, { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(unboundQuestion, { exact: true })).toHaveCount(0);
+    expect(cardLearners).toEqual(['previous_learner', 'current_learner']);
+    if (saved) expect(detailLearners).toEqual(['previous_learner', 'current_learner']);
+  });
+}
+
 test('reviewer preview stays unsettled until trial availability is known', async ({ page }) => {
   const availability = holdResponse();
   await page.route('**/api/v1/public-sets/philippine-history/demo-cards', async (route) => {
@@ -312,6 +505,11 @@ test('reports cold mobile startup on simulated 3G', async ({ browser, pilot }, i
   test.setTimeout(480_000);
   const learner = await seedLearner(browser, pilot.origin);
   pilot.addSaveableSet();
+  const selectedRoutes = process.env.REVUE_STARTUP_ROUTES?.split(',');
+  const reviewer =
+    !selectedRoutes || selectedRoutes.includes('Saved reviewer')
+      ? await seedSavedReviewer(browser, pilot.origin)
+      : undefined;
   const routes: Route[] = [
     homeRoute,
     reviewerPreviewRoute,
@@ -352,9 +550,21 @@ test('reports cold mobile startup on simulated 3G', async ({ browser, pilot }, i
       readySelector: reviewCardHeading,
     },
   ];
+  if (reviewer) {
+    routes.push({
+      name: 'Saved reviewer',
+      path: reviewer.path,
+      storage: reviewer.storage,
+      readySelector: '.deck-card-list [data-card-row]',
+    });
+  }
 
   const results = [];
-  for (const route of routes) {
+  const measuredRoutes = routes.filter(({ name }) => !selectedRoutes || selectedRoutes.includes(name));
+  if (selectedRoutes && measuredRoutes.length !== new Set(selectedRoutes).size) {
+    throw new Error('REVUE_STARTUP_ROUTES contains an unknown route');
+  }
+  for (const route of measuredRoutes) {
     const samples = await test.step(route.name, async () => {
       const runs = [];
       for (let run = 0; run < profile.samplesPerRoute; run++) {
@@ -423,6 +633,27 @@ async function seedLearner(browser: Browser, origin: string) {
     const review = await page.getByRole('link', { name: 'Start review', exact: true }).getAttribute('href');
     if (!review) throw new Error('Seeded deck is missing its review link');
     return { deck: new URL(page.url()).pathname, review, storage: await context.storageState() };
+  } finally {
+    await context.close();
+  }
+}
+
+async function seedSavedReviewer(browser: Browser, origin: string) {
+  const context = await browser.newContext({ viewport: profile.viewport });
+  try {
+    const page = await context.newPage();
+    const password = randomUUID();
+    await page.goto(`${origin}/register`);
+    await page.getByLabel('Username', { exact: true }).fill(`perf_saved_${randomUUID().slice(0, 10)}`);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByLabel('Confirm password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
+    await page.waitForURL((url) => url.pathname !== '/register');
+    await page.goto(`${origin}/sets/published-test-set`);
+    await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
+    const path = await page.getByRole('link', { name: 'Open Library', exact: true }).getAttribute('href');
+    if (!path) throw new Error('Seeded reviewer is missing its Library link');
+    return { path, storage: await context.storageState() };
   } finally {
     await context.close();
   }

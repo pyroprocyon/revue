@@ -26,7 +26,8 @@ import { Link } from 'react-router';
 import type { Deck, DeckProgress } from '../application/decks';
 import { DeckSearch } from './DeckSearch';
 import { DeckActionMenuHeading, DeckActionModal, deckActionMenuRow } from './DeckActionModal';
-import { CardSelectButton, cardListTools, deckTool, deckToolGlass } from './CardListTools';
+import { CardSelectButton, deckTool, deckToolGlass } from './CardListTools';
+import { CardScope, DueFilter, type DueFilterProps } from './DueFilter';
 import { LIBRARY_PATH, pasteCardsPath, reviewTopicPath } from '../../../shared/navigation/paths';
 import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
 import { blueAccentButton, glassOutlineSurface, indigoGlassButton } from '../../../shared/ui/buttonStyles';
@@ -116,7 +117,7 @@ type DeckToolbarProps = {
   onResume?: () => void;
   settings?: DeckSettingsControl;
   collectionAction?: ReactNode;
-  filter?: ReactNode;
+  filter?: DueFilterProps;
   settingsButton?: Ref<HTMLButtonElement>;
   phoneActions?: boolean;
   selectableCards?: number;
@@ -179,11 +180,26 @@ export function DeckListTools({
   term,
   onSearch,
   onClearSearch,
+  filter,
+  phone = false,
+  className = '',
   children,
-}: Readonly<Pick<DeckToolbarProps, 'term' | 'onSearch' | 'onClearSearch'> & { children?: ReactNode }>) {
+}: Readonly<
+  Pick<DeckToolbarProps, 'term' | 'onSearch' | 'onClearSearch' | 'filter'> & {
+    phone?: boolean;
+    className?: string;
+    children?: ReactNode;
+  }
+>) {
+  const inlineFilter = phone ? undefined : filter;
+  const scope = phone ? filter : undefined;
   return (
-    <div className={`mb-3 ${cardListTools}`}>
-      <DeckSearch term={term} onSearch={onSearch} onClear={onClearSearch} />
+    <div
+      className={`flex min-w-0 flex-wrap gap-2 ${filter ? 'items-center' : 'items-start'} ${phone ? '' : 'flex-[1_1_25rem]'} ${className}`}
+    >
+      {inlineFilter && <DueFilter {...inlineFilter} />}
+      <DeckSearch term={term} onSearch={onSearch} onClear={onClearSearch} compact={Boolean(scope)} />
+      {scope && <CardScope {...scope} />}
       {children}
     </div>
   );
@@ -206,6 +222,7 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
     selectableCards,
     onSelectCards,
     onAdd,
+    filter,
     stickyBottom,
     onHeldBottomChange,
   } = props;
@@ -218,15 +235,12 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
   const addIsStudyAction = kind === 'add';
   const studyAction = <DeckStudyAction {...props} wide={false} />;
   const settingsButton = settings && <DeckSettingsButton settings={settings} buttonRef={settingsRef} />;
-  const search = (focusOnMount: boolean) => (
-    <DeckSearch term={term} onSearch={onSearch} onClear={onClearSearch} focusOnMount={focusOnMount} />
-  );
-
+  const showSearchRow = savedReviewer || (phoneActions && (deck.cardCount > 0 || term));
+  const useScopeMenu = Boolean(showSearchRow && filter);
   let tools: ReactNode;
   if (phoneActions && onAdd) {
     tools = (
       <>
-        {!addIsStudyAction && studyAction}
         <DeckAddMenu
           deckId={deck.id}
           addButton={addButton}
@@ -234,20 +248,21 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
           settingsButton={settingsButton}
           onAdd={onAdd}
         />
+        {!addIsStudyAction && studyAction}
       </>
     );
   } else if (savedReviewer) {
     tools = (
       <>
-        {studyAction}
         {collectionAction}
         {settingsButton}
+        {studyAction}
       </>
     );
   } else if (searching || term) {
     tools = (
       <>
-        {search(searching)}
+        <DeckSearch term={term} onSearch={onSearch} onClear={onClearSearch} focusOnMount={searching} />
         <button
           type="button"
           onClick={() => {
@@ -283,16 +298,28 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
       <div
         ref={bar}
         data-stuck={showBackBar || undefined}
-        className={`deck-toolbar z-10 -mx-1 mb-1 flex flex-wrap items-center gap-2 bg-page px-1 py-2 data-stuck:shadow-[0_1px_0_var(--color-line)] ${stickyBottom !== null ? 'sticky' : ''}`}
+        className={`deck-toolbar z-10 -mx-1 mb-1 flex flex-wrap items-center gap-x-2 bg-page px-1 py-2 data-stuck:shadow-[0_1px_0_var(--color-line)] ${useScopeMenu ? 'gap-y-3' : 'gap-y-2'} ${stickyBottom !== null ? 'sticky' : ''}`}
       >
         {showBackBar && <DeckBackBar deck={deck} backTo={savedSetBack ?? LIBRARY_PATH} />}
         {tools}
-        {props.filter && <div className="mb-3 min-w-0 basis-full">{props.filter}</div>}
-        {(savedReviewer || (phoneActions && (deck.cardCount > 0 || term))) && (
-          <div className={`${cardListTools} basis-full justify-end pt-1.5`}>
-            {search(false)}
-            {Boolean(selectableCards) && onSelectCards && <CardSelectButton onSelect={onSelectCards} />}
+        {filter && !useScopeMenu && (
+          <div className="mb-3 min-w-0 basis-full">
+            <DueFilter {...filter} />
           </div>
+        )}
+        {showSearchRow && (
+          <DeckListTools
+            term={term}
+            onSearch={onSearch}
+            onClearSearch={onClearSearch}
+            filter={filter}
+            phone
+            className={`basis-full justify-end ${useScopeMenu ? '' : 'pt-1.5'}`}
+          >
+            {Boolean(selectableCards) && onSelectCards && (
+              <CardSelectButton onSelect={onSelectCards} compact={useScopeMenu} />
+            )}
+          </DeckListTools>
         )}
       </div>
     </>
@@ -393,7 +420,7 @@ function useHeldAtStickyTop(
   return stickyBottom !== null && held;
 }
 
-export function useDeckHeading(enabled: boolean) {
+export function useDeckHeading(enabled: boolean, withCardTools: boolean) {
   const headerRef = useRef<HTMLDivElement>(null);
   const [bottom, setBottom] = useState<number | null>(null);
   useReportedHeldBottom(headerRef, setBottom, enabled);
@@ -401,7 +428,7 @@ export function useDeckHeading(enabled: boolean) {
     bottom,
     headerProps: {
       headerRef,
-      headerClassName: bottom === null ? 'deck-heading' : 'deck-heading sticky',
+      headerClassName: `deck-heading${withCardTools ? ' deck-heading-with-card-tools' : ''}${bottom === null ? '' : ' sticky'}`,
     },
   };
 }

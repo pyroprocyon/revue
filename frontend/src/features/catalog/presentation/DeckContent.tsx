@@ -2,6 +2,8 @@ import { randomUuid } from '../../../shared/randomUuid';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { ChevronRight, ClipboardPaste, Pencil, Trash2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
+import { showCardDeletionToast } from './CardDeletionNotices';
 import { useDeckDraftGuard } from './UnsavedDeckChanges';
 import {
   Suspense,
@@ -10,6 +12,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -20,7 +23,15 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router';
-import type { CardDraft, Deck, DeckCard, DeckList, DeckProgress } from '../application/decks';
+import {
+  DeckFailure,
+  type CardDeletion,
+  type CardDraft,
+  type Deck,
+  type DeckCard,
+  type DeckList,
+  type DeckProgress,
+} from '../application/decks';
 import { draftOf } from './cardDraft';
 import type { CardActionOpening } from './CardActionsDialog';
 import { DeferredCardActions } from './DeferredCardActions';
@@ -30,11 +41,12 @@ import { CardSelectButton, deckToolGlass } from './CardListTools';
 import { CardScreen, CardScreenBar, type CardControls } from './CardScreen';
 import { InlineCardDelete } from './InlineCardDelete';
 import { CardListEmptyState, DeckCardList, DeckCardsHeader } from './DeckCardList';
-import { belowToolbar, onePane, paneBelowStickyToolbar, twoPanes } from './cardBrowserLayout';
+import { belowToolbar, cardBrowserTwoPanes, onePane, paneBelowStickyToolbar, twoPanes } from './cardBrowserLayout';
+import { DueFilter, type DueFilterProps } from './DueFilter';
 import { useDeckGateway } from './DeckProvider';
 import { DeckHeadingActions, DeckListTools, DeckStatus, DeckToolbar, useDeckHeading } from './DeckToolbar';
 import { DeckWriteProblem } from './DeckWriteProblem';
-import { matchesCardSearch, updateCachedCards, updateDeckPages, useDeckWrite } from './useDecks';
+import { matchesCardSearch, latestCachedCard, updateCachedCards, updateDeckPages, useDeckWrite } from './useDecks';
 import { useTwoPanes } from './useTwoPanes';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import { pasteCardsPath } from '../../../shared/navigation/paths';
@@ -98,7 +110,7 @@ type DeckContentProps = {
   dueCardIds: string[];
   refreshing: boolean;
   dueOnly: boolean;
-  filter: ReactNode;
+  filter?: DueFilterProps;
   unavailable: boolean;
   items: DeckCard[] | undefined;
   view: string;
@@ -131,6 +143,8 @@ export function DeckContent({
   const addWrite = useDeckWrite({ username });
   const editWrite = useDeckWrite({ username });
   const deleteWrite = useDeckWrite({ username });
+  const dismissCardUndo = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => dismissCardUndo.current?.(), []);
   const archiveWrite = useDeckWrite({ username });
   const gateway = useDeckGateway();
   const client = useQueryClient();
@@ -196,7 +210,7 @@ export function DeckContent({
     wide && showDeckTools && !form && deck.cardCount === 0 && items?.length === 0 && !term && !dueOnly && !pagination;
   useDeckNotice(notice);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     openForm.current = form;
   });
 
@@ -339,7 +353,7 @@ export function DeckContent({
       setNotice(null);
       setSelectedId(card.id);
       editWrite.clearProblem();
-      setForm(editCardForm(card));
+      setForm(editCardForm(latestCachedCard(client, deckKeys.cardPages(username, deck.id), card)));
     });
   }
 
@@ -417,6 +431,7 @@ export function DeckContent({
   }
 
   function prepareCardDeletion() {
+    dismissCardUndo.current?.();
     setNotice(null);
     deleteWrite.clearProblem();
   }
@@ -441,7 +456,13 @@ export function DeckContent({
     });
   }
 
-  function finishCardDeletion(ids: readonly string[], adjacentCardId: string | null) {
+  function announceCardDeletion(deletion: CardDeletion | null | undefined, count: number) {
+    dismissCardUndo.current?.();
+    dismissCardUndo.current = deletion ? showCardDeletionToast(client, gateway, username, deletion) : undefined;
+    if (!dismissCardUndo.current) setNotice(count === 1 ? 'Card deleted.' : `${count} cards deleted.`);
+  }
+
+  function finishCardDeletion(ids: readonly string[], adjacentCardId: string | null, deletion?: CardDeletion | null) {
     const removed = new Set(ids);
     const remaining = listed.filter((card) => !removed.has(card.id));
     const next = remaining.find((card) => card.id === adjacentCardId) ?? remaining[0];
@@ -449,13 +470,25 @@ export function DeckContent({
     setSelectedId((current) => (current && !removed.has(current) ? current : (next?.id ?? null)));
     setSheetCard((current) => (current && removed.has(current.id) ? null : current));
     setCardActions(null);
-    setNotice(ids.length === 1 ? 'Card deleted.' : `${ids.length} cards deleted.`);
+    announceCardDeletion(deletion, ids.length);
   }
 
-  function deleteCard(cardId: string, contentVersion: number, confirmation: HTMLFormElement) {
+  function deleteCard(
+    cardId: string,
+    contentVersion: number,
+    confirmation: HTMLFormElement,
+    closeConfirmation: () => void,
+  ) {
+    const requestId = randomUuid();
+    const session = sessionSnapshot();
     void deleteWrite.run(
-      () => gateway.removeCards(username, deck.id, [{ id: cardId, contentVersion }]),
-      async () => {
+      requestDeletion,
+      async (deletion) => {
+        if (session !== sessionSnapshot()) return;
+        if (deletion.restored) {
+          if (confirmation.isConnected) closeConfirmation();
+          return;
+        }
         if (confirmation.isConnected) {
           const neighbor = cardAfterDeletion(listed, cardId);
           if (confirmation.contains(document.activeElement) || document.activeElement === document.body) {
@@ -465,10 +498,22 @@ export function DeckContent({
         }
         setSheetCard((shown) => (shown?.id === cardId ? null : shown));
         await updateCachedCards(client, deckKeys.cardPages(username, deck.id), cardId);
-        setNotice('Card deleted.');
+        if (session === sessionSnapshot()) announceCardDeletion(deletion, 1);
       },
       () => confirmation.isConnected,
     );
+
+    async function requestDeletion() {
+      try {
+        return await gateway.removeCards(username, deck.id, [{ id: cardId, contentVersion }], requestId);
+      } catch (error) {
+        if (error instanceof DeckFailure && error.reason === 'unknown' && sessionSnapshot() === session) {
+          const receipt = await gateway.cardDeletion(username, deck.id, requestId).catch(() => null);
+          if (receipt && sessionSnapshot() === session) return receipt;
+        }
+        throw error;
+      }
+    }
   }
 
   const addForm = form?.kind === 'add' && (
@@ -561,7 +606,9 @@ export function DeckContent({
           compact={place === 'pane'}
           writeState={deleteWrite.state}
           onOpen={prepareCardDeletion}
-          onDelete={(confirmation, contentVersion) => deleteCard(card.id, contentVersion, confirmation)}
+          onDelete={(confirmation, contentVersion, closeConfirmation) =>
+            deleteCard(card.id, contentVersion, confirmation, closeConfirmation)
+          }
         />
       ),
   });
@@ -604,19 +651,11 @@ export function DeckContent({
       filter,
     },
   });
+  const heading = deckHeading(deck, progress, { firstCard, wide, openedRightAfterCreate, unavailable });
 
   return (
-    <WorkspacePage
-      title={unavailable ? 'Deck' : deck.title}
-      focusHeading={!firstCardFormOpensOnEntry}
-      {...deckHeading(openedRightAfterCreate && firstCard, deck, progress)}
-      {...tools.header}
-    >
-      {openedRightAfterCreate && firstCard && (
-        <Suspense fallback={null}>
-          <CreateDeckSteps current={2} />
-        </Suspense>
-      )}
+    <WorkspacePage {...heading.header} focusHeading={!firstCardFormOpensOnEntry} {...tools.header}>
+      {heading.steps}
       {tools.toolbar}
       {!settingsOpen && <DeckWriteProblem state={archiveWrite.state} />}
       {feedback}
@@ -632,7 +671,11 @@ export function DeckContent({
         }}
         addForm={addForm}
         editForm={editForm}
-        emptyActions={showEmptyDeck && <EmptyDeckActions deckId={deck.id} addButton={addButton} onAdd={startAdd} />}
+        emptyActions={
+          showEmptyDeck && (
+            <EmptyDeckActions deckId={deck.id} addButton={addButton} onAdd={startAdd} stacked={settingsOpen} />
+          )
+        }
         list={{
           cards,
           dueIds: new Set(dueCardIds),
@@ -674,7 +717,7 @@ type DeckToolsOptions = {
 
 function useDeckTools({ wide, phoneActions, showDeckTools, showEmptyDeck, actions, list }: Readonly<DeckToolsOptions>) {
   const [toolbarBottom, setToolbarBottom] = useState<number | null>(null);
-  const heading = useDeckHeading(wide && showDeckTools);
+  const heading = useDeckHeading(wide && showDeckTools, !showEmptyDeck);
 
   if (!showDeckTools) return { bottom: null };
   if (wide) {
@@ -682,14 +725,20 @@ function useDeckTools({ wide, phoneActions, showDeckTools, showEmptyDeck, action
       bottom: heading.bottom,
       header: {
         ...heading.headerProps,
-        headerClassName: showEmptyDeck
-          ? `${heading.headerProps.headerClassName} max-w-3xl`
-          : heading.headerProps.headerClassName,
+        headerClassName:
+          showEmptyDeck && !actions.settings.open
+            ? `${heading.headerProps.headerClassName} empty-deck-heading`
+            : heading.headerProps.headerClassName,
         headingAction: <DeckHeadingActions {...actions} onAdd={showEmptyDeck ? undefined : actions.onAdd} />,
       },
       listTools: !showEmptyDeck && (
-        <DeckListTools term={list.term} onSearch={list.onSearch} onClearSearch={list.onClearSearch}>
-          {list.selectableCards > 0 && <CardSelectButton onSelect={list.onSelectCards} wide />}
+        <DeckListTools
+          term={list.term}
+          onSearch={list.onSearch}
+          onClearSearch={list.onClearSearch}
+          filter={list.filter}
+        >
+          {list.selectableCards > 0 && <CardSelectButton onSelect={list.onSelectCards} compact />}
         </DeckListTools>
       ),
     };
@@ -752,9 +801,35 @@ function DeferredPanel({
 
 const backToLibrary = <LibraryBackLink />;
 
-function deckHeading(firstCardAfterCreate: boolean, deck: Deck, progress: DeckProgress) {
-  if (firstCardAfterCreate) return { aboveTitle: backToLibrary };
-  return { aboveTitle: backToLibrary, subtitle: <DeckStatus deck={deck} progress={progress} /> };
+function deckHeading(
+  deck: Deck,
+  progress: DeckProgress,
+  {
+    firstCard,
+    wide,
+    openedRightAfterCreate,
+    unavailable,
+  }: {
+    firstCard: boolean;
+    wide: boolean;
+    openedRightAfterCreate: boolean;
+    unavailable: boolean;
+  },
+) {
+  const firstCardAfterCreate = openedRightAfterCreate && firstCard;
+  return {
+    header: {
+      className: firstCard && wide ? 'first-card-page' : undefined,
+      title: unavailable ? 'Deck' : deck.title,
+      aboveTitle: backToLibrary,
+      subtitle: firstCardAfterCreate ? undefined : <DeckStatus deck={deck} progress={progress} />,
+    },
+    steps: firstCardAfterCreate && (
+      <Suspense fallback={null}>
+        <CreateDeckSteps current={2} />
+      </Suspense>
+    ),
+  };
 }
 
 type DeckViewInput = {
@@ -813,12 +888,13 @@ function EmptyDeckActions({
   deckId,
   addButton,
   onAdd,
-}: Readonly<{ deckId: string; addButton: Ref<HTMLButtonElement>; onAdd: () => void }>) {
+  stacked,
+}: Readonly<{ deckId: string; addButton: Ref<HTMLButtonElement>; onAdd: () => void; stacked: boolean }>) {
   const id = useId();
   const tile = `${neutralGlassSurface} pressable min-w-0 rounded-card border border-line p-[1.375rem] text-start wrap-anywhere`;
   const label = 'mb-1.5 block text-body font-bold text-accent-strong';
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-4">
+    <div className={`grid gap-4 ${stacked ? '' : 'grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]'}`}>
       <button
         ref={addButton}
         type="button"
@@ -873,7 +949,7 @@ type DeckCardsProps = {
     onActions?: (id: string | null, trigger: HTMLElement) => void;
     tools: ReactNode;
     results: Ref<HTMLElement>;
-    filter: ReactNode;
+    filter?: DueFilterProps;
     pagination: ReactNode;
   };
   selected: DeckCard | null;
@@ -904,7 +980,7 @@ function DeckCards({
   if (firstCard && !measured) return <div ref={panes} />;
   if (firstCard && wide) {
     return (
-      <div ref={panes} className="max-w-3xl">
+      <div ref={panes} className="mx-auto w-full max-w-3xl">
         <CardEditorPane>{addForm}</CardEditorPane>
       </div>
     );
@@ -922,21 +998,24 @@ function DeckCards({
   );
   if (emptyActions) {
     return (
-      <div ref={panes} className="mt-2" style={belowToolbar(toolbarBottom)}>
-        <section ref={results} aria-label="Cards" tabIndex={-1} className="grid max-w-3xl gap-4 outline-none">
+      <div ref={panes} className={settings ? twoPanes : 'mt-2'} style={belowToolbar(toolbarBottom)}>
+        <section
+          ref={results}
+          aria-label="Cards"
+          tabIndex={-1}
+          className={`min-w-0 max-w-3xl outline-none ${settings ? '' : 'tablet-centered-column'}`}
+        >
           {emptyActions}
-          {pane}
         </section>
+        {pane}
       </div>
     );
   }
+  const headerTools = list.tools ?? (!showDeckTools && list.filter && <DueFilter {...list.filter} />);
   return (
     <>
-      <div ref={panes} className={wide ? twoPanes : onePane} style={belowToolbar(toolbarBottom)}>
-        <DeckCardsHeader
-          filter={(wide || !showDeckTools) && list.filter}
-          pagination={wide && showDeckTools && list.pagination}
-        />
+      <div ref={panes} className={wide ? cardBrowserTwoPanes : onePane} style={belowToolbar(toolbarBottom)}>
+        <DeckCardsHeader tools={headerTools} pagination={wide && showDeckTools && list.pagination} />
         <DeckCardList
           cards={list.cards}
           dueIds={list.dueIds}
@@ -946,7 +1025,6 @@ function DeckCards({
           selectedId={selected?.id ?? null}
           onOpen={list.onOpen}
           onActions={wide ? undefined : list.onActions}
-          tools={list.tools}
           resultsRef={results}
         />
         {moreCards}

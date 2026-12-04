@@ -1,3 +1,4 @@
+import './toast-viewport.css';
 import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X } from 'lucide-react';
 import { useCallback, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -152,18 +153,18 @@ function ToastSurface({
             {detail}
           </p>
         )}
-        {action && (
-          <button
-            ref={button}
-            type="button"
-            className="toast-action pressable"
-            aria-describedby={detail ? `${titleId} ${detailId}` : titleId}
-            onClick={() => void action.run()}
-          >
-            <span>{action.label}</span>
-          </button>
-        )}
       </div>
+      {action && (
+        <button
+          ref={button}
+          type="button"
+          className="toast-action pressable"
+          aria-describedby={detail ? `${titleId} ${detailId}` : titleId}
+          onClick={() => void action.run()}
+        >
+          <span>{action.label}</span>
+        </button>
+      )}
       <IconButton
         label="Dismiss notification"
         aria-describedby={detail ? `${titleId} ${detailId}` : titleId}

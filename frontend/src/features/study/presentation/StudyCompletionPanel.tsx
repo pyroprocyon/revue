@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react';
+import type { ReactNode } from 'react';
 
 type StudyCompletionPanelProps = Readonly<
   {
@@ -6,7 +6,7 @@ type StudyCompletionPanelProps = Readonly<
     summary: ReactNode;
     children?: ReactNode;
     actions?: ReactNode;
-  } & ({ as?: 'section'; labelledBy?: string; ref?: Ref<HTMLElement> } | { as: 'div'; labelledBy?: never; ref?: never })
+  } & ({ as?: 'section'; labelledBy?: string } | { as: 'div'; labelledBy?: never })
 >;
 
 export function StudyCompletionPanel({
@@ -16,7 +16,6 @@ export function StudyCompletionPanel({
   children,
   actions,
   labelledBy,
-  ref,
 }: StudyCompletionPanelProps) {
   const content = (
     <>
@@ -27,7 +26,7 @@ export function StudyCompletionPanel({
   );
   if (as === 'div') return <div className={className}>{content}</div>;
   return (
-    <section ref={ref} className={className} aria-labelledby={labelledBy}>
+    <section className={className} aria-labelledby={labelledBy}>
       {content}
     </section>
   );

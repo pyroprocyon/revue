@@ -51,7 +51,7 @@ export function SavedCard({ card, position, renderControls }: Readonly<Props>) {
       questionDetails={
         <details
           ref={editorRef}
-          className="tonal-control-gradient rounded-control border border-line bg-accent-soft px-3 text-left"
+          className="review-draft-panel tonal-control-gradient rounded-control border border-line bg-accent-soft text-left"
         >
           <summary
             className={`review-draft-toggle pressable ${disclosureRow} list-none justify-between gap-2 text-label font-semibold text-accent`}

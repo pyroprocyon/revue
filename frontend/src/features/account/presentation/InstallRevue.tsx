@@ -1,3 +1,4 @@
+import './install.css';
 import { SegmentedChoice } from '../../../shared/ui/SegmentedChoice';
 import { ChevronDown, Download, Share } from 'lucide-react';
 import { useState } from 'react';

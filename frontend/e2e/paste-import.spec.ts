@@ -228,10 +228,7 @@ test.describe('on a touch screen', () => {
     await expect(importButton).toBeVisible();
   });
 
-  test('paste validation keeps touch focus in place and leaves the keyboard focus ring available', async ({
-    page,
-    pilot,
-  }, info) => {
+  test('paste validation uses a frosted edge for keyboard and touch focus', async ({ page, pilot }, info) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await signup(page, pilot.signupUrl);
     await createDeckAndOpenPaste(page, 'Philippine geography');
@@ -246,7 +243,8 @@ test.describe('on a touch screen', () => {
 
     await page.getByText('Example and other formats', { exact: true }).press('Shift+Tab');
     await expect(field).toBeFocused();
-    await expect(field).toHaveCSS('outline-style', 'solid');
+    await expect(field).toHaveCSS('outline-style', 'none');
+    await expect(field).toHaveCSS('box-shadow', /inset/);
 
     await field.tap();
     await field.fill(Array.from({ length: 201 }, (_, index) => `Question ${index + 1}?\nAnswer`).join('\n\n'));
@@ -254,7 +252,11 @@ test.describe('on a touch screen', () => {
     await expect(preview).toBeDisabled();
     await expect(field).toBeFocused();
     await expect(field).toHaveCSS('outline-style', 'none');
+    await expect(field).toHaveCSS('box-shadow', /inset/);
+    await page.emulateMedia({ contrast: 'more' });
     await expect(field).toHaveCSS('border-top-color', 'rgb(201, 42, 42)');
+    await expect(field).toHaveCSS('outline-style', 'solid');
+    await page.emulateMedia({ contrast: null });
     const feedbackBox = (await problem.boundingBox())!;
     const fieldBox = (await field.boundingBox())!;
     expect(fieldBox.y - feedbackBox.y - feedbackBox.height).toBeCloseTo(12, 0);
@@ -406,6 +408,61 @@ test.describe('on a touch screen', () => {
   }
 });
 
+test('Android paste docks clear the navigation and the keyboard editor keeps the shared gutter', async ({
+  browser,
+  pilot,
+}, info) => {
+  const context = await browser.newContext({
+    baseURL: pilot.origin,
+    viewport: { width: 390, height: 763 },
+    isMobile: true,
+    hasTouch: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',
+  });
+  try {
+    const page = await context.newPage();
+    await signup(page, pilot.signupUrl);
+    await createDeckAndOpenPaste(page, 'Android paste');
+    await page.getByLabel('Questions and answers').fill('What is a strait?\nA narrow channel of water.');
+    await page.getByRole('heading', { name: 'Paste cards', exact: true }).tap();
+    const dock = page.locator('.paste-actions[data-dock-on-phone]');
+    for (const action of ['Preview 1 card', 'Import 1 card']) {
+      const button = dock.getByRole('button', { name: action, exact: true });
+      await expect(button).toBeInViewport({ ratio: 1 });
+      const geometry = await dock.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const nav = document.querySelector('.workspace-navigation')!.getBoundingClientRect();
+        const underlay = getComputedStyle(element, '::before');
+        const paddingEdgeTop = bounds.top + parseFloat(getComputedStyle(element).borderTopWidth);
+        return {
+          left: bounds.left,
+          right: innerWidth - bounds.right,
+          gap: nav.top - bounds.bottom,
+          coversEdge: paddingEdgeTop + parseFloat(underlay.top) < bounds.bottom - 0.5,
+        };
+      });
+      expect(geometry).toMatchObject({ left: 20, right: 20, coversEdge: false });
+      expect(geometry.gap).toBeGreaterThan(0);
+      await page.screenshot({ path: info.outputPath(`${action.toLowerCase().replaceAll(' ', '-')}.png`) });
+      if (action.startsWith('Preview')) await button.tap();
+    }
+
+    await page.getByRole('button', { name: /What is a strait\?/ }).tap();
+    await page.getByRole('textbox', { name: 'Answer', exact: true }).tap();
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, 'height', { configurable: true, value: 400 });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    const editor = page.locator('[data-keyboard-edit]');
+    await expect(editor).toHaveCSS('left', '20px');
+    await expect(editor).toHaveCSS('right', '20px');
+    await expect(dock).toBeHidden();
+  } finally {
+    await context.close();
+  }
+});
+
 test.describe('card actions', () => {
   test.use({ hasTouch: true });
 
@@ -436,18 +493,19 @@ test.describe('card actions', () => {
     await page.getByRole('button', { name: 'Import 2 cards' }).click();
     await expect(page.getByRole('heading', { name: 'Bulk result', exact: true })).toBeVisible();
 
-    let calls = 0;
+    const requests: (string | null)[] = [];
     let allowCardRead = true;
     const cardsPath = /\/api\/v1\/decks\/\d+\/cards(?:\?|$)/;
+    const receiptPath = /\/api\/v1\/decks\/\d+\/cards\/deletions\/[^/]+$/;
     await page.route(cardsPath, (route) => (allowCardRead ? route.continue() : route.abort()));
-    await page.route('**/cards/bulk-delete', async (route) => {
-      calls += 1;
+    await page.route('**/cards/deletions', async (route) => {
+      requests.push(await route.request().headerValue('Idempotency-Key'));
       const response = await route.fetch();
-      expect(response.status()).toBe(204);
+      expect(response.status()).toBe(200);
       allowCardRead = false;
       await route.abort();
     });
-    await page.route('**/cards/bulk-delete/check', (route) => route.abort());
+    await page.route(receiptPath, (route) => route.abort());
     await page.getByRole('button', { name: 'Select cards', exact: true }).click();
     await page.getByRole('checkbox', { name: 'Select all', exact: true }).check();
     await expect(page.getByText('2 of 2 selected', { exact: true })).toBeVisible();
@@ -458,15 +516,24 @@ test.describe('card actions', () => {
     const recheck = confirm.getByRole('button', { name: 'Check again', exact: true });
     await expect(recheck).toBeVisible();
     await expect(deleteButton).toBeDisabled();
-    await page.unroute('**/cards/bulk-delete/check');
+    await page.unroute(receiptPath);
     allowCardRead = true;
     const refreshed = page.waitForResponse((response) => cardsPath.test(response.url()) && response.ok());
     await recheck.click();
     expect((await (await refreshed).json()).deck.cardCount).toBe(0);
     await expect(confirm).toBeHidden();
     await expect(page.getByText('2 cards deleted.', { exact: true })).toBeVisible();
-    expect(calls).toBe(1);
+    expect(requests).toEqual([expect.any(String), requests[0]]);
     expect(await deckCardCount(page)).toEqual([0]);
+    const notice = page.locator('.revue-toast').filter({ hasText: '2 cards deleted.' });
+    await notice.getByRole('button', { name: 'Dismiss notification' }).click();
+    await expect(notice).toHaveCount(0);
+    await page.goto('/library');
+    await page.getByRole('button', { name: 'Library actions' }).click();
+    await page.getByRole('link', { name: 'Recently deleted' }).click();
+    await page.getByRole('button', { name: 'Restore 2 cards from Bulk result' }).click();
+    await expect(page.getByText('2 cards restored.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Nothing to restore', { exact: true })).toBeVisible();
   });
 
   test('preview hold supports undo and mobile deck Select supports confirmed bulk deletion', async ({
@@ -642,21 +709,32 @@ test('on a tablet the preview shows the chosen card beside the list and keeps th
   await expect(page.getByText('3 cards imported.', { exact: true })).toBeVisible();
 });
 
-test('the empty paste preview centers the undo panel on a tablet', async ({ page, pilot }) => {
-  await page.setViewportSize({ width: 768, height: 1024 });
+test('paste entry and empty preview center their tablet panels below the workspace heading', async ({
+  page,
+  pilot,
+}) => {
+  await page.setViewportSize({ width: 952, height: 1024 });
   await signup(page, pilot.signupUrl);
   await createDeckAndOpenPaste(page, 'Tablet paste');
+  const form = page.locator('form').filter({ has: page.getByLabel('Questions and answers') });
+  const main = (await page.getByRole('main').boundingBox())!;
+  const [gutter, entry, entryHeading] = await Promise.all([
+    page.locator('.workspace-page').boundingBox(),
+    form.boundingBox(),
+    page.getByRole('heading', { name: 'Paste cards', level: 1 }).boundingBox(),
+  ]);
+  expect(entry!.x + entry!.width / 2).toBeCloseTo(main.x + main.width / 2, 0);
+  expect(entryHeading!.x).toBeCloseTo(gutter!.x, 0);
   await previewPaste(page, 'What is a strait?\nA narrow sea channel.');
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
   const panel = page.getByRole('listitem').filter({ hasText: 'No cards left to import' });
-  const gaps = await panel.evaluate((item) => {
-    const parent = item.parentElement!.getBoundingClientRect();
-    const bounds = item.getBoundingClientRect();
-    return { start: bounds.left - parent.left, end: parent.right - bounds.right };
-  });
-  expect(gaps.start).toBeGreaterThan(0);
-  expect(gaps.start).toBeCloseTo(gaps.end, 0);
   await expect(panel.getByRole('button', { name: 'Edit text' })).toBeVisible();
+  const [empty, previewHeading] = await Promise.all([
+    panel.boundingBox(),
+    page.getByRole('heading', { name: 'Preview cards', level: 1 }).boundingBox(),
+  ]);
+  expect(empty!.x + empty!.width / 2).toBeCloseTo(main.x + main.width / 2, 0);
+  expect(previewHeading!.x).toBeCloseTo(gutter!.x, 0);
   await panel.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('button', { name: 'Import 1 card' })).toBeEnabled();
 });

@@ -1,6 +1,6 @@
 import { Trash2 } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import type { DeckActionTarget } from '../application/decks';
+import type { Deck, DeckActionTarget } from '../application/decks';
 import {
   destructiveGlassOutlineButton,
   inlineConfirmationButton,
@@ -8,10 +8,10 @@ import {
 } from '../../../shared/ui/buttonStyles';
 import { DeckUndoWindow } from './DeckUndoWindow';
 import { InlineConfirmationActions, InlineConfirmationHeading } from '../../../shared/ui/InlineConfirmation';
-import { dividedSettingSection } from '../../../shared/ui/SettingLabel';
+import { dividedSettingSection, SettingActions } from '../../../shared/ui/SettingLabel';
 
 type Props = {
-  deck: DeckActionTarget;
+  deck: Deck;
   deleting: boolean;
   deleteBlocked: boolean;
   problem: ReactNode;
@@ -49,24 +49,22 @@ export function InlineDeckDelete({ deck, deleting, deleteBlocked, problem, onOpe
     if (!deleting) cancel();
   }
 
+  const recovery =
+    deck.cardCount === 0
+      ? 'This moves the deck to Recently deleted, where you can restore it for 24 hours.'
+      : 'You can restore this deck, its cards, and review progress from Recently deleted for 24 hours.';
+
   return (
     <section className={dividedSettingSection} aria-labelledby={titleId}>
       <InlineConfirmationHeading
         titleId={titleId}
         title={confirming ? 'Delete deck?' : 'Delete deck'}
+        descriptionId={confirming ? undefined : warningId}
         descriptionClassName="mt-1 text-support wrap-anywhere"
       >
-        {target
-          ? `This removes “${target.title}”, its cards, and review history.`
-          : 'Removes the cards and their review progress.'}
+        {target ? `This removes “${target.title}”, its cards, and review history.` : recovery}
       </InlineConfirmationHeading>
-      {confirming ? (
-        <DeckUndoWindow id={warningId} />
-      ) : (
-        <p id={warningId} className="mt-2 text-support text-muted">
-          You can undo this for one minute.
-        </p>
-      )}
+      {confirming && <DeckUndoWindow id={warningId} />}
       {target ? (
         <form
           className="mt-3"
@@ -101,20 +99,22 @@ export function InlineDeckDelete({ deck, deleting, deleteBlocked, problem, onOpe
           </InlineConfirmationActions>
         </form>
       ) : (
-        <button
-          ref={trigger}
-          type="button"
-          aria-describedby={warningId}
-          className={`${destructiveGlassOutlineButton} mt-3 w-full`}
-          onClick={() => {
-            onOpen();
-            const { id, title, archived } = deck;
-            setTarget({ id, title, archived });
-          }}
-        >
-          <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
-          Delete
-        </button>
+        <SettingActions>
+          <button
+            ref={trigger}
+            type="button"
+            aria-describedby={warningId}
+            className={destructiveGlassOutlineButton}
+            onClick={() => {
+              onOpen();
+              const { id, title, archived } = deck;
+              setTarget({ id, title, archived });
+            }}
+          >
+            <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
+            Delete
+          </button>
+        </SettingActions>
       )}
     </section>
   );

@@ -12,7 +12,7 @@ type Props = {
   compact?: boolean;
   writeState: DeckWriteState;
   onOpen: () => void;
-  onDelete: (confirmation: HTMLFormElement, contentVersion: number) => void;
+  onDelete: (confirmation: HTMLFormElement, contentVersion: number, closeConfirmation: () => void) => void;
 };
 
 const scrollMargin = 'scroll-mb-[max(1rem,env(safe-area-inset-bottom))]';
@@ -50,10 +50,13 @@ export function InlineCardDelete({
     }
   }, [confirming, interactionsPaused]);
 
-  function cancel() {
-    if (deleting) return;
+  function closeConfirmation() {
     returnFocus.current = true;
     setConfirmedVersion(null);
+  }
+
+  function cancel() {
+    if (!deleting) closeConfirmation();
   }
 
   function cancelOnEscape(event: KeyboardEvent<HTMLButtonElement>) {
@@ -91,14 +94,14 @@ export function InlineCardDelete({
       hidden={interactionsPaused}
     >
       <InlineConfirmationHeading titleId={titleId} descriptionId={consequenceId} title="Delete card?">
-        This permanently deletes the card and its review progress.
+        You can restore this card and its review progress from Recently deleted for 24 hours.
       </InlineConfirmationHeading>
       <form
         className="mt-3"
         aria-busy={deleting}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!deleteBlocked) onDelete(event.currentTarget, confirmedVersion);
+          if (!deleteBlocked) onDelete(event.currentTarget, confirmedVersion, closeConfirmation);
         }}
       >
         <DeckWriteProblem state={writeState} deletingCard />

@@ -32,6 +32,20 @@ const osmosis: StoredCard = {
   contentVersion: 1,
 };
 const emptyQueue = { totalCards: 0, availableCards: 0, dueCards: 0, newCards: 0, nextReviewDate: null, cards: [] };
+
+function deletedCardResponse(requestId: string | null, cardCount: number) {
+  return jsonResponse(200, {
+    deletion: {
+      requestId,
+      deckId: '7',
+      cardCount,
+      undoUntil: new Date(Date.now() + 86_400_000).toISOString(),
+      restored: false,
+    },
+    serverTime: new Date().toISOString(),
+  });
+}
+
 const savedReviewer = {
   id: '1',
   setKey: 'statistics',
@@ -67,7 +81,8 @@ function api({
   let today = emptyQueue;
   let savedCardsRead: Promise<void> | undefined;
   const writes: Write[] = [];
-  let deletion: { requestId: string; deckIds: string[]; undoUntil: string; restored: boolean } | undefined;
+  let deletion:
+    { requestId: string; deckIds: string[]; deletedAt: string; undoUntil: string; restored: boolean } | undefined;
   let deletedTitle: string | null = null;
   function restoreDeck() {
     if (deletion) {
@@ -148,6 +163,7 @@ function api({
         deletion = {
           requestId,
           deckIds: ['7'],
+          deletedAt: new Date().toISOString(),
           undoUntil: new Date(Date.now() + 60_000).toISOString(),
           restored: false,
         };
@@ -169,10 +185,10 @@ function api({
       stored = stored.map((card) => (card.id === '31' ? edited : card));
       return jsonResponse(200, edited);
     }
-    if (method === 'POST' && path === '/api/v1/decks/7/cards/bulk-delete') {
+    if (method === 'POST' && path === '/api/v1/decks/7/cards/deletions') {
       const ids = new Set((body as { cards: { id: string }[] }).cards.map(({ id }) => id));
       stored = stored.filter((card) => !ids.has(card.id));
-      return jsonResponse(204);
+      return deletedCardResponse(new Headers(init?.headers).get('Idempotency-Key'), ids.size);
     }
     return deckNotFound();
   });
@@ -1113,6 +1129,7 @@ describe('personal decks', () => {
     const question = screen.getByLabelText('Question');
     expect(question).toHaveProperty('value', 'What is diffusion?');
     expect(question.closest('[inert]')).toBeNull();
+    await screen.findByText(/^Revue changed while this page was open, so this wasn’t sent/);
     fireEvent.click(within(editorRecovery()).getByRole('button', { name: 'Go to Today' }));
     expect(loadPage).toHaveBeenCalledWith('/today');
   });
@@ -1197,7 +1214,9 @@ describe('personal decks', () => {
     expect(await screen.findByRole('heading', { name: 'Revue changed while this page was open' })).toBeDefined();
 
     server.state = 'current';
-    fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
+    const save = await screen.findByRole('button', { name: 'Save card' });
+    await waitFor(() => expect(save.matches(':disabled')).toBe(false));
+    fireEvent.click(save);
 
     expect(await screen.findByText('Card added.')).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Revue changed while this page was open' })).toBeNull();
@@ -1206,8 +1225,13 @@ describe('personal decks', () => {
   });
 
   it.each([
-    [undefined, 'Your account has reached its card limit. Delete some cards to add more.'],
+    [
+      undefined,
+      'Your account has reached its card limit. Deleted cards still count during the 24-hour recovery window.',
+    ],
     [15, 'Your recent deletion still reserves space for Undo. Try again in 15 seconds.'],
+    [3_660, 'Your recent deletion still reserves space for Undo. Try again in 1 hour and 1 minute.'],
+    [86_400, 'Your recent deletion still reserves space for Undo. Try again in 24 hours.'],
   ])('explains the account card limit with retry delay %s', async (retryAfterSeconds, message) => {
     api({ failWrite: async () => jsonResponse(409, { reason: 'CARD_LIMIT', retryAfterSeconds }) });
     renderApp(deckPage);
@@ -1256,7 +1280,9 @@ describe('personal decks', () => {
     renderApp(deckPage);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     const confirmation = within(screen.getByRole('region', { name: 'Delete card?' }));
-    expect(confirmation.getByText('This permanently deletes the card and its review progress.')).toBeDefined();
+    expect(
+      confirmation.getByText('You can restore this card and its review progress from Recently deleted for 24 hours.'),
+    ).toBeDefined();
     expect(document.activeElement).toBe(confirmation.getByRole('button', { name: /^Keep card$/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Keep card$/ }));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete' }));
@@ -1268,7 +1294,7 @@ describe('personal decks', () => {
     expect(writes).toEqual([
       {
         method: 'POST',
-        path: '/api/v1/decks/7/cards/bulk-delete',
+        path: '/api/v1/decks/7/cards/deletions',
         body: { cards: [{ id: '31', contentVersion: osmosis.contentVersion }] },
         csrf: 'csrf',
       },
@@ -1287,7 +1313,9 @@ describe('personal decks', () => {
     await waitFor(() =>
       expect(within(screen.getByRole('region', { name: 'Selected card' })).getByText('Second question')).toBeDefined(),
     );
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Second question/, pressed: true }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Second question/, pressed: true })),
+    );
   });
 
   it('names and selects only the loaded cards when the deck has more pages', async () => {
@@ -1298,9 +1326,10 @@ describe('personal decks', () => {
     });
     renderApp(deckPage);
     const results = within(await screen.findByRole('region', { name: 'Cards' }));
-    expect(results.getByRole('searchbox', { name: 'Search cards' })).toBeDefined();
+    const toolbar = within(screen.getByRole('group', { name: 'Cards header' }));
+    expect(toolbar.getByRole('searchbox', { name: 'Search cards' })).toBeDefined();
     expect(results.queryByRole('button', { name: /^More actions for / })).toBeNull();
-    fireEvent.click(results.getByRole('button', { name: /^Select cards$/ }));
+    fireEvent.click(toolbar.getByRole('button', { name: /^Select cards$/ }));
     const selection = within(await screen.findByRole('dialog', { name: 'Select cards' }));
     fireEvent.click(selection.getByRole('checkbox', { name: 'Select all 2 loaded cards' }));
     expect(selection.getByText('2 of 2 selected')).toBeDefined();
@@ -1321,7 +1350,9 @@ describe('personal decks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete card' }));
     const first = await screen.findByText('Card deleted.');
     await within(screen.getByRole('region', { name: 'Selected card' })).findByText('Second question');
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const nextDelete = screen.getByRole('button', { name: 'Delete' });
+    await waitFor(() => expect(nextDelete.matches(':disabled')).toBe(false));
+    fireEvent.click(nextDelete);
     expect(first.isConnected).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Delete card' }));
     expect(await screen.findByText('Card deleted.')).toBeDefined();
@@ -1333,7 +1364,7 @@ describe('personal decks', () => {
     const third = { ...osmosis, id: '33', question: 'Third question' };
     let finishDelete!: () => void;
     const deleteResponse = new Promise<Response>((resolve) => {
-      finishDelete = () => resolve(jsonResponse(204));
+      finishDelete = () => resolve(deletedCardResponse(crypto.randomUUID(), 1));
     });
     const { replaceCards, writes } = api({
       cards: [osmosis, second, third],
@@ -1472,8 +1503,8 @@ describe('personal decks', () => {
       server.setToday(queue);
       const { router } = renderApp(deckPage);
       await screen.findByRole('heading', { name: 'Biology quiz', level: 1 });
-      fireEvent.click(screen.getByRole('button', { name: 'Deck settings' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Deck settings' }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Delete$/ }));
       const confirmation = screen.getByRole('region', { name: 'Delete deck?' });
       fireEvent.click(within(confirmation).getByRole('button', { name: /^Delete$/ }));
       await screen.findByRole('heading', { name: 'Library', level: 1 });
@@ -1483,7 +1514,9 @@ describe('personal decks', () => {
       await screen.findByText(before);
       const reads = () => server.fetcher.mock.calls.filter(([path]) => path.split('?')[0] === endpoint);
       const beforeExpiry = reads().length;
-      await act(() => vi.advanceTimersByTimeAsync(55_000));
+      await act(() => vi.advanceTimersByTimeAsync(8_500));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull());
+      await act(() => vi.advanceTimersByTimeAsync(46_500));
       expect(reads()).toHaveLength(beforeExpiry);
 
       if (backgrounded) {
@@ -1537,7 +1570,7 @@ describe('personal decks', () => {
     const confirmation = screen.getByRole('region', { name: 'Delete deck?' });
     fireEvent.click(within(confirmation).getByRole('button', { name: /^Delete$/ }));
 
-    await screen.findByText('Deck deletion is temporarily unavailable. Try again later.');
+    await screen.findByText('Deletion is temporarily unavailable. Try again later.');
     expect(writes).toHaveLength(1);
     expect(screen.getByRole('heading', { name: 'Biology quiz', level: 1 })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
@@ -1558,12 +1591,13 @@ describe('personal decks', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Deck settings' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Deck settings' }));
-    expect(screen.getByText('Removes the cards and their review progress.')).toBeDefined();
-    expect(screen.getByText('You can undo this for one minute.')).toBeDefined();
+    expect(
+      screen.getByText('You can restore this deck, its cards, and review progress from Recently deleted for 24 hours.'),
+    ).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const confirmation = screen.getByRole('region', { name: 'Delete deck?' });
     expect(within(confirmation).getByText(/removes .*its cards, and review history/i)).toBeDefined();
-    expect(within(confirmation).getByText('Undo is available for one minute.')).toBeDefined();
+    expect(within(confirmation).getByText('You can restore this from Recently deleted for 24 hours.')).toBeDefined();
     fireEvent.click(within(confirmation).getByRole('button', { name: /^Delete$/ }));
     expect(await screen.findByText('Deck deleted.')).toBeDefined();
     await screen.findByRole('heading', { name: 'Library', level: 1 });

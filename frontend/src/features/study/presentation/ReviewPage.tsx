@@ -1,3 +1,4 @@
+import './study-page.css';
 import './review-result.css';
 import { pageTitle } from '../../../shared/ui/LayoutParts';
 import { randomUuid } from '../../../shared/randomUuid';
@@ -348,8 +349,6 @@ function ReviewCompletion({
   const checkingNextReview = (!topic && query.isFetching) || (caughtUp && !today && learnerWide.isFetching);
   const showChecking = useFirstLoadNotice(checkingNextReview);
   const readyToReveal = !checkingNextReview || showChecking || Boolean(note);
-  const completionFrame = useRef<HTMLElement>(null);
-  useActionFrame(completionFrame, visible && count > 0, '.review-completion-actions > a');
   useLayoutEffect(() => {
     if (!visible && readyToReveal) onReveal();
   }, [visible, readyToReveal, onReveal]);
@@ -359,7 +358,6 @@ function ReviewCompletion({
   const celebrated = count > 0;
   return (
     <StudyCompletionPanel
-      ref={completionFrame}
       className={`review-result ${celebrated ? 'review-completion' : 'screen-enter result-panel mt-3'}`}
       summary={
         <ReviewCompletionSummary

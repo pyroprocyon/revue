@@ -1,14 +1,12 @@
-import { dividedSettingSection, SettingHint, SettingTitle } from '../../../shared/ui/SettingLabel';
-import { LinkedRowText } from './CollectionPreviewParts';
 import { ReadActionButton, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
-import { BookOpen, ChevronRight, Info } from 'lucide-react';
-import { useCallback, useContext, useId, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Info } from 'lucide-react';
+import { lazy, Suspense, useCallback, useContext, useId, useRef, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { DeckCard, DeckCardQuery } from '../application/decks';
 import { LibraryFailure, type SavedSet } from '../application/library';
 import { CardPreview } from './CardPreview';
-import { CardBrowserPane, SettingsPaneHeading } from './CardBrowserParts';
+import { CardBrowserPane } from './CardBrowserParts';
 import { CardScreen } from './CardScreen';
 import { CardListEmptyState, DeckCardList, DeckCardsHeader } from './DeckCardList';
 import {
@@ -19,26 +17,25 @@ import {
   DeckToolbar,
   useDeckHeading,
 } from './DeckToolbar';
-import { DueFilter } from './DueFilter';
-import { RemoveSetAction, useRemoveSetAction } from './RemoveSetAction';
-import { ReviewSettings } from './ReviewSettings';
+import { useRemoveSetAction } from './RemoveSetAction';
 import { setReviewPauseProblem, useSetReviewPause } from './useSetReviewPause';
 import { MoreCards } from './MoreCards';
-import { belowToolbar, onePane, paneBelowStickyToolbar, twoPanes } from './cardBrowserLayout';
+import { belowToolbar, cardBrowserTwoPanes, onePane, paneBelowStickyToolbar } from './cardBrowserLayout';
 import type { useSavedSetCards, CardPages } from './useDecks';
 import { savedReviewerCardQuery } from './useSavedSets';
 import { useTwoPanes } from './useTwoPanes';
 import { libraryKeys } from '../../../shared/cache/queryKeys';
-import { LIBRARY_PATH, setPath } from '../../../shared/navigation/paths';
+import { LIBRARY_PATH } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
-import { OPENED_FROM_LIBRARY, routeState } from '../../../shared/navigation/routeState';
+import { routeState } from '../../../shared/navigation/routeState';
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
-import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 import { PageControls } from '../../../shared/ui/PageControls';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
+
+const SavedReviewerSettings = lazy(() => import('./SavedReviewerSettings'));
 
 type Props = {
   set: SavedSet;
@@ -60,7 +57,8 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
   );
   const [panes, wide] = useTwoPanes();
   const [compactToolbarBottom, setCompactToolbarBottom] = useState<number | null>(null);
-  const heading = useDeckHeading(wide);
+  const filter = dueOnly || (progress?.dueCards ?? 0) > 0 ? { dueOnly, onChange: onDue } : undefined;
+  const heading = useDeckHeading(wide, true);
   const toolbarBottom = wide ? heading.bottom : compactToolbarBottom;
   const settings = useSetSettings();
   const { selected, phoneCard, openCard, closeCard, results } = useCardSelection(wide, items, settings.control.open);
@@ -86,7 +84,6 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
       onNext={nextCursor ? () => pageTo(nextCursor, [...cursors, after]) : undefined}
     />
   );
-  const filter = (dueOnly || (progress?.dueCards ?? 0) > 0) && <DueFilter dueOnly={dueOnly} onChange={onDue} />;
   const actions = {
     deck,
     progress,
@@ -150,8 +147,11 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
         search={search}
         filtered={dueOnly || Boolean(after)}
       />
-      <div ref={panes} className={wide ? twoPanes : onePane} style={belowToolbar(toolbarBottom)}>
-        <DeckCardsHeader filter={wide && filter} pagination={wide && pagination} />
+      <div ref={panes} className={wide ? cardBrowserTwoPanes : onePane} style={belowToolbar(toolbarBottom)}>
+        <DeckCardsHeader
+          tools={wide && <DeckListTools {...cardSearch} filter={filter} />}
+          pagination={wide && pagination}
+        />
         <DeckCardList
           cards={items}
           dueIds={dueIds}
@@ -173,7 +173,6 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
             openCard(card);
           }}
           resultsRef={results}
-          tools={wide && <DeckListTools {...cardSearch} />}
         />
         {!wide && !unavailable && <MoreCards key={view} cards={cards} onEarlier={earlier} />}
         {wide && selected && (
@@ -188,13 +187,15 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
         )}
         {wide && settings.control.open && (
           <CardBrowserPane id={settings.control.id} label="Reviewer settings" className={paneClass}>
-            <SetSettingsContents
-              set={set}
-              removal={removal}
-              paused={deck.archived}
-              pause={pause}
-              onClose={settings.close}
-            />
+            <Suspense fallback={<LoadingStatus>Loading reviewer settings…</LoadingStatus>}>
+              <SavedReviewerSettings
+                set={set}
+                removal={removal}
+                paused={deck.archived}
+                pause={pause}
+                onClose={settings.close}
+              />
+            </Suspense>
           </CardBrowserPane>
         )}
       </div>
@@ -214,7 +215,9 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
       {!wide && settings.control.open && (
         <CardScreen label="Reviewer settings" backLabel="Cards" view="settings" onBack={settings.close}>
           <div id={settings.control.id} className="rounded-card bg-surface p-5 shadow-card">
-            <SetSettingsContents set={set} removal={removal} paused={deck.archived} pause={pause} />
+            <Suspense fallback={<LoadingStatus>Loading reviewer settings…</LoadingStatus>}>
+              <SavedReviewerSettings set={set} removal={removal} paused={deck.archived} pause={pause} />
+            </Suspense>
           </div>
         </CardScreen>
       )}
@@ -267,79 +270,6 @@ function useSetSettings() {
     close,
     hide: () => setOpen(false),
   };
-}
-
-function SetSettingsContents({
-  set,
-  removal,
-  paused,
-  pause,
-  onClose,
-}: Readonly<{
-  set: SavedSet;
-  removal: ReturnType<typeof useRemoveSetAction>;
-  paused: boolean;
-  pause: ReturnType<typeof useSetReviewPause>;
-  onClose?: () => void;
-}>) {
-  const heading = useFocusOnMount<HTMLHeadingElement>();
-  const previewDescription = useId();
-  const confirmingRemoval = removal.state === 'confirming';
-  return (
-    <>
-      <SettingsPaneHeading
-        headingRef={heading.ref}
-        title="Reviewer settings"
-        closeLabel="Close reviewer settings"
-        onClose={onClose}
-      />
-      <div className="@container/settings mt-6">
-        {!set.retired && (
-          <Link
-            className="pressable grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-[min(0.625rem,10px)] rounded-control border border-saved-set/20 bg-saved-set-soft/60 px-[min(0.75rem,12px)] py-3 text-saved-set @min-[14rem]/settings:grid-cols-[auto_minmax(0,1fr)_auto]"
-            to={setPath(set.setKey)}
-            state={OPENED_FROM_LIBRARY}
-            aria-label={`Public preview: ${set.title}`}
-            aria-describedby={previewDescription}
-          >
-            <span className="hidden size-[min(2.25rem,36px)] place-items-center rounded-inset bg-saved-set-soft @min-[14rem]/settings:grid">
-              <BookOpen aria-hidden="true" className="size-[min(1.125rem,20px)]" />
-            </span>
-            <LinkedRowText
-              settings
-              title="Public preview"
-              description="Open the shareable page for this reviewer."
-              descriptionId={previewDescription}
-            />
-            <ChevronRight aria-hidden="true" className="size-[min(1rem,20px)]" />
-          </Link>
-        )}
-        <ReviewSettings
-          collection="reviewer"
-          paused={paused}
-          busy={pause.isPending || removal.state === 'removing'}
-          onToggle={() => pause.mutate(!paused)}
-        >
-          {pause.error && (
-            <p role="alert" className="mt-2">
-              <InlineWarning>{setReviewPauseProblem(pause.error)}</InlineWarning>
-            </p>
-          )}
-        </ReviewSettings>
-        <fieldset disabled={pause.isPending} className={`min-w-0 ${dividedSettingSection}`}>
-          {!confirmingRemoval && (
-            <>
-              <SettingTitle as="h3">Remove from Library</SettingTitle>
-              <SettingHint>Your review progress stays saved.</SettingHint>
-            </>
-          )}
-          <div className={confirmingRemoval ? undefined : 'mt-3'}>
-            <RemoveSetAction set={set} action={removal} />
-          </div>
-        </fieldset>
-      </div>
-    </>
-  );
 }
 
 function useSavedCardFilters() {

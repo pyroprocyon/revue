@@ -1,3 +1,4 @@
+import './landing.css';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,

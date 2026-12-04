@@ -17,17 +17,16 @@ type DeckCardListProps = {
   selectedId: string | null;
   onOpen: (card: DeckCard) => void;
   resultsRef: Ref<HTMLElement>;
-  tools?: ReactNode;
   onActions?: (id: string | null, trigger: HTMLElement) => void;
 };
 
-export function DeckCardsHeader({ filter, pagination }: Readonly<{ filter: ReactNode; pagination: ReactNode }>) {
-  if (!filter && !pagination) return null;
+export function DeckCardsHeader({ tools, pagination }: Readonly<{ tools: ReactNode; pagination: ReactNode }>) {
+  if (!tools && !pagination) return null;
   return (
     <fieldset className="col-span-full min-w-0">
       <legend className="sr-only">Cards header</legend>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {filter}
+        {tools}
         {pagination && <div className="ml-auto">{pagination}</div>}
       </div>
     </fieldset>
@@ -61,7 +60,6 @@ export function DeckCardList({
   selectedId,
   onOpen,
   resultsRef,
-  tools,
   onActions,
 }: Readonly<DeckCardListProps>) {
   const listActions = phoneActions ? undefined : onActions;
@@ -78,7 +76,6 @@ export function DeckCardList({
       tabIndex={-1}
       className="min-w-0 outline-none"
     >
-      {tools}
       {cards.length === 0 && emptyState}
       {cards.length > 0 && listActions && (
         <button

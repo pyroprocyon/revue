@@ -85,9 +85,7 @@
 }
 
 .loading-icon {
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
-  border-radius: 0.75rem;
+  @apply icon-tile;
   background: var(--loading-soft);
 }
 

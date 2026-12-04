@@ -1,13 +1,13 @@
 import { randomUuid } from '../randomUuid';
+import { SESSION_REVISION_KEY } from './signedInHint';
 
-const SESSION_REVISION = 'revue.session-revision';
 const fallbackChecks = new Set<() => void>();
 let fallbackChannel: BroadcastChannel | null = null;
 let fallbackRevision = 0;
 
 export function sessionRevision(): string | null | undefined {
   try {
-    return localStorage.getItem(SESSION_REVISION);
+    return localStorage.getItem(SESSION_REVISION_KEY);
   } catch {
     return undefined;
   }
@@ -19,7 +19,7 @@ export function sessionSnapshot(): string {
 
 export function announceSessionChange() {
   try {
-    localStorage.setItem(SESSION_REVISION, randomUuid());
+    localStorage.setItem(SESSION_REVISION_KEY, randomUuid());
   } catch {
     // Storage can be blocked or full. Awake tabs can still receive a direct notification.
     const channel = fallbackChannel ?? openSessionChannel();
@@ -31,7 +31,7 @@ export function announceSessionChange() {
 
 function openSessionChannel() {
   try {
-    return new BroadcastChannel(SESSION_REVISION);
+    return new BroadcastChannel(SESSION_REVISION_KEY);
   } catch {
     return null;
   }
@@ -44,7 +44,7 @@ function notifyFallbackChange() {
 
 export function onSessionChange(checkRevision: () => void, forceCheck: () => void) {
   function storageChanged(event: StorageEvent) {
-    if (event.key === SESSION_REVISION || event.key === null) checkRevision();
+    if (event.key === SESSION_REVISION_KEY || event.key === null) checkRevision();
   }
   if (fallbackChecks.size === 0) {
     fallbackChannel = openSessionChannel();

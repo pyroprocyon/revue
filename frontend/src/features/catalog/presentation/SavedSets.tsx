@@ -7,13 +7,15 @@ import { CollectionGrid } from './CollectionGrid';
 import { CollectionMoreButton } from './CollectionMoreButton';
 import { CollectionSearch } from './CollectionSearch';
 import { CollectionStatusMenu } from './CollectionStatusMenu';
+import { LibrarySearchRow } from './LibraryRecoveryLink';
 import { LIBRARY_PATH, savedSetListParams } from '../../../shared/navigation/paths';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
 import { routeState } from '../../../shared/navigation/routeState';
 import type { LibraryRouteData } from './LibraryRoute';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
-import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
+import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
+import { SavedSetDetails } from './SavedReviewerContent';
 import { DeferredSavedReviewerActions } from './DeferredSavedReviewerActions';
 import { useActionLongPress } from './useActionLongPress';
 import type { CollectionLinkItem } from './collectionItem';
@@ -31,6 +33,7 @@ type Props = Readonly<{
   readNeedsCheck: boolean;
   onManage: () => void;
   onRemoved: (title: string, focus: boolean) => void;
+  initialReviewerId: string | null;
 }>;
 
 export function SavedSets({
@@ -46,13 +49,14 @@ export function SavedSets({
   readNeedsCheck,
   onManage,
   onRemoved,
+  initialReviewerId,
 }: Props) {
   const [params, setParams] = useSearchParams();
   const { detail } = linkedSet;
   const location = useLocation();
   const requestFocus = useContext(FocusRequestContext);
-  const previousDetail = useRef<string | null>(null);
-  const [opened, setOpened] = useState<string | null>(params.get('set'));
+  const previousDetail = useRef(initialReviewerId);
+  const [opened, setOpened] = useState(params.get('set') ?? initialReviewerId);
   const list = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const actionsTrigger = useRef<HTMLElement | null>(null);
@@ -203,13 +207,15 @@ export function SavedSets({
       </h2>
       {detailFeedback || (
         <div ref={list} className="deck-action-targets saved-reviewer-actions" {...longPress}>
-          {showStatus ? (
-            <CollectionStatusMenu saved group={group} counts={counts} onChoose={chooseGroup}>
-              {search}
-            </CollectionStatusMenu>
-          ) : (
-            search
-          )}
+          <LibrarySearchRow>
+            {showStatus ? (
+              <CollectionStatusMenu saved group={group} counts={counts} onChoose={chooseGroup}>
+                {search}
+              </CollectionStatusMenu>
+            ) : (
+              search
+            )}
+          </LibrarySearchRow>
           {loading ? (
             <WhenSlow>
               <LoadingStatus className="mt-3">Loading saved reviewers…</LoadingStatus>
@@ -230,43 +236,6 @@ export function SavedSets({
         />
       )}
     </section>
-  );
-}
-
-function SavedSetDetails({
-  set,
-  linkedSet: { browser, cards },
-  showLoading,
-  username,
-  backTo,
-  onRemoved,
-}: Readonly<{
-  set: SavedSet;
-  linkedSet: Props['linkedSet'];
-  showLoading: boolean;
-  username: string;
-  backTo: string;
-  onRemoved: Props['onRemoved'];
-}>) {
-  if (!browser) {
-    return showLoading ? (
-      <LoadingPlaceholder kind="rows" blue>
-        Loading the saved reviewer…
-      </LoadingPlaceholder>
-    ) : null;
-  }
-  if ('error' in browser) throw browser.error;
-  const SavedSetBrowser = browser.component;
-  return (
-    <SavedSetBrowser
-      key={`${username}:${set.id}`}
-      set={set}
-      cards={cards}
-      showLoading={showLoading}
-      username={username}
-      backTo={backTo}
-      onRemoved={onRemoved}
-    />
   );
 }
 

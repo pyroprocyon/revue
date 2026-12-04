@@ -3,6 +3,7 @@ import {
   LIBRARY_PATH,
   NEW_DECK_PATH,
   PUBLISHED_PATH,
+  RECENTLY_DELETED_PATH,
   REVIEW_PATH,
   SETS_PATH,
   TODAY_PATH,
@@ -36,6 +37,7 @@ export interface AccountGateway {
 
 const PRIVATE_RETURN_PATHS: ReadonlySet<string> = new Set([
   LIBRARY_PATH,
+  RECENTLY_DELETED_PATH,
   NEW_DECK_PATH,
   PUBLISHED_PATH,
   TODAY_PATH,

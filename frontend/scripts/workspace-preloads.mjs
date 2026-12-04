@@ -2,10 +2,13 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   ACCOUNT_PATH,
+  DECK_ROUTE,
   HELP_PATH,
+  HOME_PATH,
   HOW_IT_WORKS_PATH,
   INVITE_PATH,
   JOIN_PATH,
+  LIBRARY_PATH,
   NEW_DECK_PATH,
   PRIVACY_PATH,
   PUBLISHED_PATH,
@@ -19,8 +22,17 @@ import {
   TERMS_PATH,
   TODAY_PATH,
   TRIAL_ROUTE,
+  isPositiveLongId,
 } from '../src/shared/navigation/paths.ts';
-import { SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint.ts';
+import { SESSION_REVISION_KEY, SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint.ts';
+import {
+  ACCOUNT_PROFILE_PATH,
+  LEARNER_HEADER,
+  cardBrowserQuery,
+  cardsReadPath,
+  collectionPath,
+} from '../src/shared/http/collectionReadPaths.ts';
+import { startCollectionReads } from '../src/shared/http/collectionStartup.ts';
 
 const workspacePages = {
   [ACCOUNT_PATH]: 'features/account/presentation/AccountPage',
@@ -32,6 +44,7 @@ const workspacePages = {
 };
 
 const publicPages = {
+  [HOME_PATH]: 'app/pages/LandingPage',
   [HELP_PATH]: 'app/pages/HelpPage',
   [HOW_IT_WORKS_PATH]: 'app/pages/HowItWorksPage',
   [INVITE_PATH]: 'features/account/presentation/AccountForm',
@@ -55,8 +68,8 @@ function moduleFiles(manifest, entry, visited = new Set()) {
   return visited;
 }
 
-function preloadRoute(publicRoutes, workspaceRoutes, signedInHint) {
-  const path = location.pathname.replace(/\/$/, '').toLowerCase();
+function preloadRoute(publicRoutes, workspaceRoutes, savedReviewerFiles, signedInHint, libraryPath, priority) {
+  const path = location.pathname.replace(/\/$/, '').toLowerCase() || '/';
   const matchesPath = ([pattern]) => new RegExp(pattern).test(path);
   let match = publicRoutes.find(matchesPath);
   if (!match) {
@@ -65,7 +78,9 @@ function preloadRoute(publicRoutes, workspaceRoutes, signedInHint) {
     } catch {
       return;
     }
-    match = workspaceRoutes.find(matchesPath);
+    const query = new URLSearchParams(location.search);
+    const savedReviewer = path === libraryPath && query.get('shelf') === 'saved' && query.has('set');
+    match = savedReviewer ? ['', savedReviewerFiles] : workspaceRoutes.find(matchesPath);
   }
   if (!match) return;
   for (const href of match[1]) {
@@ -73,7 +88,7 @@ function preloadRoute(publicRoutes, workspaceRoutes, signedInHint) {
     const stylesheet = href.endsWith('.css');
     link.rel = stylesheet ? 'preload' : 'modulepreload';
     if (stylesheet) link.as = 'style';
-    link.fetchPriority = 'low';
+    link.fetchPriority = priority;
     link.crossOrigin = 'anonymous';
     link.href = href;
     document.head.append(link);
@@ -84,14 +99,16 @@ function stylesFor(manifest, chunks) {
   return new Set([...chunks].flatMap((id) => manifest[id].css ?? []));
 }
 
-function routePreloads(pages, manifest, initial, initialStyles) {
+function routePreloads(pages, manifest, initial, initialStyles, sharedModules = new Set()) {
   return Object.entries(pages).map(([path, source]) => {
-    const pattern = path.replace(/:\w+/g, (parameter) =>
-      parameter === ':topic' ? '(?:deck|set)-[1-9][0-9]{0,18}' : '[^/]+',
-    );
-    const modules = moduleFiles(manifest, `src/${source}.tsx`).difference(initial);
+    const pattern = path.replace(/:\w+/g, (parameter) => {
+      if (parameter === ':topic') return '(?:deck|set)-[1-9][0-9]{0,18}';
+      if (parameter === ':deckId') return '[1-9][0-9]{0,18}';
+      return '[^/]+';
+    });
+    const modules = sharedModules.union(moduleFiles(manifest, `src/${source}.tsx`).difference(initial));
     const scripts = [...modules].map((id) => manifest[id].file);
-    const styles = path === TRIAL_ROUTE ? stylesFor(manifest, modules).difference(initialStyles) : [];
+    const styles = stylesFor(manifest, modules).difference(initialStyles);
     return [new RegExp(`^${pattern}$`).source, [...scripts, ...styles].map((file) => `/${file}`)];
   });
 }
@@ -100,11 +117,69 @@ export async function writeRoutePreloader(dist, manifest) {
   const indexPath = join(dist, 'index.html');
   const html = await readFile(indexPath, 'utf8');
   const marker = '<!-- workspace-preloads -->';
+  const collectionMarker = '<!-- collection-startup -->';
   if (!html.includes(marker)) return;
   const initial = moduleFiles(manifest, 'index.html');
   const initialStyles = stylesFor(manifest, initial);
-  const publicRoutes = routePreloads(publicPages, manifest, initial, initialStyles);
+  const publicModules = moduleFiles(manifest, 'src/app/PublicRoutes.tsx').difference(initial);
+  const publicRoutes = routePreloads(publicPages, manifest, initial, initialStyles, publicModules);
   const workspaceRoutes = routePreloads(workspacePages, manifest, initial, initialStyles);
-  const script = `(${preloadRoute.toString()})(${JSON.stringify(publicRoutes)},${JSON.stringify(workspaceRoutes)},${JSON.stringify(SIGNED_IN_HINT_KEY)});\n`;
-  await writeFile(indexPath, html.replace(marker, `<script>${script}</script>`));
+  const deckRoutes = routePreloads(
+    { [DECK_ROUTE]: 'features/catalog/presentation/DeckContent' },
+    manifest,
+    initial,
+    initialStyles,
+  );
+  const [[, savedReviewerFiles]] = routePreloads(
+    { [LIBRARY_PATH]: 'features/catalog/presentation/SavedSetBrowser' },
+    manifest,
+    initial,
+    initialStyles,
+  );
+  const deckPattern = `^${DECK_ROUTE.replace(':deckId', '([1-9][0-9]{0,18})')}$`;
+  const startupConfig = {
+    signedInHint: SIGNED_IN_HINT_KEY,
+    revisionKey: SESSION_REVISION_KEY,
+    profilePath: ACCOUNT_PROFILE_PATH,
+    learnerHeader: LEARNER_HEADER,
+    deckPattern,
+    libraryPath: LIBRARY_PATH,
+  };
+  const helpers = {
+    validId: isPositiveLongId,
+    collection: collectionPath,
+    cards: cardsReadPath,
+    query: cardBrowserQuery,
+  };
+  const helperSources = Object.entries(helpers).map(([key, helper]) => `${key}:${helper.toString()}`);
+  const startReads = `(${startCollectionReads.toString()})(${JSON.stringify(startupConfig)},{${helperSources.join(',')}});`;
+  const preloadCollections = preloadScript([], deckRoutes, savedReviewerFiles, 'high');
+  const preloadWorkspace = preloadScript(publicRoutes, workspaceRoutes, [], 'low');
+  const withCollections = html.replace(collectionMarker, () => `<script>${startReads}\n${preloadCollections}</script>`);
+  await writeFile(
+    indexPath,
+    withCollections.replace(marker, () => `<script>${preloadWorkspace}</script>`),
+  );
+
+  // The two authenticated card browsers transfer their initial stylesheet with the document.
+  // Other routes keep the long-lived stylesheet URL and reuse the browser's asset cache.
+  const stylesheetTag = /<link rel="stylesheet" crossorigin href="(\/assets\/[^" ]+\.css)">/;
+  const stylesheet = stylesheetTag.exec(withCollections);
+  if (!stylesheet || !initialStyles.has(stylesheet[1].slice(1))) {
+    throw new Error('Missing verified stylesheet for the card browsers');
+  }
+  const css = await readFile(join(dist, stylesheet[1].slice(1)), 'utf8');
+  if (/<\/style/i.test(css)) throw new Error('The card browser stylesheet cannot be inlined');
+  await writeFile(
+    join(dist, 'card-browser.html'),
+    withCollections
+      .replace(marker, '')
+      .replace('<meta charset="UTF-8" />', '<meta charset="UTF-8" /><meta name="robots" content="noindex" />')
+      .replace(stylesheetTag, () => `<style>${css}</style>`),
+  );
+}
+
+function preloadScript(publicRoutes, workspaceRoutes, reviewerFiles, priority) {
+  const args = [publicRoutes, workspaceRoutes, reviewerFiles, SIGNED_IN_HINT_KEY, LIBRARY_PATH, priority];
+  return `(${preloadRoute.toString()})(${args.map((arg) => JSON.stringify(arg)).join(',')});`;
 }

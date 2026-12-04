@@ -25,6 +25,7 @@ const deckCardPages = (username: string, deckId: string) => [...allDeckCardPages
 export const deckKeys = {
   all: ['decks'] as const,
   list: (username: string) => ['decks', username, 'list'] as const,
+  recentlyDeleted: (username: string) => ['decks', username, 'recently-deleted'] as const,
   allCardPages: allDeckCardPages,
   cardPages: deckCardPages,
   cardPage: (username: string, deckId: string, query: { after?: string; search?: string; dueOnly?: boolean }) =>

@@ -264,16 +264,9 @@ test('review completion keeps one centered card and a focused exit while the nex
     await expect(completion).toHaveCSS('overflow', 'clip');
     await expect(summary).toHaveCSS('border-top-left-radius', '0px');
     await expect(summary).toHaveCSS('border-top-right-radius', '0px');
-    const radii = await completion.evaluate((card) => {
-      const style = getComputedStyle(card);
-      return [
-        style.borderTopLeftRadius,
-        style.borderTopRightRadius,
-        style.borderBottomRightRadius,
-        style.borderBottomLeftRadius,
-      ];
-    });
-    expect(new Set(radii).size).toBe(1);
+    const supportsSquircles = await page.evaluate(() => CSS.supports('corner-shape', 'squircle'));
+    await expect(completion).toHaveCSS('border-radius', supportsSquircles ? '40px' : '22px');
+    if (supportsSquircles) await expect(completion).toHaveCSS('corner-shape', 'superellipse(2)');
     await expect(back).toHaveCount(1);
     await back.focus();
     await expect.poll(distanceFromCenter).toBeLessThanOrEqual(1);
@@ -449,14 +442,42 @@ test('saved ratings follow the full multiline answer on iPhone SE @student-journ
   await page.getByRole('button', { name: 'Save to Library' }).click();
   await expect(page.getByText('Saved to your Library')).toBeVisible();
   await page.goto(await savedSetReviewPath(page));
-  await page.getByText('Write an answer', { exact: false }).click();
+  const toggle = page.locator('summary').filter({ hasText: 'Write an answer' });
+  const draft = page.getByRole('textbox', { name: 'Your answer (optional)' });
+  await page.keyboard.press('Tab');
+  await toggle.focus();
+  for (const expanded of [false, true]) {
+    if (expanded) {
+      await toggle.press('Enter');
+      await expect(draft).toBeVisible();
+    } else {
+      await expect(draft).toBeHidden();
+    }
+    await expect(toggle).toBeFocused();
+    const shape = await toggle.evaluate((element) => {
+      const panel = getComputedStyle(element.parentElement!);
+      const ring = getComputedStyle(element, '::before');
+      const shade = getComputedStyle(element, '::after');
+      return {
+        radius: parseFloat(ring.borderTopLeftRadius),
+        parentRadius: parseFloat(panel.borderTopLeftRadius),
+        inset: parseFloat(ring.top) + parseFloat(panel.borderTopWidth),
+        ring: { inset: ring.inset, radius: ring.borderRadius, corner: ring.getPropertyValue('corner-shape') },
+        shade: { inset: shade.inset, radius: shade.borderRadius, corner: shade.getPropertyValue('corner-shape') },
+        outline: ring.outlineStyle,
+      };
+    });
+    expect(shape.outline).toBe('solid');
+    expect(shape.radius).toBeGreaterThan(0);
+    expect(shape.radius + shape.inset).toBeCloseTo(shape.parentRadius, 0);
+    expect(shape.ring).toEqual(shape.shade);
+  }
   const typedLines = [
     'I compile the code into bytecode.',
     'Then the JVM runs the bytecode.',
     'Each platform has its own JVM.',
     'The bytecode can stay the same.',
   ];
-  const draft = page.getByRole('textbox', { name: 'Your answer (optional)' });
   const empty = (await draft.boundingBox())!.height;
   await draft.fill(typedLines.join('\n'));
   await expect.poll(async () => (await draft.boundingBox())!.height).toBeGreaterThan(empty);
@@ -774,4 +795,39 @@ test('Today resumes a fresh review after Finish for now and a reload @student-jo
   await page.getByRole('link', { name: 'Back to Today' }).click();
   await expect(page.getByRole('heading', { name: 'Nice work today!' })).toBeVisible();
   await expect(continuation).toHaveCount(0);
+});
+
+test('Today refreshes study history when a deletion recovery window expires', async ({ page, pilot }) => {
+  await signup(page, pilot.signupUrl);
+  await page.clock.install({ time: new Date('2026-12-04T04:00:00Z') });
+  let requests = 0;
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/v1/cards/due*', async (route) => {
+    const expired = ++requests > 1;
+    if (!expired) await delayed;
+    await route.fulfill({
+      json: {
+        totalCards: 1,
+        availableCards: 1,
+        dueCards: 0,
+        newCards: 0,
+        cards: [],
+        topics: [],
+        studyDays: [{ date: '2026-12-03', studied: !expired }],
+        nextReviewDate: '2026-12-05',
+        recoveryRefreshAfterMs: expired ? null : 5_000,
+      },
+    });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect.poll(() => requests).toBe(1);
+  await page.clock.fastForward(6_000);
+  release();
+  const studied = page.getByRole('heading', { name: '1 day studied' });
+  await expect(studied).toBeVisible();
+  await page.clock.fastForward(1_100);
+  await expect(studied).toHaveCount(0);
 });

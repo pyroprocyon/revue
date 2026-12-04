@@ -26,9 +26,8 @@
 }
 
 .paste-preview-list [data-keyboard-edit] {
-  @apply rounded-card bg-surface shadow-card;
+  @apply rounded-card bg-surface shadow-card phone-insets;
   position: fixed;
-  inset-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
   z-index: 30;
   margin: 0 auto;
   max-inline-size: 40rem;
@@ -154,7 +153,7 @@
     .paste-actions[data-dock-on-phone]::before {
       content: '';
       position: absolute;
-      inset: 100% calc(50% - 50vw) calc(-1 * var(--paste-dock-bottom));
+      inset: calc(100% + var(--action-frame-border)) calc(50% - 50vw) calc(-1 * var(--paste-dock-bottom));
       z-index: -1;
       background: var(
         --paste-dock-underlay,
@@ -166,6 +165,7 @@
       );
       -webkit-backdrop-filter: var(--paste-dock-underlay-filter, blur(6px));
       backdrop-filter: var(--paste-dock-underlay-filter, blur(6px));
+      mask-image: linear-gradient(transparent, #000 var(--action-frame-inset));
       pointer-events: none;
     }
   }

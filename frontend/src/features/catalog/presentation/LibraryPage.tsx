@@ -1,36 +1,46 @@
+import './collection-layout.css';
 import { SegmentedChoice } from '../../../shared/ui/SegmentedChoice';
-import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
-import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
-import { useLocation, useOutletContext, useSearchParams } from 'react-router';
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { useSavedSet, useSavedSets } from './useSavedSets';
+import { useOutletContext, useSearchParams } from 'react-router';
+import { useRef, useState, type RefObject } from 'react';
+import type { useSavedSets } from './useSavedSets';
 import type { LibraryRouteData } from './LibraryRoute';
 import type { LibraryBrowsing } from './LibraryBrowsingLayout';
 import { CreateDeckLink, MyDecks } from './MyDecks';
 import type { useDecks } from './useDecks';
 import { SavedSets } from './SavedSets';
-import { savedSetListParams } from '../../../shared/navigation/paths';
-import { routeState } from '../../../shared/navigation/routeState';
 import { PageControls } from '../../../shared/ui/PageControls';
 import { usePageCursor } from '../../../shared/navigation/usePageCursor';
 import { secondaryButton } from '../../../shared/ui/buttonStyles';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
-import { TOAST_DURATION_MS } from '../../../shared/ui/toast';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 import { CollectionStackContext } from './useCollectionLayoutVisible';
 import { CollectionLayoutSwitch } from './CollectionLayoutSwitch';
+import { LibraryActionsMenu } from './LibraryActionsMenu';
+import { SavedSetLoadFeedback } from './SavedReviewerContent';
+import { LibrarySearchRow } from './LibraryRecoveryLink';
 
-export function LibraryPage({ data, showLoading }: Readonly<{ data: LibraryRouteData; showLoading: boolean }>) {
+export function LibraryPage({
+  data,
+  showLoading,
+  removed,
+  onRemoved,
+  initialReviewerId,
+}: Readonly<{
+  data: LibraryRouteData;
+  showLoading: boolean;
+  removed: boolean;
+  onRemoved: (title: string, restoreFocus: boolean) => void;
+  initialReviewerId: string | null;
+}>) {
   const profile = useOutletContext<LibraryBrowsing>();
+  const [focusHeading] = useState(() => !removed);
   const { cursor: after, previousPage, nextPage } = usePageCursor();
   const [params, setParams] = useSearchParams();
-  const location = useLocation();
   const { group, browsingSet, library, decks, linkedSet } = data;
   const firstPage = after === undefined;
   const shelf = params.get('shelf');
   const savedShelfButton = useRef<HTMLButtonElement>(null);
-  const { removed, setRemoved } = useRemovalNotice(browsingSet);
   const { libraryStack: stack, setLibraryStack: setStack } = profile;
   const [managingMyDecks, setManagingMyDecks] = useState(false);
   const [managingSaved, setManagingSaved] = useState(false);
@@ -46,6 +56,7 @@ export function LibraryPage({ data, showLoading }: Readonly<{ data: LibraryRoute
   const showLayout = saved ? Boolean(library.data?.items.length) : Boolean(deckCount);
   const loadingShelf =
     !browsingSet && firstPage && !removed && isLoadingLibraryShelf(shelf, saved, defaultToSaved, decks, library);
+  const showSavedSets = saved && Boolean(library.data || browsingSet || library.isError);
   const showLinkedSetNotice = showLoading && linkedSet.loadingDetail;
   function chooseShelf(value: string) {
     if (value !== 'saved') setManagingSaved(false);
@@ -54,23 +65,17 @@ export function LibraryPage({ data, showLoading }: Readonly<{ data: LibraryRoute
     if (group === 'paused') next.set('setStatus', group);
     setParams(next, { replace: true });
   }
-  function showRemoval(title: string, restoreFocus: boolean) {
-    setRemoved({ title, restoreFocus });
-    setParams(savedSetListParams(params), {
-      replace: true,
-      state: { previousCursors: routeState(location).previousCursors },
-    });
-  }
   return (
     <WorkspacePage
       title={browsingSet ? undefined : 'Library'}
+      focusHeading={focusHeading}
       className="library-page"
       headingAction={
-        !browsingSet &&
-        showCreate && (
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">
-            {showLayout && <CollectionLayoutSwitch stack={stack} onChange={setStack} />}
-            <CreateDeckLink />
+        !browsingSet && (
+          <div className="library-title-actions flex min-w-0 flex-wrap items-center justify-end gap-3">
+            {showCreate && showLayout && <CollectionLayoutSwitch stack={stack} onChange={setStack} />}
+            {showCreate && <CreateDeckLink />}
+            <LibraryActionsMenu />
           </div>
         )
       }
@@ -87,6 +92,7 @@ export function LibraryPage({ data, showLoading }: Readonly<{ data: LibraryRoute
         )
       }
     >
+      {!browsingSet && (loadingShelf || (saved && !showSavedSets)) && <LibrarySearchRow />}
       {loadingShelf && showLoading && (
         <LoadingPlaceholder kind="collection" blue={shelf === 'saved'} stack={stack}>
           Loading your Library…
@@ -106,7 +112,7 @@ export function LibraryPage({ data, showLoading }: Readonly<{ data: LibraryRoute
                 onManage={() => setManagingMyDecks(true)}
               />
             )}
-            {saved && (library.data || browsingSet || library.isError) && (
+            {showSavedSets && (
               <>
                 <SavedSets
                   sets={library.data?.items}
@@ -128,7 +134,8 @@ export function LibraryPage({ data, showLoading }: Readonly<{ data: LibraryRoute
                   paginated={Boolean(after || nextCursor)}
                   readNeedsCheck={library.isError || library.isPaused}
                   onManage={() => setManagingSaved(true)}
-                  onRemoved={showRemoval}
+                  onRemoved={onRemoved}
+                  initialReviewerId={initialReviewerId}
                 />
                 {!browsingSet && !library.isPlaceholderData && !library.isError && (
                   <LibraryPaging
@@ -165,45 +172,6 @@ function isLoadingLibraryShelf(
   const waitingForSaved = !library.isFetched && library.data === undefined;
   if (waitingForSaved && (shelf === 'saved' || savedCountChoosesShelf)) return true;
   return !saved && !decks.isFetched && decks.data === undefined;
-}
-
-function SavedSetLoadFeedback({
-  selectedSet,
-  unavailable,
-  showNotice,
-}: Readonly<{
-  selectedSet: ReturnType<typeof useSavedSet>;
-  unavailable: boolean;
-  showNotice: boolean;
-}>) {
-  if (unavailable)
-    return (
-      <p role="alert">
-        <InlineWarning>This reviewer is no longer in your Library.</InlineWarning>
-      </p>
-    );
-  if (showNotice)
-    return (
-      <LoadingPlaceholder kind="rows" blue>
-        Loading the saved reviewer…
-      </LoadingPlaceholder>
-    );
-  if (!selectedSet.isError) return null;
-  return (
-    <>
-      <p role="alert" className="mb-4">
-        <InlineWarning>This saved reviewer couldn’t load. Check your connection and try again.</InlineWarning>
-      </p>
-      <button
-        type="button"
-        className={secondaryButton}
-        onClick={() => void selectedSet.refetch()}
-        disabled={selectedSet.isFetching}
-      >
-        {selectedSet.isFetching ? 'Retrying…' : 'Retry saved reviewer'}
-      </button>
-    </>
-  );
 }
 
 function LibraryPaging({
@@ -273,21 +241,6 @@ function CollectionControls({
       </fieldset>
     </div>
   );
-}
-
-function useRemovalNotice(browsingSet: boolean) {
-  const [removed, setRemoved] = useState<{ title: string; restoreFocus: boolean } | null>(null);
-  useToastFeedback(
-    'info',
-    removed && !browsingSet ? `Removed “${removed.title}” from your Library. Your progress is kept.` : null,
-    { focusTitle: removed?.restoreFocus },
-  );
-  useEffect(() => {
-    if (!removed || browsingSet) return;
-    const timer = window.setTimeout(() => setRemoved(null), TOAST_DURATION_MS);
-    return () => window.clearTimeout(timer);
-  }, [removed, browsingSet]);
-  return { removed, setRemoved };
 }
 
 function LibraryLoadFeedback({

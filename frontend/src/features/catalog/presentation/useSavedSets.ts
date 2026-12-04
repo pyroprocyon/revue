@@ -2,13 +2,10 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import type { LibraryPage, ReviewGroup } from '../application/library';
 import { useLibraryGateway, useListRefetchOnMount } from './LibraryProvider';
 import { libraryKeys } from '../../../shared/cache/queryKeys';
+import { cardBrowserQuery } from '../../../shared/http/collectionReadPaths';
 
 export function savedReviewerCardQuery(params: URLSearchParams) {
-  return {
-    search: params.get('cardQuery')?.trim() ?? '',
-    dueOnly: params.get('cardDue') === '1',
-    after: params.get('cardAfter') ?? undefined,
-  };
+  return cardBrowserQuery(params, 'saved');
 }
 
 /** Keeps paginated Library reads scoped to the signed-in learner. */
@@ -19,7 +16,7 @@ export function useSavedSets(username: string, after: string | undefined, group:
     refetchOnMount,
     enabled,
     queryKey: libraryKeys.page(username, after, group),
-    queryFn: () => gateway.list(after, group),
+    queryFn: ({ signal }) => gateway.list(username, after, group, signal),
     placeholderData: keepPreviousData,
     retry: false,
   });
@@ -29,7 +26,7 @@ export function useSavedSet(username: string, id: string, enabled: boolean) {
   const gateway = useLibraryGateway();
   return useQuery({
     queryKey: libraryKeys.detail(username, id),
-    queryFn: () => gateway.detail(id),
+    queryFn: ({ signal }) => gateway.detail(username, id, signal),
     enabled,
     retry: false,
   });

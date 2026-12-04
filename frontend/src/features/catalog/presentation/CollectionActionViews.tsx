@@ -99,35 +99,37 @@ export function CollectionSelection({
         closeLabel={closeLabel}
         onClose={onClose}
       />
-      <fieldset className={`collection-selection-list ${bulkSelectionGroup} ${bulkSelectionRows}`}>
-        <legend className="sr-only">{legend}</legend>
-        {choices.map((item) => {
-          const inputId = `${headingId}-${item.id}`;
-          return (
-            <label key={item.id} htmlFor={inputId} className={`${bulkSelectionRow} py-2`}>
-              {includeCardCountInLabel && <span className="sr-only">Select</span>}
-              <span className="min-w-0 flex-1">
-                <span className="block text-body font-semibold wrap-anywhere">{item.title}</span>
-                <span className="block text-label text-muted">{cardCountLabel(item.cardCount)}</span>
-              </span>
-              <input
-                id={inputId}
-                type="checkbox"
-                aria-label={includeCardCountInLabel ? undefined : `Select ${item.title}`}
-                checked={selected.has(item.id)}
-                className="size-5 shrink-0 accent-accent"
-                onChange={(event) => {
-                  const next = new Set(selected);
-                  if (event.target.checked) next.add(item.id);
-                  else next.delete(item.id);
-                  onSelectionChange(next);
-                }}
-              />
-            </label>
-          );
-        })}
-        {choices.length === 0 && <p className="px-2 py-3 text-muted">{emptyMessage}</p>}
-      </fieldset>
+      <div className={bulkSelectionGroup}>
+        <fieldset className={`collection-selection-list min-w-0 ${bulkSelectionRows}`}>
+          <legend className="sr-only">{legend}</legend>
+          {choices.map((item) => {
+            const inputId = `${headingId}-${item.id}`;
+            return (
+              <label key={item.id} htmlFor={inputId} className={`${bulkSelectionRow} py-2`}>
+                {includeCardCountInLabel && <span className="sr-only">Select</span>}
+                <span className="min-w-0 flex-1">
+                  <span className="block text-body font-semibold wrap-anywhere">{item.title}</span>
+                  <span className="block text-label text-muted">{cardCountLabel(item.cardCount)}</span>
+                </span>
+                <input
+                  id={inputId}
+                  type="checkbox"
+                  aria-label={includeCardCountInLabel ? undefined : `Select ${item.title}`}
+                  checked={selected.has(item.id)}
+                  className="size-5 shrink-0 accent-accent"
+                  onChange={(event) => {
+                    const next = new Set(selected);
+                    if (event.target.checked) next.add(item.id);
+                    else next.delete(item.id);
+                    onSelectionChange(next);
+                  }}
+                />
+              </label>
+            );
+          })}
+          {choices.length === 0 && <p className="px-2 py-3 text-muted">{emptyMessage}</p>}
+        </fieldset>
+      </div>
       <BulkSelectionFooter>{children}</BulkSelectionFooter>
     </>
   );

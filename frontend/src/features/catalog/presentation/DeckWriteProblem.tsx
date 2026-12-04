@@ -16,11 +16,13 @@ const PROBLEM_TEXT: Record<Exclude<DeckFailureReason, 'signed-out'>, string> = {
   'create-conflict': 'This save was already used. Check your Library before starting a new entry.',
   'expired-form': 'Your form expired. Please try again.',
   'undo-expired': 'The Undo window has ended.',
-  'deletion-unavailable': 'Deck deletion is temporarily unavailable. Try again later.',
+  'deletion-unavailable': 'Deletion is temporarily unavailable. Try again later.',
   'not-found': 'This is no longer in your Library. It may have been deleted in another tab.',
   invalid: 'Check the text and try again. A card needs a question and an answer.',
-  'deck-limit': 'Your account has reached its deck limit. Delete a deck to create another.',
-  'card-limit': 'Your account has reached its card limit. Delete some cards to add more.',
+  'deck-limit':
+    'Your account has reached its deck limit. Deleted decks still count during the 24-hour recovery window.',
+  'card-limit':
+    'Your account has reached its card limit. Deleted cards still count during the 24-hour recovery window.',
   outdated:
     'Revue changed while this page was open, so this wasn’t sent. Copy anything you typed, then go to Today. Your decks are still saved, and you can edit them again once they’re back.',
   unknown: 'We couldn’t confirm the change. Check your connection, then check this page before trying again.',
@@ -28,7 +30,16 @@ const PROBLEM_TEXT: Record<Exclude<DeckFailureReason, 'signed-out'>, string> = {
 
 export function reservedCapacityMessage(seconds: number | undefined) {
   if (!seconds) return null;
-  return `Your recent deletion still reserves space for Undo. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`;
+  const countUnit = (value: number, unit: string) => `${value} ${unit}${value === 1 ? '' : 's'}`;
+  const minutes = Math.ceil(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  const longerWait = [
+    ...(hours ? [countUnit(hours, 'hour')] : []),
+    ...(remainingMinutes ? [countUnit(remainingMinutes, 'minute')] : []),
+  ].join(' and ');
+  const wait = seconds <= 60 ? countUnit(seconds, 'second') : longerWait;
+  return `Your recent deletion still reserves space for Undo. Try again in ${wait}.`;
 }
 
 export function DeckWriteProblem({

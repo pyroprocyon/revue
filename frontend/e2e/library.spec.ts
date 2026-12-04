@@ -186,10 +186,11 @@ test.describe('Saved reviewer actions', () => {
     await expect(page.getByRole('button', { name: 'Remove reviewer', exact: true })).toHaveCount(0);
   });
 
-  test('a touch hold opens actions and a batch can pause, resume and recover a lost removal response', async ({
+  test('reviewer actions load on demand and a batch can pause, resume and recover a lost removal response', async ({
     page,
     pilot,
     context,
+    browserName,
   }) => {
     pilot.addSaveableSet();
     pilot.addSaveableSet('secondary');
@@ -208,16 +209,21 @@ test.describe('Saved reviewer actions', () => {
     const first = page.getByRole('link', { name: 'Open Published test set', exact: true }).filter({ visible: true });
     await expect(first).toBeVisible();
     expect(actionModules).toHaveLength(0);
-    const box = (await first.boundingBox())!;
-    const touch = await context.newCDPSession(page);
-    await touch.send('Input.dispatchTouchEvent', {
-      type: 'touchStart',
-      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
-    });
     const menu = page.getByRole('dialog', { name: 'Published test set', exact: true });
+    if (browserName === 'chromium') {
+      const box = (await first.boundingBox())!;
+      const touch = await context.newCDPSession(page);
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+      });
+      await expect(menu.getByRole('button', { name: 'Select more' })).toBeVisible();
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else {
+      await page.getByRole('button', { name: 'More actions for Published test set' }).filter({ visible: true }).tap();
+    }
     await expect(menu.getByRole('button', { name: 'Select more' })).toBeVisible();
     await expect(menu).toHaveCSS('user-select', 'none');
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(page).toHaveURL(/\/library\?shelf=saved&q=Published$/);
     expect(actionModules).toHaveLength(1);
 
@@ -432,7 +438,7 @@ test('saved cards can be searched and opened read-only on a phone and tablet', a
   await expect(search).toBeFocused();
   await expect(row).toBeVisible();
   await page.setViewportSize({ width: 920, height: 900 });
-  await expect(page.getByRole('region', { name: 'Cards', exact: true }).getByRole('searchbox')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Cards header', exact: true }).getByRole('searchbox')).toBeVisible();
   const selectedCard = page.getByRole('region', { name: 'Selected card' });
   await expect(selectedCard.getByRole('heading', { name: question })).toBeVisible();
   await row.focus();
@@ -441,13 +447,66 @@ test('saved cards can be searched and opened read-only on a phone and tablet', a
   await page.getByRole('button', { name: 'Reviewer settings' }).click();
   const pane = page.getByRole('region', { name: 'Reviewer settings' });
   const remove = pane.getByRole('button', { name: /Remove from Library/ });
-  expect((await remove.boundingBox())!.width).toBeCloseTo(
-    (await pane.getByRole('link', { name: /Public preview/ }).boundingBox())!.width,
-  );
+  const pause = pane.getByRole('button', { name: 'Pause reviews', exact: true });
+  const previewLink = pane.getByRole('link', { name: /Public preview/ });
+  const [removeBounds, pauseBounds, previewBounds] = await Promise.all([
+    remove.boundingBox(),
+    pause.boundingBox(),
+    previewLink.boundingBox(),
+  ]);
+  for (const action of [removeBounds!, pauseBounds!]) {
+    expect(action.width).toBeLessThan(previewBounds!.width);
+    expect(action.x + action.width).toBeCloseTo(previewBounds!.x + previewBounds!.width, 0);
+    expect(action.height).toBeGreaterThanOrEqual(48);
+  }
   await pane.getByRole('button', { name: 'Close reviewer settings' }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(920);
   await page.getByRole('link', { name: 'Back to Library', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Open Published test set' })).toBeVisible();
+});
+
+test('wide saved reviewer search retains composing text when due cards finish loading', async ({ page, pilot }) => {
+  pilot.addSaveableSet();
+  await register(page, pilot.signupUrl);
+  await page.setViewportSize({ width: 920, height: 900 });
+  await page.goto('/sets/published-test-set');
+  await page.getByRole('button', { name: 'Save to Library' }).click();
+  const link = page.getByRole('link', { name: 'Open Library' });
+  await expect(link).toBeVisible();
+
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => /^\/api\/v1\/me\/saved-sets\/[^/]+\/cards$/.test(url.pathname),
+    async (route) => {
+      await pending;
+      const response = await route.fetch();
+      const data = await response.json();
+      await route.fulfill({ response, json: { ...data, progress: { ...data.progress, dueCards: 1 } } });
+    },
+    { times: 1 },
+  );
+  try {
+    await page.goto((await link.getAttribute('href'))!);
+    const search = page.getByRole('searchbox', { name: 'Search cards' });
+    const filter = page.getByRole('group', { name: 'Show cards', exact: true });
+    await expect(search).toBeVisible();
+    await expect(filter).toHaveCount(0);
+    await search.focus();
+    await search.dispatchEvent('compositionstart');
+    await search.fill('Test question');
+    release();
+    await expect(filter.getByRole('button', { name: 'Due only', exact: true })).toBeVisible();
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue('Test question');
+    await search.dispatchEvent('compositionend');
+    await expect(page).toHaveURL((url) => url.searchParams.get('cardQuery') === 'Test question');
+    await expect(page.getByRole('list', { name: 'Cards' }).getByText('Test question')).toBeVisible();
+  } finally {
+    release();
+  }
 });
 
 test('saved set reviews can pause from Today and resume from Reviewer settings @student-journey', async ({
@@ -1191,6 +1250,13 @@ test('Saved reviewers keep their place, preview return and blue identity in the 
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator('.collection-grid').getByRole('link')).toHaveCount(12);
   await expect(page.locator('.deck-carousel-stage')).toHaveCount(0);
+  const recovery = page.getByRole('link', { name: 'Recently deleted', exact: true });
+  const search = page.getByRole('searchbox', { name: 'Search reviewers', exact: true });
+  await expect(recovery).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Library actions' })).toHaveCount(0);
+  const [recoveryBounds, searchBounds] = await Promise.all([recovery.boundingBox(), search.boundingBox()]);
+  expect(recoveryBounds!.x).toBeGreaterThanOrEqual(searchBounds!.x + searchBounds!.width);
+  expect(recoveryBounds!.y + recoveryBounds!.height / 2).toBeCloseTo(searchBounds!.y + searchBounds!.height / 2, 0);
   const [layout, create] = await Promise.all([
     page.getByRole('group', { name: 'Collection layout' }).boundingBox(),
     page.getByRole('link', { name: 'Create a deck', exact: true }).boundingBox(),
@@ -1211,8 +1277,28 @@ test('Saved reviewers keep their place, preview return and blue identity in the 
   await page.mouse.move(0, 0);
   await page.mouse.up();
   await page.getByRole('button', { name: 'Stack', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Next reviewer: Study set 3' })).toBeVisible();
-  await page.getByRole('button', { name: 'Next reviewer: Study set 3' }).click();
+  const nextReviewer = page.getByRole('button', { name: 'Next reviewer: Study set 3' });
+  const nextCard = page.locator('.deck-carousel-card').filter({ has: nextReviewer });
+  await nextReviewer.hover();
+  await expect.poll(() => nextCard.evaluate((card) => getComputedStyle(card, '::after').opacity)).toBe('0.08');
+  const shade = await nextCard.evaluate((card) => {
+    const surface = getComputedStyle(card);
+    const overlay = getComputedStyle(card, '::after');
+    return {
+      height: parseFloat(overlay.height),
+      innerHeight: card.clientHeight,
+      radius: parseFloat(overlay.borderBottomLeftRadius),
+      cardRadius: parseFloat(surface.borderBottomLeftRadius),
+      overflow: surface.overflow,
+    };
+  });
+  expect(shade.height).toBeCloseTo(shade.innerHeight, 0);
+  expect(shade.cardRadius).toBeGreaterThan(0);
+  expect(shade.overflow).toBe('clip');
+  expect(shade.radius).toBe(0);
+  await page.mouse.down();
+  await expect.poll(() => nextCard.evaluate((card) => getComputedStyle(card, '::after').opacity)).toBe('0.1');
+  await page.mouse.up();
   const thirdSet = page.getByRole('link', { name: 'Open Study set 3', exact: true });
   await expect(thirdSet).toBeFocused();
   await page.getByRole('button', { name: 'Grid', exact: true }).click();
