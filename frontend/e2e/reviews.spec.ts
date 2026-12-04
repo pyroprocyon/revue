@@ -481,7 +481,7 @@ test('saved ratings follow the full multiline answer on iPhone SE', async ({ pag
   await expect(page.locator('.study-layout > header')).toBeHidden();
 });
 
-withVisibleScrollbars('Saved recall stays usable across widths and text sizes', async ({ page, pilot }, info) => {
+withVisibleScrollbars('Saved recall stays usable across widths and text sizes', async ({ page, pilot }) => {
   test.setTimeout(60_000);
   let ratings = 0;
   let started = false;
@@ -518,7 +518,6 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     await expect(page.getByRole('heading', { name: 'Your review', exact: true })).toBeVisible();
     await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }));
     await expect(page.getByRole('link', { name: 'Revue', exact: true })).toHaveCount(width >= 640 ? 1 : 0);
-    await page.screenshot({ path: info.outputPath(`today-${width}.png`), fullPage: true });
     if (started) {
       await page.getByRole('link', { name: 'Continue', exact: true }).click();
     } else {
@@ -567,10 +566,6 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
         expect(missedBounds.y).toBeGreaterThanOrEqual(revealBounds.y + revealBounds.height);
       }
     }
-    await page.screenshot({
-      path: info.outputPath(`review-front-${width}.png`),
-      animations: 'disabled',
-    });
     await page.getByRole('button', { name: 'Show answer' }).focus();
     await page.keyboard.press('Enter');
     const rotatingCard = page.locator('[data-card-frame]');
@@ -603,7 +598,6 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
         expect(last.y).toBeGreaterThan(first.y);
       }
     }
-    await page.screenshot({ path: info.outputPath(`review-${width}.png`) });
     for (const name of [/^Good:/, /^Missed:/, /^Hard:/, /^Easy:/]) {
       const box = await page.getByRole('button', { name }).boundingBox();
       expect(box!.width).toBeGreaterThanOrEqual(48);
