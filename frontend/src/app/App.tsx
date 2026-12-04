@@ -111,7 +111,7 @@ const { Page: PublishedPage, preload: loadPublishedPage } = deferredPage(() =>
 const { Page: NewDeckPage, preload: loadNewDeckPage } = deferredPage(() =>
   import('../features/catalog/presentation/NewDeckPage').then(({ NewDeckPage }) => NewDeckPage),
 );
-const { Page: ReviewPage, preload: loadReviewPage } = deferredPage(() =>
+const { usePageModule: useReviewPage, preload: loadReviewPage } = pageModule(() =>
   import('../features/study/presentation/ReviewPage').then(({ ReviewPage }) => ReviewPage),
 );
 const { Page: PasteCardsPage, preload: loadPasteCardsPage } = deferredPage(() =>
@@ -249,20 +249,19 @@ function PreloadCollectionPage() {
 
 function DeferredReview({ includeNew }: Readonly<{ includeNew?: boolean }>) {
   const { reviewHeader } = useOutletContext<{ reviewHeader: HTMLElement | null }>();
-  return (
-    <Suspense
-      fallback={
-        <div className="review-flow pb-4 sm:pb-6">
-          {reviewHeader ? createPortal(<ReviewHeading />, reviewHeader) : <ReviewHeading />}
-          <WhenSlow>
-            <LoadingPlaceholder kind="study">Loading your cards…</LoadingPlaceholder>
-          </WhenSlow>
-        </div>
-      }
-    >
-      <ReviewPage includeNew={includeNew} />
-    </Suspense>
-  );
+  const loaded = useReviewPage();
+  if (!loaded) {
+    return (
+      <div className="review-flow pb-4 sm:pb-6">
+        {reviewHeader ? createPortal(<ReviewHeading />, reviewHeader) : <ReviewHeading />}
+        <WhenSlow>
+          <LoadingPlaceholder kind="study">Loading your cards…</LoadingPlaceholder>
+        </WhenSlow>
+      </div>
+    );
+  }
+  if ('error' in loaded) throw loaded.error;
+  return createElement(loaded.component, { includeNew });
 }
 
 function DeferredWorkspacePage({
