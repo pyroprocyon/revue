@@ -1,5 +1,6 @@
 package com.revue.reviews.infrastructure.persistence;
 
+import com.revue.reviews.infrastructure.persistence.JdbcDeckStore.ExpiredCardDeletion;
 import com.revue.reviews.infrastructure.persistence.JdbcDeckStore.ExpiredDeletion;
 import java.time.Clock;
 import java.time.Instant;
@@ -13,7 +14,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Removes expired private decks daily without polling a sleeping database. */
+/** Removes expired private decks and cards daily without polling a sleeping database. */
 @Component
 public class ExpiredDeckCleanup {
     private static final int BATCH_SIZE = 100;
@@ -30,6 +31,11 @@ public class ExpiredDeckCleanup {
     @Scheduled(cron = "0 5 12 * * *", zone = "Asia/Manila")
     public void purgeExpired() {
         var started = clock.instant();
+        purgeDecks(started);
+        purgeCards(started);
+    }
+
+    private void purgeDecks(Instant started) {
         @Nullable
         ExpiredDeletion after = null;
         List<ExpiredDeletion> batch;
@@ -41,17 +47,35 @@ public class ExpiredDeckCleanup {
                 return;
             }
             for (var deletion : batch) {
-                purge(deletion, started);
+                purge(deletion.requestId(), () -> decks.purgeDeletion(deletion, started));
                 after = deletion;
             }
         } while (batch.size() == BATCH_SIZE);
     }
 
-    private void purge(ExpiredDeletion deletion, Instant started) {
+    private void purgeCards(Instant started) {
+        @Nullable
+        ExpiredCardDeletion after = null;
+        List<ExpiredCardDeletion> batch;
+        do {
+            try {
+                batch = decks.expiredCardDeletions(started, after, BATCH_SIZE);
+            } catch (DataAccessException failure) {
+                logFailure(failure, "scan cards");
+                return;
+            }
+            for (var deletion : batch) {
+                purge(deletion.requestId(), () -> decks.purgeCardDeletion(deletion, started));
+                after = deletion;
+            }
+        } while (batch.size() == BATCH_SIZE);
+    }
+
+    private void purge(Object id, Runnable task) {
         try {
-            transactions.executeWithoutResult(_ -> decks.purgeDeletion(deletion, started));
+            transactions.executeWithoutResult(_ -> task.run());
         } catch (DataAccessException | TransactionException failure) {
-            logFailure(failure, deletion.requestId());
+            logFailure(failure, id);
         }
     }
 
@@ -62,6 +86,6 @@ public class ExpiredDeckCleanup {
             .addKeyValue("event.outcome", "failure")
             .addKeyValue("event.reason", failure.getClass().getSimpleName())
             .addKeyValue("entity.id", operation)
-            .log("Expired deck cleanup will retry on the next run");
+            .log("Expired deletion cleanup will retry on the next run");
     }
 }

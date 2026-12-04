@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.revue.TestcontainersConfiguration;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -70,12 +71,63 @@ class AccountMigrationTests {
         assertThat(setAfter).isEqualTo(setBefore);
         assertThat(
             jdbc.queryForMap(
-                "select (row_to_json(c)::jsonb - 'deck_id')::text as card from " + schema
+                "select (row_to_json(c)::jsonb - 'deck_id' - 'deletion_id')::text as card from " + schema
                     + ".cards c where content_key = 'existing-card'"))
             .isEqualTo(cardBefore);
+        assertThat(
+            jdbc.queryForObject(
+                "select deletion_id from " + schema + ".cards where content_key = 'existing-card'",
+                UUID.class))
+            .isNull();
         assertThat(jdbc.queryForMap("select * from " + schema + ".spring_session where primary_id = ?", session))
             .isEqualTo(sessionBefore);
         assertThat(jdbc.queryForObject("select count(*) from " + schema + ".users", Integer.class)).isZero();
+    }
+
+    @Test
+    void upgradingV21KeepsAnExistingDeckDeletionAndItsOriginalDeadline() {
+        String schema = "upgrade_" + UUID.randomUUID().toString().replace("-", "");
+        Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).target("21").load().migrate();
+        UUID owner = UUID.randomUUID();
+        UUID request = UUID.randomUUID();
+        var deadline = OffsetDateTime.parse("2026-12-03T12:01:00Z");
+        jdbc.update(
+            "insert into " + schema
+                + ".users(id, email, password_hash, created_at) values (?, ?, '{test}encoded', now())",
+            owner,
+            owner + "@example.com");
+        long deck = jdbc.queryForObject(
+            "insert into " + schema + ".decks(owner_id, title, created_at, updated_at) "
+                + "values (?, 'Geology', now(), now()) returning id",
+            Long.class,
+            owner);
+        jdbc.update(
+            "insert into " + schema + ".deck_deletions(owner_id, request_id, deck_ids, request_hash, undo_until) "
+                + "values (?, ?, array[?::bigint], decode('00', 'hex'), ?)",
+            owner,
+            request,
+            deck,
+            deadline);
+        jdbc.update("update " + schema + ".decks set deletion_id = ? where id = ?", request, deck);
+
+        Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load().migrate();
+
+        assertThat(
+            jdbc.queryForObject(
+                "select undo_until from " + schema + ".deck_deletions where owner_id = ? and request_id = ?",
+                OffsetDateTime.class,
+                owner,
+                request))
+            .isEqualTo(deadline);
+        assertThat(
+            jdbc.queryForObject(
+                "select deleted_at from " + schema + ".deck_deletions where owner_id = ? and request_id = ?",
+                OffsetDateTime.class,
+                owner,
+                request))
+            .isEqualTo(deadline.minusMinutes(1));
+        assertThat(jdbc.queryForObject("select deletion_id from " + schema + ".decks where id = ?", UUID.class, deck))
+            .isEqualTo(request);
     }
 
     @Test
