@@ -19,6 +19,21 @@ async function savedSetReviewPath(page: import('@playwright/test').Page) {
   return (await start.getAttribute('href'))!;
 }
 
+// The page can still scroll after typing or flipping, so separate boundingBox calls can measure each element in a
+// different frame.
+async function boundsInOneFrame(...locators: import('@playwright/test').Locator[]) {
+  await Promise.all(locators.map((locator) => expect(locator).toBeVisible()));
+  const elements = await Promise.all(locators.map((locator) => locator.elementHandle()));
+  return locators[0].page().evaluate(
+    (nodes) =>
+      nodes.map((node) => {
+        const { y, width, height } = node!.getBoundingClientRect();
+        return { y, width, height };
+      }),
+    elements,
+  );
+}
+
 async function observeReviewFrame(page: import('@playwright/test').Page, trackHeight: boolean) {
   return page.locator('.review-card-content > .review-card-frame').evaluateHandle((frame, trackHeight) => {
     const draft = frame.parentElement?.querySelector<HTMLDetailsElement>('.review-card-controls > details');
@@ -542,14 +557,14 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     if ((height >= 768 || width === 375) && textSize === '100%') await expect(reveal).toBeInViewport({ ratio: 1 });
     if (width <= 390) {
       await page.evaluate(() => document.fonts.ready);
-      const [revealBounds, missedBounds] = await Promise.all([reveal.boundingBox(), missed.boundingBox()]);
+      const [revealBounds, missedBounds] = await boundsInOneFrame(reveal, missed);
       if (textSize === '100%') {
-        expect(revealBounds!.height).toBe(48);
-        expect(missedBounds!.height).toBe(48);
-        expect(missedBounds!.y).toBe(revealBounds!.y);
+        expect(revealBounds.height).toBe(48);
+        expect(missedBounds.height).toBe(48);
+        expect(missedBounds.y).toBe(revealBounds.y);
         if (width === 375) await expect(missed).toBeInViewport({ ratio: 1 });
       } else {
-        expect(missedBounds!.y).toBeGreaterThanOrEqual(revealBounds!.y + revealBounds!.height);
+        expect(missedBounds.y).toBeGreaterThanOrEqual(revealBounds.y + revealBounds.height);
       }
     }
     await page.screenshot({
@@ -581,15 +596,11 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     const ratingsBeforeFlip = await ratings.elementHandle();
     const ratingButtons = ratings.locator('button');
     if ([768, 1024, 1366].includes(width)) {
-      const [bounds, first, last] = await Promise.all([
-        ratings.boundingBox(),
-        ratingButtons.first().boundingBox(),
-        ratingButtons.last().boundingBox(),
-      ]);
-      if (bounds!.width >= 38 * 16) {
-        expect(last!.y).toBe(first!.y);
+      const [bounds, first, last] = await boundsInOneFrame(ratings, ratingButtons.first(), ratingButtons.last());
+      if (bounds.width >= 38 * 16) {
+        expect(last.y).toBe(first.y);
       } else {
-        expect(last!.y).toBeGreaterThan(first!.y);
+        expect(last.y).toBeGreaterThan(first.y);
       }
     }
     await page.screenshot({ path: info.outputPath(`review-${width}.png`) });
