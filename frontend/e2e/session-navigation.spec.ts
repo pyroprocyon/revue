@@ -214,12 +214,12 @@ for (const width of [375, 1366]) {
         try {
           await page.goto('/');
           await expect(page.getByRole('status')).toHaveText('Checking your session…');
-          await expect(page.getByRole('heading', { name: 'Review before it’s due.' })).toHaveCount(0);
+          await expect(page.getByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toHaveCount(0);
           await expect(page.locator('html')).not.toHaveAttribute('data-landing-seen');
           release();
           await expect(
             page.getByRole('heading', {
-              name: signedIn ? 'Your review' : 'Review before it’s due.',
+              name: signedIn ? 'Your review' : 'Get that ‘I know this’ feeling.',
               exact: true,
             }),
           ).toBeVisible();
@@ -235,12 +235,12 @@ for (const width of [375, 1366]) {
 }
 
 test('a guest sees the homepage at once while the session check is still pending', async ({ page }, info) => {
-  await page.setViewportSize({ width: 375, height: 800 });
+  await page.setViewportSize({ width: 820, height: 1180 });
   const release = await delaySession(page, false);
   try {
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Review before it’s due.' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Browse reviewers' }).filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Start studying' })).toBeVisible();
     await expect(page.getByRole('status')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Create account' }).filter({ visible: true })).toHaveCount(0);
     const sample = page.getByRole('figure', { name: 'Sample card' });
@@ -330,9 +330,9 @@ for (const control of ['Solid controls', 'Terms', 'Revue', 'Skip to content'] as
   });
 }
 
-test('an old desktop guide link scrolls after the session check reveals the landing page', async ({ page }, info) => {
+test('an old home guide link reaches the guide after the session check', async ({ page }, info) => {
   await page.setViewportSize({ width: 1366, height: 768 });
-  // A guest in a browser that was signed in before: the homepage waits, so the guide mounts late.
+  // A browser that was signed in before waits for the session check before choosing a public page.
   await page.addInitScript((key) => localStorage.setItem(key, 'true'), SIGNED_IN_HINT_KEY);
   const release = await delaySession(page, false);
   try {
@@ -341,8 +341,8 @@ test('an old desktop guide link scrolls after the session check reveals the land
     release();
     const guide = page.getByRole('heading', { name: 'How spaced repetition works' });
     await expect(guide).toBeInViewport();
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-    await page.screenshot({ path: info.outputPath('deferred-guide-section.png'), fullPage: true });
+    await expect(page).toHaveURL(/\/how-it-works$/);
+    await page.screenshot({ path: info.outputPath('legacy-guide.png'), fullPage: true });
   } finally {
     release();
   }

@@ -58,7 +58,7 @@ test('an available trial downloads its code before the first tap on a shared rev
   });
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Review before it’s due.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toBeVisible();
   expect(trialChunks).toHaveLength(0);
 
   let releaseTrialCode!: () => void;

@@ -17,26 +17,23 @@ const REVIEW_STEPS = [
   },
 ];
 
-/**
- * Shared explanation for the mobile page and desktop landing. The parent container
- * sets whether the steps stack or sit side by side.
- */
 export function ReviewSteps() {
   return (
-    <ol className="grid gap-4 @2xl:grid-cols-3 @2xl:gap-8">
+    <ol className="mt-(--public-page-gap) grid gap-3 @min-[42rem]:grid-cols-3">
       {REVIEW_STEPS.map(({ icon: Icon, title, text }) => (
-        <li key={title} className="flex min-w-0 flex-col gap-4 @min-[20rem]:flex-row">
+        <li
+          key={title}
+          className="public-page-card flex min-w-0 flex-col items-start gap-3 rounded-card p-(--public-card-padding) @min-[14rem]:flex-row @min-[42rem]:flex-col"
+        >
           <span
             aria-hidden="true"
-            className="review-step-icon icon-tile grid shrink-0 place-items-center bg-accent-soft text-accent"
+            className="icon-tile grid size-10 shrink-0 place-items-center bg-accent-soft text-accent"
           >
-            <Icon className="size-6" />
+            <Icon className="size-5" />
           </span>
           <div className="min-w-0">
-            <p className="review-step-title text-section leading-tight font-extrabold tracking-tight text-balance @2xl:text-[1.6875rem]">
-              {title}
-            </p>
-            <p className="review-step-description mt-1 text-body text-muted @2xl:text-[1.1875rem]">{text}</p>
+            <p className="text-lg leading-tight font-extrabold tracking-tight text-balance">{title}</p>
+            <p className="mt-1 text-body text-muted">{text}</p>
           </div>
         </li>
       ))}

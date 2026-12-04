@@ -56,9 +56,13 @@ export function HelpPage() {
 
 function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sectionRef: Ref<HTMLElement> }>) {
   const solidControls = useSolidControls();
+  const title = signedIn ? `${pageTitle} lg:text-title-lg` : 'public-page-title';
 
   return (
-    <section ref={sectionRef} className={`settings-page ${signedIn ? 'workspace-page' : 'py-6 sm:py-8'}`}>
+    <section
+      ref={sectionRef}
+      className={signedIn ? 'settings-page workspace-page' : 'w-full max-w-(--public-reading-width)'}
+    >
       <div className={signedIn ? 'workspace-page-header' : undefined}>
         <BackButton
           label="Back"
@@ -66,13 +70,15 @@ function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sec
           className={signedIn ? '@min-[40rem]/workspace:-mt-3' : ''}
         />
         <div className={signedIn ? 'workspace-titlebar sm:mb-8 sm:flex sm:items-center' : undefined}>
-          <h1 tabIndex={-1} className={`${pageTitle} outline-none lg:text-title-lg`}>
+          <h1 tabIndex={-1} className={`${title} outline-none`}>
             Help
           </h1>
         </div>
       </div>
       <nav aria-label="Help and policies" className={`@container/help mt-4 ${signedIn ? 'sm:mt-0' : ''}`}>
-        <div className="help-directory-links rounded-card border border-line bg-surface p-1.5">
+        <div
+          className={`help-directory-links rounded-card p-1.5 ${signedIn ? 'border border-line bg-surface' : 'public-page-card'}`}
+        >
           <SupportLink className={helpLink}>
             <Mail aria-hidden="true" className={helpIcon} />
             <span className="flex-1">Contact support</span>
@@ -92,7 +98,7 @@ function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sec
       </nav>
       <section
         aria-labelledby="display-settings-title"
-        className="mt-3 rounded-card border border-line bg-surface p-4 sm:p-5"
+        className={`mt-3 rounded-card p-4 sm:p-5 ${signedIn ? 'border border-line bg-surface' : 'public-page-card'}`}
       >
         <SettingTitle id="display-settings-title">Display</SettingTitle>
         <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 text-label font-semibold">

@@ -1,4 +1,3 @@
-import { pageTitle } from '../../../shared/ui/LayoutParts';
 import { FieldWarning } from '../../../shared/ui/InlineWarning';
 import { FieldHint, FieldLayout } from '../../../shared/ui/FieldLayout';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
@@ -167,20 +166,16 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
 
   return (
     <FormLayout
-      top={
-        <div className="mx-auto">
-          <HomeLink />
-        </div>
-      }
+      top={<HomeLink />}
       footer={<PolicyLinks newTab={register} showPrivacy={!register} showSupport={register} />}
     >
-      <h1 className={pageTitle}>{register ? 'Create your account' : 'Welcome back'}</h1>
+      <h1 className="public-page-title text-balance">{register ? 'Create your account' : 'Welcome back'}</h1>
       <form
         ref={form}
         onInput={firstInput}
         id="account-form"
         onSubmit={(event) => void submit(event)}
-        className={`touch-field-form ${register ? 'mt-6 grid gap-4 sm:gap-5' : 'mt-4 grid gap-3.5'}`}
+        className="touch-field-form mt-(--public-page-gap) grid gap-4"
         aria-busy={busy}
       >
         <FieldLayout htmlFor="username" label="Username">

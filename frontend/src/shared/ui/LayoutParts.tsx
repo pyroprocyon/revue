@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 
 export const readingColumn = 'page-gutters reading-column mx-auto w-full max-w-page';
-export const readingHeader = `${readingColumn} flex shrink-0 flex-wrap items-center gap-x-3`;
+export const headerRow = 'flex shrink-0 flex-wrap items-center gap-x-3';
+export const readingHeader = `${readingColumn} ${headerRow}`;
+export const publicPageColumn = 'public-page-column page-gutters';
 export const pageTitle = 'text-title font-extrabold tracking-tight';
 
 export function SkipToContent() {

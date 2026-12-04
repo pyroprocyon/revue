@@ -1,4 +1,3 @@
-import { pageTitle } from './LayoutParts';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { SETS_PATH } from '../navigation/paths';
@@ -25,11 +24,9 @@ export function MessageScreen({ title, icon, action, children }: Readonly<Messag
   const headingFocus = useFocusOnMount<HTMLHeadingElement>();
   return (
     <PageLayout top={<HomeLink />} actions={action}>
-      <section
-        className={`my-6 rounded-card bg-surface px-compact-gutter py-4 shadow-card sm:p-6 ${action ? 'sm:mb-0' : ''}`}
-      >
+      <section className="public-page-card w-full max-w-(--public-reading-width) rounded-card p-(--public-card-padding)">
         {icon}
-        <h1 {...headingFocus} className={`${pageTitle} text-balance outline-none`}>
+        <h1 {...headingFocus} className="public-page-title text-balance wrap-anywhere outline-none">
           {title}
         </h1>
         <div className="mt-3 space-y-3 text-body text-muted">{children}</div>
@@ -55,7 +52,7 @@ export function SessionCheckScreen() {
 
 export function LoadingScreen({ text, top, trial }: Readonly<{ text: string; top?: ReactNode; trial?: boolean }>) {
   return (
-    <StudyLayout top={top ?? <HomeLink />}>
+    <StudyLayout top={top ?? <HomeLink />} trial={trial}>
       <div data-trial={trial || undefined} className="review-flow pt-(--review-card-top-gap) pb-4 sm:pb-6">
         <WhenSlow>
           <LoadingPlaceholder kind="study" blue={trial}>

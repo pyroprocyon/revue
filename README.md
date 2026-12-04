@@ -1,8 +1,8 @@
 # Revue
 
-Revue helps you study for classes and exams with flashcards. Try a five-card set, answer each question from memory, then check the answer and its source.
+Revue helps you remember what you learn with flashcards. In a five-card trial, answer each question from memory, then check the answer and its source.
 
-**[Try Revue at revuetayo.com](https://revuetayo.com).** Choose **Browse sets**, pick a subject, then select **Try 5 cards**. You don't need an account.
+**[Try Revue at revuetayo.com](https://revuetayo.com).** Choose **Start studying**, pick a subject, then select **Try 5 cards**. You don't need an account.
 
 ## What you can try
 
@@ -17,6 +17,8 @@ For questions, card corrections, account help, or privacy requests, email [revue
 ## Technical overview
 
 Revue uses a React frontend and a Spring Boot backend with PostgreSQL. One application serves the web interface and API. The backend groups catalog, accounts, and review scheduling into separate modules.
+
+The [public-page styles](frontend/src/shared/ui/public-page.css) define the Open layout. Use `public-page-column page-gutters` for the header and main column inside `public-page-surface`. The shared grid uses 16 px on narrow phones, 20 px on standard phones, 32 px on tablets, and 56 px on wide desktops before the content reaches its width cap. Use `public-page-title` for headings and reserve `public-page-title-accent` for the landing hero. Pair `public-page-card` with `rounded-card` for the lightly tinted squircle surface. Keep forms, policy text, and active trial cards in narrower inner columns.
 
 ## License and credits
 

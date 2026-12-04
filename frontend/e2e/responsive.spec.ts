@@ -42,12 +42,21 @@ test('practice preview stacks the sample above actions on tablet and docks them 
   expect(tabletShare.y).toBe(tabletCopy.y);
   expect(tabletShare.width).toBeCloseTo(tabletCopy.width);
   expect(tabletCopy.height).toBe(48);
-  await expect(copy).toHaveCSS('--glass-edge-color', '#3730a3');
+  const publicAccent = await copy.evaluate((link) => getComputedStyle(link).getPropertyValue('--color-accent').trim());
+  await expect(copy).toHaveCSS('--glass-edge-color', publicAccent);
   const companion = copy.locator('..');
   await expect(companion).not.toHaveCSS('background-image', 'none');
   await expect(companion).toHaveCSS('column-gap', '0px');
   await expect(share).toHaveCSS('border-top-width', '0px');
   await expect(copy).toHaveCSS('border-inline-start-width', '1px');
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole('link', { name: 'All reviewers' }).focus();
+  for (const control of [share, copy, trial]) {
+    await page.keyboard.press('Tab');
+    await expect(control).toBeFocused();
+  }
+  expect((await copy.boundingBox())!.y).toBeLessThan((await trial.boundingBox())!.y);
 
   await page.setViewportSize({ width: 375, height: 667 });
   await expect(dock).toHaveCSS('backdrop-filter', /^blur\(/);
@@ -109,70 +118,6 @@ test('Privacy and Terms place the sign-in link above the title and scroll with t
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await back.scrollIntoViewIfNeeded();
     await expect(back).toBeInViewport({ ratio: 1 });
-  }
-});
-
-test('public pages share tablet gutters and a desktop max width', async ({ page }) => {
-  const routes = [
-    ['/', 'Review before it’s due.'],
-    ['/how-it-works', 'How spaced repetition works'],
-    ['/sets', 'Reviewers'],
-    ['/sets/philippine-history', 'Philippine History'],
-    ['/sign-in', 'Welcome back'],
-    ['/help', 'Help'],
-    ['/terms', 'Terms'],
-  ] as const;
-
-  for (const width of [912, 1366]) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const [route, heading] of routes) {
-      await page.goto(route);
-      await expect(page.getByRole('heading', { name: heading, level: 1, exact: true })).toBeAttached();
-      const main = page.locator('main.reading-column, main > .reading-column');
-      const columns = await main.evaluate((element) => {
-        const header = document.querySelector('header.reading-column')!;
-        return [header, element].map((column) => {
-          const { x, width } = column.getBoundingClientRect();
-          const { paddingLeft, paddingRight } = getComputedStyle(column);
-          return { x, width, paddingLeft, paddingRight };
-        });
-      });
-      const reviewerPage = route === '/sets' || route === '/sets/philippine-history';
-      const frameWidth = Math.min(width, reviewerPage && width >= 1024 ? 704 : 1024);
-      for (const column of columns) {
-        expect(column, `${route} at ${width}px`).toEqual({
-          x: (width - frameWidth) / 2,
-          width: frameWidth,
-          paddingLeft: '32px',
-          paddingRight: '32px',
-        });
-      }
-      if (route === '/') {
-        const signInLink = page.getByRole('link', { name: 'Sign in', exact: true });
-        const createLink = page.getByRole('link', { name: 'Create account', exact: true });
-        await expect(signInLink).toBeVisible();
-        await expect(createLink).toBeVisible();
-        await page.evaluate(() => document.fonts.ready);
-        const signIn = (await signInLink.boundingBox())!;
-        const create = (await createLink.boundingBox())!;
-        if (width === 912) {
-          const sample = (await page.getByRole('figure', { name: 'Sample card' }).boundingBox())!;
-          const browse = (await page.getByRole('link', { name: 'Browse reviewers' }).boundingBox())!;
-          expect(browse.x).toBe(32);
-          expect(browse.width).toBe(width - 64);
-          expect(sample.width).toBeLessThan(browse.width);
-          expect(sample.x + sample.width / 2).toBe(width / 2);
-          expect(signIn.x).toBe(browse.x);
-          expect(create.x + create.width).toBe(browse.x + browse.width);
-          expect(900 - create.y - create.height).toBe(32);
-        } else {
-          expect(signIn.width).toBeCloseTo(create.width);
-          expect(signIn.height).toBe(create.height);
-          expect(signIn.y).toBe(create.y);
-          expect(create.x + create.width).toBe((width + frameWidth) / 2 - 32);
-        }
-      }
-    }
   }
 });
 
@@ -266,6 +211,96 @@ withVisibleScrollbars(
   },
 );
 
+test('the phone landing page fits the sample and offers a keyboard-accessible menu', async ({ page }) => {
+  for (const [width, height] of [
+    [320, 568],
+    [360, 640],
+    [375, 667],
+    [390, 720],
+    [390, 763],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.getByRole('link', { name: 'Start studying' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('figure', { name: 'Sample card' })).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  const navigation = page.getByRole('navigation', { name: 'Menu' });
+  await menu.focus();
+  await page.keyboard.press('Enter');
+  await expect(navigation.getByRole('link', { name: 'Create account' })).toBeVisible();
+  await expect(page.locator('a[href="/sets"]')).toHaveCount(1);
+  await page.keyboard.press('Tab');
+  await expect(navigation.getByRole('link', { name: 'How it works' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(navigation).toBeHidden();
+  await expect(menu).toBeFocused();
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  await page.keyboard.press('Enter');
+  await expect(navigation).toBeInViewport({ ratio: 1 });
+  for (const name of ['How it works', 'Sign in', 'Create account']) {
+    await page.keyboard.press('Tab');
+    await expect(navigation.getByRole('link', { name })).toBeFocused();
+  }
+  await expect(navigation.getByRole('link', { name: 'Create account' })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  await page.evaluate(() => {
+    document.documentElement.style.removeProperty('font-size');
+  });
+
+  await menu.click();
+  await navigation.getByRole('link', { name: 'How it works' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'How spaced repetition works' })).toBeVisible();
+});
+
+test('the landing page centers on tablet and starts near the desktop header', async ({ page }) => {
+  for (const [width, height] of [
+    [820, 1180],
+    [1440, 1000],
+    [2560, 1269],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    const hero = await page.getByRole('heading', { level: 1 }).boundingBox();
+    const header = await page.getByRole('banner').boundingBox();
+    const benefits = await page.getByRole('list', { name: 'Study with Revue' }).boundingBox();
+    const sample = await page.getByRole('figure', { name: 'Sample card' }).boundingBox();
+    const signInLink = page.getByRole('link', { name: 'Sign in', exact: true });
+    await expect(signInLink).toBeVisible();
+    const signIn = await signInLink.boundingBox();
+    const create = await page.getByRole('link', { name: 'Create account' }).boundingBox();
+    expect(hero).not.toBeNull();
+    expect(header).not.toBeNull();
+    expect(benefits).not.toBeNull();
+    expect(sample).not.toBeNull();
+    expect(signIn).not.toBeNull();
+    expect(create).not.toBeNull();
+
+    const spaceAbove = hero!.y - (header!.y + header!.height);
+    const spaceBelow = height - (benefits!.y + benefits!.height);
+    expect(signIn!.y).toBeCloseTo(create!.y);
+    await expect(page.locator('a[href="/sets"]')).toHaveCount(1);
+    if (width === 820) {
+      expect(Math.abs(spaceAbove - spaceBelow)).toBeLessThan(2);
+      expect(sample!.x + sample!.width / 2).toBeCloseTo(width / 2);
+    } else {
+      expect(spaceAbove).toBeGreaterThanOrEqual(48);
+      expect(spaceAbove).toBeLessThanOrEqual(80);
+      expect(sample!.x).toBeGreaterThan(hero!.x + hero!.width);
+    }
+  }
+});
+
 test('landing action and study headings fit at 320 pixels with 200% text', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -274,14 +309,14 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%';
   });
-  const title = page.getByRole('heading', { name: 'Review before it’s due.' });
-  await expectWordOnOneLine(title, 'Review');
-  await expectWordOnOneLine(title, 'before');
+  const title = page.getByRole('heading', { name: 'Get that ‘I know this’ feeling.' });
+  await expectWordOnOneLine(title, 'Get');
+  await expectWordOnOneLine(title, 'feeling.');
   await expectWordOnOneLine(page.getByText('Tomorrow', { exact: true }), 'Tomorrow');
-  const browse = page.getByRole('link', { name: 'Browse reviewers' });
-  // Check the initial screen before click scrolls the link into view.
-  await expect(browse).toBeInViewport({ ratio: 1 });
-  await browse.click();
+  const start = page.getByRole('link', { name: 'Start studying' });
+  await start.scrollIntoViewIfNeeded();
+  await expect(start).toBeInViewport({ ratio: 1 });
+  await start.click();
   await expectWordOnOneLine(page.getByText('Philippine History', { exact: true }), 'Philippine');
   await page.getByRole('link', { name: /^Philippine History/ }).click();
   await expectWordOnOneLine(page.getByRole('heading', { name: 'Philippine History' }), 'Philippine');
@@ -378,7 +413,15 @@ test('invitation and guide text keep room for whole words at 320 pixels with 200
     document.documentElement.style.fontSize = '200%';
   });
   await expectWordOnOneLine(page.getByRole('heading', { name: 'You’ll need an invitation' }), 'invitation');
-  await page.getByRole('link', { name: 'Browse reviewers' }).click();
+  const browse = page.getByRole('link', { name: 'Browse reviewers' });
+  await expectWordOnOneLine(browse, 'reviewers');
+  const gapDifference = await browse.evaluate((link) => {
+    const bounds = link.getBoundingClientRect();
+    const panel = link.closest('section')!.getBoundingClientRect();
+    return Math.abs(bounds.left - panel.left - (panel.right - bounds.right));
+  });
+  expect(gapDifference).toBeLessThan(1);
+  await browse.click();
   await expect(page.getByRole('heading', { name: 'Reviewers' })).toBeVisible();
   await page.goto('/how-it-works');
   await page.evaluate(() => {
@@ -880,6 +923,58 @@ test('only Android phones get the larger workspace navigation inset', async ({ b
       await expect(bar).not.toHaveCSS('bottom', `${inset}px`);
     } finally {
       await context.close();
+    }
+  }
+});
+
+test('public header and content share gutters at narrow and wide sizes', async ({ page }) => {
+  const pages = [
+    { path: '/', heading: 'Get that ‘I know this’ feeling.' },
+    { path: '/sets', heading: 'Reviewers' },
+    { path: '/sets/philippine-history', heading: 'Philippine History' },
+    { path: '/sets/philippine-history/try' },
+    { path: '/sign-in', heading: 'Welcome back' },
+    { path: '/how-it-works', heading: 'How spaced repetition works' },
+    { path: '/help', heading: 'Help' },
+    { path: '/privacy', heading: 'Privacy notice' },
+    { path: '/terms', heading: 'Terms' },
+  ];
+  for (const [width, height, gutter] of [
+    [320, 568, 16],
+    [820, 1180, 32],
+    [1440, 1000, 56],
+    [2560, 1269, 608],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/sets');
+    const referenceLogo = page.getByRole('link', { name: 'Revue', exact: true });
+    const logoFontSize = await referenceLogo.evaluate((logo) => getComputedStyle(logo).fontSize);
+    const logoMarkWidth = await referenceLogo.locator('svg').evaluate((mark) => getComputedStyle(mark).width);
+    for (const { path, heading } of pages) {
+      await page.goto(path);
+      const isTrial = path.endsWith('/try');
+      const ready = heading
+        ? page.getByRole('heading', { name: heading, level: 1, exact: true })
+        : page.getByRole('button', { name: 'Show answer', exact: true });
+      await expect(ready).toBeVisible();
+      const header = page.getByRole('banner');
+      const main = page.getByRole('main');
+      for (const region of [header, main]) {
+        await expect(region).toHaveClass(/\bpublic-page-column\b/);
+        const edges = await region.evaluate((element) => {
+          const bounds = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return [bounds.left + parseFloat(style.paddingLeft), bounds.right - parseFloat(style.paddingRight)];
+        });
+        expect(edges[0]).toBeCloseTo(gutter, 0);
+        expect(width - edges[1]).toBeCloseTo(gutter, 0);
+      }
+      if (!isTrial) {
+        const logo = header.getByRole('link', { name: 'Revue', exact: true });
+        await expect(logo).toHaveCSS('font-size', logoFontSize);
+        await expect(logo.locator('svg')).toHaveCSS('width', logoMarkWidth);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     }
   }
 });
