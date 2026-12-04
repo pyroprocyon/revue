@@ -24,6 +24,27 @@ async function registerDeckLearner(page: Page, origin: string) {
   return username;
 }
 
+async function seedDeckCards(
+  page: Page,
+  origin: string,
+  title: string,
+  cards: { question: string; answer: string; explanation?: string }[],
+) {
+  const learner = await registerDeckLearner(page, origin);
+  const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
+  const headers = { [headerName]: token, 'X-Revue-Learner': learner };
+  const deck = await page.request.post('/api/v1/decks', { headers, data: { title } });
+  expect(deck.status()).toBe(201);
+  const { id }: { id: string } = await deck.json();
+  const imported = await page.request.post(`/api/v1/decks/${id}/import`, {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+    data: { cards },
+  });
+  expect(imported.status()).toBe(201);
+  expect(await imported.json()).toMatchObject({ deckId: id, importedCards: cards.length });
+  return id;
+}
+
 async function addCard(page: Page, question: string, answer: string) {
   await page.getByLabel('Question', { exact: true }).fill(question);
   await page.getByLabel('Answer', { exact: true }).fill(answer);
@@ -1905,7 +1926,7 @@ test('deck settings protect a name and a delete confirmation from a newer rename
   expect(decks).toMatchObject([{ id, title: 'Life science', cardCount: 1 }]);
 });
 
-test('deck screens fit phone, tablet and desktop widths and enlarged text', async ({ page, pilot }, info) => {
+test('deck screens fit phone, tablet and desktop widths and enlarged text', async ({ page, pilot }) => {
   await registerDeckLearner(page, pilot.origin);
   await page.goto('/library/decks/new');
   const deckTitle = 'Araling Panlipunan: Kasaysayan ng Pilipinas';
@@ -1999,7 +2020,6 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
           expect(box!.height, `${name} height at ${label}`).toBeGreaterThanOrEqual(48);
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-        await page.screenshot({ path: info.outputPath(`card-${label}.png`) });
         if (phone) {
           const remove = page.getByRole('button', { name: 'Delete', exact: true });
           const edit = page.getByRole('button', { name: 'Edit card', exact: true });
@@ -2094,7 +2114,6 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
         }
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-      await page.screenshot({ path: info.outputPath(`${screen}-${label}.png`), fullPage: true });
     }
   }
 });
@@ -2726,26 +2745,18 @@ async function scrollingStopped(page: Page) {
 }
 
 test('deck lists append cards on phones and page by keyboard on wide screens', async ({ page, pilot }) => {
-  await registerDeckLearner(page, pilot.origin);
-  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json();
-  const headers = { [csrf.headerName]: csrf.token };
-  const created = await page.request.post('/api/v1/decks', { data: { title: 'Pagination checks' }, headers });
-  expect(created.status()).toBe(201);
-  const { id } = await created.json();
-  for (let index = 1; index <= 44; index += 1) {
-    const card = await page.request.post(`/api/v1/decks/${id}/cards`, {
-      data: {
-        question:
-          index === 2 || index === 42
-            ? 'What changes when a question takes several lines in the card list?'
-            : `Question ${index}`,
-        answer: `Answer ${index}`,
-        explanation: index === 3 || index === 42 ? 'An optional detail.' : null,
-      },
-      headers,
-    });
-    expect(card.status()).toBe(201);
-  }
+  const input = Array.from({ length: 44 }, (_, offset) => {
+    const number = offset + 1;
+    return {
+      question:
+        number === 2 || number === 42
+          ? 'What changes when a question takes several lines in the card list?'
+          : `Question ${number}`,
+      answer: `Answer ${number}`,
+      explanation: number === 3 || number === 42 ? 'An optional detail.' : undefined,
+    };
+  });
+  const id = await seedDeckCards(page, pilot.origin, 'Pagination checks', input);
   await page.goto(`/library/decks/${id}`);
   const cards = page.getByRole('list', { name: 'Cards' });
   const pager = page.getByRole('navigation', { name: 'Deck pages' });
@@ -2796,22 +2807,28 @@ test('deck lists append cards on phones and page by keyboard on wide screens', a
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => window.scrollTo(0, 0));
-    await cards.locator('[data-card-row]').first().focus();
+    const rows = cards.locator('[data-card-row]');
+    await rows.first().focus();
     await page.keyboard.press('End');
+    await expect(rows.last()).toBeFocused();
     await scrollingStopped(page);
     const header = page.locator('.deck-heading');
     await expect(header).toHaveCSS('position', 'sticky');
     const heldToolbar = (await header.boundingBox())!;
     const pane = (await page.getByRole('region', { name: 'Selected card' }).boundingBox())!;
     expect(pane.y, `selected card pane at ${width}px`).toBeGreaterThanOrEqual(heldToolbar.y + heldToolbar.height);
-    for (let row = 19; row >= 1; row -= 1) {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (let index = 18; index >= 0; index -= 1) {
+      const firstRow = index === 0;
+      if (firstRow) await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.keyboard.press('ArrowUp');
-      await scrollingStopped(page);
-      const focusedTop = await page.evaluate(() => document.activeElement!.getBoundingClientRect().top);
+      const row = rows.nth(index);
+      await expect(row).toBeFocused();
+      if (firstRow) await scrollingStopped(page);
+      const focusedTop = (await row.boundingBox())!.y;
       const { y, height: headerHeight } = (await header.boundingBox())!;
-      expect(focusedTop, `card ${row} at ${width}px`).toBeGreaterThanOrEqual(y + headerHeight);
+      expect(focusedTop, `card ${index + 1} at ${width}px`).toBeGreaterThanOrEqual(y + headerHeight);
     }
-    await page.keyboard.press('Home');
   }
   await page.evaluate(() => window.scrollTo(0, 0));
 
@@ -2925,19 +2942,11 @@ test('search finds cards beyond the current page and keeps result pages scoped t
 }) => {
   // The side pane keeps the card form and the search field on screen together.
   await page.setViewportSize({ width: 1280, height: 800 });
-  await registerDeckLearner(page, pilot.origin);
-  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json();
-  const headers = { [csrf.headerName]: csrf.token };
-  const created = await page.request.post('/api/v1/decks', { data: { title: 'Search checks' }, headers });
-  expect(created.status()).toBe(201);
-  const { id } = await created.json();
-  for (let index = 1; index <= 24; index += 1) {
-    const createdCard = await page.request.post(`/api/v1/decks/${id}/cards`, {
-      data: { question: `Question ${index}`, answer: index < 3 ? 'First topic' : `Practice match ${index}` },
-      headers,
-    });
-    expect(createdCard.status()).toBe(201);
-  }
+  const input = Array.from({ length: 24 }, (_, offset) => {
+    const number = offset + 1;
+    return { question: `Question ${number}`, answer: number < 3 ? 'First topic' : `Practice match ${number}` };
+  });
+  const id = await seedDeckCards(page, pilot.origin, 'Search checks', input);
   await page.goto(`/library/decks/${id}`);
   const cards = page.getByRole('list', { name: 'Cards' });
   const search = page.getByRole('searchbox', { name: 'Search cards' });

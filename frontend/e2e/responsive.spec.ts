@@ -774,10 +774,7 @@ test('compact account controls remain reachable at supported widths', async ({ p
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 });
 
-test('workspace navigation stays unique and reachable across layouts and enlarged text', async ({
-  page,
-  pilot,
-}, info) => {
+test('workspace navigation stays unique and reachable across layouts and enlarged text', async ({ page, pilot }) => {
   await page.goto(pilot.signupUrl);
   await page.getByLabel('Username').fill(`workspace_${randomUUID().slice(0, 16)}`);
   const password = randomUUID();
@@ -890,7 +887,6 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
           expect(action.y + action.height).toBeLessThanOrEqual(navBox.y);
         }
       }
-      await page.screenshot({ path: info.outputPath(`${destination.toLowerCase()}-${width}.png`), fullPage: true });
     }
     for (const edge of headingEdges) expect(edge).toBeCloseTo(headingEdges[0]);
     if (tablet) {
