@@ -612,6 +612,9 @@ test('the public list shows exactly the three onboarding reviewers across previe
   const links = ['/sets/philippine-history', '/sets/philippine-nature', '/sets/weather-and-disasters'];
   const hrefs = () => reviewers.evaluateAll((items) => items.map((item) => item.getAttribute('href')));
   await expect.poll(hrefs).toEqual(links);
+  for (const [index, icon] of ['landmark', 'leaf', 'cloud-sun'].entries()) {
+    await expect(reviewers.nth(index).locator(`svg.lucide-${icon}`)).toBeAttached();
+  }
 
   await reviewers.getByText('Philippine Nature', { exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Philippine Nature', exact: true })).toBeVisible();

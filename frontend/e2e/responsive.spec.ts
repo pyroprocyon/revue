@@ -232,7 +232,22 @@ test('the phone landing page fits the sample and offers a keyboard-accessible me
   const navigation = page.getByRole('navigation', { name: 'Menu' });
   await menu.focus();
   await page.keyboard.press('Enter');
-  await expect(navigation.getByRole('link', { name: 'Create account' })).toBeVisible();
+  const createAccount = navigation.getByRole('link', { name: 'Create account' });
+  await expect(createAccount).toBeVisible();
+  const corners = await createAccount.evaluate((action) => {
+    const frame = action.closest('nav')!;
+    const frameBounds = frame.getBoundingClientRect();
+    const actionBounds = action.getBoundingClientRect();
+    return {
+      frameRadius: parseFloat(getComputedStyle(frame).borderBottomRightRadius),
+      actionRadius: parseFloat(getComputedStyle(action).borderBottomRightRadius),
+      bottomInset: frameBounds.bottom - actionBounds.bottom,
+      sideInset: frameBounds.right - actionBounds.right,
+    };
+  });
+  expect(corners.actionRadius).toBeGreaterThanOrEqual(18);
+  expect(corners.bottomInset).toBeCloseTo(corners.sideInset, 0);
+  expect(corners.frameRadius - corners.actionRadius).toBeCloseTo(corners.sideInset, 0);
   await expect(page.locator('a[href="/sets"]')).toHaveCount(1);
   await page.keyboard.press('Tab');
   await expect(navigation.getByRole('link', { name: 'How it works' })).toBeFocused();
@@ -250,7 +265,7 @@ test('the phone landing page fits the sample and offers a keyboard-accessible me
     await page.keyboard.press('Tab');
     await expect(navigation.getByRole('link', { name })).toBeFocused();
   }
-  await expect(navigation.getByRole('link', { name: 'Create account' })).toBeInViewport({ ratio: 1 });
+  await expect(createAccount).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Escape');
   await expect(menu).toBeFocused();
   await page.evaluate(() => {

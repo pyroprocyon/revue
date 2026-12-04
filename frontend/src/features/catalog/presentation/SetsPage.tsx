@@ -68,7 +68,7 @@ function SetChoice({ publicSet }: Readonly<{ publicSet: PublicSet }>) {
       to={setPath(publicSet.setKey)}
       className="reviewer-choice public-page-card pressable flex h-full items-start gap-3 rounded-card p-(--public-card-padding)"
     >
-      <ReviewerSubjectIcon subject={publicSet.subject} />
+      <ReviewerSubjectIcon subject={publicSet.subject} setKey={publicSet.setKey} />
       <LinkedRowText title={publicSet.title} description={publicSet.description} />
       <ChevronRight aria-hidden="true" size={20} className="shrink-0 self-center text-accent" />
     </Link>

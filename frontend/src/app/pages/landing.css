@@ -37,6 +37,8 @@
 }
 
 .landing-menu-links {
+  --landing-menu-padding: .5rem;
+  --landing-menu-border: 1px;
   position: fixed;
   position-anchor: --landing-menu;
   inset: auto;
@@ -49,10 +51,10 @@
   height: auto;
   max-height: max-content;
   margin: 0;
-  padding: .5rem;
+  padding: var(--landing-menu-padding);
   overflow: auto;
   color: var(--color-ink);
-  border: 1px solid color-mix(in srgb, var(--color-saved-set) 14%, var(--color-surface));
+  border: var(--landing-menu-border) solid color-mix(in srgb, var(--color-saved-set) 14%, var(--color-surface));
   background:
     radial-gradient(ellipse at 110% 0%, color-mix(in srgb, var(--color-saved-set) 5%, var(--color-surface)), transparent 78%),
     var(--color-surface);
@@ -106,6 +108,17 @@
   margin-top: .25rem;
   color: var(--color-on-saved-set);
   box-shadow: none;
+}
+
+@media (width < 48rem) {
+  .landing-menu-links:has(.landing-menu-create) {
+    --landing-menu-action-radius: clamp(1.125rem, var(--radius-control), 1.5rem);
+    border-radius: calc(var(--landing-menu-action-radius) + var(--landing-menu-padding) + var(--landing-menu-border));
+  }
+
+  .landing-menu-links .landing-menu-create {
+    border-radius: var(--landing-menu-action-radius);
+  }
 }
 
 .landing-menu-create:focus-visible {

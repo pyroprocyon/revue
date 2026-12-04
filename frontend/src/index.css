@@ -3029,6 +3029,10 @@ details[open] > .review-draft-toggle > .draft-icon::before {
   color: var(--color-accent);
 }
 
+.reviewer-choice .collection-icon[data-tone='highlight'] {
+  background: var(--color-highlight-soft);
+}
+
 .reviewer-choice:is(:focus-visible, :active) {
   border-color: var(--color-accent);
 }
