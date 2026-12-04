@@ -60,11 +60,13 @@ const subjectIcons = new Map(
   }),
 );
 
-const onboardingIcons = new Map([
-  ['philippine-history', { icon: <Landmark size={20} />, tone: 'accent' }],
-  ['philippine-nature', { icon: <Leaf size={20} />, tone: 'highlight' }],
-  ['weather-and-disasters', { icon: <CloudSun size={20} />, tone: 'accent' }],
-]);
+const onboardingIcons = new Map(
+  Object.entries({
+    'philippine-history': <Landmark size={20} />,
+    'philippine-nature': <Leaf size={20} />,
+    'weather-and-disasters': <CloudSun size={20} />,
+  }),
+);
 
 export function ReviewerSubjectIcon({ subject, setKey }: Readonly<{ subject: string | undefined; setKey?: string }>) {
   const key =
@@ -73,10 +75,10 @@ export function ReviewerSubjectIcon({ subject, setKey }: Readonly<{ subject: str
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, ' ')
       .trim() ?? '';
-  const onboarding = setKey ? onboardingIcons.get(setKey) : undefined;
-  const icon = onboarding?.icon ?? subjectIcons.get(key) ?? <BookOpen size={20} />;
+  const onboardingIcon = setKey ? onboardingIcons.get(setKey) : undefined;
+  const icon = onboardingIcon ?? subjectIcons.get(key) ?? <BookOpen size={20} />;
   return (
-    <span aria-hidden="true" className="collection-icon saved-set-icon" data-tone={onboarding?.tone}>
+    <span aria-hidden="true" className="collection-icon saved-set-icon">
       {icon}
     </span>
   );

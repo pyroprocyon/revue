@@ -233,8 +233,10 @@ test('the phone landing page fits the sample and offers a keyboard-accessible me
   await menu.focus();
   await page.keyboard.press('Enter');
   const createAccount = navigation.getByRole('link', { name: 'Create account' });
+  const signIn = navigation.getByRole('link', { name: 'Sign in' });
   await expect(createAccount).toBeVisible();
-  const corners = await createAccount.evaluate((action) => {
+  await expect(signIn).toHaveClass(/\bglass-outline-control\b/);
+  const corners = await signIn.evaluate((action) => {
     const frame = action.closest('nav')!;
     const frameBounds = frame.getBoundingClientRect();
     const actionBounds = action.getBoundingClientRect();
@@ -261,11 +263,11 @@ test('the phone landing page fits the sample and offers a keyboard-accessible me
   });
   await page.keyboard.press('Enter');
   await expect(navigation).toBeInViewport({ ratio: 1 });
-  for (const name of ['How it works', 'Sign in', 'Create account']) {
+  for (const name of ['How it works', 'Create account', 'Sign in']) {
     await page.keyboard.press('Tab');
     await expect(navigation.getByRole('link', { name })).toBeFocused();
   }
-  await expect(createAccount).toBeInViewport({ ratio: 1 });
+  await expect(signIn).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Escape');
   await expect(menu).toBeFocused();
   await page.evaluate(() => {
@@ -291,9 +293,11 @@ test('the landing page centers on tablet and starts near the desktop header', as
     const benefits = await page.getByRole('list', { name: 'Study with Revue' }).boundingBox();
     const sample = await page.getByRole('figure', { name: 'Sample card' }).boundingBox();
     const signInLink = page.getByRole('link', { name: 'Sign in', exact: true });
-    await expect(signInLink).toBeVisible();
+    const createAccountLink = page.getByRole('link', { name: 'Create account', exact: true });
+    await expect(signInLink).toHaveCSS('background-color', 'rgb(24, 100, 171)');
+    await expect(createAccountLink).toHaveCSS('color', 'rgb(24, 100, 171)');
     const signIn = await signInLink.boundingBox();
-    const create = await page.getByRole('link', { name: 'Create account' }).boundingBox();
+    const create = await createAccountLink.boundingBox();
     expect(hero).not.toBeNull();
     expect(header).not.toBeNull();
     expect(benefits).not.toBeNull();

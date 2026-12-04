@@ -4,7 +4,6 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { ACCOUNT_PATH, TODAY_PATH, HOME_PATH, PUBLISHED_PATH, SETS_PATH, signInPath } from '../navigation/paths';
 import { usePublicSession } from '../navigation/publicSession';
 import { BrandMark } from './BrandMark';
-import { accountOutlinedButton } from './buttonStyles';
 
 /** The Revue mark and name link to the home of the current area. */
 export function HomeLink({ to, compact = false }: Readonly<{ to?: string; compact?: boolean }>) {
@@ -69,12 +68,11 @@ export function BackButton({ label, fallbackPath, className = '' }: Readonly<Bac
 }
 
 export function AccountHeaderLink({
-  appearance = 'text',
+  className = 'pressable header-link -mr-2 ml-auto',
   leading,
-}: Readonly<{ appearance?: 'text' | 'account'; leading?: ReactNode }>) {
+}: Readonly<{ className?: string; leading?: ReactNode }>) {
   const location = useLocation();
   const session = usePublicSession();
-  const className = appearance === 'account' ? accountOutlinedButton : 'pressable header-link -mr-2 ml-auto';
   if (session === 'checking') return null;
   if (session === 'signed-in')
     return (
