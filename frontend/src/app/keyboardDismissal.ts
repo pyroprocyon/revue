@@ -10,35 +10,58 @@ const KEYBOARD_HIDE_DELAY_MS = 500;
 export function watchKeyboardDismissal() {
   const viewport = window.visualViewport;
   if (!viewport) return;
-  let keyboardWasOpen = false;
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  let keyboardPage: string | undefined;
   let settle: number | undefined;
+  const viewportIsShrunk = () => window.innerHeight - viewport.height * viewport.scale >= MIN_SOFTWARE_KEYBOARD_HEIGHT;
+  const scrollLocation = () => window.location.pathname + window.location.hash;
+
+  const rememberKeyboard = () => {
+    window.clearTimeout(settle);
+    keyboardPage = scrollLocation();
+  };
 
   const realignAfter = (delay: number) => {
     window.clearTimeout(settle);
     settle = window.setTimeout(() => {
       if (isTextEntryField(document.activeElement)) return;
-      keyboardWasOpen = false;
-      if (layoutViewportDrifted(viewport)) realignLayoutViewport(viewport);
+      const pageTop = keyboardPage === scrollLocation() ? viewport.pageTop : window.scrollY;
+      keyboardPage = undefined;
+      if (layoutViewportDrifted(viewport)) realignLayoutViewport(pageTop);
     }, delay);
   };
 
-  viewport.addEventListener('resize', () => {
-    const shrunk = window.innerHeight - viewport.height * viewport.scale >= MIN_SOFTWARE_KEYBOARD_HEIGHT;
-    if (isTextEntryField(document.activeElement)) {
-      if (!shrunk) return;
-      window.clearTimeout(settle);
-      keyboardWasOpen = true;
-    } else if (keyboardWasOpen) {
-      realignAfter(shrunk ? KEYBOARD_HIDE_DELAY_MS : SETTLE_DELAY_MS);
-    }
-  });
+  viewport.addEventListener(
+    'resize',
+    () => {
+      const keyboardShrunkViewport = viewportIsShrunk();
+      if (isTextEntryField(document.activeElement)) {
+        if (keyboardShrunkViewport) rememberKeyboard();
+      } else if (keyboardPage !== undefined) {
+        realignAfter(keyboardShrunkViewport ? KEYBOARD_HIDE_DELAY_MS : SETTLE_DELAY_MS);
+      }
+    },
+    { signal },
+  );
+  document.addEventListener(
+    'focusin',
+    () => {
+      if (isTextEntryField(document.activeElement) && viewportIsShrunk()) rememberKeyboard();
+    },
+    { signal },
+  );
   document.addEventListener(
     'focusout',
     () => {
-      if (keyboardWasOpen) realignAfter(KEYBOARD_HIDE_DELAY_MS);
+      if (keyboardPage !== undefined) realignAfter(KEYBOARD_HIDE_DELAY_MS);
     },
-    true,
+    { capture: true, signal },
   );
+  return () => {
+    listeners.abort();
+    window.clearTimeout(settle);
+  };
 }
 
 function layoutViewportDrifted(viewport: VisualViewport) {
@@ -47,11 +70,11 @@ function layoutViewportDrifted(viewport: VisualViewport) {
   return viewport.scale === 1 && (shifted || resized);
 }
 
-function realignLayoutViewport(viewport: VisualViewport) {
+function realignLayoutViewport(pageTop: number) {
   const root = document.scrollingElement;
   const scrollLimit = root ? root.scrollHeight - root.clientHeight : Infinity;
   const needsScrollRoom = root instanceof HTMLElement && scrollLimit <= 0;
-  const visibleTop = Math.max(0, Math.min(scrollLimit, Math.round(viewport.pageTop)));
+  const visibleTop = Math.max(0, Math.min(scrollLimit, Math.round(pageTop)));
   const minHeight = needsScrollRoom ? root.style.getPropertyValue('min-height') : '';
   const priority = needsScrollRoom ? root.style.getPropertyPriority('min-height') : '';
   if (needsScrollRoom) root.style.setProperty('min-height', `${root.clientHeight + 1}px`);

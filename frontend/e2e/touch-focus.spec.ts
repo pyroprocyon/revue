@@ -51,6 +51,35 @@ for (const { label, minimumHeight } of [
   });
 }
 
+test('a stale keyboard offset does not scroll the next page after navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 568 });
+  await page.goto('/sign-in');
+  const name = page.getByRole('textbox', { name: 'Username' });
+  await name.tap();
+  const now = new Date();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1000));
+
+  await name.evaluate((field) => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, {
+      height: { configurable: true, value: window.innerHeight - 250 },
+      offsetTop: { configurable: true, value: 120 },
+      pageTop: { configurable: true, get: () => window.scrollY + 120 },
+    });
+    viewport.dispatchEvent(new Event('resize'));
+    (field as HTMLInputElement).blur();
+  });
+  await page.getByRole('link', { name: 'Privacy', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Privacy notice', exact: true, level: 1 })).toBeVisible();
+  const scrollPosition = () => page.evaluate(() => window.scrollY);
+  expect(await scrollPosition()).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeGreaterThan(120);
+
+  await page.clock.runFor(550);
+  expect(await scrollPosition()).toBe(0);
+});
+
 test('reviewer search keeps touch focus and restores the keyboard ring', async ({ page }) => {
   await page.route('**/api/v1/public-sets/catalog/subjects', (route) =>
     route.fulfill({ json: [{ subject: 'Biology', topicCount: 1 }] }),
