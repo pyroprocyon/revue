@@ -10,7 +10,7 @@ const COMMON_ICONS =
   /(?:[\\/]icons[\\/](?:plus|chevron-down|play|layers|layers-2|x|party-popper|chevron-left|chevron-right|arrow-right|book-open-text|check|link-2|search|lightbulb)\.mjs|[\\/]FlashcardsIcon\.ts)$/;
 const ICON_RUNTIME =
   /[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:createLucideIcon|Icon|context|shared[\\/]src[\\/](?:build|utils)[\\/][^\\/]+)\.mjs$/;
-const DECK_CONTROL_ICONS = /[\\/]icons[\\/](?:circle-pause|ellipsis|pencil|trash)\.mjs$/;
+const DECK_CONTROL_ICONS = /[\\/]icons[\\/](?:circle-pause|clock|ellipsis|pencil|trash)\.mjs$/;
 const CARD_LIST_CONTROLS =
   /[\\/]catalog[\\/]presentation[\\/](?:CardActionButton|CardBrowserParts|CardListRow|CardListTools|DeckActionModal|DeckSearch|DeckWriteProblem|DeferredCardActions|cardBrowserLayout|rowSelection|useActionLongPress|useTwoPanes)\.tsx?$/;
 const CATALOG_STARTUP =
@@ -18,7 +18,7 @@ const CATALOG_STARTUP =
 const APP_HELPERS =
   /[\\/]src[\\/]shared[\\/](?:randomUuid|navigation[\\/](?:paths|publicSession|sessionChanges)|http[\\/]sameOriginRequest|product[\\/]studyRules)\.tsx?$/;
 const SHARED_UI_HELPERS =
-  /[\\/]src[\\/]shared[\\/]ui[\\/](?:BrandMark|buttonStyles|EmptyStatePanel|FocusRequestContext|IconButton|InlineConfirmation|LayoutParts|SearchField|SearchResultStatus|useFirstLoadNotice)\.tsx?$/;
+  /[\\/]src[\\/]shared[\\/]ui[\\/](?:BrandMark|buttonStyles|Disclosure|EmptyStatePanel|FocusRequestContext|IconButton|InlineConfirmation|LayoutParts|SearchField|SearchResultStatus|useFirstLoadNotice)\.tsx?$/;
 const SHARED_UI_PATTERNS = /[\\/]src[\\/]shared[\\/]ui[\\/](?:CardDetailContent|NativeDialog|SegmentedChoice)\.tsx?$/;
 const KEYBOARD_UI =
   /[\\/]src[\\/]shared[\\/]ui[\\/](?:observeTouchPointer|textEntryField|useFocusWithoutPageScroll|useSoftwareKeyboard)\.ts$/;

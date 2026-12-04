@@ -34,12 +34,7 @@ import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { FlashcardsIcon } from '../../../shared/ui/FlashcardsIcon';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 
-const reviewDay = new Intl.DateTimeFormat('en', {
-  weekday: 'short',
-  month: 'short',
-  day: 'numeric',
-  timeZone: REVIEW_TIME_ZONE,
-});
+let reviewDay: Intl.DateTimeFormat | undefined;
 
 export const cardToolButton = `${glassOutlineSurface} ${deckTool} grid size-12 shrink-0 place-items-center border`;
 const addCardButton = `${deckToolGlass} inline-flex min-h-12 items-center justify-center gap-2 px-5 py-2 text-center text-label font-semibold`;
@@ -75,6 +70,12 @@ export function DeckStatus({ deck, progress }: Readonly<{ deck: Deck; progress: 
     );
   }
   if (studyKind(deck, progress) === 'add' && progress.nextReviewDate) {
+    reviewDay ??= new Intl.DateTimeFormat('en', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      timeZone: REVIEW_TIME_ZONE,
+    });
     const next = reviewDay.format(new Date(`${progress.nextReviewDate}T00:00:00${REVIEW_TIME_ZONE_OFFSET}`));
     return (
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
