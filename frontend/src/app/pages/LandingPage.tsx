@@ -17,7 +17,13 @@ import { SampleCard } from '../../features/study/presentation/SampleCard';
 import { HOW_IT_WORKS_PATH, JOIN_PATH, SETS_PATH, TODAY_PATH } from '../../shared/navigation/paths';
 import { usePublicSession } from '../../shared/navigation/publicSession';
 import { shouldWaitForSession } from '../../shared/navigation/signedInHint';
-import { blueAccentButton, indigoGlassButton } from '../../shared/ui/buttonStyles';
+import {
+  blueAccentButton,
+  blueAccountOutlinedButton,
+  blueGlassOutlineButton,
+  indigoGlassButton,
+  quietGlassOutline,
+} from '../../shared/ui/buttonStyles';
 import { AccountHeaderLink, HomeLink } from '../../shared/ui/HeaderLinks';
 import { SessionCheckScreen } from '../../shared/ui/MessageScreen';
 import { LandingLayout } from './LandingLayout';
@@ -94,8 +100,8 @@ function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: bo
         <HowItWorksLink />
       </nav>
       <nav aria-label="Account" className={`landing-accounts ${showAccountLinks ? '' : 'invisible'}`}>
-        <AccountHeaderLink appearance="account" />
-        <Link to={JOIN_PATH} className={indigoGlassButton}>
+        <AccountHeaderLink className={blueAccentButton} />
+        <Link to={JOIN_PATH} className={blueAccountOutlinedButton}>
           Create account
         </Link>
       </nav>
@@ -112,11 +118,14 @@ function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: bo
           <HowItWorksLink leading={<LandingMenuIcon icon={BookOpen} />} />
           {showAccountLinks && (
             <div className="landing-menu-accounts border-t border-line">
-              <AccountHeaderLink leading={<LandingMenuIcon icon={LogIn} />} />
-              <Link to={JOIN_PATH} className={`${blueAccentButton} landing-menu-create`}>
+              <Link to={JOIN_PATH} className="pressable landing-menu-create">
                 <LandingMenuIcon icon={UserRoundPlus} />
                 Create account
               </Link>
+              <AccountHeaderLink
+                className={`${blueGlassOutlineButton} ${quietGlassOutline} landing-menu-sign-in`}
+                leading={<LandingMenuIcon icon={LogIn} />}
+              />
             </div>
           )}
         </nav>

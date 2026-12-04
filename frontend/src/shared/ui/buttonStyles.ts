@@ -40,7 +40,7 @@ export const accountLink = `${accountControl} px-3 text-label text-accent`;
 // The phone pair shares available width. Desktop buttons fit their labels.
 const accountButton = `${accountControl} flex-1 basis-32 border px-2 text-base/5 lg:flex-none lg:px-4`;
 export const accountOutlinedButton = `${accountButton} ${accentOutlineSurface} ${quietGlassOutline} text-accent`;
-export const createAccountButton = `${accountButton} ${savedSetGlassOutlineSurface} ${quietGlassOutline}`;
+export const blueAccountOutlinedButton = `${accountButton} ${savedSetGlassOutlineSurface} ${quietGlassOutline}`;
 
 export const textLink =
   'rounded-inset font-semibold text-link underline decoration-1 decoration-link/50 underline-offset-[0.24em] visited:text-link hover:decoration-link focus-visible:decoration-link focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link';

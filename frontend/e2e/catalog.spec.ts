@@ -615,6 +615,10 @@ test('the public list shows exactly the three onboarding reviewers across previe
   for (const [index, icon] of ['landmark', 'leaf', 'cloud-sun'].entries()) {
     await expect(reviewers.nth(index).locator(`svg.lucide-${icon}`)).toBeAttached();
   }
+  const iconBackgrounds = await reviewers.locator('.collection-icon').evaluateAll((icons) => {
+    return icons.map((icon) => getComputedStyle(icon).backgroundColor);
+  });
+  expect(new Set(iconBackgrounds).size).toBe(1);
 
   await reviewers.getByText('Philippine Nature', { exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Philippine Nature', exact: true })).toBeVisible();

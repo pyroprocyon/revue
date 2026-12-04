@@ -81,48 +81,40 @@
   corner-shape: squircle;
 }
 
-.landing-menu-links .header-link {
-  --tonal-control-gradient: none;
-}
-
 .landing-menu-links a:focus-visible {
   outline-color: var(--focus-ring-color);
 }
 
-.landing-menu-links a:not(.landing-menu-create)::after {
+.landing-menu-links a::after {
   background: var(--color-saved-set);
 }
 
-.landing-menu-links a:not(.landing-menu-create):is(:focus-visible, :active)::after {
+.landing-menu-links a:is(:focus-visible, :active)::after {
   opacity: .06;
 }
 
 @media (hover: hover) {
-  .landing-menu-links a:not(.landing-menu-create):hover::after {
+  .landing-menu-links a:hover::after {
     opacity: .045;
   }
 }
 
-.landing-menu-links .landing-menu-create {
+.landing-menu-links .landing-menu-sign-in {
   justify-content: flex-start;
   margin-top: .25rem;
-  color: var(--color-on-saved-set);
-  box-shadow: none;
+  padding-inline: calc(.75rem - 1px);
+  color: var(--color-saved-set);
 }
 
 @media (width < 48rem) {
-  .landing-menu-links:has(.landing-menu-create) {
+  .landing-menu-links:has(.landing-menu-sign-in) {
     --landing-menu-action-radius: clamp(1.125rem, var(--radius-control), 1.5rem);
     border-radius: calc(var(--landing-menu-action-radius) + var(--landing-menu-padding) + var(--landing-menu-border));
   }
 
-  .landing-menu-links .landing-menu-create {
+  .landing-menu-links .landing-menu-sign-in {
     border-radius: var(--landing-menu-action-radius);
   }
-}
-
-.landing-menu-create:focus-visible {
-  --focus-ring-color: color-mix(in srgb, var(--color-on-saved-set) var(--landing-menu-focus-strength), var(--color-saved-set));
 }
 
 @media (prefers-contrast: more) {
@@ -143,8 +135,7 @@
 }
 
 .landing-menu-create .landing-menu-icon {
-  color: inherit;
-  background: rgb(255 255 255 / 14%);
+  background: transparent;
 }
 
 .landing-menu-accounts {
