@@ -57,8 +57,8 @@ it('scrolls one pixel and back at the visible position when the closed keyboard 
   vi.advanceTimersByTime(1);
 
   expect(scrollTo.mock.calls).toEqual([
-    [0, 219],
-    [0, 220],
+    [{ left: 0, top: 219, behavior: 'instant' }],
+    [{ left: 0, top: 220, behavior: 'instant' }],
   ]);
 });
 
@@ -69,8 +69,8 @@ it('nudges downward at the top of the page', () => {
   vi.runAllTimers();
 
   expect(scrollTo.mock.calls).toEqual([
-    [0, 1],
-    [0, 0],
+    [{ left: 0, top: 1, behavior: 'instant' }],
+    [{ left: 0, top: 0, behavior: 'instant' }],
   ]);
 });
 
@@ -84,8 +84,8 @@ it('realigns after the keyboard hides even when iOS keeps reporting the shrunken
   vi.advanceTimersByTime(1);
 
   expect(scrollTo.mock.calls).toEqual([
-    [0, 399],
-    [0, 400],
+    [{ left: 0, top: 399, behavior: 'instant' }],
+    [{ left: 0, top: 400, behavior: 'instant' }],
   ]);
 });
 

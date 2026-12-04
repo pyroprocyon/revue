@@ -6,6 +6,40 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'focus_learner' } }));
 });
 
+test('dismissing the keyboard moves a stale viewport even with smooth scrolling', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/sign-in');
+  const name = page.getByRole('textbox', { name: 'Username' });
+  await name.tap();
+
+  const positions = await name.evaluate(async (field) => {
+    document.body.style.minBlockSize = '200vh';
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, {
+      height: { configurable: true, value: window.innerHeight - 250 },
+      offsetTop: { configurable: true, value: 0 },
+      pageTop: { configurable: true, value: 0 },
+    });
+    const scrollTo = window.scrollTo.bind(window);
+    const visited: number[] = [];
+
+    return new Promise<number[]>((resolve) => {
+      window.scrollTo = ((...args: Parameters<typeof window.scrollTo>) => {
+        Reflect.apply(scrollTo, window, args);
+        visited.push(window.scrollY);
+        if (visited.length === 2) {
+          window.scrollTo = scrollTo;
+          resolve(visited);
+        }
+      }) as typeof window.scrollTo;
+      viewport.dispatchEvent(new Event('resize'));
+      (field as HTMLInputElement).blur();
+    });
+  });
+  expect(positions).toEqual([1, 0]);
+});
+
 test('reviewer search keeps touch focus and restores the keyboard ring', async ({ page }) => {
   await page.route('**/api/v1/public-sets/catalog/subjects', (route) =>
     route.fulfill({ json: [{ subject: 'Biology', topicCount: 1 }] }),

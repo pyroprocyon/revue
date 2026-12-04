@@ -1,5 +1,4 @@
-import { MIN_SOFTWARE_KEYBOARD_HEIGHT } from '../shared/ui/useSoftwareKeyboard';
-import { isTextEntryField } from '../shared/ui/textEntryField';
+import { isTextEntryField, MIN_SOFTWARE_KEYBOARD_HEIGHT } from '../shared/ui/textEntryField';
 
 const SETTLE_DELAY_MS = 150;
 // Waits past the keyboard's hide animation, because iOS 26 may never report the larger viewport afterward.
@@ -50,6 +49,6 @@ function layoutViewportDrifted(viewport: VisualViewport) {
 
 function realignLayoutViewport(viewport: VisualViewport) {
   const visibleTop = Math.max(0, Math.round(viewport.pageTop));
-  window.scrollTo(0, visibleTop > 0 ? visibleTop - 1 : visibleTop + 1);
-  window.scrollTo(0, visibleTop);
+  window.scrollTo({ left: 0, top: visibleTop > 0 ? visibleTop - 1 : visibleTop + 1, behavior: 'instant' });
+  window.scrollTo({ left: 0, top: visibleTop, behavior: 'instant' });
 }

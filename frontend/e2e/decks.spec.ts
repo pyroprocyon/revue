@@ -266,6 +266,79 @@ test.describe('phone deck rename', () => {
   });
 });
 
+test.describe('phone card screen scroll containment', () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 763 } });
+
+  test('a drag at the pane boundary after keyboard dismissal leaves the deck in place', async ({
+    page,
+    pilot,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'Trusted touch drags require Chromium CDP.');
+    const learner = await registerDeckLearner(page, pilot.origin);
+    const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
+    const headers = { [headerName]: token, 'X-Revue-Learner': learner };
+    const deck = await page.request.post('/api/v1/decks', { headers, data: { title: 'Keyboard practice' } });
+    expect(deck.status()).toBe(201);
+    const { id } = await deck.json();
+    const cards = Array.from({ length: 28 }, (_, index) => ({
+      question: `Question ${index + 1}?`,
+      answer: `Answer ${index + 1}.`,
+    }));
+    const imported = await page.request.post(`/api/v1/decks/${id}/import`, {
+      headers: { ...headers, 'Idempotency-Key': randomUUID() },
+      data: { cards },
+    });
+    expect(imported.status()).toBe(201);
+    await page.goto(`/library/decks/${id}`);
+    await expect(page.getByText('Question 15?', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - window.innerHeight)).toBeGreaterThan(
+      160,
+    );
+    await openAddCard(page);
+
+    const editor = page.getByRole('dialog', { name: 'New card' });
+    await editor.getByText('Optional details', { exact: true }).tap();
+    const explanation = editor.getByRole('textbox', { name: 'Explanation' });
+    await explanation.tap();
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperties(viewport, {
+        height: { configurable: true, value: 396 },
+        offsetTop: { configurable: true, value: 55 },
+      });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    await expectScreenOnVisibleArea(editor);
+    await explanation.blur();
+    await expect(editor).not.toHaveAttribute('data-keyboard-open');
+    const pane = editor.locator('.card-screen-body');
+    await pane.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    const position = () =>
+      editor.evaluate((element) => ({
+        deck: window.scrollY,
+        editor: element.getBoundingClientRect().top,
+      }));
+    const initial = await position();
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 8, y: 560 }] });
+    for (const y of [530, 490, 450, 415, 385]) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 8, y }] });
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      expect(await position()).toEqual(initial);
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.evaluate(async () => {
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    });
+    expect(await position()).toEqual(initial);
+    await touch.detach();
+  });
+});
+
 test('My decks confirms single actions and returns focus to the deck or Library', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await seedActionDecks(page, pilot.origin);

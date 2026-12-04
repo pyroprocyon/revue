@@ -20,6 +20,8 @@ const APP_HELPERS =
 const SHARED_UI_HELPERS =
   /[\\/]src[\\/]shared[\\/]ui[\\/](?:BrandMark|buttonStyles|EmptyStatePanel|FocusRequestContext|IconButton|InlineConfirmation|LayoutParts|SearchField|SearchResultStatus|useFirstLoadNotice)\.tsx?$/;
 const SHARED_UI_PATTERNS = /[\\/]src[\\/]shared[\\/]ui[\\/](?:CardDetailContent|NativeDialog|SegmentedChoice)\.tsx?$/;
+const KEYBOARD_UI =
+  /[\\/]src[\\/]shared[\\/]ui[\\/](?:observeTouchPointer|textEntryField|useFocusWithoutPageScroll|useSoftwareKeyboard)\.ts$/;
 const STUDY_LAYOUT_PARTS = /[\\/]src[\\/]features[\\/]study[\\/]presentation[\\/]StudyCompletionPanel\.tsx$/;
 const FORM_FIELDS =
   /[\\/]src[\\/](?:features[\\/]catalog[\\/]presentation[\\/]TextField|shared[\\/]ui[\\/](?:FieldLayout|TextareaMirror))\.tsx$/;
@@ -42,6 +44,7 @@ export default defineConfig(({ mode }) => {
                   APP_HELPERS.test(id) ||
                   SHARED_UI_HELPERS.test(id) ||
                   SHARED_UI_PATTERNS.test(id) ||
+                  KEYBOARD_UI.test(id) ||
                   STUDY_LAYOUT_PARTS.test(id) ||
                   CATALOG_STARTUP.test(id) ||
                   COMMON_ICONS.test(id) ||

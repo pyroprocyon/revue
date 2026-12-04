@@ -1,8 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { observeTouchPointer } from './observeTouchPointer';
-import { isTextEntryField } from './textEntryField';
-
-export const MIN_SOFTWARE_KEYBOARD_HEIGHT = 120;
+import { isTextEntryField, MIN_SOFTWARE_KEYBOARD_HEIGHT } from './textEntryField';
 
 type VisibleArea = { top: number; height: number };
 
