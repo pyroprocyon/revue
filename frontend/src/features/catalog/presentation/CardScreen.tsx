@@ -62,18 +62,23 @@ export function CardScreen({
       return;
     }
     if (element.open) return;
+    const showScreen = () => {
+      if (element.open) return;
+      element.toggleAttribute(
+        'data-preserve-scrollbar-gutter',
+        window.innerWidth > document.documentElement.clientWidth,
+      );
+      element.showModal();
+    };
     // A turned tablet can move an open form here while a discard prompt is showing. Opening on top would
     // hide that prompt, so the screen waits for it to close.
     const prompt = [...document.querySelectorAll('dialog')].find((other) => other !== element && other.open);
     if (!prompt) {
-      element.showModal();
+      showScreen();
       return;
     }
-    const openAfterPrompt = () => {
-      if (!element.open) element.showModal();
-    };
-    prompt.addEventListener('close', openAfterPrompt, { once: true });
-    return () => prompt.removeEventListener('close', openAfterPrompt);
+    prompt.addEventListener('close', showScreen, { once: true });
+    return () => prompt.removeEventListener('close', showScreen);
   }, [interactionsPaused]);
 
   useLayoutEffect(() => {
