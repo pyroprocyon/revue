@@ -5,11 +5,12 @@ const SCREEN_HEIGHT = 763;
 const KEYBOARD_OPEN = { height: 438, offsetTop: 0, pageTop: 400 };
 
 type ViewportState = { height: number; offsetTop: number; pageTop: number; scale?: number };
+let stopWatching: (() => void) | undefined;
 
 function watchFakeViewport() {
   const viewport = Object.assign(new EventTarget(), { height: SCREEN_HEIGHT, offsetTop: 0, pageTop: 0, scale: 1 });
   Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
-  watchKeyboardDismissal();
+  stopWatching = watchKeyboardDismissal();
   return (state: ViewportState) => {
     Object.assign(viewport, { scale: 1 }, state);
     viewport.dispatchEvent(new Event('resize'));
@@ -38,6 +39,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopWatching?.();
   (document.activeElement as HTMLElement | null)?.blur();
   vi.runAllTimers();
   document.body.replaceChildren();
@@ -87,6 +89,42 @@ it('realigns after the keyboard hides even when iOS keeps reporting the shrunken
     [{ left: 0, top: 399, behavior: 'instant' }],
     [{ left: 0, top: 400, behavior: 'instant' }],
   ]);
+});
+
+it('realigns again when the keyboard reopens before the viewport reports its full height', () => {
+  const resize = watchFakeViewport();
+  const field = openKeyboard(resize);
+  field.blur();
+  vi.runAllTimers();
+  expect(scrollTo).toHaveBeenCalledTimes(2);
+  scrollTo.mockClear();
+
+  field.focus();
+  field.blur();
+  vi.runAllTimers();
+  expect(scrollTo.mock.calls).toEqual([
+    [{ left: 0, top: 399, behavior: 'instant' }],
+    [{ left: 0, top: 400, behavior: 'instant' }],
+  ]);
+});
+
+it('keeps the visible position when a search updates the current page', () => {
+  const originalUrl = window.location.href;
+  try {
+    window.history.replaceState(null, '', '/library/decks/1?q=first');
+    const resize = watchFakeViewport();
+    const field = openKeyboard(resize);
+    window.history.replaceState(null, '', '/library/decks/1?q=second');
+    field.blur();
+    vi.runAllTimers();
+
+    expect(scrollTo.mock.calls).toEqual([
+      [{ left: 0, top: 399, behavior: 'instant' }],
+      [{ left: 0, top: 400, behavior: 'instant' }],
+    ]);
+  } finally {
+    window.history.replaceState(null, '', originalUrl);
+  }
 });
 
 it('leaves the page alone while focus moves to another text field', () => {

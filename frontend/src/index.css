@@ -2640,6 +2640,7 @@ details[open] > .review-draft-toggle > .draft-icon::before {
    scrolls the page behind the card screen then moves the fixed screen with it. */
 :root:has(.workspace-sheet[open]) {
   overflow: hidden;
+  scrollbar-gutter: stable;
 }
 /* In a Safari tab the visible area ends at the floating address bar, but Safari still draws the page between that
    bar and the keyboard, below the shortened screen. */

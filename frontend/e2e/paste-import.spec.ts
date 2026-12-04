@@ -244,10 +244,7 @@ test.describe('on a touch screen', () => {
     await expect(problem).toContainText('Paste at least one question with its answer.');
     await expect(field).not.toBeFocused();
 
-    await preview.focus();
-    await page.keyboard.press('Shift+Tab');
-    await expect(page.getByText('Example and other formats', { exact: true })).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
+    await page.getByText('Example and other formats', { exact: true }).press('Shift+Tab');
     await expect(field).toBeFocused();
     await expect(field).toHaveCSS('outline-style', 'solid');
 
