@@ -62,6 +62,7 @@ public interface DeckStore {
     record Deletion(
         UUID requestId,
         List<String> deckIds,
+        Instant deletedAt,
         Instant undoUntil,
         boolean restored,
         @Nullable String firstTitle) {
@@ -79,6 +80,17 @@ public interface DeckStore {
     }
 
     List<ReservedCapacity> reservedCapacity(UUID owner, Instant now);
+
+    /** One restorable batch in Library. */
+    record RecentDeckDeletion(
+        UUID requestId,
+        @Nullable String firstTitle,
+        int deckCount,
+        long cardCount,
+        Instant undoUntil) {
+    }
+
+    List<RecentDeckDeletion> recentlyDeletedDecks(UUID owner, Instant now);
 
     long countDecks(UUID owner, Instant now);
 
@@ -109,7 +121,13 @@ public interface DeckStore {
     /** Returns empty for a missing deck and rejects a supplied title that is no longer current. */
     Optional<Deck> renameDeck(UUID owner, long deckId, DeckTitle title, @Nullable String expectedTitle);
 
-    Deletion hideDecks(UUID owner, UUID requestId, List<Long> ids, List<ActionTarget> targets, Instant undoUntil);
+    Deletion hideDecks(
+        UUID owner,
+        UUID requestId,
+        List<Long> ids,
+        List<ActionTarget> targets,
+        Instant now,
+        Instant undoUntil);
 
     /** An acknowledged Undo and the affected decks that are currently visible. */
     record Restoration(List<Deck> items) {
@@ -132,14 +150,57 @@ public interface DeckStore {
     /** Replaces the card's text and raises its content version. Empty when the owner has no such card. */
     Optional<Card> editCard(UUID owner, long cardId, CardText text, @Nullable Integer expectedVersion);
 
-    /** Deletes the card with its schedule and review logs. False when the owner has no such card. */
-    boolean deleteCard(UUID owner, long cardId);
+    /** Moves one card to Recently deleted. False when the owner has no such card. */
+    boolean hideCard(UUID owner, long cardId, Instant now, Instant undoUntil);
 
     /** Confirms which version of a card the learner agreed to delete. */
     record CardDeleteTarget(long id, int contentVersion) {
     }
 
-    void deleteCards(UUID owner, long deckId, List<CardDeleteTarget> targets);
+    /** Receipt for one card deletion batch. Card identity and scheduling stay intact until the deadline. */
+    record CardDeletion(
+        UUID requestId,
+        String deckId,
+        int cardCount,
+        Instant deletedAt,
+        Instant undoUntil,
+        boolean restored) {
+    }
+
+    /** The batch label and destination shown in Recently deleted. */
+    record RecentCardDeletion(
+        UUID requestId,
+        String deckId,
+        String deckTitle,
+        @Nullable String firstQuestion,
+        int cardCount,
+        Instant undoUntil) {
+    }
+
+    List<RecentCardDeletion> recentlyDeletedCards(UUID owner, Instant now);
+
+    CardDeletion hideCards(
+        UUID owner,
+        long deckId,
+        UUID requestId,
+        List<CardDeleteTarget> targets,
+        Instant now,
+        Instant undoUntil);
+
+    /** The cards currently visible after Undo, including when the original request is replayed. */
+    record CardRestoration(int cardCount, String deckTitle) {
+    }
+
+    /** The historical receipt and the current contents available to confirm a lost Undo reply. */
+    record CardDeletionStatus(CardDeletion deletion, String deckTitle, int availableCards) {
+        public @Nullable CardRestoration restoration() {
+            return deletion.restored() ? new CardRestoration(availableCards, deckTitle) : null;
+        }
+    }
+
+    Optional<CardDeletionStatus> cardDeletion(UUID owner, long deckId, UUID requestId);
+
+    CardRestoration undoCardDeletion(UUID owner, long deckId, UUID requestId, Instant now);
 
     /** What the learner owns now after an unconfirmed deletion. */
     enum CardDeletionState {

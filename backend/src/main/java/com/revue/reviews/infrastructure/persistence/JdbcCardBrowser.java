@@ -31,7 +31,7 @@ final class JdbcCardBrowser {
         from saved_sets saved join sets s on s.id = saved.set_id
         where saved.user_id = :learner and s.id = :id
         """;
-    private static final String DECK_CARDS = "c.deck_id = d.deck_id";
+    private static final String DECK_CARDS = "c.deck_id = d.deck_id and c.retired_at is null";
     private static final String SAVED_CARDS = "c.set_id = d.set_id and c.retired_at is null";
     private static final String CARDS = """
         with collection as materialized (%s), studied as materialized (

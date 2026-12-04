@@ -40,24 +40,28 @@ public class JdbcDeckStore implements DeckStore {
     private static final String PENDING_DELETION = "pending_deletion";
     private static final String PRESENT = "present";
     private static final String REQUEST_ID = "request_id";
+    private static final String DECK_ID = "deck_id";
+    private static final String CARD_COUNT = "card_count";
     private static final String UNDO_UNTIL = "undo_until";
+    private static final String REQUEST = "request";
+    private static final String TITLE = "title";
+    private static final String CONTENT_VERSION = "content_version";
+    private static final String CARD_IDS = "cardIds";
     private static final String OWNED_CARDS = """
         select c.id, c.question, c.answer, c.explanation, c.memory_hook, c.source, c.content_version
         from cards c join decks d on d.id = c.deck_id
-        where d.owner_id = ? and d.deletion_id is null
+        where d.owner_id = ? and d.deletion_id is null and c.retired_at is null
         """;
     private static final String SELECTED_DECKS = "select id from decks where owner_id = :owner and id in (:deckIds)";
     private static final String SELECTED_CARDS = "select id from cards where deck_id in (" + SELECTED_DECKS + ")";
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
     private final JdbcCardBrowser browser;
-    private final Clock clock;
 
     public JdbcDeckStore(JdbcTemplate jdbc, Clock clock) {
         this.jdbc = jdbc;
         this.named = new NamedParameterJdbcTemplate(jdbc);
         this.browser = new JdbcCardBrowser(jdbc, clock);
-        this.clock = clock;
     }
 
     @Override
@@ -111,7 +115,8 @@ public class JdbcDeckStore implements DeckStore {
     @Override
     public Optional<Deck> replayDeck(UUID owner, UUID requestId, DeckTitle title) {
         return jdbc.query("""
-            select d.id, d.title, d.archived, (select count(*) from cards where deck_id = d.id) as card_count,
+            select d.id, d.title, d.archived,
+                (select count(*) from cards where deck_id = d.id and retired_at is null) as card_count,
                 r.request_hash = sha256(array_send(?::text[])) as matches_request
             from deck_creation_requests r left join decks d
             on r.parent_deck_id is null and d.id = r.created_id and d.owner_id = r.owner_id and d.deletion_id is null
@@ -127,7 +132,7 @@ public class JdbcDeckStore implements DeckStore {
             select c.id, c.question, c.answer, c.explanation, c.memory_hook, c.source, c.content_version,
                 r.request_hash = sha256(array_send(?::text[])) as matches_request
             from deck_creation_requests r left join cards c
-            on c.deck_id = r.parent_deck_id and c.deck_id = ? and c.id = r.created_id
+            on c.deck_id = r.parent_deck_id and c.deck_id = ? and c.id = r.created_id and c.retired_at is null
             where r.owner_id = ? and r.request_id = ?
             """, (row, index) -> toCard(matchingCreation(row), index), creationFields(text), deckId, owner, requestId)
             .stream()
@@ -148,7 +153,7 @@ public class JdbcDeckStore implements DeckStore {
         if (!row.getBoolean(MATCHES_REQUEST)) {
             throw new DeckProblem(DeckProblem.Kind.CREATE_CONFLICT);
         }
-        return new CardImport(row.getString("deck_id"), row.getInt("imported_cards"));
+        return new CardImport(row.getString(DECK_ID), row.getInt("imported_cards"));
     }
 
     private static String[] importFields(List<CardText> cards) {
@@ -185,9 +190,15 @@ public class JdbcDeckStore implements DeckStore {
     @Override
     public long countCards(UUID owner, Instant now) {
         return jdbc.queryForObject(
-            "select count(*) from cards c join decks d on d.id = c.deck_id where " + OCCUPIED_DECKS,
+            "select count(*) from cards c join decks d on d.id = c.deck_id where " + OCCUPIED_DECKS + """
+                and (c.deletion_id is null or exists (
+                    select 1 from card_deletions r
+                    where r.deck_id = c.deck_id and r.request_id = c.deletion_id and r.undo_until > ?
+                ))
+                """,
             Long.class,
             owner,
+            databaseTime(now),
             databaseTime(now));
     }
 
@@ -195,18 +206,28 @@ public class JdbcDeckStore implements DeckStore {
     public List<ReservedCapacity> reservedCapacity(UUID owner, Instant now) {
         return jdbc.query(
             """
-                select r.undo_until, count(distinct d.id) as decks, count(c.id) as cards
+                select r.undo_until, count(*) as decks, 0::bigint as cards
                 from deck_deletions r
                 join decks d on d.owner_id = r.owner_id and d.deletion_id = r.request_id
-                left join cards c on c.deck_id = d.id
                 where r.owner_id = ? and r.undo_until > ? and r.restored_at is null and r.purged_at is null
-                group by r.request_id, r.undo_until
-                order by r.undo_until
+                group by r.undo_until
+                union all
+                select least(deck_receipt.undo_until, card_receipt.undo_until) as undo_until, 0::bigint, count(*)
+                from decks d join cards c on c.deck_id = d.id
+                left join deck_deletions deck_receipt
+                    on deck_receipt.owner_id = d.owner_id and deck_receipt.request_id = d.deletion_id
+                left join card_deletions card_receipt
+                    on card_receipt.deck_id = c.deck_id and card_receipt.request_id = c.deletion_id
+                where d.owner_id = ? and least(deck_receipt.undo_until, card_receipt.undo_until) > ?
+                group by least(deck_receipt.undo_until, card_receipt.undo_until)
+                order by undo_until
                 """,
             (row, _) -> new ReservedCapacity(
                 row.getObject(UNDO_UNTIL, OffsetDateTime.class).toInstant(),
                 row.getLong("decks"),
                 row.getLong("cards")),
+            owner,
+            databaseTime(now),
             owner,
             databaseTime(now));
     }
@@ -225,18 +246,49 @@ public class JdbcDeckStore implements DeckStore {
 
     @Override
     public DeckList decks(UUID owner, Instant now) {
-        return jdbc.query("""
-            select d.id, d.title, d.archived, (select count(*) from cards where deck_id = d.id) as card_count,
-                null::uuid as request_id, null::bigint[] as deck_ids, null::timestamptz as undo_until,
-                false as restored, null::text as first_title
-            from decks d where d.owner_id = ? and d.deletion_id is null
-            union all
-            select null, null, null, null, r.request_id, r.deck_ids, r.undo_until, false,
-                (select title from decks d where d.id = r.deck_ids[1] and d.deletion_id = r.request_id)
-            from deck_deletions r
-            where r.owner_id = ? and r.undo_until > ? and r.restored_at is null and r.purged_at is null
-            order by id, undo_until, request_id
-            """, (ResultSetExtractor<DeckList>) rows -> toDeckList(rows, now), owner, owner, databaseTime(now));
+        return jdbc.query(
+            """
+                select d.id, d.title, d.archived,
+                    (select count(*) from cards where deck_id = d.id and retired_at is null) as card_count,
+                    null::uuid as request_id, null::bigint[] as deck_ids, null::timestamptz as deleted_at, null::timestamptz as undo_until,
+                    false as restored, null::text as first_title
+                from decks d where d.owner_id = ? and d.deletion_id is null
+                union all
+                select null, null, null, null, r.request_id, r.deck_ids, r.deleted_at, r.undo_until, false,
+                    (select title from decks d where d.id = r.deck_ids[1] and d.deletion_id = r.request_id)
+                from deck_deletions r
+                where r.owner_id = ? and r.undo_until > ? and r.deleted_at > ?
+                    and r.restored_at is null and r.purged_at is null
+                order by id, undo_until, request_id
+                """,
+            (ResultSetExtractor<DeckList>) rows -> toDeckList(rows, now),
+            owner,
+            owner,
+            databaseTime(now),
+            databaseTime(now.minusSeconds(90)));
+    }
+
+    @Override
+    public List<RecentDeckDeletion> recentlyDeletedDecks(UUID owner, Instant now) {
+        return jdbc.query(
+            """
+                select r.request_id, r.undo_until, cardinality(r.deck_ids) as deck_count,
+                    (select title from decks d where d.id = r.deck_ids[1] and d.owner_id = r.owner_id
+                        and d.deletion_id = r.request_id) as first_title,
+                    (select count(*) from decks d join cards c on c.deck_id = d.id
+                    where d.owner_id = r.owner_id and d.deletion_id = r.request_id and c.retired_at is null) as card_count
+                from deck_deletions r
+                where r.owner_id = ? and r.undo_until > ? and r.restored_at is null and r.purged_at is null
+                order by r.deleted_at desc, r.request_id
+                """,
+            (row, index) -> new RecentDeckDeletion(
+                row.getObject(REQUEST_ID, UUID.class),
+                row.getString("first_title"),
+                row.getInt("deck_count"),
+                row.getLong(CARD_COUNT),
+                row.getObject(UNDO_UNTIL, OffsetDateTime.class).toInstant()),
+            owner,
+            databaseTime(now));
     }
 
     private static DeckList toDeckList(ResultSet rows, Instant now) throws SQLException {
@@ -267,7 +319,8 @@ public class JdbcDeckStore implements DeckStore {
         var saved = jdbc.query("""
             update decks d set title = ?, updated_at = clock_timestamp()
             where d.owner_id = ? and d.id = ? and d.deletion_id is null and (cast(? as text) is null or d.title = ?)
-            returning d.id, d.title, d.archived, (select count(*) from cards where deck_id = d.id) as card_count
+            returning d.id, d.title, d.archived,
+                (select count(*) from cards where deck_id = d.id and retired_at is null) as card_count
             """, JdbcDeckStore::toDeck, title.value(), owner, deckId, expectedTitle, expectedTitle)
             .stream()
             .findFirst();
@@ -278,15 +331,21 @@ public class JdbcDeckStore implements DeckStore {
     }
 
     @Override
-    public Deletion hideDecks(UUID owner, UUID requestId, List<Long> ids, List<ActionTarget> targets, Instant until) {
+    public Deletion hideDecks(
+        UUID owner,
+        UUID requestId,
+        List<Long> ids,
+        List<ActionTarget> targets,
+        Instant now,
+        Instant until) {
         String[] fingerprint = deletionFields(ids, targets);
         var previous = jdbc.query("""
-            select r.request_id, r.deck_ids, r.undo_until, r.restored_at is not null as restored,
+            select r.request_id, r.deck_ids, r.deleted_at, r.undo_until, r.restored_at is not null as restored,
                 r.request_hash = sha256(array_send(?::text[])) as matches_request,
                 (select title from decks d where d.id = r.deck_ids[1] and d.deletion_id = r.request_id
                     and r.undo_until > ?) as first_title
             from deck_deletions r where r.owner_id = ? and r.request_id = ?
-            """, JdbcDeckStore::matchingDeletion, fingerprint, databaseTime(clock.instant()), owner, requestId);
+            """, JdbcDeckStore::matchingDeletion, fingerprint, databaseTime(now), owner, requestId);
         if (!previous.isEmpty()) {
             return previous.getFirst();
         }
@@ -300,21 +359,22 @@ public class JdbcDeckStore implements DeckStore {
         }
         var deletion = jdbc.queryForObject(
             """
-                insert into deck_deletions(owner_id, request_id, deck_ids, request_hash, undo_until)
-                values (?, ?, ?::bigint[], sha256(array_send(?::text[])), ?)
-                returning request_id, deck_ids, undo_until, false as restored, null::text as first_title
+                insert into deck_deletions(owner_id, request_id, deck_ids, request_hash, deleted_at, undo_until)
+                values (?, ?, ?::bigint[], sha256(array_send(?::text[])), ?, ?)
+                returning request_id, deck_ids, deleted_at, undo_until, false as restored, null::text as first_title
                 """,
             (row, index) -> toDeletion(row),
             owner,
             requestId,
             ids.stream().sorted().toArray(Long[]::new),
             fingerprint,
+            databaseTime(now),
             databaseTime(until));
         var hidden = named.query("""
             update decks set deletion_id = :request
             where owner_id = :owner and id in (:deckIds) and deletion_id is null
             returning id, title, archived
-            """, selection.addValue("request", requestId), JdbcDeckStore::toTarget);
+            """, selection.addValue(REQUEST, requestId), JdbcDeckStore::toTarget);
         requireDeletionSize(hidden.size(), ids.size());
         hidden.forEach(
             deck -> logAfterCommit(
@@ -325,7 +385,13 @@ public class JdbcDeckStore implements DeckStore {
                 PRESENT,
                 PENDING_DELETION));
         String firstTitle = hidden.stream().min(Comparator.comparingLong(ActionTarget::id)).orElseThrow().title();
-        return new Deletion(requestId, deletion.deckIds(), deletion.undoUntil(), false, firstTitle);
+        return new Deletion(
+            requestId,
+            deletion.deckIds(),
+            deletion.deletedAt(),
+            deletion.undoUntil(),
+            false,
+            firstTitle);
     }
 
     private static Deletion matchingDeletion(ResultSet row, int index) throws SQLException {
@@ -350,7 +416,7 @@ public class JdbcDeckStore implements DeckStore {
     @Override
     public Restoration undoDeletion(UUID owner, UUID requestId, Instant now) {
         var receipt = jdbc.query("""
-            select request_id, deck_ids, undo_until, restored_at is not null as restored,
+            select request_id, deck_ids, deleted_at, undo_until, restored_at is not null as restored,
                 purged_at is not null as purged, null::text as first_title
             from deck_deletions where owner_id = ? and request_id = ?
             """, JdbcDeckStore::restorableDeletion, owner, requestId)
@@ -361,7 +427,8 @@ public class JdbcDeckStore implements DeckStore {
             restoreDecks(owner, receipt, now);
         }
         return new Restoration(named.query("""
-            select d.id, d.title, d.archived, (select count(*) from cards where deck_id = d.id) as card_count
+            select d.id, d.title, d.archived,
+                (select count(*) from cards where deck_id = d.id and retired_at is null) as card_count
             from decks d where d.owner_id = :owner and d.id in (:deckIds) and d.deletion_id is null order by d.id
             """, selectionOf(owner, receipt.deckIds().stream().map(Long::parseLong).toList()), JdbcDeckStore::toDeck));
     }
@@ -415,9 +482,7 @@ public class JdbcDeckStore implements DeckStore {
 
     void purgeDeletion(ExpiredDeletion deletion, Instant now) {
         UUID owner = deletion.owner();
-        var locked = jdbc
-            .queryForList("select id from users where id = ? for no key update skip locked", UUID.class, owner);
-        if (locked.isEmpty()) {
+        if (!tryLockOwner(owner)) {
             return;
         }
         int claimed = jdbc.update("""
@@ -442,11 +507,63 @@ public class JdbcDeckStore implements DeckStore {
         }
     }
 
+    record ExpiredCardDeletion(long deckId, UUID owner, UUID requestId, OffsetDateTime undoUntil) {
+    }
+
+    List<ExpiredCardDeletion> expiredCardDeletions(Instant now, @Nullable ExpiredCardDeletion after, int limit) {
+        return jdbc.query(
+            """
+                select r.deck_id, d.owner_id, r.request_id, r.undo_until
+                from card_deletions r join decks d on d.id = r.deck_id
+                where r.undo_until <= ? and r.restored_at is null and r.purged_at is null
+                    and (cast(? as timestamptz) is null or
+                        (r.undo_until, r.deck_id, r.request_id) > (cast(? as timestamptz), cast(? as bigint), cast(? as uuid)))
+                order by r.undo_until, r.deck_id, r.request_id limit ?
+                """,
+            (row, index) -> new ExpiredCardDeletion(
+                row.getLong(DECK_ID),
+                row.getObject("owner_id", UUID.class),
+                row.getObject(REQUEST_ID, UUID.class),
+                row.getObject(UNDO_UNTIL, OffsetDateTime.class)),
+            databaseTime(now),
+            after == null ? null : after.undoUntil(),
+            after == null ? null : after.undoUntil(),
+            after == null ? null : after.deckId(),
+            after == null ? null : after.requestId(),
+            limit);
+    }
+
+    void purgeCardDeletion(ExpiredCardDeletion deletion, Instant now) {
+        if (!tryLockOwner(deletion.owner())) {
+            return;
+        }
+        int claimed = jdbc.update("""
+            update card_deletions set purged_at = ?
+            where deck_id = ? and request_id = ? and undo_until <= ? and restored_at is null and purged_at is null
+            """, databaseTime(now), deletion.deckId(), deletion.requestId(), databaseTime(now));
+        if (claimed == 1) {
+            var ids = jdbc.queryForList(
+                "select id from cards where deck_id = ? and deletion_id = ?",
+                Long.class,
+                deletion.deckId(),
+                deletion.requestId());
+            if (!ids.isEmpty()) {
+                deleteSelectedCards(deletion.owner(), ids);
+            }
+        }
+    }
+
+    private boolean tryLockOwner(UUID owner) {
+        return !jdbc.queryForList("select id from users where id = ? for no key update skip locked", UUID.class, owner)
+            .isEmpty();
+    }
+
     private static Deletion toDeletion(ResultSet row) throws SQLException {
         var ids = (Long[]) row.getArray("deck_ids").getArray();
         return new Deletion(
             row.getObject(REQUEST_ID, UUID.class),
             Arrays.stream(ids).map(String::valueOf).toList(),
+            row.getObject("deleted_at", OffsetDateTime.class).toInstant(),
             row.getObject(UNDO_UNTIL, OffsetDateTime.class).toInstant(),
             row.getBoolean("restored"),
             row.getString("first_title"));
@@ -472,7 +589,7 @@ public class JdbcDeckStore implements DeckStore {
     }
 
     private static ActionTarget toTarget(ResultSet row, int index) throws SQLException {
-        return new ActionTarget(row.getLong("id"), row.getString("title"), row.getBoolean(ARCHIVED));
+        return new ActionTarget(row.getLong("id"), row.getString(TITLE), row.getBoolean(ARCHIVED));
     }
 
     private static MapSqlParameterSource selectionOf(UUID owner, List<Long> deckIds) {
@@ -516,7 +633,7 @@ public class JdbcDeckStore implements DeckStore {
             .addValue("explanations", cards.stream().map(CardText::explanation).toArray(String[]::new))
             .addValue("memoryHooks", cards.stream().map(CardText::memoryHook).toArray(String[]::new))
             .addValue("sources", cards.stream().map(CardText::source).toArray(String[]::new))
-            .addValue("request", requestId)
+            .addValue(REQUEST, requestId)
             .addValue("importFields", importFields(cards))
             .addValue("schedulerId", schedule.schedulerId())
             .addValue("initialState", schedule.state());
@@ -604,20 +721,29 @@ public class JdbcDeckStore implements DeckStore {
     }
 
     @Override
-    public boolean deleteCard(UUID owner, long cardId) {
-        boolean owned = Boolean.TRUE.equals(jdbc.queryForObject("""
-            select exists (select 1 from cards c join decks d on d.id = c.deck_id where d.owner_id = ? and c.id = ?
-                and d.deletion_id is null)
-            """, Boolean.class, owner, cardId));
-        if (!owned) {
+    public boolean hideCard(UUID owner, long cardId, Instant now, Instant until) {
+        record Location(long deckId, int version) {
+        }
+
+        var locations = jdbc.query("""
+            select c.deck_id, c.content_version from cards c join decks d on d.id = c.deck_id
+            where d.owner_id = ? and c.id = ? and d.deletion_id is null and c.retired_at is null
+            """, (row, index) -> new Location(row.getLong(DECK_ID), row.getInt(CONTENT_VERSION)), owner, cardId);
+        if (locations.isEmpty()) {
             return false;
         }
-        deleteSelectedCards(owner, List.of(cardId));
+        var current = locations.getFirst();
+        hideCards(
+            owner,
+            current.deckId(),
+            UUID.randomUUID(),
+            List.of(new CardDeleteTarget(cardId, current.version())),
+            now,
+            until);
         return true;
     }
 
-    @Override
-    public void deleteCards(UUID owner, long deckId, List<CardDeleteTarget> targets) {
+    private List<Long> requireMatchingCards(UUID owner, long deckId, List<CardDeleteTarget> targets) {
         var ids = targets.stream().map(CardDeleteTarget::id).toList();
         var current = currentCardTargets(owner, deckId, ids);
         if (current.size() != targets.size()) {
@@ -626,7 +752,147 @@ public class JdbcDeckStore implements DeckStore {
         if (!Set.copyOf(current).equals(Set.copyOf(targets))) {
             throw new DeckProblem(DeckProblem.Kind.STALE_CARD);
         }
-        deleteSelectedCards(owner, ids);
+        return ids;
+    }
+
+    @Override
+    public CardDeletion hideCards(
+        UUID owner,
+        long deckId,
+        UUID requestId,
+        List<CardDeleteTarget> targets,
+        Instant now,
+        Instant until) {
+        if (!ownsDeck(owner, deckId)) {
+            throw new DeckProblem(DeckProblem.Kind.NOT_FOUND);
+        }
+        String[] fingerprint = targets.stream()
+            .sorted(Comparator.comparingLong(CardDeleteTarget::id))
+            .map(target -> target.id() + ":" + target.contentVersion())
+            .toArray(String[]::new);
+        var previous = jdbc.query("""
+            select deck_id, request_id, cardinality(card_ids) as card_count, deleted_at, undo_until,
+                restored_at is not null as restored, request_hash = sha256(array_send(?::text[])) as matches_request
+            from card_deletions where deck_id = ? and request_id = ?
+            """, JdbcDeckStore::matchingCardDeletion, fingerprint, deckId, requestId);
+        if (!previous.isEmpty()) {
+            return previous.getFirst();
+        }
+        var ids = requireMatchingCards(owner, deckId, targets);
+        var receipt = jdbc.queryForObject(
+            """
+                insert into card_deletions(deck_id, request_id, card_ids, request_hash, deleted_at, undo_until)
+                values (?, ?, ?::bigint[], sha256(array_send(?::text[])), ?, ?)
+                returning deck_id, request_id, cardinality(card_ids) as card_count, deleted_at, undo_until, false as restored
+                """,
+            JdbcDeckStore::toCardDeletion,
+            deckId,
+            requestId,
+            ids.stream().sorted().toArray(Long[]::new),
+            fingerprint,
+            databaseTime(now),
+            databaseTime(until));
+        int hidden = named.update(
+            """
+                update cards set deletion_id = :request, retired_at = :now
+                where deck_id = :deckId and id in (:cardIds) and retired_at is null
+                """,
+            new MapSqlParameterSource(REQUEST, requestId).addValue("now", databaseTime(now))
+                .addValue("deckId", deckId)
+                .addValue(CARD_IDS, ids));
+        requireDeletionSize(hidden, ids.size());
+        ids.forEach(
+            id -> logAfterCommit("card.deletion_scheduled", "card", id.toString(), owner, PRESENT, PENDING_DELETION));
+        return receipt;
+    }
+
+    @Override
+    public Optional<CardDeletionStatus> cardDeletion(UUID owner, long deckId, UUID requestId) {
+        return jdbc
+            .query(
+                """
+                    select r.deck_id, r.request_id, cardinality(r.card_ids) as card_count, r.deleted_at, r.undo_until,
+                        r.restored_at is not null as restored, d.title,
+                        case when r.restored_at is not null then (
+                            select count(*) from cards c
+                            where c.deck_id = r.deck_id and c.id = any(r.card_ids) and c.retired_at is null
+                        ) else 0 end as available_cards
+                    from card_deletions r join decks d on d.id = r.deck_id
+                    where d.owner_id = ? and d.id = ? and d.deletion_id is null and r.request_id = ?
+                    """,
+                (row, index) -> new CardDeletionStatus(
+                    toCardDeletion(row, index),
+                    row.getString(TITLE),
+                    row.getInt("available_cards")),
+                owner,
+                deckId,
+                requestId)
+            .stream()
+            .findFirst();
+    }
+
+    private static CardDeletion matchingCardDeletion(ResultSet row, int index) throws SQLException {
+        if (!row.getBoolean(MATCHES_REQUEST)) {
+            throw new DeckProblem(DeckProblem.Kind.CREATE_CONFLICT);
+        }
+        return toCardDeletion(row, index);
+    }
+
+    private static CardDeletion toCardDeletion(ResultSet row, int index) throws SQLException {
+        return new CardDeletion(
+            row.getObject(REQUEST_ID, UUID.class),
+            row.getString(DECK_ID),
+            row.getInt(CARD_COUNT),
+            row.getObject("deleted_at", OffsetDateTime.class).toInstant(),
+            row.getObject(UNDO_UNTIL, OffsetDateTime.class).toInstant(),
+            row.getBoolean("restored"));
+    }
+
+    @Override
+    public List<RecentCardDeletion> recentlyDeletedCards(UUID owner, Instant now) {
+        return jdbc.query(
+            """
+                select r.deck_id, r.request_id, d.title, cardinality(r.card_ids) as card_count, r.undo_until,
+                    (select question from cards c where c.id = r.card_ids[1]
+                        and c.deck_id = r.deck_id and c.deletion_id = r.request_id) as first_question
+                from decks d join card_deletions r on r.deck_id = d.id
+                where d.owner_id = ? and d.deletion_id is null and r.undo_until > ?
+                    and r.restored_at is null and r.purged_at is null
+                order by r.deleted_at desc, r.deck_id, r.request_id
+                """,
+            (row, index) -> new RecentCardDeletion(
+                row.getObject(REQUEST_ID, UUID.class),
+                row.getString(DECK_ID),
+                row.getString(TITLE),
+                row.getString("first_question"),
+                row.getInt(CARD_COUNT),
+                row.getObject(UNDO_UNTIL, OffsetDateTime.class).toInstant()),
+            owner,
+            databaseTime(now));
+    }
+
+    @Override
+    public CardRestoration undoCardDeletion(UUID owner, long deckId, UUID requestId, Instant now) {
+        var status = cardDeletion(owner, deckId, requestId)
+            .orElseThrow(() -> new DeckProblem(DeckProblem.Kind.NOT_FOUND));
+        var receipt = status.deletion();
+        if (receipt.restored()) {
+            return new CardRestoration(status.availableCards(), status.deckTitle());
+        }
+        int claimed = jdbc.update("""
+            update card_deletions set restored_at = ?
+            where deck_id = ? and request_id = ? and undo_until > ? and purged_at is null
+            """, databaseTime(now), deckId, requestId, databaseTime(now));
+        if (claimed != 1) {
+            throw new DeckProblem(DeckProblem.Kind.UNDO_EXPIRED);
+        }
+        var restored = jdbc.queryForList("""
+            update cards set deletion_id = null, retired_at = null
+            where deck_id = ? and deletion_id = ? returning id
+            """, String.class, deckId, requestId);
+        requireDeletionSize(restored.size(), receipt.cardCount());
+        restored.forEach(id -> logAfterCommit("card.deletion_undone", "card", id, owner, PENDING_DELETION, PRESENT));
+        return new CardRestoration(restored.size(), status.deckTitle());
     }
 
     @Override
@@ -644,20 +910,21 @@ public class JdbcDeckStore implements DeckStore {
     }
 
     private List<CardDeleteTarget> currentCardTargets(UUID owner, long deckId, List<Long> ids) {
-        var parameters = new MapSqlParameterSource(OWNER, owner).addValue("deckId", deckId).addValue("cardIds", ids);
+        var parameters = new MapSqlParameterSource(OWNER, owner).addValue("deckId", deckId).addValue(CARD_IDS, ids);
         return named.query("""
             select c.id, c.content_version from cards c join decks d on d.id = c.deck_id
-            where d.owner_id = :owner and d.id = :deckId and c.id in (:cardIds) and d.deletion_id is null
-            """, parameters, (row, index) -> new CardDeleteTarget(row.getLong("id"), row.getInt("content_version")));
+            where d.owner_id = :owner and d.id = :deckId and c.id in (:cardIds)
+                and d.deletion_id is null and c.retired_at is null
+            """, parameters, (row, index) -> new CardDeleteTarget(row.getLong("id"), row.getInt(CONTENT_VERSION)));
     }
 
     private void deleteSelectedCards(UUID owner, List<Long> ids) {
-        var parameters = new MapSqlParameterSource("cardIds", ids);
+        var parameters = new MapSqlParameterSource(CARD_IDS, ids);
         named.update("delete from review_logs where card_id in (:cardIds)", parameters);
         named.update("delete from schedules where card_id in (:cardIds)", parameters);
         var deleted = named
             .queryForList("delete from cards where id in (:cardIds) returning id", parameters, String.class);
-        deleted.forEach(id -> logAfterCommit("card.deleted", "card", id, owner, PRESENT, ABSENT));
+        deleted.forEach(id -> logAfterCommit("card.deleted", "card", id, owner, PENDING_DELETION, ABSENT));
     }
 
     private Optional<Card> ownedCard(UUID owner, long cardId) {
@@ -708,11 +975,7 @@ public class JdbcDeckStore implements DeckStore {
     }
 
     private static Deck toDeck(ResultSet row, int index) throws SQLException {
-        return new Deck(
-            row.getString("id"),
-            row.getString("title"),
-            row.getLong("card_count"),
-            row.getBoolean(ARCHIVED));
+        return new Deck(row.getString("id"), row.getString(TITLE), row.getLong(CARD_COUNT), row.getBoolean(ARCHIVED));
     }
 
     static Card toCard(ResultSet row, int index) throws SQLException {
@@ -723,6 +986,6 @@ public class JdbcDeckStore implements DeckStore {
             row.getString("explanation"),
             row.getString("memory_hook"),
             row.getString("source"),
-            row.getInt("content_version"));
+            row.getInt(CONTENT_VERSION));
     }
 }

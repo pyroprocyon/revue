@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.function.ToLongFunction;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,7 +25,7 @@ public class DeckService {
     public static final int MAX_DECKS_PER_LEARNER = 50;
     public static final int MAX_CARDS_PER_LEARNER = 5000;
     public static final int MAX_CARDS_PER_IMPORT = 200;
-    private static final Duration DELETION_WINDOW = Duration.ofSeconds(60);
+    private static final Duration DELETION_WINDOW = Duration.ofDays(1);
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_SEARCH_LENGTH = 200;
     private final LearnerAccess learners;
@@ -47,7 +48,7 @@ public class DeckService {
     public record RenameDraft(@Nullable String title, @Nullable String expectedTitle) {
     }
 
-    /** Pause and resume preserve the existing review history; delete removes it. */
+    /** Changes a deck's review status or moves it to Recently deleted. */
     public enum BulkAction {
         PAUSE,
         RESUME,
@@ -107,6 +108,23 @@ public class DeckService {
         return store.decks(learners.current(), clock.instant());
     }
 
+    /** The learner's restorable deletions and the server clock used to select them. */
+    public record RecentlyDeleted(
+        List<DeckStore.RecentDeckDeletion> decks,
+        List<DeckStore.RecentCardDeletion> cards,
+        Instant serverTime) {
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public RecentlyDeleted recentlyDeleted() {
+        var now = clock.instant();
+        var learner = learners.current();
+        return new RecentlyDeleted(
+            store.recentlyDeletedDecks(learner, now),
+            store.recentlyDeletedCards(learner, now),
+            now);
+    }
+
     public DeckStore.Deck renameDeck(long deckId, @Nullable String newTitle, @Nullable String expectedTitle) {
         DeckTitle title = checkedTitle(newTitle);
         String confirmation = expectedTitle == null ? null : checkedConfirmationTitle(expectedTitle);
@@ -140,7 +158,8 @@ public class DeckService {
         UUID requestId,
         List<Long> ids,
         List<DeckStore.ActionTarget> targets) {
-        return store.hideDecks(learner, requestId, ids, targets, clock.instant().plus(DELETION_WINDOW));
+        var now = clock.instant();
+        return store.hideDecks(learner, requestId, ids, targets, now, now.plus(DELETION_WINDOW));
     }
 
     public DeckStore.Restoration undoDeletion(UUID requestId) {
@@ -247,9 +266,11 @@ public class DeckService {
         return store.editCard(learners.lockCurrent(), cardId, text, expectedVersion).orElseThrow(DeckService::notFound);
     }
 
-    /** Deletes the card together with the learner's schedule and review history of it. */
+    /** Moves the card and its study progress into the recovery window. */
     public void deleteCard(long cardId) {
-        if (!store.deleteCard(learners.lockCurrent(), cardId)) {
+        var learner = learners.lockCurrent();
+        var now = clock.instant();
+        if (!store.hideCard(learner, cardId, now, now.plus(DELETION_WINDOW))) {
             throw notFound();
         }
     }
@@ -263,8 +284,23 @@ public class DeckService {
     }
 
     public void deleteCards(long deckId, CardDeletion draft) {
+        deleteCardsRecoverably(deckId, UUID.randomUUID(), draft);
+    }
+
+    public DeckStore.CardDeletion deleteCardsRecoverably(long deckId, UUID requestId, CardDeletion draft) {
         var targets = checkedCardSelection(draft);
-        store.deleteCards(learners.lockCurrent(), deckId, targets);
+        var learner = learners.lockCurrent();
+        var now = clock.instant();
+        return store.hideCards(learner, deckId, requestId, targets, now, now.plus(DELETION_WINDOW));
+    }
+
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public DeckStore.CardDeletionStatus cardDeletion(long deckId, UUID requestId) {
+        return store.cardDeletion(learners.current(), deckId, requestId).orElseThrow(DeckService::notFound);
+    }
+
+    public DeckStore.CardRestoration undoCardDeletion(long deckId, UUID requestId) {
+        return store.undoCardDeletion(learners.lockCurrent(), deckId, requestId, clock.instant());
     }
 
     public DeckStore.CardDeletionState cardDeletionState(long deckId, CardDeletion draft) {

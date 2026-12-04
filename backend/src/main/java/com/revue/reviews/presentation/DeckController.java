@@ -108,6 +108,11 @@ public class DeckController {
             new DeletionResult(decks.applyBulkAction(draft, requestId), clock.instant()));
     }
 
+    @GetMapping("/api/v1/decks/deletions")
+    ResponseEntity<DeckService.RecentlyDeleted> recentlyDeleted() {
+        return privateResponse(HttpStatus.OK, decks.recentlyDeleted());
+    }
+
     private void requireDeletionEnabled() {
         if (!deckDeletionEnabled) {
             throw new DeckProblem(DeckProblem.Kind.DELETION_UNAVAILABLE);
@@ -155,6 +160,7 @@ public class DeckController {
 
     @PostMapping("/api/v1/decks/{id}/cards/bulk-delete")
     ResponseEntity<Void> deleteCards(@PathVariable long id, @RequestBody DeckService.CardDeletion draft) {
+        requireDeletionEnabled();
         decks.deleteCards(id, draft);
         return privateResponse(HttpStatus.NO_CONTENT, null);
     }
@@ -166,13 +172,44 @@ public class DeckController {
         return privateResponse(HttpStatus.OK, decks.cardDeletionState(id, draft));
     }
 
+    @PostMapping("/api/v1/decks/{id}/cards/deletions")
+    ResponseEntity<CardDeletionResult> deleteRecoverableCards(
+        @PathVariable long id,
+        @RequestHeader("Idempotency-Key") UUID requestId,
+        @RequestBody DeckService.CardDeletion draft) {
+        requireDeletionEnabled();
+        return privateResponse(
+            HttpStatus.OK,
+            new CardDeletionResult(decks.deleteCardsRecoverably(id, requestId, draft), clock.instant(), null));
+    }
+
+    @GetMapping("/api/v1/decks/{id}/cards/deletions/{requestId}")
+    ResponseEntity<CardDeletionResult> cardDeletion(@PathVariable long id, @PathVariable UUID requestId) {
+        var status = decks.cardDeletion(id, requestId);
+        return privateResponse(
+            HttpStatus.OK,
+            new CardDeletionResult(status.deletion(), clock.instant(), status.restoration()));
+    }
+
+    @PostMapping("/api/v1/decks/{id}/cards/deletions/{requestId}/undo")
+    ResponseEntity<DeckStore.CardRestoration> undoCardDeletion(@PathVariable long id, @PathVariable UUID requestId) {
+        return privateResponse(HttpStatus.OK, decks.undoCardDeletion(id, requestId));
+    }
+
     @DeleteMapping("/api/v1/cards/{id}")
     ResponseEntity<Void> deleteCard(@PathVariable long id) {
+        requireDeletionEnabled();
         decks.deleteCard(id);
         return privateResponse(HttpStatus.NO_CONTENT, null);
     }
 
     record DeletionResult(DeckStore.@Nullable Deletion deletion, Instant serverTime) {
+    }
+
+    record CardDeletionResult(
+        DeckStore.CardDeletion deletion,
+        Instant serverTime,
+        DeckStore.@Nullable CardRestoration restoration) {
     }
 
     @ExceptionHandler(DeckProblem.class)

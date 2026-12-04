@@ -9,7 +9,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +49,9 @@ public class JdbcReviewStore implements ReviewStore {
             join cards c on c.deck_id = d.id
             where r.owner_id = :learner and r.restored_at is null and r.purged_at is null
                 and r.undo_until <= :reviewNow and c.id = review_logs.card_id
+            union all
+            select 1 from cards c join card_deletions r on r.deck_id = c.deck_id and r.request_id = c.deletion_id
+            where c.id = review_logs.card_id and r.undo_until <= :reviewNow
         )
         """;
     static final String NEW_CARD_ALLOWANCE = """
@@ -71,7 +76,7 @@ public class JdbcReviewStore implements ReviewStore {
         from decks d
         """;
     private static final String STUDY_CARDS_END = """
-        where d.owner_id = :learner and not d.archived and d.deletion_id is null
+        where d.owner_id = :learner and not d.archived and d.deletion_id is null and c.retired_at is null
         )
         """;
     private static final String STUDY_CARDS = STUDY_CARDS_START + """
@@ -162,19 +167,42 @@ public class JdbcReviewStore implements ReviewStore {
         ) as topics, case when cast(:topic as text) is null then (
             select jsonb_agg(jsonb_build_object('date', day, 'studied', exists (
                 select 1 from review_logs where user_id = :learner and local_review_date = day and
-        """ + COUNTS_AS_STUDY + """
-            )) order by day) from (
-                select cast(:today as date) - n as day from generate_series(0, 6) as offsets(n)
-            ) week
-        ) else '[]'::jsonb end as study_days, case when cast(:pausedTopic as text) is not null then (
-            select jsonb_build_object('topicTitle', min(collection_title),
-                'dueCards', count(*) filter (where version > 0 and next_review_date <= :today),
-                'newCards', least(count(*) filter (where version = 0), (select remaining from allowance)),
-                'unintroducedCards', count(*) filter (where version = 0))
-            from eligible where topic_id = :pausedTopic
-        ) end as continuation from totals left join batch on true left join cards c on c.id = batch.id
-        order by batch.next_review_date nulls last, batch.collection_created, batch.position, batch.id
-        """;
+        """ + COUNTS_AS_STUDY
+        + """
+                )) order by day) from (
+                    select cast(:today as date) - n as day from generate_series(0, 6) as offsets(n)
+                ) week
+            ) else '[]'::jsonb end as study_days, case when cast(:pausedTopic as text) is not null then (
+                select jsonb_build_object('topicTitle', min(collection_title),
+                    'dueCards', count(*) filter (where version > 0 and next_review_date <= :today),
+                    'newCards', least(count(*) filter (where version = 0), (select remaining from allowance)),
+                    'unintroducedCards', count(*) filter (where version = 0))
+                from eligible where topic_id = :pausedTopic
+            ) end as continuation, case when :limit = 0 then (
+                select min(undo_until) from (
+                    select r.undo_until from deck_deletions r
+                    where r.owner_id = :learner and r.restored_at is null and r.purged_at is null
+                        and r.undo_until > :reviewNow
+                        and exists (
+                            select 1 from review_logs log join cards card on card.id = log.card_id
+                            join decks deck on deck.id = card.deck_id
+                            where log.user_id = :learner and log.local_review_date between cast(:today as date) - 6 and :today
+                                and deck.owner_id = r.owner_id and deck.deletion_id = r.request_id
+                        )
+                    union all
+                    select r.undo_until from decks d join card_deletions r on r.deck_id = d.id
+                    where d.owner_id = :learner and r.restored_at is null and r.purged_at is null
+                        and r.undo_until > :reviewNow
+                        and exists (
+                            select 1 from review_logs log join cards card on card.id = log.card_id
+                            where log.user_id = :learner and log.local_review_date between cast(:today as date) - 6 and :today
+                                and card.deck_id = r.deck_id and card.deletion_id = r.request_id
+                        )
+                ) pending_recovery
+            ) end as recovery_expiry
+            from totals left join batch on true left join cards c on c.id = batch.id
+            order by batch.next_review_date nulls last, batch.collection_created, batch.position, batch.id
+            """;
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
     private final JsonMapper json;
@@ -235,9 +263,10 @@ public class JdbcReviewStore implements ReviewStore {
         @Nullable String topic,
         boolean includeNew,
         @Nullable String pausedTopic) {
+        var now = clock.instant();
         var parameters = new MapSqlParameterSource().addValue(LEARNER_PARAMETER, learner)
             .addValue("today", today)
-            .addValue(NOW_PARAMETER, clock.instant().atOffset(ZoneOffset.UTC))
+            .addValue(NOW_PARAMETER, now.atOffset(ZoneOffset.UTC))
             .addValue("limit", limit)
             .addValue("topic", topic, java.sql.Types.VARCHAR)
             .addValue("pausedTopic", pausedTopic, java.sql.Types.VARCHAR)
@@ -256,6 +285,7 @@ public class JdbcReviewStore implements ReviewStore {
             String topicTitle = rows.getString("topic_title");
             List<Topic> topics = json.readerForListOf(Topic.class).readValue(rows.getString("topics"));
             String continuation = rows.getString("continuation");
+            var recoveryExpiry = rows.getObject("recovery_expiry", OffsetDateTime.class);
             List<Card> cards = new ArrayList<>();
             do {
                 if (rows.getObject("id") != null) {
@@ -273,7 +303,8 @@ public class JdbcReviewStore implements ReviewStore {
                 studyDays,
                 topicTitle,
                 unintroduced,
-                continuation == null ? null : json.readValue(continuation, Continuation.class));
+                continuation == null ? null : json.readValue(continuation, Continuation.class),
+                recoveryExpiry == null ? null : Duration.between(now, recoveryExpiry.toInstant()).toMillis());
             return new QueueRead(queue, missingSchedules);
         });
     }

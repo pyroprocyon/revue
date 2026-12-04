@@ -116,7 +116,8 @@ public interface ReviewStore {
         List<StudyDay> studyDays,
         @Nullable String topicTitle,
         long unintroducedCards,
-        @Nullable Continuation continuation) {
+        @Nullable Continuation continuation,
+        @Nullable Long recoveryRefreshAfterMs) {
     }
 
     /** The projected queue and whether it includes new cards that still need stored schedules. */
