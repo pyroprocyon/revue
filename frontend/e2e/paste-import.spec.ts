@@ -403,6 +403,11 @@ test.describe('on a touch screen', () => {
       await page.screenshot({ path: info.outputPath('paste-keyboard-emulated.png') });
       const done = page.getByRole('button', { name: 'Finish editing card', exact: true });
       if (visualOnly) {
+        await answer.blur();
+        await expect(importButton).toBeVisible();
+        await expect(answer.locator('xpath=ancestor::li[1]')).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(question).toBeFocused();
         await done.tap();
         await page.evaluate(() => {
           const viewport = window.visualViewport!;

@@ -497,6 +497,7 @@ function scrollClearOfDock(element: HTMLElement | null, dock: HTMLElement | null
 }
 
 function scrollWithinEditor(editor: HTMLElement, element: HTMLElement) {
+  if (editor === element) return;
   const { top, bottom } = editor.getBoundingClientRect();
   const distance = scrollClearance(element, top, bottom);
   if (distance) editor.scrollTop += distance;
@@ -797,7 +798,8 @@ function InlineCardEditor({ dock, ...props }: CardEditorProps & { dock: RefObjec
     const card = editor.current;
     if (!card) return;
     const focused = document.activeElement;
-    const target = focused instanceof HTMLElement && card.contains(focused) ? focused : card.firstElementChild;
+    const target =
+      focused instanceof HTMLElement && focused !== card && card.contains(focused) ? focused : card.firstElementChild;
     if (target instanceof HTMLElement) {
       if (height !== undefined) scrollWithinEditor(card, target);
       else if (previousPin.current) scrollClearOfDock(target, dock.current);
@@ -808,6 +810,7 @@ function InlineCardEditor({ dock, ...props }: CardEditorProps & { dock: RefObjec
   return (
     <li
       ref={editor}
+      tabIndex={-1}
       data-preview-card={props.row.key}
       data-inline-editor=""
       data-keyboard-edit={keyboard ? '' : undefined}
