@@ -267,14 +267,13 @@ test.describe('phone deck rename', () => {
 });
 
 test.describe('phone card screen scroll containment', () => {
-  test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 763 } });
+  test.use({ hasTouch: true, viewport: { width: 390, height: 763 } });
 
-  test('a drag at the pane boundary after keyboard dismissal leaves the deck in place', async ({
+  test('scrolling at the pane boundary after keyboard dismissal leaves the deck in place', async ({
     page,
     pilot,
     browserName,
   }) => {
-    test.skip(browserName !== 'chromium', 'Trusted touch drags require Chromium CDP.');
     const learner = await registerDeckLearner(page, pilot.origin);
     const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
     const headers = { [headerName]: token, 'X-Revue-Learner': learner };
@@ -322,20 +321,25 @@ test.describe('phone card screen scroll containment', () => {
         editor: element.getBoundingClientRect().top,
       }));
     const initial = await position();
-    const touch = await page.context().newCDPSession(page);
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 8, y: 560 }] });
-    for (const y of [530, 490, 450, 415, 385]) {
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 8, y }] });
-      await page.evaluate(() => new Promise(requestAnimationFrame));
-      expect(await position()).toEqual(initial);
+    if (browserName === 'chromium') {
+      const touch = await page.context().newCDPSession(page);
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 8, y: 560 }] });
+      for (const y of [530, 490, 450, 415, 385]) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 8, y }] });
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        expect(await position()).toEqual(initial);
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await touch.detach();
+    } else {
+      await page.mouse.move(8, 560);
+      await page.mouse.wheel(0, 175);
     }
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.evaluate(async () => {
       await new Promise(requestAnimationFrame);
       await new Promise(requestAnimationFrame);
     });
     expect(await position()).toEqual(initial);
-    await touch.detach();
   });
 });
 
