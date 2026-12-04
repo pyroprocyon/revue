@@ -4,7 +4,7 @@ import { jsonResponse, renderApp, requestBodyJson, requestBodyText } from '../..
 import type { RatingRequest, StudyQueue } from '../application/reviews';
 import { lastConfirmedProfile } from '../../account/presentation/confirmedProfile';
 import { focusManager } from '@tanstack/react-query';
-import { deckKeys } from '../../../shared/cache/queryKeys';
+import { deckKeys, reviewKeys } from '../../../shared/cache/queryKeys';
 
 const card = {
   id: '23',
@@ -419,6 +419,16 @@ describe('saved daily study', () => {
     expect(await screen.findByRole('heading', { name: 'Daily new-card limit reached' })).toBeDefined();
     expect(screen.getByText('Plant life', { exact: true })).toBeDefined();
     expect(screen.getByText('You can start this topic’s new cards tomorrow.')).toBeDefined();
+  });
+
+  it('refreshes an empty batch when a saved daily limit makes cards available', async () => {
+    const server = api({ ...done, unintroducedCards: 4, topicTitle: 'Plant life' });
+    const { queryClient } = renderApp('/review/set-1/start');
+    await screen.findByRole('heading', { name: 'Daily new-card limit reached' });
+
+    server.setQueue(ready);
+    await act(() => queryClient.invalidateQueries({ queryKey: reviewKeys.all }));
+    expect(await screen.findByRole('heading', { name: card.question })).toBeDefined();
   });
 
   it('says no cards are ready when a due review finds none', async () => {

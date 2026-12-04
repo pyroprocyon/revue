@@ -48,7 +48,17 @@ function layoutViewportDrifted(viewport: VisualViewport) {
 }
 
 function realignLayoutViewport(viewport: VisualViewport) {
-  const visibleTop = Math.max(0, Math.round(viewport.pageTop));
-  window.scrollTo({ left: 0, top: visibleTop > 0 ? visibleTop - 1 : visibleTop + 1, behavior: 'instant' });
-  window.scrollTo({ left: 0, top: visibleTop, behavior: 'instant' });
+  const root = document.scrollingElement;
+  const scrollLimit = root ? root.scrollHeight - root.clientHeight : Infinity;
+  const needsScrollRoom = root instanceof HTMLElement && scrollLimit <= 0;
+  const visibleTop = Math.max(0, Math.min(scrollLimit, Math.round(viewport.pageTop)));
+  const minHeight = needsScrollRoom ? root.style.getPropertyValue('min-height') : '';
+  const priority = needsScrollRoom ? root.style.getPropertyPriority('min-height') : '';
+  if (needsScrollRoom) root.style.setProperty('min-height', `${root.clientHeight + 1}px`);
+  try {
+    window.scrollTo({ left: 0, top: visibleTop > 0 ? visibleTop - 1 : visibleTop + 1, behavior: 'instant' });
+    window.scrollTo({ left: 0, top: visibleTop, behavior: 'instant' });
+  } finally {
+    if (needsScrollRoom) root.style.setProperty('min-height', minHeight, priority);
+  }
 }

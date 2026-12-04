@@ -666,7 +666,8 @@ test('review session checks stay quiet and preserve the layout on iPhone SE', as
   await expect(page.getByText('Saved to your Library')).toBeVisible();
   await page.goto(await savedSetReviewPath(page));
   await page.getByText('Write an answer', { exact: false }).click();
-  await page.getByLabel('Your answer (optional)').fill('Keep my answer while checking the session');
+  const answer = page.getByLabel('Your answer (optional)');
+  await answer.fill('Keep my answer while checking the session');
 
   for (const [width, height, textSize] of [
     [375, 667, '100%'],
@@ -678,9 +679,10 @@ test('review session checks stay quiet and preserve the layout on iPhone SE', as
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
     await page.evaluate(async (size) => {
       document.documentElement.style.fontSize = size;
-      window.scrollTo({ top: 0, behavior: 'instant' });
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }, textSize);
+    await expect(answer).toBeFocused();
+    await expect(answer).toBeInViewport();
     const frame = page.locator('.review-card-frame');
     const before = await frame.boundingBox();
     let resume!: () => void;
@@ -710,7 +712,7 @@ test('review session checks stay quiet and preserve the layout on iPhone SE', as
       await response;
       await page.unroute('**/api/v1/me');
     }
-    await expect(page.getByLabel('Your answer (optional)')).toHaveValue('Keep my answer while checking the session');
+    await expect(answer).toHaveValue('Keep my answer while checking the session');
   }
 });
 

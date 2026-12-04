@@ -4,6 +4,7 @@ import { useOutletContext } from 'react-router';
 import { ReviewFailure, type RatingRequest, type ReviewGateway, type ReviewSelection } from '../application/reviews';
 import { untilNextStudyDay } from '../../../shared/product/studyRules';
 import { deckKeys, libraryKeys, pendingLoginKey, reviewKeys } from '../../../shared/cache/queryKeys';
+import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 
 const ReviewContext = createContext<ReviewGateway | null>(null);
 export function ReviewProvider({ gateway, children }: Readonly<{ gateway: ReviewGateway; children: ReactNode }>) {
@@ -86,11 +87,15 @@ export function useSubmitRating() {
 /** A review batch always starts from its own fresh queue. A later visit never reuses it. */
 export function useBatchQueue(selection: ReviewSelection) {
   const gateway = useReviewGateway();
+  const interactionsPaused = useContext(InteractionPausedContext);
   const visit = useId();
   const { username } = useOutletContext<{ username: string }>();
   return useQuery({
     queryKey: reviewKeys.batch(username, visit),
     queryFn: () => gateway.queue(selection),
+    enabled: !interactionsPaused,
+    // Confirming the same account can resume this visit without fetching its batch again.
+    staleTime: Infinity,
     retry: false,
     networkMode: 'always',
     gcTime: 0,
