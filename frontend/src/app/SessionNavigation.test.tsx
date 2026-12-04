@@ -97,14 +97,14 @@ describe('session-dependent navigation', () => {
       vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked });
       const session = pendingSession();
       renderApp('/');
-      expect(screen.queryByRole('heading', { name: 'Review before it’s due.' })).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toBeNull();
       expect(screen.queryByRole('status')).toBeNull();
       expect(await screen.findByRole('status')).toHaveProperty('textContent', 'Checking your session…');
       if (outcome === 'failed') await session.fail();
       else await session.finish(outcome === 'signed-in');
       expect(
         await screen.findByRole('heading', {
-          name: outcome === 'signed-in' ? 'Your review' : 'Review before it’s due.',
+          name: outcome === 'signed-in' ? 'Your review' : 'Get that ‘I know this’ feeling.',
         }),
       ).toBeDefined();
       expect(screen.queryByRole('status')).toBeNull();
@@ -129,12 +129,12 @@ describe('session-dependent navigation', () => {
   it('shows a guest the homepage at once, without a session notice', async () => {
     const session = pendingSession();
     renderApp('/');
-    expect(screen.getByRole('heading', { name: 'Review before it’s due.' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
     await session.finish(false);
     expect(await screen.findAllByRole('link', { name: 'Sign in' })).not.toHaveLength(0);
-    expect(screen.getByRole('heading', { name: 'Review before it’s due.' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toBeDefined();
     expect(screen.queryByRole('status')).toBeNull();
     expect(shouldWaitForSession()).toBe(false);
   });
@@ -142,7 +142,7 @@ describe('session-dependent navigation', () => {
   it('sends a signed-in learner from the homepage to Today and saves the hint when the browser had none', async () => {
     const session = pendingSession();
     renderApp('/');
-    expect(screen.getByRole('heading', { name: 'Review before it’s due.' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toBeDefined();
     await session.finish(true);
     await screen.findByRole('heading', { name: 'Your review' });
     expect(shouldWaitForSession()).toBe(true);
@@ -237,22 +237,14 @@ describe('session-dependent navigation', () => {
     if (heading === 'Biology') expect(await screen.findByRole('link', { name: 'Open Cell Biology' })).toBeDefined();
   });
 
-  it('scrolls an old desktop guide link after the session check mounts its section', async () => {
-    // A guest in a browser that was signed in before: the homepage waits, so the section mounts late.
+  it('opens the study guide for a legacy home link after the session check', async () => {
     saveSignedInHint(true);
     const session = pendingSession();
-    vi.stubGlobal('matchMedia', () => ({ matches: false }));
-    const scroll = vi.fn();
-    Element.prototype.scrollIntoView = scroll;
-    try {
-      renderApp('/#how-it-works');
-      expect(scroll).not.toHaveBeenCalled();
-      await session.finish(false);
-      const title = await screen.findByRole('heading', { name: 'How spaced repetition works' });
-      expect(scroll.mock.instances).toContain(title.closest('section'));
-    } finally {
-      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-    }
+    const { router } = renderApp('/#how-it-works');
+    expect(screen.queryByRole('heading', { name: 'How spaced repetition works' })).toBeNull();
+    await session.finish(false);
+    await screen.findByRole('heading', { level: 1, name: 'How spaced repetition works' });
+    expect(router.state.location.pathname).toBe('/how-it-works');
   });
 
   it('retains confirmed public navigation through a failed recheck and updates after confirmed sign-out', async () => {

@@ -1,4 +1,3 @@
-import { pageTitle } from '../../../shared/ui/LayoutParts';
 import type { ReactNode } from 'react';
 import { ArrowRight, ChevronLeft } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -51,14 +50,8 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
   const backClass = 'pressable header-link -ml-2 max-w-full';
 
   return (
-    <PageLayout
-      top={
-        <div className="mx-auto">
-          <HomeLink />
-        </div>
-      }
-    >
-      <article className="mx-auto w-full max-w-[42rem] pt-3 pb-2 sm:pt-6">
+    <PageLayout top={<HomeLink />}>
+      <article className="w-full max-w-(--public-reading-width)">
         <header>
           <div className="mb-1 min-h-12">
             {helpDepth > 0 ? (
@@ -79,11 +72,11 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
               )
             )}
           </div>
-          <h1 {...headingFocus} className={`${pageTitle} wrap-anywhere outline-none sm:text-4xl`}>
+          <h1 {...headingFocus} className="public-page-title wrap-anywhere outline-none">
             {policies[page].title}
           </h1>
         </header>
-        <div className="mt-4 space-y-4 text-body text-muted sm:mt-6 sm:space-y-6">{children}</div>
+        <div className="mt-(--public-page-gap) space-y-4 text-body text-muted sm:space-y-6">{children}</div>
         <nav aria-label="Policy navigation" className="mt-3 flex justify-end border-t border-line">
           <PolicyCrossLink to={other.path}>{other.title}</PolicyCrossLink>
         </nav>
@@ -94,8 +87,8 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
 
 export function PolicySection({ id, title, children }: Readonly<{ id?: string; title: string; children: ReactNode }>) {
   return (
-    <section id={id} className="space-y-1.5">
-      <h2 className="text-body font-bold tracking-tight text-ink">{title}</h2>
+    <section id={id} className="space-y-1.5 not-first:border-t not-first:border-line not-first:pt-4">
+      <h2 className="text-[1.1875rem] font-bold tracking-tight text-ink">{title}</h2>
       {children}
     </section>
   );

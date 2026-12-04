@@ -1,4 +1,3 @@
-import { pageTitle } from '../../../shared/ui/LayoutParts';
 import { LinkedRowText } from './CollectionPreviewParts';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
@@ -12,6 +11,7 @@ import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { PageLayout } from '../../../shared/ui/PageLayout';
 import { setPath } from '../../../shared/navigation/paths';
+import { ReviewerSubjectIcon } from './ReviewerSubjectIcon';
 
 /** "Browse reviewers" opens this list. Each set opens its preview, where the trial starts. */
 export function SetsPage() {
@@ -36,10 +36,10 @@ export function SetsPage() {
   }
   const items = publicSets.data ?? [];
   return (
-    <PageLayout top={top} compactOnDesktop>
-      <section className="pt-2">
-        <h1 className={pageTitle}>Reviewers</h1>
-        <p className="mt-2 text-body text-muted">Try a five-card practice session.</p>
+    <PageLayout top={top}>
+      <section>
+        <h1 className="public-page-title">Reviewers</h1>
+        <p className="mt-3 text-body text-muted">Try a five-card practice session.</p>
         {publicSets.isPending && (
           <WhenSlow>
             <LoadingPlaceholder kind="rows" blue className="mt-6">
@@ -47,7 +47,10 @@ export function SetsPage() {
             </LoadingPlaceholder>
           </WhenSlow>
         )}
-        <ul aria-busy={publicSets.isPending} className={`mt-6 grid gap-3 ${items.length > 0 ? 'loading-reveal' : ''}`}>
+        <ul
+          aria-busy={publicSets.isPending}
+          className={`reviewer-list mt-(--public-page-gap) grid gap-3 ${items.length > 0 ? 'loading-reveal' : ''}`}
+        >
           {items.map((publicSet) => (
             <li key={publicSet.setKey} className="min-w-0">
               <SetChoice publicSet={publicSet} />
@@ -63,15 +66,11 @@ function SetChoice({ publicSet }: Readonly<{ publicSet: PublicSet }>) {
   return (
     <Link
       to={setPath(publicSet.setKey)}
-      className="reviewer-choice pressable flex items-center gap-3 rounded-card bg-surface p-compact-gutter shadow-card sm:p-6"
+      className="reviewer-choice public-page-card pressable flex h-full items-start gap-3 rounded-card p-(--public-card-padding)"
     >
+      <ReviewerSubjectIcon subject={publicSet.subject} />
       <LinkedRowText title={publicSet.title} description={publicSet.description} />
-      <ChevronRight
-        aria-hidden="true"
-        size={24}
-        strokeWidth={2}
-        className="hidden shrink-0 text-muted @min-[20rem]:block"
-      />
+      <ChevronRight aria-hidden="true" size={20} className="shrink-0 self-center text-accent" />
     </Link>
   );
 }

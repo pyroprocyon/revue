@@ -1,4 +1,5 @@
 import { ChevronLeft } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { ACCOUNT_PATH, TODAY_PATH, HOME_PATH, PUBLISHED_PATH, SETS_PATH, signInPath } from '../navigation/paths';
 import { usePublicSession } from '../navigation/publicSession';
@@ -67,7 +68,10 @@ export function BackButton({ label, fallbackPath, className = '' }: Readonly<Bac
   );
 }
 
-export function AccountHeaderLink({ appearance = 'text' }: Readonly<{ appearance?: 'text' | 'account' }>) {
+export function AccountHeaderLink({
+  appearance = 'text',
+  leading,
+}: Readonly<{ appearance?: 'text' | 'account'; leading?: ReactNode }>) {
   const location = useLocation();
   const session = usePublicSession();
   const className = appearance === 'account' ? accountOutlinedButton : 'pressable header-link -mr-2 ml-auto';
@@ -75,11 +79,13 @@ export function AccountHeaderLink({ appearance = 'text' }: Readonly<{ appearance
   if (session === 'signed-in')
     return (
       <Link to={ACCOUNT_PATH} className={className}>
+        {leading}
         Account
       </Link>
     );
   return (
     <Link to={signInPath(location.pathname)} className={className}>
+      {leading}
       Sign in
     </Link>
   );

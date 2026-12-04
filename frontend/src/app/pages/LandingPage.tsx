@@ -1,38 +1,43 @@
-import { pageTitle } from '../../shared/ui/LayoutParts';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight } from 'lucide-react';
-import { useCallback, useEffect } from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  Brain,
+  ChartNoAxesColumnIncreasing,
+  LogIn,
+  Menu,
+  UserRoundPlus,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react';
+import { useEffect, useId, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import { usePublicContentQueries } from '../../features/catalog/presentation/PublicContentProvider';
-import { createAccountButton, indigoGlassButton } from '../../shared/ui/buttonStyles';
-import { AccountHeaderLink, HomeLink } from '../../shared/ui/HeaderLinks';
 import { SampleCard } from '../../features/study/presentation/SampleCard';
-import { REVIEW_STEPS_INTRO, REVIEW_STEPS_TITLE, ReviewSteps } from '../../features/study/presentation/ReviewSteps';
+import { HOW_IT_WORKS_PATH, JOIN_PATH, SETS_PATH, TODAY_PATH } from '../../shared/navigation/paths';
 import { usePublicSession } from '../../shared/navigation/publicSession';
 import { shouldWaitForSession } from '../../shared/navigation/signedInHint';
-import { LandingLayout } from './LandingLayout';
+import { blueAccentButton, indigoGlassButton } from '../../shared/ui/buttonStyles';
+import { AccountHeaderLink, HomeLink } from '../../shared/ui/HeaderLinks';
 import { SessionCheckScreen } from '../../shared/ui/MessageScreen';
-import { TODAY_PATH, HOW_IT_WORKS_PATH, JOIN_PATH, SETS_PATH } from '../../shared/navigation/paths';
+import { LandingLayout } from './LandingLayout';
 
-// Compact phones use a two-line hero; narrower screens and enlarged text can scroll.
-// At the lg breakpoint, the sample sits beside the hero and the explanation follows inline.
-
-const HOW_IT_WORKS_SECTION = 'how-it-works';
+const STUDY_BENEFITS = [
+  { title: 'See what you know.', description: 'Test yourself before checking the answer.', icon: Brain },
+  {
+    title: 'Know what to review.',
+    description: "Revue brings cards back when they're due.",
+    icon: ChartNoAxesColumnIncreasing,
+  },
+  { title: 'Find your study rhythm.', description: 'See your study days add up.', icon: Zap },
+];
 
 export function LandingPage() {
   const { hash } = useLocation();
   const session = usePublicSession();
   const { onboardingSetsQuery } = usePublicContentQueries();
   const queryClient = useQueryClient();
-  const scrollToGuide = useCallback(
-    (section: HTMLElement | null) => {
-      // The section may mount after ScrollOnNavigation has already handled this URL.
-      if (hash === `#${HOW_IT_WORKS_SECTION}`) section?.scrollIntoView();
-    },
-    [hash],
-  );
 
-  // Most visitors tap "Browse reviewers" next, so the list of sets loads now and opens at once.
   useEffect(() => {
     if (session !== 'signed-out') return;
     void queryClient.query(onboardingSetsQuery).catch(() => {
@@ -40,112 +45,99 @@ export function LandingPage() {
     });
   }, [queryClient, onboardingSetsQuery, session]);
 
-  // A missing hint allows immediate guest entry; unreadable storage must wait for the session.
   if (session === 'checking' && shouldWaitForSession()) return <SessionCheckScreen />;
-
-  // Old section links still work on phones, where the inline explanation is now hidden.
-  if (
-    hash === `#${HOW_IT_WORKS_SECTION}` &&
-    (session === 'signed-in' || window.matchMedia('(width < 64rem)').matches)
-  ) {
-    return <Navigate to={HOW_IT_WORKS_PATH} replace />;
-  }
-
+  if (hash === '#how-it-works') return <Navigate to={HOW_IT_WORKS_PATH} replace />;
   if (session === 'signed-in') return <Navigate to={TODAY_PATH} replace />;
 
   return (
-    <LandingLayout
-      top={
-        <>
-          <HomeLink />
-          <Link
-            to={HOW_IT_WORKS_PATH}
-            className="pressable -mr-2 ml-auto inline-flex min-h-12 items-center rounded-full px-2 text-label font-medium text-muted hover:text-accent lg:hidden"
-          >
-            How it works
-          </Link>
-          <AccountActions className="ml-auto hidden auto-cols-fr grid-flow-col gap-3 py-1 lg:grid" />
-        </>
-      }
-      actions={<LandingActions />}
-    >
-      <section className="landing-intro flex w-full flex-1 flex-col gap-3.5 max-sm:pt-3.5 sm:max-lg:justify-center-safe lg:grid lg:flex-none lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-16 lg:pt-14">
-        <HeroText />
+    <LandingLayout top={<LandingNavigation showAccountLinks={session === 'signed-out'} />}>
+      <section aria-labelledby="landing-heading" className="landing-intro">
+        <div className="landing-hero min-w-0">
+          <h1 id="landing-heading" className="public-page-title public-page-title-accent landing-title">
+            <span>Get that</span> <span className="public-page-emphasis landing-title-quote">‘I know this’</span>{' '}
+            <span>feeling.</span>
+          </h1>
+          <div className="landing-message">
+            <p className="landing-lead font-bold">Feel ready for whatever you're learning next.</p>
+            <p className="landing-copy text-muted">Remember more, one question at a time.</p>
+            <Link to={SETS_PATH} className={`${indigoGlassButton} landing-start`}>
+              Start studying
+              <ArrowRight aria-hidden="true" className="shrink-0" size={20} />
+            </Link>
+          </div>
+        </div>
         <SampleCard />
       </section>
-      <section
-        ref={scrollToGuide}
-        id={HOW_IT_WORKS_SECTION}
-        aria-labelledby={`${HOW_IT_WORKS_SECTION}-heading`}
-        className="@container hidden scroll-mt-6 lg:block lg:pt-20 lg:pb-12"
-      >
-        <h2
-          id={`${HOW_IT_WORKS_SECTION}-heading`}
-          className={`${pageTitle} text-balance lg:text-title-lg lg:tracking-[-0.02em]`}
-        >
-          {REVIEW_STEPS_TITLE}
-        </h2>
-        <p className="mt-3 max-w-2xl text-body text-muted lg:text-[1.1875rem]">{REVIEW_STEPS_INTRO}</p>
-        <div className="mt-8">
-          <ReviewSteps />
-        </div>
-      </section>
+      <ul aria-label="Study with Revue" className="landing-benefits">
+        {STUDY_BENEFITS.map(({ title, description, icon: Icon }) => (
+          <li key={title}>
+            <span className="landing-benefit-icon icon-tile grid shrink-0 place-items-center bg-accent-soft text-accent">
+              <Icon aria-hidden="true" className="size-6" />
+            </span>
+            <div>
+              <p className="font-bold">{title}</p>
+              <p className="landing-benefit-description mt-1 text-muted">{description}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
     </LandingLayout>
   );
 }
 
-function HeroText() {
+function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: boolean }>) {
+  const menuId = useId();
   return (
-    <div className="landing-hero min-w-0">
-      <h1 className="landing-hero-title text-hero font-extrabold tracking-[-0.03em] max-sm:text-hero-compact max-lg:leading-[0.96] max-lg:tracking-[-0.045em] lg:text-hero-lg">
-        <span className="lg:block">Review</span> <span className="lg:block">before</span>{' '}
-        <span className="block text-accent">it’s due.</span>
-      </h1>
-      <div className="landing-hero-copy mt-2.5 sm:mt-4 lg:mt-9">
-        <p className="text-lead font-bold text-balance max-sm:text-xl/6 lg:text-lead-lg">
-          You do the thinking. Revue handles the timing.
-        </p>
-        <p className="mt-2 max-w-xl text-body tracking-[0.01em] text-muted max-sm:text-base/6 sm:max-lg:text-balance lg:mt-3 lg:text-[1.3125rem] lg:leading-[1.45]">
-          Got an answer in mind? Flip the card, see how close you got, and rate it.
-        </p>
+    <>
+      <HomeLink />
+      <nav aria-label="Study" className="landing-study-nav">
+        <HowItWorksLink />
+      </nav>
+      <nav aria-label="Account" className={`landing-accounts ${showAccountLinks ? '' : 'invisible'}`}>
+        <AccountHeaderLink appearance="account" />
+        <Link to={JOIN_PATH} className={indigoGlassButton}>
+          Create account
+        </Link>
+      </nav>
+      <div className="landing-menu">
+        <button
+          type="button"
+          aria-label="Menu"
+          popoverTarget={menuId}
+          className="pressable grid size-12 place-items-center rounded-full"
+        >
+          <Menu aria-hidden="true" size={24} />
+        </button>
+        <nav id={menuId} popover="auto" aria-label="Menu" className="landing-menu-links rounded-card">
+          <HowItWorksLink leading={<LandingMenuIcon icon={BookOpen} />} />
+          {showAccountLinks && (
+            <div className="landing-menu-accounts border-t border-line">
+              <AccountHeaderLink leading={<LandingMenuIcon icon={LogIn} />} />
+              <Link to={JOIN_PATH} className={`${blueAccentButton} landing-menu-create`}>
+                <LandingMenuIcon icon={UserRoundPlus} />
+                Create account
+              </Link>
+            </div>
+          )}
+        </nav>
       </div>
-      <div className="landing-browse-in-hero mt-8 hidden lg:block">
-        <BrowseSetsButton />
-      </div>
-    </div>
+    </>
   );
 }
 
-function LandingActions() {
+function HowItWorksLink({ leading }: Readonly<{ leading?: ReactNode }>) {
   return (
-    <div className="grid gap-action-gap">
-      <div className="landing-browse-in-footer">
-        <BrowseSetsButton />
-      </div>
-      <AccountActions className="flex flex-wrap gap-action-gap" />
-    </div>
-  );
-}
-
-function AccountActions({ className }: Readonly<{ className: string }>) {
-  const session = usePublicSession();
-  // The links keep their space while the session is checked, so the page does not shift when they appear.
-  const visibility = session === 'checking' ? 'invisible' : '';
-  return (
-    <nav aria-label="Account" className={`${className} ${visibility}`}>
-      <AccountHeaderLink appearance="account" />
-      <Link to={JOIN_PATH} className={createAccountButton}>
-        Create account
-      </Link>
-    </nav>
-  );
-}
-
-function BrowseSetsButton() {
-  return (
-    <Link to={SETS_PATH} className={`${indigoGlassButton} w-full lg:min-h-14 lg:w-auto lg:gap-3 lg:px-6`}>
-      <span className="lg:text-xl/7">Browse reviewers</span>
-      <ArrowRight aria-hidden="true" className="shrink-0" size={20} />
+    <Link to={HOW_IT_WORKS_PATH} className="pressable">
+      {leading}
+      How it works
     </Link>
+  );
+}
+
+function LandingMenuIcon({ icon: Icon }: Readonly<{ icon: LucideIcon }>) {
+  return (
+    <span aria-hidden="true" className="landing-menu-icon">
+      <Icon size={16} />
+    </span>
   );
 }

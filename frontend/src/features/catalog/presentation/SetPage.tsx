@@ -20,7 +20,7 @@ import { BackButton, HomeLink, ReviewerCatalogLink } from '../../../shared/ui/He
 import { LoadFailed } from '../../../shared/ui/LoadFailed';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { MessageScreen } from '../../../shared/ui/MessageScreen';
-import { ActionRow, pageTitle } from '../../../shared/ui/LayoutParts';
+import { ActionRow } from '../../../shared/ui/LayoutParts';
 import { PageLayout } from '../../../shared/ui/PageLayout';
 import { ShareLinks } from '../../../shared/ui/ShareLinks';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
@@ -73,7 +73,7 @@ export function SetPage({ preloadTrialPage }: Readonly<{ preloadTrialPage: () =>
   }
   return (
     <div className="reviewer-preview">
-      <PageLayout top={<SetPreviewNavigation />} compactOnDesktop>
+      <PageLayout top={<SetPreviewNavigation />}>
         {publicSet.isPending ? (
           <WhenSlow>
             <LoadingPlaceholder kind="preview" blue className="mt-3">
@@ -154,7 +154,7 @@ function SetDetails({
 
   return (
     <article
-      className="set-detail mt-3"
+      className="set-detail"
       data-published={publicSet.saveAllowed || undefined}
       data-loading-slot={checkingTrial ? 'trial-availability' : undefined}
     >
@@ -163,7 +163,7 @@ function SetDetails({
           <ReviewerSubjectIcon subject={publicSet.subject} />
           {publicSet.saveAllowed ? 'Reviewer' : 'Practice only'}
         </p>
-        <h1 className={`mt-3 ${pageTitle} wrap-anywhere`}>{publicSet.title}</h1>
+        <h1 className="public-page-title mt-3 wrap-anywhere">{publicSet.title}</h1>
         <FactLine
           facts={[`Published by ${publicSet.publisherName}`, cardCountLabel(publicSet.cardCount)]}
           className="mt-1.5 text-support font-medium text-muted"
@@ -171,7 +171,7 @@ function SetDetails({
         {publicSet.description && <p className="mt-3 max-w-[54ch] text-body text-muted">{publicSet.description}</p>}
       </header>
       {showSample && (
-        <section className="set-detail-sample">
+        <section className="set-detail-sample public-page-card rounded-card">
           <h2 id={sampleHeadingId} className="flex items-center gap-2 text-support font-semibold text-saved-set">
             <Layers2 aria-hidden="true" className="size-4 shrink-0" />
             Sample question
@@ -184,7 +184,7 @@ function SetDetails({
               <p className="whitespace-pre-wrap wrap-anywhere">{question}</p>
             </section>
           ) : (
-            <div data-loading-slot="sample" className="mt-2 flex min-h-[1lh] items-center text-section">
+            <div data-loading-slot="sample" className="set-detail-question flex min-h-[1lh] items-center">
               <WhenSlow>
                 <span className="loading-bar" data-loading-indicator aria-hidden="true" />
                 <output className="sr-only">Loading the sample question…</output>

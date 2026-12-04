@@ -18,7 +18,7 @@ const CATALOG_STARTUP =
 const APP_HELPERS =
   /[\\/]src[\\/]shared[\\/](?:randomUuid|navigation[\\/](?:paths|publicSession|sessionChanges)|http[\\/]sameOriginRequest|product[\\/]studyRules)\.tsx?$/;
 const SHARED_UI_HELPERS =
-  /[\\/]src[\\/]shared[\\/]ui[\\/](?:BrandMark|buttonStyles|Disclosure|EmptyStatePanel|FocusRequestContext|IconButton|InlineConfirmation|LayoutParts|SearchField|SearchResultStatus|useFirstLoadNotice)\.tsx?$/;
+  /[\\/]src[\\/]shared[\\/]ui[\\/](?:BrandMark|buttonStyles|Disclosure|EmptyStatePanel|FocusRequestContext|IconButton|InlineConfirmation|LayoutParts|SearchField|SearchResultStatus|useActionFrame|useFirstLoadNotice)\.tsx?$/;
 const SHARED_UI_PATTERNS = /[\\/]src[\\/]shared[\\/]ui[\\/](?:CardDetailContent|NativeDialog|SegmentedChoice)\.tsx?$/;
 const KEYBOARD_UI =
   /[\\/]src[\\/]shared[\\/]ui[\\/](?:observeTouchPointer|textEntryField|useFocusWithoutPageScroll|useSoftwareKeyboard)\.ts$/;

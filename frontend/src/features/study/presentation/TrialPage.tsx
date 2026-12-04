@@ -118,7 +118,7 @@ function Trial({ setKey, initialContent }: Readonly<{ setKey: string; initialCon
   }
 
   return (
-    <StudyLayout top={<TrialHeader setKey={setKey} title={content.setTitle} />}>
+    <StudyLayout top={<TrialHeader setKey={setKey} title={content.setTitle} />} trial>
       <h1 className="sr-only">Try {cardCount} cards</h1>
       <div data-trial className="review-flow loading-reveal pt-(--review-card-top-gap) pb-4 sm:pb-6">
         {/* A new key per card, so each card starts on its front instead of turning back over. */}
@@ -165,7 +165,7 @@ function TrialFinished({ setKey, cards, ratings }: Readonly<TrialFinishedProps>)
     <PageLayout top={<HomeLink />}>
       <StudyCompletionPanel
         as="div"
-        className="trial-result mx-auto mt-3 w-full max-w-study overflow-clip rounded-card border border-line bg-surface shadow-card"
+        className="trial-result public-page-card mx-auto w-full max-w-study overflow-clip rounded-card"
         summary={
           <header className="trial-result-heading p-compact-gutter sm:p-6">
             <div className="flex flex-wrap items-center gap-3">

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { historySet, natureSet } from '../test/fixtures';
 import { jsonResponse, renderApp, stubFetch } from '../test/renderApp';
@@ -31,10 +31,10 @@ describe('App', () => {
         }),
       );
       renderApp('/');
-      expect(screen.queryByRole('heading', { name: 'Review before it’s due.' })).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toBeNull();
       expect(screen.queryByRole('status')).toBeNull();
       expect(await screen.findByRole('status')).toHaveProperty('textContent', 'Checking your session…');
-      expect(screen.queryByRole('heading', { name: 'Review before it’s due.' })).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toBeNull();
 
       await act(async () =>
         finish(
@@ -43,7 +43,7 @@ describe('App', () => {
       );
       expect(
         await screen.findByRole('heading', {
-          name: session === 'signed-in' ? 'Your review' : 'Review before it’s due.',
+          name: session === 'signed-in' ? 'Your review' : 'Get that ‘I know this’ feeling.',
         }),
       ).toBeDefined();
       // Only a confirmed guest answer clears the hint; a failed check keeps it.
@@ -95,13 +95,16 @@ describe('App', () => {
     stubFetch(200, [historySet, natureSet]);
     renderApp('/');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Review before it’s due.' })).toBeDefined();
-    expect(screen.getByText('You do the thinking. Revue handles the timing.')).toBeDefined();
-    // CSS shows the hero or footer link according to the rendered layout.
-    const browseLinks = screen.getAllByRole('link', { name: 'Browse reviewers' });
-    expect(browseLinks.map((link) => link.getAttribute('href'))).toEqual(['/sets', '/sets']);
-    expect(screen.queryByText(/free/i)).toBeNull();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Get that ‘I know this’ feeling.' })).toBeDefined();
+    expect(screen.getByText("Feel ready for whatever you're learning next.")).toBeDefined();
+    expect(screen.getByText('Remember more, one question at a time.')).toBeDefined();
+    expect(screen.queryByText(/\b(?:free|plus)\b/i)).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Help and policies' })).toBeNull();
+    const start = screen.getByRole('link', { name: 'Start studying' });
+    expect(start.getAttribute('href')).toBe('/sets');
+    expect(screen.queryByRole('link', { name: 'Reviewers', hidden: true })).toBeNull();
+    fireEvent.click(start);
+    expect(await screen.findByRole('heading', { name: 'Reviewers' })).toBeDefined();
   });
 
   it('opens the invitation explanation from home and lets visitors continue browsing', async () => {
@@ -127,16 +130,7 @@ describe('App', () => {
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/v1/auth/session', expect.anything());
   });
 
-  it('uses "review" as an action only in the headline', async () => {
-    stubFetch(200, [historySet, natureSet]);
-    renderApp('/');
-
-    const mentions = await screen.findAllByText(/\breview\b/i);
-    expect(mentions).toHaveLength(1);
-    expect(mentions[0].closest('h1')).not.toBeNull();
-  });
-
-  it('loads the list of sets in the background, so Browse reviewers opens without waiting', async () => {
+  it('loads the list of sets in the background, so Start studying opens without waiting', async () => {
     const fetchMock = stubFetch(200, [historySet, natureSet]);
 
     renderApp('/');
@@ -146,14 +140,13 @@ describe('App', () => {
     );
   });
 
-  it('offers the guide inline on desktop and opens the separate page from the phone link', async () => {
+  it('opens the study guide and lets visitors continue browsing', async () => {
     stubFetch(200, [historySet, natureSet]);
     renderApp('/');
 
-    expect(
-      (await screen.findByRole('heading', { level: 2, name: 'How spaced repetition works' })).closest('section')?.id,
-    ).toBe('how-it-works');
-    fireEvent.click(screen.getByRole('link', { name: 'How it works' }));
+    const studyNav = await screen.findByRole('navigation', { name: 'Study', hidden: true });
+    const guideLink = within(studyNav).getByText('How it works');
+    fireEvent.click(guideLink);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'How spaced repetition works' })).toBeDefined();
     expect(screen.getByText('Answer from memory.')).toBeDefined();
@@ -161,12 +154,13 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Reviewers' })).toBeDefined();
   });
 
-  it('shows a sample card from the sets with the real rating look, and nothing to press', async () => {
+  it('shows an illustrative card, rating and schedule with nothing to press', async () => {
     stubFetch(200, [historySet, natureSet]);
     renderApp('/');
 
     const sample = await screen.findByRole('figure', { name: 'Sample card' });
-    expect(sample.textContent).toContain('Who wrote Noli Me Tangere?');
+    expect(within(sample).getByText('Why do we see lightning before hearing thunder?')).toBeDefined();
+    expect(within(sample).getByText('Light travels much faster than sound.')).toBeDefined();
     expect(sample.textContent).toContain('Hard: Right, with effort');
     expect(sample.textContent).toContain('Comes back');
     expect(sample.textContent).toContain('Example schedule');

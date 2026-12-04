@@ -63,7 +63,7 @@ for (const width of [375, 1366]) {
     try {
       await page.goto('/');
       await page.screenshot({ path: info.outputPath('home-session-pending.png'), fullPage: true });
-      await expect(page.getByRole('heading', { name: 'Review before it’s due.' })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toHaveCount(0);
       await expect(page.getByRole('status')).toHaveText('Checking your session…');
       await page.screenshot({ path: info.outputPath('home-session-loading.png'), fullPage: true });
       release();
@@ -83,7 +83,7 @@ test('a learner registers with six characters, reloads, signs out and signs back
   pilot,
 }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Review before it’s due.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toBeVisible();
   expect(await context.cookies()).toHaveLength(0);
   await page.goto(pilot.origin + '/i#old-code');
   await expect(page).not.toHaveURL(/#/);
@@ -239,6 +239,7 @@ test('public account and policy pages keep one contact route without account coo
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/');
     await expect(page.getByRole('navigation', { name: 'Help and policies' })).toHaveCount(0);
+    if (width < 768) await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
     for (const route of ['/sign-in', '/privacy', '/terms']) {
       await page.goto(route);
@@ -658,7 +659,7 @@ test('signed-in navigation keeps every public route connected to Today', async (
   await signOut(page);
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await page.getByRole('link', { name: 'Revue', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Review before it’s due.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Create account', exact: true })).toBeVisible();
 });
