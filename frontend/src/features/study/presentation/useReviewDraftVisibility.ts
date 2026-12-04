@@ -1,9 +1,33 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, type RefObject } from 'react';
+import {
+  followsSoftwareKeyboard,
+  useSoftwareKeyboard,
+  visibleViewportEdges,
+} from '../../../shared/ui/useSoftwareKeyboard';
+import { useFocusWithoutPageScroll } from '../../../shared/ui/useFocusWithoutPageScroll';
 
 const DRAFT_CLEARANCE = 8;
 const SCROLL_ROOM = '--review-draft-scroll-room';
+const KEYBOARD_TOP = '--keyboard-viewport-top';
+const KEYBOARD_HEIGHT = '--keyboard-viewport-height';
 
 export function useReviewDraftVisibility(editorRef: RefObject<HTMLDetailsElement | null>, canEdit: boolean) {
+  const keyboard = useSoftwareKeyboard(editorRef);
+  useFocusWithoutPageScroll(editorRef);
+
+  useLayoutEffect(() => {
+    const layout = editorRef.current?.closest<HTMLElement>('.study-layout');
+    if (!layout || !keyboard || !canEdit) return;
+    layout.dataset.keyboardOpen = '';
+    layout.style.setProperty(KEYBOARD_TOP, `${keyboard.top}px`);
+    layout.style.setProperty(KEYBOARD_HEIGHT, `${keyboard.height}px`);
+    return () => {
+      delete layout.dataset.keyboardOpen;
+      layout.style.removeProperty(KEYBOARD_TOP);
+      layout.style.removeProperty(KEYBOARD_HEIGHT);
+    };
+  }, [editorRef, keyboard, canEdit]);
+
   useEffect(() => {
     if (!canEdit) return;
     const editor = editorRef.current;
@@ -44,7 +68,7 @@ function trackDraft(editor: HTMLDetailsElement, draft: HTMLTextAreaElement, cont
       frame = undefined;
       revealRequested = false;
       if (!editor.open) return;
-      keepDraftVisible(editor, draft, content, flow, viewport, reveal);
+      keepDraftVisible(editor, draft, content, flow, reveal);
       if (
         question &&
         question.scrollHeight > question.clientHeight &&
@@ -95,15 +119,15 @@ function keepDraftVisible(
   draft: HTMLTextAreaElement,
   content: HTMLElement,
   flow: HTMLElement,
-  viewport: VisualViewport | null,
   reveal: boolean,
 ) {
   const scrollArea = getComputedStyle(content).overflowY === 'auto' ? content : null;
   const bounds = scrollArea?.getBoundingClientRect();
-  const viewportTop = viewport?.offsetTop ?? 0;
-  const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
-  const top = Math.max(bounds?.top ?? 0, viewportTop) + DRAFT_CLEARANCE;
-  const bottom = Math.min(bounds?.bottom ?? viewportBottom, viewportBottom) - DRAFT_CLEARANCE;
+  const focused = document.activeElement === draft;
+  const { top: viewportTop, bottom: viewportBottom } = visibleViewportEdges(focused);
+  const visible = visibleContentEdges(content, bounds, viewportTop, viewportBottom);
+  const top = visible.top + DRAFT_CLEARANCE;
+  const bottom = visible.bottom - DRAFT_CLEARANCE;
   const height = bottom - top;
   if (height <= 0) return;
 
@@ -111,7 +135,6 @@ function keepDraftVisible(
   const panelFits = panel.height <= height;
   if (!reveal && (!panelFits || panel.bottom >= bottom - 1)) return;
 
-  const focused = document.activeElement === draft;
   const target = panelFits || !focused ? panel : draft.getBoundingClientRect();
   const distance =
     scrollArea && panelFits ? panel.bottom - bottom : nearestVisibleDistance(target, top, bottom, focused);
@@ -126,6 +149,19 @@ function keepDraftVisible(
     else flow.style.removeProperty(SCROLL_ROOM);
   }
   if (Math.abs(distance) > 1) (scrollArea ?? window).scrollTo({ top: scrollTop + distance, behavior: 'instant' });
+}
+
+function visibleContentEdges(
+  content: HTMLElement,
+  bounds: DOMRect | undefined,
+  viewportTop: number,
+  viewportBottom: number,
+) {
+  if (bounds && followsSoftwareKeyboard(content)) return { top: bounds.top, bottom: bounds.bottom };
+  return {
+    top: Math.max(bounds?.top ?? 0, viewportTop),
+    bottom: Math.min(bounds?.bottom ?? viewportBottom, viewportBottom),
+  };
 }
 
 function nearestVisibleDistance(target: DOMRect, top: number, bottom: number, focused: boolean) {

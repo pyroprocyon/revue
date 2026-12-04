@@ -70,6 +70,26 @@ async function expectCardFieldClear(field: Locator) {
   await expect(field).toBeFocused();
 }
 
+async function panVisualViewport(page: Page, offsetTop: number) {
+  await page.evaluate((top) => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, 'offsetTop', { configurable: true, value: top });
+    viewport.dispatchEvent(new Event('scroll'));
+  }, offsetTop);
+}
+
+async function expectScreenOnVisibleArea(screen: Locator) {
+  await expect
+    .poll(() =>
+      screen.evaluate((element) => {
+        const { offsetTop, height } = window.visualViewport!;
+        const bounds = element.getBoundingClientRect();
+        return Math.abs(bounds.top - offsetTop) < 1 && Math.abs(bounds.bottom - (offsetTop + height)) < 1;
+      }),
+    )
+    .toBe(true);
+}
+
 async function rateShownCard(page: Page, answer: string) {
   await page.getByRole('button', { name: 'Show answer' }).click();
   await expect(page.getByRole('heading', { name: answer, exact: true })).toBeFocused();
@@ -138,6 +158,13 @@ for (const device of [
         await expectCardFieldClear(field);
 
         if (device.name === 'phone') {
+          const screen = page.getByRole('dialog', { name: title, exact: true });
+          await expectScreenOnVisibleArea(screen);
+          await panVisualViewport(page, device.height - device.keyboardViewport);
+          await expectScreenOnVisibleArea(screen);
+          await expectCardFieldClear(field);
+          await panVisualViewport(page, 55);
+          await expectScreenOnVisibleArea(screen);
           await field.fill(Array.from({ length: 30 }, (_, index) => `Explanation ${index + 1}.`).join('\n'));
           await field.evaluate((input) => {
             const textarea = input as HTMLTextAreaElement;
@@ -159,6 +186,19 @@ for (const device of [
             )
             .toBe(true);
           await expect(field).toBeFocused();
+
+          // iOS 26 can keep reporting the shrunken viewport after its keyboard closes.
+          await field.blur();
+          await expect
+            .poll(() =>
+              screen.evaluate((element) => ({
+                height: Math.round(element.getBoundingClientRect().height),
+                scrollRoom: element
+                  .querySelector<HTMLElement>('.card-screen-body')!
+                  .style.getPropertyValue('--touch-field-scroll-room'),
+              })),
+            )
+            .toEqual({ height: device.height, scrollRoom: '' });
         }
 
         if (device.name === 'tablet') {
@@ -184,6 +224,47 @@ for (const device of [
     });
   });
 }
+
+test.describe('phone deck rename', () => {
+  test.use({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 763 },
+    screen: { width: 390, height: 844 },
+  });
+
+  test('Rename deck moves into the area above the keyboard', async ({ page, pilot }) => {
+    await seedActionDecks(page, pilot.origin);
+    await page.getByRole('button', { name: 'More actions for Philippine geography' }).tap();
+    await page
+      .getByRole('dialog', { name: 'Philippine geography' })
+      .getByRole('button', { name: 'Rename', exact: true })
+      .tap();
+    const rename = page.getByRole('dialog', { name: 'Rename deck' });
+    const name = rename.getByRole('textbox', { name: 'Name', exact: true });
+    await name.tap();
+    await name.fill('Philippine landmarks');
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperties(viewport, {
+        height: { configurable: true, value: 360 },
+        offsetTop: { configurable: true, value: 55 },
+      });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+
+    await expect
+      .poll(() =>
+        rename.evaluate((dialog) => {
+          const { offsetTop, height } = window.visualViewport!;
+          const bounds = dialog.getBoundingClientRect();
+          return bounds.top >= offsetTop && bounds.bottom <= offsetTop + height;
+        }),
+      )
+      .toBe(true);
+    await expect(rename.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+  });
+});
 
 test('My decks confirms single actions and returns focus to the deck or Library', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

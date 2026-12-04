@@ -1,9 +1,11 @@
 import { X } from 'lucide-react';
-import { useContext, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useContext, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { glassOutlineSurface, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import { IconButton, roundIconButton } from '../../../shared/ui/IconButton';
 import { NativeDialog } from '../../../shared/ui/NativeDialog';
+import { useFocusWithoutPageScroll } from '../../../shared/ui/useFocusWithoutPageScroll';
+import { useSoftwareKeyboard } from '../../../shared/ui/useSoftwareKeyboard';
 
 const menuHeadingStyle = {
   collection:
@@ -41,6 +43,8 @@ export function DeckActionModal({
   children: ReactNode;
 }>) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const keyboard = useSoftwareKeyboard(dialog);
+  useFocusWithoutPageScroll(dialog);
   const paused = useContext(InteractionPausedContext);
   const menuWidth = view === 'select' ? selectionWidth : 'max-w-[26rem]';
   const frame =
@@ -77,13 +81,23 @@ export function DeckActionModal({
       ref={dialog}
       aria-labelledby={headingId}
       aria-describedby={descriptionId}
+      tabIndex={-1}
       data-saved-reviewers={saved || undefined}
       data-action-view={view}
       data-action-menu={view === 'menu' || view === 'loading' || undefined}
+      data-keyboard-open={keyboard ? '' : undefined}
+      style={
+        keyboard
+          ? ({
+              '--keyboard-viewport-top': `${keyboard.top}px`,
+              '--keyboard-viewport-height': `${keyboard.height}px`,
+            } as CSSProperties)
+          : undefined
+      }
       onDismiss={(event) => {
         if (event.target === event.currentTarget) onBack();
       }}
-      className={`deck-actions-dialog ${frame}`}
+      className={`deck-actions-dialog outline-none ${frame}`}
     >
       {children}
     </NativeDialog>

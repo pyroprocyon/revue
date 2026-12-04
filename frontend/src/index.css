@@ -1249,6 +1249,13 @@ details[open] > .review-draft-toggle > .draft-icon::before {
   );
   max-height: calc(100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom)));
 }
+/* The open keyboard leaves the layout viewport at full height, so a centered dialog would sit partly behind it. */
+.deck-actions-dialog[data-keyboard-open] {
+  --keyboard-dialog-top-gap: max(1rem, env(safe-area-inset-top));
+  inset-block: calc(var(--keyboard-viewport-top) + var(--keyboard-dialog-top-gap))
+    calc(100% - var(--keyboard-viewport-top) - var(--keyboard-viewport-height) + 1rem);
+  max-height: calc(var(--keyboard-viewport-height) - var(--keyboard-dialog-top-gap) - 1rem);
+}
 
 .deck-actions-heading {
   --inset-padding: var(--spacing-compact-gutter);
@@ -2624,6 +2631,23 @@ details[open] > .review-draft-toggle > .draft-icon::before {
 }
 .card-screen-body {
   padding-block-end: calc(max(1.5rem, env(safe-area-inset-bottom)) + var(--touch-field-scroll-room, 0px));
+}
+/* The keyboard covers the home indicator, and the screen already ends at the keyboard's top edge. */
+.workspace-sheet[data-keyboard-open] > .card-screen-body {
+  padding-block-end: 1.5rem;
+}
+/* After the keyboard closes, iOS can keep reporting the shrunken visual viewport for a second or more. A drag that
+   scrolls the page behind the card screen then moves the fixed screen with it. */
+:root:has(.workspace-sheet[open]) {
+  overflow: hidden;
+}
+/* In a Safari tab the visible area ends at the floating address bar, but Safari still draws the page between that
+   bar and the keyboard, below the shortened screen. */
+.workspace-layout:has(.workspace-sheet[data-keyboard-open]) {
+  visibility: hidden;
+}
+.workspace-sheet[data-keyboard-open] {
+  visibility: visible;
 }
 
 @container workspace (40rem <= width < 64rem) {
