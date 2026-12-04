@@ -46,6 +46,82 @@ test('a rejected private read opens sign-in even after a recent account check', 
   });
 });
 
+test('a review that finishes loading waits for the new learner to be confirmed', async ({ page }) => {
+  await page.addInitScript((key) => localStorage.setItem(key, 'true'), SIGNED_IN_HINT_KEY);
+  let learner = 'learner_a';
+  let verifying = false;
+  let confirmed = false;
+  let confirmLearner!: () => void;
+  const accountCheck = new Promise<void>((resolve) => {
+    confirmLearner = resolve;
+  });
+  await page.route('**/api/v1/me', async (route) => {
+    if (learner === 'learner_b') {
+      verifying = true;
+      await accountCheck;
+      confirmed = true;
+    }
+    await route.fulfill({ json: { username: learner } });
+  });
+  let releaseCode!: () => void;
+  const reviewCode = new Promise<void>((resolve) => {
+    releaseCode = resolve;
+  });
+  await page.route('**/assets/ReviewPage-*.js', async (route) => {
+    await reviewCode;
+    await route.continue();
+  });
+  const reviewReads: boolean[] = [];
+  const question = 'A question for the new learner';
+  await page.route('**/api/v1/cards/due*', (route) => {
+    reviewReads.push(confirmed);
+    return route.fulfill({
+      json: {
+        totalCards: 1,
+        availableCards: 1,
+        dueCards: 1,
+        newCards: 0,
+        nextReviewDate: null,
+        cards: [{ ...historyCards.cards[0], id: '23', question, setTitle: 'History', contentVersion: 1, version: 0 }],
+      },
+    });
+  });
+
+  const styles = page.waitForResponse('**/assets/FlashCard-*.css');
+  try {
+    await page.goto('/review/set-1/start', { waitUntil: 'commit' });
+    await expect(page.getByText('Loading your cards…', { exact: true })).toBeVisible();
+    learner = 'learner_b';
+    await page.evaluate(() => {
+      const key = 'revue.session-revision';
+      localStorage.setItem(key, 'new-learner');
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'new-learner' }));
+    });
+    await expect.poll(() => verifying).toBe(true);
+    await expect(page.getByText('Checking your session…', { exact: true })).toBeVisible();
+    const moduleResponse = page.waitForResponse('**/assets/ReviewPage-*.js');
+    releaseCode();
+    const moduleUrl = (await moduleResponse).url();
+    await (await styles).finished();
+    await page.evaluate(async (url) => {
+      await import(url);
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    }, moduleUrl);
+    expect(reviewReads).toEqual([]);
+    confirmLearner();
+    await expect(page.getByRole('heading', { name: question })).toBeVisible();
+    const pausedReview = (username: string) =>
+      page.evaluate((name) => localStorage.getItem(`revue.paused-review.${name}`), username);
+    await expect.poll(() => pausedReview('learner_b')).toBe('set-1');
+    expect(await pausedReview('learner_a')).toBeNull();
+    expect(reviewReads).toEqual([true]);
+  } finally {
+    releaseCode();
+    confirmLearner();
+  }
+});
+
 test('review and Help reuse the current session until the freshness window closes', async ({ page }) => {
   const checks: string[] = [];
   await page.route('**/api/v1/me', (route) => {
