@@ -5,8 +5,10 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.server.PathContainer;
 import org.springframework.stereotype.Component;
@@ -22,9 +24,8 @@ import org.springframework.web.util.pattern.PathPatternParser;
  * through and gets 404, so a tab left open across a deploy fails clearly instead of loading HTML as JavaScript.
  *
  * <p>Only the home page, the list of sets and each set's preview, such as {@code /sets/philippine-history}, may appear
- * in search results. Every browser route shares one index.html, so a noindex tag inside it would hide the home page
- * too. This filter sends an {@code X-Robots-Tag: noindex} header on the other routes instead, including each set's
- * trial.
+ * in search results. The app documents carry shared metadata, so this filter sends a
+ * {@code X-Robots-Tag: noindex} header on the other routes, including each set's trial.
  *
  * <p>The filter runs after Spring Security, whose firewall has already rejected malformed paths, such as encoded
  * slashes or {@code ..} segments.
@@ -33,6 +34,10 @@ import org.springframework.web.util.pattern.PathPatternParser;
 class BrowserRouteFilter extends OncePerRequestFilter {
 
     private static final String INDEX_PAGE = "/index.html";
+    private static final String CARD_BROWSER_PAGE = "/card-browser.html";
+    private static final Pattern DECK_BROWSER = Pattern.compile("/library/decks/[1-9]\\d{0,18}/?");
+    private static final Pattern REVIEWER_ID = Pattern.compile("[1-9]\\d{0,18}");
+    private final boolean cardBrowserPagePresent = new ClassPathResource("static" + CARD_BROWSER_PAGE).exists();
 
     private static final PathPattern API = PathPatternParser.defaultInstance.parse("/api/**");
     private static final PathPattern OPERATIONS = PathPatternParser.defaultInstance.parse("/actuator/**");
@@ -49,10 +54,27 @@ class BrowserRouteFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
         throws ServletException, IOException {
-        if (!isIndexable(pathOf(request))) {
+        String path = pathOf(request);
+        if (!isIndexable(path)) {
             response.setHeader("X-Robots-Tag", "noindex");
         }
-        request.getRequestDispatcher(INDEX_PAGE).forward(request, response);
+        var document = cardBrowserPagePresent && isCardBrowser(path.toLowerCase(Locale.ROOT), request)
+            ? CARD_BROWSER_PAGE
+            : INDEX_PAGE;
+        request.getRequestDispatcher(document).forward(request, response);
+    }
+
+    private static boolean isCardBrowser(String path, HttpServletRequest request) {
+        if (DECK_BROWSER.matcher(path).matches()) {
+            return true;
+        }
+        if (!path.equals("/library") && !path.equals("/library/")) {
+            return false;
+        }
+        String reviewer = request.getParameter("set");
+        return "saved".equals(request.getParameter("shelf"))
+            && reviewer != null
+            && REVIEWER_ID.matcher(reviewer).matches();
     }
 
     private static boolean isBrowserRoute(String method, String path) {

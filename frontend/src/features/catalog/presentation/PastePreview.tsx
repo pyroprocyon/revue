@@ -918,7 +918,7 @@ function RemovedPlaceholder({ removed, undoRef, onUndo, onEditText }: Readonly<R
   return (
     <EmptyStatePanel
       as="li"
-      className="@min-[40rem]/workspace:@max-[64rem]/workspace:mx-auto"
+      className="tablet-centered-column"
       title="No cards left to import"
       description={removalTitle(removed)}
       actions={

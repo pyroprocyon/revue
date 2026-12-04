@@ -1,13 +1,21 @@
 import { sessionSnapshot } from '../navigation/sessionChanges';
+import { LEARNER_HEADER } from './collectionReadPaths';
+import { takeCollectionStartup } from './collectionStartup';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
 const CSRF_PATH = '/api/v1/auth/csrf';
-const LEARNER_HEADER = 'X-Revue-Learner';
-
 type CsrfToken = { token: string; headerName: string; username?: string | null };
 
 export function sameOriginRequest(path: string, init: RequestInit = {}): Promise<Response> {
+  const startupResponse =
+    init.method === undefined && init.headers === undefined
+      ? takeCollectionStartup(path, init.signal ?? undefined)
+      : undefined;
+  return startupResponse ? startupResponse.then((response) => response ?? request(path, init)) : request(path, init);
+}
+
+function request(path: string, init: RequestInit): Promise<Response> {
   return fetch(path, {
     credentials: 'same-origin',
     cache: 'no-store',
@@ -89,7 +97,8 @@ async function rejectedForSession(rejection: Response): Promise<Response> {
 }
 
 export async function sameOriginLearnerRead(path: string, username: string, signal?: AbortSignal): Promise<Response> {
-  const response = await sameOriginRequest(path, { headers: { [LEARNER_HEADER]: username }, signal });
+  const startupResponse = await takeCollectionStartup(path, signal, username);
+  const response = startupResponse ?? (await request(path, { headers: { [LEARNER_HEADER]: username }, signal }));
   return response.status === 403 ? rejectedForSession(response) : response;
 }
 

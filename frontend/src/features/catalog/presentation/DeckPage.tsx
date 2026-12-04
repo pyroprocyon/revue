@@ -12,7 +12,6 @@ import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpire
 import { DeckFailure, type Deck, type DeckList } from '../application/decks';
 import { useHasUnsavedDeckChanges } from './UnsavedDeckChanges';
 import { MoreCards } from './MoreCards';
-import { DueFilter } from './DueFilter';
 import { useDeckCards, usePendingDeckDeletion, type CardPages } from './useDecks';
 import { useDeckSessionRecovery } from './useDeckSessionRecovery';
 import { usePageCursor } from '../../../shared/navigation/usePageCursor';
@@ -22,6 +21,7 @@ import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { DECKS_UNAVAILABLE_TEXT, decksUnavailable } from './decksUnavailable';
+import type { DueFilterProps } from './DueFilter';
 
 const { usePageModule: useDeckContent, preload: preloadDeckContent } = pageModule(() =>
   import('./DeckContent').then(({ DeckContent }) => DeckContent),
@@ -85,9 +85,6 @@ export function DeckPage() {
   if (canShowCards && editor) {
     if ('error' in editor) throw editor.error;
     const DeckContent = editor.component;
-    const filter = (dueOnly || (!deck.archived && page.progress.dueCards > 0)) && (
-      <DueFilter dueOnly={dueOnly} onChange={showDue} />
-    );
     return (
       <DeckContent
         key={`${profile.username}:${deckId}`}
@@ -99,7 +96,7 @@ export function DeckPage() {
         {...loadedCards(deck, cards.data?.pages)}
         refreshing={cards.isFetching}
         dueOnly={dueOnly}
-        filter={filter}
+        filter={deckDueFilter(deck, page.progress.dueCards, dueOnly, showDue)}
         unavailable={deckIsGone}
         view={params.toString()}
         term={term}
@@ -130,6 +127,10 @@ function hasDeckReadFailure(error: Error | null, reason: DeckFailure['reason']) 
 
 function importedCardsNotice(importedCards: number | undefined) {
   return importedCards === undefined ? null : `${cardCountLabel(importedCards)} imported.`;
+}
+
+function deckDueFilter(deck: Deck, dueCards: number, dueOnly: boolean, onChange: DueFilterProps['onChange']) {
+  if (dueOnly || (!deck.archived && dueCards > 0)) return { dueOnly, onChange };
 }
 
 function loadedCards(deck: Deck, pages: CardPages['pages'] | undefined) {

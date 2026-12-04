@@ -6,11 +6,11 @@ export const deckToolGlass = `${neutralGlassSurface} ${deckTool}`;
 
 export function CardSelectButton({
   onSelect,
-  wide = false,
+  compact = false,
   disabled,
 }: Readonly<{
   onSelect: (trigger: HTMLButtonElement) => void;
-  wide?: boolean;
+  compact?: boolean;
   disabled?: boolean;
 }>) {
   return (
@@ -20,7 +20,7 @@ export function CardSelectButton({
       aria-haspopup="dialog"
       disabled={disabled}
       onClick={(event) => onSelect(event.currentTarget)}
-      className={`${deckToolGlass} min-h-12 px-3 text-label font-semibold disabled:text-muted ${wide ? 'shrink-0' : 'min-w-20'}`}
+      className={`${deckToolGlass} min-h-12 px-3 text-label font-semibold disabled:text-muted ${compact ? 'min-w-11 shrink-0 max-[359px]:px-2' : 'min-w-20'}`}
     >
       Select
     </button>

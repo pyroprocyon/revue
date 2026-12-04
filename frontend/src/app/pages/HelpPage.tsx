@@ -1,5 +1,5 @@
+import '../../features/account/presentation/install.css';
 import { pageTitle } from '../../shared/ui/LayoutParts';
-import { SettingHint, SettingTitle } from '../../shared/ui/SettingLabel';
 import { useCallback, useRef, type Ref } from 'react';
 import { Link, useLocation } from 'react-router';
 import { TODAY_PATH, HOME_PATH, PRIVACY_PATH, TERMS_PATH } from '../../shared/navigation/paths';
@@ -8,7 +8,6 @@ import { usePublicSession } from '../../shared/navigation/publicSession';
 import { BackButton, HomeLink } from '../../shared/ui/HeaderLinks';
 import { PageLayout } from '../../shared/ui/PageLayout';
 import { SupportLink } from '../../shared/ui/SupportLink';
-import { setSolidControls, useSolidControls } from '../../shared/ui/solidControls';
 import { WorkspaceLayout } from '../../shared/ui/WorkspaceLayout';
 import { ArrowUpRight, ChevronRight, FileText, Mail, ShieldCheck } from 'lucide-react';
 
@@ -55,7 +54,6 @@ export function HelpPage() {
 }
 
 function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sectionRef: Ref<HTMLElement> }>) {
-  const solidControls = useSolidControls();
   const title = signedIn ? `${pageTitle} lg:text-title-lg` : 'public-page-title';
 
   return (
@@ -96,29 +94,6 @@ function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sec
           </Link>
         </div>
       </nav>
-      <section
-        aria-labelledby="display-settings-title"
-        className={`mt-3 rounded-card p-4 sm:p-5 ${signedIn ? 'border border-line bg-surface' : 'public-page-card'}`}
-      >
-        <SettingTitle id="display-settings-title">Display</SettingTitle>
-        <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 text-label font-semibold">
-          <span>Solid controls</span>
-          <span className="relative h-6 w-11 shrink-0">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={solidControls}
-              onChange={(event) => setSolidControls(event.currentTarget.checked)}
-              aria-describedby="solid-controls-description"
-              className="absolute inset-0 size-full cursor-pointer opacity-0"
-            />
-            <span className="settings-switch-track" aria-hidden="true" />
-          </span>
-        </label>
-        <SettingHint id="solid-controls-description" flush>
-          Turn off blur on floating navigation and study controls in this browser.
-        </SettingHint>
-      </section>
     </section>
   );
 }

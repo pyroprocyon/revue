@@ -678,41 +678,22 @@ touchPhone('a repeated trial reveal tap cannot rate before the answer face appea
   await expect(position).toHaveText('Card 2 of 5');
 });
 
-test('Solid controls in Help changes the trial dock and persists on reload', async ({ page }) => {
+test('Help omits the Display setting and a saved preference no longer changes the trial dock', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
+  await page.addInitScript(() => localStorage.setItem('revue.solid-controls', 'true'));
   await page.goto('/sets');
   await expect(page.getByRole('heading', { name: 'Reviewers', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Help', exact: true })).toHaveCount(0);
   await page.goto('/help');
-  const solidControls = page.getByRole('switch', { name: 'Solid controls' });
-  await expect(solidControls).toBeVisible();
-  await expect(solidControls).not.toBeChecked();
+  await expect(page.getByRole('navigation', { name: 'Help and policies' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Display' })).toHaveCount(0);
+  await expect(page.getByRole('switch', { name: 'Solid controls' })).toHaveCount(0);
 
-  const trial = await page.context().newPage();
-  await trial.setViewportSize({ width: 375, height: 667 });
-  await trial.goto('/sets/philippine-history/try');
-  const dock = trial.locator('.review-dock');
+  await page.goto('/sets/philippine-history/try');
+  const dock = page.locator('.review-dock');
   await expect(dock).toHaveCSS('backdrop-filter', /^blur\(/);
-
-  await solidControls.focus();
-  await solidControls.press('Space');
-  await expect(solidControls).toBeChecked();
-  await page.reload();
-  await expect(solidControls).toBeChecked();
-  await expect(dock).toHaveCSS('backdrop-filter', 'none');
-  await expect(dock).toHaveCSS('border-top-color', 'rgb(222, 226, 230)');
-  await trial.getByRole('button', { name: 'Show answer' }).click();
-  const ratings = trial.getByRole('group', { name: 'Rate your answer' });
-  await expect(ratings).toBeVisible();
-  for (const button of await ratings.getByRole('button').all()) {
-    await expect(button).toHaveCSS('background-image', /^linear-gradient\(/);
-  }
-  await expect(dock).toHaveCSS('backdrop-filter', 'none');
-  await expect(dock).toHaveCSS('border-top-color', 'rgb(222, 226, 230)');
-
-  await solidControls.uncheck();
-  await expect(dock).toHaveCSS('backdrop-filter', /^blur\(/);
-  await trial.reload();
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  await expect(page.getByRole('group', { name: 'Rate your answer' })).toBeVisible();
   await expect(dock).toHaveCSS('backdrop-filter', /^blur\(/);
 });
 

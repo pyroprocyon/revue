@@ -1,7 +1,8 @@
 import { NativeDialog } from '../../../shared/ui/NativeDialog';
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Outlet, useBlocker, useOutletContext } from 'react-router';
+import { Outlet, useOutletContext } from 'react-router';
 import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { useWorkspaceBlocker } from '../../../shared/navigation/WorkspaceRouter';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 
 type DraftGuard = {
@@ -39,13 +40,12 @@ export function UnsavedDeckChanges() {
     }),
     [],
   );
-  const blocker = useBlocker(guard.hasDrafts);
+  const blocker = useWorkspaceBlocker(hasDrafts, guard.hasDrafts);
   const interactionsPaused = useContext(InteractionPausedContext);
   // A modal dialog escapes its ancestors' inert state, so the prompt waits until the session check ends.
-  const showPrompt = (pendingAction !== null || blocker.state === 'blocked') && !interactionsPaused;
-  // React Router applies guard changes as transitions, so Back right after Keep editing can reset and block again in
-  // one render. Keep editing has already closed the old dialog, so each blocked navigation mounts a fresh one.
-  const promptKey = blocker.location?.key ?? 'confirm';
+  const showPrompt = (pendingAction !== null || blocker.pending !== null) && !interactionsPaused;
+  // Back can block again immediately after Keep editing closes the dialog. Mount a fresh prompt for that entry.
+  const promptKey = blocker.pending?.location.key ?? 'confirm';
 
   useEffect(() => {
     function warnOnUnload(event: BeforeUnloadEvent) {
@@ -58,12 +58,12 @@ export function UnsavedDeckChanges() {
 
   function stay() {
     setPendingAction(null);
-    if (blocker.state === 'blocked') blocker.reset();
+    if (blocker.pending !== null) blocker.reset();
   }
   function discard() {
     setPendingAction(null);
     if (pendingAction) pendingAction();
-    else if (blocker.state === 'blocked') blocker.proceed();
+    else if (blocker.pending !== null) blocker.proceed();
   }
 
   return (

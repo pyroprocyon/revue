@@ -1,0 +1,288 @@
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { Layers, ListChecks } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useOutletContext } from 'react-router';
+import { deckKeys } from '../../../shared/cache/queryKeys';
+import { deckPath, RECENTLY_DELETED_PATH } from '../../../shared/navigation/paths';
+import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
+import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
+import { EmptyStatePanel } from '../../../shared/ui/EmptyStatePanel';
+import { InlineRetryPanel, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
+import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
+import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
+import { PageControls } from '../../../shared/ui/PageControls';
+import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
+import { secondaryButton } from '../../../shared/ui/buttonStyles';
+import { cardCountLabel } from '../../../shared/ui/cardCount';
+import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
+import { cardRestorationNotice } from './CardDeletionNotices';
+import {
+  DeckFailure,
+  type RecentlyDeleted,
+  type RecentCardDeletion,
+  type RecentDeckDeletion,
+} from '../application/decks';
+import { refreshDeckQueries, restoreDeletedCards } from './useDecks';
+import { useDeckGateway } from './DeckProvider';
+import { applyRestoration, deckRestorationTitle } from './deckRestoration';
+import type { LibraryBrowsing } from './LibraryBrowsingLayout';
+
+const headingId = 'recently-deleted-heading';
+const minute = 60_000;
+const hour = 60 * minute;
+const pageSize = 50;
+type RecoveryEntry = RecentDeckDeletion | RecentCardDeletion;
+
+export function RecentlyDeletedPage() {
+  const { username } = useOutletContext<LibraryBrowsing>();
+  const gateway = useDeckGateway();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const queryKey = deckKeys.recentlyDeleted(username);
+  const deleted = useQuery({ queryKey, queryFn: ({ signal }) => gateway.recentlyDeleted(username, signal) });
+  const { entries, localTime } = useRecoveryEntries(deleted, username);
+  const [pageIndex, setPageIndex] = useState(0);
+  const lastPage = Math.max(0, Math.ceil(entries.length / pageSize) - 1);
+  const page = Math.min(pageIndex, lastPage);
+  if (pageIndex !== page) setPageIndex(page);
+  const visibleEntries = entries.slice(page * pageSize, (page + 1) * pageSize);
+  function turnPage(index: number) {
+    setPageIndex(index);
+    document.getElementById(headingId)?.focus();
+  }
+
+  const restore = useMutation({
+    async mutationFn(entry: RecoveryEntry) {
+      const { requestId } = entry;
+      const session = sessionSnapshot();
+      if ('deckId' in entry) {
+        const restored = await restoreDeletedCards(client, gateway, username, entry.deckId, requestId);
+        if (!restored || sessionSnapshot() !== session) return;
+        return {
+          session,
+          ...cardRestorationNotice(restored.cardCount),
+          detail: restored.cardCount ? `Back in ${restored.deckTitle}.` : undefined,
+          deckId: restored.cardCount ? entry.deckId : undefined,
+        };
+      }
+      const decks = await gateway.undoDeletion(username, requestId).catch(async (error: unknown) => {
+        if (error instanceof DeckFailure && error.reason === 'unknown' && sessionSnapshot() === session) {
+          await refreshDeckQueries(client, username);
+        }
+        throw error;
+      });
+      if (sessionSnapshot() !== session) return;
+      await applyRestoration(client, username, requestId, decks, session);
+      if (sessionSnapshot() !== session || !decks.length) return;
+      return {
+        session,
+        tone: 'success' as const,
+        title: deckRestorationTitle(decks.length),
+        detail: 'Back in My decks.',
+        deckId: decks.length === 1 ? decks[0]?.id : undefined,
+      };
+    },
+    onError: () => client.invalidateQueries({ queryKey }),
+  });
+  const restored = restore.data;
+  useToastFeedback(restored?.tone ?? 'success', restored?.title ?? null, {
+    detail: restored?.detail,
+    identity: restored,
+    action: restored?.deckId
+      ? {
+          label: 'Open deck',
+          run: () => {
+            if (restored.deckId && sessionSnapshot() === restored.session) return navigate(deckPath(restored.deckId));
+          },
+        }
+      : undefined,
+  });
+  const error = deleted.error ?? restore.error;
+  const reason = error instanceof DeckFailure ? error.reason : null;
+  if (reason === 'signed-out') return <SessionExpiredRedirect returnTo={RECENTLY_DELETED_PATH} />;
+  const loading = deleted.isPending || (deleted.isFetching && entries.length === 0);
+
+  return (
+    <WorkspacePage
+      title="Recently deleted"
+      headingId={headingId}
+      aboveTitle={<LibraryBackLink className="-ml-2 mb-1" />}
+      subtitle="Restore deleted decks and cards within 24 hours."
+    >
+      <div className="mx-auto grid w-full max-w-page gap-3">
+        {loading && <LoadingPlaceholder kind="rows">Loading Recently deleted…</LoadingPlaceholder>}
+        {deleted.isError && (
+          <InlineRetryPanel
+            message="Recently deleted couldn’t load. Check your connection and try again."
+            onRetry={() => void deleted.refetch()}
+            disabled={deleted.isFetching}
+          />
+        )}
+        {restore.isError && (
+          <ReadProblemMessage>
+            {reason === 'undo-expired'
+              ? 'The 24-hour recovery window has ended.'
+              : 'Revue couldn’t confirm the restore. Check the list and try again.'}
+          </ReadProblemMessage>
+        )}
+        {deleted.isSuccess &&
+          !loading &&
+          (entries.length ? (
+            <>
+              <ul className="divide-y divide-line rounded-card border border-line bg-surface p-3 shadow-card">
+                {visibleEntries.map(({ entry, deadline }) => (
+                  <RecoveryRow
+                    key={`${'deckId' in entry ? entry.deckId : 'deck'}-${entry.requestId}`}
+                    entry={entry}
+                    timeLeft={timeRemaining(deadline - localTime)}
+                    saving={restore.isPending && restore.variables === entry}
+                    disabled={restore.isPending}
+                    onRestore={() => restore.mutate(entry, { onSuccess: focusAfterRestore })}
+                  />
+                ))}
+              </ul>
+              {lastPage > 0 && (
+                <PageControls
+                  label="Recently deleted pages"
+                  onPrevious={page > 0 ? () => turnPage(page - 1) : undefined}
+                  onNext={page < lastPage ? () => turnPage(page + 1) : undefined}
+                />
+              )}
+            </>
+          ) : (
+            <EmptyStatePanel
+              title="Nothing to restore"
+              description="Recently deleted decks and cards will appear here."
+              actions={null}
+            />
+          ))}
+      </div>
+    </WorkspacePage>
+  );
+}
+
+function timeRemaining(ms: number) {
+  if (ms < minute) return 'Less than a minute left';
+  const unit = ms >= hour ? 'hour' : 'minute';
+  const duration = unit === 'hour' ? hour : minute;
+  const count = Math.floor(ms / duration);
+  return `${count} ${unit}${count === 1 ? '' : 's'} left`;
+}
+
+function useRecoveryEntries(
+  { data, dataUpdatedAt, refetch }: Pick<UseQueryResult<RecentlyDeleted>, 'data' | 'dataUpdatedAt' | 'refetch'>,
+  username: string,
+) {
+  const [observedTime, setObservedTime] = useState(0);
+  const checkedExpiry = useRef<string>(null);
+  const localTime = Math.max(dataUpdatedAt, observedTime);
+  const deadlines = useMemo(() => {
+    if (!data) return [];
+    const serverTime = Date.parse(data.serverTime);
+    return [...data.decks, ...(data.cards ?? [])]
+      .map((entry) => {
+        const remaining = Date.parse(entry.undoUntil) - serverTime;
+        // The server can sample its clock at any point in the client's round trip.
+        return { entry, checkAt: data.requestedAt + remaining, deadline: dataUpdatedAt + remaining };
+      })
+      .sort((a, b) => b.deadline - a.deadline);
+  }, [data, dataUpdatedAt]);
+  const rows = deadlines.filter(({ deadline }) => deadline > localTime);
+  const earliest = rows.at(-1);
+  const deadline = earliest?.deadline;
+  const checkAt = earliest?.checkAt;
+  const expiresNext = earliest?.entry.undoUntil;
+
+  useEffect(() => {
+    if (deadline === undefined || checkAt === undefined || !expiresNext) return;
+    const session = sessionSnapshot();
+    const key = `${username}:${expiresNext}`;
+    const shouldCheck = checkAt > dataUpdatedAt && checkedExpiry.current !== key;
+    const nextMinute = (Math.floor(localTime / minute) + 1) * minute;
+    const finalMinute = deadline - minute + 1;
+    const nextCheck = shouldCheck && checkAt > localTime ? checkAt : deadline;
+    const nextUpdate = Math.min(nextMinute, nextCheck, finalMinute > localTime ? finalMinute : deadline);
+    const update = (now: number) => {
+      setObservedTime(now);
+      if (
+        shouldCheck &&
+        now >= checkAt &&
+        now < deadline &&
+        checkedExpiry.current !== key &&
+        sessionSnapshot() === session
+      ) {
+        checkedExpiry.current = key;
+        void refetch();
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') update(Date.now());
+    };
+    const timer = setTimeout(() => update(Math.max(nextUpdate, Date.now())), Math.max(0, nextUpdate - Date.now()));
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [checkAt, dataUpdatedAt, deadline, expiresNext, localTime, refetch, username]);
+  return { entries: rows, localTime };
+}
+
+function focusAfterRestore() {
+  if (document.activeElement === document.body) document.getElementById(headingId)?.focus();
+}
+
+function recoveryDetails(entry: RecoveryEntry) {
+  const cards = cardCountLabel(entry.cardCount);
+  if ('deckId' in entry) {
+    const single = entry.cardCount === 1;
+    return {
+      title: (single && entry.firstQuestion) || `${cards} from ${entry.deckTitle}`,
+      caption: `${single ? 'Card' : 'Cards'} · ${entry.deckTitle}`,
+      restoreLabel: single ? 'Restore' : `Restore ${cards}`,
+      Icon: ListChecks,
+    };
+  }
+  const single = entry.deckCount === 1;
+  const firstTitle = entry.firstTitle ?? 'Deck';
+  const caption = single ? 'Deck' : firstTitle;
+  return {
+    title: single ? firstTitle : `${entry.deckCount} decks`,
+    caption: `${caption} · ${cards}`,
+    restoreLabel: single ? 'Restore' : `Restore ${entry.deckCount} decks`,
+    Icon: Layers,
+  };
+}
+
+function RecoveryRow({
+  entry,
+  timeLeft,
+  saving,
+  disabled,
+  onRestore,
+}: Readonly<{ entry: RecoveryEntry; timeLeft: string; saving: boolean; disabled: boolean; onRestore: () => void }>) {
+  const { title, caption, restoreLabel, Icon } = recoveryDetails(entry);
+  return (
+    <li className="flex flex-wrap items-center gap-3 py-3">
+      <span className="grid size-9 shrink-0 place-items-center rounded-inset bg-accent-soft text-accent">
+        <Icon aria-hidden="true" className="size-4" />
+      </span>
+      <div className="min-w-0 flex-1 basis-28">
+        <p className="text-body font-bold wrap-anywhere">{title}</p>
+        <p className="text-support wrap-anywhere text-muted">{caption}</p>
+        <time className="block text-support text-muted" dateTime={entry.undoUntil}>
+          {timeLeft}
+        </time>
+      </div>
+      <button
+        type="button"
+        className={`${secondaryButton} ms-auto text-accent`}
+        aria-label={`Restore ${title}`}
+        disabled={disabled}
+        onClick={onRestore}
+      >
+        {saving ? 'Restoring…' : restoreLabel}
+      </button>
+    </li>
+  );
+}

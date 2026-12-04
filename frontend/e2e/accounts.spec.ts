@@ -129,6 +129,23 @@ test('a learner registers with six characters, reloads, signs out and signs back
   expect((await context.cookies()).find((cookie) => cookie.name === 'SESSION')?.value).not.toBe(firstSession?.value);
 });
 
+test('sign-in shows invalid focus after a native validation error and clears it after correction', async ({ page }) => {
+  await page.goto('/sign-in');
+  const field = page.getByLabel('Username', { exact: true });
+  await field.focus();
+  const pristineBorder = await field.evaluate((element) => getComputedStyle(element).borderTopColor);
+
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(field).toBeFocused();
+  await expect(field).not.toHaveCSS('border-top-color', pristineBorder);
+  await page.emulateMedia({ contrast: 'more' });
+  await expect(field).toHaveCSS('outline-color', 'rgb(201, 42, 42)');
+
+  await page.emulateMedia({ contrast: null });
+  await field.fill(username());
+  await expect(field).toHaveCSS('border-top-color', pristineBorder);
+});
+
 test('inline sign-out stays open while pending and can be retried after an error', async ({ page, pilot }) => {
   await page.goto(pilot.signupUrl);
   await register(page, username());

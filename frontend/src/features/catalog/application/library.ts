@@ -57,10 +57,16 @@ export interface LibraryGateway {
   setReviewsPaused: (id: string, paused: boolean) => Promise<void>;
   actionTargets: (username: string, ids: readonly string[]) => Promise<SavedReviewerTarget[]>;
   applyAction: (action: SavedReviewerAction, reviewers: readonly SavedReviewerTarget[]) => Promise<void>;
-  list: (after?: string, group?: ReviewGroup, signal?: AbortSignal) => Promise<LibraryPage>;
+  list: (username: string, after?: string, group?: ReviewGroup, signal?: AbortSignal) => Promise<LibraryPage>;
   savedKeys: (signal: AbortSignal) => Promise<string[]>;
-  detail: (id: string) => Promise<SavedSet>;
-  cards: (this: void, setId: string, query: DeckCardQuery, signal?: AbortSignal) => Promise<DeckCardPage>;
+  detail: (username: string, id: string, signal?: AbortSignal) => Promise<SavedSet>;
+  cards: (
+    this: void,
+    username: string,
+    setId: string,
+    query: DeckCardQuery,
+    signal?: AbortSignal,
+  ) => Promise<DeckCardPage>;
 }
 
 /** Share identifiers are base 36; BigInt preserves the database's full bigint identifier. */

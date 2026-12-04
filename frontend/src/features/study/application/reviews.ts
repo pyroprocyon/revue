@@ -24,6 +24,7 @@ export type StudyQueue = {
   topics?: ReviewTopic[];
   continuation?: Pick<StudyQueue, 'topicTitle' | 'dueCards' | 'newCards' | 'unintroducedCards'> | null;
   studyDays?: readonly StudyDay[];
+  recoveryRefreshAfterMs?: number | null;
   topicTitle?: string | null;
   unintroducedCards?: number;
 };

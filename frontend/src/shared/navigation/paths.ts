@@ -34,6 +34,7 @@ export const PRIVACY_PATH = '/privacy';
 export const TERMS_PATH = '/terms';
 
 export const LIBRARY_PATH = '/library';
+export const RECENTLY_DELETED_PATH = '/library/recently-deleted';
 export const PUBLISHED_PATH = '/published';
 export const NEW_DECK_PATH = '/library/decks/new';
 export const DECK_ROUTE = '/library/decks/:deckId';

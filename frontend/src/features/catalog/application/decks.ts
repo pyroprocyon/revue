@@ -5,11 +5,34 @@ export type DeckDeletion = {
   requestId: string;
   deckIds: string[];
   expiresAt: number;
+  toastExpiresAt: number;
   studyRefreshAt: number;
   restored: boolean;
   firstTitle?: string | null;
 };
 export type DeckList = { items?: Deck[]; undoableDeletions: DeckDeletion[] };
+export type RecentDeckDeletion = {
+  requestId: string;
+  firstTitle: string | null;
+  deckCount: number;
+  cardCount: number;
+  undoUntil: string;
+};
+export type RecentCardDeletion = {
+  requestId: string;
+  deckId: string;
+  deckTitle: string;
+  firstQuestion: string | null;
+  cardCount: number;
+  undoUntil: string;
+};
+export type RecentlyDeleted = {
+  decks: RecentDeckDeletion[];
+  cards: RecentCardDeletion[];
+  serverTime: string;
+  requestedAt: number;
+};
+export const DELETION_TOAST_MS = 8_000;
 export const deckListItems = (list: DeckList) => list.items;
 export type DeckCard = {
   id: string;
@@ -100,6 +123,16 @@ export class DeckFailure extends Error {
 /** One confirmed import. A retry of the same import returns the same count. */
 export type CardDeletionTarget = Pick<DeckCard, 'id' | 'contentVersion'>;
 export type CardDeletionState = 'DELETED' | 'UNCHANGED' | 'CHANGED';
+export type CardDeletion = {
+  requestId: string;
+  deckId: string;
+  cardCount: number;
+  expiresAt: number;
+  restored: boolean;
+  restoration?: CardRestoration | null;
+};
+
+export type CardRestoration = { cardCount: number; deckTitle: string };
 
 export type CardImport = { deckId: string; importedCards: number };
 export type CardToImport = { question: string; answer: string; explanation?: string };
@@ -108,18 +141,32 @@ export type CardToImport = { question: string; answer: string; explanation?: str
 export interface DeckGateway {
   prepareWrite: (this: void) => void;
   list: (username: string, signal?: AbortSignal) => Promise<DeckList>;
+  recentlyDeleted: (username: string, signal?: AbortSignal) => Promise<RecentlyDeleted>;
   create: (title: string, requestId: string) => Promise<Deck>;
   rename: (deckId: string, title: string, expectedTitle?: string) => Promise<Deck>;
   setArchived: (deckId: string, archived: boolean) => Promise<void>;
   deleteConfirmed: (username: string, decks: DeckActionTarget[], requestId: string) => Promise<DeckDeletion>;
   undoDeletion: (username: string, requestId: string) => Promise<Deck[]>;
   applyBulkAction: (decks: DeckActionTarget[], action: Exclude<BulkDeckAction, 'DELETE'>) => Promise<void>;
-  cards: (this: void, deckId: string, query: DeckCardQuery, signal?: AbortSignal) => Promise<DeckCardPage>;
+  cards: (
+    this: void,
+    username: string,
+    deckId: string,
+    query: DeckCardQuery,
+    signal?: AbortSignal,
+  ) => Promise<DeckCardPage>;
   addCard: (deckId: string, draft: CardDraft, requestId: string) => Promise<DeckCard>;
   /** Saves all the cards or none. Reusing the request ID for the same deck and cards returns the first result. */
   importCards: (deckId: string, cards: CardToImport[], requestId: string) => Promise<CardImport>;
   editCard: (cardId: string, draft: CardDraft, expectedVersion: number) => Promise<DeckCard>;
-  removeCards: (username: string, deckId: string, cards: readonly CardDeletionTarget[]) => Promise<void>;
+  removeCards: (
+    username: string,
+    deckId: string,
+    cards: readonly CardDeletionTarget[],
+    requestId: string,
+  ) => Promise<CardDeletion>;
+  cardDeletion: (username: string, deckId: string, requestId: string) => Promise<CardDeletion | null>;
+  undoCardDeletion: (username: string, deckId: string, requestId: string) => Promise<CardRestoration>;
   cardDeletionState: (
     username: string,
     deckId: string,

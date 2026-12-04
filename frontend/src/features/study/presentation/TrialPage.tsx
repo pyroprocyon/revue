@@ -1,3 +1,4 @@
+import './study-page.css';
 import { DisclosureChevron, disclosureRow } from '../../../shared/ui/Disclosure';
 import { rateTrial, startTrial, trialSummary } from '../domain/trialSession';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

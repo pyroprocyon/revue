@@ -3,8 +3,10 @@ import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { Pencil, SquareCheck, Trash2 } from 'lucide-react';
 import { memo, useCallback, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { DeckFailure, type CardDeletionTarget } from '../application/decks';
+import { DeckFailure, type CardDeletion, type CardDeletionTarget } from '../application/decks';
 import { deckKeys } from '../../../shared/cache/queryKeys';
+import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
+import { randomUuid } from '../../../shared/randomUuid';
 import { useStillMounted } from '../../../shared/ui/useStillMounted';
 import { destructiveGlassOutlineButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel, cardNoun } from '../../../shared/ui/cardCount';
@@ -39,7 +41,7 @@ type DeckActions = Omit<BaseActions, 'onRemove'> &
     cards: readonly (CardActionItem & CardDeletionTarget)[];
     loadedOnly: boolean;
     findAdjacentCard: (id: string) => string | null;
-    onRemove: (ids: readonly string[], adjacentCardId: string | null) => void;
+    onRemove: (ids: readonly string[], adjacentCardId: string | null, deletion?: CardDeletion | null) => void;
   }>;
 
 type PreviewActions = BaseActions &
@@ -57,14 +59,22 @@ export default function CardActions(props: CardActionsProps) {
 
 type CheckState = 'idle' | 'checking' | 'unavailable' | 'changed' | 'unchanged' | 'signed-out' | 'outdated';
 
+function failedDeletionCheckState(error: unknown): CheckState {
+  if (!(error instanceof DeckFailure)) return 'unavailable';
+  if (error.reason === 'signed-out' || error.reason === 'outdated') return error.reason;
+  return error.reason === 'not-found' ? 'changed' : 'unavailable';
+}
+
 function DeckCardActions({ username, deckId, cards, findAdjacentCard, onRemove, ...dialog }: DeckActions) {
   const gateway = useDeckGateway();
   const client = useQueryClient();
   const stillMounted = useStillMounted();
-  const pending = useRef<{ targets: readonly CardDeletionTarget[]; adjacentCardId: string | null }>({
-    targets: [],
-    adjacentCardId: null,
-  });
+  const pending = useRef<{
+    targets: readonly CardDeletionTarget[];
+    adjacentCardId: string | null;
+    requestId: string;
+    session: string;
+  } | null>(null);
   const checking = useRef(false);
   const [checkState, setCheckState] = useState<CheckState>('idle');
   const write = useDeckWrite({
@@ -73,30 +83,40 @@ function DeckCardActions({ username, deckId, cards, findAdjacentCard, onRemove, 
     refreshBeforeReconcile: false,
   });
 
-  async function finish() {
-    const { targets, adjacentCardId } = pending.current;
-    const ids = targets.map(({ id }) => id);
+  async function finish(deletion: CardDeletion) {
+    const attempt = pending.current;
+    if (attempt?.session !== sessionSnapshot()) return;
+    if (deletion.restored) {
+      if (stillMounted.current) dialog.onClose();
+      return;
+    }
+    const ids = attempt.targets.map(({ id }) => id);
     await removeCachedCards(client, deckKeys.cardPages(username, deckId), new Set(ids));
-    if (stillMounted.current) onRemove(ids, adjacentCardId);
+    if (attempt.session !== sessionSnapshot()) return;
+    if (stillMounted.current) onRemove(ids, attempt.adjacentCardId, deletion);
   }
 
   async function checkResult() {
-    if (checking.current) return false;
+    const attempt = pending.current;
+    if (checking.current || attempt?.session !== sessionSnapshot()) return false;
     checking.current = true;
     setCheckState('checking');
     try {
-      const result = await gateway.cardDeletionState(username, deckId, pending.current.targets);
-      if (result === 'DELETED') {
-        await finish();
+      const receipt = await gateway.cardDeletion(username, deckId, attempt.requestId);
+      if (attempt.session !== sessionSnapshot()) return false;
+      if (receipt) {
+        await finish(receipt);
         return true;
       }
-      setCheckState(result === 'UNCHANGED' ? 'unchanged' : 'changed');
+      const result = await gateway.cardDeletionState(username, deckId, attempt.targets);
+      if (attempt.session === sessionSnapshot()) {
+        setCheckState(result === 'UNCHANGED' ? 'unchanged' : 'changed');
+      }
     } catch (error) {
-      const reason = error instanceof DeckFailure ? error.reason : 'unknown';
-      if (reason === 'signed-out' || reason === 'outdated') setCheckState(reason);
-      else setCheckState(reason === 'not-found' ? 'changed' : 'unavailable');
+      if (attempt.session !== sessionSnapshot()) return false;
+      setCheckState(failedDeletionCheckState(error));
     } finally {
-      await write.refresh();
+      if (attempt.session === sessionSnapshot()) await write.refresh();
       checking.current = false;
     }
     return false;
@@ -109,12 +129,15 @@ function DeckCardActions({ username, deckId, cards, findAdjacentCard, onRemove, 
       .filter(({ id }) => selected.has(id))
       .map(({ id, contentVersion }) => ({ id, contentVersion }));
     if (!targets.length) return;
+    const requestId = randomUuid();
     pending.current = {
       targets,
       adjacentCardId: targets.length === 1 ? findAdjacentCard(targets[0].id) : null,
+      requestId,
+      session: sessionSnapshot(),
     };
     setCheckState('idle');
-    void write.run(() => gateway.removeCards(username, deckId, targets), finish);
+    void write.run(() => gateway.removeCards(username, deckId, targets, requestId), finish);
   }
 
   function prepareDelete() {
@@ -180,8 +203,8 @@ function CardActionsDialog({
 
   const keepLabel = single ? 'Keep card' : 'Keep cards';
   const deleteDescription = single
-    ? 'This permanently deletes the card and its review progress.'
-    : 'This permanently deletes the selected cards and their review progress.';
+    ? 'You can restore this card and its review progress from Recently deleted for 24 hours.'
+    : 'You can restore these cards and their review progress from Recently deleted for 24 hours.';
   const removeDescription = single
     ? 'This card will be left out of this import. You can undo this.'
     : 'These cards will be left out of this import. You can undo this.';
@@ -327,7 +350,7 @@ function CardSelection({
         onClose={onClose}
         compact
       />
-      <div className={`${bulkSelectionGroup} overflow-hidden`}>
+      <div className={bulkSelectionGroup}>
         <label className={bulkSelectAllRow}>
           <span className="min-w-0 wrap-anywhere">{allLabel}</span>
           <SelectionCheckbox checked={allSelected} mixed={selectedCount > 0 && !allSelected} onChange={onToggleAll} />

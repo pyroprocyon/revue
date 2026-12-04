@@ -1,3 +1,4 @@
+import './reviewer-preview.css';
 import { SaveSetAction } from './SaveSetAction';
 import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { ArrowRight, Layers2 } from 'lucide-react';

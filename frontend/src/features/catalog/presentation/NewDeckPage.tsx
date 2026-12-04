@@ -49,7 +49,7 @@ export function NewDeckPage() {
       }
     >
       <DeckTitleForm
-        className="new-deck-form"
+        className="new-deck-form tablet-centered-column"
         intro={<CreateDeckSteps current={1} />}
         title={title}
         onTitleChange={setTitle}

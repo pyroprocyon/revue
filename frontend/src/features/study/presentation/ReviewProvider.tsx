@@ -33,12 +33,26 @@ export function useTodayQueueFor(username: string, selection?: ReviewSelection, 
   const client = useQueryClient();
   return useQuery({
     queryKey: todayKey(username, selection, pausedTopic),
-    queryFn: () => gateway.queue(selection, true, pausedTopic),
+    queryFn: async () => {
+      const requestedAt = performance.now();
+      const queue = await gateway.queue(selection, true, pausedTopic);
+      const recoveryRefreshAfterMs = queue.recoveryRefreshAfterMs;
+      if (recoveryRefreshAfterMs == null) return queue;
+      return {
+        ...queue,
+        recoveryRefreshAfterMs: Math.max(0, recoveryRefreshAfterMs - (performance.now() - requestedAt)),
+      };
+    },
     enabled,
     retry: false,
     networkMode: 'always',
     refetchOnMount: client.getQueryData(pendingLoginKey) === username ? false : 'always',
-    refetchInterval: untilNextStudyDay,
+    refetchInterval: ({ state }) => {
+      const studyDay = untilNextStudyDay();
+      const expiry = state.data?.recoveryRefreshAfterMs;
+      if (state.status === 'error' || expiry == null) return studyDay;
+      return Math.min(studyDay, Math.max(1_000, state.dataUpdatedAt + expiry - Date.now()));
+    },
   });
 }
 

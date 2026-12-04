@@ -8,6 +8,7 @@ export function useToastFeedback(
 ) {
   const { detail, identity } = options ?? {};
   const focusTitle = options?.focusTitle;
+  const keepVisible = options?.keepVisible;
   const dialog = options?.dialog;
   const label = options?.action?.label;
   const focus = options?.action?.focus;
@@ -23,8 +24,9 @@ export function useToastFeedback(
       title,
       detail,
       focusTitle,
+      keepVisible,
       dialog,
       action: label ? { label, focus, run: () => action.current?.() } : undefined,
     }).dismiss;
-  }, [tone, title, detail, focusTitle, dialog, label, focus, identity]);
+  }, [tone, title, detail, focusTitle, keepVisible, dialog, label, focus, identity]);
 }

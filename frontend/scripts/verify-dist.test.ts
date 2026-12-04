@@ -26,6 +26,7 @@ beforeEach(async () => {
   await mkdir(join(dist, 'assets'));
   await writeFile(join(dist, chunk), '');
   await writeFile(join(dist, 'index.html'), homepage);
+  await writeFile(join(dist, 'card-browser.html'), homepage);
 });
 
 afterEach(async () => {

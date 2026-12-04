@@ -80,7 +80,7 @@ test('a stale keyboard offset does not scroll the next page after navigation', a
   expect(await scrollPosition()).toBe(0);
 });
 
-test('reviewer search keeps touch focus and restores the keyboard ring', async ({ page }) => {
+test('reviewer search uses a frosted edge and keeps a stronger ring in high contrast', async ({ page }) => {
   await page.route('**/api/v1/public-sets/catalog/subjects', (route) =>
     route.fulfill({ json: [{ subject: 'Biology', topicCount: 1 }] }),
   );
@@ -120,7 +120,9 @@ test('reviewer search keeps touch focus and restores the keyboard ring', async (
   await page.keyboard.press('Space');
   await expect(field).toHaveValue('bio ');
   await expect(field).toHaveCSS('outline-style', 'none');
-  await expect(field).toHaveCSS('border-color', 'rgb(55, 48, 163)');
+  const focusedBorder = await field.evaluate((element) => getComputedStyle(element).borderTopColor);
+  expect(focusedBorder).not.toBe('rgb(222, 226, 230)');
+  await expect(field).toHaveCSS('box-shadow', /inset/);
 
   await page.getByRole('button', { name: 'Clear subject search' }).tap();
   await expect(field).toBeFocused();
@@ -129,7 +131,16 @@ test('reviewer search keeps touch focus and restores the keyboard ring', async (
 
   await page.keyboard.press('Tab');
   await expect(subject).toBeFocused();
-  await expect(subject).toHaveCSS('outline-style', 'solid');
+  await expect(subject.locator('..')).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('Shift+Tab');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveCSS('border-top-color', focusedBorder);
+  await expect(field).toHaveCSS('outline-style', 'none');
+  await page.emulateMedia({ contrast: 'more' });
+  await expect(field).toHaveCSS('outline-style', 'solid');
+  await expect(field).toHaveCSS('outline-width', '2px');
+  await page.emulateMedia({ contrast: null });
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Biology', level: 1 })).toBeFocused();
   const topicSearch = page.getByRole('searchbox', { name: 'Search topics' });

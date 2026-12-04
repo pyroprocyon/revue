@@ -7,6 +7,6 @@ export function ToastHost() {
   const entries = useSyncExternalStore(toast.subscribe, toast.getSnapshot);
   const paused = useContext(InteractionPausedContext);
   const latest = entries.at(-1);
-  const visible = entries.filter((entry) => entry === latest || entry.message.keepActionVisible);
+  const visible = entries.filter((entry) => entry === latest || entry.message.keepVisible);
   return visible.length > 0 && <ToastViewport entries={visible} paused={paused} />;
 }

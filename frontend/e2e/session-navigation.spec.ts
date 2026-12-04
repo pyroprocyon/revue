@@ -275,29 +275,25 @@ test('direct Help controls work while the session check is pending', async ({ pa
   try {
     await page.goto('/help');
     await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible();
-    const solidControls = page.getByRole('switch', { name: 'Solid controls' });
-    await solidControls.press('Space');
-    await expect(solidControls).toBeChecked();
-    await expect(page.getByRole('link', { name: 'Privacy notice' })).toBeVisible();
+    await page.getByRole('link', { name: 'Privacy notice' }).click();
+    await expect(page).toHaveURL(/\/privacy$/);
   } finally {
     release();
   }
 });
 
-for (const control of ['Solid controls', 'Terms', 'Revue', 'Skip to content'] as const) {
+for (const control of ['Terms', 'Revue', 'Skip to content'] as const) {
   test(`direct Help keeps focus on ${control} after sign-in confirmation`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const release = await delaySession(page, true);
     try {
       await page.goto('/help');
-      const target = page.getByRole(control === 'Solid controls' ? 'switch' : 'link', { name: control, exact: true });
+      const target = page.getByRole('link', { name: control, exact: true });
       await target.focus();
-      if (control === 'Solid controls') await target.press('Space');
       await expect(target).toBeFocused();
       release();
       await expect(page.getByRole('navigation', { name: 'Your workspace' })).toBeVisible();
       await expect(target).toBeFocused();
-      if (control === 'Solid controls') await expect(target).toBeChecked();
     } finally {
       release();
     }

@@ -6,7 +6,7 @@ export type ToastMessage = Readonly<{
   detail?: string;
   focusTitle?: boolean;
   deadlineAt?: number;
-  keepActionVisible?: boolean;
+  keepVisible?: boolean;
   onUserDismiss?: () => void;
   dialog?: 'workspace-sheet' | 'deck-actions-dialog';
   action?: Readonly<{

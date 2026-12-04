@@ -1,3 +1,4 @@
+import './collection-layout.css';
 import { ChevronRight } from 'lucide-react';
 import {
   useCallback,
@@ -318,7 +319,7 @@ function StackedDeck({
       role={atFront ? undefined : 'presentation'}
       aria-roledescription={atFront ? 'slide' : undefined}
       aria-label={atFront ? slideLabel : undefined}
-      className={actions ? 'deck-carousel-card relative' : 'deck-carousel-card'}
+      className="deck-carousel-card pressable-surface"
       data-slot={atFront ? 'front' : undefined}
       data-adjacent={adjacent ? '' : undefined}
       data-paused={deck.archived ? '' : undefined}
@@ -395,7 +396,7 @@ function DeckPreview({ deck, adjacent, above, label, scroller, nativeScroll, onC
       tabIndex={adjacent ? undefined : -1}
       aria-label={`${label}: ${deck.title}${deck.archived ? ', paused' : ''}`}
       aria-describedby={detailsId}
-      className={`deck-carousel-peek pressable disabled:pointer-events-none ${above ? 'top-0' : 'bottom-0'}`}
+      className={`deck-carousel-peek surface-press-target disabled:pointer-events-none ${above ? 'top-0' : 'bottom-0'}`}
       onClick={onChoose}
     >
       <span className="deck-carousel-preview-title flex min-w-0 wrap-anywhere">
@@ -445,7 +446,7 @@ function FrontDeckLink({
         event.preventDefault();
         onBringToFront(event.key === 'ArrowUp' ? index - 1 : index + 1);
       }}
-      className={`pressable size-full rounded-card ${position ? 'deck-carousel-front-link' : 'block'}`}
+      className={`surface-press-target size-full ${position ? 'deck-carousel-front-link' : 'block'}`}
     >
       {position && (
         <span

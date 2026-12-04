@@ -12,13 +12,16 @@ import { useRef, useState } from 'react';
 import {
   DeckFailure,
   deckListItems,
+  type CardRestoration,
   type DeckCard,
   type DeckCardPage,
   type DeckCardQuery,
   type DeckFailureReason,
+  type DeckGateway,
 } from '../application/decks';
 import { useDeckGateway } from './DeckProvider';
 import { deckKeys, libraryKeys, pendingLoginKey, reviewKeys } from '../../../shared/cache/queryKeys';
+import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { untilNextStudyDay } from '../../../shared/product/studyRules';
 
 export function useDecks(username: string, enabled: boolean) {
@@ -48,28 +51,29 @@ export function usePendingDeckDeletion(username: string, deckId: string) {
 
 function useDeckCardOptions(username: string, deckId: string, query: DeckCardQuery) {
   const gateway = useDeckGateway();
-  return cardPageOptions(deckKeys.cardPage(username, deckId, query), deckId, query, gateway.cards);
+  return cardPageOptions(deckKeys.cardPage(username, deckId, query), username, deckId, query, gateway.cards);
 }
 
 export function useSavedSetCards(username: string, setId: string, query: DeckCardQuery, enabled: boolean) {
   const gateway = useLibraryGateway();
   return useInfiniteQuery({
-    ...cardPageOptions(libraryKeys.cardPage(username, setId, query), setId, query, gateway.cards),
+    ...cardPageOptions(libraryKeys.cardPage(username, setId, query), username, setId, query, gateway.cards),
     enabled,
   });
 }
 
 function cardPageOptions(
   queryKey: readonly unknown[],
+  username: string,
   id: string,
   query: DeckCardQuery,
-  read: (id: string, query: DeckCardQuery, signal?: AbortSignal) => Promise<DeckCardPage>,
+  read: DeckGateway['cards'],
 ) {
   return infiniteQueryOptions({
     queryKey,
     initialPageParam: query.after,
     queryFn: async ({ pageParam, signal }) => ({
-      ...(await read(id, { ...query, after: pageParam }, signal)),
+      ...(await read(username, id, { ...query, after: pageParam }, signal)),
       search: query.search ?? '',
     }),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
@@ -105,6 +109,17 @@ export function updateDeckPages(
 export function matchesCardSearch(card: DeckCard, term: string) {
   const search = term.toLowerCase();
   return card.question.toLowerCase().includes(search) || card.answer.toLowerCase().includes(search);
+}
+
+export function latestCachedCard(client: QueryClient, queryKey: readonly unknown[], card: DeckCard) {
+  let latest = card;
+  for (const [, cached] of client.getQueriesData<CardPages>({ queryKey })) {
+    for (const page of cached?.pages ?? []) {
+      const next = page.items.find((item) => item.id === card.id);
+      if (next && next.contentVersion > latest.contentVersion) latest = next;
+    }
+  }
+  return latest;
 }
 
 export async function updateCachedCards(
@@ -221,6 +236,35 @@ export function useDeckWrite(scope: {
     refresh: refreshDecks,
     clearProblem: () => setState((current) => (current.status === 'saving' ? current : { status: 'idle' })),
   };
+}
+
+export async function restoreDeletedCards(
+  client: QueryClient,
+  gateway: DeckGateway,
+  username: string,
+  deckId: string,
+  requestId: string,
+) {
+  const session = sessionSnapshot();
+  let restored: CardRestoration | undefined;
+  let unconfirmed: DeckFailure | undefined;
+  try {
+    restored = await gateway.undoCardDeletion(username, deckId, requestId);
+  } catch (error) {
+    if (sessionSnapshot() !== session) return;
+    if (!(error instanceof DeckFailure) || error.reason !== 'unknown') throw error;
+    const receipt = await gateway.cardDeletion(username, deckId, requestId).catch(() => null);
+    restored = receipt?.restoration ?? undefined;
+    if (!restored) unconfirmed = error;
+  }
+  if (sessionSnapshot() !== session) return;
+  await client.cancelQueries({ queryKey: deckKeys.recentlyDeleted(username) });
+  if (sessionSnapshot() !== session) return;
+  void client.invalidateQueries({ queryKey: deckKeys.recentlyDeleted(username) });
+  await refreshDeckQueries(client, username);
+  if (sessionSnapshot() !== session) return;
+  if (unconfirmed) throw unconfirmed;
+  return restored;
 }
 
 export async function refreshDeckQueries(

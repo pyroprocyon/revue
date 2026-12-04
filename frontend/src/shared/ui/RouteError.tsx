@@ -24,7 +24,10 @@ export class RouteErrorBoundary extends Component<BoundaryProps, BoundaryState> 
   }
 
   componentDidCatch(error: Error) {
-    if (this.state.phase === 'reloading' && !recoverFromPagePreloadError(error)) this.setState({ phase: 'failed' });
+    if (!canRecoverFromPagePreloadError(error)) return;
+    this.setState({ phase: 'reloading' }, () => {
+      if (!recoverFromPagePreloadError(error)) this.setState({ phase: 'failed' });
+    });
   }
 
   render() {

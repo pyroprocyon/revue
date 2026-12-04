@@ -12,7 +12,7 @@ import {
   preloadSavedSetBrowser,
 } from '../features/catalog/presentation/LibraryRoute';
 import { httpLibrary } from '../features/catalog/infrastructure/httpLibrary';
-import { DeckUndoNotices } from '../features/catalog/presentation/DeckUndoNotices';
+import { DeckUndoFeedback } from '../features/catalog/presentation/DeckUndoFeedback';
 import { DeckProvider } from '../features/catalog/presentation/DeckProvider';
 import { DeckPage, preloadDeckContent } from '../features/catalog/presentation/DeckPage';
 import { httpDecks } from '../features/catalog/infrastructure/httpDecks';
@@ -21,15 +21,13 @@ import { AccountProvider } from '../features/account/presentation/AccountProvide
 import { AccountLayout } from '../features/account/presentation/AccountLayout';
 import { httpPublicContent } from '../features/catalog/infrastructure/httpPublicContent';
 import { PublicContentProvider } from '../features/catalog/presentation/PublicContentProvider';
-import { createElement, Suspense, useEffect, useLayoutEffect, type FunctionComponent, type ReactNode } from 'react';
+import { createElement, Suspense, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { GuestRoute, PublicSessionLayout } from './PublicSessionLayout';
-import { matchPath, Navigate, Route, Routes, useLocation, useNavigate, useOutletContext } from 'react-router';
-import { LandingPage } from './pages/LandingPage';
-import { NotFoundPage } from './pages/NotFoundPage';
+import { matchPath, Navigate, Route, Routes, useLocation, useOutletContext } from 'react-router';
 import { shouldWaitForSession } from '../shared/navigation/signedInHint';
 import { deferredPage } from '../shared/navigation/deferredPage';
 import { pageModule } from '../shared/navigation/usePageModule';
+import { SessionCheckScreen } from '../shared/ui/MessageScreen';
 import { LoadingPlaceholder, LoadingStatus } from '../shared/ui/LoadingFeedback';
 import { WhenSlow } from '../shared/ui/WhenSlow';
 import { WorkspacePage } from '../shared/ui/WorkspacePage';
@@ -38,69 +36,19 @@ import {
   REVIEW_PATH,
   REVIEW_TOPIC_ROUTE,
   START_TOPIC_ROUTE,
-  HELP_PATH,
+  HOME_PATH,
+  TRIAL_ROUTE,
   LIBRARY_PATH,
+  RECENTLY_DELETED_PATH,
   PUBLISHED_PATH,
   NEW_DECK_PATH,
   DECK_ROUTE,
   PASTE_CARDS_ROUTE,
-  HOME_PATH,
-  HOW_IT_WORKS_PATH,
-  SETS_PATH,
-  SET_ROUTE,
-  TRIAL_ROUTE,
-  SIGN_IN_PATH,
-  REGISTER_PATH,
   ACCOUNT_PATH,
-  INVITE_PATH,
-  SET_SHARE_ROUTE,
-  JOIN_PATH,
-  PRIVACY_PATH,
-  TERMS_PATH,
   isPositiveLongId,
 } from '../shared/navigation/paths';
 
-function deferredPublicPage<Props extends object>(load: () => Promise<FunctionComponent<Props>>) {
-  const { usePageModule } = pageModule(load);
-  return function PublicPage(props: Props) {
-    const loaded = usePageModule();
-    if (!loaded) {
-      return (
-        <WhenSlow>
-          <LoadingStatus>Loading…</LoadingStatus>
-        </WhenSlow>
-      );
-    }
-    if ('error' in loaded) throw loaded.error;
-    return createElement(loaded.component, props);
-  };
-}
-
-const SetPage = deferredPublicPage(() =>
-  import('../features/catalog/presentation/SetPage').then(({ SetPage }) => SetPage),
-);
-const { Page: TrialPage, preload: loadTrialPage } = deferredPage(() =>
-  import('../features/study/presentation/TrialPage').then(({ TrialPage }) => TrialPage),
-);
-const { Page: SetsPage } = deferredPage(() =>
-  import('../features/catalog/presentation/SetsPage').then(({ SetsPage }) => SetsPage),
-);
-const { Page: HowItWorksPage } = deferredPage(() =>
-  import('./pages/HowItWorksPage').then(({ HowItWorksPage }) => HowItWorksPage),
-);
-const { Page: HelpPage } = deferredPage(() => import('./pages/HelpPage').then(({ HelpPage }) => HelpPage));
-const { Page: JoinPage } = deferredPage(() =>
-  import('../features/account/presentation/JoinPage').then(({ JoinPage }) => JoinPage),
-);
-const SignInPage = deferredPublicPage(() =>
-  import('../features/account/presentation/AccountForm').then(({ AccountForm }) => AccountForm),
-);
-const { Page: PrivacyPage } = deferredPage(() =>
-  import('../features/account/presentation/PrivacyPage').then(({ PrivacyPage }) => PrivacyPage),
-);
-const { Page: TermsPage } = deferredPage(() =>
-  import('../features/account/presentation/TermsPage').then(({ TermsPage }) => TermsPage),
-);
+const { Page: PublicRoutes } = deferredPage(() => import('./PublicRoutes').then(({ PublicRoutes }) => PublicRoutes));
 
 const { Page: AccountPage, preload: loadAccountPage } = deferredPage(() =>
   import('../features/account/presentation/AccountPage').then(({ AccountPage }) => AccountPage),
@@ -117,10 +65,14 @@ const { usePageModule: useReviewPage, preload: loadReviewPage } = pageModule(() 
 const { Page: PasteCardsPage, preload: loadPasteCardsPage } = deferredPage(() =>
   import('../features/catalog/presentation/PasteCardsPage').then(({ PasteCardsPage }) => PasteCardsPage),
 );
+const { Page: RecentlyDeletedPage, preload: loadRecentlyDeletedPage } = deferredPage(() =>
+  import('../features/catalog/presentation/RecentlyDeletedPage').then(({ RecentlyDeletedPage }) => RecentlyDeletedPage),
+);
 
 const workspacePages = [
   [NEW_DECK_PATH, loadNewDeckPage],
   [PASTE_CARDS_ROUTE, loadPasteCardsPage],
+  [RECENTLY_DELETED_PATH, loadRecentlyDeletedPage],
   [TODAY_PATH, loadTodayOverview],
   [REVIEW_TOPIC_ROUTE, loadReviewPage],
   [START_TOPIC_ROUTE, loadReviewPage],
@@ -132,10 +84,6 @@ function preload(load: () => Promise<unknown>) {
   void load().catch(() => {
     // The route error boundary handles a failed download if the page opens.
   });
-}
-
-function preloadTrialPage() {
-  preload(loadTrialPage);
 }
 
 /** Downloads only the requested private page's code while the account boundary verifies the session. */
@@ -161,29 +109,27 @@ export function App() {
             <PublicContentProvider reader={httpPublicContent}>
               <ScrollOnNavigation />
               <Routes>
-                <Route element={<PublicSessionLayout />}>
-                  <Route path={HOME_PATH} element={<LandingPage />} />
-                  <Route path={HOW_IT_WORKS_PATH} element={<HowItWorksPage />} />
-                  <Route path={HELP_PATH} element={<HelpPage />} />
-                  <Route path={SETS_PATH} element={<SetsPage />} />
-                  <Route path={SET_ROUTE} element={<SetPage preloadTrialPage={preloadTrialPage} />} />
-                  <Route path={SET_SHARE_ROUTE} element={<SetPage preloadTrialPage={preloadTrialPage} />} />
-                  <Route path={TRIAL_ROUTE} element={<TrialPage reader={httpPublicContent} />} />
-                  <Route element={<GuestRoute />}>
-                    <Route path={SIGN_IN_PATH} element={<SignInPage />} />
-                    <Route path={JOIN_PATH} element={<JoinPage />} />
-                    <Route path={INVITE_PATH} element={<SignupPage />} />
-                    <Route path={REGISTER_PATH} element={<SignupPage />} />
-                  </Route>
-                  <Route path={PRIVACY_PATH} element={<PrivacyPage />} />
-                  <Route path={TERMS_PATH} element={<TermsPage />} />
-                  <Route path="*" element={<NotFoundPage />} />
-                </Route>
-                <Route element={<AccountLayout pendingReads={PendingLoginReads} feedback={DeckUndoNotices} />}>
+                <Route
+                  path="*"
+                  element={
+                    <Suspense fallback={<PublicRouterLoading />}>
+                      <PublicRoutes />
+                    </Suspense>
+                  }
+                />
+                <Route element={<AccountLayout pendingReads={PendingLoginReads} feedback={DeckUndoFeedback} />}>
                   <Route path={TODAY_PATH} element={<TodayPage />} />
                   <Route element={<LibraryBrowsingLayout />}>
                     <Route element={<UnsavedDeckChanges />}>
                       <Route path={LIBRARY_PATH} element={<LibraryRoute />} />
+                      <Route
+                        path={RECENTLY_DELETED_PATH}
+                        element={
+                          <DeferredWorkspacePage title="Recently deleted">
+                            <RecentlyDeletedPage />
+                          </DeferredWorkspacePage>
+                        }
+                      />
                       <Route
                         path={NEW_DECK_PATH}
                         element={
@@ -221,7 +167,9 @@ export function App() {
                   />
                 </Route>
                 <Route path={REVIEW_PATH} element={<Navigate to={TODAY_PATH} replace />} />
-                <Route element={<AccountLayout focused loadingHeader={<ReviewHeading />} feedback={DeckUndoNotices} />}>
+                <Route
+                  element={<AccountLayout focused loadingHeader={<ReviewHeading />} feedback={DeckUndoFeedback} />}
+                >
                   <Route path={REVIEW_TOPIC_ROUTE} element={<DeferredReview />} />
                   <Route path={START_TOPIC_ROUTE} element={<DeferredReview includeNew />} />
                 </Route>
@@ -235,15 +183,29 @@ export function App() {
   );
 }
 
+function PublicRouterLoading() {
+  const { pathname } = useLocation();
+  if (pathname === HOME_PATH && shouldWaitForSession()) return <SessionCheckScreen />;
+  return (
+    <WhenSlow>
+      <LoadingStatus className={matchPath(TRIAL_ROUTE, pathname) ? '[--loading-color:var(--color-saved-set)]' : ''}>
+        Loading…
+      </LoadingStatus>
+    </WhenSlow>
+  );
+}
+
 /** Run after the route mounts so account verification can start before requesting these bundles. */
 function PreloadCollectionPage() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   useEffect(() => {
     if (!shouldWaitForSession()) return;
-    if (matchPath(LIBRARY_PATH, pathname)) preload(preloadLibraryPage);
+    const params = new URLSearchParams(search);
+    if (matchPath(LIBRARY_PATH, pathname) && !(params.get('shelf') === 'saved' && params.has('set')))
+      preload(preloadLibraryPage);
     const deckId = matchPath(DECK_ROUTE, pathname)?.params.deckId;
     if (deckId && isPositiveLongId(deckId)) preload(preloadDeckContent);
-  }, [pathname]);
+  }, [pathname, search]);
   return null;
 }
 
@@ -282,15 +244,6 @@ function DeferredWorkspacePage({
       {children}
     </Suspense>
   );
-}
-
-function SignupPage() {
-  const { pathname, search, hash } = useLocation();
-  const navigate = useNavigate();
-  useEffect(() => {
-    if (pathname !== REGISTER_PATH || hash) void navigate({ pathname: REGISTER_PATH, search }, { replace: true });
-  }, [pathname, search, hash, navigate]);
-  return <SignInPage register />;
 }
 
 /**

@@ -9,7 +9,8 @@ import {
   lastConfirmedProfile,
   recentConfirmationTime,
 } from '../features/account/presentation/confirmedProfile';
-import { DeckUndoNotices, hasDeckUndoRecovery } from '../features/catalog/presentation/DeckUndoNotices';
+import { DeckUndoFeedback } from '../features/catalog/presentation/DeckUndoFeedback';
+import { hasDeckUndoRecovery } from '../features/catalog/presentation/deckUndoHint';
 import { forgetCsrfToken } from '../shared/http/sameOriginRequest';
 import { HELP_PATH, SIGN_IN_PATH, TODAY_PATH, TRIAL_ROUTE } from '../shared/navigation/paths';
 import { PublicSessionContext, publicSessionKey, usePublicSession } from '../shared/navigation/publicSession';
@@ -133,7 +134,7 @@ function HelpDeckUndo({ recentUsername }: Readonly<{ recentUsername?: string }>)
   });
   const username =
     recentUsername ?? (needsProfile && profile.isSuccess && !profile.isFetching ? profile.data?.username : undefined);
-  return username ? <DeckUndoNotices key={username} username={username} /> : null;
+  return username ? <DeckUndoFeedback key={username} username={username} /> : null;
 }
 
 export function GuestRoute() {

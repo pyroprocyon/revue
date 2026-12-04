@@ -1,4 +1,5 @@
 import type { DeckCardPage } from '../application/decks';
+import { cardsReadPath, collectionPath } from '../../../shared/http/collectionReadPaths';
 import {
   LibraryFailure,
   SAVED_SET_LIMIT,
@@ -59,16 +60,16 @@ export const httpLibrary: LibraryGateway = {
       throw new LibraryFailure('unknown');
     }
   },
-  async list(after, group, signal) {
+  async list(username, after, group, signal) {
     const params = new URLSearchParams({ limit: String(SAVED_SET_LIMIT) });
     if (after) params.set('after', after);
     if (group) params.set('paused', String(group === 'paused'));
-    const response = await sameOriginRequest(`/api/v1/me/saved-sets?${params}`, { signal });
+    const response = await sameOriginLearnerRead(`/api/v1/me/saved-sets?${params}`, username, signal);
     check(response);
     return response.json() as Promise<LibraryPage>;
   },
-  async detail(id) {
-    const response = await sameOriginRequest(`/api/v1/me/saved-sets/${encodeURIComponent(id)}`);
+  async detail(username, id, signal) {
+    const response = await sameOriginLearnerRead(collectionPath('saved', id), username, signal);
     check(response);
     return response.json() as Promise<SavedSet>;
   },
@@ -77,15 +78,12 @@ export const httpLibrary: LibraryGateway = {
     check(response);
     return response.json() as Promise<string[]>;
   },
-  async cards(setId, { after, search, dueOnly }, signal) {
-    const params = new URLSearchParams();
-    if (after) params.set('after', after);
-    if (search) params.set('q', search);
-    if (dueOnly) params.set('due', 'true');
-    const suffix = params.size ? `?${params}` : '';
-    const response = await sameOriginRequest(`/api/v1/me/saved-sets/${encodeURIComponent(setId)}/cards${suffix}`, {
+  async cards(username, setId, query, signal) {
+    const response = await sameOriginLearnerRead(
+      cardsReadPath(collectionPath('saved', setId), query),
+      username,
       signal,
-    });
+    );
     check(response);
     return response.json() as Promise<DeckCardPage>;
   },

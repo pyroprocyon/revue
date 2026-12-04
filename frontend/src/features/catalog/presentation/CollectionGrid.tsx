@@ -1,3 +1,4 @@
+import './collection-layout.css';
 import { ChevronRight } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';

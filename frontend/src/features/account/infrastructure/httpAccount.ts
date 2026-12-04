@@ -1,4 +1,5 @@
 import { announceSessionChange } from '../../../shared/navigation/sessionChanges';
+import { ACCOUNT_PROFILE_PATH } from '../../../shared/http/collectionReadPaths';
 import {
   AccountRateLimitedError,
   type AccountGateway,
@@ -91,7 +92,7 @@ export const httpAccount: AccountGateway = {
     return status.signedIn;
   },
   async current(signal) {
-    const response = await sameOriginRequest('/api/v1/me', { signal });
+    const response = await sameOriginRequest(ACCOUNT_PROFILE_PATH, { signal });
     if (response.status === 401) return null;
     if (!response.ok) throw new Error(ACCOUNT_LOAD_FAILED);
     const profile = (await response.json()) as Partial<AccountProfile> | null;

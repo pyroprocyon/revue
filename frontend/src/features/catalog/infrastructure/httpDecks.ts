@@ -1,20 +1,24 @@
 import {
+  DELETION_TOAST_MS,
   DeckFailure,
+  type CardDeletion,
   type CardDeletionState,
   type CardImport,
+  type CardRestoration,
   type Deck,
   type DeckDeletion,
   type DeckCard,
   type DeckCardPage,
   type DeckGateway,
+  type RecentlyDeleted,
 } from '../application/decks';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
+import { cardsReadPath, collectionPath } from '../../../shared/http/collectionReadPaths';
 import {
   answeredByOlderServer,
   isOutdatedPageRefusal,
   prepareCsrfToken,
   sameOriginLearnerRead,
-  sameOriginRequest,
   sameOriginWrite,
 } from '../../../shared/http/sameOriginRequest';
 
@@ -25,12 +29,6 @@ const CONFLICT_REASONS = {
   STALE_DECK: 'stale-deck',
   CREATE_CONFLICT: 'create-conflict',
 } as const;
-
-async function request(path: string, init?: RequestInit): Promise<Response> {
-  const response = await sameOriginRequest(path, init);
-  if (await answeredByOlderServer(response)) throw new DeckFailure('outdated');
-  return checked(response);
-}
 
 async function checked(response: Response): Promise<Response> {
   if (isOutdatedPageRefusal(response)) throw new DeckFailure('outdated');
@@ -103,12 +101,22 @@ async function confirmed<T>(response: Response): Promise<T> {
   }
 }
 
-type DeletionDto = Omit<DeckDeletion, 'expiresAt' | 'studyRefreshAt'> & { undoUntil: string };
+type DeletionDto = Omit<DeckDeletion, 'expiresAt' | 'studyRefreshAt' | 'toastExpiresAt'> & {
+  deletedAt?: string;
+  undoUntil: string;
+};
 
 function deletionWithDeadline(deletion: DeletionDto, serverTime: string, requestedAt: number): DeckDeletion {
-  const { undoUntil, ...fields } = deletion;
-  const remaining = Math.min(60_000, Math.max(0, Date.parse(undoUntil) - Date.parse(serverTime)));
-  return { ...fields, expiresAt: requestedAt + remaining, studyRefreshAt: Date.now() + remaining };
+  const { undoUntil, deletedAt, ...fields } = deletion;
+  const serverNow = Date.parse(serverTime);
+  const remaining = Math.min(86_400_000, Math.max(0, Date.parse(undoUntil) - serverNow));
+  const toastAge = deletedAt ? Math.max(0, serverNow - Date.parse(deletedAt)) : 0;
+  return {
+    ...fields,
+    expiresAt: requestedAt + remaining,
+    studyRefreshAt: Date.now() + remaining,
+    toastExpiresAt: requestedAt + Math.min(remaining, Math.max(0, DELETION_TOAST_MS - toastAge)),
+  };
 }
 
 async function retryUnconfirmed<T>(operation: () => Promise<T>): Promise<T> {
@@ -127,6 +135,28 @@ async function retryUnconfirmed<T>(operation: () => Promise<T>): Promise<T> {
   }
 }
 
+type CardDeletionDto = Omit<CardDeletion, 'expiresAt' | 'restoration'> & { undoUntil: string };
+
+async function confirmedCardDeletion(response: Response, requestedAt: number): Promise<CardDeletion> {
+  const { deletion, serverTime, restoration } = await confirmed<{
+    deletion: CardDeletionDto;
+    serverTime: string;
+    restoration?: CardRestoration | null;
+  }>(response);
+  const { undoUntil, ...fields } = deletion;
+  const remaining = Math.max(0, Date.parse(undoUntil) - Date.parse(serverTime));
+  return { ...fields, expiresAt: requestedAt + remaining, restoration };
+}
+
+const cardDeletionsPath = (deckId: string) => `/api/v1/decks/${encodeURIComponent(deckId)}/cards/deletions`;
+
+async function readRecentlyDeleted(username: string, signal?: AbortSignal): Promise<RecentlyDeleted> {
+  const requestedAt = Date.now();
+  const response = await checked(await sameOriginLearnerRead('/api/v1/decks/deletions', username, signal));
+  const result = await confirmed<Omit<RecentlyDeleted, 'requestedAt'>>(response);
+  return { ...result, requestedAt };
+}
+
 export const httpDecks: DeckGateway = {
   prepareWrite: prepareCsrfToken,
   async list(username, signal) {
@@ -139,6 +169,15 @@ export const httpDecks: DeckGateway = {
         deletionWithDeadline(row, result.serverTime, requestedAt),
       ),
     };
+  },
+  async recentlyDeleted(username, signal) {
+    const result = await readRecentlyDeleted(username, signal);
+    const serverTime = Date.parse(result.serverTime);
+    const elapsed = Date.now() - result.requestedAt;
+    const nearExpiry = [...result.decks, ...(result.cards ?? [])].some(
+      ({ undoUntil }) => Date.parse(undoUntil) - serverTime <= elapsed,
+    );
+    return nearExpiry ? readRecentlyDeleted(username, signal) : result;
   },
   async create(title, requestId) {
     return confirmed<Deck>(await write('/api/v1/decks', 'POST', { title }, { 'Idempotency-Key': requestId }));
@@ -177,14 +216,11 @@ export const httpDecks: DeckGateway = {
   async applyBulkAction(decks, action) {
     await write('/api/v1/decks/bulk', 'POST', { decks, action });
   },
-  async cards(deckId, { after, search, dueOnly }, signal) {
-    const params = new URLSearchParams();
-    if (after) params.set('after', after);
-    if (search) params.set('q', search);
-    if (dueOnly) params.set('due', 'true');
-    const suffix = params.size ? `?${params.toString()}` : '';
-    const response = await request(`/api/v1/decks/${encodeURIComponent(deckId)}/cards${suffix}`, { signal });
-    return response.json() as Promise<DeckCardPage>;
+  async cards(username, deckId, query, signal) {
+    const path = cardsReadPath(collectionPath('deck', deckId), query);
+    const response = await sameOriginLearnerRead(path, username, signal);
+    if (await answeredByOlderServer(response)) throw new DeckFailure('outdated');
+    return (await checked(response)).json() as Promise<DeckCardPage>;
   },
   async addCard(deckId, draft, requestId) {
     return confirmed<DeckCard>(
@@ -208,13 +244,33 @@ export const httpDecks: DeckGateway = {
       }),
     );
   },
-  async removeCards(username, deckId, cards) {
-    await write(
-      `/api/v1/decks/${encodeURIComponent(deckId)}/cards/bulk-delete`,
-      'POST',
-      { cards },
-      undefined,
-      username,
+  async removeCards(username, deckId, cards, requestId) {
+    return retryUnconfirmed(async () => {
+      const requestedAt = Date.now();
+      const response = await write(
+        cardDeletionsPath(deckId),
+        'POST',
+        { cards },
+        { 'Idempotency-Key': requestId },
+        username,
+      );
+      return confirmedCardDeletion(response, requestedAt);
+    });
+  },
+  async cardDeletion(username, deckId, requestId) {
+    const requestedAt = Date.now();
+    const path = `${cardDeletionsPath(deckId)}/${encodeURIComponent(requestId)}`;
+    try {
+      return await confirmedCardDeletion(await checked(await sameOriginLearnerRead(path, username)), requestedAt);
+    } catch (error) {
+      if (error instanceof DeckFailure && error.reason === 'not-found') return null;
+      throw error;
+    }
+  },
+  async undoCardDeletion(username, deckId, requestId) {
+    const path = `${cardDeletionsPath(deckId)}/${encodeURIComponent(requestId)}/undo`;
+    return retryUnconfirmed(async () =>
+      confirmed<CardRestoration>(await write(path, 'POST', undefined, undefined, username)),
     );
   },
   async cardDeletionState(username, deckId, cards) {
