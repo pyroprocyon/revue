@@ -2,8 +2,8 @@ import './reviewer-preview.css';
 import { SaveSetAction } from './SaveSetAction';
 import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { ArrowRight, Layers2 } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { PublicSet, PublicSetPage } from '../application/publicContent';
 import {
   canRecheckTrial,
@@ -31,7 +31,7 @@ import { routeState } from '../../../shared/navigation/routeState';
 import { LIBRARY_PATH, PUBLISHED_PATH, setSharePath, trialPath } from '../../../shared/navigation/paths';
 
 /** One set's preview at /sets/:setKey, the page a classmate's shared link opens. */
-export function SetPage({ preloadTrialPage }: Readonly<{ preloadTrialPage: () => void }>) {
+export function SetPage({ preloadTrialPage }: Readonly<{ preloadTrialPage: () => Promise<unknown> }>) {
   const { publicSetQuery, onboardingSetsQuery } = usePublicContentQueries();
   const { setKey = '', shareCode } = useParams();
   const { fromPublished } = routeState(useLocation());
@@ -117,7 +117,7 @@ function SetDetails({
   previewKey: string;
   previewStarted: number;
   previewFinished: number;
-  preloadTrialPage: () => void;
+  preloadTrialPage: () => Promise<unknown>;
 }>) {
   const sampleHeadingId = useId();
   const actionFrame = useRef<HTMLFieldSetElement>(null);
@@ -142,7 +142,7 @@ function SetDetails({
     previewIsNewer || conflictingRead || trialRead === undefined ? (sampleQuestion ?? cachedQuestion) : cachedQuestion;
   const trialAvailable = publicSet.trialAvailable && (previewIsNewer || trialRead?.value !== null);
   useEffect(() => {
-    if (trialAvailable) preloadTrialPage();
+    if (trialAvailable) void preloadTrialPage().catch(() => undefined);
   }, [preloadTrialPage, trialAvailable]);
   const showSample = trialAvailable && (trial.isPending || Boolean(question));
   const refetchTrial = trial.refetch;
@@ -211,6 +211,7 @@ function SetDetails({
           available={trialAvailable}
           previewKey={previewKey}
           published={publicSet.saveAllowed}
+          preloadTrialPage={preloadTrialPage}
         />
         {publicSet.saveAllowed && (
           <div className="min-h-12">
@@ -227,13 +228,31 @@ function TrialAction({
   available,
   previewKey,
   published,
-}: Readonly<{ setKey: string; available: boolean; previewKey: string; published: boolean }>) {
+  preloadTrialPage,
+}: Readonly<{
+  setKey: string;
+  available: boolean;
+  previewKey: string;
+  published: boolean;
+  preloadTrialPage: () => Promise<unknown>;
+}>) {
   const location = useLocation();
+  const navigate = useNavigate();
   const { fromPublished } = routeState(location);
   const [openingFrom, setOpeningFrom] = useState<string | null>(null);
+  const opening = useRef<symbol>(undefined);
   const showOpening = useFirstLoadNotice(available && openingFrom === location.key);
   const className = `${published ? topicAccentButton : blueAccentButton} w-full`;
   const label = `Try ${TRIAL_CARD_COUNT} cards`;
+  const to = trialPath(setKey);
+  const state = { fromPublished, trialPreviewKey: previewKey };
+
+  useLayoutEffect(() => {
+    return () => {
+      opening.current = undefined;
+    };
+  }, [location.key]);
+
   function startOpening(event: MouseEvent<HTMLAnchorElement>) {
     if (
       event.defaultPrevented ||
@@ -244,7 +263,16 @@ function TrialAction({
       event.shiftKey
     )
       return;
+    event.preventDefault();
+    if (opening.current) return;
+    const requestedOpening = Symbol();
+    opening.current = requestedOpening;
     setOpeningFrom(location.key);
+    void preloadTrialPage()
+      .catch(() => undefined)
+      .then(() => {
+        if (opening.current === requestedOpening) void navigate(to, { state });
+      });
   }
 
   if (!available) {
@@ -255,12 +283,7 @@ function TrialAction({
     );
   }
   return (
-    <Link
-      to={trialPath(setKey)}
-      state={{ fromPublished, trialPreviewKey: previewKey }}
-      className={className}
-      onClick={startOpening}
-    >
+    <Link to={to} state={state} className={className} onClick={startOpening}>
       <span aria-live="polite">{showOpening ? 'Opening trial…' : label}</span>
       <ArrowRight aria-hidden="true" size={20} strokeWidth={2} className="shrink-0" />
     </Link>

@@ -462,7 +462,7 @@ test('saved cards can be searched and opened read-only on a phone and tablet', a
   await pane.getByRole('button', { name: 'Close reviewer settings' }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(920);
   await page.getByRole('link', { name: 'Back to Library', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Open Published test set' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open Published test set' })).toBeFocused();
 });
 
 test('wide saved reviewer search retains composing text when due cards finish loading', async ({ page, pilot }) => {

@@ -70,10 +70,6 @@ const { Page: TermsPage } = deferredPage(() =>
   import('../features/account/presentation/TermsPage').then(({ TermsPage }) => TermsPage),
 );
 
-function preloadTrialPage() {
-  void loadTrialPage().catch(() => undefined);
-}
-
 export function PublicRoutes() {
   return (
     <Routes>
@@ -82,8 +78,8 @@ export function PublicRoutes() {
         <Route path={HOW_IT_WORKS_PATH} element={<HowItWorksPage />} />
         <Route path={HELP_PATH} element={<HelpPage />} />
         <Route path={SETS_PATH} element={<SetsPage />} />
-        <Route path={SET_ROUTE} element={<SetPage preloadTrialPage={preloadTrialPage} />} />
-        <Route path={SET_SHARE_ROUTE} element={<SetPage preloadTrialPage={preloadTrialPage} />} />
+        <Route path={SET_ROUTE} element={<SetPage preloadTrialPage={loadTrialPage} />} />
+        <Route path={SET_SHARE_ROUTE} element={<SetPage preloadTrialPage={loadTrialPage} />} />
         <Route path={TRIAL_ROUTE} element={<TrialPage reader={httpPublicContent} />} />
         <Route element={<GuestRoute />}>
           <Route path={SIGN_IN_PATH} element={<SignInPage />} />

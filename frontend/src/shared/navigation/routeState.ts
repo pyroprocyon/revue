@@ -5,6 +5,7 @@ export type RouteState = {
   fromPublished?: boolean;
   trialPreviewKey?: string;
   fromSavedSetList?: boolean;
+  returnedReviewerId?: string;
   fromHelp?: true | number;
   fromWorkspace?: boolean;
   previousCursors?: (string | undefined)[];

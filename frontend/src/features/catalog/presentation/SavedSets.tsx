@@ -33,7 +33,6 @@ type Props = Readonly<{
   readNeedsCheck: boolean;
   onManage: () => void;
   onRemoved: (title: string, focus: boolean) => void;
-  initialReviewerId: string | null;
 }>;
 
 export function SavedSets({
@@ -49,14 +48,14 @@ export function SavedSets({
   readNeedsCheck,
   onManage,
   onRemoved,
-  initialReviewerId,
 }: Props) {
   const [params, setParams] = useSearchParams();
   const { detail } = linkedSet;
   const location = useLocation();
   const requestFocus = useContext(FocusRequestContext);
-  const previousDetail = useRef(initialReviewerId);
-  const [opened, setOpened] = useState(params.get('set') ?? initialReviewerId);
+  const returnedReviewerId = routeState(location).returnedReviewerId ?? null;
+  const previousDetail = useRef(returnedReviewerId);
+  const [opened, setOpened] = useState(params.get('set') ?? returnedReviewerId);
   const list = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const actionsTrigger = useRef<HTMLElement | null>(null);

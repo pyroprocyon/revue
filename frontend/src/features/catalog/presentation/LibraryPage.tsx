@@ -25,13 +25,11 @@ export function LibraryPage({
   showLoading,
   removed,
   onRemoved,
-  initialReviewerId,
 }: Readonly<{
   data: LibraryRouteData;
   showLoading: boolean;
   removed: boolean;
   onRemoved: (title: string, restoreFocus: boolean) => void;
-  initialReviewerId: string | null;
 }>) {
   const profile = useOutletContext<LibraryBrowsing>();
   const [focusHeading] = useState(() => !removed);
@@ -135,7 +133,6 @@ export function LibraryPage({
                   readNeedsCheck={library.isError || library.isPaused}
                   onManage={() => setManagingSaved(true)}
                   onRemoved={onRemoved}
-                  initialReviewerId={initialReviewerId}
                 />
                 {!browsingSet && !library.isPlaceholderData && !library.isError && (
                   <LibraryPaging
