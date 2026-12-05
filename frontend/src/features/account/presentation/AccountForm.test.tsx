@@ -251,7 +251,17 @@ describe('pilot account forms', () => {
 
   it('clears the current password after a rejected sign-in and accepts a retry', async () => {
     const gateway = setup(false);
-    vi.mocked(gateway.signIn).mockRejectedValueOnce(new Error('Username or password is incorrect'));
+    const credentialError = 'Username or password is incorrect';
+    const signInResponse = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ detail: credentialError }, { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ username: 'student' }));
+    vi.stubGlobal('fetch', async (path: string) => {
+      if (path === '/api/v1/auth/csrf') return Response.json({ token: 'form-token', headerName: 'X-XSRF-TOKEN' });
+      if (path === '/api/v1/auth/login') return signInResponse();
+      return new Response(null, { status: 404 });
+    });
+    vi.mocked(gateway.signIn).mockImplementation(httpAccount.signIn);
     const password = screen.getByLabelText(/^Password/) as HTMLInputElement;
     const username = screen.getByRole('textbox', { name: /Username/ }) as HTMLInputElement;
     expect(password.getAttribute('autocomplete')).toBe('current-password');
@@ -269,7 +279,7 @@ describe('pilot account forms', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await screen.findByRole('alert');
     await waitFor(() => expect(password.value).toBe(''));
-    expect(screen.getByRole('alert').textContent).toBe('Username or password is incorrect');
+    expect(screen.getByRole('alert').textContent).toBe(credentialError);
     expect(document.activeElement).toBe(screen.getByRole('alert'));
     expect(username.value).toBe('student');
     fireEvent.change(password, { target: { value: testPassword } });

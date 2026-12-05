@@ -272,7 +272,10 @@ class UsernameAccountHttpTests {
         var unknown = attacker.send(login(username(), "wrongpass"));
         assertThat(wrong.getResponse().getStatus()).isEqualTo(401);
         assertThat(unknown.getResponse().getStatus()).isEqualTo(401);
-        assertThat(wrong.getResponse().getContentAsString()).isEqualTo(unknown.getResponse().getContentAsString());
+        String wrongBody = wrong.getResponse().getContentAsString();
+        assertThat(wrongBody).isEqualTo(unknown.getResponse().getContentAsString());
+        assertThat(JsonMapper.builder().build().readTree(wrongBody).path("detail").asString())
+            .isEqualTo("Username or password is incorrect");
         assertThat(attacker.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(401);
         assertThat(attacker.send(login(username, "kanjii")).getResponse().getStatus()).isEqualTo(200);
         assertThat(attacker.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(200);
