@@ -1,8 +1,6 @@
 @reference "../../index.css";
 .landing-screen {
   --landing-purple: #6518e9;
-  --public-page-card-shadow: inset 0 1px 0 #fffc, 0 12px 26px -14px rgb(24 24 51 / 27%);
-  --public-page-wave-top: max(34rem, 68svh);
   --public-page-underline-width: min(3.95em, 100%);
   --public-page-underline-alignment: auto;
   display: flex;
@@ -40,26 +38,40 @@
 .landing-menu-links {
   --landing-menu-padding: .5rem;
   --landing-menu-border: 1px;
+  --landing-menu-row-radius: clamp(1.125rem, var(--radius-control), 1.5rem);
+  --landing-menu-min-top: 3.75rem;
+  --landing-menu-top: max(var(--landing-menu-min-top), calc(var(--reading-header-inset) + 3.25rem));
+  --landing-menu-bottom: max(.5rem, env(safe-area-inset-bottom));
   position: fixed;
-  position-anchor: --landing-menu;
   inset: auto;
-  top: max(3.75rem, calc(var(--reading-header-inset) + 3.25rem));
-  top: calc(anchor(bottom) + .375rem);
-  bottom: max(.5rem, env(safe-area-inset-bottom));
+  top: var(--landing-menu-top);
   right: max(var(--public-page-gutter), var(--phone-edge-gutter), env(safe-area-inset-right));
-  right: anchor(right);
   width: min(16.25rem, calc(100vw - 2 * var(--public-page-gutter)));
-  height: auto;
-  max-height: max-content;
+  height: max-content;
+  max-height: calc(100dvh - var(--landing-menu-top) - var(--landing-menu-bottom));
   margin: 0;
   padding: var(--landing-menu-padding);
   overflow: auto;
   color: var(--color-ink);
   border: var(--landing-menu-border) solid color-mix(in srgb, var(--color-saved-set) 14%, var(--color-surface));
+  border-radius: calc(var(--landing-menu-row-radius) + var(--landing-menu-padding) + var(--landing-menu-border));
   background:
     radial-gradient(ellipse at 110% 0%, color-mix(in srgb, var(--color-saved-set) 5%, var(--color-surface)), transparent 78%),
     var(--color-surface);
   box-shadow: 0 12px 30px -12px rgb(24 24 51 / 38%);
+}
+
+@supports (position-area: bottom span-left) {
+  .landing-menu-links {
+    --landing-menu-gap: .375rem;
+    position-anchor: --landing-menu;
+    position-area: bottom span-left;
+    inset: auto;
+    align-self: start;
+    justify-self: end;
+    margin-block-start: var(--landing-menu-gap);
+    max-height: calc(100% - var(--landing-menu-gap) - var(--landing-menu-bottom));
+  }
 }
 
 :is(.landing-study-nav, .landing-menu-links) a {
@@ -78,7 +90,7 @@
 .landing-menu-links a {
   --focus-ring-offset: -2px;
   gap: .625rem;
-  border-radius: .875rem;
+  border-radius: var(--landing-menu-row-radius);
   corner-shape: squircle;
 }
 
@@ -107,17 +119,6 @@
   color: var(--color-saved-set);
 }
 
-@media (width < 48rem) {
-  .landing-menu-links:has(.landing-menu-sign-in) {
-    --landing-menu-action-radius: clamp(1.125rem, var(--radius-control), 1.5rem);
-    border-radius: calc(var(--landing-menu-action-radius) + var(--landing-menu-padding) + var(--landing-menu-border));
-  }
-
-  .landing-menu-links .landing-menu-sign-in {
-    border-radius: var(--landing-menu-action-radius);
-  }
-}
-
 @media (prefers-contrast: more) {
   .landing-menu {
     --landing-menu-focus-strength: 100%;
@@ -131,7 +132,7 @@
   flex: none;
   place-items: center;
   color: var(--color-saved-set);
-  border-radius: .625rem;
+  @apply rounded-inset;
   background: color-mix(in srgb, var(--color-saved-set) 7%, var(--color-surface));
 }
 
@@ -199,7 +200,9 @@
 
 .landing-sample-card {
   --landing-card-padding: 1.125rem;
-  --radius-card: 1.625rem;
+  --landing-card-base-radius: 1.625rem;
+  --public-page-card-shadow: var(--public-page-elevated-card-shadow);
+  --radius-card: max(var(--landing-card-base-radius), calc(var(--landing-card-padding) + 1px + var(--radius-control)));
   width: 100%;
   max-width: 32rem;
   padding: var(--landing-card-padding);
@@ -208,7 +211,7 @@
 
 @supports (corner-shape: squircle) {
   .landing-sample-card {
-    --radius-card: 2.5rem;
+    --landing-card-base-radius: 2.5rem;
   }
 }
 
@@ -273,7 +276,7 @@
   @apply inset-radius;
   margin-top: .625rem;
   padding: .625rem min(.75rem, 4vw);
-  border-radius: max(var(--radius-control), var(--inset-radius));
+  border-radius: var(--inset-radius);
 }
 
 .landing-sample-interval {
@@ -399,7 +402,6 @@
 
 @media (width >= 48rem) {
   .landing-screen {
-    --public-page-wave-top: 65svh;
     padding-bottom: var(--phone-bottom-inset);
   }
 
@@ -437,7 +439,7 @@
   }
 
   .landing-menu-links {
-    top: calc(anchor(bottom, 4.5rem) + .375rem);
+    --landing-menu-min-top: 4.875rem;
     width: min(14rem, calc(100vw - 2 * var(--public-page-gutter)));
   }
 
@@ -544,7 +546,6 @@
 
 @media (width >= 80rem) {
   .landing-screen {
-    --public-page-wave-top: 54svh;
     --public-page-underline-alignment: 0;
   }
 

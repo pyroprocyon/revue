@@ -1,6 +1,7 @@
 @reference "../../../index.css";
 
 .review-face {
+  --review-face-light: color-mix(in srgb, var(--review-card-accent) 32%, #c1d2ff);
   --review-face-shadow: 0 3px 8px -3px color-mix(in srgb, var(--color-elevation) 22%, transparent);
   --review-face-ink: var(--color-ink);
   --review-face-inset: min(1.25rem, 6vw);
@@ -37,28 +38,56 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .review-front {
+  --review-question-wash: color-mix(in srgb, var(--review-card-accent) 9%, var(--color-surface));
   background:
-    linear-gradient(120deg, transparent 9%, #fff9 29%, #fffb 38%, transparent 60%),
-    radial-gradient(ellipse 125% 85% at 108% -18%, color-mix(in srgb, var(--review-card-accent) 12%, var(--color-surface)), transparent 84%),
-    radial-gradient(ellipse 110% 120% at -8% 118%, color-mix(in srgb, var(--review-card-accent) 6%, var(--color-surface)), transparent 88%),
+    radial-gradient(ellipse 88% 70% at 107% -4%, var(--review-question-wash), transparent 78%),
+    radial-gradient(ellipse 80% 58% at 106% 119%, var(--review-question-wash), transparent 79%),
+    linear-gradient(141deg, var(--color-surface) 37%, #fdfdff),
     var(--color-surface);
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--review-card-accent) 24%, var(--color-surface)),
-    inset 0 2px 0 #fffffff0,
+    inset 0 0 0 1px color-mix(in srgb, var(--review-face-light) 51%, var(--color-surface)),
+    inset 1px 2px 1px #fff,
+    inset -1px -1px 1px #b7c8ec58,
     var(--review-face-shadow);
 }
 .review-back {
+  --review-answer-top: color-mix(in srgb, var(--review-card-tint) 70%, var(--review-card-depth));
+  --review-answer-deep: color-mix(in srgb, var(--review-card-depth) 84%, #090e23);
+  --review-answer-glow: color-mix(in srgb, var(--review-card-tint) 69%, #596cd3);
+  --review-answer-circle-diameter: clamp(328px, 62vw, 392px);
   --review-face-ink: var(--color-on-accent);
   --tonal-control-gradient: linear-gradient(135deg, rgb(0 0 0 / 18%), rgb(0 0 0 / 8%));
+  isolation: isolate;
   background:
-    radial-gradient(ellipse 125% 98% at 88% -43%, #ffffff29 18%, transparent 72%),
-    radial-gradient(ellipse 127% 143% at -58% 127%, transparent 65%, #ffffff11 65.4%, transparent 81%),
-    linear-gradient(155deg, var(--review-card-tint) 42%, var(--review-card-depth)),
+    radial-gradient(ellipse 54% 65% at 102% 108%, color-mix(in srgb, var(--review-answer-glow) 52%, transparent), transparent 96%),
+    radial-gradient(ellipse 95% 116% at 7% -38%, var(--review-answer-top), transparent 88%),
+    radial-gradient(ellipse 58% 81% at 100% 1%, color-mix(in srgb, var(--review-answer-top) 63%, transparent), transparent 95%),
+    linear-gradient(152deg, var(--review-answer-top), var(--review-answer-deep) 66%),
     var(--review-card-depth);
   box-shadow:
-    inset 0 0 0 1px #ffffff5c,
-    inset 0 2px 1px #ffffff59,
-    var(--review-face-shadow);
+    inset 0 0 0 1px color-mix(in srgb, var(--review-face-light) 50%, transparent),
+    inset 1px 1px 2px color-mix(in srgb, var(--review-face-light) 36%, transparent),
+    inset -1px -1px 2px #03081888,
+    0 15px 27px -19px color-mix(in srgb, var(--review-card-depth) 58%, transparent);
+}
+.review-back::before,
+.review-back::after {
+  --review-circle-diameter: var(--review-answer-circle-diameter);
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-inline-end: calc(-.5 * var(--review-circle-diameter) - 15px);
+  inset-block-end: calc(-.5 * var(--review-circle-diameter) - 22px);
+  inline-size: var(--review-circle-diameter);
+  block-size: var(--review-circle-diameter);
+  border: 1.5px solid color-mix(in srgb, var(--review-face-light) 48%, transparent);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.review-back::after {
+  --review-circle-diameter: calc(var(--review-answer-circle-diameter) + 56px);
+  border-width: 1px;
+  border-color: color-mix(in srgb, var(--review-face-light) 35%, transparent);
 }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .review-front {
@@ -67,6 +96,12 @@
   }
   .review-back {
     background: var(--review-card-depth);
+  }
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .review-back::before,
+  .review-back::after {
+    content: none;
   }
 }
 @media (forced-colors: active) {

@@ -60,7 +60,7 @@
   gap: var(--spacing-action-gap);
   align-self: end;
   border: 1px solid var(--color-line);
-  @apply rounded-card action-frame;
+  @apply action-frame;
   background: var(--color-surface);
   box-shadow: var(--shadow-control);
 }

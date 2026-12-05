@@ -308,9 +308,14 @@ function PasswordVisibilityToggle({
       aria-label={`${action} ${label}`}
       aria-controls={fieldId}
       onClick={onToggle}
-      className="pressable absolute inset-y-0 right-0 inline-flex min-h-12 w-[48px] items-center justify-center rounded-full text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="group/visibility-toggle absolute inset-y-0 right-0 inline-flex min-h-12 w-[48px] items-center justify-center text-muted focus-visible:outline-none"
     >
-      <Icon aria-hidden="true" size={20} />
+      <span
+        aria-hidden="true"
+        className="grid size-[36px] place-items-center rounded-full group-hover/visibility-toggle:bg-ink/8 group-active/visibility-toggle:bg-ink/10 group-focus-visible/visibility-toggle:outline-2 group-focus-visible/visibility-toggle:outline-offset-1 group-focus-visible/visibility-toggle:outline-accent"
+      >
+        <Icon size={20} />
+      </span>
     </button>
   );
 }
