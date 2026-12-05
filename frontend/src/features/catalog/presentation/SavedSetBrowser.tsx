@@ -111,7 +111,7 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
     <WorkspacePage
       title={set.title}
       headingId="saved-set-title"
-      aboveTitle={<SavedSetBack to={backTo} />}
+      aboveTitle={<SavedSetBack to={backTo} reviewerId={set.id} />}
       subtitle={<DeckStatus deck={deck} progress={progress ?? { dueCards: 0, newCards: 0, nextReviewDate: null }} />}
       {...(wide ? heading.headerProps : undefined)}
       headingAction={wide && <DeckHeadingActions {...actions} />}
@@ -225,13 +225,13 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
   );
 }
 
-function SavedSetBack({ to }: Readonly<{ to: string }>) {
+function SavedSetBack({ to, reviewerId }: Readonly<{ to: string; reviewerId: string }>) {
   const navigate = useNavigate();
   const state = routeState(useLocation());
   return (
     <LibraryBackLink
       to={to}
-      state={{ previousCursors: state.previousCursors }}
+      state={{ previousCursors: state.previousCursors, returnedReviewerId: reviewerId }}
       onClick={(event) => {
         if (
           event.button === 0 &&

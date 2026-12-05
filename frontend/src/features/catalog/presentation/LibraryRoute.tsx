@@ -32,7 +32,6 @@ export function LibraryRoute() {
   const location = useLocation();
   const after = params.get('after') ?? undefined;
   const data = useLibraryRouteData(username, params, after);
-  const [initialReviewerId] = useState(() => (data.browsingSet ? params.get('set') : null));
   const view = useLibraryPage(!data.browsingSet);
   const { removed, setRemoved } = useRemovalNotice(data.browsingSet);
   function onRemoved(title: string, restoreFocus: boolean) {
@@ -49,15 +48,7 @@ export function LibraryRoute() {
   if (view) {
     if ('error' in view) throw view.error;
     const LibraryPage = view.component;
-    return (
-      <LibraryPage
-        data={data}
-        showLoading={showLoading}
-        removed={Boolean(removed)}
-        onRemoved={onRemoved}
-        initialReviewerId={initialReviewerId}
-      />
-    );
+    return <LibraryPage data={data} showLoading={showLoading} removed={Boolean(removed)} onRemoved={onRemoved} />;
   }
   if (data.browsingSet) {
     const { linkedSet } = data;

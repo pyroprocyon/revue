@@ -74,12 +74,16 @@ export function startCollectionReads(
     sessionChanges.close();
   }
 
-  function matchingVisit() {
+  function matchingSession() {
     try {
-      return !controller.signal.aborted && location.href === href && localStorage.getItem(revisionKey) === revision;
+      return !controller.signal.aborted && localStorage.getItem(revisionKey) === revision;
     } catch {
       return false;
     }
+  }
+
+  function matchingVisit() {
+    return location.href === href && matchingSession();
   }
 
   function read(path: string, headers?: Record<string, string>) {
@@ -116,18 +120,19 @@ export function startCollectionReads(
 
   let handedOffLearner: string | undefined;
   window.revueCollectionStartup = (path, signal, username) => {
-    if (!matchingVisit()) {
+    if (!matchingSession()) {
       discard();
       return;
     }
-    if (path !== profilePath && (!handedOffLearner || username !== handedOffLearner)) return;
+    const profileRead = path === profilePath;
+    if (!profileRead && (location.href !== href || !handedOffLearner || username !== handedOffLearner)) return;
     const request = requests.get(path);
     requests.delete(path);
     return request?.then(async (response) => {
-      if (path === profilePath && id) handedOffLearner = await learner;
+      if (profileRead && id) handedOffLearner = await learner;
       signal?.throwIfAborted();
-      if (!matchingVisit()) return undefined;
-      return response;
+      const stillCurrent = profileRead ? matchingSession() : matchingVisit();
+      return stillCurrent ? response : undefined;
     });
   };
 }

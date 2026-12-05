@@ -84,6 +84,32 @@ test('an available trial downloads its code before the first tap on a shared rev
   expect(trialChunks).toHaveLength(2);
 });
 
+test('leaving a reviewer cancels a trial that is still opening', async ({ page }) => {
+  let releaseTrialCode!: () => void;
+  const trialCode = new Promise<void>((resolve) => {
+    releaseTrialCode = resolve;
+  });
+  await page.route('**/assets/TrialPage-*.js', async (route) => {
+    await trialCode;
+    await route.continue();
+  });
+  try {
+    await page.goto('/sets/philippine-history', { waitUntil: 'commit' });
+    await page.getByRole('link', { name: 'Try 5 cards', exact: true }).click();
+    await page.getByRole('link', { name: 'Opening trial…', exact: true }).waitFor();
+    await page.getByRole('link', { name: 'All reviewers', exact: true }).click();
+    const code = page.waitForResponse('**/assets/TrialPage-*.js');
+    releaseTrialCode();
+    expect(await (await code).finished()).toBeNull();
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+    await expect(page).toHaveURL('/sets');
+  } finally {
+    releaseTrialCode();
+  }
+});
+
 test('a direct trial downloads its card styles before the shared app finishes loading', async ({ page }) => {
   let releaseShell!: () => void;
   const shell = new Promise<void>((resolve) => {
