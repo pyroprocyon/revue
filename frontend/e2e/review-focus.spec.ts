@@ -787,7 +787,7 @@ test('Card details stays on the answer face and opens the combined details modal
       await expect(questionLabel).toHaveText('Card 1 of 1');
       await expectStudyPillAligned(questionLabel);
       await expect(questionLabel).toHaveCSS('color', 'rgb(55, 48, 163)');
-      await expect(cardFrame.locator('.review-front')).toHaveCSS('background-image', /^linear-gradient\(/);
+      await expect(cardFrame.locator('.review-front')).toHaveCSS('background-image', /^radial-gradient\(/);
       await expect(details).toHaveCount(0);
       await expect(source).toHaveCount(0);
       await expect(page.getByText('Published by Revue', { exact: true })).toBeVisible();
@@ -805,7 +805,7 @@ test('Card details stays on the answer face and opens the combined details modal
       await expect(answerLabel).toHaveText('Answer');
       await expectStudyPillAligned(answerLabel);
       await expect(answerFace).toHaveCSS('background-color', 'rgb(33, 27, 71)');
-      await expect(answerFace).toHaveCSS('background-image', /rgb\(60, 53, 157\)/);
+      await expect(answerFace).toHaveCSS('background-image', /^radial-gradient\(/);
       await expect(answerFace.locator('.review-strip')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
       await expect(answer).toHaveCSS('color', 'rgb(255, 255, 255)');
       await expect(details).toHaveCSS('color', 'rgb(255, 255, 255)');

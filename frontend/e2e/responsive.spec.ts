@@ -69,7 +69,7 @@ test('practice preview stacks the sample above actions on tablet and docks them 
     return {
       inline: action.left - outer.left,
       block: action.top - outer.top,
-      radius: Math.min(radius, outer.height / 2),
+      radius,
       actionHeight: action.height,
     };
   });
@@ -127,20 +127,22 @@ test('tablet trial keeps recall and rating controls close to the card', async ({
   const check = page.getByRole('button', { name: 'Show answer', exact: true });
   const controls = page.locator('.active-review-card > .review-dock');
   await expect(check).toBeVisible();
+  const backdrop = page.locator('.public-trial-layout');
+  expect(await backdrop.evaluate((element) => getComputedStyle(element, '::before').opacity)).toBe('0.68');
   await expect(check).toHaveCSS('background-color', 'rgb(24, 100, 171)');
   await expect(page.getByRole('button', { name: 'Exit trial' })).toHaveCSS('color', 'rgb(24, 100, 171)');
   const hint = page.getByText('Say the answer to yourself.');
   await expect(hint).toHaveCSS('color', 'rgb(24, 100, 171)');
   await expect(hint).toHaveCSS('background-color', 'rgb(231, 245, 255)');
   await expect(page.locator('.review-front .review-side-label')).toHaveCSS('color', 'rgb(24, 100, 171)');
-  await expect(page.locator('.review-front')).toHaveCSS('background-image', /^linear-gradient\(/);
+  await expect(page.locator('.review-front')).toHaveCSS('background-image', /^radial-gradient\(/);
   await expect(controls).toHaveCSS('border-top-width', '0px');
   await expect(controls).toHaveCSS('box-shadow', 'none');
   await page.evaluate(() => document.fonts.ready);
   expect((await check.boundingBox())!.y).toBeLessThan(700);
   await check.click();
   await expect(page.locator('.review-back')).toHaveCSS('background-color', 'rgb(20, 39, 73)');
-  await expect(page.locator('.review-back')).toHaveCSS('background-image', /rgb\(24, 91, 156\)/);
+  await expect(page.locator('.review-back')).toHaveCSS('background-image', /^radial-gradient\(/);
   const backToQuestion = page.getByRole('button', { name: 'Back to question' });
   await backToQuestion.hover();
   await expect
@@ -200,6 +202,20 @@ withVisibleScrollbars(
         const { x, y, width, height } = card.getBoundingClientRect();
         const dock = document.querySelector('.review-dock')!;
         const dockBounds = dock.getBoundingClientRect();
+        const answer = card.querySelector('.review-back')!;
+        const circles = ['::before', '::after'].map((pseudo) => {
+          const style = getComputedStyle(answer, pseudo);
+          const width = Number.parseFloat(style.width);
+          const height = Number.parseFloat(style.height);
+          return {
+            content: style.content,
+            radius: style.borderRadius,
+            width,
+            height,
+            centerX: Number.parseFloat(style.insetInlineEnd) + width / 2,
+            centerY: Number.parseFloat(style.insetBlockEnd) + height / 2,
+          };
+        });
         return {
           availableWidth: document.documentElement.clientWidth,
           cardLeft: x,
@@ -209,13 +225,15 @@ withVisibleScrollbars(
           dockWidth: dockBounds.width,
           actionGap: dockBounds.y - (y + height),
           dockShadow: getComputedStyle(dock).boxShadow,
+          answerGradient: getComputedStyle(answer).backgroundImage,
+          circles,
         };
       });
     };
     for (const width of [640, 655, 768, 1024, 1366]) {
       await page.setViewportSize({ width, height: 900 });
-      const trial = await measure('/sets/philippine-history/try');
-      const review = await measure(reviewPath);
+      const { answerGradient: trialGradient, ...trial } = await measure('/sets/philippine-history/try');
+      const { answerGradient: reviewGradient, ...review } = await measure(reviewPath);
       const cardWidth = Math.min(trial.availableWidth - 64, 640);
       expect(trial.availableWidth).toBeLessThan(width);
       expect(trial.cardLeft).toBe((trial.availableWidth - cardWidth) / 2);
@@ -224,6 +242,16 @@ withVisibleScrollbars(
       expect(trial.dockWidth).toBe(cardWidth);
       expect(trial.actionGap).toBeCloseTo(24, 0);
       expect(trial.dockShadow).not.toBe('none');
+      const [inner, outer] = trial.circles;
+      for (const circle of [inner!, outer!]) {
+        expect(circle.content).toBe('""');
+        expect(circle.radius).toBe('50%');
+        expect(circle.width).toBe(circle.height);
+        expect(circle.centerX).toBe(inner!.centerX);
+        expect(circle.centerY).toBe(inner!.centerY);
+      }
+      expect(outer!.width).toBeGreaterThan(inner!.width);
+      expect(reviewGradient).not.toBe(trialGradient);
       expect(review).toEqual(trial);
     }
   },
@@ -246,6 +274,10 @@ test('the phone landing page fits the sample and offers a keyboard-accessible me
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
 
+  await expect(page.getByRole('figure', { name: 'Sample card' })).toHaveCSS(
+    'background-clip',
+    'padding-box, border-box',
+  );
   const menu = page.getByRole('button', { name: 'Menu', exact: true });
   const navigation = page.getByRole('navigation', { name: 'Menu' });
   await menu.focus();
@@ -268,6 +300,10 @@ test('the phone landing page fits the sample and offers a keyboard-accessible me
   expect(corners.actionRadius).toBeGreaterThanOrEqual(18);
   expect(corners.bottomInset).toBeCloseTo(corners.sideInset, 0);
   expect(corners.frameRadius - corners.actionRadius).toBeCloseTo(corners.sideInset, 0);
+  await expect(navigation.getByRole('link', { name: 'How it works' })).toHaveCSS(
+    'border-top-right-radius',
+    `${corners.actionRadius}px`,
+  );
   await expect(page.locator('a[href="/sets"]')).toHaveCount(1);
   await page.keyboard.press('Tab');
   await expect(navigation.getByRole('link', { name: 'How it works' })).toBeFocused();
@@ -309,7 +345,8 @@ test('the landing page centers on tablet and starts near the desktop header', as
     const hero = await page.getByRole('heading', { level: 1 }).boundingBox();
     const header = await page.getByRole('banner').boundingBox();
     const benefits = await page.getByRole('list', { name: 'Study with Revue' }).boundingBox();
-    const sample = await page.getByRole('figure', { name: 'Sample card' }).boundingBox();
+    const sampleCard = page.getByRole('figure', { name: 'Sample card' });
+    const sample = await sampleCard.boundingBox();
     const signInLink = page.getByRole('link', { name: 'Sign in', exact: true });
     const createAccountLink = page.getByRole('link', { name: 'Create account', exact: true });
     await expect(signInLink).toHaveCSS('background-color', 'rgb(24, 100, 171)');
@@ -322,6 +359,16 @@ test('the landing page centers on tablet and starts near the desktop header', as
     expect(sample).not.toBeNull();
     expect(signIn).not.toBeNull();
     expect(create).not.toBeNull();
+    const scheduleCorners = await sampleCard.locator('.landing-sample-schedule').evaluate((element) => {
+      const card = element.closest('figure')!;
+      return {
+        gap: card.getBoundingClientRect().right - element.getBoundingClientRect().right,
+        radiusDifference:
+          parseFloat(getComputedStyle(card).borderBottomRightRadius) -
+          parseFloat(getComputedStyle(element).borderBottomRightRadius),
+      };
+    });
+    expect(scheduleCorners.radiusDifference).toBeCloseTo(scheduleCorners.gap, 0);
 
     const spaceAbove = hero!.y - (header!.y + header!.height);
     const spaceBelow = height - (benefits!.y + benefits!.height);
@@ -330,6 +377,13 @@ test('the landing page centers on tablet and starts near the desktop header', as
     if (width === 820) {
       expect(Math.abs(spaceAbove - spaceBelow)).toBeLessThan(2);
       expect(sample!.x + sample!.width / 2).toBeCloseTo(width / 2);
+      const menu = page.getByRole('button', { name: 'Menu', exact: true });
+      await menu.click();
+      const navigation = page.getByRole('navigation', { name: 'Menu' });
+      await expect(navigation.getByRole('link', { name: 'How it works' })).toBeVisible();
+      const triggerBounds = (await menu.boundingBox())!;
+      const menuBounds = (await navigation.boundingBox())!;
+      expect(menuBounds.y - triggerBounds.y - triggerBounds.height).toBeCloseTo(6);
     } else {
       expect(spaceAbove).toBeGreaterThanOrEqual(48);
       expect(spaceAbove).toBeLessThanOrEqual(80);
@@ -709,8 +763,11 @@ test('increased contrast makes the trial dock opaque on both card faces', async 
   await expect(dock).toHaveCSS('border-top-color', 'rgb(102, 116, 135)');
   await page.getByRole('button', { name: 'Show answer' }).click();
   await expect(page.getByRole('group', { name: 'Rate your answer' })).toBeVisible();
-  await expect(page.locator('.review-back')).toHaveCSS('background-image', 'none');
-  await expect(page.locator('.review-back')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  const answer = page.locator('.review-back');
+  await expect(answer).toHaveCSS('background-image', 'none');
+  await expect(answer).toHaveCSS('color', 'rgb(255, 255, 255)');
+  expect(await answer.evaluate((element) => getComputedStyle(element, '::before').content)).toBe('none');
+  expect(await answer.evaluate((element) => getComputedStyle(element, '::after').content)).toBe('none');
   await expect(dock).toHaveCSS('backdrop-filter', 'none');
   await expect(dock).toHaveCSS('background-image', 'none');
   await expect(dock).toHaveCSS('border-top-color', 'rgb(102, 116, 135)');

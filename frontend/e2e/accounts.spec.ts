@@ -160,6 +160,29 @@ test('sign-in shows invalid focus after a native validation error and clears it 
   await page.emulateMedia({ contrast: null });
   await field.fill(username());
   await expect(field).toHaveCSS('border-top-color', pristineBorder);
+
+  await page.getByLabel('Password', { exact: true }).focus();
+  await page.keyboard.press('Tab');
+  const toggle = page.getByRole('button', { name: 'Show password', exact: true });
+  await expect(toggle).toBeFocused();
+  const focusCircle = toggle.locator('span');
+  await expect(focusCircle).toHaveCSS('outline-style', 'solid');
+  const geometry = await focusCircle.evaluate((element) => {
+    const field = document.getElementById(element.parentElement!.getAttribute('aria-controls')!)!;
+    const bounds = field.getBoundingClientRect();
+    const circle = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const outline = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    return {
+      width: circle.width,
+      height: circle.height,
+      right: bounds.right - circle.right - outline,
+      top: circle.top - bounds.top - outline,
+    };
+  });
+  expect(geometry.width).toBe(geometry.height);
+  expect(geometry.right).toBeGreaterThan(0);
+  expect(geometry.top).toBeGreaterThan(0);
 });
 
 test('inline sign-out stays open while pending and can be retried after an error', async ({ page, pilot }) => {
