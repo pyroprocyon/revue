@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef } from 'react';
+import { useContext, useLayoutEffect, useRef } from 'react';
 import { FocusRequestContext } from './FocusRequestContext';
 
 /**
@@ -9,8 +9,21 @@ import { FocusRequestContext } from './FocusRequestContext';
 export function useFocusOnMount<T extends HTMLElement>(enabled = true) {
   const ref = useRef<T>(null);
   const requestFocus = useContext(FocusRequestContext);
-  useEffect(() => {
-    if (enabled) requestFocus(ref.current);
+  useLayoutEffect(() => {
+    const heading = ref.current;
+    if (!enabled || !heading) return;
+    if (!heading.closest('dialog:not([open])')) {
+      requestFocus(heading);
+      return;
+    }
+    let mounted = true;
+    // A parent can open a native dialog in its layout effect before the heading can take focus.
+    queueMicrotask(() => {
+      if (mounted) requestFocus(heading);
+    });
+    return () => {
+      mounted = false;
+    };
   }, [enabled, requestFocus]);
   return { ref, tabIndex: -1 } as const;
 }
