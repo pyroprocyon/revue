@@ -248,6 +248,67 @@ class StaticServingTests {
     }
 
     @Test
+    void unknownBrowserRoutesServeThePageWithNotFoundStatus() {
+        HttpResponse<String> response = send("GET", "/missing-page");
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(response.body()).isEqualTo(fixture("static/index.html"));
+        assertThat(header(response, "Content-Type")).startsWith("text/html");
+        assertThat(header(response, "X-Robots-Tag")).isEqualTo("noindex");
+
+        HttpResponse<String> head = send("HEAD", "/missing-page");
+        assertThat(head.statusCode()).isEqualTo(404);
+        assertThat(head.body()).isEmpty();
+        assertThat(header(head, "X-Robots-Tag")).isEqualTo("noindex");
+    }
+
+    @Test
+    void rangeRequestsStillGetTheFullNotFoundPageForUnknownBrowserRoutes() {
+        HttpResponse<byte[]> response = sendBytes("/missing-page", "identity", "Range", "bytes=0-9");
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(response.body()).isEqualTo(fixtureBytes("static/index.html"));
+        assertThat(response.headers().firstValue("Content-Range")).isEmpty();
+
+        HttpResponse<byte[]> asset = sendBytes(ASSET, "identity", "Range", "bytes=0-9");
+        assertThat(asset.statusCode()).isEqualTo(206);
+        assertThat(asset.body()).hasSize(10);
+        assertThat(header(asset, "Content-Range")).startsWith("bytes 0-9/");
+    }
+
+    @Test
+    void browserDeepLinksKeepTheirSuccessStatus() {
+        for (String path : List.of(
+            "/",
+            "/how-it-works",
+            "/help",
+            "/sets",
+            "/sets/sample",
+            "/sets/sample/try",
+            "/s/example",
+            "/sign-in",
+            "/join",
+            "/i",
+            "/register",
+            "/privacy",
+            "/terms",
+            "/today",
+            "/library",
+            "/library/recently-deleted",
+            "/library/decks/new",
+            "/library/decks/42",
+            "/library/decks/42/paste",
+            "/published",
+            "/account",
+            "/review",
+            "/review/deck-42",
+            "/review/deck-42/start",
+            "/REVIEW/42/")) {
+            assertThat(send("GET", path).statusCode()).as(path).isEqualTo(200);
+        }
+    }
+
+    @Test
     void onlyTheHomePageTheSetListAndSetPreviewsCanBeIndexed() {
         for (String path : new String[] {"/", "/sets", "/sets/unknown-" + UUID.randomUUID()}) {
             HttpResponse<String> response = send("GET", path);
