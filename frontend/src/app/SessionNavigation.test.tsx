@@ -139,6 +139,23 @@ describe('session-dependent navigation', () => {
     expect(shouldWaitForSession()).toBe(false);
   });
 
+  it('keeps typed sign-in details while waiting to confirm the guest session', async () => {
+    const session = pendingSession();
+    renderApp('/sign-in');
+    await screen.findByRole('heading', { name: 'Welcome back' });
+    const username = screen.getByLabelText('Username');
+    const password = screen.getByLabelText('Password');
+    const typedPassword = crypto.randomUUID();
+    fireEvent.change(username, { target: { value: 'testlearner' } });
+    fireEvent.change(password, { target: { value: typedPassword } });
+    expect(screen.getByRole('button', { name: 'Checking your session…' })).toHaveProperty('disabled', true);
+
+    await session.finish(false);
+    expect(await screen.findByRole('button', { name: /^Sign in$/ })).toHaveProperty('disabled', false);
+    expect(screen.getByLabelText('Username')).toHaveProperty('value', 'testlearner');
+    expect(screen.getByLabelText('Password')).toHaveProperty('value', typedPassword);
+  });
+
   it('sends a signed-in learner from the homepage to Today and saves the hint when the browser had none', async () => {
     const session = pendingSession();
     renderApp('/');

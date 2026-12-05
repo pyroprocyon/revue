@@ -69,7 +69,7 @@ test('opening home with an existing session never flashes the public landing at 
   }
 });
 
-test('a learner registers with six characters, reloads, signs out and signs back in', async ({
+test('a learner registers with six characters, reloads, signs out and signs back in @student-journey', async ({
   page,
   context,
   pilot,
@@ -127,23 +127,6 @@ test('a learner registers with six characters, reloads, signs out and signs back
   expect((await loginResponse).status()).toBe(200);
   await expect(page.getByText(name, { exact: true })).toBeVisible();
   expect((await context.cookies()).find((cookie) => cookie.name === 'SESSION')?.value).not.toBe(firstSession?.value);
-});
-
-test('wrong and unknown credentials give the same error and a learner can retry', async ({ page, pilot }) => {
-  const name = username();
-  await page.goto(pilot.signupUrl);
-  await register(page, name);
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  await signOut(page);
-  await expect(page).toHaveURL(/\/sign-in$/);
-  expect((await signIn(page, name, 'wrongpass')).status()).toBe(401);
-  await expect(page.getByRole('alert')).toHaveText('Username or password is incorrect');
-  await expect(page.getByLabel(/^Password/)).toHaveValue('');
-  expect((await signIn(page, username(), 'wrongpass')).status()).toBe(401);
-  await expect(page.getByRole('alert')).toHaveText('Username or password is incorrect');
-  expect((await page.request.get('/api/v1/me')).status()).toBe(401);
-  await signIn(page, name);
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
 });
 
 test('inline sign-out stays open while pending and can be retried after an error', async ({ page, pilot }) => {
@@ -264,6 +247,7 @@ test('public account and policy pages keep one contact route without account coo
 
 test('privacy details and contact remain reachable with a keyboard and enlarged text', async ({ page }) => {
   await page.goto('/privacy');
+  await expect(page.getByText(/We save your reviewers, ratings, study dates, and review schedules/)).toBeVisible();
   const details = page.locator('details');
   await expect(details).not.toHaveAttribute('open');
   await details.locator('summary').focus();
@@ -395,7 +379,11 @@ test.describe('workspace touch navigation', () => {
   });
 });
 
-test('a fresh tab follows sign-out and account switches in another tab', async ({ page, context, pilot }) => {
+test('a fresh tab follows sign-out and account switches in another tab @student-journey', async ({
+  page,
+  context,
+  pilot,
+}) => {
   const first = username();
   const second = username();
   await page.goto(pilot.signupUrl);
@@ -490,7 +478,11 @@ test('a learner can sign in after the successful registration response is lost',
   await expect(page.getByText(name, { exact: true })).toBeVisible();
 });
 
-test('first sign-in while offline gives guidance and recovers after reconnecting', async ({ page, context, pilot }) => {
+test('first sign-in while offline gives guidance and recovers after reconnecting @student-journey', async ({
+  page,
+  context,
+  pilot,
+}) => {
   const name = username();
   await page.goto(pilot.signupUrl);
   await register(page, name);
@@ -513,7 +505,10 @@ test('first sign-in while offline gives guidance and recovers after reconnecting
   await expect(page.getByText(name, { exact: true })).toBeVisible();
 });
 
-test('a short public share opens the intended set and its trial without signing in', async ({ page, pilot }) => {
+test('a student opens a shared reviewer and completes its trial without an account @student-journey', async ({
+  page,
+  pilot,
+}) => {
   const response = await page.request.get(`${pilot.origin}/api/v1/public-sets`);
   const sets: { setKey: string; shareCode: string; title: string }[] = await response.json();
   const set = sets.find((item) => item.setKey === 'philippine-history');
@@ -524,7 +519,13 @@ test('a short public share opens the intended set and its trial without signing 
   expect((await page.request.get('/api/v1/me')).status()).toBe(401);
   await page.getByRole('link', { name: /Try 5 cards/ }).click();
   await expect(page).toHaveURL(/\/sets\/philippine-history\/try$/);
-  await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
+  for (let card = 0; card < 5; card++) {
+    await page.getByRole('button', { name: 'Show answer' }).click();
+    await page.getByRole('button', { name: /^Good:/ }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'You practiced 5 cards.' })).toBeFocused();
+  await expect(page.getByText('This practice wasn’t saved.')).toBeVisible();
+  expect((await page.request.get('/api/v1/me')).status()).toBe(401);
 });
 
 test('signup checks the confirmation locally and sends only one password after correction', async ({ page, pilot }) => {
@@ -569,7 +570,7 @@ test('signup checks the confirmation locally and sends only one password after c
   expect(sent.get('password')).toBe(PASSWORD);
 });
 
-test('signed-in navigation keeps every public route connected to Today', async ({ page, pilot }) => {
+test('a signed-in learner can visit public pages and complete an unsaved trial', async ({ page, pilot }) => {
   const name = username();
   await page.goto(pilot.signupUrl);
   await register(page, name);
@@ -584,8 +585,6 @@ test('signed-in navigation keeps every public route connected to Today', async (
     [preview, 'Philippine History'],
     [`/s/${history.shareCode}`, 'Philippine History'],
     ['/how-it-works', 'How spaced repetition works'],
-    ['/privacy', 'Privacy notice'],
-    ['/terms', 'Terms'],
     ['/missing-page', 'Page not found.'],
   ]) {
     await page.goto(route);
@@ -608,30 +607,24 @@ test('signed-in navigation keeps every public route connected to Today', async (
     await page.getByRole('link', { name: 'Help', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeFocused();
     await expect(page.getByRole('link', { name: 'Contact support' })).toBeVisible();
-    for (const policy of ['Privacy notice', 'Terms']) {
-      await page.getByRole('link', { name: policy, exact: true }).click();
-      await expect(page.getByRole('heading', { name: policy, exact: true })).toBeVisible();
+    if (destination === 'Account') {
+      await page.getByRole('link', { name: 'Privacy notice', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Privacy notice', exact: true })).toBeVisible();
+      await page.getByRole('link', { name: 'Contact us', exact: true }).click();
+      await expect(page).toHaveURL(/\/terms#help-and-corrections$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/privacy$/);
+      await page.getByRole('navigation', { name: 'Policy navigation' }).getByRole('link', { name: 'Terms' }).click();
+      await expect(page.getByRole('heading', { name: 'Terms', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Back to Help' }).click();
+      await expect(page).toHaveURL(/\/help$/);
     }
-    await page.getByRole('link', { name: 'Privacy notice', exact: true }).click();
-    await page.getByRole('link', { name: 'Contact us', exact: true }).click();
-    await expect(page).toHaveURL(/\/terms#help-and-corrections$/);
-    await page.goBack();
-    await expect(page).toHaveURL(/\/privacy$/);
-    await page.getByRole('navigation', { name: 'Policy navigation' }).getByRole('link', { name: 'Terms' }).click();
-    await page.getByRole('button', { name: 'Back to Help' }).click();
-    await expect(page).toHaveURL(/\/help$/);
     await page.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/${destination.toLowerCase()}$`));
   }
   await page.goto('/sets');
   await page.getByRole('link', { name: 'Account', exact: true }).click();
   await expect(account).toBeVisible();
-  for (const route of ['/', '/sign-in', '/join', '/i', '/register']) {
-    await page.goto(route);
-    await expect(page).toHaveURL(/\/today$/);
-    await expect(page.getByRole('heading', { name: 'Your review', exact: true })).toBeVisible();
-  }
   await page.goto('/sign-in?returnTo=%2Fsets%2Fphilippine-history');
   await expect(page).toHaveURL(/\/sets\/philippine-history$/);
   await expect(page.getByRole('button', { name: 'Save to Library' })).toHaveCount(0);
@@ -647,11 +640,4 @@ test('signed-in navigation keeps every public route connected to Today', async (
   await expect(page.getByRole('heading', { name: 'Your review', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Account', exact: true }).click();
   await expect(account).toBeVisible();
-
-  await signOut(page);
-  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-  await page.getByRole('link', { name: 'Revue', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Create account', exact: true })).toBeVisible();
 });

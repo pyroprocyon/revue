@@ -1113,9 +1113,16 @@ class DeckHttpTests {
         String deckPath = owner.createDeck("Philippine geography");
         owner.send(post(deckPath + "/cards"), card("Already here", "Answer"));
         String key = UUID.randomUUID().toString();
+        String explanation = "The San Juanico Strait separates Samar and Leyte.";
         var rows = pasted(
             card("What is an archipelago?", "A group of islands."),
-            card("  What is a strait?  ", "A narrow channel\nbetween two seas."),
+            Map.of(
+                "question",
+                "  What is a strait?  ",
+                "answer",
+                "A narrow channel\nbetween two seas.",
+                "explanation",
+                explanation),
             card("What is an isthmus? " + PRIVATE_TEXT, "A narrow strip of land."));
 
         var imported = owner.send(post(deckPath + "/import").header("Idempotency-Key", key), rows);
@@ -1129,6 +1136,9 @@ class DeckHttpTests {
             "What is a strait?",
             "What is an isthmus? " + PRIVATE_TEXT);
         assertThat(cards.get(2).get("answer").asString()).isEqualTo("A narrow channel\nbetween two seas.");
+        assertThat(cards.get(1).get("explanation").isNull()).isTrue();
+        assertThat(cards.get(2).get("explanation").asString()).isEqualTo(explanation);
+        assertThat(cards.get(3).get("explanation").isNull()).isTrue();
         assertThat(jdbc.queryForObject("""
             select count(*) from schedules s join cards c on c.id = s.card_id
             where s.user_id = ? and c.deck_id = ? and s.version = 0 and s.next_review_date is null

@@ -13,9 +13,16 @@ spec.loader.exec_module(local)
 
 
 class MakeEntryPointTests(unittest.TestCase):
+    def test_browser_targets_select_critical_or_full_suite(self):
+        for target, script in (("e2e", "test:e2e:student"), ("browser-regressions", "test:e2e")):
+            with self.subTest(target=target):
+                plan = subprocess.run(("make", "-n", "--no-print-directory", target), cwd=local.ROOT,
+                                      capture_output=True, text=True, check=True).stdout
+                self.assertTrue(plan.strip().splitlines()[-1].endswith(f"npm run {script}"))
+
     def test_quality_targets_start_their_locked_launcher_before_anything_installs_dependencies(self):
         for target, launcher in (("quality-local", "python3 scripts/quality-local-analysis.py"),
-                                 ("quality", "python3 scripts/check-sonar.py lint e2e check")):
+                                 ("quality", "python3 scripts/check-sonar.py lint browser-regressions check")):
             with self.subTest(target=target):
                 plan = subprocess.run(("make", "-n", "--no-print-directory", target), cwd=local.ROOT,
                                       capture_output=True, text=True, check=True).stdout

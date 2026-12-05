@@ -266,10 +266,10 @@ test.describe('on a touch screen', () => {
     await page.screenshot({ path: info.outputPath('paste-limit-touch.png') });
   });
 
-  test('on the smallest phone a learner fixes the incomplete card without retyping, imports and studies it', async ({
+  test('on the smallest phone a learner fixes the incomplete card without retyping, imports and studies it @student-journey', async ({
     page,
     pilot,
-  }, info) => {
+  }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await signup(page, pilot.signupUrl);
     await createDeckAndOpenPaste(page, 'Philippine geography');
@@ -285,7 +285,6 @@ test.describe('on a touch screen', () => {
     await expect(answer).toHaveAttribute('aria-invalid', 'true');
     expect(await fieldClearsDock(page, 'Answer')).toBe(true);
     expect(await hasSidewaysScroll(page)).toBe(false);
-    await page.screenshot({ path: info.outputPath('paste-preview-320.png') });
 
     await page.keyboard.type('A narrow channel of water.');
     await expect(importButton).toBeEnabled();
@@ -295,27 +294,8 @@ test.describe('on a touch screen', () => {
     const start = page.getByRole('link', { name: 'Start review', exact: true });
     await expect(confirmation.getByRole('button')).toHaveCount(1);
     await expect(confirmation.getByRole('button', { name: 'Dismiss notification' })).toBeVisible();
-    await expect(confirmation).toHaveCSS('backdrop-filter', /^blur\(/);
     await expect(start).toBeInViewport({ ratio: 1 });
     await expect(start).toHaveText('Start');
-    const glass = await page.getByRole('button', { name: 'Add cards', exact: true }).evaluate((button) => {
-      const style = getComputedStyle(button);
-      return { gradient: style.backgroundImage, shadow: style.boxShadow, blur: style.backdropFilter };
-    });
-    expect(glass.blur).toBe('none');
-    const select = page.getByRole('button', { name: 'Select cards', exact: true });
-    await expect(select).toHaveCSS('background-image', glass.gradient);
-    await expect(select).toHaveCSS('box-shadow', glass.shadow);
-    await expect(select).toHaveCSS('backdrop-filter', glass.blur);
-    const settings = page.getByRole('button', { name: 'Deck settings', exact: true });
-    await expect(settings).toHaveCSS('background-image', /^radial-gradient\(/);
-    await expect(settings).toHaveCSS('border-inline-end-style', 'solid');
-    const outline = await settings.evaluate((button) => ({
-      radius: parseFloat(getComputedStyle(button).borderTopRightRadius),
-      height: button.getBoundingClientRect().height,
-    }));
-    expect(outline.height).toBeGreaterThanOrEqual(48);
-    expect(outline.radius).toBeGreaterThanOrEqual(outline.height / 2);
     await expect(page.getByRole('heading', { name: 'Philippine geography', level: 1 })).toBeVisible();
     await page.reload();
     await expect(page.locator('[data-card-row]')).toHaveText([
@@ -519,6 +499,27 @@ test.describe('card actions', () => {
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await page.getByRole('button', { name: 'Import 3 cards' }).click();
     await expect(page.getByRole('heading', { name: 'Card actions', exact: true })).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await expect(page.locator('[data-toast-viewport]')).toHaveCSS('backdrop-filter', /^blur\(/);
+    const glass = await page.getByRole('button', { name: 'Add cards', exact: true }).evaluate((button) => {
+      const style = getComputedStyle(button);
+      return { gradient: style.backgroundImage, shadow: style.boxShadow, blur: style.backdropFilter };
+    });
+    expect(glass.blur).toBe('none');
+    const select = page.getByRole('button', { name: 'Select cards', exact: true });
+    await expect(select).toHaveCSS('background-image', glass.gradient);
+    await expect(select).toHaveCSS('box-shadow', glass.shadow);
+    await expect(select).toHaveCSS('backdrop-filter', glass.blur);
+    const settings = page.getByRole('button', { name: 'Deck settings', exact: true });
+    await expect(settings).toHaveCSS('background-image', /^radial-gradient\(/);
+    await expect(settings).toHaveCSS('border-inline-end-style', 'solid');
+    const outline = await settings.evaluate((button) => ({
+      radius: parseFloat(getComputedStyle(button).borderTopRightRadius),
+      height: button.getBoundingClientRect().height,
+    }));
+    expect(outline.height).toBeGreaterThanOrEqual(48);
+    expect(outline.radius).toBeGreaterThanOrEqual(outline.height / 2);
+    await page.setViewportSize({ width: 390, height: 763 });
 
     await expect(page.getByRole('link', { name: 'Paste cards', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Add cards', exact: true }).click();
@@ -660,43 +661,18 @@ test('the empty paste preview centers the undo panel on a tablet', async ({ page
   await expect(page.getByRole('button', { name: 'Import 1 card' })).toBeEnabled();
 });
 
-test('rows from Quizlet, a spreadsheet or an older Anki import one card per row, and only HTML fields read as HTML', async ({
-  page,
-  pilot,
-}) => {
+test('pasted HTML images never trigger a browser request during import', async ({ page, pilot }) => {
   const imageRequests: string[] = [];
   page.on('request', (request) => {
     if (request.url().includes('pasted-image')) imageRequests.push(request.url());
   });
   await signup(page, pilot.signupUrl);
-  await createDeckAndOpenPaste(page, 'Quizlet set');
-  await previewPaste(
-    page,
-    [
-      'archipelago\tA group of islands',
-      'strait\tA narrow channel',
-      'that joins two seas',
-      'bay\tA wide inlet\tLarger ones are gulfs',
-      'compare\tA < B, and C > D',
-      'heart\tFour<br>chambers<img src="/pasted-image.png">',
-    ].join('\n'),
-  );
-  await expect(page.getByRole('button', { name: /^Card 5, heart Had an image$/ })).toBeVisible();
-  await page.getByRole('button', { name: /^Import 5\scards$/ }).click();
-  await expect(page.getByText(/^5\scards imported\.$/)).toBeVisible();
+  await createDeckAndOpenPaste(page, 'Anki set');
+  await previewPaste(page, 'heart\tFour<br>chambers<img src="/pasted-image.png">');
+  await expect(page.getByRole('button', { name: /^Card 1, heart Had an image$/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Import 1\scard$/ }).click();
+  await expect(page.getByText(/^1\scard imported\.$/)).toBeVisible();
   expect(imageRequests).toEqual([]);
-
-  const deckId = new URL(page.url()).pathname.split('/').at(-1);
-  const { items } = (await (await page.request.get(`/api/v1/decks/${deckId}/cards`)).json()) as {
-    items: { question: string; answer: string; explanation: string | null }[];
-  };
-  expect(items.map(({ question, answer, explanation }) => ({ question, answer, explanation }))).toEqual([
-    { question: 'archipelago', answer: 'A group of islands', explanation: null },
-    { question: 'strait', answer: 'A narrow channel\nthat joins two seas', explanation: null },
-    { question: 'bay', answer: 'A wide inlet', explanation: 'Larger ones are gulfs' },
-    { question: 'compare', answer: 'A < B, and C > D', explanation: null },
-    { question: 'heart', answer: 'Four\nchambers', explanation: null },
-  ]);
 });
 
 test('an import problem keeps the toast and Retry import visible after scrolling a long preview', async ({
@@ -772,7 +748,7 @@ test('the card to fix and its label stay clear of the dock beside an import prob
   }
 });
 
-test('a sign-in in another tab hides the preview from the new learner at once and saves nothing', async ({
+test('a sign-in in another tab hides the preview from the new learner at once and saves nothing @student-journey', async ({
   page,
   context,
   pilot,

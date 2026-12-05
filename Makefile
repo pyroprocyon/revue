@@ -27,7 +27,7 @@ NODE_RUN := $(abspath scripts/with-node.sh)
 # Every Compose target needs a local .env file and a running Docker engine.
 PREREQS := .env check-docker
 
-.PHONY: format-java format-frontend e2e perf-startup lint install-hooks tooling-test quality quality-local sonar sonar-ide sonar-ide-check check-build-context help start stop up down restart rebuild rebuild-clean logs ps db db-shell reset test check build frontend-install check-docker check-java smoke
+.PHONY: format-java format-frontend e2e browser-regressions perf-startup lint install-hooks tooling-test quality quality-local sonar sonar-ide sonar-ide-check check-build-context help start stop up down restart rebuild rebuild-clean logs ps db db-shell reset test check build frontend-install check-docker check-java smoke
 
 help: ## Show this list
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -130,14 +130,21 @@ tooling-test: ## Check that analysis cannot silently omit application code or te
 	python3 -m unittest discover -s scripts -p 'test_*.py'
 
 quality: check-docker ## Run all checks, browser journeys and SonarQube under the checkout lock (requires Docker)
-	python3 scripts/check-sonar.py lint e2e check
+	python3 scripts/check-sonar.py lint browser-regressions check
 
 quality-local: check-build-context ## Run the required local pre-PR checks under the checkout lock, including SonarQube for IDE
 	python3 scripts/quality-local-analysis.py
 
-e2e: check-build-context frontend-install ## Test pilot account journeys against a disposable production app and database
-	cd "$(FRONTEND_DIR)" && bash "$(NODE_RUN)" npx --no-install playwright install $(PLAYWRIGHT_INSTALL_FLAGS) --only-shell chromium
+e2e: browser-test-setup ## Run critical student journeys in a production app and database
+	cd "$(FRONTEND_DIR)" && bash "$(NODE_RUN)" npm run test:e2e:student
+
+browser-regressions: browser-test-setup ## Run all browser tests, including layout and interaction regressions
 	cd "$(FRONTEND_DIR)" && bash "$(NODE_RUN)" npm run test:e2e
+
+.PHONY: browser-test-setup
+browser-test-setup: check-build-context frontend-install
+	cd "$(FRONTEND_DIR)" && bash "$(NODE_RUN)" npx --no-install playwright install $(PLAYWRIGHT_INSTALL_FLAGS) --only-shell chromium
+
 perf-startup: export REVUE_STARTUP_REPORT_DIR = $(if $(strip $(PERF_OUTPUT_DIR)),$(PERF_OUTPUT_DIR),perf-results/startup)
 perf-startup: check-build-context frontend-install ## Measure cold startup on simulated 3G and write a JSON report
 	cd "$(FRONTEND_DIR)" && bash "$(NODE_RUN)" npx --no-install playwright install $(PLAYWRIGHT_INSTALL_FLAGS) --only-shell chromium

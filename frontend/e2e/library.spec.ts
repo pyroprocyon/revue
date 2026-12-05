@@ -450,7 +450,10 @@ test('saved cards can be searched and opened read-only on a phone and tablet', a
   await expect(page.getByRole('link', { name: 'Open Published test set' })).toBeVisible();
 });
 
-test('saved set reviews can pause from Today and resume from Reviewer settings', async ({ page, pilot }, info) => {
+test('saved set reviews can pause from Today and resume from Reviewer settings @student-journey', async ({
+  page,
+  pilot,
+}, info) => {
   pilot.addSaveableSet();
   await register(page, pilot.signupUrl);
   await page.setViewportSize({ width: 320, height: 568 });
@@ -500,7 +503,7 @@ test('saved set reviews can pause from Today and resume from Reviewer settings',
   await page.screenshot({ path: info.outputPath('resumed-set-desktop.png') });
 });
 
-test('removal refreshes Library, supports resaving, and recovers a lost response', async ({
+test('removal refreshes Library, supports resaving, and recovers a lost response @student-journey', async ({
   page,
   context,
   pilot,
@@ -638,7 +641,7 @@ test('onboarding samples offer practice and reject direct saves', async ({ page,
   await expect(page.getByRole('heading', { name: 'Saved reviewers', exact: true })).toHaveCount(0);
 });
 
-test('signing in from a private Library link returns to Library', async ({ page, pilot }) => {
+test('signing in from a private Library link returns to Library @student-journey', async ({ page, pilot }) => {
   const name = await register(page, pilot.signupUrl);
   await signOut(page);
   await expect(page).toHaveURL(/\/sign-in$/);
@@ -647,22 +650,6 @@ test('signing in from a private Library link returns to Library', async ({ page,
   await signIn(page, name);
   await expect(page).toHaveURL(/\/library$/);
   await expect(page.getByRole('heading', { name: 'Saved reviewers', exact: true })).toHaveCount(0);
-});
-
-test('Account presents the profile without reading or promoting Library content', async ({ page, pilot }) => {
-  let reads = 0;
-  await page.route(savedSetsPath, (route) => {
-    reads += 1;
-    return route.fulfill({ status: 503, json: {} });
-  });
-  await register(page, pilot.signupUrl);
-  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /^(Browse reviewers|Open Library)$/ })).toHaveCount(0);
-  expect(reads).toBe(0);
-  await page.getByRole('link', { name: 'Library', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('saved reviewers couldn’t load');
-  expect(reads).toBe(1);
 });
 
 test('retired-set removal warns, supports keyboard cancellation and fits narrow screens', async ({
@@ -726,17 +713,16 @@ test('retired-set removal warns, supports keyboard cancellation and fits narrow 
   expect(writes).toBe(1);
 });
 
-test('explicit save survives sign-in return, duplicate save, reload and another learner', async ({
+test('explicit save survives sign-in return, duplicate save, reload and another learner @student-journey', async ({
   page,
   browser,
   pilot,
-}, info) => {
+}) => {
   pilot.addSaveableSet();
   const name = await register(page, pilot.signupUrl);
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Saved reviewers', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Create a deck', exact: true })).toBeVisible();
-  await page.screenshot({ path: info.outputPath('library-empty-phone.png'), fullPage: true });
   await page.getByRole('link', { name: 'Account', exact: true }).click();
   await signOut(page);
   await expect(page).toHaveURL(/\/sign-in$/);
@@ -786,7 +772,6 @@ test('explicit save survives sign-in return, duplicate save, reload and another 
     releaseMembership();
   }
   await refreshedMembership;
-  await page.screenshot({ path: info.outputPath('preview-saved-phone.png'), fullPage: true });
   await openLibrary.click();
   await expect(page.getByRole('heading', { name: 'Published test set' })).toBeVisible();
   await page.reload();
@@ -804,31 +789,6 @@ test('explicit save survives sign-in return, duplicate save, reload and another 
   expect(duplicate.ok()).toBe(true);
   expect((await duplicate.json()).savedAt).toBe(saved.items[0].savedAt);
 
-  for (const [label, width, height, scale] of [
-    ['phone', 360, 800, 100],
-    ['tablet', 768, 1024, 100],
-    ['desktop', 1440, 900, 100],
-    ['enlarged', 320, 568, 200],
-    ['landscape', 740, 360, 100],
-  ] as const) {
-    await page.setViewportSize({ width, height });
-    await page.evaluate((size) => {
-      document.documentElement.style.fontSize = `${size}%`;
-    }, scale);
-    await page.evaluate(() => document.fonts.ready);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    await page.screenshot({ path: info.outputPath(`library-${label}.png`), fullPage: true });
-    for (const label of ['Library', 'Account']) {
-      const link = page.getByRole('link', { name: label, exact: true });
-      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(48);
-      const colors = await link.evaluate((element) => {
-        const style = getComputedStyle(element);
-        return { text: style.color, background: style.backgroundColor };
-      });
-      expect(colors.text).not.toBe(colors.background);
-    }
-  }
-
   const other = await browser.newContext();
   try {
     const otherPage = await other.newPage();
@@ -839,13 +799,9 @@ test('explicit save survives sign-in return, duplicate save, reload and another 
   } finally {
     await other.close();
   }
-  await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto('/privacy');
-  await expect(page.getByText(/We save your reviewers, ratings, study dates, and review schedules/)).toBeVisible();
-  await page.screenshot({ path: info.outputPath('privacy-saved-data-phone.png'), fullPage: true });
 });
 
-test('lost save response is unconfirmed until a duplicate-safe retry, with expired-session recovery', async ({
+test('lost save response is unconfirmed until a duplicate-safe retry, with expired-session recovery @student-journey', async ({
   page,
   context,
   pilot,
@@ -917,7 +873,10 @@ test('Library read failures retain an explicit retry instead of showing an empty
   }
 });
 
-test('the collection switch opens Saved by keyboard and keeps its count beside the label', async ({ page, pilot }) => {
+test('the collection switch opens Saved by keyboard and keeps its count beside the label', async ({
+  page,
+  pilot,
+}, info) => {
   await page.setViewportSize({ width: 375, height: 667 });
   pilot.addSaveableSet();
   await register(page, pilot.signupUrl);
@@ -955,6 +914,31 @@ test('the collection switch opens Saved by keyboard and keeps its count beside t
   expect(count!.x).toBeGreaterThanOrEqual(label!.x + label!.width);
   expect(Math.abs(count!.y + count!.height / 2 - (label!.y + label!.height / 2))).toBeLessThan(1);
   await expect(help).toBeVisible();
+
+  for (const [label, width, height, scale] of [
+    ['phone', 360, 800, 100],
+    ['tablet', 768, 1024, 100],
+    ['desktop', 1440, 900, 100],
+    ['enlarged', 320, 568, 200],
+    ['landscape', 740, 360, 100],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = `${size}%`;
+    }, scale);
+    await page.evaluate(() => document.fonts.ready);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({ path: info.outputPath(`library-${label}.png`), fullPage: true });
+    for (const label of ['Library', 'Account']) {
+      const link = page.getByRole('link', { name: label, exact: true });
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+      const colors = await link.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { text: style.color, background: style.backgroundColor };
+      });
+      expect(colors.text).not.toBe(colors.background);
+    }
+  }
 });
 
 test('Saved keeps Search and the desktop layout switch as it grows from one reviewer to two', async ({

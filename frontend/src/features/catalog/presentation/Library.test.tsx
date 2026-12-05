@@ -70,6 +70,24 @@ function api({
 }
 
 describe('saved shared sets', () => {
+  it('reads saved reviewers when Library opens and keeps their errors off Account', async () => {
+    const fetcher = api();
+    const defaultResponse = fetcher.getMockImplementation()!;
+    const readSavedReviewers = vi.fn(() => jsonResponse(503));
+    fetcher.mockImplementation(async (path, init) =>
+      path.startsWith('/api/v1/me/saved-sets?') ? readSavedReviewers() : defaultResponse(path, init),
+    );
+    renderApp('/account');
+    await screen.findByRole('heading', { name: 'Your account' });
+    expect(await screen.findByRole('button', { name: 'Sign out' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: /^(Browse reviewers|Open Library)$/ })).toBeNull();
+    expect(readSavedReviewers).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('link', { name: /^Library$/ }));
+    expect((await screen.findByRole('alert')).textContent).toContain('saved reviewers couldn’t load');
+    expect(readSavedReviewers).toHaveBeenCalledTimes(1);
+  });
+
   it('sends signed-out visitors to sign-in with a fixed preview return and never saves implicitly', async () => {
     const fetcher = api({ signedIn: false });
     renderApp(setPath);

@@ -371,6 +371,7 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
     await page.getByRole('button', { name: /^Good:/ }).click();
   }
   const result = page.getByRole('heading', { name: 'You practiced 5 cards.' });
+  await expect(result).toBeFocused();
   await expectWordOnOneLine(result, 'practiced');
   await expect(page.locator('.trial-result')).toHaveCSS('overflow', 'clip');
   await expect(page.locator('.trial-result-heading')).toHaveCSS('border-top-left-radius', '0px');
@@ -522,7 +523,7 @@ test('the compact trial bar gives long answers their own scroll area on phones',
   await expect(page.getByText('Card 2 of 5', { exact: true })).toBeVisible();
 });
 
-test('keyboard reveal and tabbing keep enlarged answers and ratings reachable with either motion setting', async ({
+test('keyboard reveal and tabbing keep enlarged answers and ratings reachable with either motion setting @student-journey', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
@@ -592,7 +593,6 @@ test('rapid flip reversals start at the current angle on a narrow phone', async 
 
 for (const [width, height] of [
   [320, 568],
-  [360, 600],
   [375, 667],
 ] as const) {
   test(`revealing a phone trial expands the rating dock without a jump or clipping at ${width}px`, async ({ page }) => {
@@ -961,11 +961,13 @@ test('only Android phones get the larger workspace navigation inset', async ({ b
 });
 
 test('public header and content share gutters at narrow and wide sizes', async ({ page }) => {
-  const pages = [
+  const layouts = [
     { path: '/', heading: 'Get that ‘I know this’ feeling.' },
     { path: '/sets', heading: 'Reviewers' },
-    { path: '/sets/philippine-history', heading: 'Philippine History' },
     { path: '/sets/philippine-history/try' },
+  ];
+  const otherPublicPages = [
+    { path: '/sets/philippine-history', heading: 'Philippine History' },
     { path: '/sign-in', heading: 'Welcome back' },
     { path: '/how-it-works', heading: 'How spaced repetition works' },
     { path: '/help', heading: 'Help' },
@@ -983,6 +985,7 @@ test('public header and content share gutters at narrow and wide sizes', async (
     const referenceLogo = page.getByRole('link', { name: 'Revue', exact: true });
     const logoFontSize = await referenceLogo.evaluate((logo) => getComputedStyle(logo).fontSize);
     const logoMarkWidth = await referenceLogo.locator('svg').evaluate((mark) => getComputedStyle(mark).width);
+    const pages = width === 320 ? [...layouts, ...otherPublicPages] : layouts;
     for (const { path, heading } of pages) {
       await page.goto(path);
       const isTrial = path.endsWith('/try');

@@ -18,6 +18,8 @@ For questions, card corrections, account help, or privacy requests, email [revue
 
 Revue uses a React frontend and a Spring Boot backend with PostgreSQL. One application serves the web interface and API. The backend groups catalog, accounts, and review scheduling into separate modules.
 
+Run `make e2e` for the critical student journeys that CI checks. Add the `@student-journey` tag when a case protects a student outcome that depends on a real browser or the deployed app. Use `make browser-regressions` for the full browser suite, which also runs in the local pre-push gate.
+
 The [public-page styles](frontend/src/shared/ui/public-page.css) define the Open layout. Use `public-page-column page-gutters` for the header and main column inside `public-page-surface`. The shared grid uses 16 px on narrow phones, 20 px on standard phones, 32 px on tablets, and 56 px on wide desktops before the content reaches its width cap. Use `public-page-title` for headings and reserve `public-page-title-accent` for the landing hero. Pair `public-page-card` with `rounded-card` for the lightly tinted squircle surface. Keep forms, policy text, and active trial cards in narrower inner columns.
 
 ## License and credits

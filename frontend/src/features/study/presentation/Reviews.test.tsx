@@ -124,6 +124,23 @@ async function rateTheOnlyCard() {
 }
 
 describe('saved daily study', () => {
+  it('refreshes an open Today page at Manila midnight', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-31T15:59:00Z') });
+    try {
+      const server = api({ ...done, nextReviewDate: '2027-01-01' });
+      renderApp('/today');
+      await screen.findByRole('heading', { name: 'All caught up' });
+
+      server.setQueue(ready);
+      await act(() => vi.advanceTimersByTimeAsync(50_000));
+      expect(screen.getByRole('heading', { name: 'All caught up' })).toBeDefined();
+      await act(() => vi.advanceTimersByTimeAsync(11_000));
+      expect(await screen.findByRole('link', { name: 'Review 1 card' })).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps an unfinished fresh review on Today across a reload and clears it when no cards remain', async () => {
     const fresh = { ...ready, dueCards: 0, newCards: 1, topics: [], topicTitle: 'Plant life' };
     const server = api(fresh);

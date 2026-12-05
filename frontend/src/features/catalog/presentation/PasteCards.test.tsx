@@ -504,6 +504,32 @@ describe('paste import', () => {
     ]);
   });
 
+  it('sends each imported row in order and preserves literal comparisons alongside HTML fields', async () => {
+    const server = fakeDeckServer();
+    renderApp(pastePage);
+    await paste(
+      [
+        'archipelago\tA group of islands',
+        'strait\tA narrow channel',
+        'that joins two seas',
+        'bay\tA wide inlet\tLarger ones are gulfs',
+        'compare\tA < B, and C > D',
+        'heart\tFour<br>chambers<img src="/pasted-image.png">',
+      ].join('\n'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(5, 'cards')}` }));
+    await screen.findByRole('button', { name: /^Card 5, heart Had an image$/ });
+    fireEvent.click(screen.getByRole('button', { name: `Import ${count(5, 'cards')}` }));
+    await screen.findByText('5 cards imported.');
+    expect(server.imports[0].cards).toEqual([
+      { question: 'archipelago', answer: 'A group of islands' },
+      { question: 'strait', answer: 'A narrow channel\nthat joins two seas' },
+      { question: 'bay', answer: 'A wide inlet', explanation: 'Larger ones are gulfs' },
+      { question: 'compare', answer: 'A < B, and C > D' },
+      { question: 'heart', answer: 'Four\nchambers' },
+    ]);
+  });
+
   it('keeps each card’s own media mark, even among identical cards, after another card is edited', async () => {
     fakeDeckServer();
     renderApp(pastePage);
