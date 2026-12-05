@@ -145,10 +145,14 @@ describe('session-dependent navigation', () => {
     await screen.findByRole('heading', { name: 'Welcome back' });
     const username = screen.getByLabelText('Username');
     const password = screen.getByLabelText('Password');
+    expect(screen.getByRole('button', { name: 'Checking your session…' })).toHaveProperty('disabled', true);
+    for (const field of [username, password]) {
+      expect(field.matches(':disabled')).toBe(false);
+      expect(field).toHaveProperty('readOnly', false);
+    }
     const typedPassword = crypto.randomUUID();
     fireEvent.change(username, { target: { value: 'testlearner' } });
     fireEvent.change(password, { target: { value: typedPassword } });
-    expect(screen.getByRole('button', { name: 'Checking your session…' })).toHaveProperty('disabled', true);
 
     await session.finish(false);
     expect(await screen.findByRole('button', { name: /^Sign in$/ })).toHaveProperty('disabled', false);

@@ -505,19 +505,23 @@ test('first sign-in while offline gives guidance and recovers after reconnecting
   await expect(page.getByText(name, { exact: true })).toBeVisible();
 });
 
-test('a student opens a shared reviewer and completes its trial without an account @student-journey', async ({
-  page,
-  pilot,
-}) => {
-  const response = await page.request.get(`${pilot.origin}/api/v1/public-sets`);
-  const sets: { setKey: string; shareCode: string; title: string }[] = await response.json();
-  const set = sets.find((item) => item.setKey === 'philippine-history');
-  expect(set).toBeDefined();
-  if (!set) throw new Error('The starter history set is required');
-  await page.goto(`${pilot.origin}/s/${set.shareCode}`);
-  await expect(page.getByRole('heading', { name: set.title, exact: true })).toBeVisible();
+test('a guest can open a share link and find a trial from Start studying @student-journey', async ({ page }) => {
+  const summary = await page.request.get('/api/v1/public-sets/philippine-history');
+  expect(summary.ok()).toBe(true);
+  const { shareCode } = (await summary.json()) as { shareCode: string };
+  expect(shareCode).toMatch(/^[a-z0-9]+$/);
+  const tryCards = page.getByRole('link', { name: 'Try 5 cards', exact: true });
+  await page.goto(`/s/${shareCode}`);
+  await expect(page.getByRole('heading', { name: 'Philippine History', exact: true })).toBeVisible();
+  await expect(tryCards).toHaveAttribute('href', '/sets/philippine-history/try');
   expect((await page.request.get('/api/v1/me')).status()).toBe(401);
-  await page.getByRole('link', { name: /Try 5 cards/ }).click();
+
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Start studying', exact: true }).click();
+  await expect(page).toHaveURL(/\/sets$/);
+  await page.getByRole('link', { name: /^Philippine History/ }).click();
+  await expect(page.getByRole('heading', { name: 'Philippine History', exact: true })).toBeVisible();
+  await tryCards.click();
   await expect(page).toHaveURL(/\/sets\/philippine-history\/try$/);
   for (let card = 0; card < 5; card++) {
     await page.getByRole('button', { name: 'Show answer' }).click();
