@@ -48,15 +48,20 @@ test('an expired paste destination offers sign-in and keeps the draft until disc
   const username = await signup(page, pilot.signupUrl);
   await createDeckAndOpenPaste(page, 'Geography notes');
   const path = new URL(page.url()).pathname;
-  await page.route(
-    '**/api/v1/decks',
-    async (route) => {
-      await page.context().clearCookies();
-      await route.fulfill({ status: 401, json: {} });
-    },
-    { times: 1 },
-  );
-  await page.reload();
+  let reloaded = false;
+  let expired = false;
+  await page.route('**/api/v1/decks', async (route) => {
+    if (!reloaded || expired || route.request().method() !== 'GET') return route.continue();
+    expired = true;
+    await page.context().clearCookies();
+    await route.fulfill({ status: 401, json: {} });
+  });
+  const committed = page
+    .waitForEvent('framenavigated', (frame) => frame === page.mainFrame())
+    .then(() => {
+      reloaded = true;
+    });
+  await Promise.all([committed, page.reload()]);
   const text = 'What is a strait?\nA narrow waterway.';
   await previewPaste(page, text);
   await expect(page.getByRole('button', { name: 'Import 1 card' })).toHaveCount(0);
