@@ -320,8 +320,10 @@ test('a deck shows its cards before loading the editing and settings panels', as
     await expect(dialog).toHaveCount(0);
 
     await page.setViewportSize({ width: 1440, height: 900 });
+    const selectedCard = page.getByRole('region', { name: 'Selected card', exact: true });
+    await expect(selectedCard).toBeVisible();
     await page.locator('[data-card-row]').filter({ hasText: 'What is osmosis?' }).click();
-    const edit = page.getByRole('button', { name: 'Edit card', exact: true });
+    const edit = selectedCard.getByRole('button', { name: 'Edit card', exact: true });
     await edit.press('Enter');
     const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
     await cancel.press('Enter');

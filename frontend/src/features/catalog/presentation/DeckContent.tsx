@@ -243,7 +243,7 @@ export function DeckContent({
     setSheetCard(null);
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const target = pendingFocus.current;
     if (target === 'study' && (archiveWrite.saving || refreshing || deck.archived)) return;
     if (target === 'settingsHeading' && !settingsHeading.current) return;
