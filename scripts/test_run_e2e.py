@@ -41,6 +41,16 @@ elif sys.argv[1:3] == ["image", "inspect"]:
     print(json.dumps({"Created": os.environ["CREATED"],
                       "Config": {"Labels": {os.environ["LABEL_KEY"]: os.environ["LABEL_VALUE"]}}}))
 if sys.argv[1:3] == ["image", "rm"]:
+    pid_path = os.environ.get("WORKER_PID_FILE")
+    if pid_path:
+        pid = Path(pid_path).read_text()
+        stat = Path(f"/proc/{pid}/stat")
+        try:
+            state = stat.read_text().rsplit(")", 1)[1].split()[0]
+        except FileNotFoundError:
+            state = "exited"
+        with Path(os.environ["EVENTS"]).open("a") as log:
+            print(json.dumps(["worker-stopped-at-removal", state in {"Z", "exited"}]), file=log)
     if os.environ.get("CANCEL_DURING_REMOVAL") == "1":
         os.kill(os.getppid(), signal.SIGTERM)
         time.sleep(0.2)
@@ -62,6 +72,9 @@ if sys.argv[1:3] == ["volume", "inspect"]:
 TEST_COMMAND = """import json, os, signal, sys, time
 if os.environ.get("IGNORE_INTERRUPT") == "1":
     signal.signal(signal.SIGINT, signal.SIG_IGN)
+if os.environ.get("WORKER_PID_FILE"):
+    from pathlib import Path
+    Path(os.environ["WORKER_PID_FILE"]).write_text(str(os.getpid()))
 with open(os.environ["EVENTS"], "a") as log:
     print(json.dumps(["test", os.environ.get("REVUE_APP_IMAGE"), *sys.argv[1:]]), file=log)
 if os.environ.get("REPORT_OWNER") == "1":
@@ -82,7 +95,8 @@ class ImageLifecycleTests(unittest.TestCase):
         docker.chmod(0o755)
         self.env = {**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "EVENTS": str(self.events),
                     "HOME": str(root)}
-        self.env.pop("REVUE_APP_IMAGE", None)
+        for name in ("GITHUB_ACTIONS", "REVUE_APP_IMAGE", "REVUE_E2E_RUN_IMAGE"):
+            self.env.pop(name, None)
         self.command = [sys.executable, str(RUNNER), sys.executable, "-c", TEST_COMMAND, "--grep", "one journey"]
 
     def run_e2e(self, **env):
@@ -101,16 +115,38 @@ class ImageLifecycleTests(unittest.TestCase):
         self.assertEqual(test, ["test", tag, "--grep", "one journey"])
         self.assertEqual(cleanup, ["image", "rm", "--no-prune", tag])
 
-    def test_caller_owned_tag_is_passed_through(self):
-        result = self.run_e2e(REVUE_APP_IMAGE="preview:keep")
+    def test_local_prebuilt_image_is_rejected_before_docker_work(self):
+        result = self.run_e2e(REVUE_APP_IMAGE="revue-local-e2e:pr65-focus-checked", CI="true")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unset REVUE_APP_IMAGE", result.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_hosted_caller_owned_tag_is_passed_through(self):
+        result = self.run_e2e(REVUE_APP_IMAGE="preview:keep", GITHUB_ACTIONS="true")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls(), [["test", "preview:keep", "--grep", "one journey"]])
+
+    def test_nested_local_runner_reuses_the_outer_image_and_cleans_it_once(self):
+        result = subprocess.run([sys.executable, str(RUNNER), *self.command], env=self.env,
+                                cwd=ROOT / "frontend", capture_output=True, text=True, timeout=12)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        build, test, cleanup = self.calls()
+        tag = build[build.index("--tag") + 1]
+        self.assertEqual(test, ["test", tag, "--grep", "one journey"])
+        self.assertEqual(cleanup, ["image", "rm", "--no-prune", tag])
+
+    def test_nested_cancellation_stops_worker_before_image_removal(self):
+        env = {**self.env, "TEST_SECONDS": "15", "IGNORE_INTERRUPT": "1",
+               "WORKER_PID_FILE": str(self.events.parent / "worker.pid")}
+        command = [sys.executable, str(RUNNER), *self.command]
+        self.cancel_e2e(env, command=command, verify_worker_exit=True)
 
     def test_managed_and_prebuilt_runs_identify_their_scratch_volumes(self):
         self.write_owner()
         for image in ("", "preview:keep"):
             with self.subTest(image=image):
-                result = self.run_e2e(REVUE_APP_IMAGE=image, REVUE_E2E_OWNER="foreign", REPORT_OWNER="1")
+                result = self.run_e2e(REVUE_APP_IMAGE=image, REVUE_E2E_OWNER="foreign", REPORT_OWNER="1",
+                                      GITHUB_ACTIONS="true" if image else "")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(OWNER, result.stdout.splitlines())
 
@@ -147,7 +183,8 @@ class ImageLifecycleTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(RUNNER), "playwright", "test", *args],
                               env=self.env, capture_output=True, text=True, timeout=15)
 
-    def run_direct_playwright(self, *, kill_worker=False, interrupt_at=None, signal_process_group=True, **overrides):
+    def run_direct_playwright(self, *, kill_worker=False, interrupt_at=None, signal_process_group=True,
+                              use_global_setup=True, **overrides):
         frontend = ROOT / "frontend"
         playwright = frontend / "node_modules/.bin/playwright"
         if not shutil.which("node") or not playwright.is_file():
@@ -155,8 +192,10 @@ class ImageLifecycleTests(unittest.TestCase):
         temporary = self.events.parent
         config = temporary / "playwright.config.cjs"
         (temporary / "package.json").write_text('{"type":"module"}')
-        config.write_text("module.exports = " + json.dumps({"globalSetup": str(frontend / "e2e/build-test-image.ts"),
-                                                            "reporter": "line", "workers": 1}))
+        options = {"reporter": "line", "workers": 1}
+        if use_global_setup:
+            options["globalSetup"] = str(frontend / "e2e/build-test-image.ts")
+        config.write_text("module.exports = " + json.dumps(options))
         spec = temporary / "image.spec.ts"
         expected_image = json.dumps(overrides.get("REVUE_APP_IMAGE"))
         interrupt = "process.kill(process.pid, 'SIGKILL');" if kill_worker else ""
@@ -228,8 +267,17 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
         self.assertEqual(probe, ["image", "ls", "--filter", f"reference={tag}", "--quiet"])
         self.assertEqual(cleanup, ["image", "rm", "--no-prune", tag])
 
-    def test_direct_prebuilt_image_gets_a_volume_owner_without_rebuilding(self):
-        result = self.run_direct_playwright(REVUE_APP_IMAGE="preview:keep")
+    def test_direct_local_prebuilt_image_is_rejected_before_docker_work(self):
+        for use_global_setup in (True, False):
+            with self.subTest(use_global_setup=use_global_setup):
+                result = self.run_direct_playwright(use_global_setup=use_global_setup,
+                                                    REVUE_APP_IMAGE="preview:keep", REVUE_E2E_OWNER=OWNER)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Unset REVUE_APP_IMAGE", result.stdout + result.stderr)
+                self.assertEqual(self.calls(), [])
+
+    def test_direct_hosted_prebuilt_image_gets_a_volume_owner_without_rebuilding(self):
+        result = self.run_direct_playwright(REVUE_APP_IMAGE="preview:keep", GITHUB_ACTIONS="true")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.calls(), [["image", "inspect", "--format", "{{.Id}}", "preview:keep"]])
 
@@ -280,7 +328,7 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
         self.fail(f"Direct Playwright image was never removed: {self.calls()}")
 
     def test_prebuilt_run_holds_lease_without_changing_supplied_image(self):
-        self.cancel_e2e({**self.env, "TEST_SECONDS": "60", "REVUE_APP_IMAGE": MANAGED_TAG},
+        self.cancel_e2e({**self.env, "TEST_SECONDS": "60", "REVUE_APP_IMAGE": MANAGED_TAG, "GITHUB_ACTIONS": "true"},
                         expected_calls=[["test", MANAGED_TAG, "--grep", "one journey"]])
 
     def test_partial_export_is_removed_after_build_failure(self):
@@ -392,8 +440,8 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
     def test_interruption_cleans_local_run_and_excludes_pruner(self):
         self.assert_worker_cancellation()
 
-    def cancel_e2e(self, env, expected_calls=None):
-        process = subprocess.Popen(self.command, env=env, cwd=ROOT / "frontend",
+    def cancel_e2e(self, env, expected_calls=None, *, command=None, verify_worker_exit=False):
+        process = subprocess.Popen(command or self.command, env=env, cwd=ROOT / "frontend",
                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         try:
             deadline = time.monotonic() + 8
@@ -409,7 +457,12 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
             process.send_signal(signal.SIGTERM)
             _, stderr = process.communicate(timeout=18)
             self.assertEqual(process.returncode, 143, stderr)
-            if expected_calls is None:
+            if verify_worker_exit:
+                self.assertEqual(self.calls()[-2:], [
+                    ["image", "rm", "--no-prune", before[-1][1]],
+                    ["worker-stopped-at-removal", True],
+                ])
+            elif expected_calls is None:
                 self.assertEqual(self.calls()[-1], ["image", "rm", "--no-prune", before[-1][1]])
             else:
                 self.assertEqual(self.calls(), expected_calls)

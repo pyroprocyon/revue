@@ -174,7 +174,8 @@ def remove_run_image(image, built):
 
 def run_tests(command, image):
     return wait(command, stop_signal=signal.SIGINT,
-                env={**os.environ, "REVUE_APP_IMAGE": image, "REVUE_E2E_OWNER": owner_id()})
+                env={**os.environ, "REVUE_APP_IMAGE": image, "REVUE_E2E_RUN_IMAGE": image,
+                     "REVUE_E2E_OWNER": owner_id()})
 
 
 def run(command):
@@ -214,9 +215,21 @@ def information_only(command):
     return probe.returncode == 0
 
 
+def checked_prebuilt_image():
+    image = os.environ.get("REVUE_APP_IMAGE")
+    if not image or os.environ.get("GITHUB_ACTIONS") == "true":
+        return image
+    if image == os.environ.get("REVUE_E2E_RUN_IMAGE") and OWNED_TAG.fullmatch(image):
+        return image
+    raise SystemExit("Unset REVUE_APP_IMAGE for local browser tests. The Revue runner builds and removes its own image.")
+
+
 def main(command):
     if command == ["--prune"]:
         return prune()
+    if command == ["--check-prebuilt-image"]:
+        checked_prebuilt_image()
+        return 0
     if not command:
         raise SystemExit("Usage: run-e2e.py COMMAND [ARG ...] or run-e2e.py --prune")
     if shutil.which(command[0]) is None:
@@ -224,9 +237,12 @@ def main(command):
         return 127
     if information_only(command):
         os.execvp(command[0], command)
+    image = checked_prebuilt_image()
+    if image and image == os.environ.get("REVUE_E2E_RUN_IMAGE"):
+        # The outer runner must stop this process group before releasing the image.
+        os.execvp(command[0], command)
     signal.signal(signal.SIGTERM, stop_on_signal)
     signal.signal(signal.SIGINT, stop_on_signal)
-    image = os.environ.get("REVUE_APP_IMAGE")
     if image:
         with image_lease(fcntl.LOCK_SH):
             return run_tests(command, image)

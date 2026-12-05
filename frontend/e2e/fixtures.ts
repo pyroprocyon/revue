@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { leaseTestImage } from './build-test-image';
+import { assertPrebuiltTestImageAllowed, leaseTestImage } from './build-test-image';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const saveableSets = {
@@ -27,6 +27,7 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
       const prebuiltImage = process.env.REVUE_APP_IMAGE;
       const owner = process.env.REVUE_E2E_OWNER;
       if (prebuiltImage && owner) {
+        assertPrebuiltTestImageAllowed();
         await provide({ image: prebuiltImage, owner });
         return;
       }
