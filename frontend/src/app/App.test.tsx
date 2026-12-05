@@ -51,14 +51,16 @@ describe('App', () => {
     },
   );
 
-  it('opens signup directly at the short invitation route', async () => {
+  it('opens Join at the short invitation route and preserves only the validated return destination', async () => {
     stubFetch(404);
-    renderApp('/i');
-    expect(await screen.findByRole('textbox', { name: /^Username/ })).toBeDefined();
+    const { router } = renderApp('/i?returnTo=%2Flibrary&invite=ignored#old-code');
+    expect(await screen.findByRole('textbox', { name: 'Invite code' })).toBeDefined();
+    expect(router.state.location).toMatchObject({ pathname: '/join', search: '?returnTo=%2Flibrary', hash: '' });
+    expect(screen.queryByRole('textbox', { name: /^Username/ })).toBeNull();
   });
 
   it('clears signup passwords and mismatch feedback when switching to sign-in', async () => {
-    stubFetch(404);
+    stubFetch(204);
     renderApp('/register');
     fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'student' } });
     const password = crypto.randomUUID();
@@ -107,24 +109,24 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Reviewers' })).toBeDefined();
   });
 
-  it('opens the invitation explanation from home and lets visitors continue browsing', async () => {
+  it('opens the invite form from home and lets visitors continue browsing', async () => {
     stubFetch(200, [historySet, natureSet]);
     renderApp('/');
 
     // CSS chooses the phone or desktop action group in a real browser.
     fireEvent.click((await screen.findAllByRole('link', { name: 'Create account' }))[0]);
-    expect(await screen.findByRole('heading', { name: 'You’ll need an invitation' })).toBeDefined();
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(await screen.findByRole('heading', { name: 'Join Revue' })).toBeDefined();
+    expect(screen.getByLabelText('Invite code')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Create account' })).toBeNull();
     fireEvent.click(screen.getByRole('link', { name: 'Browse reviewers' }));
     expect(await screen.findByRole('heading', { name: 'Reviewers' })).toBeDefined();
   });
 
-  it('lets returning learners sign in from a direct visit to the invitation explanation', async () => {
+  it('lets returning learners sign in from a direct visit to Join', async () => {
     const fetchMock = stubFetch(404);
     renderApp('/join');
 
-    expect(await screen.findByRole('heading', { name: 'You’ll need an invitation' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Join Revue' })).toBeDefined();
     fireEvent.click(screen.getByRole('link', { name: 'Sign in' }));
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeDefined();
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/v1/auth/session', expect.anything());

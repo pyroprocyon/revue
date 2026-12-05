@@ -19,6 +19,8 @@ function setup(
   initialPath = '/account',
 ) {
   const gateway: AccountGateway = {
+    verifyInvite: vi.fn(),
+    hasSignupGrant: vi.fn(),
     prepareWrite: vi.fn(),
     signedIn: vi.fn().mockResolvedValue(false),
     current,

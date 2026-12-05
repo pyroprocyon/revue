@@ -1,8 +1,10 @@
 package com.revue;
 
+import com.revue.identity.AccountFixtures;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -13,6 +15,11 @@ import org.testcontainers.utility.DockerImageName;
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
+
+    @Bean
+    DynamicPropertyRegistrar pilotInvite() {
+        return registry -> registry.add("revue.signup.invite-code", () -> AccountFixtures.PILOT_INVITE_CODE);
+    }
 
     @Bean
     @ServiceConnection

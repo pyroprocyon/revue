@@ -1,5 +1,6 @@
-import { createElement, useEffect, type FunctionComponent } from 'react';
-import { Route, Routes, useLocation, useNavigate } from 'react-router';
+import { createElement, type FunctionComponent } from 'react';
+import { Navigate, Route, Routes, useSearchParams } from 'react-router';
+import { safeAccountReturnPath } from '../features/account/application/account';
 import { GuestRoute, PublicSessionLayout } from './PublicSessionLayout';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { httpPublicContent } from '../features/catalog/infrastructure/httpPublicContent';
@@ -24,6 +25,7 @@ import {
   JOIN_PATH,
   PRIVACY_PATH,
   TERMS_PATH,
+  pathWithReturnTo,
 } from '../shared/navigation/paths';
 
 function deferredPublicPage<Props extends object>(load: () => Promise<FunctionComponent<Props>>) {
@@ -60,6 +62,9 @@ const { Page: HelpPage } = deferredPage(() => import('./pages/HelpPage').then(({
 const { Page: JoinPage } = deferredPage(() =>
   import('../features/account/presentation/JoinPage').then(({ JoinPage }) => JoinPage),
 );
+const { Page: RegisterPage } = deferredPage(() =>
+  import('../features/account/presentation/RegisterPage').then(({ RegisterPage }) => RegisterPage),
+);
 const SignInPage = deferredPublicPage(() =>
   import('../features/account/presentation/AccountForm').then(({ AccountForm }) => AccountForm),
 );
@@ -84,8 +89,8 @@ export function PublicRoutes() {
         <Route element={<GuestRoute />}>
           <Route path={SIGN_IN_PATH} element={<SignInPage />} />
           <Route path={JOIN_PATH} element={<JoinPage />} />
-          <Route path={INVITE_PATH} element={<SignupPage />} />
-          <Route path={REGISTER_PATH} element={<SignupPage />} />
+          <Route path={INVITE_PATH} element={<LegacyInviteRedirect />} />
+          <Route path={REGISTER_PATH} element={<RegisterPage />} />
         </Route>
         <Route path={PRIVACY_PATH} element={<PrivacyPage />} />
         <Route path={TERMS_PATH} element={<TermsPage />} />
@@ -100,11 +105,7 @@ function LandingRoute() {
   return session === 'checking' && shouldWaitForSession() ? <SessionCheckScreen /> : <LandingPage />;
 }
 
-function SignupPage() {
-  const { pathname, search, hash } = useLocation();
-  const navigate = useNavigate();
-  useEffect(() => {
-    if (pathname !== REGISTER_PATH || hash) void navigate({ pathname: REGISTER_PATH, search }, { replace: true });
-  }, [pathname, search, hash, navigate]);
-  return <SignInPage register />;
+function LegacyInviteRedirect() {
+  const [search] = useSearchParams();
+  return <Navigate to={pathWithReturnTo(JOIN_PATH, safeAccountReturnPath(search.get('returnTo')))} replace />;
 }

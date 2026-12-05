@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { Resvg } from '@resvg/resvg-js';
-import { expect, test } from './fixtures';
+import { expect, test, openSignup } from './fixtures';
 
 const setupName = 'Install Revue';
 const android = 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36';
@@ -30,7 +30,7 @@ async function offerInstall(page: Page, outcome: 'accepted' | 'dismissed' | 'fai
 
 async function registerLearner(page: Page, signupUrl: string) {
   const password = randomUUID();
-  await page.goto(signupUrl);
+  await openSignup(page, signupUrl);
   await page.getByRole('textbox', { name: 'Username' }).fill('home_' + randomUUID().slice(0, 16));
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByLabel('Confirm password', { exact: true }).fill(password);

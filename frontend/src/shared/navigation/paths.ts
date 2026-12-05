@@ -23,7 +23,11 @@ export function trialPath(setKey: string): string {
 export const SIGN_IN_PATH = '/sign-in';
 
 export function signInPath(returnTo?: string | null): string {
-  return returnTo ? `${SIGN_IN_PATH}?${new URLSearchParams({ returnTo })}` : SIGN_IN_PATH;
+  return pathWithReturnTo(SIGN_IN_PATH, returnTo);
+}
+
+export function pathWithReturnTo(path: string, returnTo?: string | null): string {
+  return returnTo ? `${path}?${new URLSearchParams({ returnTo })}` : path;
 }
 
 export const REGISTER_PATH = '/register';

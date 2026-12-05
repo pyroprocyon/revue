@@ -1,15 +1,24 @@
 package com.revue.identity.infrastructure;
 
 import com.revue.identity.application.AccountSession;
+import com.revue.identity.application.SignupInvites;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.Serializable;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.AbstractMap.SimpleImmutableEntry;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -24,18 +33,25 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 @Component
 public class HttpAccountSession implements AccountSession {
     private static final Logger LOG = LoggerFactory.getLogger(HttpAccountSession.class);
+    private static final String SIGNUP_GRANT = HttpAccountSession.class.getName() + ".signupGrant";
 
     private final SecurityContextRepository repository;
     private final SessionAuthenticationStrategy strategy;
     private final CookieCsrfTokenRepository csrf;
+    private final Clock clock;
+    private final int sessionTimeoutSeconds;
 
     public HttpAccountSession(
         SecurityContextRepository repository,
         SessionAuthenticationStrategy strategy,
-        CookieCsrfTokenRepository csrf) {
+        CookieCsrfTokenRepository csrf,
+        Clock clock,
+        @Value("${spring.session.timeout}") Duration sessionTimeout) {
         this.repository = repository;
         this.strategy = strategy;
         this.csrf = csrf;
+        this.clock = clock;
+        sessionTimeoutSeconds = Math.toIntExact(sessionTimeout.toSeconds());
     }
 
     @Override
@@ -50,6 +66,11 @@ public class HttpAccountSession implements AccountSession {
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
         repository.saveContext(context, attributes.getRequest(), response(attributes));
+        var session = attributes.getRequest().getSession(false);
+        if (session != null && session.getAttribute(SIGNUP_GRANT) != null) {
+            session.setMaxInactiveInterval(sessionTimeoutSeconds);
+            session.removeAttribute(SIGNUP_GRANT);
+        }
     }
 
     @Override
@@ -58,7 +79,39 @@ public class HttpAccountSession implements AccountSession {
         if (authentication != null && authentication.getPrincipal() instanceof Principal(var accountId, var version)) {
             return Optional.of(new Identity(accountId, version));
         }
+        var session = attributes().getRequest().getSession(false);
+        if (session != null
+            && signupGrant(session).filter(grant -> !clock.instant().isBefore(grant.expiresAt())).isPresent()) {
+            session.invalidate();
+        }
         return Optional.empty();
+    }
+
+    @Override
+    public Optional<SignupInvites.Grant> signupGrant() {
+        return signupGrant(attributes().getRequest().getSession(false));
+    }
+
+    private static Optional<SignupInvites.Grant> signupGrant(@Nullable HttpSession session) {
+        if (session != null
+            && session.getAttribute(SIGNUP_GRANT) instanceof Map.Entry<?, ?> entry
+            && entry.getKey() instanceof Instant expiresAt
+            && entry.getValue() instanceof String revision) {
+            return Optional.of(new SignupInvites.Grant(expiresAt, revision));
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public void storeSignupGrant(SignupInvites.Grant grant) {
+        var request = attributes().getRequest();
+        var session = request.getSession(false);
+        if (session == null) {
+            session = request.getSession();
+            long secondsRemaining = Duration.between(clock.instant(), grant.expiresAt()).toSeconds();
+            session.setMaxInactiveInterval(Math.toIntExact(Math.max(1, secondsRemaining + 1)));
+        }
+        session.setAttribute(SIGNUP_GRANT, new SimpleImmutableEntry<>(grant.expiresAt(), grant.revision()));
     }
 
     @Override

@@ -40,6 +40,7 @@ services:
       publisher:
         condition: service_completed_successfully
     environment:
+      REVUE_PILOT_INVITE_CODE: ${REVUE_E2E_PILOT_INVITE_CODE:-}
       SPRING_PROFILES_ACTIVE: local
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/e2e
       SPRING_DATASOURCE_USERNAME: e2e

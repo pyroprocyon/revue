@@ -11,6 +11,8 @@ const testPassword = crypto.randomUUID().slice(0, 6);
 
 function setup(register = true, entry = '/register') {
   const gateway: AccountGateway = {
+    verifyInvite: vi.fn(),
+    hasSignupGrant: vi.fn(),
     prepareWrite: vi.fn(),
     signedIn: vi.fn().mockResolvedValue(false),
     register: vi.fn().mockResolvedValue({ username: 'student' }),

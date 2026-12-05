@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, openSignup, registrationHeaders } from './fixtures';
 import { historyCards } from '../src/test/fixtures';
 import type { PublicSet } from '../src/features/catalog/application/publicContent';
 import { SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
@@ -22,12 +22,13 @@ test('a public reviewer starts downloading before the shared app finishes loadin
   await expect(page.getByRole('heading', { name: 'Philippine History', exact: true })).toBeVisible();
 });
 
-for (const { path, heading } of [
-  { path: '/sign-in', heading: 'Welcome back' },
-  { path: '/register', heading: 'Create your account' },
-  { path: '/i', heading: 'Create your account' },
+for (const { path, heading, chunkName } of [
+  { path: '/sign-in', heading: 'Welcome back', chunkName: 'AccountForm' },
+  { path: '/register', heading: 'Create your account', chunkName: 'RegisterPage' },
+  { path: '/i', heading: 'Join Revue', chunkName: 'JoinPage' },
 ]) {
   test(`${path} loads its account form in parallel with the shared app`, async ({ page }) => {
+    if (path === '/register') await registrationHeaders(page.request);
     let releaseShell!: () => void;
     const shell = new Promise<void>((resolve) => {
       releaseShell = resolve;
@@ -36,7 +37,7 @@ for (const { path, heading } of [
       await shell;
       await route.continue();
     });
-    const form = page.waitForResponse('**/assets/AccountForm-*.js', { timeout: 5_000 });
+    const form = page.waitForResponse(`**/assets/${chunkName}-*.js`, { timeout: 5_000 });
     try {
       const [, chunk] = await Promise.all([page.goto(path, { waitUntil: 'commit' }), form]);
       expect(chunk.ok()).toBe(true);
@@ -600,7 +601,7 @@ test('typing prepares one form token and signup rotates it before deck creation'
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === tokenPath) requests++;
   });
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   const username = page.getByLabel('Username', { exact: true });
   await username.focus();
   expect(requests).toBe(0);
@@ -635,7 +636,7 @@ for (const verification of ['succeeds', 'fails'] as const) {
     page.on('request', (request) => {
       if (new URL(request.url()).pathname === duePath) dueRequests++;
     });
-    await page.goto(pilot.signupUrl);
+    await openSignup(page, pilot.signupUrl);
     await page.getByLabel('Username', { exact: true }).fill('nav_' + crypto.randomUUID().slice(0, 12));
     const password = crypto.randomUUID();
     await page.getByLabel('Password', { exact: true }).fill(password);
@@ -677,7 +678,7 @@ for (const verification of ['succeeds', 'fails'] as const) {
 
 test('signing in to Browse overlaps the subject index with account verification', async ({ page, pilot }) => {
   pilot.addSaveableSet();
-  await page.goto(`${pilot.signupUrl}?returnTo=%2Fpublished`);
+  await openSignup(page, `${pilot.signupUrl}?returnTo=%2Fpublished`);
   await page.getByLabel('Username', { exact: true }).fill('browse_' + crypto.randomUUID().slice(0, 12));
   const password = crypto.randomUUID();
   await page.getByLabel('Password', { exact: true }).fill(password);

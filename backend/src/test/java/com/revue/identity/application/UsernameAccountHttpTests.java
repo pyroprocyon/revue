@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -14,11 +16,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.revue.StructuredEvents;
 import com.revue.TestcontainersConfiguration;
+import com.revue.identity.AccountFixtures;
 import com.zaxxer.hikari.HikariDataSource;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -33,11 +39,13 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -57,6 +65,8 @@ class UsernameAccountHttpTests {
     PasswordHasher hasher;
     @MockitoSpyBean
     AccountSession session;
+    @MockitoSpyBean
+    SignupInvites invites;
     @Autowired
     AuthenticationAdmission admission;
     @Autowired
@@ -67,9 +77,80 @@ class UsernameAccountHttpTests {
     OperatorPasswordReset passwordReset;
 
     @Test
-    void accountEventsCorrelateWithoutLeakingCredentialsOrAcceptingCallerIds(CapturedOutput output) throws Exception {
+    void registrationRequiresThisBrowsersGrantAndClearsItAfterSignup() throws Exception {
         Browser browser = new Browser();
         browser.csrf();
+        var direct = browser.send(signup(username(), "kanjii")).getResponse();
+        assertThat(direct.getStatus()).isEqualTo(403);
+        assertThat(direct.getContentAsString()).contains("/problems/signup-invite-required");
+        assertThat(direct.getCookie("SESSION")).isNull();
+        verify(hasher, never()).encode(anyString());
+
+        browser.invite();
+        final var beforeSignup = browser.cookies.get("SESSION").getValue();
+        assertThat(sessionIdleTimeout(beforeSignup)).isBetween(899, 901);
+        assertThat(browser.send(get("/api/v1/auth/invite")).getResponse().getStatus()).isEqualTo(204);
+        Browser other = new Browser();
+        other.csrf();
+        assertThat(other.send(get("/api/v1/auth/invite")).getResponse().getStatus()).isEqualTo(403);
+        assertThat(other.send(signup(username(), "kanjii")).getResponse().getStatus()).isEqualTo(403);
+        assertThat(browser.send(signup(username(), "short")).getResponse().getStatus()).isEqualTo(400);
+        assertThat(browser.send(get("/api/v1/auth/invite")).getResponse().getStatus()).isEqualTo(204);
+        assertThat(browser.send(signup(username(), "kanjii")).getResponse().getStatus()).isEqualTo(200);
+        var afterSignup = browser.cookies.get("SESSION").getValue();
+        assertThat(afterSignup).isNotEqualTo(beforeSignup);
+        assertThat(sessionIdleTimeout(afterSignup)).isEqualTo((int) Duration.ofDays(7).toSeconds());
+        assertThat(browser.send(get("/api/v1/auth/invite")).getResponse().getStatus()).isEqualTo(403);
+        assertThat(browser.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void incorrectInvitesLeaveSessionAndAuthenticationAdmissionUntouched(CapturedOutput output) throws Exception {
+        Browser browser = new Browser();
+        assertThat(mvc.perform(AccountFixtures.verifyInvite()).andReturn().getResponse().getStatus()).isEqualTo(403);
+        browser.csrf();
+        var admitted = metrics.counter("revue.authentication.admission", "result", "accepted");
+        final double admissionCount = admitted.count();
+        String guess = "wrong-code-sentinel";
+        var result = browser
+            .send(post("/api/v1/auth/invite").contentType("application/x-www-form-urlencoded").param("code", guess));
+        assertThat(result.getResponse().getStatus()).isEqualTo(400);
+        assertThat(result.getResponse().getCookie("SESSION")).isNull();
+
+        browser.invite();
+        assertThat(admitted.count()).isEqualTo(admissionCount);
+        assertThat(browser.send(get("/api/v1/auth/invite")).getResponse().getStatus()).isEqualTo(204);
+        assertThat(StructuredEvents.named(output, "auth.invite_verify"))
+            .extracting(event -> event.at("/event/outcome").asString())
+            .containsExactly("rejected", "rejected", "success");
+        assertThat(output.getOut()).doesNotContain(guess, AccountFixtures.PILOT_INVITE_CODE);
+    }
+
+    @Test
+    void closedSignupAndUnexpectedInviteOutagesHaveDifferentEvents(CapturedOutput output) throws Exception {
+        Browser browser = new Browser();
+        browser.csrf();
+        doThrow(new AccountProblem(AccountProblem.Kind.SIGNUP_CLOSED, "Account creation is closed right now."))
+            .doThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE))
+            .when(invites)
+            .verify(anyString());
+
+        var closed = browser.send(AccountFixtures.verifyInvite()).getResponse();
+        assertThat(closed.getStatus()).isEqualTo(503);
+        assertThat(closed.getContentAsString()).contains("/problems/signup-closed");
+        assertThat(browser.send(AccountFixtures.verifyInvite()).getResponse().getStatus()).isEqualTo(503);
+        var events = StructuredEvents.named(output, "auth.invite_verify");
+        assertThat(events).extracting(event -> event.at("/event/outcome").asString())
+            .containsExactly("rejected", "failure");
+        assertThat(events).extracting(event -> event.at("/event/reason").asString())
+            .containsExactly("signup_closed", "http_error");
+        assertThat(events).extracting(event -> event.at("/log/level").asString()).containsExactly("INFO", "ERROR");
+    }
+
+    @Test
+    void accountEventsCorrelateWithoutLeakingCredentialsOrAcceptingCallerIds(CapturedOutput output) throws Exception {
+        Browser browser = new Browser();
+        browser.invite();
         String name = username();
         String password = "secret-password-sentinel";
         String forgedId = "caller-supplied-request-id";
@@ -105,9 +186,11 @@ class UsernameAccountHttpTests {
     @Test
     void sessionStoreFailureLeavesAccountCommitVisibleWithoutSessionSuccess(CapturedOutput output) throws Exception {
         Browser browser = new Browser();
-        browser.csrf();
+        browser.invite();
         String name = username();
-        jdbc.execute("ALTER TABLE spring_session ADD CONSTRAINT reject_session_save CHECK (false) NOT VALID");
+        jdbc.execute("""
+            ALTER TABLE spring_session ADD CONSTRAINT reject_session_save CHECK (principal_name IS NULL) NOT VALID
+            """);
         try {
             assertThatThrownBy(() -> browser.send(signup(name, "kanjii"))).hasRootCauseInstanceOf(PSQLException.class);
         } finally {
@@ -123,7 +206,7 @@ class UsernameAccountHttpTests {
     @Test
     void sixCharacterSignupEstablishesRealSessionWithoutEmail() throws Exception {
         Browser browser = new Browser();
-        browser.csrf();
+        browser.invite();
         String username = username();
         var response = browser.send(signup(username, "kanjii"));
         assertThat(response.getResponse().getStatus()).isEqualTo(200);
@@ -144,7 +227,7 @@ class UsernameAccountHttpTests {
         assertThat(guest.getContentAsString()).isEqualTo("{\"signedIn\":false}");
         assertThat(guest.getHeader("Cache-Control")).contains("no-store", "private");
         assertThat(guest.getCookie("SESSION")).isNull();
-        browser.csrf();
+        browser.invite();
         String name = username();
         assertThat(browser.send(signup(name, "kanjii")).getResponse().getStatus()).isEqualTo(200);
         var signedIn = browser.send(get("/api/v1/auth/session")).getResponse();
@@ -165,6 +248,7 @@ class UsernameAccountHttpTests {
         Browser browser = new Browser();
         var json = JsonMapper.builder().build();
         assertThat(json.readTree(browser.csrf().getResponse().getContentAsString()).get("username").isNull()).isTrue();
+        browser.invite();
         String name = username();
         assertThat(browser.send(signup(name, "kanjii")).getResponse().getStatus()).isEqualTo(200);
         assertThat(json.readTree(browser.csrf().getResponse().getContentAsString()).get("username").asString())
@@ -182,7 +266,7 @@ class UsernameAccountHttpTests {
     @Test
     void currentProfileUsesOneAuthoritativeAccountReadPerRequest(CapturedOutput output) throws Exception {
         Browser browser = new Browser();
-        browser.csrf();
+        browser.invite();
         String name = username();
         assertThat(browser.send(signup(name, "kanjii")).getResponse().getStatus()).isEqualTo(200);
         final UUID id = jdbc.queryForObject("select id from users where username = ?", UUID.class, name);
@@ -213,7 +297,7 @@ class UsernameAccountHttpTests {
         throws Exception {
         String name = username();
         Browser learner = new Browser();
-        learner.csrf();
+        learner.invite();
         assertThat(learner.send(signup(name, "kanjii")).getResponse().getStatus()).isEqualTo(200);
         var id = jdbc.queryForObject("select id from users where username = ?", UUID.class, name);
         if (quarantined) {
@@ -244,7 +328,7 @@ class UsernameAccountHttpTests {
     void operatorResetCannotChangeSuspendedAccountsOrAccountsPendingDeletion(boolean deletionPending) throws Exception {
         String name = username();
         Browser learner = new Browser();
-        learner.csrf();
+        learner.invite();
         assertThat(learner.send(signup(name, "kanjii")).getResponse().getStatus()).isEqualTo(200);
         if (deletionPending) {
             jdbc.update(
@@ -264,7 +348,7 @@ class UsernameAccountHttpTests {
     void wrongAndUnknownCredentialsHaveTheSameResponse() throws Exception {
         String username = username();
         Browser owner = new Browser();
-        owner.csrf();
+        owner.invite();
         assertThat(owner.send(signup(username, "kanjii")).getResponse().getStatus()).isEqualTo(200);
         Browser attacker = new Browser();
         attacker.csrf();
@@ -285,7 +369,7 @@ class UsernameAccountHttpTests {
     void signInRotatesSessionAndCsrfAndLogoutInvalidatesAccess() throws Exception {
         String username = username();
         Browser browser = new Browser();
-        browser.csrf();
+        browser.invite();
         assertThat(browser.send(signup(username, "kanjii")).getResponse().getStatus()).isEqualTo(200);
         final Cookie firstSession = browser.cookies.get("SESSION");
         browser.csrf();
@@ -310,7 +394,7 @@ class UsernameAccountHttpTests {
                 + "privacy_accepted_at = now(), privacy_notice_version = 'pilot', adult_confirmed_at = now()"}) {
             String username = username();
             Browser browser = new Browser();
-            browser.csrf();
+            browser.invite();
             assertThat(browser.send(signup(username, "kanjii")).getResponse().getStatus()).isEqualTo(200);
             jdbc.update("update users set " + change + " where username = ?", username);
             assertThat(browser.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(401);
@@ -320,7 +404,7 @@ class UsernameAccountHttpTests {
     @Test
     void credentialsChangedAfterPasswordProofCannotCreateLearnerSession() throws Exception {
         Browser owner = new Browser();
-        owner.csrf();
+        owner.invite();
         String name = username();
         assertThat(owner.send(signup(name, "kanjii")).getResponse().getStatus()).isEqualTo(200);
         Browser returning = new Browser();
@@ -344,7 +428,7 @@ class UsernameAccountHttpTests {
     @Test
     void credentialChangeAfterSessionEstablishmentIsRejectedAndClearsTheSession() throws Exception {
         Browser browser = new Browser();
-        browser.csrf();
+        browser.invite();
         String name = username();
         assertThat(browser.send(signup(name, "kanjii")).getResponse().getStatus()).isEqualTo(200);
         browser.csrf();
@@ -388,7 +472,7 @@ class UsernameAccountHttpTests {
     @Test
     void overlappingAuthenticationReturnsRetryFeedbackAndCanSucceedAfterRelease() throws Exception {
         Browser browser = new Browser();
-        browser.csrf();
+        browser.invite();
         String name = username();
         try (var _ = admission.enter("other-operation")) {
             var rejected = browser.send(signup(name, "kanjii")).getResponse();
@@ -402,7 +486,7 @@ class UsernameAccountHttpTests {
     @Test
     void anExhaustedSignupBudgetKeepsTheLongerRetryDelay() throws Exception {
         Browser browser = new Browser();
-        browser.csrf();
+        browser.invite();
         String name = username();
         for (int i = 0; i < 10; i++) {
             admission.enter(name).close();
@@ -419,7 +503,7 @@ class UsernameAccountHttpTests {
     void missingCsrfAndShortOrCommonPasswordsCannotRegister() throws Exception {
         assertThat(mvc.perform(signup(username(), "kanjii")).andReturn().getResponse().getStatus()).isEqualTo(403);
         Browser browser = new Browser();
-        browser.csrf();
+        browser.invite();
         for (String password : new String[] {"short", "123456", "a".repeat(65)}) {
             String username = username();
             assertThat(browser.send(signup(username, password)).getResponse().getStatus()).isEqualTo(400);
@@ -431,7 +515,7 @@ class UsernameAccountHttpTests {
     @Test
     void olderSignupFormsCanStillRegisterWithoutConfirmations() throws Exception {
         Browser browser = new Browser();
-        browser.csrf();
+        browser.invite();
         var request = signup(username(), "kanjii").param("privacy", "false").param("adult", "false");
         assertThat(browser.send(request).getResponse().getStatus()).isEqualTo(200);
         assertThat(browser.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(200);
@@ -441,12 +525,21 @@ class UsernameAccountHttpTests {
     void duplicateUsernameNeverSignsInTheRequester() throws Exception {
         String username = username();
         Browser owner = new Browser();
-        owner.csrf();
+        owner.invite();
         assertThat(owner.send(signup(username, "kanjii")).getResponse().getStatus()).isEqualTo(200);
         Browser other = new Browser();
-        other.csrf();
+        other.invite();
         assertThat(other.send(signup(username, "different")).getResponse().getStatus()).isEqualTo(409);
         assertThat(other.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(401);
+        assertThat(other.send(get("/api/v1/auth/invite")).getResponse().getStatus()).isEqualTo(204);
+    }
+
+    private int sessionIdleTimeout(String cookie) {
+        var sessionId = new String(Base64.getDecoder().decode(cookie), StandardCharsets.UTF_8);
+        return jdbc.queryForObject(
+            "SELECT max_inactive_interval FROM spring_session WHERE session_id = ?",
+            Integer.class,
+            sessionId);
     }
 
     private MockHttpServletRequestBuilder signup(String username, String password) {
@@ -467,6 +560,11 @@ class UsernameAccountHttpTests {
 
     private final class Browser {
         private final Map<String, Cookie> cookies = new HashMap<>();
+
+        void invite() throws Exception {
+            csrf();
+            assertThat(send(AccountFixtures.verifyInvite()).getResponse().getStatus()).isEqualTo(204);
+        }
 
         MvcResult csrf() throws Exception {
             return send(get("/api/v1/auth/csrf"));

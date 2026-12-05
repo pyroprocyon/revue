@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect, signOut } from './fixtures';
+import { test, expect, signOut, PILOT_INVITE_CODE, openSignup } from './fixtures';
 
 // Synthetic credentials exist only in the disposable test database.
 const PASSWORD = 'kanjii';
@@ -41,7 +41,7 @@ async function signIn(page: Page, name: string, password = PASSWORD) {
 
 test('opening home with an existing session never flashes the public landing at 375px', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   await register(page, username());
   await page.addInitScript(() => {
     new MutationObserver(() => {
@@ -78,7 +78,23 @@ test('a learner registers with six characters, reloads, signs out and signs back
   await expect(page.getByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toBeVisible();
   expect(await context.cookies()).toHaveLength(0);
   await page.goto(pilot.origin + '/i#old-code');
-  await expect(page).not.toHaveURL(/#/);
+  await expect(page).toHaveURL('/join');
+  await expect(page.getByRole('link', { name: 'Browse reviewers' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
+  const invite = page.getByLabel('Invite code', { exact: true });
+  await invite.fill('incorrect-synthetic-code');
+  await invite.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('That invite code didn’t match');
+  await expect(page).toHaveURL('/join');
+  expect((await context.cookies()).find((cookie) => cookie.name === 'SESSION')).toBeUndefined();
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate((code) => navigator.clipboard.writeText(code), PILOT_INVITE_CODE);
+  await invite.selectText();
+  await invite.press('Control+V');
+  await expect(invite).toHaveValue(PILOT_INVITE_CODE);
+  await invite.press('Enter');
+  await expect(page).toHaveURL('/register');
+  await expect(page.getByLabel('Invite code')).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: /email/i })).toHaveCount(0);
   await expect(page.getByRole('checkbox')).toHaveCount(0);
   await expect(page.getByRole('link', { name: /privacy/i })).toHaveCount(0);
@@ -147,7 +163,7 @@ test('sign-in shows invalid focus after a native validation error and clears it 
 });
 
 test('inline sign-out stays open while pending and can be retried after an error', async ({ page, pilot }) => {
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   await register(page, username());
   const trigger = page.getByRole('button', { name: 'Sign out', exact: true });
   const prompt = page.getByRole('region', { name: 'Sign out of Revue?' });
@@ -182,14 +198,14 @@ test('inline sign-out stays open while pending and can be retried after an error
 
 test('existing learners keep their shared-set destination when switching to sign-in', async ({ page, pilot }) => {
   const name = username();
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   await register(page, name);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   await signOut(page);
   await expect(page).toHaveURL(/\/sign-in$/);
   const signupUrl = new URL(pilot.signupUrl);
   signupUrl.searchParams.set('returnTo', '/sets/philippine-history');
-  await page.goto(signupUrl.href);
+  await openSignup(page, signupUrl.href);
   await page.getByRole('link', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
   await signIn(page, name);
@@ -203,13 +219,13 @@ test('existing learners keep their shared-set destination when switching to sign
 
 test('two browsers keep separate accounts after a duplicate username', async ({ page, browser, pilot }) => {
   const first = username();
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   await register(page, first);
   await expect(page.getByText(first, { exact: true })).toBeVisible();
   const otherContext = await browser.newContext({ baseURL: pilot.origin });
   try {
     const other = await otherContext.newPage();
-    await other.goto(pilot.signupUrl);
+    await openSignup(other, pilot.signupUrl);
     await register(other, first);
     await expect(other.getByRole('alert')).toContainText('That username is unavailable');
     expect((await other.request.get('/api/v1/me')).status()).toBe(401);
@@ -295,7 +311,7 @@ test('returning to Account reports a slow check once and restores focus without 
   page,
   pilot,
 }) => {
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   await register(page, username());
   const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
   await expect(signOut).toBeVisible();
@@ -350,7 +366,7 @@ test.describe('workspace touch navigation', () => {
     page,
     pilot,
   }) => {
-    await page.goto(pilot.signupUrl);
+    await openSignup(page, pilot.signupUrl);
     await register(page, username());
     await expect(page.locator('html')).toHaveCSS('overscroll-behavior-y', 'none');
     let checks = 0;
@@ -403,11 +419,11 @@ test('a fresh tab follows sign-out and account switches in another tab @student-
 }) => {
   const first = username();
   const second = username();
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   await register(page, second);
   await signOut(page);
   await expect(page).toHaveURL(/\/sign-in$/);
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   await register(page, first);
   await expect(page.getByText(first, { exact: true })).toBeVisible();
 
@@ -444,8 +460,37 @@ test('a fresh tab follows sign-out and account switches in another tab @student-
   expect(checks).toBe(3);
 });
 
-test('a shared registration URL works after reload without an invitation', async ({ page }) => {
-  await page.goto('/register');
+test('the registration page requires a browser grant and keeps it on reload @student-journey', async ({
+  page,
+  browser,
+  pilot,
+}) => {
+  await page.goto('/register?returnTo=%2Fpublished&invite=ignored#old-code');
+  await expect(page).toHaveURL('/join?returnTo=%2Fpublished');
+  await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
+    'href',
+    '/sign-in?returnTo=%2Fpublished',
+  );
+  await page.goto('/i?returnTo=https%3A%2F%2Fexample.org#old-code');
+  await expect(page).toHaveURL('/join');
+  await page.getByLabel('Invite code').fill(PILOT_INVITE_CODE);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page).toHaveURL('/register');
+  const other = await browser.newContext({ baseURL: pilot.origin });
+  try {
+    const direct = await other.newPage();
+    await direct.goto('/register');
+    await expect(direct).toHaveURL('/join');
+    const csrf = await (await direct.request.get('/api/v1/auth/csrf')).json();
+    const response = await direct.request.post('/api/v1/auth/register', {
+      headers: { [csrf.headerName]: csrf.token },
+      form: { username: username(), password: PASSWORD },
+    });
+    expect(response.status()).toBe(403);
+    expect((await response.json()).type).toBe('/problems/signup-invite-required');
+  } finally {
+    await other.close();
+  }
   await page.reload();
   const name = username();
   await register(page, name);
@@ -457,7 +502,7 @@ test('opening a legacy fragment in the same tab preserves signup fields and the 
 }) => {
   const path = '/register?returnTo=%2Flibrary';
   const name = username();
-  await page.goto(path);
+  await openSignup(page, path);
   const usernameField = page.getByLabel('Username', { exact: true });
   const password = page.getByLabel('Password', { exact: true });
   const confirmation = page.getByLabel('Confirm password', { exact: true });
@@ -473,8 +518,23 @@ test('opening a legacy fragment in the same tab preserves signup fields and the 
   await expect(page).toHaveURL('/library');
 });
 
+test('losing a signup grant while the form is open returns to Join with the validated destination', async ({
+  page,
+  context,
+}) => {
+  const destination = '/sets/philippine-history';
+  await openSignup(page, `/register?returnTo=${encodeURIComponent(destination)}`);
+  await page.getByLabel('Username', { exact: true }).fill(username());
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
+  await context.clearCookies({ name: 'SESSION' });
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(`/join?returnTo=${encodeURIComponent(destination)}`);
+  await expect(page.getByLabel('Invite code')).toBeVisible();
+});
+
 test('a learner can sign in after the successful registration response is lost', async ({ page, pilot }) => {
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   const name = username();
   await page.getByLabel('Username', { exact: true }).fill(name);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
@@ -501,7 +561,7 @@ test('first sign-in while offline gives guidance and recovers after reconnecting
   pilot,
 }) => {
   const name = username();
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   await register(page, name);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   await signOut(page);
@@ -551,7 +611,7 @@ test('a guest can open a share link and find a trial from Start studying @studen
 
 test('signup checks the confirmation locally and sends only one password after correction', async ({ page, pilot }) => {
   const name = username();
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   const requests: string[] = [];
   page.on('request', (request) => {
     if (request.url().endsWith('/api/v1/auth/register') && request.method() === 'POST')
@@ -593,7 +653,7 @@ test('signup checks the confirmation locally and sends only one password after c
 
 test('a signed-in learner can visit public pages and complete an unsaved trial', async ({ page, pilot }) => {
   const name = username();
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   await register(page, name);
   const account = page.getByText(name, { exact: true });
   await expect(account).toBeVisible();

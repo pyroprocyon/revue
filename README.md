@@ -22,6 +22,12 @@ Run `make e2e` for the critical student journeys that CI checks. Add the `@stude
 
 The [public-page styles](frontend/src/shared/ui/public-page.css) define the Open layout. Use `public-page-column page-gutters` for the header and main column inside `public-page-surface`. The shared grid uses 16 px on narrow phones, 20 px on standard phones, 32 px on tablets, and 56 px on wide desktops before the content reaches its width cap. Use `public-page-title` for headings and reserve `public-page-title-accent` for the landing hero. Pair `public-page-card` with `rounded-card` for the lightly tinted squircle surface. Keep forms, policy text, and active trial cards in narrower inner columns.
 
+## Pilot signup deployment
+
+Set `REVUE_PILOT_INVITE_CODE` in the web service’s secret store to open pilot signup. Generate a high-entropy code and share it privately. Learners enter it at `/join`, then have 15 minutes to open or refresh `/register` in the same browser session.
+
+Rotate the code by replacing the secret with a fresh value and restarting every serving instance. Grants from the previous value expire when they reach an instance using the new value. Remove the secret and restart all instances to close new signup. Existing learners can still sign in, and public practice remains available.
+
 ## License and credits
 
 All rights reserved. This repository has no open-source license.

@@ -1,12 +1,12 @@
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect, signOut } from './fixtures';
+import { test, expect, signOut, openSignup } from './fixtures';
 
 const savedSetsPath = (url: URL) => url.pathname === '/api/v1/me/saved-sets';
 
 async function register(page: Page, signupUrl: string) {
   const username = `library_${randomUUID().replaceAll('-', '').slice(0, 20)}`;
-  await page.goto(signupUrl);
+  await openSignup(page, signupUrl);
   await page.getByRole('textbox', { name: 'Username' }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill('kanjii');
   await page.getByLabel('Confirm password', { exact: true }).fill('kanjii');

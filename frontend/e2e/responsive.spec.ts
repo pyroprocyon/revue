@@ -1,6 +1,6 @@
 import type { Locator, Request } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect } from './fixtures';
+import { test, expect, openSignup } from './fixtures';
 import { historyCards, historySet } from '../src/test/fixtures';
 
 test('practice preview stacks the sample above actions on tablet and docks them on phones', async ({ page }) => {
@@ -159,7 +159,7 @@ withVisibleScrollbars(
   async ({ page, pilot }) => {
     pilot.addSaveableSet();
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto(pilot.signupUrl);
+    await openSignup(page, pilot.signupUrl);
     await page.getByLabel('Username').fill(`study_layout_${randomUUID().slice(0, 16)}`);
     await page.getByLabel('Password', { exact: true }).fill('mango42');
     await page.getByLabel('Confirm password').fill('mango42');
@@ -385,7 +385,7 @@ test('trial sources appear only in Card details and links offer a 48-pixel targe
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/sign-in');
   await expectTouchTarget(page.getByRole('link', { name: 'Contact support' }));
-  await page.goto('/register');
+  await openSignup(page, '/register');
   await expectTouchTarget(page.getByRole('link', { name: 'Sign in', exact: true }));
   const details = page.getByRole('button', { name: 'Card details', exact: true });
   const citationTrigger = details.or(page.getByRole('button', { name: 'Source', exact: true }));
@@ -450,7 +450,8 @@ test('invitation and guide text keep room for whole words at 320 pixels with 200
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%';
   });
-  await expectWordOnOneLine(page.getByRole('heading', { name: 'You’ll need an invitation' }), 'invitation');
+  await expectWordOnOneLine(page.getByRole('heading', { name: 'Join Revue' }), 'Revue');
+  await expectTouchTarget(page.getByRole('button', { name: 'Continue', exact: true }));
   const browse = page.getByRole('link', { name: 'Browse reviewers' });
   await expectWordOnOneLine(browse, 'reviewers');
   const gapDifference = await browse.evaluate((link) => {
@@ -716,7 +717,7 @@ test('increased contrast makes the trial dock opaque on both card faces', async 
 });
 
 test('compact account controls remain reachable at supported widths', async ({ page, pilot }) => {
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   const username = `layout_${randomUUID().replaceAll('-', '').slice(0, 24)}`;
   const password = randomUUID();
   await page.getByLabel('Username').fill(username);
@@ -774,7 +775,7 @@ test('compact account controls remain reachable at supported widths', async ({ p
 });
 
 test('workspace navigation stays unique and reachable across layouts and enlarged text', async ({ page, pilot }) => {
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   await page.getByLabel('Username').fill(`workspace_${randomUUID().slice(0, 16)}`);
   const password = randomUUID();
   await page.getByLabel('Password', { exact: true }).fill(password);
@@ -1027,7 +1028,8 @@ test('Android phone page edges line up across public, study, and workspace scree
       '/terms',
       '/missing-page',
     ]) {
-      await open(path);
+      if (path === '/register') await openSignup(page, pilot.signupUrl);
+      else await open(path);
       await expectPageGutter();
     }
 
@@ -1059,7 +1061,7 @@ test('Android phone page edges line up across public, study, and workspace scree
     await expectWordOnOneLine(ratings.getByRole('button', { name: /^Missed:/ }), 'Missed');
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.goto(pilot.signupUrl);
+    await openSignup(page, pilot.signupUrl);
     await page.getByLabel('Username').fill(`gutter_${randomUUID().slice(0, 16)}`);
     const password = randomUUID();
     await page.getByLabel('Password', { exact: true }).fill(password);
@@ -1107,7 +1109,7 @@ test('Android phone page edges line up across public, study, and workspace scree
 test('the floating phone navigation stays above the bottom edge while a long page scrolls', async ({ page, pilot }) => {
   const screen = { width: 390, height: 420 };
   await page.setViewportSize(screen);
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   await page.getByLabel('Username').fill(`tabbar_${randomUUID().slice(0, 16)}`);
   const password = randomUUID();
   await page.getByLabel('Password', { exact: true }).fill(password);
@@ -1156,7 +1158,7 @@ test('the signup confirmation field stays visible when the phone keyboard opens'
   });
   try {
     const page = await context.newPage();
-    await page.goto(pilot.signupUrl);
+    await openSignup(page, pilot.signupUrl);
     const field = page.getByLabel('Confirm password', { exact: true });
     await field.tap();
     await page.evaluate(() => {
@@ -1190,7 +1192,7 @@ test('the signup confirmation field responds to a pointer change without reloadi
   });
   try {
     const page = await context.newPage();
-    await page.goto(pilot.signupUrl);
+    await openSignup(page, pilot.signupUrl);
     const field = page.getByLabel('Confirm password', { exact: true });
     await expect(field).toBeVisible();
     const pointer = await context.newCDPSession(page);
@@ -1222,7 +1224,7 @@ test('the signup confirmation field responds to a pointer change without reloadi
 
 test('long forms use document scrolling when the available keyboard viewport is short', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%';
   });
@@ -1244,7 +1246,7 @@ test('long forms use document scrolling when the available keyboard viewport is 
 });
 
 test('a failed session request offers retry before showing the signed-in workspace', async ({ page, pilot }) => {
-  await page.goto(pilot.signupUrl);
+  await openSignup(page, pilot.signupUrl);
   await page.getByLabel('Username').fill('retry_' + randomUUID().slice(0, 12));
   const password = randomUUID();
   await page.getByLabel('Password', { exact: true }).fill(password);

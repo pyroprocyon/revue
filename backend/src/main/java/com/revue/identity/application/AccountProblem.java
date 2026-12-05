@@ -17,6 +17,9 @@ public class AccountProblem extends RuntimeException {
     public enum Kind {
         INVALID_CREDENTIALS,
         UNAVAILABLE_USERNAME,
+        INVITE_INVALID,
+        INVITE_REQUIRED,
+        SIGNUP_CLOSED,
         AUTHENTICATION_BUSY,
         OVERLOADED
     }

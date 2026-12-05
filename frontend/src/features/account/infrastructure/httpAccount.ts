@@ -2,6 +2,8 @@ import { announceSessionChange } from '../../../shared/navigation/sessionChanges
 import { ACCOUNT_PROFILE_PATH } from '../../../shared/http/collectionReadPaths';
 import {
   AccountRateLimitedError,
+  InviteCodeError,
+  SignupInviteRequiredError,
   type AccountGateway,
   type AccountProfile,
   type AccountRetryDeadline,
@@ -12,6 +14,7 @@ import { DAILY_NEW_CARD_LIMITS } from '../../../shared/product/studyRules';
 import {
   csrfToken,
   forgetCsrfToken,
+  inviteCsrfToken,
   prepareCsrfToken,
   sameOriginRequest,
   sameOriginWrite,
@@ -22,6 +25,7 @@ const ACCOUNT_LOAD_FAILED = 'We could not load your account. Please try again.';
 const REQUEST_UNCONFIRMED = 'We could not confirm the request. Check your connection, then try signing in.';
 const STUDY_SETTINGS_PATH = '/api/v1/me/study-settings';
 const REGISTER_PATH = '/api/v1/auth/register';
+const INVITE_PATH = '/api/v1/auth/invite';
 
 function readRetryDeadline(header: string | null): AccountRetryDeadline | null {
   if (!header) return null;
@@ -42,15 +46,25 @@ async function readStudySettings(response: Response): Promise<StudySettings> {
   return { dailyNewCardLimit };
 }
 
+async function postForm(
+  path: string,
+  values?: Record<string, string>,
+  signal?: AbortSignal,
+  tokenRequest = csrfToken(),
+): Promise<Response> {
+  const { headerName, token } = await tokenRequest;
+  return sameOriginRequest(path, {
+    method: 'POST',
+    headers: { [headerName]: token, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(values),
+    signal,
+  });
+}
+
 async function post(path: string, values?: Record<string, string>): Promise<Response> {
   let response: Response;
   try {
-    const { headerName, token } = await csrfToken();
-    response = await sameOriginRequest(path, {
-      method: 'POST',
-      headers: { [headerName]: token, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams(values),
-    });
+    response = await postForm(path, values);
   } catch {
     forgetCsrfToken();
     throw new Error(REQUEST_UNCONFIRMED);
@@ -61,6 +75,12 @@ async function post(path: string, values?: Record<string, string>): Promise<Resp
     }
     if (response.status === 403) {
       forgetCsrfToken();
+      if (path === REGISTER_PATH) {
+        const problem = (await response.json().catch(() => null)) as { type?: string } | null;
+        if (problem?.type === '/problems/signup-invite-required') {
+          throw new SignupInviteRequiredError('Verify an invite code to create an account.');
+        }
+      }
       throw new Error('Your form expired. Please try again.');
     }
     const detail = (await response.json().catch(() => null)) as { detail?: string } | null;
@@ -110,6 +130,36 @@ export const httpAccount: AccountGateway = {
         body: JSON.stringify(settings),
       }),
     );
+  },
+  async verifyInvite(code, signal) {
+    let response: Response;
+    try {
+      response = await postForm(INVITE_PATH, { code }, signal, inviteCsrfToken(signal));
+    } catch {
+      throw new Error('Couldn’t check the invite code. Check your connection and try again.');
+    }
+    if (response.status === 204) return;
+    if (response.status === 400) {
+      throw new InviteCodeError('That invite code didn’t match. Check it and try again.');
+    }
+    if (response.status === 403) forgetCsrfToken();
+    if (response.status === 429) {
+      throw new Error('Too many invite attempts. Wait a minute and try again.');
+    }
+    if (response.status === 503) {
+      const problem = (await response.json().catch(() => null)) as { type?: string } | null;
+      if (problem?.type === '/problems/signup-closed') {
+        throw new Error('Account creation is closed right now.');
+      }
+      throw new Error('Couldn’t check the invite code right now. Try again in a moment.');
+    }
+    throw new Error('Couldn’t check the invite code. Please try again.');
+  },
+  async hasSignupGrant(signal) {
+    const response = await sameOriginRequest(INVITE_PATH, { signal });
+    if (response.status === 204) return true;
+    if (response.status === 403) return false;
+    throw new Error('Couldn’t check your invitation. Please try again.');
   },
   async register(input: Signup) {
     return postForProfile(REGISTER_PATH, input);
