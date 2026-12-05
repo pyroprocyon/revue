@@ -5,10 +5,12 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.server.PathContainer;
 import org.springframework.stereotype.Component;
@@ -19,9 +21,9 @@ import org.springframework.web.util.pattern.PathPatternParser;
 /**
  * Serves the React app for browser routes, so reloading a page such as a review session loads the app instead of a 404.
  *
- * <p>A browser route is a GET or HEAD request outside {@code /api} and {@code /actuator} whose last path segment has no
- * file extension. This filter forwards it to {@code /index.html}. A request for a file, such as a missing asset, passes
- * through and gets 404, so a tab left open across a deploy fails clearly instead of loading HTML as JavaScript.
+ * <p>A GET or HEAD request outside {@code /api} and {@code /actuator} with no file extension in its last segment gets
+ * the app shell. An unrecognized route gets a 404 status with the same shell so React can render its not-found page.
+ * File requests pass through to normal static serving, where missing assets get a plain 404.
  *
  * <p>Only the home page, the list of sets and each set's preview, such as {@code /sets/philippine-history}, may appear
  * in search results. The app documents carry shared metadata, so this filter sends a
@@ -41,6 +43,7 @@ class BrowserRouteFilter extends OncePerRequestFilter {
 
     private static final PathPattern API = PathPatternParser.defaultInstance.parse("/api/**");
     private static final PathPattern OPERATIONS = PathPatternParser.defaultInstance.parse("/actuator/**");
+    private static final List<PathPattern> BROWSER_ROUTES = browserRoutes();
     private static final Set<String> INDEXABLE_ROUTES = Set.of("/", "/sets");
 
     // A set preview: /sets/ followed by one set key, which content rules limit to these characters.
@@ -58,10 +61,59 @@ class BrowserRouteFilter extends OncePerRequestFilter {
         if (!isIndexable(path)) {
             response.setHeader("X-Robots-Tag", "noindex");
         }
+        HttpServletRequest forwardedRequest = request;
+        if (!isKnownRoute(path)) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            if (request.getHeader(HttpHeaders.RANGE) != null) {
+                // The static handler would otherwise replace the 404 with a range response.
+                forwardedRequest = new RequestHeaderOverride(request, HttpHeaders.RANGE, null);
+            }
+        }
+
         var document = cardBrowserPagePresent && isCardBrowser(path.toLowerCase(Locale.ROOT), request)
             ? CARD_BROWSER_PAGE
             : INDEX_PAGE;
-        request.getRequestDispatcher(document).forward(request, response);
+        forwardedRequest.getRequestDispatcher(document).forward(forwardedRequest, response);
+    }
+
+    private static List<PathPattern> browserRoutes() {
+        // Keep these patterns in sync with frontend/src/shared/navigation/paths.ts and the React routes that use it.
+        var parser = new PathPatternParser();
+        parser.setCaseSensitive(false);
+        return List
+            .of(
+                "/",
+                "/how-it-works",
+                "/help",
+                "/sets",
+                "/sets/{setKey}",
+                "/sets/{setKey}/try",
+                "/s/{shareCode}",
+                "/sign-in",
+                "/join",
+                "/i",
+                "/register",
+                "/privacy",
+                "/terms",
+                "/today",
+                "/library",
+                "/library/recently-deleted",
+                "/library/decks/{deckId}",
+                "/library/decks/{deckId}/paste",
+                "/published",
+                "/account",
+                "/review",
+                "/review/{topic}",
+                "/review/{topic}/start")
+            .stream()
+            .map(parser::parse)
+            .toList();
+    }
+
+    private static boolean isKnownRoute(String path) {
+        String route = path.length() > 1 && path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+        var parsed = PathContainer.parsePath(route);
+        return BROWSER_ROUTES.stream().anyMatch(pattern -> pattern.matches(parsed));
     }
 
     private static boolean isCardBrowser(String path, HttpServletRequest request) {

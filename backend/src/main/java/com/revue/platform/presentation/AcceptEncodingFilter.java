@@ -4,13 +4,9 @@ import com.revue.shared.presentation.AcceptedEncodings;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Collections;
-import java.util.Enumeration;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
@@ -46,46 +42,6 @@ class AcceptEncodingFilter extends OncePerRequestFilter {
         }
         var preferred = AcceptedEncodings.from(request).preferred(SERVED_CODINGS);
         String header = preferred.isEmpty() ? null : String.join(", ", preferred);
-        chain.doFilter(new CleanedRequest(request, header), response);
-    }
-
-    /** The original request, with Accept-Encoding replaced by the cleaned value or removed. */
-    private static final class CleanedRequest extends HttpServletRequestWrapper {
-
-        private final @Nullable String acceptEncoding;
-
-        CleanedRequest(HttpServletRequest request, @Nullable String acceptEncoding) {
-            super(request);
-            this.acceptEncoding = acceptEncoding;
-        }
-
-        @Override
-        public @Nullable String getHeader(String name) {
-            return isAcceptEncoding(name) ? acceptEncoding : super.getHeader(name);
-        }
-
-        @Override
-        public Enumeration<String> getHeaders(String name) {
-            if (!isAcceptEncoding(name)) {
-                return super.getHeaders(name);
-            }
-            return acceptEncoding == null
-                ? Collections.emptyEnumeration()
-                : Collections.enumeration(List.of(acceptEncoding));
-        }
-
-        @Override
-        public Enumeration<String> getHeaderNames() {
-            if (acceptEncoding != null) {
-                return super.getHeaderNames();
-            }
-            List<String> names = Collections.list(super.getHeaderNames());
-            names.removeIf(CleanedRequest::isAcceptEncoding);
-            return Collections.enumeration(names);
-        }
-
-        private static boolean isAcceptEncoding(String name) {
-            return HttpHeaders.ACCEPT_ENCODING.equalsIgnoreCase(name);
-        }
+        chain.doFilter(new RequestHeaderOverride(request, HttpHeaders.ACCEPT_ENCODING, header), response);
     }
 }
