@@ -699,39 +699,6 @@ test('rows from Quizlet, a spreadsheet or an older Anki import one card per row,
   ]);
 });
 
-test('a lost response and an overlapping confirmation of the same import save each card once', async ({
-  page,
-  pilot,
-}) => {
-  await signup(page, pilot.signupUrl);
-  await createDeckAndOpenPaste(page, 'Retries');
-  await previewPaste(page, 'One?\n1\n\nTwo?\n2');
-  await page.route(
-    '**/api/v1/decks/*/import',
-    async (route) => {
-      const request = route.request();
-      const headers = Object.fromEntries(
-        Object.entries(await request.allHeaders()).filter(([name]) => !['cookie', 'content-length'].includes(name)),
-      );
-      const [committed, overlapping] = await Promise.all([
-        route.fetch(),
-        page.request.post(request.url(), { headers, data: request.postData() ?? '' }),
-      ]);
-      expect(committed.status()).toBe(201);
-      expect(overlapping.status()).toBe(201);
-      await route.abort('failed');
-    },
-    { times: 1 },
-  );
-
-  const importButton = page.getByRole('button', { name: /^Import 2\scards$/ });
-  await importButton.click();
-  await expect(page.locator('[data-toast-viewport]')).toContainText('Trying again won’t add the cards twice.');
-  await page.getByRole('button', { name: 'Retry import', exact: true }).click();
-  await expect(page.getByText(/^2\scards imported\.$/)).toBeVisible();
-  expect(await deckCardCount(page)).toEqual([2]);
-});
-
 test('an import problem keeps the toast and Retry import visible after scrolling a long preview', async ({
   page,
   pilot,

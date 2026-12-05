@@ -628,9 +628,17 @@ describe('personal decks', () => {
     try {
       type('Search cards', 'osmosis');
       await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(screen.getByText('Finish editing to update results.')).toBeDefined();
       expect(fetcher.mock.calls.some(([path]) => path.includes('?q='))).toBe(false);
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(screen.getByLabelText('Answer')).toHaveProperty('value', 'Unsaved answer');
+
+      fireEvent.submit(screen.getByRole('searchbox', { name: 'Search cards' }).closest('form')!);
+      const discard = screen.getByRole('dialog', { name: 'Discard your changes?' });
+      fireEvent.click(within(discard).getByRole('button', { name: /^Keep editing$/ }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByLabelText('Answer')).toHaveProperty('value', 'Unsaved answer');
+      expect(fetcher.mock.calls.some(([path]) => path.includes('?q='))).toBe(false);
 
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));

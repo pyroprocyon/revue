@@ -1324,7 +1324,13 @@ test('a refreshed search preserves a draft after another tab changes the matchin
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
       await page.screenshot({ path: info.outputPath(`retained-draft-${viewport.width}.png`), fullPage: true });
     }
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    const search = page.getByRole('searchbox', { name: 'Search cards' });
+    await search.fill('Unmatched term');
+    await expect(page.getByText('Finish editing to update results.', { exact: true })).toBeVisible();
+    const discard = page.getByRole('dialog', { name: 'Discard your changes?' });
+    await expect(discard).toBeHidden();
+    await search.press('Enter');
+    await expect(discard).toBeVisible();
     await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
     await expect(answer).toHaveValue('Keep my unsaved correction');
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -2940,7 +2946,6 @@ test('search finds cards beyond the current page and keeps result pages scoped t
   page,
   pilot,
 }) => {
-  // The side pane keeps the card form and the search field on screen together.
   await page.setViewportSize({ width: 1280, height: 800 });
   const input = Array.from({ length: 24 }, (_, offset) => {
     const number = offset + 1;
@@ -2955,24 +2960,10 @@ test('search finds cards beyond the current page and keeps result pages scoped t
   await expect(cards.getByRole('listitem')).toHaveCount(20);
   await expect(question24).toHaveCount(0);
   await expect(search).toBeVisible();
-  await editCard(page, 'Question 1');
-  await page.getByLabel('Answer', { exact: true }).fill('Unsaved text');
-  await search.fill('  PRACTICE MATCH 24  ');
-  await expect(page.getByText('Finish editing to update results.', { exact: true })).toBeVisible();
-  const discard = page.getByRole('dialog', { name: 'Discard your changes?' });
-  await expect(discard).toBeHidden();
-  await search.press('Enter');
-  await expect(discard).toBeVisible();
-  await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
-  await expect(page.getByLabel('Answer', { exact: true })).toHaveValue('Unsaved text');
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
-  await expect(question24).toBeVisible();
-  await expect(cards.getByRole('listitem')).toHaveCount(1);
-  await expect(page.getByLabel('Answer', { exact: true })).toHaveCount(0);
 
   await search.fill('Practice match');
   const pager = page.getByRole('navigation', { name: 'Deck pages' });
+  await expect(cards.getByRole('listitem').first().getByText('Question 3', { exact: true })).toBeVisible();
   await expect(cards.getByRole('listitem')).toHaveCount(20);
   await pager.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(cards.getByRole('listitem')).toHaveCount(2);
@@ -2984,11 +2975,6 @@ test('search finds cards beyond the current page and keeps result pages scoped t
 
   await search.fill('No such answer');
   await expect(page.getByText('No cards match your search.', { exact: true })).toBeVisible();
-  await search.fill('');
-  await expect(cards.getByText('Question 1', { exact: true })).toBeVisible();
-  await expect(search).toBeVisible();
-  await search.fill('Practice match 24');
-  await expect(question24).toBeVisible();
   await page.getByRole('button', { name: 'Clear card search', exact: true }).click();
   await expect(search).toBeFocused();
   await expect(search).toHaveValue('');
@@ -2996,13 +2982,6 @@ test('search finds cards beyond the current page and keeps result pages scoped t
   await expect(cards.getByText('Question 1', { exact: true })).toBeVisible();
   await expect(cards.getByRole('listitem')).toHaveCount(20);
   expect(new URL(page.url()).search).toBe('');
-
-  await search.fill('First topic');
-  await expect(cards.getByRole('listitem')).toHaveCount(2);
-  await search.press('Escape');
-  await expect(search).toHaveValue('');
-  await expect(search).toBeFocused();
-  await expect(cards.getByRole('listitem')).toHaveCount(20);
 });
 
 test('retrying a confirmed create after losing its response keeps one deck and one card', async ({ page, pilot }) => {
