@@ -1355,6 +1355,23 @@ class DeckHttpTests {
     }
 
     @Test
+    void importEventCountsOnlyCardsVisibleInTheDeck(CapturedOutput output) throws Exception {
+        var owner = new Browser();
+        String deck = owner.createDeck("Import after deletion");
+        String hidden = body(owner.send(post(deck + "/cards"), card("Deleted", "Answer"))).get("id").asString();
+        assertThat(owner.send(delete("/api/v1/cards/" + hidden)).getResponse().getStatus()).isEqualTo(204);
+
+        var imported = owner.send(
+            post(deck + "/import").header("Idempotency-Key", UUID.randomUUID()),
+            pasted(card("Imported", "Answer")));
+        assertThat(imported.getResponse().getStatus()).isEqualTo(201);
+        var events = StructuredEvents.named(output, "deck.cards_imported");
+        assertThat(events).hasSize(1);
+        assertThat(events.getFirst().at("/state/from").asLong()).isZero();
+        assertThat(events.getFirst().at("/state/to").asLong()).isEqualTo(1);
+    }
+
+    @Test
     void overlappingConfirmationsOfOneImportCreateEachCardOnce(CapturedOutput output) throws Exception {
         var owner = new Browser();
         String deckPath = owner.createDeck("Overlap");

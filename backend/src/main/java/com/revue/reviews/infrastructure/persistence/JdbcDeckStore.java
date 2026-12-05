@@ -644,7 +644,8 @@ public class JdbcDeckStore implements DeckStore {
                     cast(:memoryHooks as text[]), cast(:sources as text[]))
                     with ordinality as item(question, answer, explanation, memory_hook, source, place)
             ), deck_before as (
-                select count(*) as cards, coalesce(max(position) + 1, 0) as next_position
+                select count(*) filter (where retired_at is null) as cards,
+                    coalesce(max(position) + 1, 0) as next_position
                 from cards where deck_id = :deck
             ), added as (
                 insert into cards(deck_id, position, question, answer, explanation, memory_hook, source, created_at,
