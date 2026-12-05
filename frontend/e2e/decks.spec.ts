@@ -911,7 +911,7 @@ test('a newer confirmed delete recovers after reload alongside an older expired 
   await expect(page.getByText('Deck restored.', { exact: true })).toBeVisible();
 });
 
-test('a live deck deletion can be undone from signed-in Help, including after a reload', async ({
+test('a live deck deletion can be undone from signed-in Help, including after a reload @student-journey', async ({
   page,
   pilot,
   context,
@@ -1348,16 +1348,14 @@ test('a refreshed search preserves a draft after another tab changes the matchin
   }
 });
 
-test('a learner creates a private deck, starts its first review from the deck and keeps the progress', async ({
+test('a learner creates a private deck, starts its first review from the deck and keeps the progress @student-journey', async ({
   page,
   pilot,
   browser,
-}, info) => {
+}) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await signup(page, pilot.signupUrl);
   await page.getByRole('link', { name: 'Create a deck', exact: true }).click();
-  const deckActions = page.locator('.deck-title-form-actions');
-  await expect(deckActions).toHaveCSS('backdrop-filter', /^blur\(/);
   await page.getByLabel('Name', { exact: true }).fill('Biology quiz');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'New card' });
@@ -1380,7 +1378,6 @@ test('a learner creates a private deck, starts its first review from the deck an
   await page.setViewportSize({ width: 375, height: 360 });
   await expect(tabs).toHaveCSS('position', 'relative');
   await page.setViewportSize({ width: 375, height: 667 });
-  await page.screenshot({ path: info.outputPath('deck-new-card-phone.png'), fullPage: true });
 
   await addCard(page, 'What is osmosis?', 'Water crossing a membrane');
   await expect(page.getByRole('status').filter({ hasText: 'Card added.' })).toBeInViewport();
@@ -2098,6 +2095,9 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
         const logo = page.getByRole('link', { name: 'Revue', exact: true });
         const help = page.getByRole('link', { name: 'Help', exact: true });
         await expect(help).toHaveAttribute('href', '/help');
+        if (label === 'phone') {
+          await expect(page.locator('.deck-title-form-actions')).toHaveCSS('backdrop-filter', /^blur\(/);
+        }
         if (width < 640) {
           await expect(logo).toHaveCount(0);
           await expect(help.locator('svg')).toBeVisible();
@@ -2942,7 +2942,7 @@ test('deck lists append cards on phones and page by keyboard on wide screens', a
   ).toBeVisible();
 });
 
-test('search finds cards beyond the current page and keeps result pages scoped to the term', async ({
+test('search finds cards beyond the current page and keeps result pages scoped to the term @student-journey', async ({
   page,
   pilot,
 }) => {
@@ -2984,7 +2984,10 @@ test('search finds cards beyond the current page and keeps result pages scoped t
   expect(new URL(page.url()).search).toBe('');
 });
 
-test('retrying a confirmed create after losing its response keeps one deck and one card', async ({ page, pilot }) => {
+test('retrying a confirmed create after losing its response keeps one deck and one card @student-journey', async ({
+  page,
+  pilot,
+}) => {
   await signup(page, pilot.signupUrl);
   await page.getByRole('link', { name: 'Create a deck' }).click();
   async function dropResponse(path: string) {
@@ -3083,7 +3086,7 @@ test('a card edited in another tab during its review comes back with the new que
   expect(reviewed.progress.nextReviewDate).not.toBeNull();
 });
 
-test('a deck with paused reviews stays in Library and its reviews come back after resuming', async ({
+test('a deck with paused reviews stays in Library and its reviews come back after resuming @student-journey', async ({
   page,
   pilot,
 }, info) => {

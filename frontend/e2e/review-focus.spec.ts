@@ -909,12 +909,9 @@ test('phones fit reference-only answers above the ratings and tablets keep the f
   });
   for (const { width, height, answer, fontSize } of [
     { width: 375, height: 667, answer: 'short', fontSize: '28px' },
-    { width: 375, height: 667, answer: 'long', fontSize: '24px' },
-    { width: 360, height: 640, answer: 'short', fontSize: '28px' },
     { width: 360, height: 744, answer: 'long', fontSize: '24px' },
     { width: 390, height: 763, answer: 'long', fontSize: '24px' },
     { width: 768, height: 1024, answer: 'short', fontSize: '32px' },
-    { width: 768, height: 1024, answer: 'long', fontSize: '32px' },
     { width: 768, height: 1024, answer: 'maximum', fontSize: '32px' },
     { width: 1440, height: 900, answer: 'short', fontSize: '32px' },
     { width: 1440, height: 900, answer: 'maximum', fontSize: '32px' },

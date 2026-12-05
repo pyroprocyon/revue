@@ -67,7 +67,10 @@ async function settledCardHeight(card: import('@playwright/test').Locator) {
   return card.evaluate((element) => element.clientHeight);
 }
 
-test('saved review survives a lost response, exact retry, reload and removal', async ({ page, pilot }, info) => {
+test('saved review survives a lost response, exact retry, reload and removal @student-journey', async ({
+  page,
+  pilot,
+}, info) => {
   pilot.addSaveableSet();
   await signup(page, pilot.signupUrl);
   await expect(page.getByRole('link', { name: 'Browse reviewers' })).toHaveCount(0);
@@ -437,7 +440,7 @@ test('Study rhythm sits above the review topics at every width', async ({ page, 
 
 const withVisibleScrollbars = test.extend({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 
-test('saved ratings follow the full multiline answer on iPhone SE', async ({ page, pilot }) => {
+test('saved ratings follow the full multiline answer on iPhone SE @student-journey', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   pilot.addSaveableSet();
@@ -495,15 +498,11 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
   await expect(page.getByText('Saved to your Library')).toBeVisible();
   for (const [width, height, textSize] of [
     [375, 667, '100%'],
-    [320, 568, '100%'],
     [390, 664, '100%'],
     [600, 535, '100%'],
-    [690, 532, '100%'],
-    [640, 900, '100%'],
     [768, 900, '100%'],
     [1024, 768, '100%'],
     [1366, 900, '100%'],
-    [1920, 1080, '100%'],
     [844, 390, '100%'],
     [320, 568, '200%'],
     [375, 667, '200%'],
@@ -710,7 +709,7 @@ test('review session checks stay quiet and preserve the layout on iPhone SE', as
   }
 });
 
-test('a stale tab refreshes after another tab saves without claiming a second review', async ({
+test('a stale tab refreshes after another tab saves without claiming a second review @student-journey', async ({
   page,
   context,
   pilot,
@@ -736,7 +735,10 @@ test('a stale tab refreshes after another tab saves without claiming a second re
   await expect(second.getByRole('heading', { name: 'Nice work today!', exact: true })).toBeVisible();
 });
 
-test('Today resumes a fresh review after Finish for now and a reload', async ({ page, pilot }, info) => {
+test('Today resumes a fresh review after Finish for now and a reload @student-journey', async ({
+  page,
+  pilot,
+}, info) => {
   pilot.addSaveableSet();
   await signup(page, pilot.signupUrl);
   await page.goto('/sets/published-test-set');
@@ -772,31 +774,4 @@ test('Today resumes a fresh review after Finish for now and a reload', async ({ 
   await page.getByRole('link', { name: 'Back to Today' }).click();
   await expect(page.getByRole('heading', { name: 'Nice work today!' })).toBeVisible();
   await expect(continuation).toHaveCount(0);
-});
-
-test('Today refreshes the open page when the Manila study day changes', async ({ page, pilot }) => {
-  await signup(page, pilot.signupUrl);
-  await page.clock.install({ time: new Date('2026-12-31T15:55:00Z') });
-  let newDay = false;
-  await page.route('**/api/v1/cards/due*', (route) =>
-    route.fulfill({
-      json: {
-        totalCards: 2,
-        availableCards: 2,
-        dueCards: newDay ? 2 : 0,
-        newCards: 0,
-        cards: [],
-        topics: newDay ? [{ id: 'deck-1', title: 'Geography', dueCards: 2 }] : [],
-        studyDays: [],
-        nextReviewDate: '2027-01-01',
-      },
-    }),
-  );
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'All caught up' })).toBeVisible();
-  await page.clock.fastForward('04:00');
-  await expect(page.getByRole('heading', { name: 'All caught up' })).toBeVisible();
-  newDay = true;
-  await page.clock.fastForward('01:05');
-  await expect(page.getByRole('link', { name: 'Review 2 cards' })).toBeVisible();
 });

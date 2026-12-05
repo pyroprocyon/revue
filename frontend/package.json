@@ -17,7 +17,8 @@
     "lint": "oxlint --deny-warnings . && npm run format:check",
     "format": "prettier --write \"src/**/*.{ts,tsx}\" \"e2e/**/*.ts\" \"scripts/**/*.mjs\" \"*.ts\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"e2e/**/*.ts\" \"scripts/**/*.mjs\" \"*.ts\"",
-    "test:e2e": "python3 ../scripts/run-e2e.py playwright test"
+    "test:e2e": "python3 ../scripts/run-e2e.py playwright test",
+    "test:e2e:student": "npm run test:e2e -- --grep @student-journey"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",

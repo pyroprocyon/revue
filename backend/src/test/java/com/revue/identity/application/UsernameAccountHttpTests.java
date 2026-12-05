@@ -274,6 +274,8 @@ class UsernameAccountHttpTests {
         assertThat(unknown.getResponse().getStatus()).isEqualTo(401);
         assertThat(wrong.getResponse().getContentAsString()).isEqualTo(unknown.getResponse().getContentAsString());
         assertThat(attacker.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(401);
+        assertThat(attacker.send(login(username, "kanjii")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(attacker.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(200);
     }
 
     @Test

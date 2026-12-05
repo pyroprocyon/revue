@@ -249,13 +249,14 @@ describe('pilot account forms', () => {
     expect(gateway.signIn).toHaveBeenLastCalledWith('student', testPassword);
   });
 
-  it('uses a current-password field and clears it after a rejected sign-in', async () => {
+  it('clears the current password after a rejected sign-in and accepts a retry', async () => {
     const gateway = setup(false);
-    vi.mocked(gateway.signIn).mockRejectedValue(new Error('Username or password is incorrect'));
+    vi.mocked(gateway.signIn).mockRejectedValueOnce(new Error('Username or password is incorrect'));
     const password = screen.getByLabelText(/^Password/) as HTMLInputElement;
+    const username = screen.getByRole('textbox', { name: /Username/ }) as HTMLInputElement;
     expect(password.getAttribute('autocomplete')).toBe('current-password');
     expect(screen.queryByLabelText('Confirm password')).toBeNull();
-    fireEvent.change(screen.getByRole('textbox', { name: /Username/ }), { target: { value: 'student' } });
+    fireEvent.change(username, { target: { value: 'student' } });
     fireEvent.change(password, { target: { value: testPassword } });
     fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
     expect(password.type).toBe('text');
@@ -270,5 +271,10 @@ describe('pilot account forms', () => {
     await waitFor(() => expect(password.value).toBe(''));
     expect(screen.getByRole('alert').textContent).toBe('Username or password is incorrect');
     expect(document.activeElement).toBe(screen.getByRole('alert'));
+    expect(username.value).toBe('student');
+    fireEvent.change(password, { target: { value: testPassword } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await screen.findByText('Today ready');
+    expect(gateway.signIn).toHaveBeenCalledTimes(2);
   });
 });

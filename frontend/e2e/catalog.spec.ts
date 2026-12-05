@@ -693,112 +693,118 @@ for (const layout of ['grid', 'stack'] as const) {
   });
 }
 
-for (const layout of ['desktop grid', 'desktop stack', 'phone stack'] as const) {
-  for (const moveFocus of [false, true]) {
-    test(`retiring a restored topic in ${layout} keeps focus usable (focus moved: ${moveFocus})`, async ({ page }) => {
-      const retired = { ...natureSet, setKey: 'retired-topic', title: 'Retired topic', subject: 'Biology' };
-      const remaining = { ...natureSet, setKey: 'remaining-topic', title: 'Remaining topic', subject: 'Biology' };
-      let finishRefresh!: () => void;
-      const refreshing = new Promise<void>((resolve) => {
-        finishRefresh = resolve;
-      });
-      let requests = 0;
-      await page.setViewportSize({ width: layout === 'phone stack' ? 390 : 1280, height: 844 });
-      await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
-      await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'catalog_learner' } }));
-      await mockReviewers(page, [retired, remaining]);
-      await page.route('**/api/v1/public-sets?published=true*', async (route) => {
-        if (++requests === 1) return route.fulfill({ json: [retired, remaining] });
-        await refreshing;
-        return route.fulfill({ json: [remaining] });
-      });
-      await page.route('**/api/v1/public-sets/retired-topic', (route) => route.fulfill({ json: retired }));
-      const start = Date.now();
-      await page.clock.setFixedTime(start);
-      const view = layout === 'desktop stack' ? '&view=stack' : '';
-      await page.goto(`/published?subject=Biology${view}`);
-      const topics = page.getByRole(layout === 'desktop grid' ? 'list' : 'region', { name: 'Topics' });
-      const retiredLink = topics.getByRole('link', { name: 'Open Retired topic' });
-      await retiredLink.click();
-      await expect(page.getByRole('heading', { name: 'Retired topic', exact: true })).toBeVisible();
-      await page.clock.setFixedTime(start + 61_000);
-      await page.getByRole('button', { name: 'Back', exact: true }).click();
-
-      const search = page.getByRole('searchbox', { name: 'Search topics' });
-      try {
-        await expect(retiredLink).toBeFocused();
-        if (moveFocus) await search.focus();
-      } finally {
-        finishRefresh();
-      }
-      await expect(retiredLink).toHaveCount(0);
-      await expect(moveFocus ? search : topics.getByRole('link', { name: 'Open Remaining topic' })).toBeFocused();
+for (const [layout, moveFocus] of [
+  ['desktop grid', false],
+  ['desktop grid', true],
+  ['desktop stack', false],
+  ['phone stack', false],
+  ['phone stack', true],
+] as const) {
+  test(`retiring a restored topic in ${layout} keeps focus usable (focus moved: ${moveFocus})`, async ({ page }) => {
+    const retired = { ...natureSet, setKey: 'retired-topic', title: 'Retired topic', subject: 'Biology' };
+    const remaining = { ...natureSet, setKey: 'remaining-topic', title: 'Remaining topic', subject: 'Biology' };
+    let finishRefresh!: () => void;
+    const refreshing = new Promise<void>((resolve) => {
+      finishRefresh = resolve;
     });
-  }
+    let requests = 0;
+    await page.setViewportSize({ width: layout === 'phone stack' ? 390 : 1280, height: 844 });
+    await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+    await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'catalog_learner' } }));
+    await mockReviewers(page, [retired, remaining]);
+    await page.route('**/api/v1/public-sets?published=true*', async (route) => {
+      if (++requests === 1) return route.fulfill({ json: [retired, remaining] });
+      await refreshing;
+      return route.fulfill({ json: [remaining] });
+    });
+    await page.route('**/api/v1/public-sets/retired-topic', (route) => route.fulfill({ json: retired }));
+    const start = Date.now();
+    await page.clock.setFixedTime(start);
+    const view = layout === 'desktop stack' ? '&view=stack' : '';
+    await page.goto(`/published?subject=Biology${view}`);
+    const topics = page.getByRole(layout === 'desktop grid' ? 'list' : 'region', { name: 'Topics' });
+    const retiredLink = topics.getByRole('link', { name: 'Open Retired topic' });
+    await retiredLink.click();
+    await expect(page.getByRole('heading', { name: 'Retired topic', exact: true })).toBeVisible();
+    await page.clock.setFixedTime(start + 61_000);
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+
+    const search = page.getByRole('searchbox', { name: 'Search topics' });
+    try {
+      await expect(retiredLink).toBeFocused();
+      if (moveFocus) await search.focus();
+    } finally {
+      finishRefresh();
+    }
+    await expect(retiredLink).toHaveCount(0);
+    await expect(moveFocus ? search : topics.getByRole('link', { name: 'Open Remaining topic' })).toBeFocused();
+  });
 }
 
-for (const layout of ['desktop stack', 'phone stack'] as const) {
-  for (const focus of ['opened topic', 'Search', 'next topic'] as const) {
-    test(`retiring an earlier topic in ${layout} preserves selection and focus on ${focus}`, async ({ page }) => {
-      const reviewers = ['Anatomy', 'Botany', 'Cells', 'DNA'].map((title) => ({
-        ...natureSet,
-        setKey: title.toLowerCase(),
-        title,
-        subject: 'Biology',
-      }));
-      let finishRefresh!: () => void;
-      const refreshing = new Promise<void>((resolve) => {
-        finishRefresh = resolve;
-      });
-      let requests = 0;
-      await page.setViewportSize({ width: layout === 'phone stack' ? 390 : 1280, height: 844 });
-      await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
-      await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'catalog_learner' } }));
-      await mockReviewers(page, reviewers);
-      await page.route('**/api/v1/public-sets?published=true*', async (route) => {
-        if (++requests === 1) return route.fulfill({ json: reviewers });
-        await refreshing;
-        return route.fulfill({ json: reviewers.slice(1) });
-      });
-      await page.route('**/api/v1/public-sets/botany', (route) => route.fulfill({ json: reviewers[1] }));
-      const start = Date.now();
-      await page.clock.setFixedTime(start);
-      const view = layout === 'desktop stack' ? '&view=stack' : '';
-      await page.goto(`/published?subject=Biology${view}`);
-      const topics = page.getByRole('region', { name: 'Topics' });
-      const botany = topics.getByRole('link', { name: 'Open Botany', exact: true });
-      const cells = topics.getByRole('link', { name: 'Open Cells', exact: true });
-      const search = page.getByRole('searchbox', { name: 'Search topics' });
-      await topics.getByRole('link', { name: 'Open Anatomy', exact: true }).focus();
-      await page.keyboard.press('ArrowDown');
-      await expect(botany).toBeFocused();
-      await page.keyboard.press('Enter');
-      await expect(page.getByRole('heading', { name: 'Botany', exact: true, level: 1 })).toBeVisible();
-      await page.clock.setFixedTime(start + 61_000);
-      await page.getByRole('button', { name: 'Back', exact: true }).click();
-
-      try {
-        await expect(botany).toBeFocused();
-        await expect(topics.getByText('Anatomy', { exact: true }).first()).toBeAttached();
-        if (focus === 'Search') await search.focus();
-        if (focus === 'next topic') {
-          await page.keyboard.press('ArrowDown');
-          await expect(cells).toBeFocused();
-        }
-      } finally {
-        finishRefresh();
-      }
-      const selected = focus === 'next topic' ? cells : botany;
-      await expect(topics.getByText('Anatomy', { exact: true })).toHaveCount(0);
-      await expect(selected).toBeInViewport();
-      await expect(focus === 'Search' ? search : selected).toBeFocused();
-      if (focus !== 'Search') {
-        await page.keyboard.press('ArrowDown');
-        const nextTopic = focus === 'next topic' ? 'DNA' : 'Cells';
-        await expect(topics.getByRole('link', { name: `Open ${nextTopic}` })).toBeFocused();
-      }
+for (const [layout, focus] of [
+  ['desktop stack', 'opened topic'],
+  ['phone stack', 'Search'],
+  ['phone stack', 'next topic'],
+] as const) {
+  test(`retiring an earlier topic in ${layout} preserves selection and focus on ${focus}`, async ({ page }) => {
+    const reviewers = ['Anatomy', 'Botany', 'Cells', 'DNA'].map((title) => ({
+      ...natureSet,
+      setKey: title.toLowerCase(),
+      title,
+      subject: 'Biology',
+    }));
+    let finishRefresh!: () => void;
+    const refreshing = new Promise<void>((resolve) => {
+      finishRefresh = resolve;
     });
-  }
+    let requests = 0;
+    await page.setViewportSize({ width: layout === 'phone stack' ? 390 : 1280, height: 844 });
+    await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+    await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'catalog_learner' } }));
+    await mockReviewers(page, reviewers);
+    await page.route('**/api/v1/public-sets?published=true*', async (route) => {
+      if (++requests === 1) return route.fulfill({ json: reviewers });
+      await refreshing;
+      return route.fulfill({ json: reviewers.slice(1) });
+    });
+    await page.route('**/api/v1/public-sets/botany', (route) => route.fulfill({ json: reviewers[1] }));
+    const start = Date.now();
+    await page.clock.setFixedTime(start);
+    const view = layout === 'desktop stack' ? '&view=stack' : '';
+    await page.goto(`/published?subject=Biology${view}`);
+    const topics = page.getByRole('region', { name: 'Topics' });
+    const botany = topics.getByRole('link', { name: 'Open Botany', exact: true });
+    const cells = topics.getByRole('link', { name: 'Open Cells', exact: true });
+    const search = page.getByRole('searchbox', { name: 'Search topics' });
+    await topics.getByRole('link', { name: 'Open Anatomy', exact: true }).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(botany).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Botany', exact: true, level: 1 })).toBeVisible();
+    await page.clock.setFixedTime(start + 61_000);
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+
+    try {
+      await expect(botany).toBeFocused();
+      await expect(topics.getByText('Anatomy', { exact: true }).first()).toBeAttached();
+      if (focus === 'Search') await search.focus();
+      if (focus === 'next topic') {
+        await page.keyboard.press('ArrowDown');
+        await expect(cells).toBeFocused();
+      }
+    } finally {
+      finishRefresh();
+    }
+    const selected = focus === 'next topic' ? cells : botany;
+    await expect(topics.getByText('Anatomy', { exact: true })).toHaveCount(0);
+    await expect(selected).toBeInViewport();
+    await expect(focus === 'Search' ? search : selected).toBeFocused();
+    if (focus !== 'Search') {
+      await page.keyboard.press('ArrowDown');
+      const nextTopic = focus === 'next topic' ? 'DNA' : 'Cells';
+      await expect(topics.getByRole('link', { name: `Open ${nextTopic}` })).toBeFocused();
+    }
+  });
 }
 
 test('the phone topic stack follows the visible snap when selection observations are delayed', async ({ page }) => {

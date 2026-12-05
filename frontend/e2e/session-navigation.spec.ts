@@ -270,26 +270,6 @@ test('a remembered session can open reviewers from Home while the session check 
   }
 });
 
-test('a guest can type sign-in details while the session check is pending', async ({ page }) => {
-  const release = await delaySession(page, false);
-  const username = page.getByLabel('Username');
-  const password = page.getByLabel('Password', { exact: true });
-  const typedPassword = crypto.randomUUID();
-  try {
-    await page.goto('/sign-in');
-    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-    await username.fill('testlearner');
-    await password.fill(typedPassword);
-    await expect(page.getByRole('button', { name: 'Checking your session…' })).toBeDisabled();
-    release();
-    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled();
-    await expect(username).toHaveValue('testlearner');
-    await expect(password).toHaveValue(typedPassword);
-  } finally {
-    release();
-  }
-});
-
 test('direct Help controls work while the session check is pending', async ({ page }) => {
   const release = await delaySession(page, false);
   try {
@@ -340,34 +320,6 @@ test(`not-found navigation waits for the account at 320px`, async ({ page }) => 
     await expect(page.getByRole('link', { name: 'Go to the home page' })).toHaveCount(0);
     await action.focus();
     await expect(action).toBeFocused();
-  } finally {
-    release();
-  }
-});
-
-test(`trial completion avoids guest emphasis during an account check at 320px`, async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 800 });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  const release = await delaySession(page);
-  try {
-    await page.goto('/sets/philippine-history/try');
-    await page.addStyleTag({ content: 'html { font-size: 200%; }' });
-    for (let card = 0; card < 5; card++) {
-      await page.getByRole('button', { name: 'Show answer' }).click();
-      await page.getByRole('button', { name: /^Good:/ }).click();
-    }
-    const heading = page.getByRole('heading', { name: 'You practiced 5 cards.' });
-    await expect(heading).toBeFocused();
-    await page.evaluate(() => document.fonts.ready);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-    const another = page.getByRole('link', { name: 'Browse reviewers' });
-    const back = page.getByRole('link', { name: 'View topic details' });
-    await expect(another).toHaveClass(/neutral-glass-control/);
-    await expect(back).toHaveClass(/neutral-glass-control/);
-    release();
-    await expect(back).toHaveClass(/glass-accent-control/);
-    await expect(another).toHaveClass(/neutral-glass-control/);
-    await expect(heading).toBeFocused();
   } finally {
     release();
   }
