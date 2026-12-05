@@ -44,6 +44,26 @@ describe('account connection recovery', () => {
     for (const [, init] of request.mock.calls) expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it('reads a fresh token before sign-in after an unconfirmed signup', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(csrfAnswer())
+      .mockRejectedValueOnce(new TypeError('Registration response was lost'))
+      .mockResolvedValueOnce(Response.json({ token: 'new-csrf', headerName: 'X-XSRF-TOKEN' }))
+      .mockResolvedValueOnce(Response.json({ username: 'student' }));
+    vi.stubGlobal('fetch', request);
+    const { httpAccount } = await import('./httpAccount');
+
+    await expect(httpAccount.register({ username: 'student', password: generatedPassword })).rejects.toThrow(
+      'then try signing in',
+    );
+    await expect(httpAccount.signIn('student', generatedPassword)).resolves.toEqual({ username: 'student' });
+    expect(request).toHaveBeenLastCalledWith(
+      '/api/v1/auth/login',
+      expect.objectContaining({ headers: expect.objectContaining({ 'X-XSRF-TOKEN': 'new-csrf' }) }),
+    );
+  });
+
   it.each([
     ['sign-in', (account: AccountGateway) => account.signIn('student', generatedPassword)],
     [
@@ -79,5 +99,47 @@ describe('account connection recovery', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(csrfAnswer()).mockResolvedValueOnce(signedOut));
     const { httpAccount } = await import('./httpAccount');
     await expect(httpAccount.signOut()).resolves.toBeUndefined();
+  });
+});
+
+describe('signup invitation', () => {
+  it('sends the code in the CSRF-protected body and leaves authentication unchanged', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(csrfAnswer())
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', request);
+    const { httpAccount } = await import('./httpAccount');
+    const { sessionSnapshot } = await import('../../../shared/navigation/sessionChanges');
+    const beforeInvite = sessionSnapshot();
+
+    await httpAccount.verifyInvite('synthetic-pilot-invite');
+
+    expect(request).toHaveBeenNthCalledWith(1, '/api/v1/auth/csrf?scope=invite', expect.anything());
+    expect(request).toHaveBeenLastCalledWith(
+      '/api/v1/auth/invite',
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'X-XSRF-TOKEN': 'synthetic-csrf', 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ code: 'synthetic-pilot-invite' }),
+      }),
+    );
+    expect(sessionSnapshot()).toBe(beforeInvite);
+  });
+
+  it('distinguishes an invalid grant from a failed status check', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 403 }))
+        .mockResolvedValueOnce(new Response(null, { status: 503 }))
+        .mockResolvedValueOnce(new Response(null, { status: 204 })),
+    );
+    const { httpAccount } = await import('./httpAccount');
+
+    await expect(httpAccount.hasSignupGrant()).resolves.toBe(false);
+    await expect(httpAccount.hasSignupGrant()).rejects.toThrow('Couldn’t check your invitation');
+    await expect(httpAccount.hasSignupGrant()).resolves.toBe(true);
   });
 });

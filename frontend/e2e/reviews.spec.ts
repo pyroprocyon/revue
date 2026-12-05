@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect } from './fixtures';
+import { test, expect, openSignup } from './fixtures';
 
 async function signup(page: import('@playwright/test').Page, signupUrl: string) {
-  await page.goto(signupUrl);
+  await openSignup(page, signupUrl);
   await page.getByLabel('Username', { exact: true }).fill(`review_${randomUUID().slice(0, 16)}`);
   await page.getByLabel('Password', { exact: true }).fill('kanjii');
   await page.getByLabel('Confirm password', { exact: true }).fill('kanjii');

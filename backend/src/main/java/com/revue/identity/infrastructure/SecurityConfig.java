@@ -1,7 +1,10 @@
 package com.revue.identity.infrastructure;
 
 import com.revue.identity.application.AccountService;
+import com.revue.identity.application.SignupInvites;
+import java.time.Clock;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -43,8 +46,7 @@ public class SecurityConfig {
         HttpSecurity http,
         AccountService accounts,
         CookieCsrfTokenRepository csrf,
-        SecurityContextRepository contexts,
-        SessionAuthenticationStrategy sessions) {
+        SecurityContextRepository contexts) {
         var paths = PathPatternRequestMatcher.withDefaults();
         var publicRoutes = new OrRequestMatcher(
             paths.matcher("/actuator/health"),
@@ -57,6 +59,8 @@ public class SecurityConfig {
             paths.matcher(HttpMethod.GET, "/api/v1/public-sets/share/*/summary"),
             paths.matcher(HttpMethod.GET, "/api/v1/auth/csrf"),
             paths.matcher(HttpMethod.GET, "/api/v1/auth/session"),
+            AccountRoutes.INVITE,
+            AccountRoutes.SIGNUP_GRANT,
             AccountRoutes.REGISTER,
             AccountRoutes.LOGIN,
             AccountRoutes.LOGOUT);
@@ -77,7 +81,6 @@ public class SecurityConfig {
             .requestCache(cache -> cache.disable())
             .csrf(config -> config.csrfTokenRepository(csrf).csrfTokenRequestHandler(new LazySpaCsrfHandler()))
             .securityContext(config -> config.securityContextRepository(contexts))
-            .sessionManagement(config -> config.sessionAuthenticationStrategy(sessions))
             .logout(
                 config -> config.logoutRequestMatcher(AccountRoutes.LOGOUT)
                     .invalidateHttpSession(true)
@@ -91,6 +94,11 @@ public class SecurityConfig {
                     .logoutSuccessHandler((request, response, authentication) -> response.setStatus(204)))
             .addFilterBefore(new CurrentAccountFilter(accounts, publicRoutes), AuthorizationFilter.class);
         return http.build();
+    }
+
+    @Bean
+    SignupInvites signupInvites(Clock clock, @Value("${revue.signup.invite-code}") String code) {
+        return new SignupInvites(clock, code);
     }
 
     @Bean
@@ -108,6 +116,8 @@ public class SecurityConfig {
 
     @Bean
     SessionAuthenticationStrategy accountSessions(CookieCsrfTokenRepository csrf) {
+        // HttpAccountSession invokes this after proof. Registering it with the filter chain reads JDBC sessions
+        // before the app can reject an incorrect invite.
         return new CompositeSessionAuthenticationStrategy(
             List.of(new ChangeSessionIdAuthenticationStrategy(), new CsrfAuthenticationStrategy(csrf)));
     }

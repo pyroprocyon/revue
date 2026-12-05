@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { assertPrebuiltTestImageAllowed, leaseTestImage } from './build-test-image';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+export const PILOT_INVITE_CODE = 'synthetic-pilot-invite';
 const saveableSets = {
   primary: { key: 'published-test-set', title: 'Published test set', cardKey: 'published-test-card' },
   secondary: { key: 'second-test-set', title: 'Second test reviewer', cardKey: 'second-test-card' },
@@ -48,6 +49,7 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
         ...process.env,
         REVUE_APP_IMAGE: appImage.image,
         REVUE_E2E_OWNER: appImage.owner,
+        REVUE_E2E_PILOT_INVITE_CODE: PILOT_INVITE_CODE,
         REVUE_E2E_DB_PASSWORD: randomBytes(32).toString('base64url'),
       };
       mkdirSync(worker.project.outputDir, { recursive: true });
@@ -160,7 +162,15 @@ export async function registrationHeaders(request: APIRequestContext, origin = '
   await expect(csrf).toBeOK();
   const { headerName, token } = await csrf.json();
   const headers = { [headerName]: token };
+  const invite = await request.post(`${origin}/api/v1/auth/invite`, { form: { code: PILOT_INVITE_CODE }, headers });
+  expect(invite.status()).toBe(204);
   return headers;
+}
+
+export async function openSignup(page: Page, signupUrl: string) {
+  const origin = signupUrl.startsWith('/') ? '' : new URL(signupUrl).origin;
+  await registrationHeaders(page.request, origin);
+  await page.goto(signupUrl);
 }
 
 export { expect } from '@playwright/test';

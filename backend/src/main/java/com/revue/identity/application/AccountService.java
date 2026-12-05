@@ -17,6 +17,7 @@ public class AccountService {
     private final PasswordHasher hasher;
     private final AuthenticationAdmission admission;
     private final AccountSession session;
+    private final SignupInvites invites;
 
     public AccountService(
         AccountQueries accounts,
@@ -24,17 +25,32 @@ public class AccountService {
         LoginCommit login,
         PasswordHasher hasher,
         AuthenticationAdmission admission,
-        AccountSession session) {
+        AccountSession session,
+        SignupInvites invites) {
         this.accounts = accounts;
         this.registration = registration;
         this.login = login;
         this.hasher = hasher;
         this.admission = admission;
         this.session = session;
+        this.invites = invites;
+    }
+
+    public void verifySignupInvite(String code) {
+        session.storeSignupGrant(invites.verify(code));
+    }
+
+    public boolean hasSignupGrant() {
+        return invites.configured() && session.signupGrant().filter(invites::accepts).isPresent();
     }
 
     /** Validates signup, hashes the password and creates an account. */
     public Profile register(String rawUsername, String password) {
+        if (!hasSignupGrant()) {
+            throw new AccountProblem(
+                AccountProblem.Kind.INVITE_REQUIRED,
+                "Verify an invite code to create an account.");
+        }
         Username username = new Username(rawUsername);
         PasswordPolicy.validate(password);
         PasswordHash hash;
@@ -103,8 +119,10 @@ public class AccountService {
      * Returns the form token with the learner it was issued for. An ineligible session is not cleared here, because
      * clearing also deletes the token cookie that this response hands out.
      */
-    public FormToken csrf() {
-        var learner = session.current().flatMap(this::eligible).map(account -> account.profile().username());
+    public FormToken csrf(boolean includeLearner) {
+        var learner = includeLearner
+            ? session.current().flatMap(this::eligible).map(account -> account.profile().username())
+            : Optional.<String>empty();
         var token = session.csrf();
         return new FormToken(token.token(), token.headerName(), learner.orElse(null));
     }

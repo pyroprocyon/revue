@@ -28,10 +28,14 @@ function request(path: string, init: RequestInit): Promise<Response> {
 
 let currentToken: { session: string; request: Promise<CsrfToken> } | null = null;
 
-async function readCsrfToken(): Promise<CsrfToken> {
-  const response = await sameOriginRequest(CSRF_PATH);
+async function readCsrfToken(path = CSRF_PATH, signal?: AbortSignal): Promise<CsrfToken> {
+  const response = await sameOriginRequest(path, { signal });
   if (!response.ok) throw new Error(`CSRF token request answered ${response.status}`);
   return (await response.json()) as CsrfToken;
+}
+
+export function inviteCsrfToken(signal?: AbortSignal): Promise<CsrfToken> {
+  return readCsrfToken(`${CSRF_PATH}?scope=invite`, signal);
 }
 
 export function csrfToken(): Promise<CsrfToken> {

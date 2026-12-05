@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.revue.StructuredEvents;
 import com.revue.TestcontainersConfiguration;
+import com.revue.identity.AccountFixtures;
+import com.zaxxer.hikari.HikariDataSource;
 import java.io.ByteArrayInputStream;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
@@ -12,6 +14,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.util.ArrayList;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +36,33 @@ class AccountFormLimitTests {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    HikariDataSource pool;
+
+    @Test
+    void anIncorrectInviteWithSessionCookieNeedsNoDatabaseConnection() throws Exception {
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            String token = csrf(client, cookies);
+            assertThat(post(client, "/api/v1/auth/invite", token, "code=" + AccountFixtures.PILOT_INVITE_CODE))
+                .isEqualTo(204);
+            var checkGrant = HttpRequest.newBuilder(address("/api/v1/auth/invite")).GET().build();
+            assertThat(client.send(checkGrant, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(204);
+            var held = new ArrayList<Connection>();
+            try {
+                for (int i = 0; i < pool.getMaximumPoolSize(); i++) {
+                    held.add(pool.getConnection());
+                }
+                String guestToken = csrf(client, cookies, "/api/v1/auth/csrf?scope=invite");
+                assertThat(post(client, "/api/v1/auth/invite", guestToken, "code=wrong-synthetic-code")).isEqualTo(400);
+            } finally {
+                for (var connection : held) {
+                    connection.close();
+                }
+            }
+        }
+    }
 
     @Test
     void oversizedFixedAndChunkedFormsCannotCreateAccounts() throws Exception {
@@ -72,6 +103,8 @@ class AccountFormLimitTests {
             String username = UUID.randomUUID().toString().replace("-", "");
             String credentials = "username=" + username + "&password=kanjii";
             String csrf = csrf(client, cookies);
+            assertThat(post(client, "/api/v1/auth/invite", csrf, "code=" + AccountFixtures.PILOT_INVITE_CODE))
+                .isEqualTo(204);
             assertThat(post(client, "/api/v1/auth/register", csrf, credentials)).isEqualTo(200);
             csrf = csrf(client, cookies);
             assertThat(post(client, "/api/v1/auth/log%69n", csrf, "username=" + username + "&password=incorrect"))
@@ -97,7 +130,11 @@ class AccountFormLimitTests {
     }
 
     private String csrf(HttpClient client, CookieManager cookies) throws Exception {
-        var request = HttpRequest.newBuilder(address("/api/v1/auth/csrf")).GET().build();
+        return csrf(client, cookies, "/api/v1/auth/csrf");
+    }
+
+    private String csrf(HttpClient client, CookieManager cookies, String path) throws Exception {
+        var request = HttpRequest.newBuilder(address(path)).GET().build();
         assertThat(client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
         return cookies.getCookieStore()
             .getCookies()

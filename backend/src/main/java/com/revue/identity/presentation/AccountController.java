@@ -1,12 +1,17 @@
 package com.revue.identity.presentation;
 
 import com.revue.identity.application.AccountService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /** Exposes the pilot account and CSRF endpoints through the application service. */
 @RestController
@@ -19,8 +24,26 @@ public class AccountController {
 
     /** Returns a CSRF token for the browser's next request and the learner it was issued for. */
     @GetMapping("/api/v1/auth/csrf")
-    public AccountService.FormToken csrf() {
-        return accounts.csrf();
+    public AccountService.FormToken csrf(@RequestParam(required = false) String scope) {
+        return accounts.csrf(!"invite".equals(scope));
+    }
+
+    /** Accepts the pilot code from the form body and grants this browser access to signup. */
+    @PostMapping(path = "/api/v1/auth/invite", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void verifySignupInvite(@RequestParam(defaultValue = "") String code, HttpServletRequest request) {
+        if (request.getQueryString() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        accounts.verifySignupInvite(code);
+    }
+
+    /** Checks the grant when the browser opens or refreshes the registration form. */
+    @GetMapping("/api/v1/auth/invite")
+    public ResponseEntity<Void> signupGrant() {
+        return accounts.hasSignupGrant()
+            ? ResponseEntity.noContent().build()
+            : ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     }
 
     /** Creates a username account. */

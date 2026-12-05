@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Frame, Locator, Page } from '@playwright/test';
-import { test, expect, signOut, registrationHeaders } from './fixtures';
+import { test, expect, signOut, registrationHeaders, openSignup } from './fixtures';
 
 async function signup(page: Page, signupUrl: string) {
-  await page.goto(signupUrl);
+  await openSignup(page, signupUrl);
   const username = `deck_${randomUUID().slice(0, 16)}`;
   await page.getByLabel('Username', { exact: true }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill('kanjii');

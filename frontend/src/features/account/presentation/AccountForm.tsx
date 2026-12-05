@@ -9,7 +9,12 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
-import { AccountRateLimitedError, safeAccountReturnPath, type AccountRetryDeadline } from '../application/account';
+import {
+  AccountRateLimitedError,
+  SignupInviteRequiredError,
+  safeAccountReturnPath,
+  type AccountRetryDeadline,
+} from '../application/account';
 import { useAccountGateway } from './AccountProvider';
 import { forgetConfirmedProfile } from './confirmedProfile';
 import { PolicyLinks } from '../../../shared/ui/PolicyLinks';
@@ -17,7 +22,7 @@ import { HomeLink } from '../../../shared/ui/HeaderLinks';
 import { SupportLink } from '../../../shared/ui/SupportLink';
 import { FormLayout } from '../../../shared/ui/FormLayout';
 import { indigoGlassButton, textLink, textLinkTarget } from '../../../shared/ui/buttonStyles';
-import { TODAY_PATH, signInPath } from '../../../shared/navigation/paths';
+import { JOIN_PATH, TODAY_PATH, pathWithReturnTo, signInPath } from '../../../shared/navigation/paths';
 
 const PASSWORD_MISMATCH = 'Passwords don’t match.';
 
@@ -133,6 +138,10 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
       saveSignedInHint(true);
       await navigate(returnPath ?? TODAY_PATH, { replace: true });
     } catch (error_) {
+      if (register && error_ instanceof SignupInviteRequiredError) {
+        await navigate(pathWithReturnTo(JOIN_PATH, returnPath), { replace: true });
+        return;
+      }
       if (error_ instanceof AccountRateLimitedError) {
         setError(error_);
         setRetryWait(waitUntil(error_.retryDeadline));

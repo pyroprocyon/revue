@@ -3,7 +3,7 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { Browser, BrowserContext } from '@playwright/test';
 import { historyCards, historySet } from '../src/test/fixtures';
-import { expect, test } from './fixtures';
+import { expect, test, openSignup } from './fixtures';
 
 const profile = {
   viewport: { width: 375, height: 667 },
@@ -617,7 +617,7 @@ async function seedLearner(browser: Browser, origin: string) {
   try {
     const page = await context.newPage();
     const password = randomUUID();
-    await page.goto(`${origin}/register`);
+    await openSignup(page, `${origin}/register`);
     await page.getByLabel('Username', { exact: true }).fill(`perf_${randomUUID().slice(0, 12)}`);
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByLabel('Confirm password', { exact: true }).fill(password);
@@ -643,7 +643,7 @@ async function seedSavedReviewer(browser: Browser, origin: string) {
   try {
     const page = await context.newPage();
     const password = randomUUID();
-    await page.goto(`${origin}/register`);
+    await openSignup(page, `${origin}/register`);
     await page.getByLabel('Username', { exact: true }).fill(`perf_saved_${randomUUID().slice(0, 10)}`);
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByLabel('Confirm password', { exact: true }).fill(password);

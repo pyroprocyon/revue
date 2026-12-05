@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { test, expect, signOut } from './fixtures';
+import { test, expect, signOut, openSignup } from './fixtures';
 
 const MIXED_PASTE = `What is an archipelago?
 A group of islands.
@@ -11,7 +11,7 @@ Q: What is an isthmus?
 A: A narrow strip of land joining two larger land areas.`;
 
 async function signup(page: Page, signupUrl: string) {
-  await page.goto(signupUrl);
+  await openSignup(page, signupUrl);
   const username = `paste_${randomUUID().slice(0, 16)}`;
   await page.getByLabel('Username', { exact: true }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill('kanjii');

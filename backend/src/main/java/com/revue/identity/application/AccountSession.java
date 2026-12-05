@@ -10,6 +10,10 @@ public interface AccountSession {
 
     Optional<Identity> current();
 
+    Optional<SignupInvites.Grant> signupGrant();
+
+    void storeSignupGrant(SignupInvites.Grant grant);
+
     /** Invalidates the current authenticated session. */
     void clear();
 

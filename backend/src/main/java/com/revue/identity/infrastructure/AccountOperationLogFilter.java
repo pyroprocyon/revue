@@ -1,5 +1,6 @@
 package com.revue.identity.infrastructure;
 
+import com.revue.identity.application.AccountProblem;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,11 +23,14 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
     static final String DENIAL_REASON = AccountOperationLogFilter.class.getName() + ".denialReason";
 
     private static final String LOGOUT_EVENT = "auth.logout";
+    private static final String INVITE_EVENT = "auth.invite_verify";
     private static final String EVENT_NAME = "event.name";
     private static final String EVENT_OUTCOME = "event.outcome";
     private static final String EVENT_REASON = "event.reason";
     private static final String ENTITY_TYPE = "entity.type";
     private static final String SESSION = "session";
+    private static final String SUCCESS = "success";
+    private static final String REJECTED = "rejected";
     private static final String FAILURE = "failure";
 
     private static final Logger LOG = LoggerFactory.getLogger(AccountOperationLogFilter.class);
@@ -63,12 +67,16 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
     }
 
     private static void logCommandResult(HttpServletRequest request, String command, int status) {
-        if (status >= 400) {
-            logCommand(command, status < 500 ? "rejected" : FAILURE, reason(status), status);
+        if (INVITE_EVENT.equals(command) && status == 204) {
+            logCommand(command, SUCCESS, "signup_granted", status);
+        } else if (request.getAttribute(AccountProblem.class.getName()) == AccountProblem.Kind.SIGNUP_CLOSED) {
+            logCommand(command, REJECTED, "signup_closed", status);
+        } else if (status >= 400) {
+            logCommand(command, status < 500 ? REJECTED : FAILURE, reason(status), status);
         } else if (status == 200 && !LOGOUT_EVENT.equals(command)) {
             LOG.atInfo()
                 .addKeyValue(EVENT_NAME, command)
-                .addKeyValue(EVENT_OUTCOME, "success")
+                .addKeyValue(EVENT_OUTCOME, SUCCESS)
                 .addKeyValue(ENTITY_TYPE, SESSION)
                 .addKeyValue("state.from", "unknown")
                 .addKeyValue("state.to", "authenticated")
@@ -76,7 +84,7 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         } else if (status == 204 && request.getAttribute(AUTHENTICATED_LOGOUT) != null) {
             LOG.atInfo()
                 .addKeyValue(EVENT_NAME, LOGOUT_EVENT)
-                .addKeyValue(EVENT_OUTCOME, "success")
+                .addKeyValue(EVENT_OUTCOME, SUCCESS)
                 .addKeyValue(ENTITY_TYPE, SESSION)
                 .addKeyValue("state.from", "authenticated")
                 .addKeyValue("state.to", "signed_out")
@@ -90,7 +98,7 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         var denial = request.getAttribute(DENIAL_REASON) instanceof String known ? known : reason(status);
         LOG.atInfo()
             .addKeyValue(EVENT_NAME, "auth.access_denied")
-            .addKeyValue(EVENT_OUTCOME, "rejected")
+            .addKeyValue(EVENT_OUTCOME, REJECTED)
             .addKeyValue(EVENT_REASON, denial)
             .addKeyValue("endpoint.group", AccountRoutes.OPERATIONS.matches(request) ? "operations" : "api")
             .addKeyValue("http.response.status_code", status)
@@ -120,6 +128,9 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
     }
 
     private static String commandEvent(HttpServletRequest request) {
+        if (AccountRoutes.INVITE.matches(request)) {
+            return INVITE_EVENT;
+        }
         if (AccountRoutes.REGISTER.matches(request)) {
             return "auth.register";
         }

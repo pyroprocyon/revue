@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.revue.StructuredEvents;
 import com.revue.TestcontainersConfiguration;
+import com.revue.identity.AccountFixtures;
 import com.revue.reviews.application.LibraryService;
 import com.revue.reviews.application.LibraryStore;
 import com.revue.reviews.domain.DailyReviewScheduler;
@@ -646,6 +647,7 @@ class LibraryHttpTests {
         void register() throws Exception {
             send(get("/api/v1/auth/csrf"));
             String username = UUID.randomUUID().toString().replace("-", "");
+            assertThat(send(AccountFixtures.verifyInvite()).getResponse().getStatus()).isEqualTo(204);
             var result = send(
                 post("/api/v1/auth/register").contentType("application/x-www-form-urlencoded")
                     .param("username", username)
