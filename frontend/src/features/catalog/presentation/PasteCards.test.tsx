@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, renderApp, requestBodyJson } from '../../../test/renderApp';
 import { wideLayout } from '../../../test/wideLayout';
 
@@ -105,6 +105,10 @@ function previewRow(name: RegExp) {
 }
 
 describe('paste import', () => {
+  beforeAll(async () => {
+    await import('./PasteCardsPage');
+  });
+
   it('counts the pasted cards, opens the incomplete one and imports the fixed cards in one request', async () => {
     const server = fakeDeckServer();
     renderApp(pastePage);
@@ -614,7 +618,8 @@ describe('paste import', () => {
 
     await screen.findByText('2 cards imported.');
     expect(server.imports).toHaveLength(2);
-    expect(server.imports[1].key).toBe(server.imports[0].key);
+    expect(server.imports[0].key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(server.imports[1]).toEqual(server.imports[0]);
   });
 
   it('says how many cards to remove while the import is too big for the account, and stops once it fits', async () => {

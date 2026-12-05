@@ -524,10 +524,16 @@ test('a failed trial load offers a blue retry and returns to the first card by k
   const cards = '**/api/v1/public-sets/philippine-history/demo-cards';
   let fail = true;
   await page.route(cards, (route) => route.fulfill(fail ? { status: 500 } : { json: historyCards }));
+  await page.clock.install();
   await page.goto('/sets/philippine-history/try');
 
   const retry = page.getByRole('button', { name: 'Try again' });
-  await expect(retry).toBeVisible({ timeout: 12_000 });
+  await expect
+    .poll(async () => {
+      await page.clock.fastForward(4_000);
+      return retry.isVisible();
+    })
+    .toBe(true);
   await expect(retry).toHaveCSS('background-color', 'rgb(24, 100, 171)');
   await retry.focus();
   await expect(retry).toHaveCSS('outline-color', 'rgb(24, 100, 171)');

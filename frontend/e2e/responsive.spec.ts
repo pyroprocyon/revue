@@ -1,4 +1,4 @@
-import type { Locator } from '@playwright/test';
+import type { Locator, Request } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from './fixtures';
 import { historyCards, historySet } from '../src/test/fixtures';
@@ -169,9 +169,27 @@ withVisibleScrollbars(
     await page.getByRole('button', { name: 'Save to Library' }).click();
     await expect(page.getByText('Saved to your Library')).toBeVisible();
     await page.goto('/library');
-    await page.getByRole('link', { name: 'Open Published test set' }).click();
     const start = page.getByRole('link', { name: 'Start review: Published test set', exact: true });
-    await expect(start).toBeVisible();
+    const retry = page.getByRole('main').getByRole('button', { name: 'Try again', exact: true });
+    let networkChanged = false;
+    const noteNetworkChange = (request: Request) => {
+      if (
+        request.failure()?.errorText === 'net::ERR_NETWORK_CHANGED' &&
+        request.method() === 'GET' &&
+        /^\/api\/v1\/me\/saved-sets\/\d+\/cards$/.test(new URL(request.url()).pathname)
+      ) {
+        networkChanged = true;
+      }
+    };
+    page.on('requestfailed', noteNetworkChange);
+    try {
+      await page.getByRole('link', { name: 'Open Published test set' }).click();
+      await expect(start.or(retry)).toBeVisible();
+      if (networkChanged && (await retry.isVisible())) await retry.click();
+      await expect(start).toBeVisible();
+    } finally {
+      page.off('requestfailed', noteNetworkChange);
+    }
     const reviewPath = (await start.getAttribute('href'))!;
     const measure = async (path: string) => {
       await page.goto(path);
