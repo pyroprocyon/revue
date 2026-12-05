@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Locator, Page } from '@playwright/test';
+import type { Frame, Locator, Page } from '@playwright/test';
 import { test, expect, signOut, registrationHeaders } from './fixtures';
 
 async function signup(page: Page, signupUrl: string) {
@@ -1171,6 +1171,29 @@ test('reloading direct Deck Settings after a lost delete still offers Undo', asy
   await expect(page.getByText('What is a mineral?').first()).toBeVisible();
 });
 
+async function reloadAndReadRecoveryList(page: Page) {
+  let committed = false;
+  const onNavigation = (frame: Frame) => {
+    if (frame === page.mainFrame()) committed = true;
+  };
+  page.on('framenavigated', onNavigation);
+  try {
+    const firstRead = page
+      .waitForRequest(
+        (request) => committed && new URL(request.url()).pathname === '/api/v1/decks' && request.method() === 'GET',
+      )
+      .then(async (request) => {
+        const response = await request.response();
+        if (!response) throw new Error('The first recovery list request did not receive a response');
+        return response.json();
+      });
+    const [decks] = await Promise.all([firstRead, page.reload()]);
+    return decks;
+  } finally {
+    page.off('framenavigated', onNavigation);
+  }
+}
+
 test('a reload recovers Undo when the first read beats the delete commit', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await registerDeckLearner(page, pilot.origin);
@@ -1202,13 +1225,9 @@ test('a reload recovers Undo when the first read beats the delete commit', async
   // Model a retry already sent to the server. Its database write is held until after the reload's first read.
   await page.getByRole('region', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
   const { headers, body } = await submission;
-  const firstRead = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === '/api/v1/decks' && response.request().method() === 'GET',
-  );
   try {
-    await page.reload();
-    const preCommitRead = await firstRead;
-    expect((await preCommitRead.json()).items).toMatchObject([{ title: 'Biology' }]);
+    const preCommitRead = await reloadAndReadRecoveryList(page);
+    expect(preCommitRead.items).toMatchObject([{ title: 'Biology' }]);
     await expect(page.getByText('What is a cell?').first()).toBeVisible();
   } finally {
     release();
@@ -1268,8 +1287,10 @@ test('a delete that commits after scheduled recovery can still be checked', asyn
   await page.getByRole('region', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
   const { headers, body } = await submission;
   try {
-    await page.reload();
+    const initialRead = await reloadAndReadRecoveryList(page);
+    expect(initialRead.undoableDeletions).toEqual([]);
     await expect(page.getByText('What is erosion?', { exact: true }).first()).toBeVisible();
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
     for (const delay of [750, 2_000, 6_000, 12_000, 20_000]) {
       const read = page.waitForResponse(
         (response) => new URL(response.url()).pathname === '/api/v1/decks' && response.request().method() === 'GET',
