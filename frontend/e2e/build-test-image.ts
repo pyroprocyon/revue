@@ -8,9 +8,18 @@ console.log('REVUE_E2E_READY', process.env.REVUE_APP_IMAGE, process.env.REVUE_E2
 process.stdin.resume();
 `;
 
+export function assertPrebuiltTestImageAllowed() {
+  execFileSync('python3', ['scripts/run-e2e.py', '--check-prebuilt-image'], {
+    cwd: ROOT,
+    stdio: ['ignore', 'ignore', 'inherit'],
+    timeout: 30_000,
+  });
+}
+
 export default function checkPrebuiltTestImage() {
   const prebuiltImage = process.env.REVUE_APP_IMAGE;
   if (prebuiltImage) {
+    assertPrebuiltTestImageAllowed();
     execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', prebuiltImage], {
       stdio: ['ignore', 'ignore', 'inherit'],
       timeout: 30_000,
