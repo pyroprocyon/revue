@@ -138,6 +138,10 @@ function fitComparison(reading: HTMLElement, reference: HTMLElement, response: H
   fitAnswerText(response, responseSizes, (size) => size < referenceSize && fitsReadingArea());
 }
 
+function canAnimateDockResize(dock: HTMLElement) {
+  return typeof dock.animate === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 export function FlashCard({
   card,
   publisherName,
@@ -156,8 +160,8 @@ export function FlashCard({
   const answerRef = useRef<HTMLHeadingElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
-  // Trial ratings use a fixed concentric radius. Saved review can still show an advance action.
-  useActionFrame(dockRef, savedReview || !answerShown);
+  const trialRatingsShown = answerShown && !savedReview;
+  useActionFrame(dockRef, !trialRatingsShown);
   const ratingMeasureRef = useRef<HTMLDivElement>(null);
   const referenceFrameSize = useRef({ width: 0, viewportHeight: 0, height: 0 });
   const revealDockHeight = useRef<number | null>(null);
@@ -242,14 +246,7 @@ export function FlashCard({
     const dock = dockRef.current;
     const before = revealDockHeight.current;
     revealDockHeight.current = null;
-    if (
-      savedReview ||
-      !answerShown ||
-      !dock?.animate ||
-      before === null ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
-      return;
+    if (!trialRatingsShown || !dock || before === null || !canAnimateDockResize(dock)) return;
 
     const after = dock.getBoundingClientRect().height;
     if (after === 0 || after === before) return;
@@ -274,7 +271,7 @@ export function FlashCard({
       animation.cancel();
       dockResize.current = null;
     };
-  }, [answerShown, savedReview]);
+  }, [trialRatingsShown]);
 
   function revealAnswer() {
     setAnswerShown(true);
@@ -386,12 +383,7 @@ export function FlashCard({
       <div
         ref={dockRef}
         onClickCapture={(event) => {
-          if (
-            !savedReview &&
-            !answerShown &&
-            typeof event.currentTarget.animate === 'function' &&
-            !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-          ) {
+          if (!savedReview && !answerShown && canAnimateDockResize(event.currentTarget)) {
             revealDockHeight.current = event.currentTarget.getBoundingClientRect().height;
           }
         }}
