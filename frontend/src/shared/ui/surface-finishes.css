@@ -66,6 +66,77 @@
   --pearl-card-shadow: inset 0 1px 1px #fff, inset -1px -1px 1px #bac9ea2e, 0 14px 28px -19px #263c857a;
 }
 
+@utility pearl-action-wash {
+  background-image:
+    radial-gradient(ellipse 85% 105% at 107% -13%, var(--pearl-action-tint), transparent 80%),
+    radial-gradient(ellipse 75% 95% at 107% 132%, var(--pearl-action-tint), transparent 78%),
+    linear-gradient(141deg, var(--color-surface) 42%, var(--pearl-action-base));
+  background-clip: padding-box;
+}
+
+@layer pearl-controls {
+  .destructive-glass-outline:where(:not(:disabled, [aria-disabled='true'])) {
+    --pearl-action-tint: color-mix(in srgb, var(--color-destructive) 4.5%, var(--color-surface));
+    --pearl-action-base: #fefbfc;
+    @apply pearl-action-wash;
+    background-color: var(--color-surface);
+    box-shadow:
+      inset 1px 2px 1px rgb(255 255 255 / 94%),
+      inset -1px -1px 3px rgb(156 93 106 / 6%),
+      var(--glass-outline-elevation, var(--shadow-control));
+
+    &:focus-visible {
+      --focus-ring-color: #667895;
+    }
+
+    &:focus-visible:not([data-touch-focus] *, :active)::after {
+      background-color: #996b74;
+      opacity: .025;
+    }
+  }
+
+  .confirmation-actions:has(> .destructive-glass-outline)
+    > :is(.neutral-glass-control, .glass-outline-control):where(:not(.destructive-glass-outline, :disabled, [aria-disabled='true'])) {
+    --pearl-action-tint: #eaf0f7;
+    --pearl-action-base: #f3f6fb;
+    @apply pearl-action-wash;
+    background-color: #f6f8fc;
+    box-shadow:
+      inset 1px 2px 1px rgb(255 255 255 / 90%),
+      inset -2px -2px 4px rgb(119 141 172 / 26%),
+      var(--glass-outline-elevation, var(--shadow-control));
+  }
+
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    .destructive-glass-outline,
+    .confirmation-actions:has(> .destructive-glass-outline) > :is(.neutral-glass-control, .glass-outline-control) {
+      background-color: revert-layer;
+      background-image: revert-layer;
+      background-clip: revert-layer;
+      box-shadow: revert-layer;
+    }
+
+    .destructive-glass-outline:focus-visible {
+      --focus-ring-color: revert-layer;
+    }
+
+    .destructive-glass-outline:focus-visible:not([data-touch-focus] *, :active)::after {
+      background-color: revert-layer;
+      opacity: revert-layer;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .confirmation-actions:has(> .destructive-glass-outline) > .neutral-glass-control {
+      border: 1px solid ButtonText;
+
+      &:where(:disabled, [aria-disabled='true']) {
+        border-color: GrayText;
+      }
+    }
+  }
+}
+
 @utility study-card-indigo {
   --study-card-accent: var(--revue-indigo);
   --study-card-accent-soft: var(--oc-violet-0);

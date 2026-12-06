@@ -1464,10 +1464,6 @@
   }
 
   .glass-outline-control:where(:not(:disabled, [aria-disabled='true'])) {
-    @apply outlined-glass-surface;
-  }
-
-  .public-page-surface .glass-outline-control:where(:not(:disabled, [aria-disabled='true'])) {
     @apply outlined-action-surface;
   }
 

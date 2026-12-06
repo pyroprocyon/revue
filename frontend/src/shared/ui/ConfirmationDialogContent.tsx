@@ -42,7 +42,7 @@ export function ConfirmationDialogContent({
       <ConfirmationList variant={compact ? 'card' : 'collection'}>{items}</ConfirmationList>
       {children}
       <div
-        className="dialog-frame-footer bulk-action-footer flex flex-wrap justify-end gap-2"
+        className="confirmation-actions dialog-frame-footer bulk-action-footer flex flex-wrap justify-end gap-2"
         data-confirmation-fill-actions={fillActions}
         aria-busy={busy}
       >
