@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { safeAccountReturnPath } from './account';
+import { safeAccountReturnPath } from './accountReturnPath';
 
 const RUNS = { seed: 20261116, numRuns: 300 };
 

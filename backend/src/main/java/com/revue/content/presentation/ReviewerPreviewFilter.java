@@ -3,6 +3,7 @@ package com.revue.content.presentation;
 import com.revue.content.application.PublicSetService;
 import com.revue.content.application.PublicSetSummary;
 import com.revue.shared.presentation.AcceptedEncodings;
+import com.revue.shared.presentation.BrowserRoutes;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,18 +33,23 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnResource(resources = "classpath:/templates/reviewer.html")
 @Order(Ordered.LOWEST_PRECEDENCE - 2)
 class ReviewerPreviewFilter extends OncePerRequestFilter {
-    private static final Pattern REVIEWER_PATH = Pattern.compile("/(s|sets)/([a-z0-9]++(?:-[a-z0-9]++)*+)/?");
+    private static final Pattern IDENTIFIER = Pattern.compile("[a-z0-9]++(?:-[a-z0-9]++)*+");
     private final PublicSetService publicSets;
     private final Semaphore publicCatalogPermits;
     private final JsonMapper json;
+    private final BrowserRoutes routes;
     private final String beforePreview;
     private final String afterPreview;
 
-    ReviewerPreviewFilter(PublicSetService publicSets, Semaphore publicCatalogPermits, JsonMapper json)
-        throws IOException {
+    ReviewerPreviewFilter(
+        PublicSetService publicSets,
+        Semaphore publicCatalogPermits,
+        JsonMapper json,
+        BrowserRoutes routes) throws IOException {
         this.publicSets = publicSets;
         this.publicCatalogPermits = publicCatalogPermits;
         this.json = json;
+        this.routes = routes;
         var index = new ClassPathResource("templates/reviewer.html").getContentAsString(StandardCharsets.UTF_8);
         String[] parts = index.split("<!-- reviewer-preview -->", -1);
         if (parts.length != 3) {
@@ -62,13 +68,24 @@ class ReviewerPreviewFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
         throws ServletException, IOException {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        var match = REVIEWER_PATH.matcher(path);
-        if (!match.matches()) {
+        var route = routes.match(path).orElse(null);
+        if (route == null) {
             chain.doFilter(request, response);
             return;
         }
-        boolean shortLink = "s".equals(match.group(1));
-        var reviewer = findReviewer(shortLink, match.group(2));
+        boolean shortLink = route.id().equals("sharedSet");
+        String identifier = switch (route.id()) {
+            case "sharedSet" -> route.parameters().getOrDefault("shareCode", "");
+            case "setPreview" -> route.parameters().getOrDefault("setKey", "");
+            default -> "";
+        };
+        String canonicalPath = route.canonicalPath();
+        if (!IDENTIFIER.matcher(identifier).matches()
+            || (!path.equals(canonicalPath) && !path.equals(canonicalPath + "/"))) {
+            chain.doFilter(request, response);
+            return;
+        }
+        var reviewer = findReviewer(shortLink, identifier);
         if (reviewer.isEmpty()) {
             chain.doFilter(request, response);
             return;

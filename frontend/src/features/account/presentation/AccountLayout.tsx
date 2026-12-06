@@ -2,7 +2,7 @@ import { pageTitle } from '../../../shared/ui/LayoutParts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
-import { safeAccountReturnPath } from '../application/account';
+import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 import type { AccountProfile } from '../application/account';
 import { useAccountGateway } from './AccountProvider';
 import { onSessionChange, sessionRevision } from '../../../shared/navigation/sessionChanges';

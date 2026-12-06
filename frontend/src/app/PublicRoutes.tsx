@@ -1,6 +1,6 @@
 import { createElement, type FunctionComponent } from 'react';
 import { Navigate, Route, Routes, useSearchParams } from 'react-router';
-import { safeAccountReturnPath } from '../features/account/application/account';
+import { safeAccountReturnPath } from '../shared/navigation/accountReturnPath';
 import { GuestRoute, PublicSessionLayout } from './PublicSessionLayout';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { httpPublicContent } from '../features/catalog/infrastructure/httpPublicContent';
@@ -11,22 +11,8 @@ import { WhenSlow } from '../shared/ui/WhenSlow';
 import { SessionCheckScreen } from '../shared/ui/MessageScreen';
 import { usePublicSession } from '../shared/navigation/publicSession';
 import { shouldWaitForSession } from '../shared/navigation/signedInHint';
-import {
-  HOME_PATH,
-  HOW_IT_WORKS_PATH,
-  HELP_PATH,
-  SETS_PATH,
-  SET_ROUTE,
-  TRIAL_ROUTE,
-  SIGN_IN_PATH,
-  REGISTER_PATH,
-  INVITE_PATH,
-  SET_SHARE_ROUTE,
-  JOIN_PATH,
-  PRIVACY_PATH,
-  TERMS_PATH,
-  pathWithReturnTo,
-} from '../shared/navigation/paths';
+import { browserRoutes, JOIN_PATH, pathWithReturnTo } from '../shared/navigation/paths';
+import { mountBrowserPages } from './browserPages';
 
 function deferredPublicPage<Props extends object>(load: () => Promise<FunctionComponent<Props>>) {
   const { usePageModule } = pageModule(load);
@@ -79,21 +65,25 @@ export function PublicRoutes() {
   return (
     <Routes>
       <Route element={<PublicSessionLayout />}>
-        <Route path={HOME_PATH} element={<LandingRoute />} />
-        <Route path={HOW_IT_WORKS_PATH} element={<HowItWorksPage />} />
-        <Route path={HELP_PATH} element={<HelpPage />} />
-        <Route path={SETS_PATH} element={<SetsPage />} />
-        <Route path={SET_ROUTE} element={<SetPage preloadTrialPage={loadTrialPage} />} />
-        <Route path={SET_SHARE_ROUTE} element={<SetPage preloadTrialPage={loadTrialPage} />} />
-        <Route path={TRIAL_ROUTE} element={<TrialPage reader={httpPublicContent} />} />
+        {mountBrowserPages(browserRoutes.publicPages, {
+          home: <LandingRoute />,
+          howItWorks: <HowItWorksPage />,
+          help: <HelpPage />,
+          sets: <SetsPage />,
+          setPreview: <SetPage preloadTrialPage={loadTrialPage} />,
+          sharedSet: <SetPage preloadTrialPage={loadTrialPage} />,
+          trial: <TrialPage reader={httpPublicContent} />,
+          privacy: <PrivacyPage />,
+          terms: <TermsPage />,
+        })}
         <Route element={<GuestRoute />}>
-          <Route path={SIGN_IN_PATH} element={<SignInPage />} />
-          <Route path={JOIN_PATH} element={<JoinPage />} />
-          <Route path={INVITE_PATH} element={<LegacyInviteRedirect />} />
-          <Route path={REGISTER_PATH} element={<RegisterPage />} />
+          {mountBrowserPages(browserRoutes.guestPages, {
+            signIn: <SignInPage />,
+            join: <JoinPage />,
+            invite: <LegacyInviteRedirect />,
+            register: <RegisterPage />,
+          })}
         </Route>
-        <Route path={PRIVACY_PATH} element={<PrivacyPage />} />
-        <Route path={TERMS_PATH} element={<TermsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

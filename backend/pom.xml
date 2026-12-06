@@ -162,6 +162,13 @@
 				<directory>${project.basedir}/../content/public</directory>
 				<targetPath>content/public</targetPath>
 			</resource>
+			<resource>
+				<directory>${project.basedir}/../frontend/src/shared/navigation</directory>
+				<includes>
+					<include>browser-routes.json</include>
+				</includes>
+				<targetPath>navigation</targetPath>
+			</resource>
 		</resources>
 		<plugins>
 			<plugin>

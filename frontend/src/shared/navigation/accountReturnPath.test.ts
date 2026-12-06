@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { safeAccountReturnPath } from './account';
+import { safeAccountReturnPath } from './accountReturnPath';
 
 describe('account return destination', () => {
   it('permits only a local set preview or supported workspace destination', () => {

@@ -1,14 +1,14 @@
 package com.revue.platform.presentation;
 
+import com.revue.shared.presentation.BrowserRoutes;
+import com.revue.shared.presentation.BrowserRoutes.Match;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -37,17 +37,18 @@ class BrowserRouteFilter extends OncePerRequestFilter {
 
     private static final String INDEX_PAGE = "/index.html";
     private static final String CARD_BROWSER_PAGE = "/card-browser.html";
-    private static final Pattern DECK_BROWSER = Pattern.compile("/library/decks/[1-9]\\d{0,18}/?");
-    private static final Pattern REVIEWER_ID = Pattern.compile("[1-9]\\d{0,18}");
+    private static final Pattern RESOURCE_ID = Pattern.compile("[1-9]\\d{0,18}");
     private final boolean cardBrowserPagePresent = new ClassPathResource("static" + CARD_BROWSER_PAGE).exists();
 
     private static final PathPattern API = PathPatternParser.defaultInstance.parse("/api/**");
     private static final PathPattern OPERATIONS = PathPatternParser.defaultInstance.parse("/actuator/**");
-    private static final List<PathPattern> BROWSER_ROUTES = browserRoutes();
-    private static final Set<String> INDEXABLE_ROUTES = Set.of("/", "/sets");
+    private static final Pattern SET_KEY = Pattern.compile("[a-z0-9]++(?:-[a-z0-9]++)*+");
 
-    // A set preview: /sets/ followed by one set key, which content rules limit to these characters.
-    private static final Pattern SET_PREVIEW = Pattern.compile("/sets/[a-z0-9]++(?:-[a-z0-9]++)*+");
+    private final BrowserRoutes routes;
+
+    BrowserRouteFilter(BrowserRoutes routes) {
+        this.routes = routes;
+    }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -58,11 +59,12 @@ class BrowserRouteFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
         throws ServletException, IOException {
         String path = pathOf(request);
-        if (!isIndexable(path)) {
+        var route = routes.match(path).orElse(null);
+        if (!isIndexable(route, path)) {
             response.setHeader("X-Robots-Tag", "noindex");
         }
         HttpServletRequest forwardedRequest = request;
-        if (!isKnownRoute(path)) {
+        if (route == null) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             if (request.getHeader(HttpHeaders.RANGE) != null) {
                 // The static handler would otherwise replace the 404 with a range response.
@@ -70,63 +72,23 @@ class BrowserRouteFilter extends OncePerRequestFilter {
             }
         }
 
-        var document = cardBrowserPagePresent && isCardBrowser(path.toLowerCase(Locale.ROOT), request)
+        var document = cardBrowserPagePresent && route != null && isCardBrowser(route, request)
             ? CARD_BROWSER_PAGE
             : INDEX_PAGE;
         forwardedRequest.getRequestDispatcher(document).forward(forwardedRequest, response);
     }
 
-    private static List<PathPattern> browserRoutes() {
-        // Keep these patterns in sync with frontend/src/shared/navigation/paths.ts and the React routes that use it.
-        var parser = new PathPatternParser();
-        parser.setCaseSensitive(false);
-        return List
-            .of(
-                "/",
-                "/how-it-works",
-                "/help",
-                "/sets",
-                "/sets/{setKey}",
-                "/sets/{setKey}/try",
-                "/s/{shareCode}",
-                "/sign-in",
-                "/join",
-                "/i",
-                "/register",
-                "/privacy",
-                "/terms",
-                "/today",
-                "/library",
-                "/library/recently-deleted",
-                "/library/decks/{deckId}",
-                "/library/decks/{deckId}/paste",
-                "/published",
-                "/account",
-                "/review",
-                "/review/{topic}",
-                "/review/{topic}/start")
-            .stream()
-            .map(parser::parse)
-            .toList();
-    }
-
-    private static boolean isKnownRoute(String path) {
-        String route = path.length() > 1 && path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
-        var parsed = PathContainer.parsePath(route);
-        return BROWSER_ROUTES.stream().anyMatch(pattern -> pattern.matches(parsed));
-    }
-
-    private static boolean isCardBrowser(String path, HttpServletRequest request) {
-        if (DECK_BROWSER.matcher(path).matches()) {
-            return true;
+    private static boolean isCardBrowser(BrowserRoutes.Match route, HttpServletRequest request) {
+        if (route.id().equals("deck")) {
+            return RESOURCE_ID.matcher(route.parameters().getOrDefault("deckId", "")).matches();
         }
-        if (!path.equals("/library") && !path.equals("/library/")) {
+        if (!route.id().equals("library")) {
             return false;
         }
         String reviewer = request.getParameter("set");
         return "saved".equals(request.getParameter("shelf"))
             && reviewer != null
-            && REVIEWER_ID.matcher(reviewer).matches();
+            && RESOURCE_ID.matcher(reviewer).matches();
     }
 
     private static boolean isBrowserRoute(String method, String path) {
@@ -141,8 +103,15 @@ class BrowserRouteFilter extends OncePerRequestFilter {
         return lastSegment.indexOf('.') < 0;
     }
 
-    private static boolean isIndexable(String path) {
-        return INDEXABLE_ROUTES.contains(path) || SET_PREVIEW.matcher(path).matches();
+    private static boolean isIndexable(@Nullable Match route, String path) {
+        if (route == null || !path.equals(route.canonicalPath())) {
+            return false;
+        }
+        return switch (route.id()) {
+            case "home", "sets" -> true;
+            case "setPreview" -> SET_KEY.matcher(route.parameters().getOrDefault("setKey", "")).matches();
+            default -> false;
+        };
     }
 
     private static String pathOf(HttpServletRequest request) {

@@ -4,14 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.revue.content.domain.SetDefinition;
 import com.revue.content.infrastructure.files.PublicContent;
+import com.revue.shared.presentation.BrowserRoutes;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import tools.jackson.databind.json.JsonMapper;
 
 class BrowserRouteFilterTests {
     @Test
     void everyPublishedSetPreviewCanBeIndexed() throws Exception {
-        var filter = new BrowserRouteFilter();
+        var filter = appFilter();
         for (SetDefinition set : PublicContent.readAndCheck()) {
             var response = new MockHttpServletResponse();
 
@@ -28,7 +33,7 @@ class BrowserRouteFilterTests {
         String path = "/sets/" + "a-".repeat(10_000) + "z";
         var valid = new MockHttpServletResponse();
         var invalid = new MockHttpServletResponse();
-        var filter = new BrowserRouteFilter();
+        var filter = appFilter();
 
         filter.doFilter(new MockHttpServletRequest("GET", path), valid, (request, response) -> {
         });
@@ -38,5 +43,29 @@ class BrowserRouteFilterTests {
         assertThat(valid.getForwardedUrl()).isEqualTo("/index.html");
         assertThat(valid.getHeader("X-Robots-Tag")).isNull();
         assertThat(invalid.getHeader("X-Robots-Tag")).isEqualTo("noindex");
+    }
+
+    @Test
+    void changedConfigurationControlsTheStatusOfDirectVisits() throws Exception {
+        var definitions = new ByteArrayResource("""
+            {"publicPages":{"home":"/","help":"/guide"}}
+            """.getBytes(StandardCharsets.UTF_8));
+        var filter = new BrowserRouteFilter(new BrowserRoutes(new JsonMapper(), definitions));
+        var current = new MockHttpServletResponse();
+        var retired = new MockHttpServletResponse();
+
+        filter.doFilter(new MockHttpServletRequest("GET", "/guide"), current, (request, response) -> {
+        });
+        filter.doFilter(new MockHttpServletRequest("GET", "/help"), retired, (request, response) -> {
+        });
+
+        assertThat(current.getStatus()).isEqualTo(200);
+        assertThat(retired.getStatus()).isEqualTo(404);
+        assertThat(retired.getForwardedUrl()).isEqualTo("/index.html");
+    }
+
+    private static BrowserRouteFilter appFilter() throws Exception {
+        return new BrowserRouteFilter(
+            new BrowserRoutes(new JsonMapper(), new ClassPathResource("navigation/browser-routes.json")));
     }
 }

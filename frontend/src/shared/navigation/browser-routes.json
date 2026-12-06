@@ -1,0 +1,38 @@
+{
+  "publicPages": {
+    "home": "/",
+    "howItWorks": "/how-it-works",
+    "help": "/help",
+    "sets": "/sets",
+    "setPreview": "/sets/:setKey",
+    "sharedSet": "/s/:shareCode",
+    "trial": "/sets/:setKey/try",
+    "privacy": "/privacy",
+    "terms": "/terms"
+  },
+  "guestPages": {
+    "signIn": "/sign-in",
+    "join": "/join",
+    "invite": "/i",
+    "register": "/register"
+  },
+  "accountPages": {
+    "today": "/today",
+    "published": "/published",
+    "account": "/account"
+  },
+  "libraryPages": {
+    "library": "/library",
+    "recentlyDeleted": "/library/recently-deleted",
+    "newDeck": "/library/decks/new",
+    "deck": "/library/decks/:deckId",
+    "pasteCards": "/library/decks/:deckId/paste"
+  },
+  "redirects": {
+    "review": "/review"
+  },
+  "focusedPages": {
+    "reviewTopic": "/review/:topic",
+    "startTopic": "/review/:topic/start"
+  }
+}

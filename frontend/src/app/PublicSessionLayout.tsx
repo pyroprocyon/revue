@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Suspense, useEffect, useRef } from 'react';
 import { matchPath, Navigate, Outlet, useLocation, useNavigationType, useSearchParams } from 'react-router';
-import { safeAccountReturnPath } from '../features/account/application/account';
+import { safeAccountReturnPath } from '../shared/navigation/accountReturnPath';
 import { useAccountGateway } from '../features/account/presentation/AccountProvider';
 import {
   forgetConfirmedProfile,
