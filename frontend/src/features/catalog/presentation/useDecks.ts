@@ -12,7 +12,6 @@ import { useRef, useState } from 'react';
 import {
   DeckFailure,
   deckListItems,
-  type CardRestoration,
   type DeckCard,
   type DeckCardPage,
   type DeckCardQuery,
@@ -238,30 +237,42 @@ export function useDeckWrite(scope: {
   };
 }
 
+export type RecoveryRestoreOptions = Readonly<{ ids?: readonly string[]; waitForList: boolean }>;
+
 export async function restoreDeletedCards(
   client: QueryClient,
   gateway: DeckGateway,
   username: string,
   deckId: string,
   requestId: string,
+  options?: RecoveryRestoreOptions,
 ) {
   const session = sessionSnapshot();
-  let restored: CardRestoration | undefined;
+  const ids = options?.ids;
+  let restored: { cardCount: number; deckTitle?: string } | undefined;
   let unconfirmed: DeckFailure | undefined;
   try {
-    restored = await gateway.undoCardDeletion(username, deckId, requestId);
+    restored = await gateway.undoCardDeletion(username, deckId, requestId, ids);
   } catch (error) {
     if (sessionSnapshot() !== session) return;
     if (!(error instanceof DeckFailure) || error.reason !== 'unknown') throw error;
     const receipt = await gateway.cardDeletion(username, deckId, requestId).catch(() => null);
     restored = receipt?.restoration ?? undefined;
+    if (ids) {
+      const visibleIds = new Set(receipt?.restoredCardIds);
+      restored = ids.every((id) => visibleIds.has(id))
+        ? { cardCount: ids.length, deckTitle: restored?.deckTitle }
+        : undefined;
+    }
     if (!restored) unconfirmed = error;
   }
   if (sessionSnapshot() !== session) return;
-  await client.cancelQueries({ queryKey: deckKeys.recentlyDeleted(username) });
+  const recoveryList = { queryKey: deckKeys.recentlyDeleted(username), exact: true };
+  await client.cancelQueries(recoveryList);
   if (sessionSnapshot() !== session) return;
-  void client.invalidateQueries({ queryKey: deckKeys.recentlyDeleted(username) });
+  const listRefresh = client.invalidateQueries(recoveryList);
   await refreshDeckQueries(client, username);
+  if (options?.waitForList) await listRefresh;
   if (sessionSnapshot() !== session) return;
   if (unconfirmed) throw unconfirmed;
   return restored;

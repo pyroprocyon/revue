@@ -11,6 +11,7 @@ import {
   type DeckCardPage,
   type DeckGateway,
   type RecentlyDeleted,
+  type RecoveryPage,
 } from '../application/decks';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { cardsReadPath, collectionPath } from '../../../shared/http/collectionReadPaths';
@@ -128,8 +129,13 @@ async function retryUnconfirmed<T>(operation: () => Promise<T>): Promise<T> {
     try {
       return await operation();
     } catch (retryError) {
-      // An instance with deletion disabled cannot confirm the outcome of the first request.
-      if (retryError instanceof DeckFailure && retryError.reason === 'deletion-unavailable') throw error;
+      // A retry blocked by the feature flag or deadline cannot confirm an earlier write.
+      if (
+        retryError instanceof DeckFailure &&
+        (retryError.reason === 'deletion-unavailable' || retryError.reason === 'undo-expired')
+      ) {
+        throw error;
+      }
       throw retryError;
     }
   }
@@ -179,6 +185,11 @@ export const httpDecks: DeckGateway = {
     );
     return nearExpiry ? readRecentlyDeleted(username, signal) : result;
   },
+  async recoveryItems(username, { requestId, deckId, page }, signal) {
+    const base = deckId === undefined ? '/api/v1/decks/deletions' : cardDeletionsPath(deckId);
+    const path = `${base}/${encodeURIComponent(requestId)}/items?page=${page}`;
+    return confirmed<RecoveryPage>(await checked(await sameOriginLearnerRead(path, username, signal)));
+  },
   async create(title, requestId) {
     return confirmed<Deck>(await write('/api/v1/decks', 'POST', { title }, { 'Idempotency-Key': requestId }));
   },
@@ -206,10 +217,11 @@ export const httpDecks: DeckGateway = {
       return deletionWithDeadline(result.deletion, result.serverTime, requestedAt);
     });
   },
-  async undoDeletion(username, requestId) {
-    const path = `/api/v1/decks/deletions/${encodeURIComponent(requestId)}/undo`;
+  async undoDeletion(username, requestId, ids) {
+    const action = ids ? 'restore' : 'undo';
+    const path = `/api/v1/decks/deletions/${encodeURIComponent(requestId)}/${action}`;
     const result = await retryUnconfirmed(async () =>
-      confirmed<{ items: Deck[] }>(await write(path, 'POST', undefined, undefined, username)),
+      confirmed<{ items: Deck[] }>(await write(path, 'POST', ids ? { ids } : undefined, undefined, username)),
     );
     return result.items;
   },
@@ -267,10 +279,11 @@ export const httpDecks: DeckGateway = {
       throw error;
     }
   },
-  async undoCardDeletion(username, deckId, requestId) {
-    const path = `${cardDeletionsPath(deckId)}/${encodeURIComponent(requestId)}/undo`;
+  async undoCardDeletion(username, deckId, requestId, ids) {
+    const action = ids ? 'restore' : 'undo';
+    const path = `${cardDeletionsPath(deckId)}/${encodeURIComponent(requestId)}/${action}`;
     return retryUnconfirmed(async () =>
-      confirmed<CardRestoration>(await write(path, 'POST', undefined, undefined, username)),
+      confirmed<CardRestoration>(await write(path, 'POST', ids ? { ids } : undefined, undefined, username)),
     );
   },
   async cardDeletionState(username, deckId, cards) {

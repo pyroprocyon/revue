@@ -431,6 +431,31 @@ test('My decks confirms single actions and returns focus to the deck or Library'
   await expect(renamed).toHaveCount(0);
 });
 
+test.describe('touch and keyboard focus', () => {
+  test.use({ viewport: { width: 390, height: 763 }, isMobile: true, hasTouch: true });
+
+  test('Library stack shows keyboard focus only after keyboard input on a touch screen', async ({ page, pilot }) => {
+    await seedActionDecks(page, pilot.origin);
+    const surface = page.locator('.deck-carousel-card[data-slot="front"]');
+    const deck = surface.getByRole('link', { name: /^Open / });
+    await page.keyboard.press('Tab');
+    await deck.focus();
+    await expect(surface).toHaveCSS('outline-style', 'solid');
+
+    await deck.press('Enter');
+    await page.getByRole('link', { name: 'Back to Library', exact: true }).tap();
+    await expect(deck).toBeFocused();
+    await expect(surface).toHaveCSS('outline-style', 'none');
+
+    await page.keyboard.press('Tab');
+    await deck.focus();
+    await expect(surface).toHaveCSS('outline-style', 'solid');
+    await deck.dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true, button: 0 });
+    await expect(deck).toBeFocused();
+    await expect(surface).toHaveCSS('outline-style', 'none');
+  });
+});
+
 test('My decks keeps the selection through a cancelled or unconfirmed bulk action', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await seedActionDecks(page, pilot.origin);
@@ -440,8 +465,12 @@ test('My decks keeps the selection through a cancelled or unconfirmed bulk actio
   const geography = selection.getByRole('checkbox', { name: /Philippine geography/ });
   const statistics = selection.getByRole('checkbox', { name: /Statistics basics/ });
   await expect(geography).toBeChecked();
-  await statistics.check();
-  await expect(selection.getByText('2 selected', { exact: true })).toBeVisible();
+  const all = selection.getByRole('checkbox', { name: 'Select all 3 decks in this view' });
+  await expect(all).toHaveJSProperty('indeterminate', true);
+  await all.check();
+  await expect(selection.getByText('3 of 3 selected', { exact: true })).toBeVisible();
+  await selection.getByRole('checkbox', { name: /Cell structure and transport/ }).uncheck();
+  await expect(selection.getByText('2 of 3 selected', { exact: true })).toBeVisible();
 
   await selection.getByRole('button', { name: 'Delete', exact: true }).click();
   const deletion = page.getByRole('dialog', { name: 'Delete 2 decks?' });
@@ -510,8 +539,9 @@ test('a long deck confirmation list can be read with the keyboard', async ({ pag
     await expect(checkbox).toBeFocused();
     const focus = await checkbox.evaluate((input) => {
       const row = input.closest('label')!;
-      const frame = getComputedStyle(row.closest('.bulk-selection-group')!);
-      const scroller = getComputedStyle(row.closest('fieldset')!);
+      const group = row.closest('.bulk-selection-group')!;
+      const frame = getComputedStyle(group);
+      const scroller = getComputedStyle(group.querySelector('fieldset')!);
       const surface = getComputedStyle(row);
       const ring = getComputedStyle(row, '::after');
       const corners = [
@@ -630,6 +660,7 @@ test('My decks reconciles a lost bulk delete response when the retry is refused'
   await page.setViewportSize({ width: 1440, height: 900 });
   pilot.addSaveableSet();
   await seedActionDecks(page, pilot.origin);
+  await expect(page.getByRole('button', { name: 'More actions for Philippine geography' })).toBeVisible();
   await page.goto('/sets/published-test-set');
   await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
   await expect(page.getByRole('link', { name: /Open Library/ })).toBeVisible();
@@ -743,7 +774,11 @@ test('Recently deleted restores a deck after the eight-second Undo toast closes'
   await page.clock.install();
   await page.getByRole('button', { name: 'More actions for Geology' }).click();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  const deleteResponse = page.waitForResponse(
+    (response) => response.url().endsWith('/api/v1/decks/deletions') && response.request().method() === 'POST',
+  );
   await page.getByRole('dialog', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete deck' }).click();
+  const deadline = (await (await deleteResponse).json()).deletion.undoUntil;
   const undo = page.getByRole('button', { name: 'Undo', exact: true });
   await expect(undo).toBeVisible();
   const toast = page.locator('[data-toast-viewport]').filter({ hasText: 'Deck deleted.' });
@@ -787,7 +822,9 @@ test('Recently deleted restores a deck after the eight-second Undo toast closes'
   await expect(page.getByText('Geology', { exact: true })).toBeVisible();
   await expect(undo).toHaveCount(0);
   await expect(page.getByText('Deck · 1 card', { exact: true })).toBeVisible();
-  await expect(page.getByText('23 hours left', { exact: true })).toBeVisible();
+  const timer = page.locator('time');
+  await expect(timer).toHaveAttribute('datetime', deadline);
+  await expect(timer).toHaveText(/^(23|24) hours left$/);
   for (const [name, width, height] of [
     ['small-phone', 320, 568],
     ['compact-phone', 375, 667],
@@ -810,6 +847,206 @@ test('Recently deleted restores a deck after the eight-second Undo toast closes'
   await expect(page.getByText('Back in My decks.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Open deck', exact: true }).click();
   await expect(page.getByText('What is a mineral?').first()).toBeVisible();
+});
+
+test('Recently deleted restores just the checked deck and card from their batches', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await registerDeckLearner(page, pilot.origin);
+  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json();
+  const headers = { [csrf.headerName]: csrf.token };
+  async function createDeck(title: string) {
+    const response = await page.request.post('/api/v1/decks', { headers, data: { title } });
+    expect(response.status()).toBe(201);
+    return response.json() as Promise<{ id: string; title: string; archived: boolean }>;
+  }
+  const geology = await createDeck('Geology');
+  const astronomy = await createDeck('Astronomy');
+  const geography = await createDeck('Geography');
+  const cardPath = `/api/v1/decks/${geography.id}/cards`;
+  for (const question of ['What is a strait?', 'What is a peninsula?']) {
+    const response = await page.request.post(cardPath, { headers, data: { question, answer: 'An example.' } });
+    expect(response.status()).toBe(201);
+  }
+  const decksDeleted = await page.request.post('/api/v1/decks/deletions', {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+    data: { decks: [geology, astronomy], action: 'DELETE' },
+  });
+  expect(decksDeleted.status()).toBe(200);
+  const { items } = await (await page.request.get(cardPath)).json();
+  const cardsDeleted = await page.request.post(`${cardPath}/deletions`, {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+    data: { cards: items },
+  });
+  expect(cardsDeleted.status()).toBe(200);
+  const deckDeadline = (await decksDeleted.json()).deletion.undoUntil;
+  const cardDeadline = (await cardsDeleted.json()).deletion.undoUntil;
+
+  await page.goto('/library/recently-deleted');
+  await expect(page.locator('.workspace-chrome').getByRole('link', { name: 'Back to Library' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: 'Back to Library' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Choose items from 2 decks' }).click();
+  await expect(page.getByRole('button', { name: 'Restore selected', exact: true })).toBeDisabled();
+  const geo = page.getByRole('checkbox', { name: 'Geology' });
+  const astro = page.getByRole('checkbox', { name: 'Astronomy' });
+  await expect(astro).not.toBeChecked();
+  await geo.check();
+  await page.getByRole('button', { name: 'Restore 1 deck' }).click();
+  await expect(page.getByText('Deck restored.', { exact: true })).toBeVisible();
+  const remainingDeck = page.getByRole('listitem').filter({ hasText: 'Astronomy' });
+  await expect(remainingDeck.locator('time')).toHaveAttribute('datetime', deckDeadline);
+  await page.getByRole('button', { name: 'Restore Astronomy', exact: true }).click();
+  const deckNotice = page.locator('[data-toast-viewport]').filter({ hasText: 'Deck restored.' });
+  await expect(deckNotice.getByRole('button', { name: 'Open deck' })).toBeVisible();
+  await expect(page.getByText('2 decks restored.', { exact: true })).toHaveCount(0);
+
+  let lostCardReplies = 0;
+  await page.route(
+    '**/api/v1/decks/*/cards/deletions/*/restore',
+    async (route) => {
+      await expect(await route.fetch()).toBeOK();
+      lostCardReplies += 1;
+      await route.abort();
+    },
+    { times: 2 },
+  );
+  await page.getByRole('button', { name: 'Choose items from 2 cards from Geography' }).click();
+  await page.getByRole('checkbox', { name: 'What is a strait?', exact: true }).check();
+  await expect(
+    await page.request.patch(`/api/v1/decks/${geography.id}`, { headers, data: { title: 'Philippine geography' } }),
+  ).toBeOK();
+  await page.getByRole('button', { name: 'Restore 1 card' }).click();
+  await expect(page.getByText('Card restored.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Back in Geography.', { exact: true })).toHaveCount(0);
+  expect(lostCardReplies).toBe(2);
+  const remainingCard = page.getByRole('listitem').filter({ hasText: 'What is a peninsula?' });
+  await expect(remainingCard.locator('time')).toHaveAttribute('datetime', cardDeadline);
+  await expect(page.getByRole('button', { name: 'Restore What is a strait?', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Restore What is a peninsula?', exact: true }).click();
+  await expect(page.getByText('Nothing to restore', { exact: true })).toBeVisible();
+  await expect(page.getByText('Card restored.', { exact: true })).toBeVisible();
+  await expect(page.getByText('2 cards restored.', { exact: true })).toHaveCount(0);
+});
+
+test('Recently deleted Select all affects the current page and counts selections across pages', async ({
+  page,
+  pilot,
+}) => {
+  await registerDeckLearner(page, pilot.origin);
+  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json();
+  const headers = { [csrf.headerName]: csrf.token };
+  const deck = await page.request.post('/api/v1/decks', { headers, data: { title: 'Paged recovery' } });
+  expect(deck.status()).toBe(201);
+  const { id } = await deck.json();
+  const path = `/api/v1/decks/${id}`;
+  const imported = await page.request.post(`${path}/import`, {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+    data: {
+      cards: Array.from({ length: 21 }, (_, index) => ({
+        question: `Recovery card ${index + 1}?`,
+        answer: 'Practice.',
+      })),
+    },
+  });
+  expect(imported.status()).toBe(201);
+  const { items } = await (await page.request.get(`${path}/cards?limit=21`)).json();
+  expect(items).toHaveLength(21);
+  const deletion = await page.request.post(`${path}/cards/deletions`, {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+    data: { cards: items },
+  });
+  expect(deletion.status()).toBe(200);
+  const deadline = (await deletion.json()).deletion.undoUntil;
+
+  await page.goto('/library/recently-deleted');
+  await page.getByRole('button', { name: 'Choose items from 21 cards from Paged recovery' }).click();
+  const firstPage = page.getByRole('checkbox', { name: 'Select all 20 cards on this page', exact: true });
+  await firstPage.check();
+  await expect(page.getByText('20 of 21 selected', { exact: true })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Batch items' }).getByRole('button', { name: 'Next' }).press('Enter');
+  const lastPage = page.getByRole('checkbox', { name: 'Select all 1 card on this page', exact: true });
+  await expect(lastPage).not.toBeChecked();
+  await page.keyboard.press('Tab');
+  await expect(lastPage).toBeFocused();
+  await lastPage.check();
+  await expect(page.getByText('21 of 21 selected', { exact: true })).toBeVisible();
+  await lastPage.uncheck();
+  await expect(page.getByText('20 of 21 selected', { exact: true })).toBeVisible();
+  const remaining = await page
+    .getByRole('group', { name: 'Cards to restore' })
+    .getByRole('checkbox')
+    .getAttribute('aria-label');
+  let releaseRead!: () => void;
+  const held = new Promise<void>((resolve) => {
+    releaseRead = resolve;
+  });
+  await page.route('**/api/v1/decks/deletions', async (route) => {
+    await held;
+    await route.continue();
+  });
+  try {
+    const refreshing = page.waitForRequest((request) => request.url().endsWith('/api/v1/decks/deletions'));
+    await page.getByRole('button', { name: 'Restore 20 cards', exact: true }).press('Enter');
+    await refreshing;
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+    await expect(lastPage).toBeDisabled();
+    await expect(
+      page.getByRole('navigation', { name: 'Batch items' }).getByRole('button', { name: 'Previous' }),
+    ).toBeDisabled();
+  } finally {
+    releaseRead();
+  }
+  await expect(page.getByRole('button', { name: `Restore ${remaining}`, exact: true })).toBeVisible();
+  await expect(page.locator('time')).toHaveAttribute('datetime', deadline);
+  await expect(page.getByRole('heading', { name: 'Recently deleted', exact: true })).toBeFocused();
+});
+
+test('Recently deleted partial deck restore updates the remaining Undo notice', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.clock.setFixedTime(new Date());
+  await seedActionDecks(page, pilot.origin);
+  await page.getByRole('button', { name: 'More actions for Philippine geography' }).click();
+  await page.getByRole('button', { name: 'Select more', exact: true }).click();
+  const selection = page.getByRole('dialog', { name: 'Select decks' });
+  await selection.getByRole('checkbox', { name: /Statistics basics/ }).check();
+  await selection.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete 2 decks', exact: true }).click();
+  const toast = page.locator('.revue-toast');
+  await expect(toast.filter({ hasText: '2 decks deleted.' })).toContainText('Philippine geography and 1 more');
+
+  await page.getByRole('link', { name: 'Recently deleted', exact: true }).click();
+  await page.getByRole('button', { name: 'Choose items from 2 decks' }).click();
+  await page.getByRole('checkbox', { name: 'Philippine geography' }).check();
+  let releaseRead!: () => void;
+  const held = new Promise<void>((resolve) => {
+    releaseRead = resolve;
+  });
+  await page.route('**/api/v1/decks', async (route) => {
+    await held;
+    await route.continue();
+  });
+  const remainingNotice = toast.filter({ hasText: /^Deck deleted\./ });
+  try {
+    await page.getByRole('button', { name: 'Restore 1 deck' }).click();
+    await expect(page.getByRole('button', { name: 'Restore Statistics basics' })).toBeVisible();
+    await page.getByRole('link', { name: 'Back to Library' }).click();
+    await expect(remainingNotice).toBeVisible();
+    await expect(remainingNotice).not.toContainText('Philippine geography');
+    await remainingNotice.getByRole('button', { name: 'Undo', exact: true }).focus();
+  } finally {
+    releaseRead();
+  }
+  await expect(remainingNotice).toContainText('Statistics basics');
+  const undo = remainingNotice.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeFocused();
+  await undo.press('Enter');
+  await expect(page.getByRole('link', { name: 'Open Statistics basics' }).filter({ visible: true })).toBeVisible();
+  await expect(toast.getByText('Deck restored.', { exact: true })).toBeVisible();
+  await expect(toast.getByText('2 decks restored.', { exact: true })).toHaveCount(0);
+  const recovery = await page.request.get('/api/v1/decks/deletions');
+  await expect(recovery).toBeOK();
+  expect((await recovery.json()).decks).toEqual([]);
 });
 
 test('Recently deleted restores an individual card after the Undo toast is dismissed', async ({ page, pilot }) => {
@@ -845,6 +1082,41 @@ test('Recently deleted restores an individual card after the Undo toast is dismi
   await expect(page.getByRole('dialog', { name: question }).getByText(answer, { exact: true })).toBeVisible();
 });
 
+test('card Undo reports only the pending cards after a lost bulk delete response', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  const id = await seedDeckCards(page, pilot.origin, 'Geography', [
+    { question: 'What is a strait?', answer: 'A narrow waterway.' },
+    { question: 'What is a peninsula?', answer: 'Land surrounded by water on most sides.' },
+  ]);
+  await page.goto(`/library/decks/${id}`);
+  await page.getByRole('button', { name: 'Select cards', exact: true }).click();
+  await page.getByRole('checkbox', { name: /Select all 2 cards/ }).check();
+  await page.getByRole('button', { name: 'Delete 2 cards', exact: true }).click();
+  await page.route(
+    `**/api/v1/decks/${id}/cards/deletions`,
+    async (route) => {
+      await expect(await route.fetch()).toBeOK();
+      const key = await route.request().headerValue('Idempotency-Key');
+      const { cards } = route.request().postDataJSON();
+      const restored = await page.request.post(`/api/v1/decks/${id}/cards/deletions/${key}/restore`, {
+        headers: route.request().headers(),
+        data: { ids: [cards[0].id] },
+      });
+      await expect(restored).toBeOK();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await page
+    .getByRole('dialog', { name: 'Delete 2 cards?' })
+    .getByRole('button', { name: 'Delete 2 cards', exact: true })
+    .click();
+  await expect(page.getByText('Card deleted.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.getByText('Card restored.', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-card-row]')).toHaveCount(2);
+});
+
 test('a restored card returns to Deck cards when both Undo responses are lost', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   await registerDeckLearner(page, pilot.origin);
@@ -872,34 +1144,83 @@ test('a restored card returns to Deck cards when both Undo responses are lost', 
   expect(replies).toBe(2);
 });
 
-test('Library refreshes after both Recently deleted restore responses are lost', async ({ page, pilot }) => {
+test('Library refreshes when a partial restore reply is lost and its retry is expired', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   await registerDeckLearner(page, pilot.origin);
-  await createDeckWithCard(page, 'Geology', 'What is a mineral?', 'A naturally occurring solid.');
+  const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
+  const headers = { [headerName]: token };
+  const decks = [];
+  for (const title of ['Geology', 'Astronomy']) {
+    const created = await page.request.post('/api/v1/decks', { headers, data: { title } });
+    expect(created.status()).toBe(201);
+    decks.push(await created.json());
+  }
+  const deleted = await page.request.post('/api/v1/decks/deletions', {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+    data: { action: 'DELETE', decks },
+  });
+  await expect(deleted).toBeOK();
   await page.goto('/library');
-  await page.getByRole('button', { name: 'More actions for Geology' }).click();
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete deck' }).click();
-  const deck = page.getByRole('link', { name: 'Open Geology' });
-  await expect(deck).toHaveCount(0);
-  await page.getByRole('button', { name: 'Library actions' }).click();
-  await page.getByRole('link', { name: 'Recently deleted' }).click();
+  const geology = page.getByRole('link', { name: 'Open Geology' });
+  await expect(geology).toHaveCount(0);
+  await page.goto('/library/recently-deleted');
 
   let replies = 0;
   await page.route(
-    '**/api/v1/decks/deletions/*/undo',
+    '**/api/v1/decks/deletions/*/restore',
     async (route) => {
-      expect((await route.fetch()).status()).toBe(200);
       replies += 1;
-      await route.abort();
+      if (replies === 1) {
+        expect((await route.fetch()).status()).toBe(200);
+        await route.abort();
+      } else {
+        await route.fulfill({ status: 410 });
+      }
     },
     { times: 2 },
   );
-  await page.getByRole('button', { name: 'Restore Geology' }).click();
-  await expect(page.getByText('Nothing to restore', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Choose items from 2 decks' }).click();
+  await page.getByRole('checkbox', { name: 'Geology' }).check();
+  await page.getByRole('button', { name: 'Restore 1 deck' }).click();
+  await expect(page.getByText('Revue couldn’t confirm the restore. Check the list and try again.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Restore Astronomy', exact: true })).toBeVisible();
   expect(replies).toBe(2);
   await page.getByRole('link', { name: 'Back to Library', exact: true }).click();
-  await expect(deck).toBeVisible();
+  await expect(geology).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open Astronomy' })).toHaveCount(0);
+});
+
+test('window focus refreshes Deck cards after a partial restore', async ({ page, pilot }) => {
+  const question = 'What is erosion?';
+  const id = await seedDeckCards(page, pilot.origin, 'Geology', [{ question, answer: 'The movement of sediment.' }]);
+  const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
+  const headers = { [headerName]: token };
+  const created = await page.request.post('/api/v1/decks', { headers, data: { title: 'Astronomy' } });
+  expect(created.status()).toBe(201);
+  const other = await created.json();
+  const batch = randomUUID();
+  await expect(
+    await page.request.post('/api/v1/decks/deletions', {
+      headers: { ...headers, 'Idempotency-Key': batch },
+      data: { action: 'DELETE', decks: [{ id, title: 'Geology', archived: false }, other] },
+    }),
+  ).toBeOK();
+  await page.goto('/library');
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+  await page.evaluate((path) => {
+    history.pushState(history.state, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+  }, `/library/decks/${id}`);
+  await expect(page.getByRole('alert')).toHaveText('This deck isn’t in your Library.');
+
+  await expect(
+    await page.request.post(`/api/v1/decks/deletions/${batch}/restore`, { headers, data: { ids: [id] } }),
+  ).toBeOK();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('[data-card-row]').filter({ hasText: question })).toBeVisible();
+  const remaining = await page.request.get('/api/v1/decks/deletions');
+  await expect(remaining).toBeOK();
+  expect((await remaining.json()).decks).toMatchObject([{ requestId: batch, firstTitle: 'Astronomy', deckCount: 1 }]);
 });
 
 const nearExpiryDeck = {
@@ -925,8 +1246,8 @@ test('Recently deleted updates grouped restore deadlines using the server clock'
   });
   await page.clock.install({ time: new Date('2026-12-02T00:00:00Z') });
   await page.goto('/library/recently-deleted');
-  const restore = page.getByRole('button', { name: 'Restore 3 decks' });
-  await expect(restore).toHaveText('Restore 3 decks');
+  const batch = page.getByRole('button', { name: 'Choose items from 3 decks', exact: true });
+  await expect(batch).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByText('1 hour left', { exact: true })).toBeVisible();
   await page.clock.fastForward(121_000);
   await expect(page.getByText('59 minutes left', { exact: true })).toBeVisible();
@@ -1899,6 +2220,12 @@ test('the Account daily allowance updates the deck pill and survives a reload', 
     const [selector, action] = await Promise.all([choices.boundingBox(), save.boundingBox()]);
     expect(action!.x - (selector!.x + selector!.width)).toBeCloseTo(8, 0);
     expect(action!.y + action!.height / 2).toBeCloseTo(selector!.y + selector!.height / 2, 0);
+    if (viewport.width === 390) {
+      expect(action!.width).toBeCloseTo(action!.height, 0);
+      expect(action!.height).toBeGreaterThanOrEqual(48);
+      await expect(save).toHaveText('Save');
+      await expect(save.locator('svg')).toBeVisible();
+    }
   }
   await page.setViewportSize({ width: 375, height: 667 });
   await twenty.press('ArrowLeft');
@@ -2811,7 +3138,7 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
           await page.getByRole('button', { name: 'Select more', exact: true }).click();
           const selection = page.getByRole('dialog', { name: 'Select decks', exact: true });
           await expect(selection.getByRole('button', { name: 'Close deck selection' })).toHaveCSS('width', '48px');
-          const count = selection.getByText('1 selected', { exact: true });
+          const count = selection.getByText('1 of 1 selected', { exact: true });
           expect(
             await count.evaluate((element) => {
               const text = document.createRange();

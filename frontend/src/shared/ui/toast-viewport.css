@@ -159,9 +159,11 @@
 .toast-action:hover > span {
   background: var(--toast-tint);
 }
-:is(.toast-action, .toast-dismiss):focus-visible {
-  --focus-ring-color: var(--toast-tone);
-  @apply focus-ring;
+:is(.toast-action, .toast-dismiss) {
+  @variant focus-visible {
+    --focus-ring-color: var(--toast-tone);
+    @apply focus-ring;
+  }
 }
 
 .toast-dismiss {

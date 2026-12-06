@@ -10,7 +10,7 @@ export function SkipToContent() {
   return (
     <a
       href="#main-content"
-      className="sr-only rounded-full bg-accent px-4 py-3 text-on-accent focus:not-sr-only focus:fixed focus:top-[max(0.5rem,var(--phone-edge-gutter))] focus:left-[max(0.5rem,var(--phone-edge-gutter))] focus:z-50 focus:outline-2 focus:outline-offset-2 focus:outline-accent"
+      className="sr-only rounded-full bg-accent px-4 py-3 text-on-accent focus-visible:not-sr-only focus-visible:fixed focus-visible:top-[max(0.5rem,var(--phone-edge-gutter))] focus-visible:left-[max(0.5rem,var(--phone-edge-gutter))] focus-visible:z-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
       Skip to content
     </a>

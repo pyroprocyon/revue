@@ -214,6 +214,160 @@ class DeckHttpTests {
     }
 
     @Test
+    void selectedDeckRestoreKeepsTheRestOfTheBatchUntilItsOriginalDeadline() throws Exception {
+        final var owner = new Browser();
+        final var other = new Browser();
+        final var restoredDeck = owner.createDeck("Biology");
+        final var remainingDeck = owner.createDeck("Chemistry");
+        final var restoredCard = owner.addRatedCard(restoredDeck, "Cell structure");
+        final var remainingCard = owner.addRatedCard(remainingDeck, "Chemical reaction");
+        final var selection = body(owner.send(get("/api/v1/decks"))).get("items");
+        final var key = UUID.randomUUID();
+        final var path = "/api/v1/decks/deletions";
+        final var batch = path + "/" + key;
+        final var delete = body(
+            owner.send(post(path).header("Idempotency-Key", key), Map.of("decks", selection, "action", "DELETE")));
+        final var deadline = delete.at("/deletion/undoUntil");
+        final var intended = Map.of("ids", List.of(selection.get(0).get("id").asString()));
+
+        now.updateAndGet(time -> time.plus(Duration.ofHours(23)));
+        assertThat(owner.send(get(batch + "/items")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(body(owner.send(get(batch + "/items"))).get("items").size()).isEqualTo(2);
+        assertThat(other.send(post(batch + "/restore"), intended).getResponse().getStatus()).isEqualTo(404);
+
+        final var result = owner.send(post(batch + "/restore"), intended);
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+        assertThat(body(result).get("items").size()).isEqualTo(1);
+        assertThat(body(owner.send(post(batch + "/restore"), intended))).isEqualTo(body(result));
+        final var remaining = body(owner.send(get(path))).at("/decks/0");
+        assertThat(remaining.get("deckCount").asInt()).isEqualTo(1);
+        assertThat(remaining.get("firstTitle").asString()).isEqualTo("Chemistry");
+        assertThat(remaining.get("undoUntil")).isEqualTo(deadline);
+        final var replayedDelete = body(
+            owner.send(post(path).header("Idempotency-Key", key), Map.of("decks", selection, "action", "DELETE")));
+        assertThat(replayedDelete.at("/deletion/deckIds/0")).isEqualTo(remaining.get("firstId"));
+        assertThat(replayedDelete.at("/deletion/deckIds").size()).isEqualTo(1);
+        assertThat(owner.send(get(restoredDeck + "/cards")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(owner.send(get(remainingDeck + "/cards")).getResponse().getStatus()).isEqualTo(404);
+        assertThat(rowsFor("review_logs", restoredCard)).isEqualTo(1);
+        assertThat(rowsFor("schedules", restoredCard)).isEqualTo(1);
+
+        now.updateAndGet(time -> time.plus(Duration.ofHours(1)));
+        assertThat(
+            owner.send(post(batch + "/restore"), Map.of("ids", List.of(remaining.get("firstId").asString())))
+                .getResponse()
+                .getStatus())
+            .isEqualTo(410);
+        final var expiredReplay = body(
+            owner.send(post(path).header("Idempotency-Key", key), Map.of("decks", selection, "action", "DELETE")));
+        assertThat(expiredReplay.at("/deletion/firstTitle").isNull()).isTrue();
+        cleanup.purgeExpired();
+        assertThat(rowsFor("review_logs", restoredCard)).isEqualTo(1);
+        assertThat(rowsFor("review_logs", remainingCard)).isZero();
+        assertThat(body(owner.send(get(path))).get("decks").isEmpty()).isTrue();
+    }
+
+    @Test
+    void selectedCardRestorePreservesItsProgressAndWholeUndoRestoresTheRemainder() throws Exception {
+        final var owner = new Browser();
+        final var deck = owner.createDeck("Biology");
+        final var first = owner.addRatedCard(deck, "Cell structure");
+        final var second = owner.addRatedCard(deck, "Active transport");
+        final var cards = body(owner.send(get(deck + "/cards"))).get("items");
+        final var history = jdbc.queryForList("select * from review_logs where card_id = ?", first);
+        final var schedule = jdbc.queryForList("select * from schedules where card_id = ?", first);
+        final var key = UUID.randomUUID();
+        final var path = deck + "/cards/deletions";
+        final var batch = path + "/" + key;
+        final var delete = body(owner.send(post(path).header("Idempotency-Key", key), Map.of("cards", cards)));
+        final var deadline = delete.at("/deletion/undoUntil");
+        final var intended = Map.of("ids", List.of(Long.toString(first)));
+        final var recovery = "/api/v1/decks/deletions";
+
+        now.updateAndGet(time -> time.plus(Duration.ofHours(23)));
+        final var items = owner.send(get(batch + "/items"));
+        assertThat(items.getResponse().getStatus()).isEqualTo(200);
+        assertThat(body(items).get("items").size()).isEqualTo(2);
+        assertThat(
+            owner.send(post(batch + "/restore"), Map.of("ids", List.of("9223372036854775807")))
+                .getResponse()
+                .getStatus())
+            .isEqualTo(422);
+        final var result = owner.send(post(batch + "/restore"), intended);
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+        assertThat(body(result).get("cardCount").asInt()).isEqualTo(1);
+        assertThat(body(owner.send(post(batch + "/restore"), intended))).isEqualTo(body(result));
+        final var remaining = body(owner.send(get(recovery))).at("/cards/0");
+        assertThat(remaining.get("cardCount").asInt()).isEqualTo(1);
+        assertThat(remaining.get("firstQuestion").asString()).isEqualTo("Active transport");
+        assertThat(remaining.get("undoUntil")).isEqualTo(deadline);
+        assertThat(remaining.get("firstId").asString()).isEqualTo(Long.toString(second));
+        final var replayedDelete = body(owner.send(post(path).header("Idempotency-Key", key), Map.of("cards", cards)));
+        final var checkedDelete = body(owner.send(get(batch)));
+        assertThat(replayedDelete.at("/deletion/restoredCardIds/0").asString()).isEqualTo(Long.toString(first));
+        assertThat(checkedDelete.at("/deletion")).isEqualTo(replayedDelete.at("/deletion"));
+        assertThat(body(owner.send(get(deck + "/cards"))).at("/items/0/id").asLong()).isEqualTo(first);
+        assertThat(jdbc.queryForList("select * from review_logs where card_id = ?", first)).isEqualTo(history);
+        assertThat(jdbc.queryForList("select * from schedules where card_id = ?", first)).isEqualTo(schedule);
+
+        assertThat(body(owner.send(post(batch + "/undo"))).get("cardCount").asInt()).isEqualTo(2);
+        assertThat(body(owner.send(get(recovery))).get("cards").isEmpty()).isTrue();
+        assertThat(rowsFor("review_logs", second)).isEqualTo(1);
+    }
+
+    @Test
+    void pagedCardRecoveryStopsAtTheOriginalDeadlineAfterPartialRestore() throws Exception {
+        final var owner = new Browser();
+        final var deck = owner.createDeck("Geography");
+        final var restoredCard = owner.addRatedCard(deck, "Capital city");
+        for (int index = 1; index < 20; index++) {
+            assertThat(
+                owner.send(post(deck + "/cards"), card("Geography question " + index, "Answer"))
+                    .getResponse()
+                    .getStatus())
+                .isEqualTo(201);
+        }
+        final var restoredLastCard = owner.addRatedCard(deck, "Largest island");
+        final var path = deck + "/cards/deletions";
+        final var key = UUID.randomUUID();
+        final var batch = path + "/" + key;
+        final var firstPageOfCards = body(owner.send(get(deck + "/cards?limit=50"))).get("items");
+        final var deletion = body(
+            owner.send(post(path).header("Idempotency-Key", key), Map.of("cards", firstPageOfCards)));
+        final var deadline = Instant.parse(deletion.at("/deletion/undoUntil").asString());
+        assertThat(deadline).isEqualTo(now.get().plus(RECOVERY_WINDOW));
+
+        final var firstPage = body(owner.send(get(batch + "/items")));
+        final var lastPage = body(owner.send(get(batch + "/items?page=1")));
+        assertThat(firstPage.get("items").size()).isEqualTo(20);
+        assertThat(firstPage.get("hasNext").asBoolean()).isTrue();
+        assertThat(lastPage.get("items").size()).isEqualTo(1);
+        assertThat(lastPage.get("hasNext").asBoolean()).isFalse();
+        assertThat(owner.send(get(batch + "/items?page=250")).getResponse().getStatus()).isEqualTo(422);
+        final var lastCard = lastPage.at("/items/0/id").asString();
+        assertThat(lastCard).isEqualTo(Long.toString(restoredLastCard));
+
+        now.set(deadline.minusSeconds(1));
+        final var chosen = Map.of("ids", List.of(Long.toString(restoredCard), lastCard));
+        assertThat(body(owner.send(post(batch + "/restore"), chosen)).get("cardCount").asInt()).isEqualTo(2);
+        final var remaining = body(owner.send(get("/api/v1/decks/deletions"))).at("/cards/0");
+        assertThat(remaining.get("cardCount").asInt()).isEqualTo(19);
+        assertThat(remaining.get("undoUntil")).isEqualTo(deletion.at("/deletion/undoUntil"));
+
+        now.set(deadline);
+        assertThat(
+            owner.send(post(batch + "/restore"), Map.of("ids", List.of(remaining.get("firstId").asString())))
+                .getResponse()
+                .getStatus())
+            .isEqualTo(410);
+        cleanup.purgeExpired();
+        assertThat(body(owner.send(get(deck + "/cards"))).get("items").size()).isEqualTo(2);
+        assertThat(rowsFor("review_logs", restoredCard)).isEqualTo(1);
+        assertThat(rowsFor("review_logs", Long.parseLong(lastCard))).isEqualTo(1);
+        assertThat(body(owner.send(get(batch + "/items"))).get("items").isEmpty()).isTrue();
+    }
+
+    @Test
     void recentlyDeletedListsOnlyOwnedDecksAndRestoresUntilTwentyFourHours() throws Exception {
         var owner = new Browser();
         final var other = new Browser();

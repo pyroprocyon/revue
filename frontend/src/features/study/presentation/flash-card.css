@@ -147,10 +147,11 @@
   padding-inline: 0.5rem;
   color: inherit;
   text-align: start;
-}
-.review-strip button:focus-visible {
-  outline-color: currentColor;
-  outline-offset: -4px;
+
+  @variant focus-visible {
+    outline-color: currentColor;
+    outline-offset: -4px;
+  }
 }
 .review-reading {
   padding: 0.8rem var(--spacing-compact-gutter);
@@ -178,6 +179,11 @@
   background: transparent;
   color: inherit;
   white-space: nowrap;
+
+  @variant focus-visible {
+    outline-color: currentColor;
+    outline-offset: -4px;
+  }
 }
 .review-front .review-strip button,
 .review-front .review-credit > button {
@@ -186,10 +192,6 @@
 .review-back .review-strip button,
 .review-back .review-credit > button {
   color: var(--review-face-ink);
-}
-.review-credit > button:focus-visible {
-  outline-color: currentColor;
-  outline-offset: -4px;
 }
 
 .saved-review-card .review-reading {
@@ -457,12 +459,12 @@
         contain: size;
         overflow-y: auto;
         scrollbar-width: thin;
-      }
 
-      .review-front .review-reading:focus-visible {
-        --focus-ring-color: var(--review-card-accent);
-        --focus-ring-offset: -2px;
-        @apply focus-ring;
+        @variant focus-visible {
+          --focus-ring-color: var(--review-card-accent);
+          --focus-ring-offset: -2px;
+          @apply focus-ring;
+        }
       }
 
       .review-front .review-copy {

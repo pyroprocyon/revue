@@ -2,7 +2,7 @@ import { segmentedControl } from '../../../shared/ui/SegmentedChoice';
 import { SettingHint, SettingTitle } from '../../../shared/ui/SettingLabel';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check } from 'lucide-react';
+import { Check, LoaderCircle } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { deckKeys, libraryKeys, reviewKeys } from '../../../shared/cache/queryKeys';
 import { DAILY_NEW_CARD_LIMITS, type DailyNewCardLimit } from '../../../shared/product/studyRules';
@@ -14,7 +14,7 @@ import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { useAccountGateway } from './AccountProvider';
 
 const saveBar =
-  'inline-flex min-h-12 min-w-0 items-center justify-center rounded-full px-4 py-2 text-center text-label font-semibold wrap-anywhere';
+  'daily-new-cards-save inline-flex min-h-12 min-w-0 items-center justify-center rounded-full px-4 py-2 text-center text-label font-semibold wrap-anywhere @max-[40rem]/workspace:size-12 @max-[40rem]/workspace:p-0';
 
 export function DailyNewCardSettings({ username }: Readonly<{ username: string }>) {
   const gateway = useAccountGateway();
@@ -102,7 +102,7 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
             ref={optionsFrame}
             aria-labelledby="daily-new-cards-label"
             aria-describedby="daily-new-cards-scope"
-            className={`${segmentedControl} grid min-w-0 max-w-full flex-[1_1_14rem] grid-cols-[repeat(auto-fit,minmax(min(100%,6.75rem),1fr))]`}
+            className={`${segmentedControl} grid min-w-0 max-w-full flex-[1_1_14rem] grid-cols-[repeat(auto-fit,minmax(min(100%,6.75rem),1fr))] @max-[40rem]/workspace:basis-[min(100%,12rem)] @max-[40rem]/workspace:grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))]`}
             disabled={save.isPending}
           >
             {DAILY_NEW_CARD_LIMITS.map((option) => (
@@ -132,9 +132,17 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
               ref={saveButton}
               type="submit"
               aria-disabled={save.isPending}
-              className={`${saveBar} pressable tonal-control-gradient max-w-full flex-none bg-accent-soft text-accent-strong aria-disabled:bg-subtle aria-disabled:text-muted`}
+              className={`${saveBar} pressable tonal-control-gradient max-w-full flex-none bg-accent-soft text-accent-strong @max-[40rem]/workspace:bg-accent @max-[40rem]/workspace:text-on-accent aria-disabled:bg-subtle aria-disabled:text-muted`}
             >
-              {save.isPending ? 'Saving…' : 'Save'}
+              <span className="@max-[40rem]/workspace:sr-only">{save.isPending ? 'Saving…' : 'Save'}</span>
+              {save.isPending ? (
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="hidden size-5 shrink-0 motion-safe:animate-spin @max-[40rem]/workspace:block"
+                />
+              ) : (
+                <Check aria-hidden="true" className="hidden size-5 shrink-0 @max-[40rem]/workspace:block" />
+              )}
             </button>
           )}
         </form>

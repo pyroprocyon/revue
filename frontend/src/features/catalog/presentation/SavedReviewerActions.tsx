@@ -41,6 +41,8 @@ type Write = { status: WriteStatus } | { status: 'needs-check'; afterWrite: bool
 export type SavedReviewerActionsProps = Readonly<{
   reviewer: SavedSet;
   choices: SavedSet[];
+  matching: boolean;
+  paginated: boolean;
   username: string;
   readNeedsCheck: boolean;
   onClose: () => void;
@@ -58,6 +60,8 @@ function sameTarget(expected: SavedReviewerTarget, current?: SavedReviewerTarget
 export function SavedReviewerActions({
   reviewer,
   choices,
+  matching,
+  paginated,
   username,
   readNeedsCheck,
   onClose,
@@ -197,6 +201,9 @@ export function SavedReviewerActions({
           choices={choices}
           selected={selected}
           selectedCount={chosen.length}
+          noun="reviewer"
+          scope={paginated ? 'page' : 'view'}
+          matching={matching}
           onSelectionChange={setSelected}
         >
           <button

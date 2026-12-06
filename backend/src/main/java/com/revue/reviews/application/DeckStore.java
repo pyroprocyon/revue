@@ -84,6 +84,7 @@ public interface DeckStore {
     /** One restorable batch in Library. */
     record RecentDeckDeletion(
         UUID requestId,
+        String firstId,
         @Nullable String firstTitle,
         int deckCount,
         long cardCount,
@@ -91,6 +92,14 @@ public interface DeckStore {
     }
 
     List<RecentDeckDeletion> recentlyDeletedDecks(UUID owner, Instant now);
+
+    /** A pending member of a deletion batch. Cards have no nested count. */
+    record RecoveryItem(String id, String name, @Nullable Long cardCount) {
+    }
+
+    List<RecoveryItem> deckDeletionItems(UUID owner, UUID requestId, Instant now, int offset, int limit);
+
+    List<RecoveryItem> cardDeletionItems(UUID owner, long deckId, UUID requestId, Instant now, int offset, int limit);
 
     long countDecks(UUID owner, Instant now);
 
@@ -133,7 +142,7 @@ public interface DeckStore {
     record Restoration(List<Deck> items) {
     }
 
-    Restoration undoDeletion(UUID owner, UUID requestId, Instant now);
+    Restoration undoDeletion(UUID owner, UUID requestId, List<Long> selection, Instant now);
 
     /** Adds the card after the deck's existing cards. The caller has confirmed that the owner has this deck. */
     Card addCard(UUID owner, long deckId, CardText text, @Nullable UUID requestId);
@@ -164,7 +173,8 @@ public interface DeckStore {
         int cardCount,
         Instant deletedAt,
         Instant undoUntil,
-        boolean restored) {
+        boolean restored,
+        List<String> restoredCardIds) {
     }
 
     /** The batch label and destination shown in Recently deleted. */
@@ -172,6 +182,7 @@ public interface DeckStore {
         UUID requestId,
         String deckId,
         String deckTitle,
+        String firstId,
         @Nullable String firstQuestion,
         int cardCount,
         Instant undoUntil) {
@@ -192,15 +203,15 @@ public interface DeckStore {
     }
 
     /** The historical receipt and the current contents available to confirm a lost Undo reply. */
-    record CardDeletionStatus(CardDeletion deletion, String deckTitle, int availableCards) {
+    record CardDeletionStatus(CardDeletion deletion, String deckTitle, boolean purged) {
         public @Nullable CardRestoration restoration() {
-            return deletion.restored() ? new CardRestoration(availableCards, deckTitle) : null;
+            return deletion.restored() ? new CardRestoration(deletion.restoredCardIds().size(), deckTitle) : null;
         }
     }
 
     Optional<CardDeletionStatus> cardDeletion(UUID owner, long deckId, UUID requestId);
 
-    CardRestoration undoCardDeletion(UUID owner, long deckId, UUID requestId, Instant now);
+    CardRestoration undoCardDeletion(UUID owner, long deckId, UUID requestId, List<Long> selection, Instant now);
 
     /** What the learner owns now after an unconfirmed deletion. */
     enum CardDeletionState {

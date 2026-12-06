@@ -1331,7 +1331,7 @@ describe('personal decks', () => {
     expect(results.queryByRole('button', { name: /^More actions for / })).toBeNull();
     fireEvent.click(toolbar.getByRole('button', { name: /^Select cards$/ }));
     const selection = within(await screen.findByRole('dialog', { name: 'Select cards' }));
-    fireEvent.click(selection.getByRole('checkbox', { name: 'Select all 2 loaded cards' }));
+    fireEvent.click(selection.getByRole('checkbox', { name: 'Select all 2 cards currently loaded' }));
     expect(selection.getByText('2 of 2 selected')).toBeDefined();
     fireEvent.click(selection.getByRole('button', { name: /Delete 2\scards/ }));
     const confirm = within(screen.getByRole('dialog', { name: /Delete 2\scards\?/ }));

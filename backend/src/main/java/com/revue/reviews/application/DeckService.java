@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DeckService {
     public static final int MAX_DECKS_PER_LEARNER = 50;
     public static final int MAX_CARDS_PER_LEARNER = 5000;
+    private static final int RECOVERY_PAGE_SIZE = 20;
     public static final int MAX_CARDS_PER_IMPORT = 200;
     private static final Duration DELETION_WINDOW = Duration.ofDays(1);
     private static final int MAX_PAGE_SIZE = 100;
@@ -163,7 +164,57 @@ public class DeckService {
     }
 
     public DeckStore.Restoration undoDeletion(UUID requestId) {
-        return store.undoDeletion(learners.lockCurrent(), requestId, clock.instant());
+        return store.undoDeletion(learners.lockCurrent(), requestId, List.of(), clock.instant());
+    }
+
+    @Transactional(readOnly = true)
+    public RecoveryPage deckDeletionItems(UUID requestId, int page) {
+        int offset = recoveryOffset(page, MAX_DECKS_PER_LEARNER);
+        return recoveryPage(
+            store.deckDeletionItems(learners.current(), requestId, clock.instant(), offset, RECOVERY_PAGE_SIZE + 1));
+    }
+
+    public DeckStore.Restoration restoreSelectedDecks(UUID requestId, RecoverySelection selection) {
+        var ids = checkedRecoveryIds(selection, MAX_DECKS_PER_LEARNER);
+        return store.undoDeletion(learners.lockCurrent(), requestId, ids, clock.instant());
+    }
+
+    /** The members of one deletion batch that the learner chose to restore. */
+    public record RecoverySelection(@Nullable List<@Nullable String> ids) {
+    }
+
+    /** One page of the items that can still be restored. */
+    public record RecoveryPage(List<DeckStore.RecoveryItem> items, boolean hasNext) {
+    }
+
+    private static int recoveryOffset(int page, int maxItems) {
+        if (page < 0 || page > (maxItems - 1) / RECOVERY_PAGE_SIZE) {
+            throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
+        }
+        return page * RECOVERY_PAGE_SIZE;
+    }
+
+    private static RecoveryPage recoveryPage(List<DeckStore.RecoveryItem> items) {
+        boolean hasNext = items.size() > RECOVERY_PAGE_SIZE;
+        return new RecoveryPage(hasNext ? items.subList(0, RECOVERY_PAGE_SIZE) : items, hasNext);
+    }
+
+    private static List<Long> checkedRecoveryIds(RecoverySelection selection, int limit) {
+        if (selection.ids() == null || selection.ids().isEmpty() || selection.ids().size() > limit) {
+            throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
+        }
+        var ids = new HashSet<Long>();
+        for (var value : selection.ids()) {
+            try {
+                long id = Long.parseLong(value);
+                if (id <= 0 || !ids.add(id)) {
+                    throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
+                }
+            } catch (NumberFormatException error) {
+                throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION, error);
+            }
+        }
+        return List.copyOf(ids);
     }
 
     private static List<DeckStore.ActionTarget> checkedDeckSelection(@Nullable List<@Nullable SelectedDeck> decks) {
@@ -300,7 +351,25 @@ public class DeckService {
     }
 
     public DeckStore.CardRestoration undoCardDeletion(long deckId, UUID requestId) {
-        return store.undoCardDeletion(learners.lockCurrent(), deckId, requestId, clock.instant());
+        return store.undoCardDeletion(learners.lockCurrent(), deckId, requestId, List.of(), clock.instant());
+    }
+
+    @Transactional(readOnly = true)
+    public RecoveryPage cardDeletionItems(long deckId, UUID requestId, int page) {
+        int offset = recoveryOffset(page, MAX_CARDS_PER_LEARNER);
+        return recoveryPage(
+            store.cardDeletionItems(
+                learners.current(),
+                deckId,
+                requestId,
+                clock.instant(),
+                offset,
+                RECOVERY_PAGE_SIZE + 1));
+    }
+
+    public DeckStore.CardRestoration restoreSelectedCards(long deckId, UUID requestId, RecoverySelection selection) {
+        var ids = checkedRecoveryIds(selection, MAX_CARDS_PER_LEARNER);
+        return store.undoCardDeletion(learners.lockCurrent(), deckId, requestId, ids, clock.instant());
     }
 
     public DeckStore.CardDeletionState cardDeletionState(long deckId, CardDeletion draft) {

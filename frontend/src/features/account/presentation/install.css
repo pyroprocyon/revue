@@ -17,6 +17,11 @@
   text-align: start;
   text-decoration: none;
   overflow-wrap: anywhere;
+
+  @variant focus-visible {
+    outline-color: var(--color-accent);
+    outline-offset: -3px;
+  }
 }
 
 .help-directory-links {
@@ -65,9 +70,4 @@
   .help-directory-links > a + a::before {
     inset-inline: 0.5rem;
   }
-}
-
-.help-directory-row:focus-visible {
-  outline-color: var(--color-accent);
-  outline-offset: -3px;
 }

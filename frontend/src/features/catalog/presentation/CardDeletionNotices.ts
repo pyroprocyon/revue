@@ -3,7 +3,7 @@ import { deckKeys } from '../../../shared/cache/queryKeys';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { toast } from '../../../shared/ui/toast';
 import { DELETION_TOAST_MS, DeckFailure, type CardDeletion, type DeckGateway } from '../application/decks';
-import { restoreDeletedCards } from './useDecks';
+import { restoreDeletedCards, type RecoveryRestoreOptions } from './useDecks';
 
 export function cardRestorationNotice(cardCount: number): { tone: 'success' | 'warning'; title: string } {
   if (cardCount === 0) return { tone: 'warning', title: 'Those cards are unavailable.' };
@@ -15,6 +15,7 @@ export function showCardDeletionToast(
   gateway: DeckGateway,
   username: string,
   deletion: CardDeletion,
+  recovery?: RecoveryRestoreOptions,
 ) {
   const now = Date.now();
   const session = sessionSnapshot();
@@ -35,7 +36,7 @@ export function showCardDeletionToast(
     if (sessionSnapshot() !== session) return;
     notice.update({ tone: 'pending', title: cardCount === 1 ? 'Restoring card…' : 'Restoring cards…' });
     try {
-      const restored = await restoreDeletedCards(client, gateway, username, deckId, requestId);
+      const restored = await restoreDeletedCards(client, gateway, username, deckId, requestId, recovery);
       if (restored) {
         notice.update(cardRestorationNotice(restored.cardCount));
       } else {

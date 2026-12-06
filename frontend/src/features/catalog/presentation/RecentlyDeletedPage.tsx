@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { Layers, ListChecks } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Layers, ListChecks } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import { deckPath, RECENTLY_DELETED_PATH } from '../../../shared/navigation/paths';
@@ -12,7 +12,7 @@ import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
 import { PageControls } from '../../../shared/ui/PageControls';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
-import { secondaryButton } from '../../../shared/ui/buttonStyles';
+import { iconButtonSize, neutralOutlineButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { cardRestorationNotice } from './CardDeletionNotices';
@@ -24,6 +24,7 @@ import {
 } from '../application/decks';
 import { refreshDeckQueries, restoreDeletedCards } from './useDecks';
 import { useDeckGateway } from './DeckProvider';
+import { RecoveryBatchSelection } from './RecoveryBatchSelection';
 import { applyRestoration, deckRestorationTitle } from './deckRestoration';
 import type { LibraryBrowsing } from './LibraryBrowsingLayout';
 
@@ -32,6 +33,7 @@ const minute = 60_000;
 const hour = 60 * minute;
 const pageSize = 50;
 type RecoveryEntry = RecentDeckDeletion | RecentCardDeletion;
+type RestoreRequest = { entry: RecoveryEntry; ids?: readonly string[] };
 
 export function RecentlyDeletedPage() {
   const { username } = useOutletContext<LibraryBrowsing>();
@@ -52,27 +54,28 @@ export function RecentlyDeletedPage() {
   }
 
   const restore = useMutation({
-    async mutationFn(entry: RecoveryEntry) {
+    async mutationFn({ entry, ids }: RestoreRequest) {
       const { requestId } = entry;
       const session = sessionSnapshot();
+      const recovery = { ids, waitForList: true };
       if ('deckId' in entry) {
-        const restored = await restoreDeletedCards(client, gateway, username, entry.deckId, requestId);
+        const restored = await restoreDeletedCards(client, gateway, username, entry.deckId, requestId, recovery);
         if (!restored || sessionSnapshot() !== session) return;
         return {
           session,
           ...cardRestorationNotice(restored.cardCount),
-          detail: restored.cardCount ? `Back in ${restored.deckTitle}.` : undefined,
+          detail: restored.cardCount && restored.deckTitle ? `Back in ${restored.deckTitle}.` : undefined,
           deckId: restored.cardCount ? entry.deckId : undefined,
         };
       }
-      const decks = await gateway.undoDeletion(username, requestId).catch(async (error: unknown) => {
+      const decks = await gateway.undoDeletion(username, requestId, ids).catch(async (error: unknown) => {
         if (error instanceof DeckFailure && error.reason === 'unknown' && sessionSnapshot() === session) {
           await refreshDeckQueries(client, username);
         }
         throw error;
       });
       if (sessionSnapshot() !== session) return;
-      await applyRestoration(client, username, requestId, decks, session);
+      await applyRestoration(client, username, requestId, decks, session, recovery);
       if (sessionSnapshot() !== session || !decks.length) return;
       return {
         session,
@@ -82,7 +85,10 @@ export function RecentlyDeletedPage() {
         deckId: decks.length === 1 ? decks[0]?.id : undefined,
       };
     },
-    onError: () => client.invalidateQueries({ queryKey }),
+    onError: (error, { entry }) => {
+      if ('deckId' in entry && error instanceof DeckFailure && error.reason === 'unknown') return;
+      return client.invalidateQueries({ queryKey, exact: true });
+    },
   });
   const restored = restore.data;
   useToastFeedback(restored?.tone ?? 'success', restored?.title ?? null, {
@@ -106,7 +112,7 @@ export function RecentlyDeletedPage() {
     <WorkspacePage
       title="Recently deleted"
       headingId={headingId}
-      aboveTitle={<LibraryBackLink className="-ml-2 mb-1" />}
+      aboveTitle={<LibraryBackLink />}
       subtitle="Restore deleted decks and cards within 24 hours."
     >
       <div className="mx-auto grid w-full max-w-page gap-3">
@@ -129,15 +135,18 @@ export function RecentlyDeletedPage() {
           !loading &&
           (entries.length ? (
             <>
-              <ul className="divide-y divide-line rounded-card border border-line bg-surface p-3 shadow-card">
+              <ul className="divide-y divide-line rounded-card border border-line bg-surface p-[min(0.75rem,12px)] shadow-card">
                 {visibleEntries.map(({ entry, deadline }) => (
                   <RecoveryRow
                     key={`${'deckId' in entry ? entry.deckId : 'deck'}-${entry.requestId}`}
                     entry={entry}
+                    username={username}
                     timeLeft={timeRemaining(deadline - localTime)}
-                    saving={restore.isPending && restore.variables === entry}
+                    saving={restore.isPending && restore.variables?.entry.requestId === entry.requestId}
                     disabled={restore.isPending}
-                    onRestore={() => restore.mutate(entry, { onSuccess: focusAfterRestore })}
+                    onRestore={(button, ids) =>
+                      restore.mutate({ entry, ids }, { onSettled: () => focusAfterRestore(button) })
+                    }
                   />
                 ))}
               </ul>
@@ -153,7 +162,6 @@ export function RecentlyDeletedPage() {
             <EmptyStatePanel
               title="Nothing to restore"
               description="Recently deleted decks and cards will appear here."
-              actions={null}
             />
           ))}
       </div>
@@ -228,8 +236,10 @@ function useRecoveryEntries(
   return { entries: rows, localTime };
 }
 
-function focusAfterRestore() {
-  if (document.activeElement === document.body) document.getElementById(headingId)?.focus();
+function focusAfterRestore(button: HTMLButtonElement) {
+  if (document.activeElement === button || document.activeElement === document.body) {
+    document.getElementById(headingId)?.focus();
+  }
 }
 
 function recoveryDetails(entry: RecoveryEntry) {
@@ -237,52 +247,89 @@ function recoveryDetails(entry: RecoveryEntry) {
   if ('deckId' in entry) {
     const single = entry.cardCount === 1;
     return {
-      title: (single && entry.firstQuestion) || `${cards} from ${entry.deckTitle}`,
-      caption: `${single ? 'Card' : 'Cards'} · ${entry.deckTitle}`,
-      restoreLabel: single ? 'Restore' : `Restore ${cards}`,
+      title: (single && entry.firstQuestion) || cards,
+      caption: single ? `Card · ${entry.deckTitle}` : entry.deckTitle,
       Icon: ListChecks,
     };
   }
   const single = entry.deckCount === 1;
   const firstTitle = entry.firstTitle ?? 'Deck';
-  const caption = single ? 'Deck' : firstTitle;
   return {
     title: single ? firstTitle : `${entry.deckCount} decks`,
-    caption: `${caption} · ${cards}`,
-    restoreLabel: single ? 'Restore' : `Restore ${entry.deckCount} decks`,
+    caption: single ? `Deck · ${cards}` : cards,
     Icon: Layers,
   };
 }
 
 function RecoveryRow({
   entry,
+  username,
   timeLeft,
   saving,
   disabled,
   onRestore,
-}: Readonly<{ entry: RecoveryEntry; timeLeft: string; saving: boolean; disabled: boolean; onRestore: () => void }>) {
-  const { title, caption, restoreLabel, Icon } = recoveryDetails(entry);
+}: Readonly<{
+  entry: RecoveryEntry;
+  username: string;
+  timeLeft: string;
+  saving: boolean;
+  disabled: boolean;
+  onRestore: (button: HTMLButtonElement, ids?: readonly string[]) => void;
+}>) {
+  const { title, caption, Icon } = recoveryDetails(entry);
+  const batchLabel = 'deckId' in entry ? `${title} from ${entry.deckTitle}` : title;
+  const [expanded, setExpanded] = useState(false);
+  const selectionId = useId();
+  const count = 'deckId' in entry ? entry.cardCount : entry.deckCount;
+  const isBatch = count > 1;
   return (
-    <li className="flex flex-wrap items-center gap-3 py-3">
-      <span className="grid size-9 shrink-0 place-items-center rounded-inset bg-accent-soft text-accent">
-        <Icon aria-hidden="true" className="size-4" />
-      </span>
-      <div className="min-w-0 flex-1 basis-28">
-        <p className="text-body font-bold wrap-anywhere">{title}</p>
-        <p className="text-support wrap-anywhere text-muted">{caption}</p>
-        <time className="block text-support text-muted" dateTime={entry.undoUntil}>
-          {timeLeft}
-        </time>
+    <li className="py-3">
+      <div className="flex flex-wrap items-center gap-[min(0.75rem,12px)]">
+        <span className="grid size-[min(2.25rem,36px)] shrink-0 place-items-center rounded-inset bg-accent-soft text-accent">
+          <Icon aria-hidden="true" className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1 basis-[min(7rem,112px)]">
+          <p className="text-body font-bold wrap-anywhere">{title}</p>
+          <p className="text-support wrap-anywhere text-muted">{caption}</p>
+          <time className="block text-support text-muted" dateTime={entry.undoUntil}>
+            {timeLeft}
+          </time>
+        </div>
+        {isBatch ? (
+          <button
+            type="button"
+            className={`${neutralOutlineButton} ${iconButtonSize} ms-auto text-accent`}
+            aria-label={`${expanded ? 'Hide items in' : 'Choose items from'} ${batchLabel}`}
+            aria-expanded={expanded}
+            aria-controls={expanded ? selectionId : undefined}
+            disabled={disabled}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <ChevronDown aria-hidden="true" className={`size-4 ${expanded ? 'rotate-180' : ''}`} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`${secondaryButton} ms-auto text-accent`}
+            aria-label={`Restore ${title}`}
+            disabled={disabled}
+            onClick={(event) => onRestore(event.currentTarget, entry.firstId ? [entry.firstId] : undefined)}
+          >
+            {saving ? 'Restoring…' : 'Restore'}
+          </button>
+        )}
       </div>
-      <button
-        type="button"
-        className={`${secondaryButton} ms-auto text-accent`}
-        aria-label={`Restore ${title}`}
-        disabled={disabled}
-        onClick={onRestore}
-      >
-        {saving ? 'Restoring…' : restoreLabel}
-      </button>
+      {isBatch && expanded && (
+        <RecoveryBatchSelection
+          key={count}
+          id={selectionId}
+          entry={entry}
+          username={username}
+          disabled={disabled}
+          saving={saving}
+          onRestore={onRestore}
+        />
+      )}
     </li>
   );
 }

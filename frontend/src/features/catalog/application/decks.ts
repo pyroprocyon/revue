@@ -13,6 +13,7 @@ export type DeckDeletion = {
 export type DeckList = { items?: Deck[]; undoableDeletions: DeckDeletion[] };
 export type RecentDeckDeletion = {
   requestId: string;
+  firstId?: string;
   firstTitle: string | null;
   deckCount: number;
   cardCount: number;
@@ -22,10 +23,13 @@ export type RecentCardDeletion = {
   requestId: string;
   deckId: string;
   deckTitle: string;
+  firstId?: string;
   firstQuestion: string | null;
   cardCount: number;
   undoUntil: string;
 };
+export type RecoveryItem = { id: string; name: string; cardCount?: number | null };
+export type RecoveryPage = { items: RecoveryItem[]; hasNext: boolean };
 export type RecentlyDeleted = {
   decks: RecentDeckDeletion[];
   cards: RecentCardDeletion[];
@@ -129,6 +133,7 @@ export type CardDeletion = {
   cardCount: number;
   expiresAt: number;
   restored: boolean;
+  restoredCardIds?: string[];
   restoration?: CardRestoration | null;
 };
 
@@ -142,11 +147,16 @@ export interface DeckGateway {
   prepareWrite: (this: void) => void;
   list: (username: string, signal?: AbortSignal) => Promise<DeckList>;
   recentlyDeleted: (username: string, signal?: AbortSignal) => Promise<RecentlyDeleted>;
+  recoveryItems: (
+    username: string,
+    batch: { requestId: string; deckId?: string; page: number },
+    signal?: AbortSignal,
+  ) => Promise<RecoveryPage>;
   create: (title: string, requestId: string) => Promise<Deck>;
   rename: (deckId: string, title: string, expectedTitle?: string) => Promise<Deck>;
   setArchived: (deckId: string, archived: boolean) => Promise<void>;
   deleteConfirmed: (username: string, decks: DeckActionTarget[], requestId: string) => Promise<DeckDeletion>;
-  undoDeletion: (username: string, requestId: string) => Promise<Deck[]>;
+  undoDeletion: (username: string, requestId: string, ids?: readonly string[]) => Promise<Deck[]>;
   applyBulkAction: (decks: DeckActionTarget[], action: Exclude<BulkDeckAction, 'DELETE'>) => Promise<void>;
   cards: (
     this: void,
@@ -166,7 +176,12 @@ export interface DeckGateway {
     requestId: string,
   ) => Promise<CardDeletion>;
   cardDeletion: (username: string, deckId: string, requestId: string) => Promise<CardDeletion | null>;
-  undoCardDeletion: (username: string, deckId: string, requestId: string) => Promise<CardRestoration>;
+  undoCardDeletion: (
+    username: string,
+    deckId: string,
+    requestId: string,
+    ids?: readonly string[],
+  ) => Promise<CardRestoration>;
   cardDeletionState: (
     username: string,
     deckId: string,

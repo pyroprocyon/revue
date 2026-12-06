@@ -4,7 +4,7 @@ type EmptyStatePanelProps = {
   as?: 'div' | 'li';
   title?: string;
   description: string;
-  actions: ReactNode;
+  actions?: ReactNode;
   className?: string;
 };
 
@@ -25,11 +25,13 @@ export function EmptyStatePanel({
         <>
           <div className="grid min-w-0 gap-1">
             <h2 className="text-body font-bold text-ink">{title}</h2>
-            <p className="line-clamp-2 text-support wrap-anywhere text-muted">{description}</p>
+            <p className={`text-support wrap-anywhere text-muted ${actions ? 'line-clamp-2' : ''}`}>{description}</p>
           </div>
-          <div className="flex flex-wrap gap-2 border-t border-line pt-3 @min-[32rem]:border-t-0 @min-[32rem]:pt-0">
-            {actions}
-          </div>
+          {actions ? (
+            <div className="flex flex-wrap gap-2 border-t border-line pt-3 @min-[32rem]:border-t-0 @min-[32rem]:pt-0">
+              {actions}
+            </div>
+          ) : null}
         </>
       ) : (
         <>

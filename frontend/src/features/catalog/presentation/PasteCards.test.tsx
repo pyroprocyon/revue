@@ -363,7 +363,7 @@ describe('paste import', () => {
     fireEvent.click(screen.getByRole('button', { name: `Preview ${count(3, 'cards')}` }));
     fireEvent.click(await screen.findByRole('button', { name: 'Select cards' }));
     const selection = within(await screen.findByRole('dialog', { name: 'Select cards' }));
-    const all = () => selection.getByRole('checkbox', { name: 'Select all' });
+    const all = () => selection.getByRole('checkbox', { name: 'Select all 3 cards' });
     expect(all()).toHaveProperty('checked', false);
     fireEvent.click(selection.getByRole('checkbox', { name: 'What is a strait?' }));
     expect(all()).toHaveProperty('indeterminate', true);
