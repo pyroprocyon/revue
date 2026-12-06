@@ -116,7 +116,7 @@ export function CollectionSelection({
         matching={matching}
         onSelectionChange={onSelectionChange}
       />
-      <fieldset className={`collection-selection-list min-w-0 ${bulkSelectionRows}`}>
+      <fieldset className={`min-w-0 ${bulkSelectionRows}`}>
         <legend className="sr-only">{legend}</legend>
         {choices.map((item) => {
           const inputId = `${headingId}-${item.id}`;

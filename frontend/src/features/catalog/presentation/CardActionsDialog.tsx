@@ -362,10 +362,7 @@ function CardSelection({
         matching={matchingOnly}
         onSelectionChange={onSelectionChange}
       />
-      <fieldset
-        aria-labelledby={titleId}
-        className={`card-selection-list min-w-0 max-h-[min(48dvh,24rem)] ${bulkSelectionRows}`}
-      >
+      <fieldset aria-labelledby={titleId} className={`card-selection-list min-w-0 ${bulkSelectionRows}`}>
         {cards.map((card) => (
           <CardSelectionRow key={card.id} card={card} checked={selected.has(card.id)} onToggle={onToggle} />
         ))}

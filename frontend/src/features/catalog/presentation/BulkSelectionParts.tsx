@@ -23,7 +23,7 @@ export function BulkSelectionLayout({
   }>) {
   return (
     <>
-      <header className="bulk-selection-heading mb-3 flex items-start justify-between gap-2 border-b border-line pb-3">
+      <header className="bulk-selection-heading mb-2 flex items-start justify-between gap-2 pb-2.5">
         <div className="flex min-h-12 min-w-0 flex-wrap content-center items-center gap-2">
           <h2 id={headingId} className="text-section font-bold tracking-tight wrap-anywhere">
             {title}
