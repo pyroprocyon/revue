@@ -27,9 +27,9 @@ import { DeckActionModal } from './DeckActionModal';
 import { useLibraryGateway } from './LibraryProvider';
 
 const reviewActions = {
-  PAUSE: { label: 'Pause', past: 'Paused', icon: Pause },
-  RESUME: { label: 'Resume', past: 'Resumed', icon: Play },
-  REMOVE: { label: 'Remove', past: 'Removed', icon: Trash2 },
+  PAUSE: { label: 'Pause', busy: 'Pausing…', past: 'Paused', icon: Pause },
+  RESUME: { label: 'Resume', busy: 'Resuming…', past: 'Resumed', icon: Play },
+  REMOVE: { label: 'Remove', busy: 'Removing…', past: 'Removed', icon: Trash2 },
 } as const;
 
 type StartView = 'menu' | 'select';
@@ -284,7 +284,7 @@ function ReviewerConfirmation({
   } as const;
   const status = write.status;
   const message = status in messages ? messages[status as keyof typeof messages] : undefined;
-  const busyLabel = status === 'checking' ? 'Checking Library…' : 'Saving…';
+  const busyLabel = status === 'checking' ? 'Checking Library…' : reviewActions[action].busy;
   const reviewButton = action === 'PAUSE' ? accentGlassButton : blueAccentButton;
   return (
     <ConfirmationDialogContent

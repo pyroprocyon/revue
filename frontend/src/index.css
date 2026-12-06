@@ -1454,6 +1454,10 @@
       var(--shadow-control);
   }
 
+  .confirmation-actions > .neutral-glass-control:is(:disabled, [aria-disabled='true']) {
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+
   .glass-outline-control {
     border-color: var(--color-line);
     background-color: var(--color-surface);

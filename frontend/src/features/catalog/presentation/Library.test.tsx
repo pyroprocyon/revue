@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { historySet } from '../../../test/fixtures';
 import { jsonResponse, renderApp } from '../../../test/renderApp';
@@ -379,6 +379,27 @@ describe('saved shared sets', () => {
         headers: expect.objectContaining({ 'X-XSRF-TOKEN': 'csrf', 'X-Revue-Learner': 'learner' }),
       }),
     );
+  });
+
+  it('names the removal while the reviewer menu removes a reviewer', async () => {
+    let finish!: (response: Response) => void;
+    api({
+      saved: true,
+      remove: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    renderApp('/library?shelf=saved');
+    fireEvent.click(await screen.findByRole('button', { name: `More actions for ${historySet.title}` }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove from Library' }));
+    const confirmation = await screen.findByRole('dialog', { name: 'Remove from Library?' });
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Remove reviewer' }));
+    expect(await within(confirmation).findByRole('button', { name: 'Removing…' })).toHaveProperty('disabled', true);
+    expect(within(confirmation).getByRole('button', { name: 'Keep' })).toHaveProperty('disabled', true);
+    await waitFor(() => expect(finish).toBeDefined());
+    finish(jsonResponse(204));
+    expect(await screen.findByText(/^Removed .* from your Library\. Your progress is kept\.$/)).toBeDefined();
   });
 
   it('updates saved membership without leaving the current tab after a background removal', async () => {

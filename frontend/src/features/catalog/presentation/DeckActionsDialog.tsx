@@ -20,9 +20,9 @@ import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { requestDeckDeletion, recordDeckDeletion } from './DeckUndoNotices';
 
 const actions = {
-  PAUSE: { label: 'Pause', past: 'Paused', icon: Pause, buttonStyle: accentGlassButton },
-  RESUME: { label: 'Resume', past: 'Resumed', icon: Play, buttonStyle: secondaryButton },
-  DELETE: { label: 'Delete', past: 'Deleted', buttonStyle: destructiveGlassOutlineButton },
+  PAUSE: { label: 'Pause', busy: 'Pausing…', past: 'Paused', icon: Pause, buttonStyle: accentGlassButton },
+  RESUME: { label: 'Resume', busy: 'Resuming…', past: 'Resumed', icon: Play, buttonStyle: secondaryButton },
+  DELETE: { label: 'Delete', busy: 'Deleting…', past: 'Deleted', buttonStyle: destructiveGlassOutlineButton },
 } as const;
 
 type View =
@@ -431,7 +431,7 @@ function DeckActionConfirmation({
   const single = decks.length === 1;
   const quantity = single ? 'deck' : `${decks.length} decks`;
   const label = `${actions[action].label} ${quantity}`;
-  const busyLabel = checking ? 'Checking Library…' : 'Saving…';
+  const busyLabel = checking ? 'Checking Library…' : actions[action].busy;
   const descriptions = {
     DELETE: single
       ? 'This removes the deck, its cards, and review history.'
