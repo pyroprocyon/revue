@@ -1146,6 +1146,7 @@ test('a restored card returns to Deck cards when both Undo responses are lost', 
 
 test('Library refreshes when a partial restore reply is lost and its retry is expired', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 390, height: 763 });
+  await page.clock.setFixedTime(new Date());
   await registerDeckLearner(page, pilot.origin);
   const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
   const headers = { [headerName]: token };
@@ -1162,8 +1163,10 @@ test('Library refreshes when a partial restore reply is lost and its retry is ex
   await expect(deleted).toBeOK();
   await page.goto('/library');
   const geology = page.getByRole('link', { name: 'Open Geology' });
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
   await expect(geology).toHaveCount(0);
-  await page.goto('/library/recently-deleted');
+  await page.getByRole('button', { name: 'Library actions' }).click();
+  await page.getByRole('link', { name: 'Recently deleted', exact: true }).click();
 
   let replies = 0;
   await page.route(
@@ -1191,6 +1194,7 @@ test('Library refreshes when a partial restore reply is lost and its retry is ex
 });
 
 test('window focus refreshes Deck cards after a partial restore', async ({ page, pilot }) => {
+  await page.clock.setFixedTime(new Date());
   const question = 'What is erosion?';
   const id = await seedDeckCards(page, pilot.origin, 'Geology', [{ question, answer: 'The movement of sediment.' }]);
   const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
