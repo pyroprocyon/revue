@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { ChevronDown, Layers, ListChecks } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Layers, ListChecks } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import { deckPath, RECENTLY_DELETED_PATH } from '../../../shared/navigation/paths';
@@ -12,7 +12,7 @@ import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
 import { PageControls } from '../../../shared/ui/PageControls';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
-import { iconButtonSize, neutralOutlineButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { secondaryButton } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { cardRestorationNotice } from './CardDeletionNotices';
@@ -144,9 +144,7 @@ export function RecentlyDeletedPage() {
                     timeLeft={timeRemaining(deadline - localTime)}
                     saving={restore.isPending && restore.variables?.entry.requestId === entry.requestId}
                     disabled={restore.isPending}
-                    onRestore={(button, ids) =>
-                      restore.mutate({ entry, ids }, { onSettled: () => focusAfterRestore(button) })
-                    }
+                    onRestore={(ids, afterRestore) => restore.mutate({ entry, ids }, { onSettled: afterRestore })}
                   />
                 ))}
               </ul>
@@ -236,10 +234,9 @@ function useRecoveryEntries(
   return { entries: rows, localTime };
 }
 
-function focusAfterRestore(button: HTMLButtonElement) {
-  if (document.activeElement === button || document.activeElement === document.body) {
-    document.getElementById(headingId)?.focus();
-  }
+function focusHeadingIfLost(leaving?: HTMLElement | null) {
+  const focused = document.activeElement;
+  if (focused === document.body || (leaving && focused === leaving)) document.getElementById(headingId)?.focus();
 }
 
 function recoveryDetails(entry: RecoveryEntry) {
@@ -274,14 +271,38 @@ function RecoveryRow({
   timeLeft: string;
   saving: boolean;
   disabled: boolean;
-  onRestore: (button: HTMLButtonElement, ids?: readonly string[]) => void;
+  onRestore: (ids: readonly string[] | undefined, afterRestore: () => void) => void;
 }>) {
   const { title, caption, Icon } = recoveryDetails(entry);
   const batchLabel = 'deckId' in entry ? `${title} from ${entry.deckTitle}` : title;
-  const [expanded, setExpanded] = useState(false);
-  const selectionId = useId();
+  const [choosing, setChoosing] = useState(false);
+  const restoreButton = useRef<HTMLButtonElement>(null);
   const count = 'deckId' in entry ? entry.cardCount : entry.deckCount;
   const isBatch = count > 1;
+
+  function restoreSingle() {
+    onRestore(entry.firstId ? [entry.firstId] : undefined, () => focusHeadingIfLost(restoreButton.current));
+  }
+
+  function restoreChosen(ids: readonly string[]) {
+    onRestore(ids, () => {
+      setChoosing(false);
+      requestAnimationFrame(() => focusHeadingIfLost(restoreButton.current));
+    });
+  }
+
+  function stopChoosing() {
+    setChoosing(false);
+    requestAnimationFrame(() => restoreButton.current?.focus());
+  }
+
+  useEffect(() => {
+    if (!choosing) return;
+    return () => {
+      requestAnimationFrame(() => focusHeadingIfLost());
+    };
+  }, [choosing]);
+
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-center gap-[min(0.75rem,12px)]">
@@ -295,39 +316,28 @@ function RecoveryRow({
             {timeLeft}
           </time>
         </div>
-        {isBatch ? (
-          <button
-            type="button"
-            className={`${neutralOutlineButton} ${iconButtonSize} ms-auto text-accent`}
-            aria-label={`${expanded ? 'Hide items in' : 'Choose items from'} ${batchLabel}`}
-            aria-expanded={expanded}
-            aria-controls={expanded ? selectionId : undefined}
-            disabled={disabled}
-            onClick={() => setExpanded(!expanded)}
-          >
-            <ChevronDown aria-hidden="true" className={`size-4 ${expanded ? 'rotate-180' : ''}`} />
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={`${secondaryButton} ms-auto text-accent`}
-            aria-label={`Restore ${title}`}
-            disabled={disabled}
-            onClick={(event) => onRestore(event.currentTarget, entry.firstId ? [entry.firstId] : undefined)}
-          >
-            {saving ? 'Restoring…' : 'Restore'}
-          </button>
-        )}
+        <button
+          ref={restoreButton}
+          type="button"
+          className={`${secondaryButton} ms-auto text-accent`}
+          aria-label={`Restore ${isBatch ? batchLabel : title}`}
+          aria-haspopup={isBatch ? 'dialog' : undefined}
+          disabled={disabled}
+          onClick={() => (isBatch ? setChoosing(true) : restoreSingle())}
+        >
+          {saving ? 'Restoring…' : 'Restore'}
+        </button>
       </div>
-      {isBatch && expanded && (
+      {isBatch && choosing && (
         <RecoveryBatchSelection
-          key={count}
-          id={selectionId}
           entry={entry}
+          batchLabel={batchLabel}
+          timeLeft={timeLeft}
           username={username}
           disabled={disabled}
           saving={saving}
-          onRestore={onRestore}
+          onRestore={restoreChosen}
+          onClose={stopChoosing}
         />
       )}
     </li>

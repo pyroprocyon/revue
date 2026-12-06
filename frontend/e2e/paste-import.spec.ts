@@ -541,7 +541,7 @@ test.describe('card actions', () => {
     await page.goto('/library');
     await page.getByRole('button', { name: 'Library actions' }).click();
     await page.getByRole('link', { name: 'Recently deleted' }).click();
-    await page.getByRole('button', { name: 'Choose items from 2 cards from Bulk result' }).click();
+    await page.getByRole('button', { name: 'Restore 2 cards from Bulk result', exact: true }).click();
     const recovery = page.getByRole('group', { name: 'Cards to restore' });
     await recovery.getByRole('checkbox', { name: 'First question?' }).check();
     await recovery.getByRole('checkbox', { name: 'Second question?' }).check();

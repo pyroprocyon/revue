@@ -953,10 +953,6 @@
   --color-accent-soft: var(--color-saved-set-soft);
 }
 
-.collection-selection-list {
-  max-height: 50dvh;
-}
-
 @container workspace (width < 13rem) {
   .bulk-selection-heading {
     display: grid;
@@ -992,6 +988,10 @@
   background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface));
 }
 
+.bulk-selection-group .loading-card {
+  border-color: transparent;
+}
+
 :is(.bulk-selection-row, .bulk-select-all-row) {
   position: relative;
 }
@@ -1005,37 +1005,15 @@
   background: color-mix(in srgb, var(--color-accent) 5%, var(--color-surface));
 }
 
-.collection-selection-list .bulk-selection-row:has(input:checked),
 .action-confirmation-list {
+  border-radius: var(--dialog-inset-radius);
+  border-color: color-mix(in srgb, var(--color-accent) 23%, var(--color-line));
   background: linear-gradient(
     145deg,
     var(--color-surface) 7%,
-    color-mix(in srgb, var(--color-accent) var(--bulk-glass-mid, 3%), var(--color-surface)) 53%,
-    color-mix(in srgb, var(--color-accent) var(--bulk-glass-end, 8%), var(--color-surface)) 100%
+    color-mix(in srgb, var(--color-accent) 4%, var(--color-surface)) 53%,
+    color-mix(in srgb, var(--color-accent) 12%, var(--color-surface)) 100%
   );
-  box-shadow: inset 0 1px 0 var(--color-surface);
-}
-
-.collection-selection-list .bulk-selection-row:has(input:checked)::before {
-  content: '';
-  position: absolute;
-  inset-block: 0.75rem;
-  inset-inline-start: 0.25rem;
-  inline-size: 3px;
-  border-radius: 999px;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--color-accent) 52%, var(--color-surface)),
-    color-mix(in srgb, var(--color-accent) 72%, var(--color-surface))
-  );
-  pointer-events: none;
-}
-
-.action-confirmation-list {
-  --bulk-glass-mid: 4%;
-  --bulk-glass-end: 12%;
-  border-radius: var(--dialog-inset-radius);
-  border-color: color-mix(in srgb, var(--color-accent) 23%, var(--color-line));
   box-shadow:
     inset 0 1px 0 var(--color-surface),
     inset 0 -1px 2px color-mix(in srgb, var(--color-accent) 10%, transparent),

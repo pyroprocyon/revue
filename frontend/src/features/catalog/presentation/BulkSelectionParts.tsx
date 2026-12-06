@@ -10,7 +10,9 @@ export function BulkSelectionLayout({
   totalCount,
   closeLabel,
   onClose,
+  description,
   children,
+  belowList,
   actions,
 }: SelectionCountProps &
   Readonly<{
@@ -18,7 +20,9 @@ export function BulkSelectionLayout({
     title: string;
     closeLabel: string;
     onClose: () => void;
+    description?: ReactNode;
     children: ReactNode;
+    belowList?: ReactNode;
     actions: ReactNode;
   }>) {
   return (
@@ -32,7 +36,9 @@ export function BulkSelectionLayout({
         </div>
         <DeckActionCloseButton label={closeLabel} onClose={onClose} quiet />
       </header>
+      {description}
       <div className={bulkSelectionGroup}>{children}</div>
+      {belowList}
       <div className="deck-actions-footer bulk-action-footer mt-3 flex flex-wrap justify-end gap-2">{actions}</div>
     </>
   );
