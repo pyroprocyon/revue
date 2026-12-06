@@ -676,13 +676,19 @@ class ReviewHttpTests {
         long set = publication(1);
         learner.save(set);
         long card = jdbc.queryForObject("select id from cards where set_id = ?", Long.class, set);
-        jdbc.update("update cards set question = 'Revised question', content_version = 2 where id = ?", card);
+        jdbc.update("""
+            update cards set question = 'Revised question', answer = 'Revised answer', explanation = 'Why it changed',
+                memory_hook = 'Remember the revision', source = 'Revision notes', content_version = 2
+            where id = ?
+            """, card);
+        var queued = body(learner.send(get("/api/v1/cards/due").param("includeNew", "true"))).get("cards").get(0);
 
         var refused = learner.rate(card, rating("GOOD", 0));
 
         assertThat(refused.getResponse().getStatus()).isEqualTo(409);
         JsonNode problem = body(refused);
         assertThat(problem.get("reason").asString()).isEqualTo("CONTENT_CHANGED");
+        assertThat(problem.get("card")).isEqualTo(queued);
         assertThat(problem.get("card").get("question").asString()).isEqualTo("Revised question");
         assertThat(problem.get("card").get("contentVersion").asInt()).isEqualTo(2);
         assertThat(problem.get("card").get("version").asLong()).isZero();
@@ -726,7 +732,7 @@ class ReviewHttpTests {
         try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
             var pending = new AtomicReference<java.util.concurrent.Future<MvcResult>>();
             new TransactionTemplate(transactions).executeWithoutResult(_ -> {
-                jdbc.update("update cards set content_version = 2 where id = ?", card);
+                jdbc.update("update cards set question = 'Concurrent edit', content_version = 2 where id = ?", card);
                 var editor = jdbc.queryForObject("select pg_backend_pid()", Integer.class);
                 pending.set(workers.submit(() -> learner.rate(card, rating("GOOD", 0))));
                 org.awaitility.Awaitility.await()
@@ -738,7 +744,10 @@ class ReviewHttpTests {
             });
             var result = pending.get().get(5, java.util.concurrent.TimeUnit.SECONDS);
             assertThat(result.getResponse().getStatus()).isEqualTo(409);
-            assertThat(body(result).get("reason").asString()).isEqualTo("CONTENT_CHANGED");
+            var problem = body(result);
+            assertThat(problem.get("reason").asString()).isEqualTo("CONTENT_CHANGED");
+            assertThat(problem.get("card").get("question").asString()).isEqualTo("Concurrent edit");
+            assertThat(problem.get("card").get("contentVersion").asInt()).isEqualTo(2);
             assertUnchanged(learner.id);
         }
     }
