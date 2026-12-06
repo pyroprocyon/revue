@@ -76,7 +76,7 @@ export function LandingPage() {
             <span>feeling.</span>
           </h1>
           <div className="landing-message">
-            <p className="landing-lead">Remember what you study, one question at a time.</p>
+            <p className="landing-lead">Remember what you study, from your next quiz to your biggest exam.</p>
             <Link to={SETS_PATH} className={`${indigoGlassButton} landing-start`}>
               Start studying
               <ArrowRight aria-hidden="true" className="shrink-0" size={20} />
