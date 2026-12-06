@@ -1,6 +1,6 @@
 import { type History, type Transition, type Update } from 'history';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { NavigationType, Router } from 'react-router';
+import { NavigationType, Router, useLocation } from 'react-router';
 import { RouteErrorBoundary, RouteErrorPage } from '../ui/RouteError';
 
 const NavigationHistory = createContext<History | null>(null);
@@ -18,6 +18,12 @@ export function WorkspaceRouter({ history, children }: Readonly<{ history: Histo
       </Router>
     </NavigationHistory>
   );
+}
+
+export function useIsCurrentWorkspaceEntry() {
+  const history = useContext(NavigationHistory);
+  const { key } = useLocation();
+  return () => history?.location.key === key;
 }
 
 export function useWorkspaceBlocker(enabled: boolean, hasDrafts: () => boolean) {
