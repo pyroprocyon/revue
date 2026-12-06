@@ -718,7 +718,7 @@ function CardRow({ row, number, selection, onOpen }: Readonly<CardRowProps>) {
         aria-labelledby={nameParts.join(' ')}
         onClick={onOpen}
         onKeyDown={selectsForPane ? moveRowSelection : undefined}
-        className="min-h-12 w-full grid-cols-[minmax(0,1fr)_auto] py-4 aria-pressed:text-accent-strong @max-[16rem]/preview:grid-cols-1"
+        className="min-h-12 w-full grid-cols-[minmax(0,1fr)_auto] py-4 @max-[16rem]/preview:grid-cols-1"
       >
         <span className="min-w-0">
           <span id={numberId} className="sr-only">
@@ -814,7 +814,7 @@ function InlineCardEditor({ dock, ...props }: CardEditorProps & { dock: RefObjec
       data-preview-card={props.row.key}
       data-inline-editor=""
       data-keyboard-edit={keyboard ? '' : undefined}
-      className="min-w-0 px-3.5 py-4"
+      className="card-row-highlight min-w-0 px-3.5 py-4 [--card-selection-rail-center:1.625rem]"
       style={keyboard ? { top: keyboard.top + CLEARANCE, maxHeight: keyboard.height - 2 * CLEARANCE } : undefined}
       onFocus={keyboard ? (event) => scrollWithinEditor(event.currentTarget, event.target) : undefined}
     >

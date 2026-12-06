@@ -9,6 +9,7 @@ import {
   NEW_DECK_PATH,
   PASTE_CARDS_ROUTE,
   PUBLISHED_PATH,
+  RECENTLY_DELETED_PATH,
   TODAY_PATH,
   savedSetListParams,
 } from '../navigation/paths';
@@ -51,6 +52,7 @@ export function WorkspaceLayout({
   const deck = useMatch(DECK_ROUTE);
   const newDeck = useMatch(NEW_DECK_PATH);
   const pasteCards = useMatch(PASTE_CARDS_ROUTE);
+  const recentlyDeleted = useMatch(RECENTLY_DELETED_PATH);
   const library = useMatch(LIBRARY_PATH);
   const account = useMatch(ACCOUNT_PATH);
   const published = useMatch(PUBLISHED_PATH);
@@ -62,7 +64,7 @@ export function WorkspaceLayout({
   const libraryShelf = library && !savedSet;
   const compact = Boolean(today || libraryShelf || published || help);
   const mainTab = Boolean(today || libraryShelf || published || account);
-  const onDeckPage = (deck !== null && newDeck === null) || savedSet;
+  const hasPhoneLibraryBack = (deck !== null && newDeck === null) || savedSet || recentlyDeleted !== null;
   const backTo = savedSet ? `${LIBRARY_PATH}?${savedSetListParams(params)}` : LIBRARY_PATH;
   const backState = savedSet ? routeState(location) : undefined;
   const openAfterCheck = (to: string) => (event: MouseEvent<HTMLAnchorElement>) => {
@@ -92,10 +94,10 @@ export function WorkspaceLayout({
         data-help-page={Boolean(help) || undefined}
       >
         <header className="workspace-chrome page-gutters">
-          <div className={onDeckPage ? 'workspace-brand workspace-brand-replaced-by-back' : 'workspace-brand'}>
+          <div className={hasPhoneLibraryBack ? 'workspace-brand workspace-brand-replaced-by-back' : 'workspace-brand'}>
             <HomeLink to={TODAY_PATH} compact />
           </div>
-          {onDeckPage && (
+          {hasPhoneLibraryBack && (
             <NavigationLink
               to={backTo}
               state={backState && { previousCursors: backState.previousCursors }}

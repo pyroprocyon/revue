@@ -286,6 +286,11 @@ test.describe('on a touch screen', () => {
     const importButton = page.getByRole('button', { name: /^Import 3\scards$/ });
     await expect(toFix).toBeVisible();
     await page.getByRole('button', { name: /^Card 3, What is an isthmus/ }).tap();
+    const editorRail = await page.locator('[data-inline-editor]').evaluate((editor) => {
+      const rail = getComputedStyle(editor, '::after');
+      return { width: rail.inlineSize, opacity: rail.opacity };
+    });
+    expect(editorRail).toEqual({ width: '2px', opacity: '1' });
     await toFix.tap();
     const answer = page.getByLabel('Answer', { exact: true });
     await expect(answer).toBeFocused();
@@ -512,7 +517,7 @@ test.describe('card actions', () => {
     });
     await page.route(receiptPath, (route) => route.abort());
     await page.getByRole('button', { name: 'Select cards', exact: true }).click();
-    await page.getByRole('checkbox', { name: 'Select all', exact: true }).check();
+    await page.getByRole('checkbox', { name: 'Select all 2 cards', exact: true }).check();
     await expect(page.getByText('2 of 2 selected', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Delete 2 cards' }).click();
     const confirm = page.getByRole('dialog', { name: 'Delete 2 cards?' });
@@ -536,7 +541,11 @@ test.describe('card actions', () => {
     await page.goto('/library');
     await page.getByRole('button', { name: 'Library actions' }).click();
     await page.getByRole('link', { name: 'Recently deleted' }).click();
-    await page.getByRole('button', { name: 'Restore 2 cards from Bulk result' }).click();
+    await page.getByRole('button', { name: 'Choose items from 2 cards from Bulk result' }).click();
+    const recovery = page.getByRole('group', { name: 'Cards to restore' });
+    await recovery.getByRole('checkbox', { name: 'First question?' }).check();
+    await recovery.getByRole('checkbox', { name: 'Second question?' }).check();
+    await page.getByRole('button', { name: 'Restore 2 cards', exact: true }).click();
     await expect(page.getByText('2 cards restored.', { exact: true })).toBeVisible();
     await expect(page.getByText('Nothing to restore', { exact: true })).toBeVisible();
   });
@@ -696,8 +705,14 @@ test('on a tablet the preview shows the chosen card beside the list and keeps th
 
   const selectedCard = page.getByRole('region', { name: 'Selected card' });
   await expect(selectedCard.getByRole('heading', { name: 'Card 2 of 3' })).toBeVisible();
-  await page.getByRole('button', { name: /^Card 3, What is an isthmus/ }).click();
+  const openedCard = page.getByRole('button', { name: /^Card 3, What is an isthmus/ });
+  await openedCard.click();
   await expect(selectedCard.getByRole('heading', { name: 'Card 3 of 3' })).toBeVisible();
+  const activeRail = await openedCard.evaluate((row) => {
+    const rail = getComputedStyle(row, '::before');
+    return { width: rail.inlineSize, opacity: rail.opacity };
+  });
+  expect(activeRail).toEqual({ width: '2px', opacity: '1' });
   const fix = page.getByRole('button', { name: /^Fix 1\scard$/ });
   await expect(fix).toBeInViewport({ ratio: 1 });
   const editor = (await selectedCard.boundingBox())!;

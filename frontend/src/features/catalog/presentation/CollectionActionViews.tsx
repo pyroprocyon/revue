@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
-import { bulkSelectionGroup, bulkSelectionRow, bulkSelectionRows } from '../../../shared/ui/bulkSelectionStyles';
+import { bulkSelectionRow, bulkSelectionRows } from '../../../shared/ui/bulkSelectionStyles';
+import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
-import { BulkSelectionFooter, BulkSelectionHeading } from './BulkSelectionParts';
+import { BulkSelectAll, type SelectionScope } from '../../../shared/ui/BulkSelectionControls';
+import { BulkSelectionLayout } from './BulkSelectionParts';
 import { DeckActionMenuHeading, deckActionMenuDivider, deckActionMenuRow } from './DeckActionModal';
 
 type CollectionItem = Readonly<{ id: string; title: string; cardCount: number }>;
@@ -73,6 +75,9 @@ export function CollectionSelection({
   choices,
   selected,
   selectedCount,
+  noun,
+  scope,
+  matching,
   onSelectionChange,
   includeCardCountInLabel = false,
   children,
@@ -86,51 +91,58 @@ export function CollectionSelection({
   choices: readonly CollectionItem[];
   selected: ReadonlySet<string>;
   selectedCount: number;
+  noun: 'deck' | 'reviewer';
+  scope: SelectionScope;
+  matching: boolean;
   onSelectionChange: (selected: Set<string>) => void;
   includeCardCountInLabel?: boolean;
   children: ReactNode;
 }>) {
   return (
-    <>
-      <BulkSelectionHeading
-        headingId={headingId}
-        title={title}
-        countLabel={`${selectedCount} selected`}
-        closeLabel={closeLabel}
-        onClose={onClose}
+    <BulkSelectionLayout
+      headingId={headingId}
+      title={title}
+      selectedCount={selectedCount}
+      totalCount={choices.length}
+      closeLabel={closeLabel}
+      onClose={onClose}
+      actions={children}
+    >
+      <BulkSelectAll
+        items={choices}
+        selected={selected}
+        noun={noun}
+        scope={scope}
+        matching={matching}
+        onSelectionChange={onSelectionChange}
       />
-      <div className={bulkSelectionGroup}>
-        <fieldset className={`collection-selection-list min-w-0 ${bulkSelectionRows}`}>
-          <legend className="sr-only">{legend}</legend>
-          {choices.map((item) => {
-            const inputId = `${headingId}-${item.id}`;
-            return (
-              <label key={item.id} htmlFor={inputId} className={`${bulkSelectionRow} py-2`}>
-                {includeCardCountInLabel && <span className="sr-only">Select</span>}
-                <span className="min-w-0 flex-1">
-                  <span className="block text-body font-semibold wrap-anywhere">{item.title}</span>
-                  <span className="block text-label text-muted">{cardCountLabel(item.cardCount)}</span>
-                </span>
-                <input
-                  id={inputId}
-                  type="checkbox"
-                  aria-label={includeCardCountInLabel ? undefined : `Select ${item.title}`}
-                  checked={selected.has(item.id)}
-                  className="size-5 shrink-0 accent-accent"
-                  onChange={(event) => {
-                    const next = new Set(selected);
-                    if (event.target.checked) next.add(item.id);
-                    else next.delete(item.id);
-                    onSelectionChange(next);
-                  }}
-                />
-              </label>
-            );
-          })}
-          {choices.length === 0 && <p className="px-2 py-3 text-muted">{emptyMessage}</p>}
-        </fieldset>
-      </div>
-      <BulkSelectionFooter>{children}</BulkSelectionFooter>
-    </>
+      <fieldset className={`collection-selection-list min-w-0 ${bulkSelectionRows}`}>
+        <legend className="sr-only">{legend}</legend>
+        {choices.map((item) => {
+          const inputId = `${headingId}-${item.id}`;
+          return (
+            <label key={item.id} htmlFor={inputId} className={`${bulkSelectionRow} py-2`}>
+              {includeCardCountInLabel && <span className="sr-only">Select</span>}
+              <span className="min-w-0 flex-1">
+                <span className="block text-body font-semibold wrap-anywhere">{item.title}</span>
+                <span className="block text-label text-muted">{cardCountLabel(item.cardCount)}</span>
+              </span>
+              <SelectionCheckbox
+                id={inputId}
+                label={includeCardCountInLabel ? undefined : `Select ${item.title}`}
+                checked={selected.has(item.id)}
+                onChange={(checked) => {
+                  const next = new Set(selected);
+                  if (checked) next.add(item.id);
+                  else next.delete(item.id);
+                  onSelectionChange(next);
+                }}
+              />
+            </label>
+          );
+        })}
+        {choices.length === 0 && <p className="px-2 py-3 text-muted">{emptyMessage}</p>}
+      </fieldset>
+    </BulkSelectionLayout>
   );
 }

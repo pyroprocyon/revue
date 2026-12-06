@@ -69,26 +69,26 @@ html:has(.review-card-frame) {
   margin-inline: calc(-1 * var(--review-draft-gutter));
   padding-inline: var(--review-draft-gutter);
   list-style: none;
-}
 
-.review-draft-toggle::after,
-.review-draft-toggle:focus-visible::before {
-  inset: var(--inset-padding);
-  border-radius: var(--inset-radius);
-  corner-shape: squircle;
-}
+  &::before,
+  &::after {
+    inset: var(--inset-padding);
+    border-radius: var(--inset-radius);
+    corner-shape: squircle;
+  }
 
-.review-draft-toggle:focus-visible {
-  outline: none;
-}
+  @variant focus-visible {
+    outline: none;
 
-.review-draft-toggle:focus-visible::before {
-  --focus-ring-offset: -2px;
-  @apply focus-ring;
-  content: '';
-  position: absolute;
-  z-index: 1;
-  pointer-events: none;
+    &::before {
+      --focus-ring-offset: -2px;
+      @apply focus-ring;
+      content: '';
+      position: absolute;
+      z-index: 1;
+      pointer-events: none;
+    }
+  }
 }
 
 .review-draft-toggle::-webkit-details-marker {
@@ -169,8 +169,10 @@ details[open] > .review-draft-toggle > .draft-icon::before {
   color: var(--color-saved-set);
 }
 
-:is(.header-link, .help-directory-row, .review-credit > button):focus-visible {
-  background-image: var(--tonal-control-gradient);
+:is(.header-link, .help-directory-row, .review-credit > button) {
+  @variant focus-visible {
+    background-image: var(--tonal-control-gradient);
+  }
 }
 
 @media (hover: hover) {

@@ -34,6 +34,7 @@ export type DeckActionsDialogProps = Readonly<{
   deck: Deck;
   latestDeck?: Deck;
   choices: readonly Deck[];
+  matching: boolean;
   username: string;
   onClose: () => void;
   onChanged: (notice: string) => void;
@@ -44,6 +45,7 @@ export function DeckActionsDialog({
   deck,
   latestDeck,
   choices,
+  matching,
   username,
   onClose,
   onChanged,
@@ -341,6 +343,9 @@ export function DeckActionsDialog({
           choices={choices}
           selected={selected}
           selectedCount={chosenDecks.length}
+          noun="deck"
+          scope="view"
+          matching={matching}
           onSelectionChange={setSelected}
           includeCardCountInLabel
         >

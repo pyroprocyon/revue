@@ -165,7 +165,7 @@ function CardRow({
       aria-haspopup={wide ? undefined : 'dialog'}
       onClick={() => onOpen(card)}
       onKeyDown={wide ? moveRowSelection : undefined}
-      className={`group my-0.5 min-h-[48px] flex-1 scroll-mt-[calc(var(--deck-toolbar-bottom,0px)_+_0.5rem)] py-3 ${phoneActions ? '' : '@max-[20rem]/cards:grid-cols-1'} ${wide ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]'}`}
+      className={`my-0.5 min-h-[48px] flex-1 scroll-mt-[calc(var(--deck-toolbar-bottom,0px)_+_0.5rem)] py-3 ${phoneActions ? '' : '@max-[20rem]/cards:grid-cols-1'} ${wide ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]'}`}
     >
       <span
         className={`grid min-w-0 gap-x-(--card-due-size) ${dotColumn ? 'grid-cols-[var(--card-due-size)_minmax(0,1fr)]' : 'grid-cols-1'}`}
@@ -178,7 +178,7 @@ function CardRow({
         )}
         <span className="min-w-0">
           <span
-            className={`${cardListQuestion} group-aria-pressed:text-accent-strong @min-[20rem]/workspace:@max-[20rem]/cards:line-clamp-3 @max-[20rem]/workspace:line-clamp-5`}
+            className={`${cardListQuestion} @min-[20rem]/workspace:@max-[20rem]/cards:line-clamp-3 @max-[20rem]/workspace:line-clamp-5`}
           >
             {card.question}
           </span>

@@ -260,6 +260,7 @@ function DeckList({
           deck={deckForActions}
           latestDeck={decks.find(({ id }) => id === deckForActions.id)}
           choices={matches.filter(({ archived }) => archived === deckForActions.archived)}
+          matching={Boolean(term)}
           username={username}
           onClose={closeActions}
           onChanged={onChanged}

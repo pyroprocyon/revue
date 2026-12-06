@@ -31,7 +31,6 @@ export function DeckActionModal({
   view,
   onBack,
   saved = false,
-  selectionWidth = 'max-w-2xl',
   children,
 }: Readonly<{
   headingId: string;
@@ -39,14 +38,13 @@ export function DeckActionModal({
   view: string;
   onBack: () => void;
   saved?: boolean;
-  selectionWidth?: string;
   children: ReactNode;
 }>) {
   const dialog = useRef<HTMLDialogElement>(null);
   const keyboard = useSoftwareKeyboard(dialog);
   useFocusWithoutPageScroll(dialog);
   const paused = useContext(InteractionPausedContext);
-  const menuWidth = view === 'select' ? selectionWidth : 'max-w-[26rem]';
+  const menuWidth = view === 'select' ? 'max-w-2xl' : 'max-w-[26rem]';
   const frame =
     view === 'confirm'
       ? 'dialog-frame'

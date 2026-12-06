@@ -281,10 +281,15 @@ function useRefreshWhenDeletionEnds(
     let timer: ReturnType<typeof setTimeout> | undefined;
     let checkingList = false;
 
-    function refreshStudy(ended: DeckDeletion[], visibleDeckIds?: Set<string>) {
+    function refreshStudy(checked: DeckDeletion[], visibleDeckIds?: Set<string>, stillPending?: Set<string>) {
       let changed = false;
-      for (const { requestId, deckIds } of ended) {
-        const outcome = deckIds.some((id) => visibleDeckIds?.has(id)) ? 'restored' : 'expired';
+      for (const { requestId, deckIds } of checked) {
+        const restored = deckIds.some((id) => visibleDeckIds?.has(id));
+        if (stillPending?.has(requestId)) {
+          changed ||= restored;
+          continue;
+        }
+        const outcome = restored ? 'restored' : 'expired';
         const previous = refreshed.current.get(requestId);
         if (previous === outcome || previous === 'restored') continue;
         // An Undo accepted just before the deadline can commit after the expiry read.
@@ -325,10 +330,7 @@ function useRefreshWhenDeletionEnds(
         if (sessionSnapshot() !== session) return;
         const stillPending = new Set(fresh.undoableDeletions.map(({ requestId }) => requestId));
         const visibleDeckIds = new Set(fresh.items?.map(({ id }) => id));
-        refreshStudy(
-          receipts.filter(({ requestId }) => !stillPending.has(requestId)),
-          visibleDeckIds,
-        );
+        refreshStudy(receipts, visibleDeckIds, stillPending);
       } catch {
         // A later return or the expiry timer can refresh the study data.
       } finally {
@@ -353,6 +355,13 @@ function useRefreshWhenDeletionEnds(
   }, [client, gateway, pending, username]);
 }
 
+function deckDeletionDetails({ deckIds, firstTitle }: DeckDeletion) {
+  const count = deckIds.length;
+  const label = count === 1 ? 'Deck' : `${count} decks`;
+  const detail = count > 1 && firstTitle ? `${firstTitle} and ${count - 1} more` : (firstTitle ?? undefined);
+  return { label, detail };
+}
+
 function DeckUndoNotice({
   username,
   deletion,
@@ -364,12 +373,16 @@ function DeckUndoNotice({
 }>) {
   const gateway = useDeckGateway();
   const client = useQueryClient();
-  const [{ requestId, deckIds, firstTitle }] = useState(deletion);
+  const { requestId } = deletion;
   const currentReceipt = useRef(deletion);
-  const count = deckIds.length;
+  const refreshReceipt = useRef<((receipt: DeckDeletion) => void) | null>(null);
 
   useLayoutEffect(() => {
+    const previous = currentReceipt.current;
     currentReceipt.current = deletion;
+    if (previous.deckIds.length !== deletion.deckIds.length || previous.firstTitle !== deletion.firstTitle) {
+      refreshReceipt.current?.(deletion);
+    }
   }, [deletion]);
 
   useEffect(() => {
@@ -381,8 +394,7 @@ function DeckUndoNotice({
     let mounted = true;
     let saving = false;
     let unconfirmed = false;
-    const label = count === 1 ? 'Deck' : `${count} decks`;
-    const detail = count > 1 && firstTitle ? `${firstTitle} and ${count - 1} more` : (firstTitle ?? undefined);
+    const { label, detail } = deckDeletionDetails(currentReceipt.current);
     const undoAction = { label: 'Undo', run: undo, prominent: true };
     rememberUndoWindow(session, deadline);
     const message: ToastMessage = {
@@ -397,6 +409,7 @@ function DeckUndoNotice({
       },
     };
     const notice = toast.show(message);
+    refreshReceipt.current = updateReceipt;
     // The send-time estimate may expire before the server's window when delivery was slow.
     const timer = expiresAt < deadline ? setTimeout(() => void checkDeadline(), expiresAt - Date.now()) : undefined;
 
@@ -415,22 +428,30 @@ function DeckUndoNotice({
           await refreshDeckStudyQueries(client, username);
           return;
         }
-        deadline = Math.min(deadline, receipt.studyRefreshAt);
-        if (!saving && !unconfirmed) notice.update({ ...message, deadlineAt: deadline });
+        updateReceipt(receipt);
       } catch {
         // A failed read leaves the response-time bound in place. The server decides whether Undo can still run.
       }
     }
 
+    function updateReceipt(receipt: DeckDeletion) {
+      deadline = Math.min(deadline, receipt.studyRefreshAt, receipt.toastExpiresAt);
+      if (saving || unconfirmed) return;
+      const { label, detail } = deckDeletionDetails(receipt);
+      notice.update({ ...message, title: `${label} deleted.`, detail, deadlineAt: deadline });
+    }
+
     async function undo() {
       if (saving || sessionSnapshot() !== session) return;
       saving = true;
+      const receipt = currentReceipt.current;
+      const { deckIds } = receipt;
       const focused = Boolean(document.activeElement?.closest('.toast-viewport'));
       onRestored(null);
       notice.update({
         tone: 'pending',
-        title: count === 1 ? 'Restoring deck…' : 'Restoring decks…',
-        detail,
+        title: deckIds.length === 1 ? 'Restoring deck…' : 'Restoring decks…',
+        detail: deckDeletionDetails(receipt).detail,
         onUserDismiss: message.onUserDismiss,
       });
       try {
@@ -438,7 +459,9 @@ function DeckUndoNotice({
         if (sessionSnapshot() !== session) return;
         await applyRestoration(client, username, requestId, items, session);
         if (sessionSnapshot() !== session) return;
-        onRestored({ title: items.length ? deckRestorationTitle(items.length) : 'Undo already completed.' });
+        const pendingIds = new Set(deckIds);
+        const restoredCount = items.filter(({ id }) => pendingIds.has(id)).length;
+        onRestored({ title: restoredCount ? deckRestorationTitle(restoredCount) : 'Undo already completed.' });
         if (focused) {
           requestAnimationFrame(() => {
             if (sessionSnapshot() === session) focusRestoredDeck(deckIds);
@@ -446,13 +469,13 @@ function DeckUndoNotice({
         }
       } catch (error) {
         if (!mounted || sessionSnapshot() !== session) return;
-        await showUndoFailure(error);
+        await showUndoFailure(error, receipt);
       } finally {
         saving = false;
       }
     }
 
-    async function showUndoFailure(error: unknown) {
+    async function showUndoFailure(error: unknown, receipt: DeckDeletion) {
       switch (error instanceof DeckFailure ? error.reason : undefined) {
         case 'undo-expired':
           notice.update({ tone: 'warning', title: 'The Undo window has ended.' });
@@ -461,12 +484,13 @@ function DeckUndoNotice({
           notice.dismiss();
           break;
         case 'unknown':
-          await reconcileUndo();
+          await reconcileUndo(receipt);
           break;
         default:
           if (Date.now() < deadline) {
             notice.update({
               ...message,
+              detail: deckDeletionDetails(currentReceipt.current).detail,
               deadlineAt: deadline,
               tone: 'warning',
               title: 'Couldn’t confirm Undo. Try again.',
@@ -477,12 +501,12 @@ function DeckUndoNotice({
       }
     }
 
-    async function reconcileUndo() {
+    async function reconcileUndo(receipt: DeckDeletion) {
       try {
         const fresh = await checkDeckDeletion(client, gateway, username);
         if (sessionSnapshot() !== session) return;
-        if (deckIds.every((id) => fresh.items?.some((deck) => deck.id === id))) {
-          onRestored({ title: `${label} restored.` });
+        if (receipt.deckIds.every((id) => fresh.items?.some((deck) => deck.id === id))) {
+          onRestored({ title: deckRestorationTitle(receipt.deckIds.length) });
           await refreshDeckQueries(client, username);
           return;
         }
@@ -497,6 +521,7 @@ function DeckUndoNotice({
       unconfirmed = true;
       notice.update({
         ...message,
+        detail: deckDeletionDetails(currentReceipt.current).detail,
         deadlineAt: undefined,
         tone: 'warning',
         title: 'Couldn’t confirm Undo.',
@@ -506,10 +531,11 @@ function DeckUndoNotice({
 
     return () => {
       mounted = false;
+      refreshReceipt.current = null;
       clearTimeout(timer);
       notice.dismiss();
     };
-  }, [client, count, deckIds, firstTitle, gateway, onRestored, requestId, username]);
+  }, [client, gateway, onRestored, requestId, username]);
 
   return null;
 }

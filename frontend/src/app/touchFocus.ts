@@ -1,5 +1,7 @@
 export function watchTouchFocus() {
-  const { dataset } = document.documentElement;
+  const root = document.documentElement;
+  const { dataset } = root;
+  root.toggleAttribute('data-touch-focus', matchMedia('(pointer: coarse)').matches);
   document.addEventListener(
     'pointerdown',
     (event) => {

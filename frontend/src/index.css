@@ -3,6 +3,8 @@
 @import './loading.css';
 @import './shared/ui/public-page.css';
 
+@custom-variant focus-visible (:where(:root:not([data-touch-focus])) &:focus-visible);
+
 .page-gutters {
   --page-gutter-default: var(--phone-side-gutter);
   padding-left: max(var(--page-gutter, var(--page-gutter-default)), var(--phone-left-inset));
@@ -351,13 +353,15 @@
 
 .deck-card-row[aria-pressed='true'] {
   padding-inline-end: calc(var(--card-row-end) + 1.5rem);
+  color: var(--color-accent-strong);
 }
 
-.deck-card-row[aria-pressed='true']::before {
+.deck-card-row.card-row-highlight::before,
+[data-inline-editor].card-row-highlight::after {
   content: '';
   position: absolute;
   inset-inline-start: 4px;
-  inset-block-start: 50%;
+  inset-block-start: var(--card-selection-rail-center, 50%);
   transform: translateY(-50%);
   inline-size: 2px;
   block-size: 1.875rem;
@@ -912,43 +916,32 @@
     outline: none;
   }
 
-  .card-selection-checkbox {
+  .selection-checkbox-input {
     opacity: 0;
   }
 
-  .card-selection-mark {
+  .selection-checkbox-mark {
     display: grid;
     place-items: center;
-    border: 1px solid var(--color-muted);
-    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--color-accent) 25%, var(--color-muted));
+    border-radius: 8px;
     corner-shape: squircle;
     background: var(--color-surface);
+    pointer-events: none;
   }
 
-  .card-selection-checkbox:is(:checked, :indeterminate) + .card-selection-mark {
+  .selection-checkbox-input:is(:checked, :indeterminate) + .selection-checkbox-mark {
     border-color: var(--color-accent);
     background: var(--color-accent);
+    color: var(--color-on-accent);
   }
 
-  .card-selection-checkbox:checked + .card-selection-mark::after {
+  .selection-checkbox-input:indeterminate + .selection-checkbox-mark::after {
     content: '';
-    width: 9px;
-    height: 5px;
-    border-bottom: 2px solid var(--color-on-accent);
-    border-left: 2px solid var(--color-on-accent);
-    transform: translateY(-1px) rotate(-45deg);
-  }
-
-  .card-selection-checkbox:indeterminate + .card-selection-mark::after {
-    content: '';
-    width: 9px;
+    width: 10px;
     height: 2px;
-    border-radius: 1px;
-    background: var(--color-on-accent);
-  }
-
-  .card-selection-checkbox:focus-visible + .card-selection-mark {
-    @apply focus-ring;
+    border-radius: 9999px;
+    background: currentColor;
   }
 }
 
@@ -963,6 +956,23 @@
   max-height: 50dvh;
 }
 
+@container workspace (width < 13rem) {
+  .bulk-selection-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .bulk-selection-heading > div {
+    display: contents;
+  }
+
+  .bulk-selection-heading output {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+  }
+}
+
 .bulk-selection-group {
   --inset-padding: var(--spacing-compact-gutter);
   @apply inset-radius;
@@ -973,15 +983,15 @@
   overflow: clip;
 }
 
-.collection-selection-list > .bulk-selection-row:first-of-type {
+.bulk-selection-group > .bulk-select-all-row {
   --selection-start-radius: var(--bulk-selection-inner-radius);
 }
 
-.collection-selection-list > .bulk-selection-row:last-of-type {
+:is(.collection-selection-list, .card-selection-list) > .bulk-selection-row:last-of-type {
   --selection-end-radius: var(--bulk-selection-inner-radius);
 }
 
-.bulk-selection-row {
+:is(.bulk-selection-row, .bulk-select-all-row) {
   position: relative;
 }
 
@@ -1040,7 +1050,7 @@
 }
 
 @media (forced-colors: none) {
-  :root:not([data-touch-focus]) .collection-selection-list > .bulk-selection-row:has(:focus-visible)::after {
+  :root:not([data-touch-focus]) :is(.bulk-selection-row, .bulk-select-all-row):has(input:focus-visible)::after {
     --selection-focus-inset: 2px;
     --selection-focus-start: max(0px, calc(var(--selection-start-radius, 0px) - var(--selection-focus-inset)));
     --selection-focus-end: max(0px, calc(var(--selection-end-radius, 0px) - var(--selection-focus-inset)));
@@ -1054,7 +1064,7 @@
     pointer-events: none;
   }
 
-  :root:not([data-touch-focus]) .collection-selection-list > .bulk-selection-row input:focus-visible {
+  :root:not([data-touch-focus]) :is(.bulk-selection-row, .bulk-select-all-row) .selection-checkbox-input:focus-visible {
     outline: none;
   }
 }
@@ -1062,6 +1072,10 @@
 @media (width < 40rem) {
   .deck-actions-footer > button {
     flex: 1 1 6rem;
+  }
+
+  .bulk-action-footer > button:only-child {
+    flex: 0 1 auto;
   }
 
   [data-confirmation-fill-actions='true'] > button {
@@ -1336,7 +1350,7 @@
   }
 }
 
-:root[data-touch-focus] :focus {
+:root[data-touch-focus] :where(:focus) {
   outline-style: none;
 }
 
@@ -1365,21 +1379,14 @@
   }
 }
 
-.daily-new-card-option:focus-within:not([data-touch-focus] *) {
+:where(:root:not([data-touch-focus])) .daily-new-card-option:has(input:focus-visible) {
   --focus-ring-offset: -2px;
   @apply focus-ring;
 }
 
 @layer components {
   .glass-accent-control:where(:not(:disabled, [aria-disabled='true'])) {
-    --glass-color: var(--glass-accent-color, var(--color-saved-set));
-    background-image:
-      radial-gradient(ellipse at 12% 0%, rgb(255 255 255 / 25%), transparent 70%),
-      linear-gradient(var(--control-gradient-angle), transparent 38%, rgb(16 28 67 / 23%));
-    box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--glass-color) 72%, var(--color-surface)),
-      inset 0 1px 0 rgb(255 255 255 / 40%),
-      0 3px 9px color-mix(in srgb, var(--glass-color) 26%, transparent);
+    @apply accent-glass-surface;
   }
 
   .glass-accent-control.bg-saved-set:where(:not(:disabled, [aria-disabled='true'])) {
@@ -1397,6 +1404,13 @@
 
   .tonal-control-gradient:where(:not(:disabled, [aria-disabled='true'])) {
     background-image: var(--tonal-control-gradient);
+  }
+
+  @container workspace (width < 40rem) {
+    .daily-new-cards-save:where(:not([aria-disabled='true'])) {
+      --glass-accent-color: var(--color-accent);
+      @apply accent-glass-surface;
+    }
   }
 
   .neutral-control-gradient:where(:not(:disabled, [aria-disabled='true'])) {
@@ -1455,6 +1469,17 @@
   .review-rating-grid > button {
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 65%);
   }
+}
+
+@utility accent-glass-surface {
+  --glass-color: var(--glass-accent-color, var(--color-saved-set));
+  background-image:
+    radial-gradient(ellipse at 12% 0%, rgb(255 255 255 / 25%), transparent 70%),
+    linear-gradient(var(--control-gradient-angle), transparent 38%, rgb(16 28 67 / 23%));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--glass-color) 72%, var(--color-surface)),
+    inset 0 1px 0 rgb(255 255 255 / 40%),
+    0 3px 9px color-mix(in srgb, var(--glass-color) 26%, transparent);
 }
 
 @utility soft-accent-wash {
@@ -1646,13 +1671,16 @@
     }
   }
 
-  &:has(> .surface-press-target:active:not(:disabled))::after,
-  &:has(> .surface-press-target:focus-visible:not([data-touch-focus] *))::after {
+  &:has(> .surface-press-target:active:not(:disabled))::after {
     opacity: 0.1;
   }
 
-  &:has(> .surface-press-target:focus-visible) {
+  :where(:root:not([data-touch-focus])) &:has(> .surface-press-target:focus-visible) {
     @apply focus-ring;
+
+    &::after {
+      opacity: 0.1;
+    }
   }
 
   & > .surface-press-target:focus-visible {
@@ -1677,11 +1705,14 @@
     }
   }
 
-  &:focus-visible {
+  @variant focus-visible {
     @apply focus-ring;
+
+    &::after {
+      opacity: 0.1;
+    }
   }
 
-  &:focus-visible:not([data-touch-focus] *)::after,
   &:active:not(:disabled)::after {
     opacity: 0.1;
   }
@@ -1708,8 +1739,10 @@
 
 /* stylelint-enable nesting-selector-no-missing-scoping-root */
 
-.header-link:focus-visible {
-  outline-color: currentColor;
+.header-link {
+  @variant focus-visible {
+    outline-color: currentColor;
+  }
 }
 
 .create-deck-steps {
@@ -1965,6 +1998,10 @@
     border: 0;
     border-radius: 0;
     box-shadow: none;
+
+    @variant focus-visible {
+      z-index: 1;
+    }
   }
 
   .companion-action-group > button:not([data-copy-feedback]) {
@@ -1979,10 +2016,6 @@
     @apply rounded-e-full;
     border-inline-start: 1px solid;
     border-inline-start-color: inherit;
-  }
-
-  .companion-action-group > button:focus-visible {
-    z-index: 1;
   }
 }
 
@@ -2361,7 +2394,8 @@
   color: var(--color-accent);
 }
 
-.reviewer-choice:is(:focus-visible, :active) {
+.reviewer-choice:active,
+:where(:root:not([data-touch-focus])) .reviewer-choice:focus-visible {
   border-color: var(--color-accent);
 }
 

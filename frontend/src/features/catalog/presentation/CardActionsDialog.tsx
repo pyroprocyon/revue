@@ -9,15 +9,12 @@ import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { randomUuid } from '../../../shared/randomUuid';
 import { useStillMounted } from '../../../shared/ui/useStillMounted';
 import { destructiveGlassOutlineButton, secondaryButton } from '../../../shared/ui/buttonStyles';
-import { cardCountLabel, cardNoun } from '../../../shared/ui/cardCount';
-import {
-  bulkSelectAllRow,
-  bulkSelectionGroup,
-  bulkSelectionRow,
-  bulkSelectionRows,
-} from '../../../shared/ui/bulkSelectionStyles';
+import { cardCountLabel } from '../../../shared/ui/cardCount';
+import { bulkSelectionRow, bulkSelectionRows } from '../../../shared/ui/bulkSelectionStyles';
 import { ConfirmationDialogContent } from '../../../shared/ui/ConfirmationDialogContent';
-import { BulkSelectionFooter, BulkSelectionHeading } from './BulkSelectionParts';
+import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
+import { BulkSelectAll, type SelectionScope } from '../../../shared/ui/BulkSelectionControls';
+import { BulkSelectionLayout } from './BulkSelectionParts';
 import { DeckActionMenuHeading, DeckActionModal, deckActionMenuDivider, deckActionMenuRow } from './DeckActionModal';
 import { DeckWriteProblem } from './DeckWriteProblem';
 import { useDeckGateway } from './DeckProvider';
@@ -39,7 +36,8 @@ type DeckActions = Omit<BaseActions, 'onRemove'> &
     username: string;
     deckId: string;
     cards: readonly (CardActionItem & CardDeletionTarget)[];
-    loadedOnly: boolean;
+    scope?: SelectionScope;
+    matchingOnly: boolean;
     findAdjacentCard: (id: string) => string | null;
     onRemove: (ids: readonly string[], adjacentCardId: string | null, deletion?: CardDeletion | null) => void;
   }>;
@@ -90,10 +88,11 @@ function DeckCardActions({ username, deckId, cards, findAdjacentCard, onRemove, 
       if (stillMounted.current) dialog.onClose();
       return;
     }
-    const ids = attempt.targets.map(({ id }) => id);
+    const restored = new Set(deletion.restoredCardIds);
+    const ids = attempt.targets.map(({ id }) => id).filter((id) => !restored.has(id));
     await removeCachedCards(client, deckKeys.cardPages(username, deckId), new Set(ids));
     if (attempt.session !== sessionSnapshot()) return;
-    if (stillMounted.current) onRemove(ids, attempt.adjacentCardId, deletion);
+    if (stillMounted.current) onRemove(ids, attempt.adjacentCardId, { ...deletion, cardCount: ids.length });
   }
 
   async function checkResult() {
@@ -167,7 +166,7 @@ type DialogProps = BaseActions &
     checkState?: CheckState;
     onCheck?: () => void;
     onConfirmOpen?: () => void;
-    loadedOnly?: boolean;
+    scope?: SelectionScope;
     matchingOnly?: boolean;
   }>;
 
@@ -182,7 +181,7 @@ function CardActionsDialog({
   onEdit,
   onRemove,
   onConfirmOpen,
-  loadedOnly,
+  scope,
   matchingOnly,
 }: DialogProps) {
   const titleId = useId();
@@ -235,7 +234,6 @@ function CardActionsDialog({
       headingId={titleId}
       descriptionId={view === 'confirm' ? descriptionId : undefined}
       view={view}
-      selectionWidth="max-w-lg"
       onBack={back}
     >
       {view === 'menu' && (
@@ -272,13 +270,13 @@ function CardActionsDialog({
         <CardSelection
           titleId={titleId}
           cards={cards}
-          loadedOnly={loadedOnly}
+          scope={scope}
           matchingOnly={matchingOnly}
           selected={selected}
           selectedCount={targets.length}
           actionLabel={targets.length ? actionLabel : action}
           onToggle={toggle}
-          onToggleAll={(checked) => setSelected(new Set(checked ? cards.map(({ id }) => id) : []))}
+          onSelectionChange={setSelected}
           onClose={onClose}
           onConfirm={() => confirm('select')}
         />
@@ -315,53 +313,37 @@ function CardActionsDialog({
 function CardSelection({
   titleId,
   cards,
-  loadedOnly,
+  scope,
   matchingOnly,
   selected,
   selectedCount,
   actionLabel,
   onToggle,
-  onToggleAll,
+  onSelectionChange,
   onClose,
   onConfirm,
 }: Readonly<{
   titleId: string;
   cards: readonly CardActionItem[];
-  loadedOnly?: boolean;
+  scope?: SelectionScope;
   matchingOnly?: boolean;
   selected: ReadonlySet<string>;
   selectedCount: number;
   actionLabel: string;
   onToggle: (id: string, checked: boolean) => void;
-  onToggleAll: (checked: boolean) => void;
+  onSelectionChange: (selected: Set<string>) => void;
   onClose: () => void;
   onConfirm: () => void;
 }>) {
-  const allSelected = selectedCount > 0 && selectedCount === cards.length;
-  const scope = matchingOnly ? 'matching' : loadedOnly && 'loaded';
-  const allLabel = scope ? `Select all ${cards.length} ${scope} ${cardNoun(cards.length)}` : 'Select all';
   return (
-    <div className="grid min-w-0 gap-3">
-      <BulkSelectionHeading
-        headingId={titleId}
-        title="Select cards"
-        countLabel={`${selectedCount} of ${cards.length} selected`}
-        closeLabel="Close selection"
-        onClose={onClose}
-        compact
-      />
-      <div className={bulkSelectionGroup}>
-        <label className={bulkSelectAllRow}>
-          <span className="min-w-0 wrap-anywhere">{allLabel}</span>
-          <SelectionCheckbox checked={allSelected} mixed={selectedCount > 0 && !allSelected} onChange={onToggleAll} />
-        </label>
-        <div className={`card-selection-list max-h-[min(48dvh,24rem)] ${bulkSelectionRows}`}>
-          {cards.map((card) => (
-            <CardSelectionRow key={card.id} card={card} checked={selected.has(card.id)} onToggle={onToggle} />
-          ))}
-        </div>
-      </div>
-      <BulkSelectionFooter compact>
+    <BulkSelectionLayout
+      headingId={titleId}
+      title="Select cards"
+      selectedCount={selectedCount}
+      totalCount={cards.length}
+      closeLabel="Close selection"
+      onClose={onClose}
+      actions={
         <button
           type="button"
           disabled={selectedCount === 0}
@@ -370,8 +352,25 @@ function CardSelection({
         >
           {actionLabel}
         </button>
-      </BulkSelectionFooter>
-    </div>
+      }
+    >
+      <BulkSelectAll
+        items={cards}
+        selected={selected}
+        noun="card"
+        scope={scope}
+        matching={matchingOnly}
+        onSelectionChange={onSelectionChange}
+      />
+      <fieldset
+        aria-labelledby={titleId}
+        className={`card-selection-list min-w-0 max-h-[min(48dvh,24rem)] ${bulkSelectionRows}`}
+      >
+        {cards.map((card) => (
+          <CardSelectionRow key={card.id} card={card} checked={selected.has(card.id)} onToggle={onToggle} />
+        ))}
+      </fieldset>
+    </BulkSelectionLayout>
   );
 }
 
@@ -385,41 +384,12 @@ const CardSelectionRow = memo(function CardSelectionRow({
   onToggle: (id: string, checked: boolean) => void;
 }>) {
   return (
-    <label className={`${bulkSelectionRow} py-2.5 text-support`}>
-      <span className="min-w-0 wrap-anywhere">{questionOf(card)}</span>
+    <label className={`${bulkSelectionRow} py-2`}>
+      <span className="min-w-0 text-body font-semibold wrap-anywhere">{questionOf(card)}</span>
       <SelectionCheckbox checked={checked} onChange={(value) => onToggle(card.id, value)} />
     </label>
   );
 });
-
-function SelectionCheckbox({
-  checked,
-  mixed,
-  onChange,
-}: Readonly<{
-  checked: boolean;
-  mixed?: boolean;
-  onChange: (checked: boolean) => void;
-}>) {
-  return (
-    <span className="grid size-5 shrink-0">
-      <input
-        type="checkbox"
-        className="card-selection-checkbox col-start-1 row-start-1 z-1 size-full cursor-pointer accent-accent"
-        checked={checked}
-        ref={
-          mixed === undefined
-            ? undefined
-            : (input) => {
-                if (input) input.indeterminate = mixed;
-              }
-        }
-        onChange={(event) => onChange(event.currentTarget.checked)}
-      />
-      <span aria-hidden="true" className="card-selection-mark col-start-1 row-start-1" />
-    </span>
-  );
-}
 
 function blockDeletion(checkState: CheckState, state?: DeckWriteState) {
   if (checkState !== 'idle' && checkState !== 'unchanged') return true;

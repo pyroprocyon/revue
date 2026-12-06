@@ -228,6 +228,8 @@ export function SavedSets({
         <DeferredSavedReviewerActions
           reviewer={action.reviewer}
           choices={matches}
+          matching={Boolean(term.trim())}
+          paginated={paginated}
           username={username}
           readNeedsCheck={readNeedsCheck || loading}
           onClose={closeActions}

@@ -38,6 +38,7 @@ import { DeferredCardActions } from './DeferredCardActions';
 import { CardPreview } from './CardPreview';
 import { CardBrowserPane } from './CardBrowserParts';
 import { CardSelectButton, deckToolGlass } from './CardListTools';
+import type { SelectionScope } from '../../../shared/ui/BulkSelectionControls';
 import { CardScreen, CardScreenBar, type CardControls } from './CardScreen';
 import { InlineCardDelete } from './InlineCardDelete';
 import { CardListEmptyState, DeckCardList, DeckCardsHeader } from './DeckCardList';
@@ -166,7 +167,8 @@ export function DeckContent({
   const [cardActions, setCardActions] = useState<{
     opening: CardActionOpening;
     cards: DeckCard[];
-    loadedOnly: boolean;
+    scope?: SelectionScope;
+    matchingOnly: boolean;
   } | null>(null);
   const [sheetCard, setSheetCard] = useState<DeckCard | null>(null);
   const [lastView, setLastView] = useState(view);
@@ -422,10 +424,14 @@ export function DeckContent({
       cancelCardActionFocus();
       prepareCardDeletion();
       if (detailCard) gateway.prepareWrite();
+      let scope: SelectionScope | undefined;
+      if (pagination) scope = 'loaded';
+      else if (dueOnly) scope = 'view';
       setCardActions({
         opening: { id, trigger, confirmDelete: Boolean(detailCard) },
         cards: targets,
-        loadedOnly: Boolean(pagination),
+        scope,
+        matchingOnly: Boolean(term),
       });
     });
   }
@@ -456,10 +462,13 @@ export function DeckContent({
     });
   }
 
-  function announceCardDeletion(deletion: CardDeletion | null | undefined, count: number) {
+  function announceCardDeletion(deletion: CardDeletion | null | undefined, ids: readonly string[]) {
     dismissCardUndo.current?.();
-    dismissCardUndo.current = deletion ? showCardDeletionToast(client, gateway, username, deletion) : undefined;
-    if (!dismissCardUndo.current) setNotice(count === 1 ? 'Card deleted.' : `${count} cards deleted.`);
+    const recovery = deletion?.restoredCardIds?.length ? { ids, waitForList: false } : undefined;
+    dismissCardUndo.current = deletion
+      ? showCardDeletionToast(client, gateway, username, deletion, recovery)
+      : undefined;
+    if (!dismissCardUndo.current) setNotice(ids.length === 1 ? 'Card deleted.' : `${ids.length} cards deleted.`);
   }
 
   function finishCardDeletion(ids: readonly string[], adjacentCardId: string | null, deletion?: CardDeletion | null) {
@@ -470,7 +479,7 @@ export function DeckContent({
     setSelectedId((current) => (current && !removed.has(current) ? current : (next?.id ?? null)));
     setSheetCard((current) => (current && removed.has(current.id) ? null : current));
     setCardActions(null);
-    announceCardDeletion(deletion, ids.length);
+    announceCardDeletion(deletion, ids);
   }
 
   function deleteCard(
@@ -498,7 +507,7 @@ export function DeckContent({
         }
         setSheetCard((shown) => (shown?.id === cardId ? null : shown));
         await updateCachedCards(client, deckKeys.cardPages(username, deck.id), cardId);
-        if (session === sessionSnapshot()) announceCardDeletion(deletion, 1);
+        if (session === sessionSnapshot()) announceCardDeletion(deletion, [cardId]);
       },
       () => confirmation.isConnected,
     );
@@ -618,7 +627,8 @@ export function DeckContent({
       username={username}
       deckId={deck.id}
       cards={cardActions.cards}
-      loadedOnly={cardActions.loadedOnly}
+      scope={cardActions.scope}
+      matchingOnly={cardActions.matchingOnly}
       opening={cardActions.opening}
       onClose={closeCardActions}
       onEdit={editFromActions}

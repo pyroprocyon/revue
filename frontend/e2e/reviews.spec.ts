@@ -472,6 +472,9 @@ test('saved ratings follow the full multiline answer on iPhone SE @student-journ
     expect(shape.radius + shape.inset).toBeCloseTo(shape.parentRadius, 0);
     expect(shape.ring).toEqual(shape.shade);
   }
+  await toggle.dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true, button: 0 });
+  await expect(toggle).toBeFocused();
+  expect(await toggle.evaluate((element) => getComputedStyle(element, '::before').outlineStyle)).toBe('none');
   const typedLines = [
     'I compile the code into bytecode.',
     'Then the JVM runs the bytecode.',

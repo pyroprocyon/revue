@@ -6,4 +6,4 @@ export const bulkSelectionCount =
 const rowLayout = 'flex min-h-12 min-w-0 cursor-pointer items-center justify-between gap-3 px-[16px]';
 
 export const bulkSelectionRow = `bulk-selection-row ${rowLayout}`;
-export const bulkSelectAllRow = `${rowLayout} border-b border-line bg-accent-soft/65 py-2.5 text-support font-semibold text-accent-strong`;
+export const bulkSelectAllRow = `bulk-select-all-row ${rowLayout} border-b border-line bg-accent-soft/65 py-2.5 text-support font-semibold text-accent-strong`;

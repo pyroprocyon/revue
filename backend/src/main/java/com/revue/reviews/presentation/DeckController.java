@@ -124,6 +124,20 @@ public class DeckController {
         return privateResponse(HttpStatus.OK, decks.undoDeletion(requestId));
     }
 
+    @GetMapping("/api/v1/decks/deletions/{requestId}/items")
+    ResponseEntity<DeckService.RecoveryPage> deckDeletionItems(
+        @PathVariable UUID requestId,
+        @RequestParam(defaultValue = "0") int page) {
+        return privateResponse(HttpStatus.OK, decks.deckDeletionItems(requestId, page));
+    }
+
+    @PostMapping("/api/v1/decks/deletions/{requestId}/restore")
+    ResponseEntity<DeckStore.Restoration> restoreSelectedDecks(
+        @PathVariable UUID requestId,
+        @RequestBody DeckService.RecoverySelection selection) {
+        return privateResponse(HttpStatus.OK, decks.restoreSelectedDecks(requestId, selection));
+    }
+
     @GetMapping("/api/v1/decks/{id}/cards")
     DeckService.CardPage cards(
         @PathVariable long id,
@@ -194,6 +208,22 @@ public class DeckController {
     @PostMapping("/api/v1/decks/{id}/cards/deletions/{requestId}/undo")
     ResponseEntity<DeckStore.CardRestoration> undoCardDeletion(@PathVariable long id, @PathVariable UUID requestId) {
         return privateResponse(HttpStatus.OK, decks.undoCardDeletion(id, requestId));
+    }
+
+    @GetMapping("/api/v1/decks/{id}/cards/deletions/{requestId}/items")
+    ResponseEntity<DeckService.RecoveryPage> cardDeletionItems(
+        @PathVariable long id,
+        @PathVariable UUID requestId,
+        @RequestParam(defaultValue = "0") int page) {
+        return privateResponse(HttpStatus.OK, decks.cardDeletionItems(id, requestId, page));
+    }
+
+    @PostMapping("/api/v1/decks/{id}/cards/deletions/{requestId}/restore")
+    ResponseEntity<DeckStore.CardRestoration> restoreSelectedCards(
+        @PathVariable long id,
+        @PathVariable UUID requestId,
+        @RequestBody DeckService.RecoverySelection selection) {
+        return privateResponse(HttpStatus.OK, decks.restoreSelectedCards(id, requestId, selection));
     }
 
     @DeleteMapping("/api/v1/cards/{id}")

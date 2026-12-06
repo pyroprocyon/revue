@@ -92,17 +92,21 @@
   gap: .625rem;
   border-radius: var(--landing-menu-row-radius);
   corner-shape: squircle;
-}
 
-.landing-menu-links a:focus-visible {
-  outline-color: var(--focus-ring-color);
+  @variant focus-visible {
+    outline-color: var(--focus-ring-color);
+
+    &::after {
+      opacity: .06;
+    }
+  }
 }
 
 .landing-menu-links a::after {
   background: var(--color-saved-set);
 }
 
-.landing-menu-links a:is(:focus-visible, :active)::after {
+.landing-menu-links a:active::after {
   opacity: .06;
 }
 
