@@ -33,5 +33,5 @@ export function InlineConfirmationActions({
   children,
 }: Readonly<{ className?: string; equalWidth?: boolean; children: ReactNode }>) {
   const layout = equalWidth ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))]' : 'flex flex-wrap';
-  return <div className={`${layout} gap-2 ${className}`}>{children}</div>;
+  return <div className={`confirmation-actions ${layout} gap-2 ${className}`}>{children}</div>;
 }
