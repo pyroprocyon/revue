@@ -1,0 +1,164 @@
+.page-framing {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: clip;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 49% 55% at 101% 80%, #eaeaff, transparent 90%),
+    linear-gradient(146deg, var(--color-surface) 30%, #fdfcff 70%, #f6f7ff);
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 47svh 0 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  &::before {
+    background: linear-gradient(137deg, #e9efff 8%, #c7d9fa 58%, #a3bdf2);
+    clip-path: polygon(14% 100%, 38% 83%, 59% 56%, 76% 23%, 92% 4%, 100% 7%, 100% 100%);
+    clip-path: shape(from 14% 100%, curve to 100% 7% with 59% 100% / 80% -10%, line to 100% 100%, close);
+  }
+
+  &[data-page-framing='soft']::before {
+    opacity: 0.68;
+  }
+
+  &::after {
+    background:
+      radial-gradient(ellipse 25% 66% at 75% 71%, #fff0e6 8%, #f3d7ed 25%, transparent 76%),
+      linear-gradient(131deg, #f1edff 26%, #e5ddfb 60%, #cddcf9);
+    clip-path: polygon(0 71%, 22% 79%, 44% 100%, 61% 100%, 82% 69%, 100% 44%, 100% 100%, 0 100%);
+    clip-path: shape(from 0 71%, curve to 48% 100% with 15% 73% / 29% 100%, curve to 100% 44% with 79% 108% / 83% 55%, line to 100% 100%, line to 0 100%, close);
+  }
+
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    background: var(--color-page);
+    &::before,
+    &::after {
+      content: none;
+    }
+  }
+}
+
+.pearl-card {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(134deg, var(--color-surface) 25%, #fdfdff 78%, #f4f6fc) padding-box,
+    linear-gradient(142deg, #bcc9e1 3%, #e9efff 20%, #f4f4fb 51%, #ccd2e8) border-box;
+  box-shadow: var(--pearl-card-shadow, inset 0 1px 0 #fff, 0 9px 20px -15px #23397069);
+
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    border-color: var(--color-line);
+    background: var(--color-surface);
+    box-shadow: none;
+  }
+
+  @media (forced-colors: active) {
+    border-color: CanvasText;
+  }
+}
+
+@utility pearl-card-elevated {
+  --pearl-card-shadow: inset 0 1px 1px #fff, inset -1px -1px 1px #bac9ea2e, 0 14px 28px -19px #263c857a;
+}
+
+@utility study-card-indigo {
+  --study-card-accent: var(--revue-indigo);
+  --study-card-accent-soft: var(--oc-violet-0);
+  --study-answer-tint: #3c359d;
+  --study-answer-depth: #211b47;
+}
+
+@utility study-card-blue {
+  --study-card-accent: var(--color-saved-set);
+  --study-card-accent-soft: var(--color-saved-set-soft);
+  --study-answer-tint: #185b9c;
+  --study-answer-depth: #142749;
+}
+
+.pearl-card-inset,
+.revealed-answer-surface {
+  --study-card-edge-light: color-mix(in srgb, var(--study-card-accent) 32%, #c1d2ff);
+
+  @media (forced-colors: active) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
+.pearl-card-inset {
+  --pearl-card-wash: color-mix(in srgb, var(--study-card-accent) 9%, var(--color-surface));
+  background:
+    radial-gradient(ellipse 88% 70% at 107% -4%, var(--pearl-card-wash), transparent 78%),
+    radial-gradient(ellipse 80% 58% at 106% 119%, var(--pearl-card-wash), transparent 79%),
+    linear-gradient(141deg, var(--color-surface) 37%, #fdfdff),
+    var(--color-surface);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--study-card-edge-light) 51%, var(--color-surface)),
+    inset 1px 2px 1px #fff,
+    inset -1px -1px 1px #b7c8ec58,
+    0 3px 8px -3px color-mix(in srgb, var(--color-elevation) 22%, transparent);
+
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    background: var(--color-surface);
+    box-shadow: inset 0 0 0 2px var(--study-card-accent);
+  }
+}
+
+.revealed-answer-surface {
+  --revealed-answer-top: color-mix(in srgb, var(--study-answer-tint) 70%, var(--study-answer-depth));
+  --revealed-answer-deep: color-mix(in srgb, var(--study-answer-depth) 84%, #090e23);
+  --revealed-answer-glow: color-mix(in srgb, var(--study-answer-tint) 69%, #596cd3);
+  --revealed-answer-circle-diameter: clamp(328px, 62vw, 392px);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--color-on-accent);
+  background:
+    radial-gradient(ellipse 54% 65% at 102% 108%, color-mix(in srgb, var(--revealed-answer-glow) 52%, transparent), transparent 96%),
+    radial-gradient(ellipse 95% 116% at 7% -38%, var(--revealed-answer-top), transparent 88%),
+    radial-gradient(ellipse 58% 81% at 100% 1%, color-mix(in srgb, var(--revealed-answer-top) 63%, transparent), transparent 95%),
+    linear-gradient(152deg, var(--revealed-answer-top), var(--revealed-answer-deep) 66%),
+    var(--study-answer-depth);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--study-card-edge-light) 50%, transparent),
+    inset 1px 1px 2px color-mix(in srgb, var(--study-card-edge-light) 36%, transparent),
+    inset -1px -1px 2px #03081888,
+    0 15px 27px -19px color-mix(in srgb, var(--study-answer-depth) 58%, transparent);
+
+  &::before,
+  &::after {
+    --answer-circle-diameter: var(--revealed-answer-circle-diameter);
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset-inline-end: calc(-0.5 * var(--answer-circle-diameter) - 15px);
+    inset-block-end: calc(-0.5 * var(--answer-circle-diameter) - 22px);
+    inline-size: var(--answer-circle-diameter);
+    block-size: var(--answer-circle-diameter);
+    border: 1.5px solid color-mix(in srgb, var(--study-card-edge-light) 48%, transparent);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  &::after {
+    --answer-circle-diameter: calc(var(--revealed-answer-circle-diameter) + 56px);
+    border-width: 1px;
+    border-color: color-mix(in srgb, var(--study-card-edge-light) 35%, transparent);
+  }
+
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    background: var(--study-answer-depth);
+  }
+
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    &::before,
+    &::after {
+      content: none;
+    }
+  }
+}

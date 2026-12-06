@@ -41,7 +41,7 @@ export function RouteErrorCard({ signedIn }: Readonly<{ signedIn: boolean }>) {
   const headingFocus = useFocusOnMount<HTMLHeadingElement>();
   return (
     <section
-      className={`mx-auto mt-8 max-w-[30rem] rounded-card px-compact-gutter py-7 text-center sm:px-10 sm:py-9 lg:mt-16 ${signedIn ? 'bg-surface shadow-card' : 'public-page-card'}`}
+      className={`mx-auto mt-8 max-w-[30rem] rounded-card px-compact-gutter py-7 text-center sm:px-10 sm:py-9 lg:mt-16 ${signedIn ? 'bg-surface shadow-card' : 'pearl-card'}`}
     >
       <span className="mx-auto mb-4 grid size-12 place-items-center rounded-control bg-highlight-soft text-highlight-strong">
         <CircleAlert aria-hidden="true" className="size-6" />

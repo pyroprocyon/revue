@@ -27,8 +27,8 @@ async function boundsInOneFrame(...locators: import('@playwright/test').Locator[
   return locators[0].page().evaluate(
     (nodes) =>
       nodes.map((node) => {
-        const { y, width, height } = node!.getBoundingClientRect();
-        return { y, width, height };
+        const { x, y, width, height } = node!.getBoundingClientRect();
+        return { x, y, width, height };
       }),
     elements,
   );
@@ -613,12 +613,17 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     const ratings = page.getByRole('group', { name: 'Rate your answer' });
     const ratingsBeforeFlip = await ratings.elementHandle();
     const ratingButtons = ratings.locator('button');
-    if ([768, 1024, 1366].includes(width)) {
-      const [bounds, first, last] = await boundsInOneFrame(ratings, ratingButtons.first(), ratingButtons.last());
-      if (bounds.width >= 38 * 16) {
-        expect(last.y).toBe(first.y);
+    if (textSize === '100%') {
+      await expect(ratingButtons).toHaveCount(4);
+      const [missedRating, hardRating, goodRating, easyRating] = await boundsInOneFrame(...(await ratingButtons.all()));
+      expect(hardRating.y).toBe(missedRating.y);
+      expect(easyRating.y).toBe(goodRating.y);
+      if (width >= 640) {
+        expect(goodRating.y).toBe(missedRating.y);
       } else {
-        expect(last.y).toBeGreaterThan(first.y);
+        expect(goodRating.y).toBeGreaterThan(missedRating.y);
+        expect(goodRating.x).toBe(missedRating.x);
+        expect(easyRating.x).toBe(hardRating.x);
       }
     }
     for (const name of [/^Good:/, /^Missed:/, /^Hard:/, /^Easy:/]) {

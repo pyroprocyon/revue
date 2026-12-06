@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { headerRow, publicPageColumn, SkipToContent } from './LayoutParts';
+import { PublicPageSurface } from './PublicPageSurface';
 
 type PageLayoutProps = {
   top: ReactNode;
@@ -10,7 +11,7 @@ type PageLayoutProps = {
 /** Reading and browsing use document scrolling, with actions following their content. */
 export function PageLayout({ top, actions, children }: Readonly<PageLayoutProps>) {
   return (
-    <div className="public-page-surface @container">
+    <PublicPageSurface className="@container">
       <SkipToContent />
       <header className={`${publicPageColumn} ${headerRow} public-page-header phone-page-header gap-y-2`}>{top}</header>
       <main
@@ -21,6 +22,6 @@ export function PageLayout({ top, actions, children }: Readonly<PageLayoutProps>
         {children}
         {actions && <div className="public-page-actions">{actions}</div>}
       </main>
-    </div>
+    </PublicPageSurface>
   );
 }

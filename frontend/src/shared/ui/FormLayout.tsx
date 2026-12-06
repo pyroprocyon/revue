@@ -12,7 +12,7 @@ export function FormLayout({ top, footer, children }: Readonly<FormLayoutProps>)
   return (
     <PageLayout top={top}>
       <section className="public-page-form">
-        <div className="public-page-card rounded-card p-(--public-card-padding)">{children}</div>
+        <div className="pearl-card pearl-card-elevated rounded-card p-(--public-card-padding)">{children}</div>
         {footer && <div className="mt-(--public-page-gap) flex flex-wrap justify-center">{footer}</div>}
       </section>
     </PageLayout>

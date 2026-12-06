@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import './theme.css';
 @import './loading.css';
+@import './shared/ui/surface-finishes.css';
 @import './shared/ui/public-page.css';
 
 @custom-variant focus-visible (:where(:root:not([data-touch-focus])) &:focus-visible);
@@ -1466,16 +1467,16 @@
     @apply outlined-glass-surface;
   }
 
+  .public-page-surface .glass-outline-control:where(:not(:disabled, [aria-disabled='true'])) {
+    @apply outlined-action-surface;
+  }
+
   :where(
     input:not([type]),
     input:is([type='text'], [type='search'], [type='password'], [type='url'], [type='email']),
     textarea
   ):enabled {
     box-shadow: var(--shadow-field);
-  }
-
-  .review-rating-grid > button {
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 65%);
   }
 }
 
@@ -1511,10 +1512,17 @@
   border-color: color-mix(in srgb, var(--outline-accent) var(--glass-outline-edge-strength, 36%), var(--color-surface));
   box-shadow: var(
     --glass-outline-shadow,
-    inset 0 1px 0 var(--color-surface),
+    var(--glass-outline-highlight, inset 0 1px 0 var(--color-surface)),
     inset 0 -2px 5px color-mix(in srgb, var(--outline-accent) 10%, transparent),
     var(--glass-outline-elevation, var(--shadow-control))
   );
+}
+
+@utility outlined-action-surface {
+  --glass-outline-highlight:
+    inset 1px 2px 1px var(--color-surface),
+    inset -1px -1px 1px color-mix(in srgb, var(--outline-accent) 20%, transparent);
+  @apply outlined-glass-surface;
 }
 
 @utility rounded-card {
@@ -1988,7 +1996,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0;
     border-radius: 999px;
-    @apply outlined-glass-surface;
+    @apply outlined-action-surface;
   }
 
   .companion-action-group::after {
