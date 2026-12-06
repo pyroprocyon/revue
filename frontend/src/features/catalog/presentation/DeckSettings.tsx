@@ -13,7 +13,7 @@ import { ReviewSettings } from './ReviewSettings';
 import { useDeckDraftGuard } from './UnsavedDeckChanges';
 import { useDeckWrite, type DeckWriteState } from './useDecks';
 import { LIBRARY_PATH } from '../../../shared/navigation/paths';
-import { useIsCurrentWorkspaceEntry } from '../../../shared/navigation/WorkspaceRouter';
+import { useIsStillOnWorkspacePage } from '../../../shared/navigation/WorkspaceRouter';
 import { checkDeckDeletion, requestDeckDeletion, recordDeckDeletion } from './DeckUndoNotices';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { useStillMounted } from '../../../shared/ui/useStillMounted';
@@ -44,7 +44,7 @@ export function DeckSettings({
   const drafts = useDeckDraftGuard();
   const gateway = useDeckGateway();
   const navigate = useNavigate();
-  const isCurrentWorkspaceEntry = useIsCurrentWorkspaceEntry();
+  const isStillOnDeckPage = useIsStillOnWorkspacePage();
   const { username } = useOutletContext<LibraryBrowsing>();
   const renameWrite = useDeckWrite({ username });
   const deleteWrite = useDeckWrite({ username, reconcileUnknown: reconcileDeletion, refreshBeforeReconcile: false });
@@ -57,7 +57,7 @@ export function DeckSettings({
   async function confirmDeleted(deletion: DeckDeletion, session: string) {
     await recordDeckDeletion(client, username, deletion, session);
     // Undo recovery can remove the editor while the deleted deck is still the current page.
-    if (sessionSnapshot() !== session || !isCurrentWorkspaceEntry()) return;
+    if (sessionSnapshot() !== session || !isStillOnDeckPage()) return;
     if (deletion.restored) {
       if (stillOnSettings.current) onChanged('Deletion already undone.');
     } else {

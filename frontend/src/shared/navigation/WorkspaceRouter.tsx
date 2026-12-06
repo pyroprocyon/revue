@@ -20,10 +20,10 @@ export function WorkspaceRouter({ history, children }: Readonly<{ history: Histo
   );
 }
 
-export function useIsCurrentWorkspaceEntry() {
+export function useIsStillOnWorkspacePage() {
   const history = useContext(NavigationHistory);
-  const { key } = useLocation();
-  return () => history?.location.key === key;
+  const { pathname } = useLocation();
+  return () => history?.location.pathname === pathname;
 }
 
 export function useWorkspaceBlocker(enabled: boolean, hasDrafts: () => boolean) {

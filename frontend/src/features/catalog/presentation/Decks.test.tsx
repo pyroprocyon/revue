@@ -1457,6 +1457,34 @@ describe('personal decks', () => {
     expect(await screen.findByRole('button', { name: 'Undo' })).toBeDefined();
   });
 
+  it('returns to the Library when the learner searches the deck while its deletion saves', async () => {
+    wideLayout();
+    const { fetcher } = api({ cards: [osmosis] });
+    const respond = fetcher.getMockImplementation()!;
+    let releaseDeletion!: () => void;
+    const deletionAnswer = new Promise<void>((resolve) => {
+      releaseDeletion = resolve;
+    });
+    fetcher.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && path === '/api/v1/decks/deletions') await deletionAnswer;
+      return respond(path, init);
+    });
+    const { router } = renderApp(deckPage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Deck settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const confirmation = screen.getByRole('region', { name: 'Delete deck?' });
+    fireEvent.click(within(confirmation).getByRole('button', { name: /^Delete$/ }));
+
+    type('Search cards', 'osmosis');
+    fireEvent.submit(screen.getByRole('searchbox', { name: 'Search cards' }).closest('form')!);
+    await waitFor(() => expect(router.state.location.search).toBe('?q=osmosis'));
+    await act(async () => {
+      releaseDeletion();
+    });
+
+    await waitFor(() => expect(router.state.location).toMatchObject({ pathname: '/library', search: '?shelf=decks' }));
+  });
+
   it.each([
     {
       screenName: 'Today',
