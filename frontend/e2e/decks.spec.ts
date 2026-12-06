@@ -526,55 +526,35 @@ test('a long deck confirmation list can be read with the keyboard', async ({ pag
   await page.getByRole('button', { name: 'More actions for Study deck 1' }).click();
   await page.getByRole('button', { name: 'Select more', exact: true }).click();
   const selection = page.getByRole('dialog', { name: 'Select decks' });
-  for (const item of await selection.getByRole('checkbox').all()) await item.check();
+  const selectAll = selection.getByRole('checkbox', { name: 'Select all 8 decks in this view' });
+  await selectAll.press('Space');
+  await expect(selection.getByText('8 of 8 selected', { exact: true })).toBeVisible();
+  const firstPosition = (await selectAll.boundingBox())!;
   const checkboxes = selection.getByRole('checkbox');
-  const rows = [
-    { checkbox: checkboxes.first(), top: true, bottom: false },
-    { checkbox: checkboxes.nth(1), top: false, bottom: false },
-    { checkbox: checkboxes.last(), top: false, bottom: true },
-  ];
-  for (const { checkbox, top, bottom } of rows) {
-    await checkbox.press('Tab');
-    await page.keyboard.press('Shift+Tab');
+  for (const checkbox of (await checkboxes.all()).slice(1)) {
+    await page.keyboard.press('Tab');
     await expect(checkbox).toBeFocused();
-    const focus = await checkbox.evaluate((input) => {
-      const row = input.closest('label')!;
-      const group = row.closest('.bulk-selection-group')!;
-      const frame = getComputedStyle(group);
-      const scroller = getComputedStyle(group.querySelector('fieldset')!);
-      const surface = getComputedStyle(row);
-      const ring = getComputedStyle(row, '::after');
-      const corners = [
-        'borderTopLeftRadius',
-        'borderTopRightRadius',
-        'borderBottomRightRadius',
-        'borderBottomLeftRadius',
-      ] as const;
+    const { visible, focus } = await checkbox.evaluate((input) => {
+      const { x, y, width, height } = input.getBoundingClientRect();
+      const mark = getComputedStyle(input.nextElementSibling!);
       return {
-        inset: parseFloat(ring.left),
-        ringRadii: corners.map((corner) => parseFloat(ring[corner])),
-        rowRadii: corners.map((corner) => parseFloat(surface[corner])),
-        scrollerRadii: corners.map((corner) => parseFloat(scroller[corner])),
-        frameRadius: parseFloat(frame.borderBottomLeftRadius),
-        frameBorder: parseFloat(frame.borderBottomWidth),
-        frameCorner: frame.getPropertyValue('corner-shape'),
-        frameOverflow: frame.overflow,
-        corner: ring.getPropertyValue('corner-shape'),
-        checkboxOutline: getComputedStyle(input).outlineStyle,
+        visible: document.elementFromPoint(x + width / 2, y + height / 2) === input,
+        focus: mark.outlineStyle,
       };
     });
-    expect(focus.inset).toBeGreaterThan(0);
-    const endRadius = focus.frameRadius - focus.frameBorder - focus.inset;
-    expect(endRadius).toBeGreaterThan(0);
-    const topRadius = top ? endRadius : 0;
-    const bottomRadius = bottom ? endRadius : 0;
-    expect(focus.frameOverflow).toBe('clip');
-    expect(focus.rowRadii).toEqual([0, 0, 0, 0]);
-    expect(focus.scrollerRadii).toEqual([0, 0, 0, 0]);
-    expect(focus.ringRadii).toEqual([topRadius, topRadius, bottomRadius, bottomRadius]);
-    expect(focus.corner).toBe(focus.frameCorner);
-    expect(focus.checkboxOutline).toBe('none');
+    expect(visible).toBe(true);
+    expect(focus).toBe('solid');
+    expect((await checkbox.boundingBox())!.x).toBeCloseTo(firstPosition.x);
   }
+  await expect
+    .poll(() => selection.locator('.bulk-selection-group').evaluate((list) => list.scrollTop))
+    .toBeGreaterThan(0);
+  expect((await selectAll.boundingBox())!.y).toBeCloseTo(firstPosition.y);
+  await page.keyboard.press('Shift+Tab');
+  const previousCheckbox = checkboxes.nth(7);
+  await expect(previousCheckbox).toBeFocused();
+  await expect(previousCheckbox).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Tab');
   await page.emulateMedia({ forcedColors: 'active' });
   const focusedCheckbox = checkboxes.last();
   await expect(focusedCheckbox).toBeFocused();

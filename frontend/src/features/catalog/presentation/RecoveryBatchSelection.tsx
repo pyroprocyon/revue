@@ -81,7 +81,7 @@ export function RecoveryBatchSelection({
           />
           <fieldset
             disabled={disabled}
-            className={`collection-selection-list min-w-0 ${bulkSelectionRows} @max-[13rem]/workspace:max-h-none! [--bulk-selection-inner-radius:0px]`}
+            className={`collection-selection-list min-w-0 overflow-y-auto ${bulkSelectionRows} @max-[13rem]/workspace:max-h-none!`}
           >
             <legend className="sr-only">{isCardBatch ? 'Cards to restore' : 'Decks to restore'}</legend>
             {items.map((item) => (
