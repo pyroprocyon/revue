@@ -166,7 +166,7 @@ function TrialFinished({ setKey, cards, ratings }: Readonly<TrialFinishedProps>)
     <PageLayout top={<HomeLink />}>
       <StudyCompletionPanel
         as="div"
-        className="trial-result public-page-card mx-auto w-full max-w-study overflow-clip rounded-card"
+        className="trial-result pearl-card mx-auto w-full max-w-study overflow-clip rounded-card"
         summary={
           <header className="trial-result-heading p-compact-gutter sm:p-6">
             <div className="flex flex-wrap items-center gap-3">
@@ -236,7 +236,9 @@ function ReviewTimingGroup({ when, cards, first }: Readonly<ReviewTimingGroupPro
 function SummaryCardRow({ question, rating }: Readonly<{ question: string; rating: Rating }>) {
   return (
     <li className="flex items-start gap-3 py-2.5">
-      <span className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-inset ${RATINGS[rating].tintClass}`}>
+      <span
+        className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-inset bg-(--rating-tint) ${RATINGS[rating].paletteClass}`}
+      >
         <RecallMeter rating={rating} />
       </span>
       <div className="min-w-0 flex-1">

@@ -30,13 +30,24 @@ import { SessionCheckScreen } from '../../shared/ui/MessageScreen';
 import { LandingLayout } from './LandingLayout';
 
 const STUDY_BENEFITS = [
-  { title: 'See what you know.', description: 'Test yourself before checking the answer.', icon: Brain },
+  {
+    title: 'See what you know.',
+    description: 'Test yourself before checking the answer.',
+    icon: Brain,
+    illustration: 'landing-illustration-flashcards',
+  },
   {
     title: 'Know what to review.',
     description: "Revue brings cards back when they're due.",
     icon: ChartNoAxesColumnIncreasing,
+    illustration: 'landing-illustration-calendar',
   },
-  { title: 'Find your study rhythm.', description: 'See your study days add up.', icon: Zap },
+  {
+    title: 'Find your study rhythm.',
+    description: 'See your study days add up.',
+    icon: Zap,
+    illustration: 'landing-illustration-study-path',
+  },
 ];
 
 export function LandingPage() {
@@ -65,21 +76,24 @@ export function LandingPage() {
             <span>feeling.</span>
           </h1>
           <div className="landing-message">
-            <p className="landing-lead font-bold">Feel ready for whatever you're learning next.</p>
-            <p className="landing-copy text-muted">Remember more, one question at a time.</p>
+            <p className="landing-lead">Remember what you study, from your next quiz to your biggest exam.</p>
             <Link to={SETS_PATH} className={`${indigoGlassButton} landing-start`}>
               Start studying
               <ArrowRight aria-hidden="true" className="shrink-0" size={20} />
             </Link>
+            <p className="landing-microcopy text-muted">Try 5 cards. No account needed.</p>
           </div>
         </div>
         <SampleCard />
       </section>
       <ul aria-label="Study with Revue" className="landing-benefits">
-        {STUDY_BENEFITS.map(({ title, description, icon: Icon }) => (
+        {STUDY_BENEFITS.map(({ title, description, icon: Icon, illustration }) => (
           <li key={title}>
-            <span className="landing-benefit-icon icon-tile grid shrink-0 place-items-center bg-accent-soft text-accent">
-              <Icon aria-hidden="true" className="size-6" />
+            <span
+              aria-hidden="true"
+              className={`landing-benefit-icon ${illustration} icon-tile grid shrink-0 place-items-center bg-accent-soft text-accent`}
+            >
+              <Icon className="size-6" />
             </span>
             <div>
               <p className="font-bold">{title}</p>

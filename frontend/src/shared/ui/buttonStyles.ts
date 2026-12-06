@@ -22,7 +22,7 @@ export const quietGlassOutline = '[--glass-outline-elevation:0_0_0_transparent]'
 const accentOutlineSurface = `${glassOutlineSurface} [--glass-edge-color:var(--color-accent)] [--glass-outline-soft:var(--color-accent-soft)]`;
 
 export const neutralGlassOutlineButton = `${outlineButton} ${glassOutlineSurface} font-semibold text-ink`;
-export const destructiveGlassOutlineButton = `${outlineButton} ${glassOutlineSurface} [--glass-edge-color:var(--color-destructive)] [--glass-outline-soft:var(--color-highlight-soft)] font-bold text-destructive`;
+export const destructiveGlassOutlineButton = `${outlineButton} ${glassOutlineSurface} destructive-glass-outline [--glass-edge-color:var(--color-destructive)] [--glass-outline-soft:var(--color-highlight-soft)] font-bold text-destructive`;
 export const savedSetGlassOutlineSurface = `${glassOutlineSurface} [--glass-edge-color:var(--color-saved-set)] [--glass-outline-soft:var(--color-saved-set-soft)] text-saved-set`;
 export const blueGlassOutlineButton = `${outlineButton} ${savedSetGlassOutlineSurface} font-semibold`;
 export const indigoGlassOutlineSurface = `${accentOutlineSurface} text-accent-strong`;

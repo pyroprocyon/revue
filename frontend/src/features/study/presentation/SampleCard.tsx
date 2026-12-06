@@ -6,13 +6,18 @@ import { RatingTag } from './ratings';
 export function SampleCard() {
   const captionId = useId();
   return (
-    <figure aria-labelledby={captionId} className="public-page-card landing-sample-card relative min-w-0 rounded-card">
+    <figure
+      aria-labelledby={captionId}
+      className="pearl-card pearl-card-elevated landing-sample-card relative min-w-0 rounded-card"
+    >
       <figcaption
         id={captionId}
         className="status-pill-compact flex w-fit bg-accent-soft text-support font-bold text-accent-strong"
       >
         Sample card
       </figcaption>
+      <span aria-hidden="true" className="landing-sample-leaf landing-sample-leaf-lavender" />
+      <span aria-hidden="true" className="landing-sample-leaf landing-sample-leaf-blue" />
       <p className="landing-sample-question font-extrabold tracking-tight text-balance">
         Why do we see lightning before hearing thunder?
       </p>

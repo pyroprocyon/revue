@@ -37,7 +37,7 @@ export async function verifyDist(dist, publicDir, manifest) {
   const expected = new Set([...publicFiles, ...documents]);
   for (const { file, assets = [], css = [] } of Object.values(manifest)) {
     for (const name of [file, ...assets, ...css]) {
-      if (!/^assets\/[^/]+\.(?:js|css|woff2)$/.test(name)) throw new Error(`Unexpected Vite asset: ${name}`);
+      if (!/^assets\/[^/]+\.(?:js|css|woff2|svg)$/.test(name)) throw new Error(`Unexpected Vite asset: ${name}`);
       expected.add(name);
     }
   }

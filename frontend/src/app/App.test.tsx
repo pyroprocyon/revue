@@ -98,12 +98,12 @@ describe('App', () => {
     renderApp('/');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Get that ‘I know this’ feeling.' })).toBeDefined();
-    expect(screen.getByText("Feel ready for whatever you're learning next.")).toBeDefined();
-    expect(screen.getByText('Remember more, one question at a time.')).toBeDefined();
+    expect(screen.getByText('Remember what you study, from your next quiz to your biggest exam.')).toBeDefined();
     expect(screen.queryByText(/\b(?:free|plus)\b/i)).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Help and policies' })).toBeNull();
     const start = screen.getByRole('link', { name: 'Start studying' });
     expect(start.getAttribute('href')).toBe('/sets');
+    expect(start.nextElementSibling?.textContent).toBe('Try 5 cards. No account needed.');
     expect(screen.queryByRole('link', { name: 'Reviewers', hidden: true })).toBeNull();
     fireEvent.click(start);
     expect(await screen.findByRole('heading', { name: 'Reviewers' })).toBeDefined();

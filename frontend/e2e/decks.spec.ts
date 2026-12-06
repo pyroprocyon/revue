@@ -425,8 +425,23 @@ test('My decks confirms single actions and returns focus to the deck or Library'
   await renamedMenu.getByRole('button', { name: 'Delete', exact: true }).click();
   const deletion = page.getByRole('dialog', { name: 'Delete deck?' });
   await expect(deletion).toHaveAccessibleDescription(/You can restore this from Recently deleted for 24 hours\./);
-  await expect(deletion.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
-  await deletion.getByRole('button', { name: 'Delete deck', exact: true }).click();
+  const keep = deletion.getByRole('button', { name: 'Keep', exact: true });
+  const deleteDeck = deletion.getByRole('button', { name: 'Delete deck', exact: true });
+  await expect(keep).toBeFocused();
+  await expect(keep).toHaveCSS('background-color', 'rgb(246, 248, 252)');
+  await keep.press('Tab');
+  await expect(deleteDeck).toBeFocused();
+  await expect(deleteDeck).toHaveCSS('outline-color', 'rgb(102, 120, 149)');
+  await page.emulateMedia({ contrast: 'more' });
+  await expect(keep).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(deleteDeck).toHaveCSS('box-shadow', 'none');
+  await expect(deleteDeck).toHaveCSS('outline-style', 'solid');
+  await expect(deleteDeck).not.toHaveCSS('outline-color', 'rgb(102, 120, 149)');
+  await page.emulateMedia({ contrast: 'no-preference', forcedColors: 'active' });
+  await expect(keep).toHaveCSS('border-top-width', '1px');
+  await expect(deleteDeck).toHaveCSS('outline-style', 'solid');
+  await page.emulateMedia({ forcedColors: 'none' });
+  await deleteDeck.click();
   await expect(page.getByText('Deck deleted.', { exact: true })).toBeVisible();
   await expect(renamed).toHaveCount(0);
 });
@@ -653,9 +668,14 @@ test('My decks reconciles a lost bulk delete response when the retry is refused'
   await selection.getByRole('button', { name: 'Delete', exact: true }).click();
 
   const keys: (string | null)[] = [];
+  let releaseFirstDeletion!: () => void;
+  const firstDeletionHeld = new Promise<void>((resolve) => {
+    releaseFirstDeletion = resolve;
+  });
   await page.route('**/api/v1/decks/deletions', async (route) => {
     keys.push(await route.request().headerValue('Idempotency-Key'));
     if (keys.length === 1) {
+      await firstDeletionHeld;
       expect((await route.fetch()).status()).toBe(200);
       await route.abort();
     } else {
@@ -666,6 +686,14 @@ test('My decks reconciles a lost bulk delete response when the retry is refused'
   await expect(confirmation).toHaveAccessibleDescription(/You can restore this from Recently deleted for 24 hours\./);
   const submit = confirmation.getByRole('button', { name: 'Delete 3 decks', exact: true });
   await submit.click();
+  try {
+    await expect(confirmation.getByRole('button', { name: 'Deleting…', exact: true })).toBeDisabled();
+    const keep = confirmation.getByRole('button', { name: 'Keep', exact: true });
+    await expect(keep).toBeDisabled();
+    await expect(keep).toHaveCSS('box-shadow', 'rgb(222, 226, 230) 0px 0px 0px 1px inset');
+  } finally {
+    releaseFirstDeletion();
+  }
   await expect(confirmation).toHaveCount(0);
   await expect(page.getByText('3 decks deleted.', { exact: true })).toBeVisible();
   expect(keys).toEqual([expect.any(String), keys[0]]);
@@ -1687,8 +1715,43 @@ test('a failed deck Undo download keeps the current review answer and offers rec
   await createDeckWithCard(page, 'Restore minerals', 'What is quartz?', 'A mineral.');
   await page.getByRole('button', { name: 'Deck settings' }).click();
   await page.getByRole('region', { name: 'Delete deck', exact: true }).getByRole('button', { name: 'Delete' }).click();
-  await page.getByRole('region', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+  const confirmation = page.getByRole('region', { name: 'Delete deck?' });
+  let markCommitted!: () => void;
+  let releaseResponse!: () => void;
+  const committed = new Promise<void>((resolve) => {
+    markCommitted = resolve;
+  });
+  const responseReady = new Promise<void>((resolve) => {
+    releaseResponse = resolve;
+  });
+  await page.route(
+    '**/api/v1/decks',
+    async (route) => {
+      await committed;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.route('**/api/v1/decks/deletions', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    markCommitted();
+    await responseReady;
+    await route.fulfill({ response });
+  });
+  try {
+    const deckUrl = page.url();
+    await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
+    // Let Undo recovery see the committed deletion while the write response is still held.
+    await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+    await expect(confirmation).toHaveCount(0);
+    await expect(page).toHaveURL(deckUrl);
+  } finally {
+    markCommitted();
+    releaseResponse();
+  }
+  await expect(page).toHaveURL(/\/library\?shelf=decks$/);
   await page.getByRole('link', { name: /Review rocks/ }).click();
   await page.getByRole('link', { name: 'Start review' }).click();
   await expect(page.getByRole('heading', { name: 'What is granite?' })).toBeVisible();

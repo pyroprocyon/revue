@@ -934,7 +934,7 @@ test('phones fit reference-only answers above the ratings and tablets keep the f
     if (width === 390) {
       const dock = page.locator('.review-dock-after-reveal');
       await expect(dock).toHaveCSS('padding', '10px');
-      await expect(dock.locator('.review-rating-grid')).toHaveCSS('column-gap', '6px');
+      await expect(dock.locator('.review-rating-grid')).toHaveCSS('column-gap', '8px');
       await expect(dock.getByRole('button', { name: /^Missed:/ })).toHaveCSS('padding-block-start', '8px');
     }
     if (width === 768) {
@@ -1125,6 +1125,7 @@ test('long answers size both faces before reveal and scroll with the page', asyn
     await page.goto('/review/set-1');
     await page.evaluate((size) => (document.documentElement.style.fontSize = size), textSize);
     await expect(showAnswer).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
     await expect(page.getByRole('heading', { name: card.answer })).toHaveCount(0);
     const initialHeight = await frame.evaluate((element) => element.clientHeight);
     expect(initialHeight).toBeGreaterThan(276);
