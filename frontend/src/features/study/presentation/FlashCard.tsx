@@ -156,7 +156,8 @@ export function FlashCard({
   const answerRef = useRef<HTMLHeadingElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
-  useActionFrame(dockRef);
+  // Trial ratings use a fixed concentric radius. Saved review can still show an advance action.
+  useActionFrame(dockRef, savedReview || !answerShown);
   const ratingMeasureRef = useRef<HTMLDivElement>(null);
   const referenceFrameSize = useRef({ width: 0, viewportHeight: 0, height: 0 });
   const revealDockHeight = useRef<number | null>(null);
@@ -385,7 +386,12 @@ export function FlashCard({
       <div
         ref={dockRef}
         onClickCapture={(event) => {
-          if (!savedReview && !answerShown) {
+          if (
+            !savedReview &&
+            !answerShown &&
+            typeof event.currentTarget.animate === 'function' &&
+            !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ) {
             revealDockHeight.current = event.currentTarget.getBoundingClientRect().height;
           }
         }}
@@ -429,7 +435,7 @@ function CardSide({ label, hidden, progress, back = false, headerAction, footer,
     <section
       inert={hidden}
       aria-hidden={hidden}
-      className={`review-face ${back ? 'review-back rotate-y-180' : 'review-front'}`}
+      className={`review-face ${back ? 'review-back revealed-answer-surface rotate-y-180' : 'review-front pearl-card-inset'}`}
     >
       <div className="review-strip">
         <p className="review-side-label">{progress ?? label}</p>

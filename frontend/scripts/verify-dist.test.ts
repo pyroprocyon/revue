@@ -49,6 +49,13 @@ it('rejects a hashed-looking asset absent from the manifest', async () => {
   await expect(verifyDist(dist, publicDir, manifest)).rejects.toThrow('Unexpected frontend output');
 });
 
+it('packages SVG artwork declared in the manifest', async () => {
+  const artwork = 'assets/flashcards-12345678.svg';
+  await writeFile(join(dist, artwork), '');
+  await expect(verifyDist(dist, publicDir, manifest)).rejects.toThrow('Unexpected frontend output');
+  await verifyDist(dist, publicDir, { 'index.html': { ...manifest['index.html'], assets: [artwork] } });
+});
+
 it('requires every declared asset to be present', async () => {
   await rm(join(dist, chunk));
   await expect(verifyDist(dist, publicDir, manifest)).rejects.toThrow('Missing frontend output');

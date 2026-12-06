@@ -46,6 +46,9 @@ test('practice preview stacks the sample above actions on tablet and docks them 
   await expect(copy).toHaveCSS('--glass-edge-color', publicAccent);
   const companion = copy.locator('..');
   await expect(companion).not.toHaveCSS('background-image', 'none');
+  await expect(companion).toHaveCSS('box-shadow', /1px 2px 1px 0px inset/);
+  await expect(share).toHaveCSS('box-shadow', 'none');
+  await expect(copy).toHaveCSS('box-shadow', 'none');
   await expect(companion).toHaveCSS('column-gap', '0px');
   await expect(share).toHaveCSS('border-top-width', '0px');
   await expect(copy).toHaveCSS('border-inline-start-width', '1px');
@@ -94,7 +97,7 @@ test('practice preview stacks the sample above actions on tablet and docks them 
   await expect(copy).toBeInViewport({ ratio: 1 });
 });
 
-test('Privacy and Terms place the sign-in link above the title and scroll with the page', async ({ page }) => {
+test('Privacy and Terms scroll independently of their backdrop', async ({ page }) => {
   for (const path of ['/privacy', '/terms']) {
     await page.setViewportSize({ width: 360, height: 744 });
     await page.goto(path);
@@ -118,6 +121,24 @@ test('Privacy and Terms place the sign-in link above the title and scroll with t
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await back.scrollIntoViewIfNeeded();
     await expect(back).toBeInViewport({ ratio: 1 });
+
+    const backdrop = page.locator('.page-framing');
+    const viewportBounds = { x: 0, y: 0, width: 320, height: 568 };
+    if (path === '/privacy') {
+      const details = page.locator('details').filter({ hasText: 'More privacy details' });
+      const summary = details.locator('summary');
+      await summary.scrollIntoViewIfNeeded();
+      expect(await backdrop.boundingBox()).toEqual(viewportBounds);
+      await summary.press('Enter');
+      await expect(details).toHaveAttribute('open', '');
+      expect(await backdrop.boundingBox()).toEqual(viewportBounds);
+    }
+
+    const policyLink = page.getByRole('navigation', { name: 'Policy navigation' }).getByRole('link');
+    await policyLink.scrollIntoViewIfNeeded();
+    await expect(policyLink).toBeInViewport();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    expect(await backdrop.boundingBox()).toEqual(viewportBounds);
   }
 });
 
@@ -127,7 +148,7 @@ test('tablet trial keeps recall and rating controls close to the card', async ({
   const check = page.getByRole('button', { name: 'Show answer', exact: true });
   const controls = page.locator('.active-review-card > .review-dock');
   await expect(check).toBeVisible();
-  const backdrop = page.locator('.public-trial-layout');
+  const backdrop = page.locator('.public-trial-layout .page-framing');
   expect(await backdrop.evaluate((element) => getComputedStyle(element, '::before').opacity)).toBe('0.68');
   await expect(check).toHaveCSS('background-color', 'rgb(24, 100, 171)');
   await expect(page.getByRole('button', { name: 'Exit trial' })).toHaveCSS('color', 'rgb(24, 100, 171)');
@@ -336,6 +357,7 @@ test('the phone landing page fits the sample and offers a keyboard-accessible me
 test('the landing page centers on tablet and starts near the desktop header', async ({ page }) => {
   for (const [width, height] of [
     [820, 1180],
+    [1280, 800],
     [1440, 1000],
     [2560, 1269],
   ]) {
@@ -359,6 +381,13 @@ test('the landing page centers on tablet and starts near the desktop header', as
     expect(sample).not.toBeNull();
     expect(signIn).not.toBeNull();
     expect(create).not.toBeNull();
+    const deckBottom = await sampleCard.evaluate((card) =>
+      Math.max(
+        card.getBoundingClientRect().bottom,
+        ...Array.from(card.querySelectorAll('.landing-sample-leaf'), (leaf) => leaf.getBoundingClientRect().bottom),
+      ),
+    );
+    expect(benefits!.y - deckBottom).toBeGreaterThanOrEqual(8);
     const scheduleCorners = await sampleCard.locator('.landing-sample-schedule').evaluate((element) => {
       const card = element.closest('figure')!;
       return {
@@ -385,10 +414,29 @@ test('the landing page centers on tablet and starts near the desktop header', as
       const menuBounds = (await navigation.boundingBox())!;
       expect(menuBounds.y - triggerBounds.y - triggerBounds.height).toBeCloseTo(6);
     } else {
-      expect(spaceAbove).toBeGreaterThanOrEqual(48);
-      expect(spaceAbove).toBeLessThanOrEqual(80);
       expect(sample!.x).toBeGreaterThan(hero!.x + hero!.width);
+      if (width === 1280) {
+        expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
+      } else {
+        expect(spaceAbove).toBeGreaterThanOrEqual(48);
+        expect(spaceAbove).toBeLessThanOrEqual(80);
+      }
     }
+  }
+  await page.setViewportSize({ width: 768, height: 800 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  const illustrations = page.locator('.landing-benefit-icon');
+  await expect(illustrations).toHaveCount(3);
+  for (const illustration of await illustrations.all()) {
+    expect(
+      await illustration.evaluate((element) => {
+        const image = element.getBoundingClientRect();
+        const column = element.closest('li')!.getBoundingClientRect();
+        return image.left >= column.left && image.right <= column.right;
+      }),
+    ).toBe(true);
   }
 });
 
@@ -405,24 +453,31 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
   await expectWordOnOneLine(title, 'feeling.');
   await expectWordOnOneLine(page.getByText('Tomorrow', { exact: true }), 'Tomorrow');
   const start = page.getByRole('link', { name: 'Start studying' });
+  const backdrop = page.locator('.page-framing');
+  const viewportBounds = { x: 0, y: 0, width: 320, height: 568 };
   await start.scrollIntoViewIfNeeded();
   await expect(start).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  expect(await backdrop.boundingBox()).toEqual(viewportBounds);
   await start.click();
   await expectWordOnOneLine(page.getByText('Philippine History', { exact: true }), 'Philippine');
   await page.getByRole('link', { name: /^Philippine History/ }).click();
   await expectWordOnOneLine(page.getByRole('heading', { name: 'Philippine History' }), 'Philippine');
   await page.getByRole('link', { name: 'Try 5 cards' }).click();
+  await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
+  expect(await backdrop.boundingBox()).toEqual(viewportBounds);
   await page.getByRole('button', { name: 'Show answer' }).click();
   const answer = page.getByRole('heading', { name: 'Lapulapu, the chief of Mactan' });
   await expectWordOnOneLine(answer, 'Lapulapu,');
   await expectWordOnOneLine(answer, 'Mactan');
   expect(await page.getByRole('main').evaluate((element) => getComputedStyle(element).overflowY)).toBe('visible');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  expect(await backdrop.boundingBox()).toEqual(viewportBounds);
   await page.getByRole('button', { name: /^Good:/ }).click();
   await expect(page.getByText('Card 2 of 5', { exact: true })).toBeVisible();
   for (let index = 1; index < 5; index += 1) {
     await page.getByRole('button', { name: 'Show answer', exact: true }).click();
-    await page.getByRole('button', { name: /^Good:/ }).click();
+    await page.getByRole('button', { name: index === 4 ? /^Easy:/ : /^Good:/ }).click();
   }
   const result = page.getByRole('heading', { name: 'You practiced 5 cards.' });
   await expect(result).toBeFocused();
@@ -430,6 +485,11 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
   await expect(page.locator('.trial-result')).toHaveCSS('overflow', 'clip');
   await expect(page.locator('.trial-result-heading')).toHaveCSS('border-top-left-radius', '0px');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const later = page.locator('details').filter({ hasText: 'In a week or more' });
+  await later.locator('summary').click();
+  await expect(later).toHaveAttribute('open', '');
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  expect(await backdrop.boundingBox()).toEqual(viewportBounds);
   await page.getByRole('link', { name: 'View topic details', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Philippine History' })).toBeVisible();
 });
@@ -528,7 +588,12 @@ test('invitation and guide text keep room for whole words at 320 pixels with 200
 
 test('the compact trial bar gives long answers their own scroll area on phones', async ({ page }, info) => {
   const answer = 'The JVM takes bytecode and runs it on the current platform. '.repeat(18).trim();
-  const cards = [{ ...historyCards.cards[0]!, answer }, ...historyCards.cards.slice(1)];
+  const question = 'Who led the soldiers Magellan fought at Mactan in 1521?';
+  const cards = [
+    { ...historyCards.cards[0]!, answer },
+    { ...historyCards.cards[1]!, question },
+    ...historyCards.cards.slice(2),
+  ];
   await page.route('**/demo-cards', (route) => route.fulfill({ json: { ...historyCards, cards } }));
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -551,8 +616,13 @@ test('the compact trial bar gives long answers their own scroll area on phones',
     const bounds = (await button.boundingBox())!;
     expect(bounds.width).toBeGreaterThanOrEqual(48);
     expect(bounds.height).toBeGreaterThanOrEqual(48);
-    expect(bounds.y).toBe((await buttons[0]!.boundingBox())!.y);
   }
+  const [missed, hard, good, easy] = await Promise.all(buttons.map(async (button) => (await button.boundingBox())!));
+  expect(hard!.y).toBe(missed!.y);
+  expect(good!.x).toBe(missed!.x);
+  expect(good!.y).toBeGreaterThan(missed!.y);
+  expect(easy!.x).toBe(hard!.x);
+  expect(easy!.y).toBe(good!.y);
   await reading.evaluate((element) => (element.scrollTop = element.scrollHeight));
   const details = page.getByRole('button', { name: 'Card details', exact: true });
   await expect(details).toBeInViewport({ ratio: 1 });
@@ -570,12 +640,23 @@ test('the compact trial bar gives long answers their own scroll area on phones',
   await page.setViewportSize({ width: 768, height: 920 });
   await expect(reading).toHaveCSS('overflow-y', 'visible');
   await expect(ratings.getByText('Right, with a pause', { exact: true })).toBeVisible();
+  const tabletRows = await Promise.all(buttons.map(async (button) => (await button.boundingBox())!.y));
+  expect(new Set(tabletRows).size).toBe(1);
   await page.setViewportSize({ width: 320, height: 568 });
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   await expect(reading).toHaveCSS('overflow-y', 'visible');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await ratings.getByRole('button', { name: /^Good:/ }).click();
   await expect(page.getByText('Card 2 of 5', { exact: true })).toBeVisible();
+  await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  const revealedHeight = await frame.evaluate((element) => element.clientHeight);
+  await page.getByRole('button', { name: 'Back to question' }).click();
+  await expect(page.getByRole('heading', { name: question })).toBeFocused();
+  expect(await frame.evaluate((element) => element.clientHeight)).toBe(revealedHeight);
+  await page.getByRole('button', { name: 'Back to answer' }).click();
+  await expect(page.getByRole('heading', { name: historyCards.cards[1]!.answer })).toBeFocused();
+  expect(await frame.evaluate((element) => element.clientHeight)).toBe(revealedHeight);
 });
 
 test('keyboard reveal and tabbing keep enlarged answers and ratings reachable with either motion setting @student-journey', async ({
@@ -597,6 +678,15 @@ test('keyboard reveal and tabbing keep enlarged answers and ratings reachable wi
     const answer = page.getByRole('heading', { name: 'Lapulapu, the chief of Mactan' });
     await expect(answer).toBeFocused();
     await expect(answer).toBeInViewport({ ratio: 1 });
+    const answerFace = page.locator('.review-back');
+    const badge = answerFace.getByText('Answer', { exact: true });
+    const back = answerFace.getByRole('button', { name: 'Back to question' });
+    await expect
+      .poll(async () => {
+        const [badgeBox, backBox] = await Promise.all([badge.boundingBox(), back.boundingBox()]);
+        return badgeBox && backBox ? backBox.y - (badgeBox.y + badgeBox.height) : -1;
+      })
+      .toBeGreaterThan(0);
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Card details' })).toBeFocused();
     for (const rating of ['Missed', 'Hard', 'Good', 'Easy']) {
@@ -685,6 +775,8 @@ for (const [width, height] of [
         start: start.height,
         middle: middle.height,
         end: end.height,
+        flipDuration: Number(flip.effect!.getTiming().duration),
+        dockDuration: Number(resize?.effect?.getTiming().duration),
         bottomShift: Math.max(...[start, middle, end].map((frame) => Math.abs(frame.bottom - before.bottom))),
         minimumClearance: Math.min(...topClearance),
       };
@@ -693,6 +785,7 @@ for (const [width, height] of [
     expect(frames.start).toBeCloseTo(frames.before, 0);
     expect(frames.middle).toBeGreaterThan(frames.start);
     expect(frames.middle).toBeLessThan(frames.end);
+    expect(frames.flipDuration).toBeLessThanOrEqual(frames.dockDuration);
     expect(frames.bottomShift).toBeLessThan(1);
     expect(frames.minimumClearance).toBeGreaterThanOrEqual(0);
   });
@@ -771,6 +864,23 @@ test('increased contrast makes the trial dock opaque on both card faces', async 
   await expect(dock).toHaveCSS('backdrop-filter', 'none');
   await expect(dock).toHaveCSS('background-image', 'none');
   await expect(dock).toHaveCSS('border-top-color', 'rgb(102, 116, 135)');
+});
+
+test('forced colors keeps the answer ratings visibly separate and keyboard accessible', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.goto('/sets/philippine-history/try');
+  await page.getByRole('button', { name: 'Show answer' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Lapulapu, the chief of Mactan' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Card details' })).toBeFocused();
+  for (const rating of ['Missed', 'Hard', 'Good', 'Easy']) {
+    const button = page.getByRole('button', { name: new RegExp(`^${rating}:`) });
+    await expect(button).toHaveCSS('border-top-width', '1px');
+    await expect(button).toHaveCSS('border-top-style', 'solid');
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+  }
 });
 
 test('compact account controls remain reachable at supported widths', async ({ page, pilot }) => {
@@ -1032,6 +1142,9 @@ test('public header and content share gutters at narrow and wide sizes', async (
         ? page.getByRole('heading', { name: heading, level: 1, exact: true })
         : page.getByRole('button', { name: 'Show answer', exact: true });
       await expect(ready).toBeVisible();
+      const backdrop = page.locator('.page-framing');
+      await expect(backdrop).toHaveAttribute('aria-hidden', 'true');
+      expect(await backdrop.boundingBox()).toEqual({ x: 0, y: 0, width, height });
       const header = page.getByRole('banner');
       const main = page.getByRole('main');
       for (const region of [header, main]) {
@@ -1099,7 +1212,7 @@ test('Android phone page edges line up across public, study, and workspace scree
     const ratings = page.locator('.review-dock-after-reveal');
     await expect(ratings).toBeInViewport({ ratio: 1 });
     await expect(ratings).toHaveCSS('padding', '10px');
-    await expect(ratings.locator('.review-rating-grid')).toHaveCSS('gap', '6px');
+    await expect(ratings.locator('.review-rating-grid')).toHaveCSS('gap', '8px');
     const bounds = (await ratings.boundingBox())!;
     expect(844 - bounds.y - bounds.height).toBeCloseTo(20, 0);
     await page.getByRole('button', { name: 'Card details' }).click();
@@ -1113,6 +1226,7 @@ test('Android phone page edges line up across public, study, and workspace scree
     expect((await ratings.boundingBox())!.x).toBe(20);
     await page.setViewportSize({ width: 320, height: 568 });
     await expect(ratings).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.review-card-frame')).toBeInViewport({ ratio: 1 });
     await expect(ratings.getByRole('button')).toHaveCount(4);
     for (const button of await ratings.getByRole('button').all()) await expectTouchTarget(button);
     await expectWordOnOneLine(ratings.getByRole('button', { name: /^Missed:/ }), 'Missed');

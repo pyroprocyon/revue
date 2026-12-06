@@ -4,23 +4,21 @@ html:has(.review-card-frame) {
   overflow-y: scroll;
 }
 .review-card-frame {
-  --review-card-accent: var(--revue-indigo);
-  --review-card-accent-soft: var(--oc-violet-0);
-  --review-card-tint: #3c359d;
-  --review-card-depth: #211b47;
   display: flex;
   flex-direction: column;
   min-height: var(--review-fitted-card-height, var(--review-card-height));
-  @apply rounded-card;
+  @apply rounded-card study-card-indigo;
 }
 [data-trial] .review-card-frame {
-  --review-card-accent: var(--color-saved-set);
-  --review-card-accent-soft: var(--color-saved-set-soft);
-  --review-card-tint: #185b9c;
-  --review-card-depth: #142749;
+  @apply study-card-blue;
 }
 .review-flow {
   margin-block-end: var(--review-draft-scroll-room, 0px);
+}
+
+.public-trial-layout .review-flow {
+  width: min(100%, 40rem);
+  margin-inline: auto;
 }
 
 @media (width >= 40rem) {

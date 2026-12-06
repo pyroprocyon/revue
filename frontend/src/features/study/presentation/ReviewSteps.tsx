@@ -23,7 +23,7 @@ export function ReviewSteps() {
       {REVIEW_STEPS.map(({ icon: Icon, title, text }) => (
         <li
           key={title}
-          className="public-page-card flex min-w-0 flex-col items-start gap-3 rounded-card p-(--public-card-padding) @min-[14rem]:flex-row @min-[42rem]:flex-col"
+          className="pearl-card flex min-w-0 flex-col items-start gap-3 rounded-card p-(--public-card-padding) @min-[14rem]:flex-row @min-[42rem]:flex-col"
         >
           <span
             aria-hidden="true"

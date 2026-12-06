@@ -75,7 +75,7 @@ function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sec
       </div>
       <nav aria-label="Help and policies" className={`@container/help mt-4 ${signedIn ? 'sm:mt-0' : ''}`}>
         <div
-          className={`help-directory-links rounded-card p-1.5 ${signedIn ? 'border border-line bg-surface' : 'public-page-card'}`}
+          className={`help-directory-links rounded-card p-1.5 ${signedIn ? 'border border-line bg-surface' : 'pearl-card'}`}
         >
           <SupportLink className={helpLink}>
             <Mail aria-hidden="true" className={helpIcon} />

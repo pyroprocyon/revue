@@ -172,7 +172,7 @@ function SetDetails({
         {publicSet.description && <p className="mt-3 max-w-[54ch] text-body text-muted">{publicSet.description}</p>}
       </header>
       {showSample && (
-        <section className="set-detail-sample public-page-card rounded-card">
+        <section className="set-detail-sample pearl-card rounded-card">
           <h2 id={sampleHeadingId} className="flex items-center gap-2 text-support font-semibold text-saved-set">
             <Layers2 aria-hidden="true" className="size-4 shrink-0" />
             Sample question

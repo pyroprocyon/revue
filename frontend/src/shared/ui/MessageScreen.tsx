@@ -24,7 +24,7 @@ export function MessageScreen({ title, icon, action, children }: Readonly<Messag
   const headingFocus = useFocusOnMount<HTMLHeadingElement>();
   return (
     <PageLayout top={<HomeLink />} actions={action}>
-      <section className="public-page-card w-full max-w-(--public-reading-width) rounded-card p-(--public-card-padding)">
+      <section className="pearl-card w-full max-w-(--public-reading-width) rounded-card p-(--public-card-padding)">
         {icon}
         <h1 {...headingFocus} className="public-page-title text-balance wrap-anywhere outline-none">
           {title}
