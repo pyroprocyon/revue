@@ -102,13 +102,21 @@ public class JdbcReviewStore implements ReviewStore {
         current_schedule as (
             select c.id, study.collection_title, study.publisher_name, c.question, c.answer, c.explanation,
                 c.memory_hook, c.source, c.content_version, sc.version, sc.scheduler_id as current_profile,
-                sc.scheduler_state, sc.next_review_date as due
+                sc.scheduler_state, sc.next_review_date as due,
+                c.content_version <> :contentVersion as content_changed
             from study join cards c on c.id = study.id join schedules sc on sc.card_id = c.id
             where sc.user_id = :learner and c.id = :card and c.retired_at is null
                 and not exists (select 1 from previous)
             for share of c
         )
-        select sc.*, p.*, case when sc.version = 0 then (
+        select sc.id, sc.collection_title, sc.publisher_name, sc.content_version, sc.version, sc.current_profile,
+            sc.scheduler_state, sc.due, sc.content_changed, p.*,
+            case when sc.content_changed then sc.question end as question,
+            case when sc.content_changed then sc.answer end as answer,
+            case when sc.content_changed then sc.explanation end as explanation,
+            case when sc.content_changed then sc.memory_hook end as memory_hook,
+            case when sc.content_changed then sc.source end as source,
+            case when sc.version = 0 then (
         """ + NEW_CARD_ALLOWANCE + """
             ) else 0 end as new_cards_left
         from (values (1)) anchor(n) left join previous p on true left join current_schedule sc on true
@@ -339,7 +347,7 @@ public class JdbcReviewStore implements ReviewStore {
     }
 
     @Override
-    public RatingState ratingState(UUID learner, long cardId, UUID requestId, LocalDate today) {
+    public RatingState ratingState(UUID learner, long cardId, Rating input, LocalDate today) {
         return named.queryForObject(
             RATING_STATE,
             Map.of(
@@ -348,14 +356,16 @@ public class JdbcReviewStore implements ReviewStore {
                 "card",
                 cardId,
                 "request",
-                requestId,
+                input.requestId(),
+                "contentVersion",
+                input.contentVersion(),
                 "today",
                 today,
                 NOW_PARAMETER,
                 clock.instant().atOffset(ZoneOffset.UTC),
                 DEFAULT_LIMIT_PARAMETER,
                 DEFAULT_DAILY_NEW_CARD_LIMIT),
-            (row, _) -> readRatingState(row, requestId));
+            (row, _) -> readRatingState(row, input.requestId()));
     }
 
     private static RatingState readRatingState(ResultSet row, UUID requestId) throws SQLException {
@@ -371,7 +381,8 @@ public class JdbcReviewStore implements ReviewStore {
             row.getString("scheduler_state"),
             row.getLong("version"),
             row.getObject("due", LocalDate.class));
-        return new RatingState.Available(schedule, row.getInt("new_cards_left"), card(row));
+        var changedCard = row.getBoolean("content_changed") ? card(row) : null;
+        return new RatingState.Available(schedule, row.getInt("new_cards_left"), changedCard);
     }
 
     @Override

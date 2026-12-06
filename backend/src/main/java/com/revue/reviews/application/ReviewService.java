@@ -90,7 +90,7 @@ public class ReviewService {
         // PostgreSQL stores microseconds; normalize before building the first and replayed bodies.
         var reviewedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         var today = DailyReviewScheduler.studyDate(reviewedAt);
-        return switch (store.ratingState(learner, cardId, input.requestId(), today)) {
+        return switch (store.ratingState(learner, cardId, input, today)) {
             case RatingState.Replay(var previous) -> replay(cardId, input, previous);
             case RatingState.Available facts -> saveNewRating(learner, cardId, input, reviewedAt, today, facts);
             case RatingState.Unavailable() -> throw new ReviewProblem(ReviewProblem.Kind.UNAVAILABLE);
@@ -117,9 +117,8 @@ public class ReviewService {
         if (!DailyReviewScheduler.PROFILE.equals(state.schedulerId())) {
             throw new ReviewProblem(ReviewProblem.Kind.UNSUPPORTED_SCHEDULER);
         }
-        var current = facts.card();
-        if (current.contentVersion() != input.contentVersion()) {
-            throw ReviewProblem.contentChanged(current);
+        if (facts.changedCard() != null) {
+            throw ReviewProblem.contentChanged(facts.changedCard());
         }
         var prediction = scheduler
             .nextReview(state.state(), input.rating(), reviewedAt, DailyReviewScheduler.STUDENT_ZONE);
