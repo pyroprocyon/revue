@@ -53,6 +53,10 @@
   padding-inline: var(--review-face-inset);
   font-size: 0.875rem;
   font-weight: 600;
+
+  @media (width < 22rem) {
+    column-gap: 0.25rem;
+  }
 }
 .review-side-label {
   @apply status-pill;
