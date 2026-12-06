@@ -12,6 +12,7 @@ import { useRef, useState } from 'react';
 import {
   DeckFailure,
   deckListItems,
+  type CardDeletion,
   type DeckCard,
   type DeckCardPage,
   type DeckCardQuery,
@@ -239,6 +240,13 @@ export function useDeckWrite(scope: {
 
 export type RecoveryRestoreOptions = Readonly<{ ids?: readonly string[]; waitForList: boolean }>;
 
+function restoreFromReceipt(receipt: CardDeletion | null, ids?: readonly string[]) {
+  if (!ids) return receipt?.restoration ?? undefined;
+  const visibleIds = new Set(receipt?.restoredCardIds);
+  if (!ids.every((id) => visibleIds.has(id))) return;
+  return { cardCount: ids.length, deckTitle: receipt?.restoration?.deckTitle };
+}
+
 export async function restoreDeletedCards(
   client: QueryClient,
   gateway: DeckGateway,
@@ -257,13 +265,7 @@ export async function restoreDeletedCards(
     if (sessionSnapshot() !== session) return;
     if (!(error instanceof DeckFailure) || error.reason !== 'unknown') throw error;
     const receipt = await gateway.cardDeletion(username, deckId, requestId).catch(() => null);
-    restored = receipt?.restoration ?? undefined;
-    if (ids) {
-      const visibleIds = new Set(receipt?.restoredCardIds);
-      restored = ids.every((id) => visibleIds.has(id))
-        ? { cardCount: ids.length, deckTitle: restored?.deckTitle }
-        : undefined;
-    }
+    restored = restoreFromReceipt(receipt, ids);
     if (!restored) unconfirmed = error;
   }
   if (sessionSnapshot() !== session) return;
