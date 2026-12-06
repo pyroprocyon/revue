@@ -668,9 +668,14 @@ test('My decks reconciles a lost bulk delete response when the retry is refused'
   await selection.getByRole('button', { name: 'Delete', exact: true }).click();
 
   const keys: (string | null)[] = [];
+  let releaseFirstDeletion!: () => void;
+  const firstDeletionHeld = new Promise<void>((resolve) => {
+    releaseFirstDeletion = resolve;
+  });
   await page.route('**/api/v1/decks/deletions', async (route) => {
     keys.push(await route.request().headerValue('Idempotency-Key'));
     if (keys.length === 1) {
+      await firstDeletionHeld;
       expect((await route.fetch()).status()).toBe(200);
       await route.abort();
     } else {
@@ -681,6 +686,14 @@ test('My decks reconciles a lost bulk delete response when the retry is refused'
   await expect(confirmation).toHaveAccessibleDescription(/You can restore this from Recently deleted for 24 hours\./);
   const submit = confirmation.getByRole('button', { name: 'Delete 3 decks', exact: true });
   await submit.click();
+  try {
+    await expect(confirmation.getByRole('button', { name: 'Deleting…', exact: true })).toBeDisabled();
+    const keep = confirmation.getByRole('button', { name: 'Keep', exact: true });
+    await expect(keep).toBeDisabled();
+    await expect(keep).toHaveCSS('box-shadow', 'rgb(222, 226, 230) 0px 0px 0px 1px inset');
+  } finally {
+    releaseFirstDeletion();
+  }
   await expect(confirmation).toHaveCount(0);
   await expect(page.getByText('3 decks deleted.', { exact: true })).toBeVisible();
   expect(keys).toEqual([expect.any(String), keys[0]]);
