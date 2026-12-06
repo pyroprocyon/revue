@@ -1,10 +1,12 @@
 package com.revue.content.infrastructure.web;
 
+import com.revue.shared.infrastructure.BoundedAdmission;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.concurrent.Semaphore;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
@@ -20,17 +22,17 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 40)
 class PublicCatalogAdmissionFilter extends OncePerRequestFilter {
-    private final Semaphore permits;
+    private final BoundedAdmission permits;
     private final PathPatternRequestMatcher catalog = PathPatternRequestMatcher.withDefaults()
         .matcher("/api/v1/public-sets/**");
 
     PublicCatalogAdmissionFilter(Semaphore publicCatalogPermits) {
-        permits = publicCatalogPermits;
+        permits = new BoundedAdmission(publicCatalogPermits, 1, Duration.ofMillis(200));
     }
 
     @Bean
     static Semaphore publicCatalogPermits() {
-        return new Semaphore(3);
+        return new Semaphore(3, true);
     }
 
     @Override

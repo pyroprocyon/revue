@@ -3,10 +3,12 @@ package com.revue.identity.infrastructure;
 import com.revue.identity.application.AccountProblem;
 import com.revue.identity.application.AuthenticationAdmission;
 import com.revue.identity.application.AuthenticationAttemptStore;
+import com.revue.shared.infrastructure.BoundedAdmission;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -17,7 +19,7 @@ import org.springframework.transaction.CannotCreateTransactionException;
 /** One expensive authentication operation per replica; the attempt budget is shared in PostgreSQL. */
 @Component
 public class BoundedAuthenticationAdmission implements AuthenticationAdmission {
-    private final Semaphore operations = new Semaphore(1);
+    private final BoundedAdmission operations = new BoundedAdmission(new Semaphore(1, true), 2, Duration.ofSeconds(2));
     private final AuthenticationAttemptStore attempts;
     private final MeterRegistry metrics;
 
@@ -31,18 +33,21 @@ public class BoundedAuthenticationAdmission implements AuthenticationAdmission {
         if (!operations.tryAcquire()) {
             throw rejected("local_capacity", AccountProblem.Kind.AUTHENTICATION_BUSY);
         }
+        boolean transferred = false;
         try {
-            return switch (attempts.tryAcquire(digest(key))) {
+            var permit = switch (attempts.tryAcquire(digest(key))) {
                 case ADMITTED -> acceptedPermit();
                 case CONTENDED -> throw rejected("store_contention", AccountProblem.Kind.AUTHENTICATION_BUSY);
                 case EXHAUSTED -> throw rejected("shared_budget", AccountProblem.Kind.OVERLOADED);
             };
+            transferred = true;
+            return permit;
         } catch (DataAccessException | CannotCreateTransactionException _) {
-            operations.release();
             throw rejected("store_unavailable", AccountProblem.Kind.OVERLOADED);
-        } catch (RuntimeException ex) {
-            operations.release();
-            throw ex;
+        } finally {
+            if (!transferred) {
+                operations.release();
+            }
         }
     }
 
