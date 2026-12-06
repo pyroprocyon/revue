@@ -1702,8 +1702,43 @@ test('a failed deck Undo download keeps the current review answer and offers rec
   await createDeckWithCard(page, 'Restore minerals', 'What is quartz?', 'A mineral.');
   await page.getByRole('button', { name: 'Deck settings' }).click();
   await page.getByRole('region', { name: 'Delete deck', exact: true }).getByRole('button', { name: 'Delete' }).click();
-  await page.getByRole('region', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+  const confirmation = page.getByRole('region', { name: 'Delete deck?' });
+  let markCommitted!: () => void;
+  let releaseResponse!: () => void;
+  const committed = new Promise<void>((resolve) => {
+    markCommitted = resolve;
+  });
+  const responseReady = new Promise<void>((resolve) => {
+    releaseResponse = resolve;
+  });
+  await page.route(
+    '**/api/v1/decks',
+    async (route) => {
+      await committed;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.route('**/api/v1/decks/deletions', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    markCommitted();
+    await responseReady;
+    await route.fulfill({ response });
+  });
+  try {
+    const deckUrl = page.url();
+    await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
+    // Let Undo recovery see the committed deletion while the write response is still held.
+    await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+    await expect(confirmation).toHaveCount(0);
+    await expect(page).toHaveURL(deckUrl);
+  } finally {
+    markCommitted();
+    releaseResponse();
+  }
+  await expect(page).toHaveURL(/\/library\?shelf=decks$/);
   await page.getByRole('link', { name: /Review rocks/ }).click();
   await page.getByRole('link', { name: 'Start review' }).click();
   await expect(page.getByRole('heading', { name: 'What is granite?' })).toBeVisible();
