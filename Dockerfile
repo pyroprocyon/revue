@@ -36,6 +36,7 @@ COPY backend/ ./
 # The shared set files. pom.xml packages ../content/public into the jar, and ../content from
 # /build is /content.
 COPY content/public/ /content/public/
+COPY --from=frontend /frontend/src/shared/navigation/browser-routes.json /frontend/src/shared/navigation/browser-routes.json
 # Spring Boot serves the files under static/ in the jar. The backend tests use their own small
 # copy in src/test/resources instead, so they don't need a frontend build.
 COPY --from=frontend /frontend/dist/ ./src/main/resources/static/

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { pathWithReturnTo } from '../../../shared/navigation/paths';
-import { safeAccountReturnPath } from '../application/account';
+import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 
 export function useSignupReturnPath(canonicalize = true) {
   const { pathname, search, hash, state } = useLocation();

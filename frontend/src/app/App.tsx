@@ -32,8 +32,8 @@ import { LoadingPlaceholder, LoadingStatus } from '../shared/ui/LoadingFeedback'
 import { WhenSlow } from '../shared/ui/WhenSlow';
 import { WorkspacePage } from '../shared/ui/WorkspacePage';
 import {
+  browserRoutes,
   TODAY_PATH,
-  REVIEW_PATH,
   REVIEW_TOPIC_ROUTE,
   START_TOPIC_ROUTE,
   HOME_PATH,
@@ -47,6 +47,7 @@ import {
   ACCOUNT_PATH,
   isPositiveLongId,
 } from '../shared/navigation/paths';
+import { mountBrowserPages } from './browserPages';
 
 const { Page: PublicRoutes } = deferredPage(() => import('./PublicRoutes').then(({ PublicRoutes }) => PublicRoutes));
 
@@ -118,60 +119,51 @@ export function App() {
                   }
                 />
                 <Route element={<AccountLayout pendingReads={PendingLoginReads} feedback={DeckUndoFeedback} />}>
-                  <Route path={TODAY_PATH} element={<TodayPage />} />
-                  <Route element={<LibraryBrowsingLayout />}>
-                    <Route element={<UnsavedDeckChanges />}>
-                      <Route path={LIBRARY_PATH} element={<LibraryRoute />} />
-                      <Route
-                        path={RECENTLY_DELETED_PATH}
-                        element={
-                          <DeferredWorkspacePage title="Recently deleted">
-                            <RecentlyDeletedPage />
-                          </DeferredWorkspacePage>
-                        }
-                      />
-                      <Route
-                        path={NEW_DECK_PATH}
-                        element={
-                          <DeferredWorkspacePage title="Create a deck">
-                            <NewDeckPage />
-                          </DeferredWorkspacePage>
-                        }
-                      />
-                      <Route path={DECK_ROUTE} element={<DeckPage />} />
-                      <Route
-                        path={PASTE_CARDS_ROUTE}
-                        element={
-                          <DeferredWorkspacePage title="Paste cards">
-                            <PasteCardsPage />
-                          </DeferredWorkspacePage>
-                        }
-                      />
-                    </Route>
-                  </Route>
-                  <Route
-                    path={PUBLISHED_PATH}
-                    element={
+                  {mountBrowserPages(browserRoutes.accountPages, {
+                    today: <TodayPage />,
+                    published: (
                       <DeferredWorkspacePage title="Reviewers">
                         <PublishedPage />
                       </DeferredWorkspacePage>
-                    }
-                  />
-                  <Route
-                    path={ACCOUNT_PATH}
-                    element={
+                    ),
+                    account: (
                       <DeferredWorkspacePage title="Your account" className="settings-page">
                         <AccountPage />
                       </DeferredWorkspacePage>
-                    }
-                  />
+                    ),
+                  })}
+                  <Route element={<LibraryBrowsingLayout />}>
+                    <Route element={<UnsavedDeckChanges />}>
+                      {mountBrowserPages(browserRoutes.libraryPages, {
+                        library: <LibraryRoute />,
+                        recentlyDeleted: (
+                          <DeferredWorkspacePage title="Recently deleted">
+                            <RecentlyDeletedPage />
+                          </DeferredWorkspacePage>
+                        ),
+                        newDeck: (
+                          <DeferredWorkspacePage title="Create a deck">
+                            <NewDeckPage />
+                          </DeferredWorkspacePage>
+                        ),
+                        deck: <DeckPage />,
+                        pasteCards: (
+                          <DeferredWorkspacePage title="Paste cards">
+                            <PasteCardsPage />
+                          </DeferredWorkspacePage>
+                        ),
+                      })}
+                    </Route>
+                  </Route>
                 </Route>
-                <Route path={REVIEW_PATH} element={<Navigate to={TODAY_PATH} replace />} />
+                {mountBrowserPages(browserRoutes.redirects, { review: <Navigate to={TODAY_PATH} replace /> })}
                 <Route
                   element={<AccountLayout focused loadingHeader={<ReviewHeading />} feedback={DeckUndoFeedback} />}
                 >
-                  <Route path={REVIEW_TOPIC_ROUTE} element={<DeferredReview />} />
-                  <Route path={START_TOPIC_ROUTE} element={<DeferredReview includeNew />} />
+                  {mountBrowserPages(browserRoutes.focusedPages, {
+                    reviewTopic: <DeferredReview />,
+                    startTopic: <DeferredReview includeNew />,
+                  })}
                 </Route>
               </Routes>
               <PreloadCollectionPage />

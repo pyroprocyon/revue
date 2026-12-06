@@ -1,5 +1,5 @@
 import { useLocation } from 'react-router';
-import { safeAccountReturnPath } from '../../account/application/account';
+import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 import { LIBRARY_PATH } from '../../../shared/navigation/paths';
 import { useSessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 

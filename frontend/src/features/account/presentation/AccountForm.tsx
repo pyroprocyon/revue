@@ -9,12 +9,8 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
-import {
-  AccountRateLimitedError,
-  SignupInviteRequiredError,
-  safeAccountReturnPath,
-  type AccountRetryDeadline,
-} from '../application/account';
+import { AccountRateLimitedError, SignupInviteRequiredError, type AccountRetryDeadline } from '../application/account';
+import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 import { useAccountGateway } from './AccountProvider';
 import { forgetConfirmedProfile } from './confirmedProfile';
 import { PolicyLinks } from '../../../shared/ui/PolicyLinks';
