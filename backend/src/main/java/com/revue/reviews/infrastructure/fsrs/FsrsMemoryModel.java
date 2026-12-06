@@ -1,5 +1,9 @@
 package com.revue.reviews.infrastructure.fsrs;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.revue.reviews.domain.MemoryModel;
 import com.revue.reviews.domain.ReviewRating;
 import io.github.openspacedrepetition.Card;
@@ -10,6 +14,11 @@ import java.time.Instant;
 
 /** FSRS-6 implementation of the existing daily-v1 profile. */
 public final class FsrsMemoryModel implements MemoryModel {
+    // Stored states use the FSRS library's Jackson 2 defaults and ISO timestamps.
+    private static final JsonMapper STATE_JSON = JsonMapper.builder()
+        .addModule(new JavaTimeModule())
+        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+        .build();
     private final Scheduler scheduler;
 
     public FsrsMemoryModel(boolean fuzzIntervals) {
@@ -24,7 +33,7 @@ public final class FsrsMemoryModel implements MemoryModel {
 
     @Override
     public String initialState() {
-        return Card.builder().cardId(0).build().toJson();
+        return writeState(Card.builder().cardId(0).build());
     }
 
     @Override
@@ -34,7 +43,7 @@ public final class FsrsMemoryModel implements MemoryModel {
 
     @Override
     public Prediction nextReview(String stateJson, ReviewRating rating, Instant modelTime) {
-        return review(Card.fromJson(stateJson), rating, modelTime);
+        return review(readState(stateJson), rating, modelTime);
     }
 
     private Prediction review(Card card, ReviewRating rating, Instant modelTime) {
@@ -45,6 +54,22 @@ public final class FsrsMemoryModel implements MemoryModel {
             case EASY -> Rating.EASY;
         };
         Card updated = scheduler.reviewCard(card, modelRating, modelTime).card();
-        return new Prediction(updated.toJson(), updated.getDue());
+        return new Prediction(writeState(updated), updated.getDue());
+    }
+
+    private static Card readState(String stateJson) {
+        try {
+            return STATE_JSON.readValue(stateJson, Card.class);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Cannot read saved FSRS state", ex);
+        }
+    }
+
+    private static String writeState(Card state) {
+        try {
+            return STATE_JSON.writeValueAsString(state);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Cannot write FSRS state", ex);
+        }
     }
 }

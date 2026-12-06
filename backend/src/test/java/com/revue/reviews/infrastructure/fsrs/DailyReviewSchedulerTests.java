@@ -53,15 +53,17 @@ class DailyReviewSchedulerTests {
         var modelDates = new String[] {"2026-11-05", "2026-11-06", "2026-11-24"};
         var ratings = new Rating[] {Rating.GOOD, Rating.AGAIN, Rating.HARD};
         var expected = Card.builder().cardId(42).build();
-        String state = null;
         for (int i = 0; i < times.length; i++) {
             var restarted = new DailyReviewScheduler(new FsrsMemoryModel(false));
             var actual = i == 0
                 ? restarted.firstReview(42, ReviewRating.valueOf(ratings[i].name()), Instant.parse(times[i]), zone)
-                : restarted.nextReview(state, ReviewRating.valueOf(ratings[i].name()), Instant.parse(times[i]), zone);
+                : restarted.nextReview(
+                    expected.toJson(),
+                    ReviewRating.valueOf(ratings[i].name()),
+                    Instant.parse(times[i]),
+                    zone);
             expected = reference.reviewCard(expected, ratings[i], Instant.parse(modelDates[i] + "T00:00:00Z")).card();
-            state = actual.stateJson();
-            assertThat(Card.fromJson(state)).isEqualTo(expected);
+            assertThat(actual.stateJson()).isEqualTo(expected.toJson());
             assertThat(actual.reviewDate()).isEqualTo(LocalDate.ofInstant(expected.getDue(), ZoneOffset.UTC));
         }
     }
