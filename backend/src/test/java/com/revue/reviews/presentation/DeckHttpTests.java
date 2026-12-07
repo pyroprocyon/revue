@@ -403,7 +403,7 @@ class DeckHttpTests {
     }
 
     @Test
-    void recentlyDeletedCardsRestoreOriginalContentAndStudyRecords() throws Exception {
+    void recentlyDeletedCardsRestoreOriginalContentAndStudyRecords(CapturedOutput output) throws Exception {
         var owner = new Browser();
         final var other = new Browser();
         final var deck = owner.createDeck("Biology");
@@ -422,6 +422,8 @@ class DeckHttpTests {
         assertThat(body(owner.send(post(path).header("Idempotency-Key", requestId), draft))).isEqualTo(body(response));
         assertThat(body(owner.send(get(deck + "/cards"))).get("items").isEmpty()).isTrue();
         assertThat(body(owner.send(get("/api/v1/cards/due"))).get("totalCards").asInt()).isZero();
+        var scheduled = assertOneCardDeletionEvent(output, "card.deletion_scheduled", "present", "pending_deletion", 2);
+        assertThat(scheduled.at("/entity/id").asString()).isEqualTo(requestId.toString());
 
         now.updateAndGet(time -> time.plus(Duration.ofHours(23)));
         var summary = get("/api/v1/cards/due").param("summaryOnly", "true");
@@ -437,6 +439,8 @@ class DeckHttpTests {
         assertThat(restored.getResponse().getStatus()).isEqualTo(200);
         assertThat(body(restored).get("cardCount").asInt()).isEqualTo(2);
         assertThat(body(owner.send(post(undo)))).isEqualTo(body(restored));
+        var undone = assertOneCardDeletionEvent(output, "card.deletion_undone", "pending_deletion", "present", 2);
+        assertThat(undone.at("/entity/id").asString()).isEqualTo(requestId.toString());
         assertThat(body(owner.send(get(deck + "/cards"))).get("items")).isEqualTo(before);
         assertThat(body(owner.send(get(recovery))).get("cards").isEmpty()).isTrue();
         assertThat(jdbc.queryForList("select * from review_logs where card_id = ?", card)).isEqualTo(history);
@@ -1231,7 +1235,8 @@ class DeckHttpTests {
 
         assertThat(owner.send(post(path), Map.of("cards", confirmed)).getResponse().getStatus()).isEqualTo(204);
         assertThat(body(owner.send(get(deck + "/cards"))).get("items").isEmpty()).isTrue();
-        assertThat(StructuredEvents.named(output, "card.deletion_scheduled")).hasSize(2);
+        var scheduled = assertOneCardDeletionEvent(output, "card.deletion_scheduled", "present", "pending_deletion", 2);
+        assertThat(scheduled.at("/deck/id").asString()).isEqualTo(Long.toString(deckId(deck)));
         assertThat(rowsFor("review_logs", first)).isEqualTo(1);
         now.updateAndGet(time -> time.plus(RECOVERY_WINDOW));
         cleanup.purgeExpired();
@@ -1239,10 +1244,7 @@ class DeckHttpTests {
         assertThat(rowsFor("schedules", second)).isZero();
         assertThat(rowsFor("schedules", outsideDeck)).isEqualTo(1);
         assertThat(rowsFor("schedules", foreign)).isEqualTo(1);
-        assertThat(StructuredEvents.named(output, "card.deleted")).hasSize(2).allSatisfy(event -> {
-            assertThat(event.at("/state/from").asString()).isEqualTo("pending_deletion");
-            assertThat(event.at("/state/to").asString()).isEqualTo("absent");
-        });
+        assertOneCardDeletionEvent(output, "card.deleted", "pending_deletion", "absent", 2);
         assertThat(output.getAll()).doesNotContain(PRIVATE_TEXT);
     }
 
@@ -1629,6 +1631,41 @@ class DeckHttpTests {
     }
 
     @Test
+    void oversizedJsonBodiesAreRefusedLikeMalformedJsonAndTheLargestImportStillFits() throws Exception {
+        var owner = new Browser();
+        String deckPath = owner.createDeck("Oversized");
+        int malformed = owner.send(importBody(deckPath, "{\"cards\":[")).getResponse().getStatus();
+        assertThat(malformed).isEqualTo(400);
+        var oversized = List.of(
+            "{\"cards\":[{\"question\":\"" + "a".repeat(9_000_000) + "\",\"answer\":\"Answer\"}]}",
+            "{\"cards\":[" + "{},".repeat(60_000) + "{}]}");
+        for (String body : oversized) {
+            assertThat(owner.send(importBody(deckPath, body)).getResponse().getStatus()).isEqualTo(malformed);
+        }
+        assertThat(store.countCards(owner.id, now.get())).isZero();
+
+        String threeUtf8Bytes = "語";
+        var largest = Map.of(
+            "cards",
+            java.util.stream.IntStream.rangeClosed(1, DeckService.MAX_CARDS_PER_IMPORT).mapToObj(number -> {
+                String prefix = Integer.toString(number);
+                return Map.of(
+                    "question",
+                    prefix + threeUtf8Bytes.repeat(CardText.MAX_QUESTION - prefix.length()),
+                    "answer",
+                    threeUtf8Bytes.repeat(CardText.MAX_ANSWER),
+                    "explanation",
+                    threeUtf8Bytes.repeat(CardText.MAX_EXPLANATION),
+                    "memoryHook",
+                    threeUtf8Bytes.repeat(CardText.MAX_MEMORY_HOOK),
+                    "source",
+                    threeUtf8Bytes.repeat(CardText.MAX_SOURCE));
+            }).toList());
+        var accepted = owner.send(post(deckPath + "/import").header("Idempotency-Key", UUID.randomUUID()), largest);
+        assertThat(body(accepted).get("importedCards").asInt()).isEqualTo(DeckService.MAX_CARDS_PER_IMPORT);
+    }
+
+    @Test
     void replaysAnImportSavedBeforeTheAnswerLimitChanged() throws Exception {
         var owner = new Browser();
         String deckPath = owner.createDeck("Imported earlier");
@@ -1754,6 +1791,28 @@ class DeckHttpTests {
 
     private static Map<String, String> card(String question, String answer) {
         return Map.of("question", question, "answer", answer);
+    }
+
+    private static JsonNode assertOneCardDeletionEvent(
+        CapturedOutput output,
+        String name,
+        String from,
+        String to,
+        int cardCount) {
+        var events = StructuredEvents.named(output, name);
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.at("/entity/type").asString()).isEqualTo("card_deletion");
+            assertThat(event.at("/state/from").asString()).isEqualTo(from);
+            assertThat(event.at("/state/to").asString()).isEqualTo(to);
+            assertThat(event.at("/card/count").asInt()).isEqualTo(cardCount);
+        });
+        return events.getFirst();
+    }
+
+    private static MockHttpServletRequestBuilder importBody(String deckPath, String json) {
+        return post(deckPath + "/import").header("Idempotency-Key", UUID.randomUUID())
+            .contentType("application/json")
+            .content(json);
     }
 
     private void assertPrivateCardHidden(MvcResult result) throws Exception {

@@ -154,6 +154,17 @@ class HealthEndpointTests {
     }
 
     @Test
+    void requestMetricsRemainWithoutSpringSecurityObservations() throws Exception {
+        mvc.perform(get("/actuator/health/liveness")).andExpect(status().isOk());
+        mvc.perform(get("/actuator/metrics/http.server.requests").header("Authorization", CREDENTIAL))
+            .andExpect(status().isOk());
+        for (String name : new String[] {"spring.security.filterchains", "spring.security.authorizations"}) {
+            mvc.perform(get("/actuator/metrics/" + name).header("Authorization", CREDENTIAL))
+                .andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
     void metricsCredentialDoesNotAuthorizeOtherHttpMethods() throws Exception {
         String credential = "Bearer test-only-operations-token-at-least-32-characters";
         mvc.perform(head("/actuator/metrics").header("Authorization", credential)).andExpect(status().isUnauthorized());

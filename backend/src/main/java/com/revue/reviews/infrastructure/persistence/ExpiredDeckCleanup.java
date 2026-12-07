@@ -28,7 +28,8 @@ public class ExpiredDeckCleanup {
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
-    @Scheduled(cron = "0 5 12 * * *", zone = "Asia/Manila")
+    // Neon pauses after five idle minutes, so running a minute after the session cleanup shares its wake-up.
+    @Scheduled(cron = "0 1 12 * * *", zone = "Asia/Manila")
     public void purgeExpired() {
         var started = clock.instant();
         purgeDecks(started);

@@ -4,19 +4,28 @@ import com.revue.identity.application.AccountQueries;
 import com.revue.identity.domain.Account;
 import com.revue.identity.domain.Username;
 import jakarta.persistence.EntityManager;
-import java.time.Instant;
+import jakarta.persistence.LockModeType;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Reads and locks account credentials through the JPA persistence context. */
+/**
+ * The learner lock loads the account into the JPA persistence context because the study-day update in the same
+ * transaction changes that row. The session check runs on every request, and in profiling its JDBC read used about half
+ * the CPU of the same JPQL query.
+ */
 @Repository
 public class JpaAccountQueries implements AccountQueries {
     private final EntityManager entityManager;
+    private final JdbcClient jdbc;
 
-    public JpaAccountQueries(EntityManager entityManager) {
+    public JpaAccountQueries(EntityManager entityManager, JdbcClient jdbc) {
         this.entityManager = entityManager;
+        this.jdbc = jdbc;
     }
 
     @Override
@@ -29,37 +38,35 @@ public class JpaAccountQueries implements AccountQueries {
 
     @Override
     public Optional<Username> sessionUsername(UUID id, long credentialVersion) {
-        var row = entityManager.createQuery("""
-            select a.username, a.deletionId, a.suspendedAt, a.resetRequired
-            from Account a
-            where a.id = :id and a.credentialVersion = :credentialVersion and a.username is not null
-            """, SessionAccount.class)
-            .setParameter("id", id)
-            .setParameter("credentialVersion", credentialVersion)
-            .getSingleResultOrNull();
-        if (row == null
-            || Account.usernameAccountAccess(
-                row.deletionId(),
-                row.suspendedAt(),
-                row.resetRequired()) != Account.Access.ACTIVE) {
-            return Optional.empty();
-        }
-        return Optional.of(new Username(row.username()));
+        return jdbc.sql("""
+            select username, deletion_request_id, suspended_at, credential_reset_required
+            from users
+            where id = :id and credential_version = :credentialVersion and username is not null
+            """)
+            .param("id", id)
+            .param("credentialVersion", credentialVersion)
+            .query((row, _) -> sessionAccount(row))
+            .optional()
+            .filter(account -> account.access() == Account.Access.ACTIVE)
+            .map(account -> new Username(account.username()));
     }
 
     @Override
     public Optional<Credentials> lock(UUID id) {
-        var row = (AccountRow) entityManager
-            .createNativeQuery("select * from users where id = :id for no key update", AccountRow.class)
-            .setParameter("id", id)
-            .getSingleResultOrNull();
-        return Optional.ofNullable(row).map(AccountRow::toCredentials);
+        return Optional.ofNullable(entityManager.find(AccountRow.class, id, LockModeType.PESSIMISTIC_WRITE))
+            .map(AccountRow::toCredentials);
     }
 
-    private record SessionAccount(
-        String username,
-        @Nullable UUID deletionId,
-        @Nullable Instant suspendedAt,
-        boolean resetRequired) {
+    private static SessionAccount sessionAccount(ResultSet row) throws SQLException {
+        OffsetDateTime suspendedAt = row.getObject("suspended_at", OffsetDateTime.class);
+        return new SessionAccount(
+            row.getString("username"),
+            Account.usernameAccountAccess(
+                row.getObject("deletion_request_id", UUID.class),
+                suspendedAt == null ? null : suspendedAt.toInstant(),
+                row.getBoolean("credential_reset_required")));
+    }
+
+    private record SessionAccount(String username, Account.Access access) {
     }
 }

@@ -28,6 +28,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.json.JsonMapper;
 
 /** PostgreSQL queue projections and conditional writes within the learner's transaction. */
@@ -214,12 +215,16 @@ public class JdbcReviewStore implements ReviewStore {
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
     private final JsonMapper json;
+    private final ObjectReader studyDayList;
+    private final ObjectReader topicList;
     private final Clock clock;
 
     public JdbcReviewStore(JdbcTemplate jdbc, JsonMapper json, Clock clock) {
         this.jdbc = jdbc;
         this.named = new NamedParameterJdbcTemplate(jdbc);
         this.json = json;
+        this.studyDayList = json.readerForListOf(StudyDay.class);
+        this.topicList = json.readerForListOf(Topic.class);
         this.clock = clock;
     }
 
@@ -283,7 +288,7 @@ public class JdbcReviewStore implements ReviewStore {
         return named.query(QUEUE, parameters, rows -> {
             rows.next();
             boolean missingSchedules = rows.getBoolean("missing_schedules");
-            List<StudyDay> studyDays = json.readerForListOf(StudyDay.class).readValue(rows.getString("study_days"));
+            List<StudyDay> studyDays = studyDayList.readValue(rows.getString("study_days"));
             long total = rows.getLong("total_cards");
             long available = rows.getLong("available_cards");
             long due = rows.getLong("due_cards");
@@ -291,7 +296,7 @@ public class JdbcReviewStore implements ReviewStore {
             long unintroduced = rows.getLong("unintroduced_cards");
             LocalDate next = rows.getObject("next_date", LocalDate.class);
             String topicTitle = rows.getString("topic_title");
-            List<Topic> topics = json.readerForListOf(Topic.class).readValue(rows.getString("topics"));
+            List<Topic> topics = topicList.readValue(rows.getString("topics"));
             String continuation = rows.getString("continuation");
             var recoveryExpiry = rows.getObject("recovery_expiry", OffsetDateTime.class);
             List<Card> cards = new ArrayList<>();

@@ -2,15 +2,15 @@ package com.revue.content.application;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /** Serves published set summaries and complete five-card trials to guests. */
 @Service
-@Transactional(readOnly = true)
 public class PublicSetService {
     private static final int TRIAL_CARD_COUNT = 5;
+    private static final Pattern SHARE_CODE = Pattern.compile("[0-9a-z]{1,13}");
     private static final List<String> ONBOARDING_KEYS = List
         .of("philippine-history", "philippine-nature", "weather-and-disasters");
     private final PublicSetQueries queries;
@@ -56,7 +56,7 @@ public class PublicSetService {
 
     /** Resolves a canonical short code to an active public set. */
     public Optional<PublicSetSummary.Preview> summaryByShareCode(String code) {
-        if (!code.matches("[0-9a-z]{1,13}")) {
+        if (!SHARE_CODE.matcher(code).matches()) {
             return Optional.empty();
         }
         try {

@@ -6,13 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatIOException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import java.io.IOException;
+import java.util.concurrent.Semaphore;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 class PublicCatalogAdmissionFilterTests {
-    private final PublicCatalogAdmissionFilter filter = new PublicCatalogAdmissionFilter(
-        PublicCatalogAdmissionFilter.publicCatalogPermits());
+    private final PublicCatalogAdmissionFilter filter = new PublicCatalogAdmissionFilter(new Semaphore(3, true));
 
     @Test
     void fullCatalogRejectsBeforeDispatchAndLeavesStudyAndHealthAccessible() throws Exception {
@@ -27,6 +28,18 @@ class PublicCatalogAdmissionFilterTests {
             assertThat(summary.getStatus()).isEqualTo(200);
         });
         assertThat(list.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void readPermitsComeFromConfigurationAndStartupRejectsFewerThanOne() {
+        var context = new ApplicationContextRunner().withUserConfiguration(PublicCatalogAdmissionFilter.class);
+        context.withPropertyValues("revue.public-catalog.read-permits=5")
+            .run(started -> assertThat(started.getBean(Semaphore.class).availablePermits()).isEqualTo(5));
+        context.withPropertyValues("revue.public-catalog.read-permits=0")
+            .run(
+                started -> assertThat(started).getFailure()
+                    .rootCause()
+                    .hasMessage("revue.public-catalog.read-permits must be at least 1"));
     }
 
     private void checkFullCatalog() throws IOException, ServletException {
