@@ -27,7 +27,7 @@ NODE_RUN := $(abspath scripts/with-node.sh)
 # Every Compose target needs a local .env file and a running Docker engine.
 PREREQS := .env check-docker
 
-.PHONY: format-java format-frontend e2e browser-regressions perf-startup lint install-hooks tooling-test quality quality-local sonar sonar-ide sonar-ide-check check-build-context help start stop up down restart rebuild rebuild-clean logs ps db db-shell reset test check build frontend-install check-docker check-java smoke
+.PHONY: format-java format-frontend e2e browser-regressions perf-startup perf-paint lint install-hooks tooling-test quality quality-local sonar sonar-ide sonar-ide-check check-build-context help start stop up down restart rebuild rebuild-clean logs ps db db-shell reset test check build frontend-install check-docker check-java smoke
 
 help: ## Show this list
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -155,6 +155,11 @@ perf-startup: check-build-context frontend-install ## Measure cold startup on si
 	  printf 'Audit diagnostics saved in %s\n' "$$audit_output" >&2; \
 	  exit 1; \
 	fi
+
+perf-paint: export REVUE_PAINT_REPORT_DIR = $(if $(strip $(PERF_OUTPUT_DIR)),$(PERF_OUTPUT_DIR),perf-results/paint)
+perf-paint: check-build-context frontend-install ## Trace tab-change style, paint and raster at 4x CPU and write a JSON report
+	cd "$(FRONTEND_DIR)" && bash "$(NODE_RUN)" npx --no-install playwright install $(PLAYWRIGHT_INSTALL_FLAGS) --only-shell chromium
+	cd "$(FRONTEND_DIR)" && REVUE_PAINT_AUDIT=1 bash "$(NODE_RUN)" npm run test:e2e -- paint-audit.spec.ts --output perf-results/paint-diagnostics --reporter=list
 
 sonar: check-docker check-java ## Analyze already compiled Java and installed frontend sources
 	python3 scripts/check-sonar.py
