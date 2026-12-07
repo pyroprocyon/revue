@@ -93,7 +93,7 @@ export function DeckCardList({
           data-due-column={dotColumn || undefined}
           data-wide={wide || undefined}
           data-phone-actions={phoneActions || undefined}
-          className="deck-card-list loading-reveal @container/cards grid rounded-card bg-surface p-1 shadow-control"
+          className="deck-card-list loading-reveal @container/cards grid rounded-card pearl-tile pearl-card-tinted-wash pearl-tile-drop-behind p-1"
         >
           {cards.map((card) => (
             <li key={card.id} className="grid min-w-0">

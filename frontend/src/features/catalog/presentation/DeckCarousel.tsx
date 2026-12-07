@@ -327,6 +327,7 @@ function StackedDeck({
       data-after-first={index === 1 && stepsFromFront === 1 ? '' : undefined}
       style={placeInStack}
     >
+      <span aria-hidden="true" className="deck-carousel-fill" />
       {atFront ? (
         <FrontDeckLink
           deck={deck}

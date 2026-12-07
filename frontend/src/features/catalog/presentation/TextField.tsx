@@ -94,7 +94,7 @@ export function TextField({
           <textarea
             {...shared}
             rows={rows}
-            className={`${controlStyle} col-start-1 row-start-1 ${growWithText ? 'resize-none' : 'resize-y'}`}
+            className={`${controlStyle} col-start-1 row-start-1 ${growWithText ? 'resize-none overflow-y-hidden' : 'resize-y'}`}
             onChange={(event) => onChange(event.target.value)}
           />
         </div>

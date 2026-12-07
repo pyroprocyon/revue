@@ -2,7 +2,7 @@ import { REVIEW_BATCH_SIZE, REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '..
 import { cardNoun } from '../../../shared/ui/cardCount';
 import type { ReviewTopic } from '../application/reviews';
 
-export const statusPanel = 'rounded-card bg-surface p-compact-gutter py-6 shadow-control sm:p-8';
+export const statusPanel = 'rounded-card pearl-card p-compact-gutter py-6 sm:p-8';
 
 export function countDueCards(topics: readonly ReviewTopic[]) {
   return topics.reduce((count, topic) => count + topic.dueCards, 0);

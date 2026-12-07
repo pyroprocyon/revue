@@ -29,6 +29,7 @@ import { deferredPage } from '../shared/navigation/deferredPage';
 import { pageModule } from '../shared/navigation/usePageModule';
 import { SessionCheckScreen } from '../shared/ui/MessageScreen';
 import { LoadingPlaceholder, LoadingStatus } from '../shared/ui/LoadingFeedback';
+import { SharedPageFraming } from '../shared/ui/PublicPageSurface';
 import { WhenSlow } from '../shared/ui/WhenSlow';
 import { WorkspacePage } from '../shared/ui/WorkspacePage';
 import {
@@ -109,63 +110,65 @@ export function App() {
           <DeckProvider gateway={httpDecks}>
             <PublicContentProvider reader={httpPublicContent}>
               <ScrollOnNavigation />
-              <Routes>
-                <Route
-                  path="*"
-                  element={
-                    <Suspense fallback={<PublicRouterLoading />}>
-                      <PublicRoutes />
-                    </Suspense>
-                  }
-                />
-                <Route element={<AccountLayout pendingReads={PendingLoginReads} feedback={DeckUndoFeedback} />}>
-                  {mountBrowserPages(browserRoutes.accountPages, {
-                    today: <TodayPage />,
-                    published: (
-                      <DeferredWorkspacePage title="Reviewers">
-                        <PublishedPage />
-                      </DeferredWorkspacePage>
-                    ),
-                    account: (
-                      <DeferredWorkspacePage title="Your account" className="settings-page">
-                        <AccountPage />
-                      </DeferredWorkspacePage>
-                    ),
-                  })}
-                  <Route element={<LibraryBrowsingLayout />}>
-                    <Route element={<UnsavedDeckChanges />}>
-                      {mountBrowserPages(browserRoutes.libraryPages, {
-                        library: <LibraryRoute />,
-                        recentlyDeleted: (
-                          <DeferredWorkspacePage title="Recently deleted">
-                            <RecentlyDeletedPage />
-                          </DeferredWorkspacePage>
-                        ),
-                        newDeck: (
-                          <DeferredWorkspacePage title="Create a deck">
-                            <NewDeckPage />
-                          </DeferredWorkspacePage>
-                        ),
-                        deck: <DeckPage />,
-                        pasteCards: (
-                          <DeferredWorkspacePage title="Paste cards">
-                            <PasteCardsPage />
-                          </DeferredWorkspacePage>
-                        ),
-                      })}
+              <SharedPageFraming>
+                <Routes>
+                  <Route
+                    path="*"
+                    element={
+                      <Suspense fallback={<PublicRouterLoading />}>
+                        <PublicRoutes />
+                      </Suspense>
+                    }
+                  />
+                  <Route element={<AccountLayout pendingReads={PendingLoginReads} feedback={DeckUndoFeedback} />}>
+                    {mountBrowserPages(browserRoutes.accountPages, {
+                      today: <TodayPage />,
+                      published: (
+                        <DeferredWorkspacePage title="Reviewers">
+                          <PublishedPage />
+                        </DeferredWorkspacePage>
+                      ),
+                      account: (
+                        <DeferredWorkspacePage title="Your account" className="settings-page">
+                          <AccountPage />
+                        </DeferredWorkspacePage>
+                      ),
+                    })}
+                    <Route element={<LibraryBrowsingLayout />}>
+                      <Route element={<UnsavedDeckChanges />}>
+                        {mountBrowserPages(browserRoutes.libraryPages, {
+                          library: <LibraryRoute />,
+                          recentlyDeleted: (
+                            <DeferredWorkspacePage title="Recently deleted">
+                              <RecentlyDeletedPage />
+                            </DeferredWorkspacePage>
+                          ),
+                          newDeck: (
+                            <DeferredWorkspacePage title="Create a deck">
+                              <NewDeckPage />
+                            </DeferredWorkspacePage>
+                          ),
+                          deck: <DeckPage />,
+                          pasteCards: (
+                            <DeferredWorkspacePage title="Paste cards">
+                              <PasteCardsPage />
+                            </DeferredWorkspacePage>
+                          ),
+                        })}
+                      </Route>
                     </Route>
                   </Route>
-                </Route>
-                {mountBrowserPages(browserRoutes.redirects, { review: <Navigate to={TODAY_PATH} replace /> })}
-                <Route
-                  element={<AccountLayout focused loadingHeader={<ReviewHeading />} feedback={DeckUndoFeedback} />}
-                >
-                  {mountBrowserPages(browserRoutes.focusedPages, {
-                    reviewTopic: <DeferredReview />,
-                    startTopic: <DeferredReview includeNew />,
-                  })}
-                </Route>
-              </Routes>
+                  {mountBrowserPages(browserRoutes.redirects, { review: <Navigate to={TODAY_PATH} replace /> })}
+                  <Route
+                    element={<AccountLayout focused loadingHeader={<ReviewHeading />} feedback={DeckUndoFeedback} />}
+                  >
+                    {mountBrowserPages(browserRoutes.focusedPages, {
+                      reviewTopic: <DeferredReview />,
+                      startTopic: <DeferredReview includeNew />,
+                    })}
+                  </Route>
+                </Routes>
+              </SharedPageFraming>
               <PreloadCollectionPage />
             </PublicContentProvider>
           </DeckProvider>

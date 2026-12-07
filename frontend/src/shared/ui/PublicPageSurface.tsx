@@ -1,15 +1,25 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 
-type PublicPageSurfaceProps = {
-  className: string;
-  children: ReactNode;
-  softBackdrop?: boolean;
-};
+const SharedPageFramingContext = createContext(false);
 
-export function PublicPageSurface({ className, children, softBackdrop = false }: Readonly<PublicPageSurfaceProps>) {
+function PageFraming() {
+  return <div className="page-framing" aria-hidden="true" />;
+}
+
+export function SharedPageFraming({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    <div className="page-framing-scope">
+      <PageFraming />
+      <SharedPageFramingContext value={true}>{children}</SharedPageFramingContext>
+    </div>
+  );
+}
+
+export function PublicPageSurface({ className, children }: Readonly<{ className: string; children: ReactNode }>) {
+  const framingShared = useContext(SharedPageFramingContext);
   return (
     <div className={`public-page-surface ${className}`}>
-      <div className="page-framing" data-page-framing={softBackdrop ? 'soft' : undefined} aria-hidden="true" />
+      {!framingShared && <PageFraming />}
       {children}
     </div>
   );

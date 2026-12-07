@@ -32,7 +32,7 @@ export function savedReviewerTarget({
 }: SavedSet): SavedReviewerTarget {
   return { id, savedAt, reviewsPaused: Boolean(reviewsPaused), canSaveAgain: !retired && saveAllowed };
 }
-export const SAVED_SET_LIMIT = 50;
+export { SAVED_SET_LIMIT } from './savedSetLimit';
 export type LibraryFailureReason =
   | 'signed-out'
   | 'unavailable'

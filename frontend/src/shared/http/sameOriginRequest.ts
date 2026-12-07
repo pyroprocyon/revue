@@ -1,6 +1,7 @@
 import { sessionSnapshot } from '../navigation/sessionChanges';
 import { LEARNER_HEADER } from './collectionReadPaths';
-import { takeCollectionStartup } from './collectionStartup';
+import { type StartupRead, takeCollectionStartup } from './collectionStartup';
+import { takePublicStartup } from './publicStartup';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -8,22 +9,33 @@ const CSRF_PATH = '/api/v1/auth/csrf';
 type CsrfToken = { token: string; headerName: string; username?: string | null };
 
 export function sameOriginRequest(path: string, init: RequestInit = {}): Promise<Response> {
-  const startupResponse =
-    init.method === undefined && init.headers === undefined
-      ? takeCollectionStartup(path, init.signal ?? undefined)
-      : undefined;
-  return startupResponse ? startupResponse.then((response) => response ?? request(path, init)) : request(path, init);
+  const startupRead = init.method === undefined && init.headers === undefined ? takeCollectionStartup(path) : undefined;
+  return startupReadOrRequest(startupRead, path, init);
+}
+
+export function sameOriginPublicRead(path: string, init: RequestInit = {}): Promise<Response> {
+  return startupReadOrRequest(takePublicStartup(path), path, init);
+}
+
+function startupReadOrRequest(startupRead: StartupRead | undefined, path: string, init: RequestInit) {
+  if (!startupRead) return request(path, init);
+  const signal = requestSignal(init.signal);
+  const stop = () => startupRead.controller.abort(signal.reason);
+  signal.addEventListener('abort', stop, { once: true });
+  if (signal.aborted) stop();
+  return startupRead.response.then((response) => {
+    signal.throwIfAborted();
+    return response ?? request(path, init);
+  });
 }
 
 function request(path: string, init: RequestInit): Promise<Response> {
-  return fetch(path, {
-    credentials: 'same-origin',
-    cache: 'no-store',
-    ...init,
-    signal: init.signal
-      ? AbortSignal.any([init.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])
-      : AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
+  return fetch(path, { credentials: 'same-origin', cache: 'no-store', ...init, signal: requestSignal(init.signal) });
+}
+
+function requestSignal(signal?: AbortSignal | null) {
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
 let currentToken: { session: string; request: Promise<CsrfToken> } | null = null;
@@ -101,8 +113,8 @@ async function rejectedForSession(rejection: Response): Promise<Response> {
 }
 
 export async function sameOriginLearnerRead(path: string, username: string, signal?: AbortSignal): Promise<Response> {
-  const startupResponse = await takeCollectionStartup(path, signal, username);
-  const response = startupResponse ?? (await request(path, { headers: { [LEARNER_HEADER]: username }, signal }));
+  const init = { headers: { [LEARNER_HEADER]: username }, signal };
+  const response = await startupReadOrRequest(takeCollectionStartup(path, username), path, init);
   return response.status === 403 ? rejectedForSession(response) : response;
 }
 

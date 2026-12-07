@@ -268,6 +268,19 @@ describe('session-dependent navigation', () => {
     expect(router.state.location.pathname).toBe('/how-it-works');
   });
 
+  it('keeps the same backdrop when Help switches to the signed-in workspace', async () => {
+    const session = pendingSession();
+    renderApp('/help');
+    await screen.findByRole('heading', { level: 1, name: 'Help' });
+    const [backdrop] = document.querySelectorAll('.page-framing');
+    expect(backdrop).toBeDefined();
+
+    await session.finish(true);
+    await screen.findByRole('link', { name: 'Account' });
+    expect(document.querySelectorAll('.page-framing')).toHaveLength(1);
+    expect(document.querySelector('.page-framing')).toBe(backdrop);
+  });
+
   it('retains confirmed public navigation through a failed recheck and updates after confirmed sign-out', async () => {
     const session = pendingSession();
     renderApp('/sets');

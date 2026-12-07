@@ -14,7 +14,8 @@ import {
   type RecoveryPage,
 } from '../application/decks';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
-import { cardsReadPath, collectionPath } from '../../../shared/http/collectionReadPaths';
+import { DECK_LIST_PATH, cardsReadPath, collectionPath } from '../../../shared/http/collectionReadPaths';
+import { startupRequestTime } from '../../../shared/http/collectionStartup';
 import {
   answeredByOlderServer,
   isOutdatedPageRefusal,
@@ -166,8 +167,9 @@ async function readRecentlyDeleted(username: string, signal?: AbortSignal): Prom
 export const httpDecks: DeckGateway = {
   prepareWrite: prepareCsrfToken,
   async list(username, signal) {
-    const requestedAt = Date.now();
-    const response = await checked(await sameOriginLearnerRead('/api/v1/decks', username, signal));
+    const appRequestedAt = Date.now();
+    const response = await checked(await sameOriginLearnerRead(DECK_LIST_PATH, username, signal));
+    const requestedAt = startupRequestTime(response) ?? appRequestedAt;
     const result = (await response.json()) as { items: Deck[]; serverTime: string; undoableDeletions?: DeletionDto[] };
     return {
       items: result.items,

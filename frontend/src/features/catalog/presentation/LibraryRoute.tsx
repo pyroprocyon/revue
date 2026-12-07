@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useOutletContext, useSearchParams } from 'react-router';
 import { LibraryFailure, type ReviewGroup } from '../application/library';
+import { libraryShelfQuery } from '../../../shared/http/collectionReadPaths';
 import { useDecks, useSavedSetCards } from './useDecks';
 import { savedReviewerCardQuery, useSavedSet, useSavedSets } from './useSavedSets';
 import type { LibraryBrowsing } from './LibraryBrowsingLayout';
@@ -30,8 +31,8 @@ export function LibraryRoute() {
   const { username } = useOutletContext<LibraryBrowsing>();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
-  const after = params.get('after') ?? undefined;
-  const data = useLibraryRouteData(username, params, after);
+  const { after, group } = libraryShelfQuery(params);
+  const data = useLibraryRouteData(username, params, after, group);
   const view = useLibraryPage(!data.browsingSet);
   const { removed, setRemoved } = useRemovalNotice(data.browsingSet);
   function onRemoved(title: string, restoreFocus: boolean) {
@@ -91,8 +92,7 @@ export function LibraryRoute() {
   );
 }
 
-function useLibraryRouteData(username: string, params: URLSearchParams, after: string | undefined) {
-  const group: ReviewGroup = params.get('setStatus') === 'paused' ? 'paused' : 'active';
+function useLibraryRouteData(username: string, params: URLSearchParams, after: string | undefined, group: ReviewGroup) {
   const linkedId = params.get('shelf') === 'saved' ? params.get('set') : null;
   const browsingSet = linkedId !== null;
   const library = useSavedSets(username, after, group, !browsingSet);

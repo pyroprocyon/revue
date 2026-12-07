@@ -141,6 +141,19 @@ describe('saved daily study', () => {
     }
   });
 
+  it('keeps one backdrop on screen when a review hands back to Today', async () => {
+    api(ready);
+    renderApp('/review/set-1/start');
+    await screen.findByRole('button', { name: 'Show answer' });
+    const [backdrop] = document.querySelectorAll('.page-framing');
+    expect(backdrop).toBeDefined();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Finish for now' }));
+    await screen.findByRole('heading', { level: 1, name: 'Your review' });
+    expect(document.querySelectorAll('.page-framing')).toHaveLength(1);
+    expect(document.querySelector('.page-framing')).toBe(backdrop);
+  });
+
   it('keeps an unfinished fresh review on Today across a reload and clears it when no cards remain', async () => {
     const fresh = { ...ready, dueCards: 0, newCards: 1, topics: [], topicTitle: 'Plant life' };
     const server = api(fresh);

@@ -8,7 +8,7 @@ export function SampleCard() {
   return (
     <figure
       aria-labelledby={captionId}
-      className="pearl-card pearl-card-elevated landing-sample-card relative min-w-0 rounded-card"
+      className="pearl-card-finish pearl-card-elevated landing-sample-card relative min-w-0 rounded-card"
     >
       <figcaption
         id={captionId}

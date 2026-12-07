@@ -335,7 +335,7 @@ export function PastePreview({
                 aria-label="Cards to import"
                 data-wide={wide || undefined}
                 data-phone-actions={!wide || undefined}
-                className={`paste-preview-list @container/preview grid ${rows.length > 0 ? 'deck-card-list rounded-card bg-surface p-1 shadow-control' : ''}`}
+                className={`paste-preview-list @container/preview grid ${rows.length > 0 ? 'deck-card-list rounded-card pearl-card-finish p-1' : ''}`}
               >
                 {items.map(renderItem)}
               </ol>

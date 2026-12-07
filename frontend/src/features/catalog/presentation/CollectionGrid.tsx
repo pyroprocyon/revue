@@ -96,7 +96,7 @@ function CollectionTile({
 }>) {
   const countId = useId();
   return (
-    <li className={actions ? 'relative min-w-0' : 'min-w-0'}>
+    <li className={`min-w-0 ${actions ? 'relative' : ''} ${item.archived ? '' : 'pearl-tile-drop'}`}>
       <Link
         ref={linkRef}
         to={item.to}
@@ -106,7 +106,7 @@ function CollectionTile({
         data-library-deck={item.id}
         data-saved={item.saved ? '' : undefined}
         onClick={onOpen}
-        className={`pressable flex h-full min-h-24 min-w-0 flex-col justify-between gap-3 rounded-control px-5 py-4 ${item.archived ? 'bg-subtle text-muted' : 'neutral-control-gradient shadow-control hover:shadow-card'} ${kind === 'subjects' ? 'border border-saved-set/25 bg-surface' : ''}`}
+        className={`pressable flex h-full min-h-24 min-w-0 flex-col justify-between gap-3 rounded-control px-5 py-4 ${item.archived ? 'bg-subtle text-muted' : 'pearl-tile pearl-card-tinted-wash'}`}
       >
         {item.icon}
         <CollectionTitle as={kind ? 'h2' : 'h3'} title={item.title} />

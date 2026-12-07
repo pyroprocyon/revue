@@ -659,14 +659,14 @@
   .landing-intro,
   .landing-benefits {
     width: 100%;
-    max-width: 64rem;
     margin-inline: auto;
   }
 
   .landing-intro {
+    max-width: 72rem;
     grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
     align-items: start;
-    gap: 2rem;
+    gap: clamp(3rem, 5vw, 5.5rem);
   }
 
   .landing-hero {
@@ -685,7 +685,7 @@
   }
 
   .landing-message {
-    margin-top: 1.5rem;
+    margin-top: 2rem;
   }
 
   .landing-lead {
@@ -744,6 +744,7 @@
   .landing-benefits {
     --benefit-art-width: 9.5rem;
     --benefit-art-height: 6.5rem;
+    margin-top: clamp(3.5rem, 7dvh, 5.5rem);
   }
 
   .landing-benefits li {
@@ -776,9 +777,29 @@
     margin-top: .5rem;
   }
 
+  .landing-message {
+    margin-top: 1.5rem;
+  }
+
   .landing-benefits {
     --benefit-art-width: 8.25rem;
     --benefit-art-height: 5.5rem;
     margin-top: 2.5rem;
+  }
+}
+
+@media (width >= 80rem) and (54rem < height <= 58rem) {
+  .landing-content {
+    padding-block: 2.5rem .375rem;
+  }
+
+  .landing-benefits {
+    margin-top: 3rem;
+  }
+}
+
+@media (width >= 80rem) and (height >= 60rem) {
+  .landing-benefits {
+    margin-top: clamp(5rem, 10dvh, 8rem);
   }
 }

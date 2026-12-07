@@ -28,9 +28,7 @@ export function StudyLayout({
   return (
     <div className="workspace-container">
       {trial ? (
-        <PublicPageSurface className={`${layoutClass} public-trial-layout`} softBackdrop>
-          {content}
-        </PublicPageSurface>
+        <PublicPageSurface className={`${layoutClass} public-trial-layout`}>{content}</PublicPageSurface>
       ) : (
         <div className={layoutClass}>{content}</div>
       )}

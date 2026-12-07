@@ -175,6 +175,39 @@ test('cold Library verifies the session while the app bundle downloads', async (
   }
 });
 
+test('cold Library starts its shelf reads and page code while the app bundle downloads', async ({ page }) => {
+  const app = holdResponse();
+  const shelfReads: string[] = [];
+  await page.addInitScript(() => localStorage.setItem('revue.signed-in-hint', 'true'));
+  await page.route('**/assets/index-*.js', async (route) => {
+    await app.pending;
+    await route.continue();
+  });
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'startup_learner' } }));
+  await page.route('**/api/v1/decks', (route) => {
+    shelfReads.push(`decks for ${route.request().headers()['x-revue-learner']}`);
+    return route.fulfill({ json: { items: [{ id: '7', title: 'Biology notes', cardCount: 1, archived: false }] } });
+  });
+  await page.route('**/api/v1/me/saved-sets?*', (route) => {
+    const { search } = new URL(route.request().url());
+    shelfReads.push(`saved ${search} for ${route.request().headers()['x-revue-learner']}`);
+    return route.fulfill({ json: { items: [], nextCursor: null } });
+  });
+  try {
+    await page.goto('/library', { waitUntil: 'commit' });
+    await expect.poll(() => shelfReads.length).toBe(2);
+    await expect(page.locator('link[rel="modulepreload"][href*="/LibraryPage-"]')).not.toHaveCount(0);
+  } finally {
+    app.release();
+  }
+  await expect(page.getByRole('link', { name: 'Open Biology notes' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(shelfReads.toSorted()).toEqual([
+    'decks for startup_learner',
+    'saved ?limit=50&paused=false for startup_learner',
+  ]);
+});
+
 test('a rejected startup saved shelf read rechecks the signed-in learner', async ({ page }) => {
   const app = holdResponse();
   const shelfLearners: (string | undefined)[] = [];
@@ -222,6 +255,82 @@ test('a rejected startup saved shelf read rechecks the signed-in learner', async
   } finally {
     app.release();
   }
+});
+
+test('cold reviewer preview reads its trial cards and the session while the app bundle downloads', async ({ page }) => {
+  const app = holdResponse();
+  const reads: string[] = [];
+  await page.route('**/assets/index-*.js', async (route) => {
+    await app.pending;
+    await route.continue();
+  });
+  await page.route('**/api/v1/auth/session', (route) => {
+    reads.push('session');
+    return route.fulfill({ json: { signedIn: false } });
+  });
+  await page.route(`**/api/v1/public-sets/${historySet.setKey}/demo-cards`, (route) => {
+    reads.push(`cards as ${route.request().headers().accept}`);
+    return route.fulfill({ json: historyCards });
+  });
+  await page.addInitScript(observeStartup, reviewerPreviewRoute);
+  try {
+    await page.goto(reviewerPreviewRoute.path, { waitUntil: 'commit' });
+    await expect.poll(() => reads.toSorted()).toEqual(['cards as application/json', 'session']);
+  } finally {
+    app.release();
+  }
+  await expect(page.getByRole('link', { name: 'Try 5 cards', exact: true })).toBeVisible();
+  await page.waitForFunction(() => performance.getEntriesByName('startup-settled').length > 0);
+  await page.waitForLoadState('networkidle');
+  expect(reads.toSorted()).toEqual(['cards as application/json', 'session']);
+});
+
+test('cold Trial reads its cards and the session while the app bundle downloads', async ({ page }) => {
+  const app = holdResponse();
+  const reads: string[] = [];
+  await page.route('**/assets/index-*.js', async (route) => {
+    await app.pending;
+    await route.continue();
+  });
+  await page.route('**/api/v1/auth/session', (route) => {
+    reads.push('session');
+    return route.fulfill({ json: { signedIn: false } });
+  });
+  await page.route(`**/api/v1/public-sets/${historySet.setKey}/demo-cards`, (route) => {
+    reads.push(`cards as ${route.request().headers().accept}`);
+    return route.fulfill({ json: historyCards });
+  });
+  try {
+    await page.goto(`/sets/${historySet.setKey}/try`, { waitUntil: 'commit' });
+    await expect.poll(() => reads.toSorted()).toEqual(['cards as application/json', 'session']);
+  } finally {
+    app.release();
+  }
+  await expect(page.locator(reviewCardHeading)).toHaveText(historyCards.cards[0].question);
+  await page.waitForLoadState('networkidle');
+  expect(reads.toSorted()).toEqual(['cards as application/json', 'session']);
+});
+
+test('a public startup session answer is checked again after another tab changes the session', async ({ page }) => {
+  const app = holdResponse();
+  let sessionReads = 0;
+  await page.route('**/assets/index-*.js', async (route) => {
+    await app.pending;
+    await route.continue();
+  });
+  await page.route('**/api/v1/auth/session', (route) => {
+    sessionReads++;
+    return route.fulfill({ json: { signedIn: false } });
+  });
+  try {
+    await page.goto('/help', { waitUntil: 'commit' });
+    await expect.poll(() => sessionReads).toBe(1);
+    await page.evaluate(() => localStorage.setItem('revue.session-revision', 'changed-in-another-tab'));
+  } finally {
+    app.release();
+  }
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect.poll(() => sessionReads).toBe(2);
 });
 
 test('cold Home preloads its page and announces a slow public route', async ({ page }) => {
