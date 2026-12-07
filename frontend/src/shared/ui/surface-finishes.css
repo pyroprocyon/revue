@@ -62,17 +62,17 @@ html:has(.page-framing) {
 
 :root {
   --pearl-card-edge: linear-gradient(142deg, #bcc9e1 3%, #e9efff 20%, #f4f4fb 51%, #ccd2e8);
-  --pearl-card-plain-fill: linear-gradient(134deg, var(--color-surface) 25%, #fdfdff 78%, #f4f6fc);
   --pearl-card-highlight: #fff;
   --pearl-card-drop: 0 9px 20px -15px #23397069;
 }
 
 @utility pearl-card-finish {
   border: 1px solid transparent;
+  /* A background layer above another must be an image, so the white fill is a one-color gradient. */
   background:
-    var(--pearl-card-fill, var(--pearl-card-plain-fill)) padding-box,
+    linear-gradient(var(--color-surface), var(--color-surface)) padding-box,
     var(--pearl-card-edge) border-box;
-  box-shadow: var(--pearl-card-shadow, inset 0 1px 0 var(--pearl-card-highlight), var(--pearl-card-drop));
+  box-shadow: var(--pearl-card-shadow, var(--pearl-card-drop));
 
   @variant plain-surfaces {
     border-color: var(--color-line);
@@ -85,7 +85,7 @@ html:has(.page-framing) {
   }
 }
 
-/* On squircle corners, Chromium records a border, inset shadow, spread shadow or padding-box fill in 0.2 to 1.2 ms per element at 4× CPU, against about 0.08 ms for fills and unspread shadows. Cards and tiles draw the same pearl edge from fills, and a round-cornered box behind them casts the spread drop, whose 20px blur hides the corner shape. A card that scrolls or clips its content, or uses its own ::after, keeps pearl-card-finish, because these boxes would scroll, be clipped or be replaced. */
+/* On squircle corners, Chromium records a border, inset shadow, spread shadow or padding-box fill in 0.2 to 1.2 ms per element at 4× CPU, against about 0.08 ms for fills and unspread shadows. Cards and tiles draw the same pearl edge from fills, and a round-cornered box behind them casts the spread drop, whose 20px blur hides the corner shape. A card that scrolls or clips its content, or uses its own ::after, keeps pearl-card-finish, because these boxes would scroll, be clipped or be replaced. On a phone, a gradient fill inside the squircle, even a one-color one, rastered the Account card 3 to 7 ms slower than a plain color. */
 .pearl-card,
 .pearl-tile {
   position: relative;
@@ -96,12 +96,11 @@ html:has(.page-framing) {
   &::before {
     content: '';
     position: absolute;
-    inset: 1px 0 0;
+    inset: 0;
     z-index: -1;
     border-radius: max(0px, calc(var(--surface-radius) - 1px));
     corner-shape: inherit;
-    background: var(--pearl-card-fill, var(--pearl-card-plain-fill)) 0 -1px / 100% calc(100% + 1px);
-    box-shadow: 0 -1px 0 var(--pearl-card-highlight);
+    background: var(--color-surface);
     pointer-events: none;
   }
 
@@ -119,6 +118,12 @@ html:has(.page-framing) {
   }
 }
 
+.pearl-tile::before {
+  inset: 1px 0 0;
+  background: var(--pearl-card-fill, var(--color-surface)) 0 -1px / 100% calc(100% + 1px);
+  box-shadow: 0 -1px 0 var(--pearl-card-highlight);
+}
+
 @utility pearl-tile-drop {
   border-radius: var(--radius-control);
   box-shadow: var(--pearl-card-drop);
@@ -128,13 +133,15 @@ html:has(.page-framing) {
   }
 }
 
+/* Only a band below the card shows the drop, and Chromium rasters the blur across the caster's whole area, so the caster covers just the bottom. */
 .pearl-card,
 .pearl-tile-drop-behind {
   &::after {
     content: '';
     position: absolute;
-    inset: -1px;
+    inset: auto -1px -1px;
     z-index: -2;
+    block-size: min(calc(100% + 2px), calc(var(--surface-radius) + 3rem));
     border-radius: var(--surface-radius);
     box-shadow: var(--pearl-card-drop);
     pointer-events: none;
