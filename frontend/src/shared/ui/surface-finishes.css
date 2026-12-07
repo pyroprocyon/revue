@@ -33,7 +33,7 @@ html:has(.page-framing) {
     clip-path: shape(from 14% 100%, curve to 100% 7% with 59% 100% / 80% -10%, line to 100% 100%, close);
   }
 
-  .page-framing-scope:has(.study-layout) > &::before {
+  &[data-page-framing='soft']::before {
     opacity: 0.68;
   }
 

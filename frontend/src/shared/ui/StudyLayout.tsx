@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { headerRow, publicPageColumn, readingColumn, readingHeader, SkipToContent } from './LayoutParts';
-import { PublicPageSurface } from './PublicPageSurface';
+import { PublicPageSurface, useSoftPageFraming } from './PublicPageSurface';
 
 /** Focused practice fills a phone when content fits, and grows with long or enlarged text. */
 export function StudyLayout({
@@ -8,6 +8,7 @@ export function StudyLayout({
   children,
   trial,
 }: Readonly<{ top: ReactNode; children: ReactNode; trial?: boolean }>) {
+  useSoftPageFraming();
   const header = trial ? `${publicPageColumn} ${headerRow}` : readingHeader;
   const layoutClass = 'study-layout flex min-h-[var(--page-height)] flex-col';
   const content = (

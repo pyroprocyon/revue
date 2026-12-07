@@ -1,22 +1,34 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useState, type ReactNode } from 'react';
 
-const SharedPageFramingContext = createContext(false);
+type SoftenWhileMounted = () => () => void;
 
-function PageFraming() {
-  return <div className="page-framing" aria-hidden="true" />;
+const SharedPageFramingContext = createContext<SoftenWhileMounted | null>(null);
+
+function PageFraming({ soft = false }: Readonly<{ soft?: boolean }>) {
+  return <div className="page-framing" data-page-framing={soft ? 'soft' : undefined} aria-hidden="true" />;
 }
 
 export function SharedPageFraming({ children }: Readonly<{ children: ReactNode }>) {
+  const [softScreens, setSoftScreens] = useState(0);
+  const softenWhileMounted = useCallback<SoftenWhileMounted>(() => {
+    setSoftScreens((count) => count + 1);
+    return () => setSoftScreens((count) => count - 1);
+  }, []);
   return (
     <div className="page-framing-scope">
-      <PageFraming />
-      <SharedPageFramingContext value={true}>{children}</SharedPageFramingContext>
+      <PageFraming soft={softScreens > 0} />
+      <SharedPageFramingContext value={softenWhileMounted}>{children}</SharedPageFramingContext>
     </div>
   );
 }
 
+export function useSoftPageFraming() {
+  const softenWhileMounted = useContext(SharedPageFramingContext);
+  useLayoutEffect(() => softenWhileMounted?.(), [softenWhileMounted]);
+}
+
 export function PublicPageSurface({ className, children }: Readonly<{ className: string; children: ReactNode }>) {
-  const framingShared = useContext(SharedPageFramingContext);
+  const framingShared = useContext(SharedPageFramingContext) !== null;
   return (
     <div className={`public-page-surface ${className}`}>
       {!framingShared && <PageFraming />}
