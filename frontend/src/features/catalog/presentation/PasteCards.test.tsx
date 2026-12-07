@@ -1,5 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { preloadWorkspacePage } from '../../../app/App';
+import { saveSignedInHint } from '../../../shared/navigation/signedInHint';
 import { jsonResponse, renderApp, requestBodyJson } from '../../../test/renderApp';
 import { wideLayout } from '../../../test/wideLayout';
 
@@ -104,10 +106,21 @@ function previewRow(name: RegExp) {
   return screen.getByRole('button', { name });
 }
 
-describe('paste import', () => {
-  beforeAll(async () => {
-    await import('./PasteCardsPage');
-  });
+// React keeps a suspended page's loading state for up to 300 ms after its code arrives, so App's preload must hold
+// the page before the first test renders it.
+async function loadPastePageIntoApp() {
+  saveSignedInHint(true);
+  preloadWorkspacePage({ pathname: pastePage, search: '' });
+  saveSignedInHint(false);
+  await import('./PasteCardsPage');
+}
+
+// CI runs these tests beside the backend suite. In a failing run on December 7, 2026, this file took 33.0 s against
+// 4.9 s locally, and its first test went past the 5 s default at 5.1 s.
+const ciRunnerTestTimeoutMs = 10_000;
+
+describe('paste import', { timeout: ciRunnerTestTimeoutMs }, () => {
+  beforeAll(loadPastePageIntoApp);
 
   it('counts the pasted cards, opens the incomplete one and imports the fixed cards in one request', async () => {
     const server = fakeDeckServer();
