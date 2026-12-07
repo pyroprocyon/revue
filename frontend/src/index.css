@@ -1158,6 +1158,17 @@
   }
 }
 
+@media (forced-colors: active) {
+  /* Forced colors remove the selected tab's fill. Chromium also draws a Canvas backplate behind text, which hid SelectedItemText on a SelectedItem fill, so the selected tab opts out and sets system colors itself. */
+  .workspace-layout :is(.workspace-link, .workspace-help)[aria-current='page'] {
+    forced-color-adjust: none;
+    background-color: SelectedItem;
+    background-image: none;
+    color: SelectedItemText;
+    outline-color: Highlight;
+  }
+}
+
 /*
  * Revue's design tokens (plan section 12), named by role so a dark theme later only needs new
  * values. Surfaces and soft shadows separate components; focus outlines remain explicit.

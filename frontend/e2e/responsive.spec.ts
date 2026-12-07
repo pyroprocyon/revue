@@ -888,6 +888,53 @@ test('forced colors keeps the answer ratings visibly separate and keyboard acces
   }
 });
 
+test('forced colors marks the selected workspace destination on phones, tablets and desktop', async ({
+  page,
+  pilot,
+}) => {
+  await openSignup(page, pilot.signupUrl);
+  await page.getByLabel('Username').fill(`forced_${randomUUID().slice(0, 16)}`);
+  const password = randomUUID();
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByLabel('Confirm password').fill(password);
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(page).toHaveURL(/\/today$/);
+  await page.emulateMedia({ forcedColors: 'active' });
+  const [selectedFill, selectedText] = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'forced-color-adjust: none; background-color: SelectedItem; color: SelectedItemText';
+    document.body.append(probe);
+    const { backgroundColor, color } = getComputedStyle(probe);
+    probe.remove();
+    return [backgroundColor, color];
+  });
+  const navigation = page.getByRole('navigation', { name: 'Your workspace' });
+
+  for (const [width, height] of [
+    [390, 844],
+    [820, 1180],
+    [1366, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await navigation.getByRole('link', { name: 'Library', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Library', exact: true })).toBeVisible();
+    const selected = navigation.getByRole('link', { name: 'Library', exact: true });
+    await expect(selected).toHaveAttribute('aria-current', 'page');
+    await expect(selected).toHaveCSS('background-color', selectedFill);
+    await expect(selected).toHaveCSS('color', selectedText);
+    await expect(navigation.getByRole('link', { name: 'Today', exact: true })).not.toHaveCSS(
+      'background-color',
+      selectedFill,
+    );
+  }
+
+  await page.getByRole('link', { name: 'Help', exact: true }).click();
+  const help = page.getByRole('link', { name: 'Help', exact: true });
+  await expect(help).toHaveAttribute('aria-current', 'page');
+  await expect(help).toHaveCSS('background-color', selectedFill);
+  await expect(help).toHaveCSS('background-image', 'none');
+});
+
 test('compact account controls remain reachable at supported widths', async ({ page, pilot }) => {
   await openSignup(page, pilot.signupUrl);
   const username = `layout_${randomUUID().replaceAll('-', '').slice(0, 24)}`;
