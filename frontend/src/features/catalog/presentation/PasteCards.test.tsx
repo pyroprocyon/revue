@@ -106,8 +106,8 @@ function previewRow(name: RegExp) {
   return screen.getByRole('button', { name });
 }
 
-// React keeps a suspended page's loading state for up to 300 ms after its code arrives, so App's preload must hold
-// the page before the first test renders it.
+// React shows a suspended page's loading state for at least 300 ms, so App's preload must hold the page before the
+// first test renders it.
 async function loadPastePageIntoApp() {
   saveSignedInHint(true);
   preloadWorkspacePage({ pathname: pastePage, search: '' });
@@ -115,8 +115,8 @@ async function loadPastePageIntoApp() {
   await import('./PasteCardsPage');
 }
 
-// CI runs these tests beside the backend suite. In a failing run on December 7, 2026, this file took 33.0 s against
-// 4.9 s locally, and its first test went past the 5 s default at 5.1 s.
+// CI runs these tests beside the backend suite. In a failing run on December 7, 2026, this file's tests took 33.0 s
+// against about 3.9 s locally, and Vitest stopped the first one at the 5 s default.
 const ciRunnerTestTimeoutMs = 10_000;
 
 describe('paste import', { timeout: ciRunnerTestTimeoutMs }, () => {
