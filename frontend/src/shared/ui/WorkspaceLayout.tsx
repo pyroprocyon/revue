@@ -93,35 +93,39 @@ export function WorkspaceLayout({
         data-heading-help={Boolean(today || published) || undefined}
         data-help-page={Boolean(help) || undefined}
       >
-        <header className="workspace-chrome page-gutters">
-          <div className={hasPhoneLibraryBack ? 'workspace-brand workspace-brand-replaced-by-back' : 'workspace-brand'}>
-            <HomeLink to={TODAY_PATH} compact />
-          </div>
-          {hasPhoneLibraryBack && (
-            <NavigationLink
-              to={backTo}
-              state={backState && { previousCursors: backState.previousCursors }}
-              back
-              aria-label="Back to Library"
-              className="workspace-back"
-              inert={navigationDisabled}
-              onClick={goBack}
+        <div className="workspace-panel pearl-card rounded-card">
+          <header className="workspace-chrome page-gutters">
+            <div
+              className={hasPhoneLibraryBack ? 'workspace-brand workspace-brand-replaced-by-back' : 'workspace-brand'}
             >
-              Library
-            </NavigationLink>
-          )}
-          <nav aria-label="Your workspace" className="workspace-navigation" inert={navigationDisabled}>
-            {destinations.map(({ to, label, icon: Icon }) => (
-              <NavLink key={to} to={to} aria-label={label} className={navigationLink} onClick={openAfterCheck(to)}>
-                <span className="workspace-link-content">
-                  <Icon aria-hidden="true" className="size-5 shrink-0" />
-                  <span>{label}</span>
-                </span>
-              </NavLink>
-            ))}
-          </nav>
-          <WorkspaceHelpLink showLabelOnPhone={account !== null} />
-        </header>
+              <HomeLink to={TODAY_PATH} compact />
+            </div>
+            {hasPhoneLibraryBack && (
+              <NavigationLink
+                to={backTo}
+                state={backState && { previousCursors: backState.previousCursors }}
+                back
+                aria-label="Back to Library"
+                className="workspace-back"
+                inert={navigationDisabled}
+                onClick={goBack}
+              >
+                Library
+              </NavigationLink>
+            )}
+            <nav aria-label="Your workspace" className="workspace-navigation" inert={navigationDisabled}>
+              {destinations.map(({ to, label, icon: Icon }) => (
+                <NavLink key={to} to={to} aria-label={label} className={navigationLink} onClick={openAfterCheck(to)}>
+                  <span className="workspace-link-content">
+                    <Icon aria-hidden="true" className="size-5 shrink-0" />
+                    <span>{label}</span>
+                  </span>
+                </NavLink>
+              ))}
+            </nav>
+            <WorkspaceHelpLink showLabelOnPhone={account !== null} />
+          </header>
+        </div>
         <main id="main-content" tabIndex={-1} className="workspace-content page-gutters @container outline-none">
           <div className="mx-auto w-full @min-[64rem]/workspace:max-w-wide @min-[64rem]/workspace:pt-6">{children}</div>
         </main>
