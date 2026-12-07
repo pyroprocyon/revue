@@ -11,7 +11,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
-import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 
 /**
  * Starts the whole app against PostgreSQL 18.6 in Docker. Startup runs every Flyway migration, so a broken migration
@@ -46,9 +45,6 @@ class FlywayMigrationTests {
 
     @Test
     void springSessionSavesAndReadsSessionsInTheMigratedTables() {
-        // The JDBC store, not an in-memory one, so logins survive a backend restart.
-        assertThat(sessions).isInstanceOf(JdbcIndexedSessionRepository.class);
-
         String sessionId = saveAndReload(sessions);
 
         Integer sessionRows = jdbc
@@ -58,6 +54,7 @@ class FlywayMigrationTests {
                 + " ON a.session_primary_id = s.primary_id WHERE s.session_id = ?",
             Integer.class,
             sessionId);
+        // The JDBC store, not an in-memory one, so logins survive a backend restart.
         assertThat(sessionRows).isEqualTo(1);
         assertThat(attributeRows).isEqualTo(1);
 

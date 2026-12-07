@@ -23,7 +23,6 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.HtmlUtils;
 import tools.jackson.databind.json.JsonMapper;
@@ -139,7 +138,7 @@ class ReviewerPreviewFilter extends OncePerRequestFilter {
         }
         try {
             return shortLink ? publicSets.summaryByShareCode(identifier) : publicSets.summary(identifier);
-        } catch (CannotCreateTransactionException | DataAccessResourceFailureException _) {
+        } catch (DataAccessResourceFailureException _) {
             // The static app can still open and retry its catalog request after the database wakes up.
             return Optional.empty();
         } finally {

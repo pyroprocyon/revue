@@ -20,10 +20,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -612,7 +614,7 @@ public class JdbcDeckStore implements DeckStore {
                 deletion.deckId(),
                 deletion.requestId());
             if (!ids.isEmpty()) {
-                deleteSelectedCards(deletion.owner(), ids);
+                deleteSelectedCards(deletion, ids);
             }
         }
     }
@@ -878,8 +880,7 @@ public class JdbcDeckStore implements DeckStore {
                 .addValue("deckId", deckId)
                 .addValue(CARD_IDS, ids));
         requireDeletionSize(hidden, ids.size());
-        ids.forEach(
-            id -> logAfterCommit("card.deletion_scheduled", "card", id.toString(), owner, PRESENT, PENDING_DELETION));
+        logCardDeletion("card.deletion_scheduled", deckId, requestId, hidden, owner, PRESENT, PENDING_DELETION);
         return receipt;
     }
 
@@ -974,18 +975,19 @@ public class JdbcDeckStore implements DeckStore {
         var parameters = new MapSqlParameterSource(CARD_IDS, ids).addValue(DECK_ID, deckId)
             .addValue(REQUEST, requestId);
         if (!receipt.restored()) {
-            var restored = named.queryForList("""
+            int restored = named.update("""
                 update cards set deletion_id = null, retired_at = null
-                where deck_id = :deck_id and deletion_id = :request and id in (:cardIds) returning id
-                """, parameters, String.class);
+                where deck_id = :deck_id and deletion_id = :request and id in (:cardIds)
+                """, parameters);
             jdbc.update("""
                 update card_deletions r set restored_at = ?
                 where r.deck_id = ? and r.request_id = ? and r.purged_at is null and not exists (
                     select 1 from cards c where c.deck_id = r.deck_id and c.deletion_id = r.request_id
                 )
                 """, databaseTime(now), deckId, requestId);
-            restored
-                .forEach(id -> logAfterCommit("card.deletion_undone", "card", id, owner, PENDING_DELETION, PRESENT));
+            if (restored > 0) {
+                logCardDeletion("card.deletion_undone", deckId, requestId, restored, owner, PENDING_DELETION, PRESENT);
+            }
         }
         int available = named.queryForObject("""
             select count(*) from cards where deck_id = :deck_id and id in (:cardIds) and retired_at is null
@@ -1016,13 +1018,21 @@ public class JdbcDeckStore implements DeckStore {
             """, parameters, (row, index) -> new CardDeleteTarget(row.getLong("id"), row.getInt(CONTENT_VERSION)));
     }
 
-    private void deleteSelectedCards(UUID owner, List<Long> ids) {
+    private void deleteSelectedCards(ExpiredCardDeletion deletion, List<Long> ids) {
         var parameters = new MapSqlParameterSource(CARD_IDS, ids);
         named.update("delete from review_logs where card_id in (:cardIds)", parameters);
         named.update("delete from schedules where card_id in (:cardIds)", parameters);
-        var deleted = named
-            .queryForList("delete from cards where id in (:cardIds) returning id", parameters, String.class);
-        deleted.forEach(id -> logAfterCommit("card.deleted", "card", id, owner, PENDING_DELETION, ABSENT));
+        int deleted = named.update("delete from cards where id in (:cardIds)", parameters);
+        if (deleted > 0) {
+            logCardDeletion(
+                "card.deleted",
+                deletion.deckId(),
+                deletion.requestId(),
+                deleted,
+                deletion.owner(),
+                PENDING_DELETION,
+                ABSENT);
+        }
     }
 
     private Optional<Card> ownedCard(UUID owner, long cardId) {
@@ -1048,6 +1058,24 @@ public class JdbcDeckStore implements DeckStore {
         removed.forEach(id -> logAfterCommit("deck.deleted", "deck", id, owner, PENDING_DELETION, ABSENT));
     }
 
+    private static void logCardDeletion(
+        String eventName,
+        long deckId,
+        UUID requestId,
+        int cardCount,
+        UUID owner,
+        String stateFrom,
+        String stateTo) {
+        logAfterCommit(
+            eventName,
+            "card_deletion",
+            requestId.toString(),
+            owner,
+            stateFrom,
+            stateTo,
+            event -> event.addKeyValue("deck.id", Long.toString(deckId)).addKeyValue("card.count", cardCount));
+    }
+
     private static void logAfterCommit(
         String eventName,
         String entityType,
@@ -1055,6 +1083,17 @@ public class JdbcDeckStore implements DeckStore {
         UUID owner,
         Object stateFrom,
         Object stateTo) {
+        logAfterCommit(eventName, entityType, entityId, owner, stateFrom, stateTo, UnaryOperator.identity());
+    }
+
+    private static void logAfterCommit(
+        String eventName,
+        String entityType,
+        String entityId,
+        UUID owner,
+        Object stateFrom,
+        Object stateTo,
+        UnaryOperator<LoggingEventBuilder> details) {
         AfterCommit.log(() -> {
             var event = LOG.atInfo();
             // HTTP requests already carry operation.id in MDC; ECS rejects duplicate nested fields.
@@ -1067,8 +1106,8 @@ public class JdbcDeckStore implements DeckStore {
                 .addKeyValue("entity.id", entityId)
                 .addKeyValue("actor.id", owner)
                 .addKeyValue("state.from", stateFrom)
-                .addKeyValue("state.to", stateTo)
-                .log("Personal deck changed");
+                .addKeyValue("state.to", stateTo);
+            details.apply(event).log("Personal deck changed");
         });
     }
 

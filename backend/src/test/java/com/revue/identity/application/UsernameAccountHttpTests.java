@@ -534,12 +534,82 @@ class UsernameAccountHttpTests {
         assertThat(other.send(get("/api/v1/auth/invite")).getResponse().getStatus()).isEqualTo(204);
     }
 
+    @Test
+    void recentSessionTouchesAreSkippedAndFiveMinuteOldOnesAreWritten() throws Exception {
+        Browser browser = signedIn(username());
+        String id = sessionId(browser.cookies.get("SESSION").getValue());
+        long signedUp = lastAccess(id);
+        assertThat(browser.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(lastAccess(id)).isEqualTo(signedUp);
+
+        age(id, Duration.ofMinutes(5));
+        long beforeRequest = System.currentTimeMillis();
+        assertThat(browser.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(lastAccess(id)).isGreaterThanOrEqualTo(beforeRequest);
+    }
+
+    @Test
+    void logoutCredentialChangesAndDeletionRefuseTheNextRequestAfterSkippedTouches() throws Exception {
+        for (String revocation : new String[] {"logout", "credential_version = credential_version + 1",
+            "deletion_request_id = gen_random_uuid(), deletion_requested_at = now(), "
+                + "purge_after = now() + interval '7 days'"}) {
+            String username = username();
+            Browser browser = signedIn(username);
+            Cookie signedIn = browser.cookies.get("SESSION");
+            String id = sessionId(signedIn.getValue());
+            long touched = lastAccess(id);
+            assertThat(browser.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(200);
+            assertThat(lastAccess(id)).isEqualTo(touched);
+            if ("logout".equals(revocation)) {
+                browser.csrf();
+                assertThat(browser.send(post("/api/v1/auth/logout")).getResponse().getStatus()).isEqualTo(204);
+                browser.cookies.put("SESSION", signedIn);
+            } else {
+                jdbc.update("update users set " + revocation + " where username = ?", username);
+            }
+            assertThat(browser.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(401);
+        }
+    }
+
+    @Test
+    void sessionsEndSevenIdleDaysAfterTheirStoredLastAccess() throws Exception {
+        Browser browser = signedIn(username());
+        String id = sessionId(browser.cookies.get("SESSION").getValue());
+        age(id, Duration.ofDays(7).minusMinutes(1));
+        assertThat(browser.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(200);
+
+        age(id, Duration.ofDays(7));
+        assertThat(browser.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(401);
+    }
+
+    private Browser signedIn(String username) throws Exception {
+        Browser browser = new Browser();
+        browser.invite();
+        assertThat(browser.send(signup(username, "kanjii")).getResponse().getStatus()).isEqualTo(200);
+        return browser;
+    }
+
+    private long lastAccess(String sessionId) {
+        return jdbc
+            .queryForObject("SELECT last_access_time FROM spring_session WHERE session_id = ?", Long.class, sessionId);
+    }
+
+    private void age(String sessionId, Duration idle) {
+        jdbc.update(
+            "UPDATE spring_session SET last_access_time = last_access_time - ? WHERE session_id = ?",
+            idle.toMillis(),
+            sessionId);
+    }
+
+    private static String sessionId(String cookie) {
+        return new String(Base64.getDecoder().decode(cookie), StandardCharsets.UTF_8);
+    }
+
     private int sessionIdleTimeout(String cookie) {
-        var sessionId = new String(Base64.getDecoder().decode(cookie), StandardCharsets.UTF_8);
         return jdbc.queryForObject(
             "SELECT max_inactive_interval FROM spring_session WHERE session_id = ?",
             Integer.class,
-            sessionId);
+            sessionId(cookie));
     }
 
     private MockHttpServletRequestBuilder signup(String username, String password) {

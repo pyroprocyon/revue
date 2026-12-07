@@ -16,11 +16,13 @@ import com.revue.reviews.application.ReviewStore;
 import com.revue.reviews.domain.DailyReviewScheduler;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -170,6 +172,9 @@ class ReviewHttpTests {
         learner.save(set);
         long card = jdbc.queryForObject("select id from cards where set_id = ?", Long.class, set);
         var input = rating("GOOD", 0);
+        jdbc.update(
+            "update spring_session set last_access_time = last_access_time - 300000 where session_id = ?",
+            learner.sessionId());
         jdbc.execute("""
             create function reject_late_session_write() returns trigger language plpgsql as $$
             begin
@@ -867,6 +872,32 @@ class ReviewHttpTests {
     }
 
     @Test
+    void refusedSessionWritesNeverHideSavedRatings() throws Exception {
+        var recent = new Browser();
+        var due = new Browser();
+        long set = publication(1);
+        recent.save(set);
+        due.save(set);
+        long card = jdbc.queryForObject("select id from cards where set_id = ?", Long.class, set);
+        jdbc.update(
+            "update spring_session set last_access_time = last_access_time - 300000 where session_id = ?",
+            due.sessionId());
+        jdbc.execute("alter table spring_session add constraint reject_session_write check (false) not valid");
+        try {
+            assertThat(recent.rate(card, rating("GOOD", 0)).getResponse().getStatus()).isEqualTo(200);
+            assertThatThrownBy(() -> due.rate(card, rating("GOOD", 0)))
+                .hasRootCauseInstanceOf(org.postgresql.util.PSQLException.class);
+        } finally {
+            jdbc.execute("alter table spring_session drop constraint reject_session_write");
+        }
+        assertThat(jdbc.queryForObject("select count(*) from review_logs where user_id = ?", Integer.class, recent.id))
+            .isOne();
+        assertThat(jdbc.queryForObject("select version from schedules where user_id = ?", Long.class, recent.id))
+            .isOne();
+        assertUnchanged(due.id);
+    }
+
+    @Test
     void reloadedStateAdvancesOnLaterManilaDayAndKeepsStudyDates() throws Exception {
         var learner = new Browser();
         long set = publication(1);
@@ -1008,6 +1039,10 @@ class ReviewHttpTests {
             return send(
                 post("/api/v1/reviews/" + card).contentType("application/json")
                     .content(json.writeValueAsString(input)));
+        }
+
+        String sessionId() {
+            return new String(Base64.getDecoder().decode(cookies.get("SESSION").getValue()), StandardCharsets.UTF_8);
         }
 
         MvcResult send(MockHttpServletRequestBuilder request) throws Exception {

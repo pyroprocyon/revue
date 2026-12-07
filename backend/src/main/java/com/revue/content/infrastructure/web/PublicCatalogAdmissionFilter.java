@@ -11,14 +11,13 @@ import java.util.concurrent.Semaphore;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/**
- * Three public read permits leave connections for learner requests, including their JDBC session checks.
- */
+/** The public read permits leave connections for learner requests, including their JDBC session checks. */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 40)
 class PublicCatalogAdmissionFilter extends OncePerRequestFilter {
@@ -31,8 +30,12 @@ class PublicCatalogAdmissionFilter extends OncePerRequestFilter {
     }
 
     @Bean
-    static Semaphore publicCatalogPermits() {
-        return new Semaphore(3, true);
+    static Semaphore publicCatalogPermits(Environment environment) {
+        int permits = environment.getRequiredProperty("revue.public-catalog.read-permits", Integer.class);
+        if (permits < 1) {
+            throw new IllegalArgumentException("revue.public-catalog.read-permits must be at least 1");
+        }
+        return new Semaphore(permits, true);
     }
 
     @Override

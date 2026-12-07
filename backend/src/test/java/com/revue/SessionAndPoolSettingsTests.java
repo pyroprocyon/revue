@@ -3,19 +3,23 @@ package com.revue;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.zaxxer.hikari.HikariDataSource;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.scheduling.config.CronTask;
@@ -23,10 +27,15 @@ import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.springframework.scheduling.support.SimpleTriggerContext;
 import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.CookieSerializer.CookieValue;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Session and connection settings from plan section 3. A misspelled property is ignored without an error, so these
@@ -53,6 +62,71 @@ class SessionAndPoolSettingsTests {
 
     @Autowired
     private List<ScheduledTaskHolder> scheduledTaskHolders;
+
+    @Autowired
+    @Qualifier("springSessionTransactionOperations")
+    private TransactionOperations sessionTransactions;
+
+    @Autowired
+    private TransactionOperations transactionTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private SessionRepository<?> primarySessions;
+
+    @Test
+    void sessionWorkOutsideTransactionsOpensNoHibernateSession() {
+        // Spring Session exposes no getter for the transactions it runs in.
+        assertThat(ReflectionTestUtils.getField(sessions, "transactionOperations")).isSameAs(sessionTransactions);
+
+        Boolean hibernateSessionBound = sessionTransactions
+            .execute(status -> TransactionSynchronizationManager.hasResource(entityManagerFactory));
+        assertThat(hibernateSessionBound).isFalse();
+    }
+
+    @Test
+    void anExpiredSessionIsDeletedWhenItIsLookedUp() {
+        String id = savedSession(primarySessions);
+        jdbc.update(
+            "update spring_session set last_access_time = ? where session_id = ?",
+            Instant.now().minus(Duration.ofDays(8)).toEpochMilli(),
+            id);
+
+        assertThat(primarySessions.findById(id)).isNull();
+        assertThat(jdbc.queryForObject("select count(*) from spring_session where session_id = ?", Integer.class, id))
+            .isZero();
+    }
+
+    @Test
+    void theAppKeepsSpringBootsTransactionTemplate() {
+        assertThat(transactionTemplate).isNotSameAs(sessionTransactions);
+    }
+
+    @Test
+    void sessionWorkInsideTransactionsLeavesTheirRollbackIntact() {
+        UUID id = UUID.randomUUID();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update(
+                """
+                    insert into users (id, username, password_hash, created_at, credential_version, credential_reset_required)
+                    values (?, ?, '{test}encoded', now(), 0, false)
+                    """,
+                id,
+                "session_" + id.toString().substring(0, 8));
+            assertThat(sessions.findById("missing")).isNull();
+            status.setRollbackOnly();
+        });
+
+        assertThat(jdbc.queryForObject("select count(*) from users where id = ?", Integer.class, id)).isZero();
+    }
 
     @Test
     void theSessionEndsAfterSevenIdleDays() {
@@ -83,7 +157,7 @@ class SessionAndPoolSettingsTests {
             .map(CronTask.class::cast)
             .toList();
         assertThat(cronTasks).extracting(CronTask::getExpression)
-            .containsExactlyInAnyOrder("0 0 12 * * *", "0 5 12 * * *");
+            .containsExactlyInAnyOrder("0 0 12 * * *", "0 1 12 * * *");
         var sessionTask = cronTasks.stream()
             .filter(task -> task.getExpression().equals("0 0 12 * * *"))
             .findFirst()
@@ -102,6 +176,12 @@ class SessionAndPoolSettingsTests {
         assertThat(pool.getMaximumPoolSize()).isEqualTo(5);
         assertThat(pool.getMinimumIdle()).isZero();
         assertThat(pool.getIdleTimeout()).isEqualTo(Duration.ofMinutes(1).toMillis());
+    }
+
+    private static <S extends Session> String savedSession(SessionRepository<S> sessions) {
+        S session = sessions.createSession();
+        sessions.save(session);
+        return session.getId();
     }
 
     /** Returns the Set-Cookie header the session cookie serializer writes for a plain HTTP request. */
