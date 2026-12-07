@@ -43,7 +43,7 @@ status=$(status_of "$frontend_url/api/v1/public-sets/$first_set/demo-cards")
 page=$(curl --fail --silent --show-error --max-time 10 "$backend_url/")
 [[ "$page" == *'id="root"'* && "$page" != *'/src/main.tsx'* ]] \
   || fail 'The backend did not return the React production build.'
-script_pattern='/assets/[^"]+\.js'
+script_pattern='/assets/[A-Za-z0-9._-]+\.js'
 [[ "$page" =~ $script_pattern ]] || fail 'The production page names no built script.'
 asset=${BASH_REMATCH[0]}
 # Assign before testing, so a failed request stops the script instead of matching nothing.
