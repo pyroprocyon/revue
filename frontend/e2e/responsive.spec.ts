@@ -148,7 +148,7 @@ test('tablet trial keeps recall and rating controls close to the card', async ({
   const check = page.getByRole('button', { name: 'Show answer', exact: true });
   const controls = page.locator('.active-review-card > .review-dock');
   await expect(check).toBeVisible();
-  const backdrop = page.locator('.public-trial-layout .page-framing');
+  const backdrop = page.locator('.page-framing');
   expect(await backdrop.evaluate((element) => getComputedStyle(element, '::before').opacity)).toBe('0.68');
   await expect(check).toHaveCSS('background-color', 'rgb(24, 100, 171)');
   await expect(page.getByRole('button', { name: 'Exit trial' })).toHaveCSS('color', 'rgb(24, 100, 171)');
@@ -248,6 +248,9 @@ withVisibleScrollbars(
           dockShadow: getComputedStyle(dock).boxShadow,
           answerGradient: getComputedStyle(answer).backgroundImage,
           circles,
+          backdropWaves: [...document.querySelectorAll('.page-framing')].map(
+            (backdrop) => getComputedStyle(backdrop, '::before').opacity,
+          ),
         };
       });
     };
@@ -263,6 +266,7 @@ withVisibleScrollbars(
       expect(trial.dockWidth).toBe(cardWidth);
       expect(trial.actionGap).toBeCloseTo(24, 0);
       expect(trial.dockShadow).not.toBe('none');
+      expect(trial.backdropWaves).toEqual(['0.68']);
       const [inner, outer] = trial.circles;
       for (const circle of [inner!, outer!]) {
         expect(circle.content).toBe('""');
@@ -358,6 +362,7 @@ test('the landing page centers on tablet and starts near the desktop header', as
   for (const [width, height] of [
     [820, 1180],
     [1280, 800],
+    [1440, 900],
     [1440, 1000],
     [2560, 1269],
   ]) {
@@ -415,7 +420,7 @@ test('the landing page centers on tablet and starts near the desktop header', as
       expect(menuBounds.y - triggerBounds.y - triggerBounds.height).toBeCloseTo(6);
     } else {
       expect(sample!.x).toBeGreaterThan(hero!.x + hero!.width);
-      if (width === 1280) {
+      if (height <= 900) {
         expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
       } else {
         expect(spaceAbove).toBeGreaterThanOrEqual(48);
@@ -983,6 +988,12 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
       const heading = page.getByRole('heading', { name: title, exact: true });
       await expect(heading).toBeFocused();
       headingEdges.push((await heading.boundingBox())!.x);
+      const backdrop = page.locator('.page-framing');
+      await expect(backdrop).toHaveCount(1);
+      expect(await backdrop.boundingBox()).toEqual({ x: 0, y: 0, width, height });
+      expect(await heading.evaluate((element) => getComputedStyle(element, '::after').content)).toBe(
+        destination === 'Help' ? 'none' : '""',
+      );
       if (destination === 'Help' && width < 1024) await expect(link).toHaveCount(0);
       else await expect(link).toHaveAttribute('aria-current', 'page');
       await expect(navigation).toHaveCount(1);
@@ -1145,6 +1156,8 @@ test('public header and content share gutters at narrow and wide sizes', async (
       const backdrop = page.locator('.page-framing');
       await expect(backdrop).toHaveAttribute('aria-hidden', 'true');
       expect(await backdrop.boundingBox()).toEqual({ x: 0, y: 0, width, height });
+      const waveOpacity = await backdrop.evaluate((element) => getComputedStyle(element, '::before').opacity);
+      expect(waveOpacity).toBe(isTrial ? '0.68' : '1');
       const header = page.getByRole('banner');
       const main = page.getByRole('main');
       for (const region of [header, main]) {

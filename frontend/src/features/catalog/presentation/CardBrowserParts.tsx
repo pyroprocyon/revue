@@ -14,14 +14,14 @@ export function CardBrowserPane({
   reviewerCard = false,
   ...section
 }: Readonly<CardBrowserPaneProps>) {
-  const surface = reviewerCard
-    ? 'border border-saved-set/25 shadow-control focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-saved-set'
-    : 'shadow-card';
+  const reviewerFocus = reviewerCard
+    ? 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-saved-set'
+    : '';
   return (
     <section
       {...section}
       aria-label={label}
-      className={`${className ?? ''} ${cardPaneGutters} rounded-card bg-surface py-5 ${surface}`}
+      className={`${className ?? ''} ${cardPaneGutters} rounded-card pearl-card-finish py-5 ${reviewerFocus}`}
     />
   );
 }

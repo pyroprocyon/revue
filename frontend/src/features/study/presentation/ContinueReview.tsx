@@ -44,7 +44,7 @@ export function ContinueReview({
   if (query.isError && remaining === 0) {
     return (
       <>
-        <div className="rounded-card bg-surface p-compact-gutter shadow-control sm:p-6">
+        <div className="rounded-card pearl-card p-compact-gutter sm:p-6">
           <ReadProblemMessage>Your unfinished review couldn’t load. Try again.</ReadProblemMessage>
           <ReadActionButton
             className={`${indigoGlassButton} mt-4`}

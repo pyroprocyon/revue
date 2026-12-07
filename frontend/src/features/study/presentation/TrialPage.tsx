@@ -166,7 +166,7 @@ function TrialFinished({ setKey, cards, ratings }: Readonly<TrialFinishedProps>)
     <PageLayout top={<HomeLink />}>
       <StudyCompletionPanel
         as="div"
-        className="trial-result pearl-card mx-auto w-full max-w-study overflow-clip rounded-card"
+        className="trial-result pearl-card-finish mx-auto w-full max-w-study overflow-clip rounded-card"
         summary={
           <header className="trial-result-heading p-compact-gutter sm:p-6">
             <div className="flex flex-wrap items-center gap-3">

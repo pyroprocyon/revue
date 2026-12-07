@@ -1,7 +1,14 @@
 @reference "../../../index.css";
 
+/* A classic scrollbar narrows the textarea. The mirror reserves the same gutter, so both wrap the text at one width. */
 .paste-preview-answer :is(textarea, [data-text]) {
   max-block-size: min(12lh, 40dvh);
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+
+.paste-preview-answer textarea {
+  overflow-y: auto;
 }
 
 .paste-preview-answer [data-text] {
@@ -115,12 +122,13 @@
     .paste-text-form:has(> .paste-actions[data-dock-on-phone]) {
       gap: 0.75rem;
       padding: 0;
+      border: 0;
       background: none;
       box-shadow: none;
     }
 
     .paste-text-form:has(> .paste-actions[data-dock-on-phone]) > .paste-text-fields {
-      @apply rounded-card bg-surface p-compact-gutter py-5 shadow-card;
+      @apply rounded-card pearl-card-finish p-compact-gutter py-5;
     }
 
     .paste-actions[data-placement='form'][data-dock-on-phone] {
@@ -199,9 +207,7 @@
 
   .paste-preview-fields {
     padding-block-end: calc(1rem + var(--touch-field-scroll-room, 0px));
-    @apply rounded-card;
-    background: var(--color-surface);
-    box-shadow: var(--shadow-card);
+    @apply rounded-card pearl-card-finish;
   }
 
   .paste-actions[data-placement='pane'] {

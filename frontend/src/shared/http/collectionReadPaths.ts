@@ -1,7 +1,23 @@
 type CardPageRequest = { after?: string; search?: string; dueOnly?: boolean };
+type SavedShelfGroup = 'active' | 'paused';
 
 export const ACCOUNT_PROFILE_PATH = '/api/v1/me';
+export const DECK_LIST_PATH = '/api/v1/decks';
 export const LEARNER_HEADER = 'X-Revue-Learner';
+
+export function libraryShelfQuery(params: URLSearchParams): { after?: string; group: SavedShelfGroup } {
+  return {
+    after: params.get('after') ?? undefined,
+    group: params.get('setStatus') === 'paused' ? 'paused' : 'active',
+  };
+}
+
+export function savedSetsReadPath(limit: number, after?: string, group?: SavedShelfGroup) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (after) params.set('after', after);
+  if (group) params.set('paused', String(group === 'paused'));
+  return `/api/v1/me/saved-sets?${params}`;
+}
 
 export function collectionPath(collection: 'deck' | 'saved', id: string) {
   const prefix = collection === 'deck' ? '/api/v1/decks' : '/api/v1/me/saved-sets';

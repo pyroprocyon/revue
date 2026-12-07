@@ -72,7 +72,7 @@ export function LibraryPage({
         !browsingSet && (
           <div className="library-title-actions flex min-w-0 flex-wrap items-center justify-end gap-3">
             {showCreate && showLayout && <CollectionLayoutSwitch stack={stack} onChange={setStack} />}
-            {showCreate && <CreateDeckLink />}
+            {showCreate && <CreateDeckLink iconOnPhone={!saved} />}
             <LibraryActionsMenu />
           </div>
         )

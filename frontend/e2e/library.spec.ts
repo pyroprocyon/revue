@@ -954,6 +954,8 @@ test('the collection switch opens Saved by keyboard and keeps its count beside t
   await page.getByRole('button', { name: 'Save to Library' }).click();
   await page.getByRole('link', { name: 'Open Library' }).click();
   await page.getByRole('link', { name: 'Library', exact: true }).click();
+  const createDeck = page.getByRole('link', { name: 'Create a deck', exact: true });
+  await expect(createDeck).toHaveCSS('width', '48px');
   const shelf = page.getByRole('button', { name: 'Saved 1', exact: true });
   const help = page.getByRole('link', { name: 'Help', exact: true });
   await expect(help).toHaveCount(0);
@@ -962,6 +964,7 @@ test('the collection switch opens Saved by keyboard and keeps its count beside t
   await expect(shelf).toHaveAttribute('aria-pressed', 'true');
   await expect(shelf).toHaveCSS('border-bottom-width', '0px');
   await expect(shelf).toBeFocused();
+  await expect.poll(async () => (await createDeck.boundingBox())!.width).toBeGreaterThan(100);
   await expect(page.getByRole('link', { name: 'Open Published test set' })).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(shelf).toHaveAttribute('aria-pressed', 'true');

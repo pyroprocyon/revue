@@ -8,9 +8,9 @@ type EmptyStatePanelProps = {
   className?: string;
 };
 
-const promptLayout = 'flex flex-wrap items-center justify-between border border-line p-compact-gutter sm:p-6';
+const promptLayout = 'flex flex-wrap items-center justify-between p-compact-gutter sm:p-6';
 const noticeLayout =
-  'grid w-full max-w-[40rem] p-5 shadow-card @min-[32rem]:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]:items-center';
+  'grid w-full max-w-[40rem] p-5 @min-[32rem]:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]:items-center';
 
 export function EmptyStatePanel({
   as: Panel = 'div',
@@ -20,7 +20,7 @@ export function EmptyStatePanel({
   className = '',
 }: Readonly<EmptyStatePanelProps>) {
   return (
-    <Panel className={`gap-4 rounded-card bg-surface ${title ? noticeLayout : promptLayout} ${className}`}>
+    <Panel className={`gap-4 rounded-card pearl-card ${title ? noticeLayout : promptLayout} ${className}`}>
       {title ? (
         <>
           <div className="grid min-w-0 gap-1">

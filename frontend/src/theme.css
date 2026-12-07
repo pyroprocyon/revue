@@ -5,7 +5,6 @@
   --oc-gray-1: #f1f3f5;
   --oc-gray-3: #dee2e6;
   --oc-gray-6: #868e96;
-  --oc-gray-7: #495057;
   --oc-gray-9: #212529;
   --oc-violet-0: #f3f0ff;
   --oc-violet-1: #e5dbff;
@@ -26,6 +25,8 @@
   --oc-teal-1: #c3fae8;
   --oc-teal-9: #087f5b;
   --revue-ivory: #faf9f6;
+  --revue-ink: #080a23;
+  --revue-slate: #34405a;
   --revue-indigo: #3730a3;
   --revue-indigo-deep: #2f2a8a;
   --revue-coral: #ff7676;
@@ -36,8 +37,8 @@
   --color-surface: var(--oc-white);
   --color-subtle: var(--oc-gray-1);
   --color-line: var(--oc-gray-3);
-  --color-ink: var(--oc-gray-9);
-  --color-muted: var(--oc-gray-7);
+  --color-ink: var(--revue-ink);
+  --color-muted: var(--revue-slate);
   --color-field: var(--color-surface);
   --color-field-edge: var(--color-line);
   --color-scrim: var(--oc-gray-9);

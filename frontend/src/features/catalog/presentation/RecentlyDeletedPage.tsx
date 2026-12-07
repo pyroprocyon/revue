@@ -135,7 +135,7 @@ export function RecentlyDeletedPage() {
           !loading &&
           (entries.length ? (
             <>
-              <ul className="divide-y divide-line rounded-card border border-line bg-surface p-[min(0.75rem,12px)] shadow-card">
+              <ul className="divide-y divide-line rounded-card pearl-card p-[min(0.75rem,12px)]">
                 {visibleEntries.map(({ entry, deadline }) => (
                   <RecoveryRow
                     key={`${'deckId' in entry ? entry.deckId : 'deck'}-${entry.requestId}`}

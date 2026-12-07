@@ -1,5 +1,6 @@
 import { announceSessionChange } from '../../../shared/navigation/sessionChanges';
 import { ACCOUNT_PROFILE_PATH } from '../../../shared/http/collectionReadPaths';
+import { PUBLIC_SESSION_PATH } from '../../../shared/http/publicReadPaths';
 import {
   AccountRateLimitedError,
   InviteCodeError,
@@ -16,6 +17,7 @@ import {
   forgetCsrfToken,
   inviteCsrfToken,
   prepareCsrfToken,
+  sameOriginPublicRead,
   sameOriginRequest,
   sameOriginWrite,
 } from '../../../shared/http/sameOriginRequest';
@@ -105,7 +107,7 @@ async function postForProfile(path: string, values: Record<string, string>): Pro
 export const httpAccount: AccountGateway = {
   prepareWrite: prepareCsrfToken,
   async signedIn(signal) {
-    const response = await sameOriginRequest('/api/v1/auth/session', { signal });
+    const response = await sameOriginPublicRead(PUBLIC_SESSION_PATH, { signal });
     if (!response.ok) throw new Error(SESSION_CHECK_FAILED);
     const status = (await response.json()) as { signedIn?: unknown } | null;
     if (typeof status?.signedIn !== 'boolean') throw new Error(SESSION_CHECK_FAILED);

@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { minifySync } from 'rolldown/utils';
 import {
   ACCOUNT_PATH,
   DECK_ROUTE,
@@ -27,15 +28,22 @@ import {
 import { SESSION_REVISION_KEY, SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint.ts';
 import {
   ACCOUNT_PROFILE_PATH,
+  DECK_LIST_PATH,
   LEARNER_HEADER,
   cardBrowserQuery,
   cardsReadPath,
   collectionPath,
+  libraryShelfQuery,
+  savedSetsReadPath,
 } from '../src/shared/http/collectionReadPaths.ts';
+import { SAVED_SET_LIMIT } from '../src/features/catalog/application/savedSetLimit.ts';
 import { startCollectionReads } from '../src/shared/http/collectionStartup.ts';
+import { PUBLIC_SESSION_PATH, REVIEWER_PREVIEW_META, trialCardsPath } from '../src/shared/http/publicReadPaths.ts';
+import { startPublicReads } from '../src/shared/http/publicStartup.ts';
 
 const workspacePages = {
   [ACCOUNT_PATH]: 'features/account/presentation/AccountPage',
+  [LIBRARY_PATH]: 'features/catalog/presentation/LibraryPage',
   [NEW_DECK_PATH]: 'features/catalog/presentation/NewDeckPage',
   [PUBLISHED_PATH]: 'features/catalog/presentation/PublishedPage',
   [REVIEW_TOPIC_ROUTE]: 'features/study/presentation/ReviewPage',
@@ -144,27 +152,42 @@ export async function writeRoutePreloader(dist, manifest) {
     learnerHeader: LEARNER_HEADER,
     deckPattern,
     libraryPath: LIBRARY_PATH,
+    deckListPath: DECK_LIST_PATH,
+    savedSetLimit: SAVED_SET_LIMIT,
   };
   const helpers = {
     validId: isPositiveLongId,
     collection: collectionPath,
     cards: cardsReadPath,
     query: cardBrowserQuery,
+    shelf: libraryShelfQuery,
+    savedSets: savedSetsReadPath,
   };
   const helperSources = Object.entries(helpers).map(([key, helper]) => `${key}:${helper.toString()}`);
   const startReads = `(${startCollectionReads.toString()})(${JSON.stringify(startupConfig)},{${helperSources.join(',')}});`;
+  const publicConfig = {
+    revisionKey: SESSION_REVISION_KEY,
+    sessionPath: PUBLIC_SESSION_PATH,
+    publicPatterns: publicRoutes.map(([pattern]) => pattern),
+    setPreviewPattern: parameterPattern(SET_ROUTE),
+    sharedSetPattern: parameterPattern(SET_SHARE_ROUTE),
+    trialPattern: parameterPattern(TRIAL_ROUTE),
+    previewMetaName: REVIEWER_PREVIEW_META,
+  };
+  const startPublic = `(${startPublicReads.toString()})(${JSON.stringify(publicConfig)},{trialCards:${trialCardsPath.toString()}});`;
   const preloadCollections = preloadScript([], deckRoutes, savedReviewerFiles, 'high');
   const preloadWorkspace = preloadScript(publicRoutes, workspaceRoutes, [], 'low');
-  const withCollections = html.replace(collectionMarker, () => `<script>${startReads}\n${preloadCollections}</script>`);
   await writeFile(
     indexPath,
-    withCollections.replace(marker, () => `<script>${preloadWorkspace}</script>`),
+    html
+      .replace(collectionMarker, () => inlineScript(`${startPublic}\n${startReads}\n${preloadCollections}`))
+      .replace(marker, () => inlineScript(preloadWorkspace)),
   );
 
   // The two authenticated card browsers transfer their initial stylesheet with the document.
   // Other routes keep the long-lived stylesheet URL and reuse the browser's asset cache.
   const stylesheetTag = /<link rel="stylesheet" crossorigin href="(\/assets\/[^" ]+\.css)">/;
-  const stylesheet = stylesheetTag.exec(withCollections);
+  const stylesheet = stylesheetTag.exec(html);
   if (!stylesheet || !initialStyles.has(stylesheet[1].slice(1))) {
     throw new Error('Missing verified stylesheet for the card browsers');
   }
@@ -172,11 +195,25 @@ export async function writeRoutePreloader(dist, manifest) {
   if (/<\/style/i.test(css)) throw new Error('The card browser stylesheet cannot be inlined');
   await writeFile(
     join(dist, 'card-browser.html'),
-    withCollections
+    html
+      .replace(collectionMarker, () => inlineScript(`${startReads}\n${preloadCollections}`))
       .replace(marker, '')
       .replace('<meta charset="UTF-8" />', '<meta charset="UTF-8" /><meta name="robots" content="noindex" />')
       .replace(stylesheetTag, () => `<style>${css}</style>`),
   );
+}
+
+function parameterPattern(route) {
+  const parameters = route.match(/:\w+/g) ?? [];
+  if (parameters.length !== 1) throw new Error(`Expected one parameter in ${route}`);
+  return new RegExp(`^${route.replace(parameters[0], '([^/]+)')}$`).source;
+}
+
+function inlineScript(source) {
+  const { code, errors } = minifySync('startup.js', source);
+  if (errors.length) throw new Error(`Cannot minify a startup script: ${errors[0].message}`);
+  if (/<\/script|<!--/i.test(code)) throw new Error('A startup script cannot be inlined');
+  return `<script>${code}</script>`;
 }
 
 function preloadScript(publicRoutes, workspaceRoutes, reviewerFiles, priority) {

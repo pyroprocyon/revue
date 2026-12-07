@@ -95,7 +95,7 @@ export function CardForm({
         }
       }}
       aria-busy={saving}
-      className="@container/card-form scroll-mt-20 scroll-mb-24 overflow-clip rounded-card border border-line bg-surface sm:scroll-mb-4"
+      className="@container/card-form scroll-mt-20 scroll-mb-24 overflow-clip rounded-card pearl-card-finish sm:scroll-mb-4"
     >
       {bar === null && (
         <div

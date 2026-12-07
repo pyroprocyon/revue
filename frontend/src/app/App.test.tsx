@@ -109,6 +109,21 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Reviewers' })).toBeDefined();
   });
 
+  it('keeps one backdrop on screen while a public page opens and loads', async () => {
+    stubFetch(200, [historySet, natureSet]);
+    renderApp('/');
+    await screen.findByRole('heading', { level: 1, name: 'Get that ‘I know this’ feeling.' });
+    const backdrops = () => document.querySelectorAll('.page-framing');
+    const [backdrop] = backdrops();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Start studying' }));
+    expect(backdrops()).toHaveLength(1);
+    expect(backdrops()[0]).toBe(backdrop);
+    await screen.findByRole('heading', { name: 'Reviewers' });
+    expect(backdrops()).toHaveLength(1);
+    expect(backdrops()[0]).toBe(backdrop);
+  });
+
   it('opens the invite form from home and lets visitors continue browsing', async () => {
     stubFetch(200, [historySet, natureSet]);
     renderApp('/');

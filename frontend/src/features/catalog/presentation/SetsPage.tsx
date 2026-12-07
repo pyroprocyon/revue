@@ -66,7 +66,7 @@ function SetChoice({ publicSet }: Readonly<{ publicSet: PublicSet }>) {
   return (
     <Link
       to={setPath(publicSet.setKey)}
-      className="reviewer-choice pearl-card pressable flex h-full items-start gap-3 rounded-card p-(--public-card-padding)"
+      className="reviewer-choice pearl-card-finish pressable flex h-full items-start gap-3 rounded-card p-(--public-card-padding)"
     >
       <ReviewerSubjectIcon subject={publicSet.subject} setKey={publicSet.setKey} />
       <LinkedRowText title={publicSet.title} description={publicSet.description} />

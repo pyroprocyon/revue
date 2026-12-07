@@ -1,6 +1,5 @@
-.public-page-surface {
-  --color-ink: #080a23;
-  --color-muted: #34405a;
+.public-page-surface,
+.page-framing {
   --color-page: #fffcfa;
   --color-accent: #4a23cf;
   --color-accent-strong: #4813cf;
@@ -11,8 +10,10 @@
   --public-card-padding: min(1rem, 16px);
   --public-reading-width: 44rem;
   --public-page-emphasis: linear-gradient(100deg, #202abe, #5409e2 78%);
-  --public-page-underline: linear-gradient(100deg, #ff6795, #ec4eaa 43%, #a536e1 79%, #a536e100);
   --public-page-action-shadow: 0 7px 17px -9px #3612958a;
+}
+
+.public-page-surface {
   position: relative;
   isolation: isolate;
   overflow: clip;
@@ -42,9 +43,9 @@
 
 .public-page-title {
   font-size: min(clamp(2rem, 5.9vw, 3rem), 1rem + 7vw);
-  font-weight: 840;
+  font-weight: var(--font-weight-title);
   line-height: 1.04;
-  letter-spacing: -.039em;
+  letter-spacing: var(--tracking-title);
 }
 
 .public-page-form {
@@ -57,13 +58,13 @@
   font-size: min(clamp(1.875rem, 4vw, 2.75rem), 1rem + 5vw);
 }
 
-.public-page-title-accent::after {
+:is(.public-page-title-accent, .workspace-layout[data-main-tab] .workspace-titlebar h1:not(:has(svg)))::after {
   content: '';
   display: block;
   width: var(--public-page-underline-width, min(6.25rem, 100%));
   height: .18em;
   margin: .14em var(--public-page-underline-alignment, 0) 0;
-  background: var(--public-page-underline);
+  background: linear-gradient(100deg, #ff6795, #ec4eaa 43%, #a536e1 79%, #a536e100);
   clip-path: polygon(0 73%, 20% 34%, 50% 12%, 80% 34%, 100% 71%, 100% 100%, 80% 65%, 50% 47%, 20% 65%, 0 100%);
   clip-path: shape(from 0 73%, curve to 100% 71% with 28% 4% / 70% -9%, line to 100% 100%, curve to 0 100% with 67% 24% / 30% 40%, close);
 }

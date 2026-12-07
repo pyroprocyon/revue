@@ -1,5 +1,5 @@
 import type { DeckCardPage } from '../application/decks';
-import { cardsReadPath, collectionPath } from '../../../shared/http/collectionReadPaths';
+import { cardsReadPath, collectionPath, savedSetsReadPath } from '../../../shared/http/collectionReadPaths';
 import {
   LibraryFailure,
   SAVED_SET_LIMIT,
@@ -61,10 +61,7 @@ export const httpLibrary: LibraryGateway = {
     }
   },
   async list(username, after, group, signal) {
-    const params = new URLSearchParams({ limit: String(SAVED_SET_LIMIT) });
-    if (after) params.set('after', after);
-    if (group) params.set('paused', String(group === 'paused'));
-    const response = await sameOriginLearnerRead(`/api/v1/me/saved-sets?${params}`, username, signal);
+    const response = await sameOriginLearnerRead(savedSetsReadPath(SAVED_SET_LIMIT, after, group), username, signal);
     check(response);
     return response.json() as Promise<LibraryPage>;
   },

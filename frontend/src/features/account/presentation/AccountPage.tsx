@@ -73,7 +73,7 @@ export function AccountPage() {
 
   return (
     <WorkspacePage title="Your account" className="settings-page">
-      <div className="account-settings-group screen-enter rounded-card border border-line bg-surface">
+      <div className="account-settings-group screen-enter rounded-card pearl-card">
         <div className="p-4 sm:p-5">
           <div className="flex min-w-0 flex-wrap items-center gap-3">
             <span className="grid size-13 shrink-0 place-items-center rounded-inset bg-accent-soft text-accent">

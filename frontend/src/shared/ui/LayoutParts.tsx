@@ -4,7 +4,7 @@ export const readingColumn = 'page-gutters reading-column mx-auto w-full max-w-p
 export const headerRow = 'flex shrink-0 flex-wrap items-center gap-x-3';
 export const readingHeader = `${readingColumn} ${headerRow}`;
 export const publicPageColumn = 'public-page-column page-gutters';
-export const pageTitle = 'text-title font-extrabold tracking-tight';
+export const pageTitle = 'text-title font-title tracking-title';
 
 export function SkipToContent() {
   return (

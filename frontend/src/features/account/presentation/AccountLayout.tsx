@@ -347,7 +347,7 @@ function AccountNotice({
   onAction,
 }: Readonly<{ level: 'h1' | 'h2'; title: string; message: string; action: string; onAction: () => void }>) {
   return (
-    <section className="mb-6 rounded-card bg-surface p-compact-gutter shadow-card sm:p-6">
+    <section className="mb-6 rounded-card pearl-card p-compact-gutter sm:p-6">
       <Heading className={pageTitle}>{title}</Heading>
       <p role="alert" className="mt-3 text-body text-muted">
         {message}

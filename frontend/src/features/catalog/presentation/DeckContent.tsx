@@ -1098,7 +1098,7 @@ function PhoneCardScreen({
         view="settings"
         focusTarget={settingsHeading}
       >
-        <div id={settingsId} className="rounded-card bg-surface p-5 shadow-card">
+        <div id={settingsId} className="rounded-card pearl-card p-5">
           {settings}
         </div>
       </CardScreen>
@@ -1128,7 +1128,7 @@ function PhoneCardScreen({
       view={`card-${card.id}`}
       focusTarget={question}
     >
-      <div className="rounded-card bg-surface p-5 shadow-card">
+      <div className="rounded-card pearl-card p-5">
         <CardPreview card={card} questionId={questionId} due={due} questionRef={question} />
         {phoneActions ? (
           <fieldset className="mt-4 min-w-0 border-t border-line pt-4">

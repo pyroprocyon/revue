@@ -189,7 +189,7 @@ function PasteStep({
         onSubmit={preview}
         onInput={firstInput}
         noValidate
-        className="paste-text-form tablet-centered-column touch-field-form w-full max-w-2xl rounded-card bg-surface p-compact-gutter py-5 shadow-card sm:p-6"
+        className="paste-text-form tablet-centered-column touch-field-form w-full max-w-2xl rounded-card pearl-card-finish p-compact-gutter py-5 sm:p-6"
       >
         <FieldLayout className="paste-text-fields" htmlFor={fieldId} label="Questions and answers">
           {problem ? (

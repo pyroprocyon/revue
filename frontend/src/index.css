@@ -242,6 +242,8 @@
 /* The workspace has one navigation tree at every width. Container queries also
    let enlarged text release the phone bar into document flow. */
 .workspace-container {
+  /* Sticky bars paint the page color, and the backdrop's top fifth measures within 3 levels of white. */
+  --color-page: var(--color-surface);
   container: workspace / inline-size;
 }
 
@@ -1094,6 +1096,11 @@
     border-right: 1px solid var(--color-line);
     padding-top: max(2rem, env(safe-area-inset-top));
     padding-bottom: 2rem;
+    background: color-mix(in srgb, var(--color-surface) 58%, transparent);
+
+    @media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+      background: var(--color-surface);
+    }
   }
   .workspace-navigation {
     flex-direction: column;
@@ -1118,6 +1125,12 @@
   }
 }
 
+@container workspace (width > 90rem) {
+  .workspace-chrome {
+    border-left: 1px solid var(--color-line);
+  }
+}
+
 /*
  * Revue's design tokens (plan section 12), named by role so a dark theme later only needs new
  * values. Surfaces and soft shadows separate components; focus outlines remain explicit.
@@ -1135,6 +1148,8 @@
   --text-title-lg--line-height: 1.1;
   --text-title: min(1.75rem, 0.75rem + 7vw);
   --text-title--line-height: 1.2;
+  --font-weight-title: 840;
+  --tracking-title: -0.039em;
   --text-section: 1.25rem;
   --text-section--line-height: 1.35;
   --text-body: 1.0625rem;
@@ -1504,12 +1519,14 @@
 }
 
 @utility rounded-card {
-  border-radius: var(--radius-card);
+  --surface-radius: var(--radius-card);
+  border-radius: var(--surface-radius);
   corner-shape: squircle;
 }
 
 @utility rounded-control {
-  border-radius: var(--radius-control);
+  --surface-radius: var(--radius-control);
+  border-radius: var(--surface-radius);
   corner-shape: squircle;
 }
 
@@ -1797,10 +1814,7 @@
 .new-deck-form {
   max-inline-size: 35rem;
   padding: var(--spacing-compact-gutter);
-  border: 1px solid var(--color-line);
-  @apply rounded-card;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-control);
+  @apply rounded-card pearl-card-finish;
 }
 
 .new-deck-form .create-deck-steps {
@@ -1874,10 +1888,7 @@
 
     .new-deck-form .deck-title-form-fields {
       padding: var(--spacing-compact-gutter);
-      border: 1px solid var(--color-line);
-      @apply rounded-card;
-      background: var(--color-surface);
-      box-shadow: var(--shadow-control);
+      @apply rounded-card pearl-card-finish;
     }
 
     .new-deck-form .deck-title-form-actions {
@@ -2326,6 +2337,23 @@
   }
 }
 
+@media (width < 40rem) {
+  .library-title-actions > .create-deck-link[data-icon-on-phone] {
+    inline-size: 48px;
+    min-inline-size: 48px;
+    block-size: 48px;
+    padding: 0;
+
+    > span {
+      @apply sr-only;
+    }
+
+    > svg {
+      @apply size-5;
+    }
+  }
+}
+
 @media (width < 360px) {
   .library-page > .workspace-page-header > .workspace-titlebar,
   .library-title-actions {
@@ -2334,12 +2362,12 @@
   .library-page > .workspace-page-header > .workspace-titlebar h1 {
     font-size: min(var(--text-title), 1.5rem);
   }
-  .library-title-actions > .create-deck-link {
+  .library-title-actions > .create-deck-link:not([data-icon-on-phone]) {
     padding-inline: 0.375rem;
     font-size: var(--text-label);
     line-height: var(--text-label--line-height);
   }
-  .library-title-actions > .create-deck-link > svg {
+  .library-title-actions > .create-deck-link:not([data-icon-on-phone]) > svg {
     display: none;
   }
   .library-actions-trigger {

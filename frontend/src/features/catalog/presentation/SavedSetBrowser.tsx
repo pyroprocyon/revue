@@ -131,11 +131,7 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
           <InlineWarning>{setReviewPauseProblem(pause.error)}</InlineWarning>
         </p>
       )}
-      <div
-        id={aboutId}
-        hidden={!aboutOpen}
-        className="my-3 rounded-card border border-line bg-surface p-4 text-support"
-      >
+      <div id={aboutId} hidden={!aboutOpen} className="my-3 rounded-card pearl-card p-4 text-support">
         <p className="font-semibold text-saved-set">By {set.publisherName}</p>
         <p className="mt-1 text-muted wrap-anywhere">{set.description}</p>
       </div>
@@ -207,14 +203,14 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
           view={phoneCard.id}
           focusTarget={question}
         >
-          <div className="rounded-card border border-saved-set/25 bg-surface p-5 shadow-control">
+          <div className="rounded-card pearl-card p-5">
             <CardPreview card={phoneCard} questionId={questionId} questionRef={question} savedSet />
           </div>
         </CardScreen>
       )}
       {!wide && settings.control.open && (
         <CardScreen label="Reviewer settings" backLabel="Cards" view="settings" onBack={settings.close}>
-          <div id={settings.control.id} className="rounded-card bg-surface p-5 shadow-card">
+          <div id={settings.control.id} className="rounded-card pearl-card p-5">
             <Suspense fallback={<LoadingStatus>Loading reviewer settings…</LoadingStatus>}>
               <SavedReviewerSettings set={set} removal={removal} paused={deck.archived} pause={pause} />
             </Suspense>

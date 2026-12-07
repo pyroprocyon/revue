@@ -5,7 +5,8 @@ import {
   type PublicSet,
   type ReviewerSubject,
 } from '../application/publicContent';
-import { sameOriginRequest } from '../../../shared/http/sameOriginRequest';
+import { sameOriginPublicRead, sameOriginRequest } from '../../../shared/http/sameOriginRequest';
+import { REVIEWER_PREVIEW_META, trialCardsPath } from '../../../shared/http/publicReadPaths';
 
 export const httpPublicContent: PublicContentReader = {
   async topics(subject, search, after, signal) {
@@ -26,12 +27,11 @@ export const httpPublicContent: PublicContentReader = {
   sharedSummary: (code) =>
     readSummary('shareCode', code, `/api/v1/public-sets/share/${encodeURIComponent(code)}/summary`),
   summary: (key) => readSummary('setKey', key, `/api/v1/public-sets/${encodeURIComponent(key)}`),
-  trialCards: (key) =>
-    getJsonOrNull<TrialCards>(`/api/v1/public-sets/${encodeURIComponent(key)}/demo-cards`, 'no-cache'),
+  trialCards: (key) => getJsonOrNull<TrialCards>(trialCardsPath(key), 'no-cache'),
 };
 
 async function readSummary(field: 'shareCode' | 'setKey', id: string, path: string): Promise<PublicSet | null> {
-  const preview = document.querySelector<HTMLMetaElement>('meta[name="revue:reviewer"]');
+  const preview = document.querySelector<HTMLMetaElement>(`meta[name="${REVIEWER_PREVIEW_META}"]`);
   if (preview) {
     preview.remove();
     const set = JSON.parse(preview.content) as PublicSet;
@@ -48,7 +48,7 @@ async function readCatalog(path: string, signal: AbortSignal) {
 }
 
 async function getJsonOrNull<T>(path: string, cache: RequestCache = 'no-store'): Promise<T | null> {
-  const response = await sameOriginRequest(path, { headers: { Accept: 'application/json' }, cache });
+  const response = await sameOriginPublicRead(path, { headers: { Accept: 'application/json' }, cache });
   if (response.status === 404) return null;
   if (response.status === 503) throw new PublicCatalogBusy();
   if (!response.ok) throw new Error(`GET ${path} answered ${response.status}`);
