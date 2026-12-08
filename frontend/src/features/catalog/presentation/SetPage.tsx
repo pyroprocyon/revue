@@ -27,6 +27,7 @@ import { ShareLinks } from '../../../shared/ui/ShareLinks';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { useFirstLoadNotice } from '../../../shared/ui/useFirstLoadNotice';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
+import { usePageTitle } from '../../../shared/ui/usePageTitle';
 import { routeState } from '../../../shared/navigation/routeState';
 import { LIBRARY_PATH, PUBLISHED_PATH, setSharePath, trialPath } from '../../../shared/navigation/paths';
 
@@ -52,6 +53,7 @@ export function SetPage({ preloadTrialPage }: Readonly<{ preloadTrialPage: () =>
       return match && { value: match, started: 0, finished: 0 };
     },
   });
+  usePageTitle(publicSet.data?.value?.title);
 
   if (publicSet.isLoadingError) {
     return <LoadFailed onRetry={() => void publicSet.refetch()} retrying={publicSet.isFetching} />;

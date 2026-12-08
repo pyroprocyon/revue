@@ -21,7 +21,7 @@ import { AccountProvider } from '../features/account/presentation/AccountProvide
 import { AccountLayout } from '../features/account/presentation/AccountLayout';
 import { httpPublicContent } from '../features/catalog/infrastructure/httpPublicContent';
 import { PublicContentProvider } from '../features/catalog/presentation/PublicContentProvider';
-import { createElement, Suspense, useEffect, useLayoutEffect, type ReactNode } from 'react';
+import { createElement, Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { matchPath, Navigate, Route, Routes, useLocation, useOutletContext } from 'react-router';
 import { shouldWaitForSession } from '../shared/navigation/signedInHint';
@@ -110,6 +110,7 @@ export function App() {
           <DeckProvider gateway={httpDecks}>
             <PublicContentProvider reader={httpPublicContent}>
               <ScrollOnNavigation />
+              <DropCanonicalLinkAfterNavigation />
               <SharedPageFraming>
                 <Routes>
                   <Route
@@ -256,5 +257,16 @@ function ScrollOnNavigation() {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     }
   }, [pathname, hash]);
+  return null;
+}
+
+// Chrome on Android shares a page's canonical link instead of its address, so the link the server
+// wrote for the first page must not outlive it.
+function DropCanonicalLinkAfterNavigation() {
+  const { pathname } = useLocation();
+  const firstPathname = useRef(pathname);
+  useEffect(() => {
+    if (pathname !== firstPathname.current) document.querySelector('link[rel="canonical"]')?.remove();
+  }, [pathname]);
   return null;
 }

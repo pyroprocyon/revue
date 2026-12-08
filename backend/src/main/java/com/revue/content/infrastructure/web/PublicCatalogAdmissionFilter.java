@@ -14,6 +14,8 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -22,8 +24,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Order(Ordered.HIGHEST_PRECEDENCE + 40)
 class PublicCatalogAdmissionFilter extends OncePerRequestFilter {
     private final BoundedAdmission permits;
-    private final PathPatternRequestMatcher catalog = PathPatternRequestMatcher.withDefaults()
-        .matcher("/api/v1/public-sets/**");
+    private final RequestMatcher catalog = new OrRequestMatcher(
+        PathPatternRequestMatcher.withDefaults().matcher("/api/v1/public-sets/**"),
+        PathPatternRequestMatcher.withDefaults().matcher("/sitemap.xml"));
 
     PublicCatalogAdmissionFilter(Semaphore publicCatalogPermits) {
         permits = new BoundedAdmission(publicCatalogPermits, 1, Duration.ofMillis(200));
