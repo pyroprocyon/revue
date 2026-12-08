@@ -173,6 +173,9 @@ class StaticServingTests {
             assertThat(publicCatalogPermits.tryAcquire(3)).isTrue();
             try {
                 assertThat(send("GET", "/api/v1/public-sets/" + key).statusCode()).isEqualTo(503);
+                var busySitemap = send("GET", "/sitemap.xml");
+                assertThat(busySitemap.statusCode()).isEqualTo(503);
+                assertThat(header(busySitemap, "Retry-After")).isEqualTo("1");
                 for (String path : paths) {
                     var busy = send("GET", path);
                     assertThat(busy.statusCode()).isEqualTo(503);
@@ -186,6 +189,7 @@ class StaticServingTests {
             for (String path : paths) {
                 assertThat(send("GET", path).body()).contains("name=\"revue:reviewer\"");
             }
+            assertThat(send("GET", "/sitemap.xml").body()).contains("/sets/" + key + "</loc>");
             assertThat(publicCatalogPermits.availablePermits()).isEqualTo(3);
         } finally {
             retireSet(id);

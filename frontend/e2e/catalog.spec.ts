@@ -61,6 +61,30 @@ test('a fresh reviewer link uses its published summary once', async ({ page, pil
   }
 });
 
+test('in-app navigation names the tab after the open page and drops the first page canonical link', async ({
+  page,
+  pilot,
+}) => {
+  const { setKey, title } = (await (
+    await page.request.get(`${pilot.origin}/api/v1/public-sets/philippine-history`)
+  ).json()) as PublicSet;
+  await page.goto(`/sets/${setKey}`);
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
+
+  await page.getByRole('link', { name: 'All reviewers' }).click();
+  await expect(page.getByRole('heading', { name: 'Reviewers', exact: true })).toBeVisible();
+  await expect(page).toHaveTitle('Reviewers · Revue');
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+
+  await page.getByRole('link', { name: new RegExp(`^${title}`) }).click();
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  await expect(page).toHaveTitle(`${title} · Revue`);
+
+  await page.locator('[data-home-link]').click();
+  await expect(page).toHaveURL('/');
+  await expect(page).toHaveTitle('Revue');
+});
+
 async function openHistoryFromReviewers(page: Page) {
   await page.goto('/sets');
   await page.getByRole('link', { name: /^Philippine History/ }).click();

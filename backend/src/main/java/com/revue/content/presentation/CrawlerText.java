@@ -20,7 +20,6 @@ final class CrawlerText {
     private CrawlerText() {
     }
 
-    /** One set in the list, with the path of its preview. */
     record SetLink(String title, String description, String path) {
     }
 

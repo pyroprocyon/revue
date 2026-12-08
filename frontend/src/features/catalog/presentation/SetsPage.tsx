@@ -10,11 +10,13 @@ import { MessageScreen } from '../../../shared/ui/MessageScreen';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { PageLayout } from '../../../shared/ui/PageLayout';
+import { usePageTitle } from '../../../shared/ui/usePageTitle';
 import { setPath } from '../../../shared/navigation/paths';
 import { ReviewerSubjectIcon } from './ReviewerSubjectIcon';
 
 /** "Browse reviewers" opens this list. Each set opens its preview, where the trial starts. */
 export function SetsPage() {
+  usePageTitle('Reviewers');
   const { onboardingSetsQuery } = usePublicContentQueries();
   const publicSets = useQuery(onboardingSetsQuery);
   const top = (

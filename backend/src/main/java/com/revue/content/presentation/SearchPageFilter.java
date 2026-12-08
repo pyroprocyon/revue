@@ -27,7 +27,6 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -138,7 +137,7 @@ class SearchPageFilter extends OncePerRequestFilter {
     }
 
     private Page setListPage() {
-        String crawlerText = readCatalog(publicSets::indexedSets).map(this::setListText).orElse("");
+        String crawlerText = tryReadCatalog(publicSets::indexedSets).map(this::setListText).orElse("");
         return new Page(
             HttpServletResponse.SC_OK,
             Map.of(HttpHeaders.CACHE_CONTROL, NO_CACHE),
@@ -195,7 +194,7 @@ class SearchPageFilter extends OncePerRequestFilter {
     }
 
     private Lookup findReviewer(boolean shortLink, String identifier) {
-        var read = readCatalog(
+        var read = tryReadCatalog(
             () -> shortLink ? publicSets.summaryByShareCode(identifier) : publicSets.summary(identifier));
         if (read.isEmpty()) {
             return new Lookup.Unavailable();
@@ -203,14 +202,13 @@ class SearchPageFilter extends OncePerRequestFilter {
         return read.orElseThrow().<Lookup>map(Lookup.Found::new).orElseGet(Lookup.Missing::new);
     }
 
-    /** Reads the catalog with one of its shared permits, or returns nothing when it can't be read right now. */
-    private <T> Optional<T> readCatalog(Supplier<T> read) {
+    private <T> Optional<T> tryReadCatalog(Supplier<T> read) {
         if (!publicCatalogPermits.tryAcquire()) {
             return Optional.empty();
         }
         try {
             return Optional.of(read.get());
-        } catch (CannotCreateTransactionException | DataAccessResourceFailureException _) {
+        } catch (DataAccessResourceFailureException _) {
             // The app still opens and reads the catalog again after the database wakes up.
             return Optional.empty();
         } finally {
