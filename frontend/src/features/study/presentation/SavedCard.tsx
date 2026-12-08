@@ -104,22 +104,22 @@ export function SavedCard({ card, position, renderControls }: Readonly<Props>) {
           <button
             type="button"
             onClick={() => {
-              setAttempt({ mode: 'ANSWERED', answer: draft.trim() });
-              reveal();
-            }}
-            className={`${indigoGlassButton} ${compactRevealButton}`}
-          >
-            Show answer
-          </button>
-          <button
-            type="button"
-            onClick={() => {
               setAttempt({ mode: 'SHOWN' });
               reveal();
             }}
             className={`${neutralOutlineButton} ${compactRevealButton}`}
           >
             I don’t know
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setAttempt({ mode: 'ANSWERED', answer: draft.trim() });
+              reveal();
+            }}
+            className={`${indigoGlassButton} ${compactRevealButton}`}
+          >
+            Show answer
           </button>
         </div>
       )}

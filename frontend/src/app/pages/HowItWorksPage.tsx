@@ -12,7 +12,7 @@ export function HowItWorksPage() {
     <PageLayout
       top={<HomeLink />}
       actions={
-        <Link to={SETS_PATH} className={`${indigoGlassButton} w-full md:w-80`}>
+        <Link to={SETS_PATH} className={`${indigoGlassButton} w-full md:ms-auto md:flex md:w-80`}>
           Browse reviewers
         </Link>
       }

@@ -50,7 +50,7 @@ export function LibraryPage({
   const nothingFollowsDecks = savedCount === 0 && !removed;
   const defaultToSaved = managingSaved || (deckCount === 0 && !managingMyDecks);
   const saved = browsingSet || isSavedShelf(shelf, firstPage, showCollections, defaultToSaved);
-  const showCreate = saved || (firstPage && Boolean(deckCount));
+  const showCreate = !saved && Boolean(deckCount);
   const showLayout = saved ? Boolean(library.data?.items.length) : Boolean(deckCount);
   const loadingShelf =
     !browsingSet && firstPage && !removed && isLoadingLibraryShelf(shelf, saved, defaultToSaved, decks, library);
@@ -71,8 +71,8 @@ export function LibraryPage({
       headingAction={
         !browsingSet && (
           <div className="library-title-actions flex min-w-0 flex-wrap items-center justify-end gap-3">
-            {showCreate && showLayout && <CollectionLayoutSwitch stack={stack} onChange={setStack} />}
-            {showCreate && <CreateDeckLink iconOnPhone={!saved} />}
+            {showLayout && <CollectionLayoutSwitch stack={stack} onChange={setStack} />}
+            {showCreate && <CreateDeckLink />}
             <LibraryActionsMenu />
           </div>
         )

@@ -25,11 +25,10 @@ import type { DeckGroup, LibraryBrowsing } from './LibraryBrowsingLayout';
 import { DECKS_UNAVAILABLE_TEXT, decksUnavailable } from './decksUnavailable';
 import { LibrarySearchRow } from './LibraryRecoveryLink';
 
-export function CreateDeckLink({ iconOnPhone = false }: Readonly<{ iconOnPhone?: boolean }>) {
+export function CreateDeckLink() {
   return (
     <Link
       to={NEW_DECK_PATH}
-      data-icon-on-phone={iconOnPhone || undefined}
       className={`create-deck-link pressable inline-flex min-h-12 max-w-full items-center justify-center gap-1.5 rounded-full border border-transparent px-4 py-2 text-center text-body font-semibold @max-[20rem]:min-h-[48px] @max-[20rem]:px-2 @max-[20rem]:text-label ${indigoGlassFill}`}
     >
       <Plus aria-hidden="true" className="size-4 shrink-0" />
@@ -204,7 +203,7 @@ function DeckList({
   const searchBox = (decks.length > 1 || search) && (
     <CollectionSearch
       label="Search decks"
-      placeholder="Search decks"
+      placeholder="Search"
       clearLabel="Clear deck search"
       value={search}
       onChange={searchDecks}

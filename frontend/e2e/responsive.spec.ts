@@ -142,6 +142,27 @@ test('Privacy and Terms scroll independently of their backdrop', async ({ page }
   }
 });
 
+test('the sticky phone header paints the backdrop’s top color in both themes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const path of ['/privacy', '/sets/philippine-history/try']) {
+      await page.goto(path);
+      const header = page.locator('.phone-page-header');
+      await expect(header).toHaveCSS('position', 'sticky');
+      const [headerColor, backdropTop] = await header.evaluate((bar) => {
+        const probe = document.createElement('div');
+        probe.style.background = 'var(--page-framing-top)';
+        document.body.append(probe);
+        const top = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return [getComputedStyle(bar).backgroundColor, top];
+      });
+      expect(headerColor, `${path} in ${colorScheme}`).toBe(backdropTop);
+    }
+  }
+});
+
 test('tablet trial keeps recall and rating controls close to the card', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto('/sets/philippine-history/try');
@@ -282,6 +303,20 @@ withVisibleScrollbars(
   },
 );
 
+function menuCorners(action: Locator) {
+  return action.evaluate((element) => {
+    const frame = element.closest('nav')!;
+    const frameBounds = frame.getBoundingClientRect();
+    const actionBounds = element.getBoundingClientRect();
+    return {
+      frameRadius: parseFloat(getComputedStyle(frame).borderBottomRightRadius),
+      actionRadius: parseFloat(getComputedStyle(element).borderBottomRightRadius),
+      bottomInset: frameBounds.bottom - actionBounds.bottom,
+      sideInset: frameBounds.right - actionBounds.right,
+    };
+  });
+}
+
 test('the phone landing page fits the sample and offers a keyboard-accessible menu', async ({ page }) => {
   for (const [width, height] of [
     [320, 568],
@@ -311,20 +346,13 @@ test('the phone landing page fits the sample and offers a keyboard-accessible me
   const signIn = navigation.getByRole('link', { name: 'Sign in' });
   await expect(createAccount).toBeVisible();
   await expect(signIn).toHaveClass(/\bglass-outline-control\b/);
-  const corners = await signIn.evaluate((action) => {
-    const frame = action.closest('nav')!;
-    const frameBounds = frame.getBoundingClientRect();
-    const actionBounds = action.getBoundingClientRect();
-    return {
-      frameRadius: parseFloat(getComputedStyle(frame).borderBottomRightRadius),
-      actionRadius: parseFloat(getComputedStyle(action).borderBottomRightRadius),
-      bottomInset: frameBounds.bottom - actionBounds.bottom,
-      sideInset: frameBounds.right - actionBounds.right,
-    };
-  });
+  const corners = await menuCorners(signIn);
   expect(corners.actionRadius).toBeGreaterThanOrEqual(18);
-  expect(corners.bottomInset).toBeCloseTo(corners.sideInset, 0);
   expect(corners.frameRadius - corners.actionRadius).toBeCloseTo(corners.sideInset, 0);
+  const appearanceCorners = await menuCorners(navigation.getByRole('group', { name: 'Appearance' }));
+  expect(appearanceCorners.actionRadius).toBe(corners.actionRadius);
+  expect(appearanceCorners.sideInset).toBe(corners.sideInset);
+  expect(appearanceCorners.bottomInset).toBeCloseTo(appearanceCorners.sideInset, 0);
   await expect(navigation.getByRole('link', { name: 'How it works' })).toHaveCSS(
     'border-top-right-radius',
     `${corners.actionRadius}px`,
@@ -973,6 +1001,17 @@ test('compact account controls remain reachable at supported widths', async ({ p
     ]);
     expect(wordmark!.x + wordmark!.width <= helpLink!.x || wordmark!.y + wordmark!.height <= helpLink!.y).toBe(true);
     expect((await signOut.boundingBox())!.width).toBeLessThan(width * 0.65);
+    if (textSize === '100%') {
+      const [signOutTextEnd, choicesEnd] = await Promise.all([
+        signOut.evaluate(
+          (button) => button.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(button).paddingRight),
+        ),
+        page
+          .getByRole('group', { name: 'Daily new cards' })
+          .evaluate((choices) => choices.getBoundingClientRect().right),
+      ]);
+      expect(signOutTextEnd).toBeCloseTo(choicesEnd, 0);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
   await expect(library).toHaveAttribute('href', '/library');
@@ -1445,9 +1484,50 @@ test('the signup confirmation field responds to a pointer change without reloadi
     await pointer.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await expect.poll(() => page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
     await expect
-      .poll(() => field.evaluate((input) => input.closest('form')?.style.getPropertyValue('--touch-field-scroll-room')))
+      .poll(() =>
+        field.evaluate((input) =>
+          input.closest<HTMLElement>('.public-page-form')?.style.getPropertyValue('--touch-field-scroll-room'),
+        ),
+      )
       .toBe('');
     await expect(field).toBeFocused();
+  } finally {
+    await context.close();
+  }
+});
+
+test('the phone keyboard leaves the links below the join and sign-in forms in place', async ({ browser }) => {
+  const context = await browser.newContext({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 763 },
+    screen: { width: 390, height: 844 },
+  });
+  try {
+    const page = await context.newPage();
+    for (const { path, field, submit, below } of [
+      { path: '/join', field: 'Invite code', submit: 'Continue', below: 'Practice without an account' },
+      { path: '/sign-in', field: 'Password', submit: 'Sign in', below: 'Forgot your password?' },
+    ]) {
+      await page.goto(path);
+      const action = page.getByRole('button', { name: submit, exact: true });
+      const next = page.getByText(below, { exact: true });
+      const gapBelowAction = async () => {
+        const [actionBox, nextBox] = await Promise.all([action.boundingBox(), next.boundingBox()]);
+        return Math.round(nextBox!.y - actionBox!.y - actionBox!.height);
+      };
+      await page.evaluate(() => document.fonts.ready);
+      const closedGap = await gapBelowAction();
+      await page.getByLabel(field, { exact: true }).tap();
+      await page.evaluate(() => {
+        Object.defineProperty(window.visualViewport!, 'height', { configurable: true, value: 360 });
+        window.visualViewport!.dispatchEvent(new Event('resize'));
+      });
+      const keyboardRoom = () =>
+        page.locator('.public-page-form').evaluate((form) => form.style.getPropertyValue('--touch-field-scroll-room'));
+      await expect.poll(keyboardRoom).not.toBe('');
+      expect(await gapBelowAction(), path).toBe(closedGap);
+    }
   } finally {
     await context.close();
   }

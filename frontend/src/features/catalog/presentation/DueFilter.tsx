@@ -10,7 +10,7 @@ const choices = [
 ] as const;
 
 const choiceStyle =
-  'pressable flex min-h-11 min-w-0 items-center justify-center px-2 py-1 text-center text-label leading-tight font-bold wrap-anywhere';
+  'pressable flex min-h-12 min-w-0 items-center justify-center px-2 py-1 text-center text-label leading-tight font-bold wrap-anywhere';
 
 export function DueFilter({ dueOnly, onChange }: DueFilterProps) {
   return (

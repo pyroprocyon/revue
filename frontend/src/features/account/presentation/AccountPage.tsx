@@ -3,6 +3,7 @@ import { LogOut, UserRound } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate, useOutletContext } from 'react-router';
 import type { AccountProfile } from '../application/account';
+import { AppearanceSetting } from './AppearanceSetting';
 import { DailyNewCardSettings } from './DailyNewCardSettings';
 import { InstallRevue } from './InstallRevue';
 import { useAccountGateway } from './AccountProvider';
@@ -88,6 +89,7 @@ export function AccountPage() {
           </div>
         </div>
         <DailyNewCardSettings key={profile.username} username={profile.username} />
+        <AppearanceSetting />
         {confirming ? (
           <section
             aria-labelledby="sign-out-title"
@@ -133,7 +135,7 @@ export function AccountPage() {
             </InlineConfirmationActions>
           </section>
         ) : (
-          <div className="px-1 py-1 sm:px-2">
+          <div className="flex justify-end px-1 py-1 sm:px-2">
             <button
               type="button"
               className={`${accountLink} ${signOutScrollMargin} gap-1.5 @max-[12rem]:px-2!`}

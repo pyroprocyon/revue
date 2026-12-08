@@ -50,6 +50,12 @@
     radial-gradient(ellipse at top right, color-mix(in srgb, var(--color-on-accent) 20%, transparent), transparent 65%),
     linear-gradient(128deg, var(--color-accent-strong), var(--color-accent));
   color: var(--color-on-accent);
+
+  @variant dark {
+    background:
+      radial-gradient(ellipse at top right, color-mix(in srgb, var(--color-on-accent) 14%, transparent), transparent 65%),
+      linear-gradient(128deg, color-mix(in srgb, var(--color-accent-fill) 70%, #000), var(--color-accent-fill));
+  }
 }
 
 .review-completion-summary::before {

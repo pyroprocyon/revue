@@ -1,6 +1,6 @@
 .public-page-surface,
 .page-framing {
-  --color-page: #fffcfa;
+  --color-page: var(--page-framing-top);
   --color-accent: #4a23cf;
   --color-accent-strong: #4813cf;
   --color-accent-soft: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
@@ -11,6 +11,16 @@
   --public-reading-width: 44rem;
   --public-page-emphasis: linear-gradient(100deg, #202abe, #5409e2 78%);
   --public-page-action-shadow: 0 7px 17px -9px #3612958a;
+  --color-accent-fill: var(--color-accent);
+
+  @variant dark {
+    --color-accent: #b7adff;
+    --color-accent-strong: #d6d0ff;
+    --color-accent-soft: #221f5c;
+    --color-accent-fill: #5131c8;
+    --public-page-emphasis: linear-gradient(100deg, #a3acff, #c6a4ff 78%);
+    --public-page-action-shadow: 0 12px 34px -12px rgb(112 82 255 / 70%);
+  }
 }
 
 .public-page-surface {

@@ -586,7 +586,7 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
         expect(missedBounds.y).toBe(revealBounds.y);
         if (width === 375) await expect(missed).toBeInViewport({ ratio: 1 });
       } else {
-        expect(missedBounds.y).toBeGreaterThanOrEqual(revealBounds.y + revealBounds.height);
+        expect(revealBounds.y).toBeGreaterThanOrEqual(missedBounds.y + missedBounds.height);
       }
     }
     await page.getByRole('button', { name: 'Show answer' }).focus();

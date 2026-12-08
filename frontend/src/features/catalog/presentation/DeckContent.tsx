@@ -1134,8 +1134,8 @@ function PhoneCardScreen({
           <fieldset className="mt-4 min-w-0 border-t border-line pt-4">
             <legend className="sr-only">Card actions</legend>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(7rem,100%),1fr))] gap-3">
-              {edit}
               {remove}
+              {edit}
             </div>
           </fieldset>
         ) : (
@@ -1172,8 +1172,8 @@ function CardPane({ sticky, form, settings, settingsId, card, controls }: Readon
     <CardBrowserPane label="Selected card" className={paneStyle}>
       <CardPreview card={card} questionId={questionId} />
       <div className="mt-5 flex flex-wrap justify-end gap-3 border-t border-line pt-4">
-        {edit}
         {remove}
+        {edit}
       </div>
     </CardBrowserPane>
   );

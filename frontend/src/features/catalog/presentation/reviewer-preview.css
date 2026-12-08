@@ -106,17 +106,17 @@
       grid-template:
         'intro intro' auto
         'sample sample' auto
-        'study actions' auto / minmax(0, 1fr) fit-content(35%);
+        'actions study' auto / fit-content(35%) minmax(0, 1fr);
       align-content: start;
     }
     .set-detail:not(:has(> .set-detail-sample)) {
       grid-template-areas:
         'intro intro'
-        'study actions';
+        'actions study';
       grid-template-rows: auto auto;
     }
     .set-detail:has(.set-detail-actions > [data-native-share]) {
-      grid-template-columns: minmax(0, 1fr) minmax(16.5rem, 35%);
+      grid-template-columns: minmax(16.5rem, 35%) minmax(0, 1fr);
     }
     .set-detail-sample {
       min-block-size: 10rem;

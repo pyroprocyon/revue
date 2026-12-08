@@ -53,13 +53,13 @@ export function RouteErrorCard({ signedIn }: Readonly<{ signedIn: boolean }>) {
         {signedIn ? 'This page stopped working. Cards and progress you saved are safe.' : 'This page stopped working.'}
       </p>
       <div className="mt-6 grid gap-3 sm:flex sm:flex-wrap sm:justify-center">
+        <Link to={signedIn ? TODAY_PATH : HOME_PATH} className={`${secondaryButton} border border-line shadow-none`}>
+          {signedIn ? 'Go to Today' : 'Go to the home page'}
+        </Link>
         <button type="button" className={indigoGlassButton} onClick={reloadPage}>
           <RefreshCw aria-hidden="true" className="size-5 shrink-0" />
           Try again
         </button>
-        <Link to={signedIn ? TODAY_PATH : HOME_PATH} className={`${secondaryButton} border border-line shadow-none`}>
-          {signedIn ? 'Go to Today' : 'Go to the home page'}
-        </Link>
       </div>
     </section>
   );

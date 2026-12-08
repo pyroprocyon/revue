@@ -391,7 +391,7 @@
 }
 
 .collection-grid [data-saved] {
-  --pearl-wash-tint: var(--color-saved-set);
+  --pearl-wash-tint: var(--color-saved-set-fill);
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -6,7 +6,6 @@ import { HomeLink } from '../../../shared/ui/HeaderLinks';
 import { FieldLayout } from '../../../shared/ui/FieldLayout';
 import { FieldWarning } from '../../../shared/ui/InlineWarning';
 import { FormLayout } from '../../../shared/ui/FormLayout';
-import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 import { InviteCodeError } from '../application/account';
 import { useAccountGateway } from './AccountProvider';
@@ -17,8 +16,6 @@ export function JoinPage() {
   const navigate = useNavigate();
   const returnTo = useSignupReturnPath();
   const headingFocus = useFocusOnMount<HTMLHeadingElement>();
-  const form = useRef<HTMLFormElement>(null);
-  useTouchFieldVisibility(form);
   const field = useRef<HTMLInputElement>(null);
   const verification = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,7 +55,7 @@ export function JoinPage() {
         Join Revue
       </h1>
       <p className="mt-2.5 text-body text-muted">Enter the code you received to create an account.</p>
-      <form ref={form} className="touch-field-form mt-5" aria-busy={busy} onSubmit={(event) => void submit(event)}>
+      <form className="mt-5" aria-busy={busy} onSubmit={(event) => void submit(event)}>
         <FieldLayout htmlFor="invite-code" label="Invite code">
           <input
             ref={field}

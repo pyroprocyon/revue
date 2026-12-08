@@ -294,6 +294,27 @@ describe('saved shared sets', () => {
     expect(screen.getByRole('link', { name: `Open ${historySet.title}` })).toBe(reviewer);
   });
 
+  it('offers Create a deck on My decks but not on the Saved shelf', async () => {
+    const fetcher = api({ saved: true });
+    const respond = fetcher.getMockImplementation()!;
+    const decks = [
+      { id: '8', title: 'Java notes', cardCount: 3 },
+      { id: '9', title: 'SQL notes', cardCount: 4 },
+    ];
+    fetcher.mockImplementation((url, init) =>
+      url === '/api/v1/decks' ? Promise.resolve(jsonResponse(200, { items: decks })) : respond(url, init),
+    );
+    renderApp('/library?shelf=saved');
+    await screen.findByRole('link', { name: `Open ${historySet.title}` });
+    const myDecks = await screen.findByRole('button', { name: /^My decks\s*2$/ });
+    expect(screen.getByRole('group', { name: 'Collection layout' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Create a deck' })).toBeNull();
+    expect(screen.getByRole('searchbox', { name: 'Search reviewers' }).getAttribute('placeholder')).toBe('Search');
+    fireEvent.click(myDecks);
+    expect(await screen.findByRole('link', { name: 'Create a deck' })).toBeDefined();
+    expect(screen.getByRole('searchbox', { name: 'Search decks' }).getAttribute('placeholder')).toBe('Search');
+  });
+
   it('waits for the selected saved reviewer on a cold visit', async () => {
     const fetcher = api({ saved: true });
     const respond = fetcher.getMockImplementation()!;

@@ -18,10 +18,10 @@ export function LoadFailed({
 }: Readonly<LoadFailedProps>) {
   const retryButton = (
     <ActionRow>
+      {recoveryAction}
       <button type="button" onClick={onRetry} disabled={retrying} className={retryButtonClassName}>
         {retrying ? 'Retrying…' : 'Try again'}
       </button>
-      {recoveryAction}
     </ActionRow>
   );
   return (

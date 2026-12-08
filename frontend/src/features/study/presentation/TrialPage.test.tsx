@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { TrialPage } from './TrialPage';
+import { PublicSessionContext, type PublicSessionStatus } from '../../../shared/navigation/publicSession';
 import { publicContentKeys } from '../../catalog/application/publicContentQueries';
 import { historyCards, historySet } from '../../../test/fixtures';
 import { jsonResponse, renderApp, stubApi, stubFetch } from '../../../test/renderApp';
@@ -21,6 +22,13 @@ function rate(label: string) {
 function showAnswerAndRate(label: string) {
   click('Show answer');
   rate(label);
+}
+
+function trialLinkNames() {
+  const actions = screen.getByRole('link', { name: 'Browse reviewers' }).parentElement!;
+  return within(actions)
+    .getAllByRole('link')
+    .map((link) => link.textContent);
 }
 
 async function openTrial() {
@@ -251,6 +259,7 @@ describe('Five-card trial', () => {
     expect(screen.getByRole('link', { name: 'View topic details' }).getAttribute('href')).toBe(
       '/sets/philippine-history',
     );
+    expect(trialLinkNames()).toEqual(['View topic details', 'Browse reviewers']);
     expect(fetchMock).toHaveBeenCalledTimes(initialRequests);
     expect(fetchMock).toHaveBeenCalledWith('/api/v1/public-sets/philippine-history/demo-cards', expect.anything());
   });
@@ -281,6 +290,7 @@ describe('Five-card trial', () => {
     expect(screen.getByRole('link', { name: 'View topic details' }).getAttribute('href')).toBe(
       '/sets/philippine-history',
     );
+    expect(trialLinkNames()).toEqual(['Browse reviewers', 'View topic details']);
   });
   it('keeps the starting questions, answers, credit and ratings when refreshed cards change', async () => {
     const fetchMock = stubFetch(200, historyCards);
@@ -333,6 +343,34 @@ describe('Five-card trial', () => {
     });
     expect(await screen.findByRole('heading', { name: "The 5-card trial isn't available right now." })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Show answer' })).toBeNull();
+  });
+
+  it('keeps the finish links in place when the session check ends after the trial', async () => {
+    const reader = { trialCards: async () => historyCards };
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(publicContentKeys.trial('philippine-history'), {
+      value: historyCards,
+      started: 0,
+      finished: 0,
+    });
+    const trialWithSession = (session: PublicSessionStatus) => (
+      <QueryClientProvider client={queryClient}>
+        <PublicSessionContext value={session}>
+          <MemoryRouter initialEntries={['/sets/philippine-history/try']}>
+            <Routes>
+              <Route path="/sets/:setKey/try" element={<TrialPage reader={reader} />} />
+            </Routes>
+          </MemoryRouter>
+        </PublicSessionContext>
+      </QueryClientProvider>
+    );
+    const view = render(trialWithSession('checking'));
+    await screen.findByRole('heading', { name: 'Question 1?' });
+    for (let card = 0; card < 5; card++) showAnswerAndRate('Good');
+    expect(trialLinkNames()).toEqual(['View topic details', 'Browse reviewers']);
+
+    view.rerender(trialWithSession('signed-in'));
+    expect(trialLinkNames()).toEqual(['View topic details', 'Browse reviewers']);
   });
 
   it('uses its supplied reader without a catalog provider and starts fresh when the set changes', async () => {

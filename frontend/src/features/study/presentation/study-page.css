@@ -196,6 +196,7 @@ details[open] > .review-draft-toggle > .draft-icon::before {
 @media (width >= 40rem) {
   .trial-result-actions > div {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    margin-inline-start: auto;
   }
 }
 .trial-result-actions :is(a, button) {

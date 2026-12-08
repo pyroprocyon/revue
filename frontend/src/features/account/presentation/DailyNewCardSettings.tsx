@@ -1,4 +1,4 @@
-import { segmentedControl } from '../../../shared/ui/SegmentedChoice';
+import { segmentedControl, segmentedRadioOption } from '../../../shared/ui/SegmentedChoice';
 import { SettingHint, SettingTitle } from '../../../shared/ui/SettingLabel';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,8 +13,8 @@ import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { useAccountGateway } from './AccountProvider';
 
-const saveBar =
-  'daily-new-cards-save inline-flex min-h-12 min-w-0 items-center justify-center rounded-full px-4 py-2 text-center text-label font-semibold wrap-anywhere @max-[40rem]/workspace:size-12 @max-[40rem]/workspace:p-0';
+const saveCircle =
+  'daily-new-cards-save pressable tonal-control-gradient inline-flex size-12 flex-none items-center justify-center rounded-full bg-accent-fill text-on-accent aria-disabled:bg-subtle aria-disabled:text-muted';
 
 export function DailyNewCardSettings({ username }: Readonly<{ username: string }>) {
   const gateway = useAccountGateway();
@@ -57,8 +57,10 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
   }, [requestFocus, save.isSuccess]);
 
   const limitSlot = 'mt-3.5 min-w-0 @min-[36rem]:mt-0 @min-[36rem]:w-full @min-[36rem]:justify-self-end';
-  const limitWidth = showSave ? '@min-[36rem]:max-w-84' : '@min-[36rem]:max-w-64';
-  const columns = showSave ? '@min-[36rem]:grid-cols-[minmax(0,1fr)_minmax(19rem,1.25fr)]' : '@min-[36rem]:grid-cols-2';
+  const limitWidth = showSave ? '@min-[36rem]:max-w-78' : '@min-[36rem]:max-w-64';
+  const columns = showSave
+    ? '@min-[36rem]:grid-cols-[minmax(0,1fr)_minmax(19.5rem,1.25fr)]'
+    : '@min-[36rem]:grid-cols-2';
   let loadFeedback;
   if (loading) {
     loadFeedback = (
@@ -106,10 +108,7 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
             disabled={save.isPending}
           >
             {DAILY_NEW_CARD_LIMITS.map((option) => (
-              <label
-                key={option}
-                className="daily-new-card-option relative flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-1.5 px-2 py-1.5 text-center text-label font-semibold has-disabled:cursor-wait"
-              >
+              <label key={option} className={segmentedRadioOption}>
                 <input
                   ref={limit === option ? selectedOption : undefined}
                   type="radio"
@@ -122,26 +121,17 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
                     if (save.isSuccess) save.reset();
                   }}
                 />
-                {limit === option && <Check aria-hidden="true" className="size-4 shrink-0" />}
                 <span className="min-w-0 wrap-anywhere">{option} per day</span>
               </label>
             ))}
           </fieldset>
           {showSave && (
-            <button
-              ref={saveButton}
-              type="submit"
-              aria-disabled={save.isPending}
-              className={`${saveBar} pressable tonal-control-gradient max-w-full flex-none bg-accent-soft text-accent-strong @max-[40rem]/workspace:bg-accent @max-[40rem]/workspace:text-on-accent aria-disabled:bg-subtle aria-disabled:text-muted`}
-            >
-              <span className="@max-[40rem]/workspace:sr-only">{save.isPending ? 'Saving…' : 'Save'}</span>
+            <button ref={saveButton} type="submit" aria-disabled={save.isPending} className={saveCircle}>
+              <span className="sr-only">{save.isPending ? 'Saving…' : 'Save'}</span>
               {save.isPending ? (
-                <LoaderCircle
-                  aria-hidden="true"
-                  className="hidden size-5 shrink-0 motion-safe:animate-spin @max-[40rem]/workspace:block"
-                />
+                <LoaderCircle aria-hidden="true" className="size-5 shrink-0 motion-safe:animate-spin" />
               ) : (
-                <Check aria-hidden="true" className="hidden size-5 shrink-0 @max-[40rem]/workspace:block" />
+                <Check aria-hidden="true" className="size-5 shrink-0" />
               )}
             </button>
           )}

@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
+import { LoadFailed } from './LoadFailed';
 import { LoadingScreen } from './MessageScreen';
 
 describe('shared loading screen', () => {
@@ -53,5 +54,17 @@ describe('shared loading screen', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('shared load failure', () => {
+  it('puts Try again after the recovery action', () => {
+    render(
+      <MemoryRouter>
+        <LoadFailed onRetry={() => undefined} retrying={false} recoveryAction={<a href="/sign-in">Sign in</a>} />
+      </MemoryRouter>,
+    );
+    const actions = screen.getByRole('button', { name: 'Try again' }).parentElement!;
+    expect(Array.from(actions.children, (action) => action.textContent)).toEqual(['Sign in', 'Try again']);
   });
 });

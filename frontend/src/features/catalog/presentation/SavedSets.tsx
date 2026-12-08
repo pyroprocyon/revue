@@ -153,11 +153,10 @@ export function SavedSets({
     next.set('set', set.id);
     return { ...set, archived: set.reviewsPaused, savedSetPath: `${LIBRARY_PATH}?${next}` };
   });
-  const searchLabel = paginated ? 'Search reviewers on this page' : 'Search reviewers';
   const search = (Boolean(sets?.length) || term || paginated || showStatus) && (
     <CollectionSearch
-      label={searchLabel}
-      placeholder={searchLabel}
+      label={paginated ? 'Search reviewers on this page' : 'Search reviewers'}
+      placeholder={paginated ? 'Search this page' : 'Search'}
       clearLabel="Clear reviewer search"
       value={term}
       onChange={(value) => setParam('q', value)}
