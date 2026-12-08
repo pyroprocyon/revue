@@ -38,7 +38,6 @@ const sideText =
 // Longer saved answers step down on short phones, so the ratings stay on screen for typical cards.
 const LONG_ANSWER_LENGTH = 60;
 const compactLongAnswer = `${sideText} short-phone:text-section short-phone:leading-tight`;
-const DOCK_REVEAL_MS = 240;
 const REVEALED_CARD_GAP = 18;
 const MINIMUM_GAP_FOR_EXPANSION = 40;
 const FITTED_ANSWER_SIZE = '--review-fitted-answer-size';
@@ -138,8 +137,103 @@ function fitComparison(reading: HTMLElement, reference: HTMLElement, response: H
   fitAnswerText(response, responseSizes, (size) => size < referenceSize && fitsReadingArea());
 }
 
-function canAnimateDockResize(dock: HTMLElement) {
+function canAnimateReveal(dock: HTMLElement) {
   return typeof dock.animate === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function cardTurnTiming(turningCard: Element): KeyframeAnimationOptions {
+  const turn = getComputedStyle(turningCard);
+  return { duration: Number.parseFloat(turn.transitionDuration) * 1000, easing: turn.transitionTimingFunction };
+}
+
+function growDock(dock: HTMLElement, startHeight: number, timing: KeyframeAnimationOptions) {
+  const settledHeight = dock.getBoundingClientRect().height;
+  if (settledHeight === 0 || settledHeight === startHeight) return null;
+  return dock.animate(
+    [
+      { blockSize: `${startHeight}px`, overflow: 'clip' },
+      { blockSize: `${settledHeight}px`, overflow: 'clip' },
+    ],
+    timing,
+  );
+}
+
+function holdInPlace(element: HTMLElement, place: DOMRect, settledTop: number, timing: KeyframeAnimationOptions) {
+  const start = element.getBoundingClientRect();
+  const offsetX = place.left - start.left;
+  const placeBox = { width: `${place.width}px`, right: 'auto' };
+  return element.animate(
+    [
+      { ...placeBox, translate: `${offsetX}px ${place.top - start.top}px` },
+      { ...placeBox, translate: `${offsetX}px ${place.top - settledTop}px` },
+    ],
+    timing,
+  );
+}
+
+function rotationOf(transform: unknown) {
+  const matrix = new DOMMatrixReadOnly(String(transform));
+  return (Math.atan2(matrix.m31, matrix.m11) * 180) / Math.PI;
+}
+
+function cubicBezierTimeAt(easing: string, progress: number) {
+  const [x1, y1, x2, y2] = (easing.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+  if (y2 === undefined) return undefined;
+  const along = (first: number, second: number, t: number) =>
+    3 * (1 - t) ** 2 * t * first + 3 * (1 - t) * t ** 2 * second + t ** 3;
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 30; step += 1) {
+    const middle = (low + high) / 2;
+    if (along(y1, y2, middle) < progress) low = middle;
+    else high = middle;
+  }
+  return along(x1, x2, (low + high) / 2);
+}
+
+function swapFacesWhenEdgeOn(turningCard: Element) {
+  const turn = turningCard.getAnimations?.()[0];
+  const effect = turn?.effect;
+  if (!turn || !(effect instanceof KeyframeEffect)) return;
+  const [from, to] = effect.getKeyframes().map((keyframe) => rotationOf(keyframe.transform));
+  const edgeOnProgress = (90 - from) / (to - from);
+  if (!(edgeOnProgress > 0 && edgeOnProgress < 1)) return;
+  const timing = effect.getComputedTiming();
+  const edgeOn = cubicBezierTimeAt(String(timing.easing), edgeOnProgress);
+  if (edgeOn === undefined) return;
+
+  const delay = edgeOn * Number(timing.duration);
+  for (const face of turningCard.children) {
+    for (const swap of face.getAnimations()) {
+      if (Math.abs(Number(swap.effect?.getTiming().delay) - delay) >= 1) swap.effect?.updateTiming({ delay });
+      // Measured in Chromium: a reversed turn starts at once, while new face transitions start about two frames later.
+      if (turn.startTime !== null) swap.startTime = turn.startTime;
+    }
+  }
+}
+
+// With perspective, the turning card's near edge grows up to about 37 px past its box on phones,
+// where the card's scroll area would cut it off and the sticky header would cover it.
+// A reversed turn keeps the lift, because by then the turned card itself inflates the scroll height.
+function letTurningCardOverflow(content: HTMLElement, turningCard: Element) {
+  const turn = turningCard.getAnimations?.() ?? [];
+  const lifted = 'cardTurning' in content.dataset;
+  if (turn.length === 0 || (!lifted && content.scrollHeight > content.clientHeight)) {
+    delete content.dataset.cardTurning;
+    return undefined;
+  }
+
+  if (!lifted) {
+    content.style.setProperty('--review-scrollbar-gutter', `${content.offsetWidth - content.clientWidth}px`);
+    content.dataset.cardTurning = '';
+  }
+  let turning = true;
+  void Promise.allSettled(turn.map((animation) => animation.finished)).then(() => {
+    if (turning) delete content.dataset.cardTurning;
+  });
+  return () => {
+    turning = false;
+  };
 }
 
 export function FlashCard({
@@ -164,7 +258,8 @@ export function FlashCard({
   useActionFrame(dockRef, !trialRatingsShown);
   const ratingMeasureRef = useRef<HTMLDivElement>(null);
   const referenceFrameSize = useRef({ width: 0, viewportHeight: 0, height: 0 });
-  const revealDockHeight = useRef<number | null>(null);
+  const revealStart = useRef<{ actions: DOMRect; dockHeight: number } | null>(null);
+  const fadingRevealRef = useRef<HTMLDivElement>(null);
   const dockResize = useRef<Animation | null>(null);
   const recallHintDescription = showRecallHint && !answerShown ? recallHintId : undefined;
   const requestFocus = useContext(FocusRequestContext);
@@ -243,35 +338,49 @@ export function FlashCard({
   }, [answerShown, learnerAnswer]);
 
   useLayoutEffect(() => {
-    const dock = dockRef.current;
-    const before = revealDockHeight.current;
-    revealDockHeight.current = null;
-    if (!trialRatingsShown || !dock || before === null || !canAnimateDockResize(dock)) return;
+    const content = frameRef.current?.parentElement;
+    const turningCard = frameRef.current?.firstElementChild;
+    if (!content || !turningCard) return;
+    swapFacesWhenEdgeOn(turningCard);
+    return letTurningCardOverflow(content, turningCard);
+  }, [showingBack]);
 
-    const after = dock.getBoundingClientRect().height;
-    if (after === 0 || after === before) return;
-    const animation = dock.animate(
-      [
-        { blockSize: `${before}px`, overflow: 'clip' },
-        { blockSize: `${after}px`, overflow: 'clip' },
-      ],
-      { duration: DOCK_REVEAL_MS, easing: getComputedStyle(dock).getPropertyValue('--ease-standard').trim() },
-    );
-    dockResize.current = animation;
-    animation.onfinish = () => {
-      const focused = document.activeElement;
-      if (focused === answerRef.current) {
-        keepSideTextInView(answerRef.current);
-      } else if (focused instanceof HTMLButtonElement && dock.contains(focused) && focused.matches(':focus-visible')) {
-        focused.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-      }
-    };
+  useLayoutEffect(() => {
+    const dock = dockRef.current;
+    const fadingReveal = fadingRevealRef.current;
+    const turningCard = frameRef.current?.firstElementChild;
+    const start = revealStart.current;
+    revealStart.current = null;
+    if (!dock || !fadingReveal || !turningCard || start === null) return;
+
+    const timing = cardTurnTiming(turningCard);
+    const settledTop = fadingReveal.getBoundingClientRect().top;
+    const resize = trialRatingsShown ? growDock(dock, start.dockHeight, timing) : null;
+    const hold = holdInPlace(fadingReveal, start.actions, settledTop, timing);
+    dockResize.current = resize;
+    if (resize) {
+      resize.onfinish = () => {
+        const focused = document.activeElement;
+        if (focused === answerRef.current) {
+          keepSideTextInView(answerRef.current);
+        } else if (
+          focused instanceof HTMLButtonElement &&
+          dock.contains(focused) &&
+          focused.matches(':focus-visible')
+        ) {
+          focused.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+        }
+      };
+    }
     return () => {
-      animation.onfinish = null;
-      animation.cancel();
+      hold.cancel();
+      if (resize) {
+        resize.onfinish = null;
+        resize.cancel();
+      }
       dockResize.current = null;
     };
-  }, [trialRatingsShown]);
+  }, [answerShown, trialRatingsShown]);
 
   function revealAnswer() {
     setAnswerShown(true);
@@ -298,10 +407,10 @@ export function FlashCard({
         </div>
       )}
       <div className="review-card-content screen-enter">
-        <div ref={frameRef} className="review-card-frame perspective-[2000px]">
+        <div ref={frameRef} className="review-card-frame perspective-[1600px]">
           <div
             data-card-frame
-            className={`grid flex-1 transform-3d transition-transform duration-(--card-flip) ease-[ease-in-out] ${showingBack ? 'rotate-y-180' : 'rotate-y-0'}`}
+            className={`grid flex-1 transform-3d transition-transform duration-(--card-flip) ease-card-flip ${showingBack ? 'rotate-y-180' : 'rotate-y-0'}`}
           >
             <CardSide
               label="Question"
@@ -383,8 +492,13 @@ export function FlashCard({
       <div
         ref={dockRef}
         onClickCapture={(event) => {
-          if (!savedReview && !answerShown && canAnimateDockResize(event.currentTarget)) {
-            revealDockHeight.current = event.currentTarget.getBoundingClientRect().height;
+          const dock = event.currentTarget;
+          const actions = dock.firstElementChild;
+          if (!answerShown && actions && canAnimateReveal(dock)) {
+            revealStart.current = {
+              actions: actions.getBoundingClientRect(),
+              dockHeight: dock.getBoundingClientRect().height,
+            };
           }
         }}
         onFocusCapture={() => dockResize.current?.finish()}
@@ -394,6 +508,7 @@ export function FlashCard({
           ? ratingControls != null && (
               <div className="group/reveal relative">
                 <div
+                  ref={fadingRevealRef}
                   inert
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-0 top-0 animate-review-actions-out group-focus-within/reveal:hidden motion-reduce:hidden"
