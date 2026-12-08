@@ -186,6 +186,7 @@ export async function lowercaseOffsetBelowMiddle(button: Locator) {
     if (!label) throw new Error('The button has no text label');
     const range = document.createRange();
     range.selectNodeContents(label);
+    if (range.getClientRects().length > 1) throw new Error('The label wraps onto more than one line');
     const style = getComputedStyle(element);
     const canvas = document.createElement('canvas').getContext('2d');
     if (!canvas) throw new Error('Canvas 2D is unavailable');
