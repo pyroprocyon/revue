@@ -71,10 +71,19 @@
 .revue-toast[data-tone='warning'] {
   --toast-tone: #884702;
   --toast-tint: #fff1d8;
+
+  @variant dark {
+    --toast-tone: var(--color-hard);
+    --toast-tint: var(--color-hard-soft);
+  }
 }
 .revue-toast[data-tone='error'] {
   --toast-tone: #a42b25;
   --toast-tint: var(--color-highlight-soft);
+
+  @variant dark {
+    --toast-tone: var(--color-destructive);
+  }
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {

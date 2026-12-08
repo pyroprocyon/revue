@@ -155,6 +155,7 @@ type TrialFinishedProps = {
 /** The end of the trial: each card with its rating and when an account would show it again. */
 function TrialFinished({ setKey, cards, ratings }: Readonly<TrialFinishedProps>) {
   const session = usePublicSession();
+  const [lastLink] = useState<SetLink>(() => (session === 'signed-in' ? 'details' : 'browse'));
   const primaryLinkBySession = {
     checking: undefined,
     'signed-in': 'back-to-set',
@@ -185,7 +186,7 @@ function TrialFinished({ setKey, cards, ratings }: Readonly<TrialFinishedProps>)
         }
         actions={
           <div className="trial-result-actions border-t border-line px-compact-gutter py-3 sm:px-6">
-            <SetLinks setKey={setKey} primary={primaryLinkBySession[session]} />
+            <SetLinks setKey={setKey} primary={primaryLinkBySession[session]} last={lastLink} />
           </div>
         }
       >
@@ -249,35 +250,47 @@ function SummaryCardRow({ question, rating }: Readonly<{ question: string; ratin
   );
 }
 
+type SetLink = 'browse' | 'details';
+
 type SetLinksProps = {
   setKey: string;
   /** No emphasis while the session is unknown; both public destinations remain usable. */
   primary?: 'another-set' | 'back-to-set';
+  last?: SetLink;
 };
 
-function SetLinks({ setKey, primary }: Readonly<SetLinksProps>) {
+function SetLinks({
+  setKey,
+  primary,
+  last = primary === 'back-to-set' ? 'details' : 'browse',
+}: Readonly<SetLinksProps>) {
   const { fromPublished } = routeState(useLocation());
   const navigate = useNavigate();
   if (fromPublished) {
     return (
       <ActionRow>
-        <button type="button" className={trialPrimaryButton} onClick={() => void navigate(-2)}>
-          Browse reviewers
-        </button>
         <button type="button" className={secondaryButton} onClick={() => void navigate(-1)}>
           View topic details
+        </button>
+        <button type="button" className={trialPrimaryButton} onClick={() => void navigate(-2)}>
+          Browse reviewers
         </button>
       </ActionRow>
     );
   }
-  return (
-    <ActionRow>
-      <Link to={SETS_PATH} className={primary === 'another-set' ? trialPrimaryButton : secondaryButton}>
-        Browse reviewers
-      </Link>
-      <Link to={setPath(setKey)} className={primary === 'back-to-set' ? trialPrimaryButton : secondaryButton}>
-        View topic details
-      </Link>
-    </ActionRow>
+  const browse = (
+    <Link key="browse" to={SETS_PATH} className={primary === 'another-set' ? trialPrimaryButton : secondaryButton}>
+      Browse reviewers
+    </Link>
   );
+  const details = (
+    <Link
+      key="details"
+      to={setPath(setKey)}
+      className={primary === 'back-to-set' ? trialPrimaryButton : secondaryButton}
+    >
+      View topic details
+    </Link>
+  );
+  return <ActionRow>{last === 'details' ? [browse, details] : [details, browse]}</ActionRow>;
 }

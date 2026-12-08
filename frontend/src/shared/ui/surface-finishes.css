@@ -16,7 +16,7 @@ html:has(.page-framing) {
   pointer-events: none;
   background:
     radial-gradient(ellipse 49% 55% at 101% 80%, #eaeaff, transparent 90%),
-    linear-gradient(146deg, var(--color-surface) 30%, #fdfcff 70%, #f6f7ff);
+    linear-gradient(146deg, var(--page-framing-top) 30%, #fdfcff 70%, #f6f7ff);
 
   &::before,
   &::after {
@@ -45,6 +45,22 @@ html:has(.page-framing) {
     clip-path: shape(from 0 71%, curve to 48% 100% with 15% 73% / 29% 100%, curve to 100% 44% with 79% 108% / 83% 55%, line to 100% 100%, line to 0 100%, close);
   }
 
+  @variant dark {
+    background:
+      radial-gradient(ellipse 55% 45% at 76% 36%, rgb(92 80 230 / 15%), transparent 70%),
+      linear-gradient(180deg, var(--page-framing-top), #090b26 60%, #0b0e2c);
+
+    &::before {
+      background: linear-gradient(180deg, rgb(92 132 240 / 44%) 4%, rgb(52 86 190 / 20%) 32%, rgb(20 34 90 / 0%) 88%);
+    }
+
+    &::after {
+      background:
+        radial-gradient(ellipse 25% 66% at 75% 71%, rgb(214 120 190 / 20%) 8%, rgb(150 110 230 / 10%) 30%, transparent 76%),
+        linear-gradient(180deg, transparent 40%, rgb(150 122 245 / 30%) 46%, rgb(100 80 200 / 10%) 75%, transparent);
+    }
+  }
+
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
     background: var(--color-page);
     &::before,
@@ -64,6 +80,20 @@ html:has(.page-framing) {
   --pearl-card-edge: linear-gradient(142deg, #bcc9e1 3%, #e9efff 20%, #f4f4fb 51%, #ccd2e8);
   --pearl-card-highlight: #fff;
   --pearl-card-drop: 0 9px 20px -15px #23397069;
+
+  @variant dark {
+    --pearl-card-edge: linear-gradient(
+      160deg,
+      rgb(176 168 255 / 46%),
+      rgb(120 120 220 / 16%) 30%,
+      rgb(80 90 180 / 10%) 70%,
+      rgb(130 140 230 / 26%)
+    );
+    --pearl-card-highlight: rgb(255 255 255 / 8%);
+    --pearl-card-drop: 0 14px 30px -18px rgb(0 0 0 / 85%);
+    /* Chromium redraws this shadow whenever a study card face changes. On a phone at 4× CPU, a 90px bloom added 62 ms of raster over light to the trial's reveal and rating, and this halo adds 5 ms. */
+    --moonlit-glow: 0 0 22px -4px rgb(110 92 255 / 45%);
+  }
 }
 
 @utility pearl-card-finish {
@@ -164,6 +194,10 @@ html:has(.page-framing) {
 
 @utility pearl-card-elevated {
   --pearl-card-shadow: inset 0 1px 1px #fff, inset -1px -1px 1px #bac9ea2e, 0 14px 28px -19px #263c857a;
+
+  @variant dark {
+    --pearl-card-shadow: inset 0 1px 0 rgb(255 255 255 / 9%), var(--moonlit-glow), 0 18px 40px -20px rgb(0 0 0 / 70%);
+  }
 }
 
 @utility pearl-action-wash {
@@ -185,6 +219,15 @@ html:has(.page-framing) {
       inset -1px -1px 3px rgb(156 93 106 / 6%),
       var(--glass-outline-elevation, var(--shadow-control));
 
+    @variant dark {
+      --pearl-action-tint: rgb(255 143 143 / 10%);
+      --pearl-action-base: color-mix(in srgb, var(--color-destructive) 8%, var(--color-surface));
+      box-shadow:
+        inset 0 0 0 1px rgb(255 143 143 / 28%),
+        inset 0 1px 0 rgb(255 255 255 / 7%),
+        var(--glass-outline-elevation, var(--shadow-control));
+    }
+
     &:focus-visible {
       --focus-ring-color: #667895;
     }
@@ -205,6 +248,16 @@ html:has(.page-framing) {
       inset 1px 2px 1px rgb(255 255 255 / 90%),
       inset -2px -2px 4px rgb(119 141 172 / 26%),
       var(--glass-outline-elevation, var(--shadow-control));
+
+    @variant dark {
+      --pearl-action-tint: rgb(140 170 255 / 8%);
+      --pearl-action-base: var(--color-subtle);
+      background-color: var(--color-surface);
+      box-shadow:
+        inset 0 0 0 1px var(--color-line),
+        inset 0 1px 0 rgb(255 255 255 / 7%),
+        var(--glass-outline-elevation, var(--shadow-control));
+    }
   }
 
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
@@ -274,6 +327,19 @@ html:has(.page-framing) {
     inset -1px -1px 1px #b7c8ec58,
     0 3px 8px -3px color-mix(in srgb, var(--color-elevation) 22%, transparent);
 
+  @variant dark {
+    background:
+      radial-gradient(ellipse 88% 70% at 107% -4%, var(--pearl-card-wash), transparent 78%),
+      radial-gradient(ellipse 80% 58% at 106% 119%, var(--pearl-card-wash), transparent 79%),
+      linear-gradient(141deg, var(--color-surface) 37%, #1a1f4a),
+      var(--color-surface);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--study-card-edge-light) 34%, var(--color-surface)),
+      inset 0 1px 0 rgb(255 255 255 / 9%),
+      var(--moonlit-glow),
+      0 16px 34px -20px rgb(0 0 0 / 70%);
+  }
+
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
     background: var(--color-surface);
     box-shadow: inset 0 0 0 2px var(--study-card-accent);
@@ -300,6 +366,15 @@ html:has(.page-framing) {
     inset 1px 1px 2px color-mix(in srgb, var(--study-card-edge-light) 36%, transparent),
     inset -1px -1px 2px #03081888,
     0 15px 27px -19px color-mix(in srgb, var(--study-answer-depth) 58%, transparent);
+
+  @variant dark {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--study-card-edge-light) 50%, transparent),
+      inset 1px 1px 2px color-mix(in srgb, var(--study-card-edge-light) 36%, transparent),
+      inset -1px -1px 2px #03081888,
+      var(--moonlit-glow),
+      0 16px 34px -20px rgb(0 0 0 / 70%);
+  }
 
   &::before,
   &::after {

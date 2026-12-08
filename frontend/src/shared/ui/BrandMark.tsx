@@ -2,7 +2,14 @@
 export function BrandMark({ className = 'size-8' }: Readonly<{ className?: string }>) {
   // BrandMark.test.tsx keeps this geometry in sync with public/favicon.svg.
   return (
-    <svg aria-hidden="true" focusable="false" width={32} height={32} viewBox="0 0 36 36" className={className}>
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      width={32}
+      height={32}
+      viewBox="0 0 36 36"
+      className={`brand-mark ${className}`}
+    >
       <path
         d="M 22.1749 6.9185 C 23.044622 6.9185 25.1349 6.9185 26.5549 8.3385 C 27.9749 9.7585 27.9749 11.848778 27.9749 12.7185 L 27.9749 23.1185 C 27.9749 23.988222 27.9749 26.0785 26.5549 27.4985 C 25.1349 28.9185 23.044622 28.9185 22.1749 28.9185 L 18.7749 28.9185 C 17.905178 28.9185 15.8149 28.9185 14.3949 27.4985 C 12.9749 26.0785 12.9749 23.988222 12.9749 23.1185 L 12.9749 12.7185 C 12.9749 11.848778 12.9749 9.7585 14.3949 8.3385 C 15.8149 6.9185 17.905178 6.9185 18.7749 6.9185 Z"
         fill="#ff7676"

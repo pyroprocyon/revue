@@ -1,7 +1,24 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { loadEnv } from 'vite';
+import { minifySync } from 'rolldown/utils';
+import { loadEnv, type Plugin } from 'vite';
 import { configDefaults, defineConfig } from 'vitest/config';
+import { appearanceStartupScript } from './src/shared/ui/appearance.ts';
+
+const APPEARANCE_MARKER = '<!-- appearance -->';
+
+function appearanceStartup(): Plugin {
+  const { code, errors } = minifySync('appearance.js', appearanceStartupScript());
+  if (errors.length) throw new Error(`Cannot minify the appearance script: ${errors[0].message}`);
+  if (/<\/script|<!--/i.test(code)) throw new Error('The appearance script cannot be inlined');
+  return {
+    name: 'appearance-startup',
+    transformIndexHtml(html) {
+      if (!html.includes(APPEARANCE_MARKER)) throw new Error('index.html has no appearance marker');
+      return html.replace(APPEARANCE_MARKER, () => `<script>${code}</script>`);
+    },
+  };
+}
 
 // A returning learner can reuse this chunk across deploys that change only app code.
 const RARELY_CHANGING_LIBRARIES = /node_modules[\\/](preact|react-router|history|@tanstack)[\\/]/;
@@ -32,7 +49,7 @@ export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, '.', 'API_PROXY_');
   const backend = env.API_PROXY_TARGET || 'http://127.0.0.1:8080';
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), appearanceStartup()],
     resolve:
       command !== 'build'
         ? undefined

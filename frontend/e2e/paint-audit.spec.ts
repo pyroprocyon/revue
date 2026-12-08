@@ -11,6 +11,7 @@ const contentTimeoutMs = 15_000;
 const profile = {
   cpuSlowdown: 4,
   runs: runCountFromEnvironment(),
+  colorScheme: colorSchemeFromEnvironment(),
   decks: 24,
   cardsPerDeck: 3,
 };
@@ -117,6 +118,7 @@ async function measureTabChanges(browser: Browser, origin: string, storage: Stor
   const context = await browser.newContext({
     ...devices[device],
     baseURL: origin,
+    colorScheme: profile.colorScheme,
     reducedMotion: 'reduce',
     serviceWorkers: 'block',
     storageState: storage,
@@ -179,6 +181,14 @@ function runCountFromEnvironment() {
     throw new Error(`REVUE_PAINT_RUNS must be a positive whole number, not "${value}"`);
   }
   return runs;
+}
+
+function colorSchemeFromEnvironment(): 'light' | 'dark' {
+  const value = process.env.REVUE_PAINT_COLOR_SCHEME ?? 'light';
+  if (value !== 'light' && value !== 'dark') {
+    throw new Error(`REVUE_PAINT_COLOR_SCHEME must be light or dark, not "${value}"`);
+  }
+  return value;
 }
 
 function emptyCost(): Cost {

@@ -23,6 +23,17 @@ async function signIn(page: Page, username: string) {
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
 
+async function expectSavedHeadingHoldsOnlyLayout(page: Page) {
+  await expect(page.getByRole('link', { name: 'Create a deck', exact: true })).toHaveCount(0);
+  const [layout, titlebar, heading] = await Promise.all([
+    page.getByRole('group', { name: 'Collection layout' }).boundingBox(),
+    page.locator('.library-page .workspace-titlebar').boundingBox(),
+    page.getByRole('heading', { name: 'Library', level: 1 }).boundingBox(),
+  ]);
+  expect(layout!.x + layout!.width).toBeCloseTo(titlebar!.x + titlebar!.width, 0);
+  expect(layout!.y + layout!.height / 2).toBeCloseTo(heading!.y + heading!.height / 2, 0);
+}
+
 test.describe('Saved reviewer actions', () => {
   test.use({ hasTouch: true });
 
@@ -964,7 +975,7 @@ test('the collection switch opens Saved by keyboard and keeps its count beside t
   await expect(shelf).toHaveAttribute('aria-pressed', 'true');
   await expect(shelf).toHaveCSS('border-bottom-width', '0px');
   await expect(shelf).toBeFocused();
-  await expect.poll(async () => (await createDeck.boundingBox())!.width).toBeGreaterThan(100);
+  await expect(createDeck).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Open Published test set' })).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(shelf).toHaveAttribute('aria-pressed', 'true');
@@ -1031,12 +1042,7 @@ test('Saved keeps Search and the desktop layout switch as it grows from one revi
   await page.setViewportSize({ width: 1366, height: 673 });
   await expect(search).toBeVisible();
   await expect(layout).toBeVisible();
-  const [controls, create] = await Promise.all([
-    layout.boundingBox(),
-    page.getByRole('link', { name: 'Create a deck', exact: true }).boundingBox(),
-  ]);
-  expect(create!.x - (controls!.x + controls!.width)).toBeCloseTo(12, 0);
-  expect(create!.y + create!.height / 2).toBeCloseTo(controls!.y + controls!.height / 2, 0);
+  await expectSavedHeadingHoldsOnlyLayout(page);
   await search.fill('missing');
   await expect(page.getByText('No saved reviewers match your search.')).toBeVisible();
   await search.clear();
@@ -1260,12 +1266,7 @@ test('Saved reviewers keep their place, preview return and blue identity in the 
   const [recoveryBounds, searchBounds] = await Promise.all([recovery.boundingBox(), search.boundingBox()]);
   expect(recoveryBounds!.x).toBeGreaterThanOrEqual(searchBounds!.x + searchBounds!.width);
   expect(recoveryBounds!.y + recoveryBounds!.height / 2).toBeCloseTo(searchBounds!.y + searchBounds!.height / 2, 0);
-  const [layout, create] = await Promise.all([
-    page.getByRole('group', { name: 'Collection layout' }).boundingBox(),
-    page.getByRole('link', { name: 'Create a deck', exact: true }).boundingBox(),
-  ]);
-  expect(create!.x - (layout!.x + layout!.width)).toBeCloseTo(12, 0);
-  expect(create!.y + create!.height / 2).toBeCloseTo(layout!.y + layout!.height / 2, 0);
+  await expectSavedHeadingHoldsOnlyLayout(page);
   await expect(selected.locator('.saved-set-icon')).toHaveCSS('color', 'rgb(24, 100, 171)');
   const more = page.getByRole('button', { name: 'More actions for Philippine Nature', exact: true });
   const tileBounds = (await selected.boundingBox())!;

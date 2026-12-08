@@ -1,3 +1,5 @@
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
 /* Open Color 1.9.1 (MIT): https://github.com/yeun/open-color/tree/v1.9.1 */
 :root {
   --oc-white: #ffffff;
@@ -30,6 +32,57 @@
   --revue-indigo: #3730a3;
   --revue-indigo-deep: #2f2a8a;
   --revue-coral: #ff7676;
+  --page-framing-top: var(--oc-white);
+  color-scheme: only light;
+
+  @variant dark {
+    color-scheme: only dark;
+    --revue-indigo: #aeb3ff;
+    --revue-indigo-deep: #cdd0ff;
+    --oc-violet-0: #20245a;
+    --oc-gray-6: #aab1d6;
+    --page-framing-top: #070920;
+
+    --color-page: var(--page-framing-top);
+    --color-surface: #12163a;
+    --color-subtle: #1b2048;
+    --color-line: #2c3366;
+    --color-ink: #eef0ff;
+    --color-muted: #aab1d6;
+    --color-field: #171b42;
+    --color-field-edge: #4a5288;
+    --color-scrim: #000;
+    --color-elevation: #000;
+
+    --color-accent-fill: #4743c4;
+    --color-link: #8cc4ff;
+    --color-saved-set: #8cc4ff;
+    --color-saved-set-soft: #142650;
+    --color-saved-set-fill: #1854ad;
+    --color-topic: #6fdcbc;
+    --color-topic-soft: #103038;
+    --color-topic-fill: #0b6e55;
+    --color-personal-deck: #c3b4ff;
+    --color-personal-deck-soft: #262158;
+    --color-highlight: #ff8a8a;
+    --color-highlight-soft: #3a1f48;
+    --color-highlight-strong: #ffa8a8;
+    --color-due: #ff8a8a;
+    --color-destructive: #ff8f8f;
+    --color-destructive-edge: #e05a5a;
+    --color-success: #6fdcbc;
+    --color-success-soft: #103038;
+    --color-study-day-complete: #2f9e55;
+
+    --color-missed: #ff8f8f;
+    --color-missed-soft: #351c33;
+    --color-hard: #ffa94d;
+    --color-hard-soft: #33262c;
+    --color-good: #a9e34b;
+    --color-good-soft: #1f3030;
+    --color-easy: #63e6be;
+    --color-easy-soft: #103038;
+  }
 }
 
 @theme {
@@ -47,13 +100,16 @@
   --color-accent: var(--revue-indigo);
   --color-accent-strong: var(--revue-indigo-deep);
   --color-accent-soft: var(--oc-violet-0);
+  --color-accent-fill: var(--color-accent);
   --color-on-accent: var(--oc-white);
   --color-link: var(--oc-blue-9);
   --color-saved-set: var(--oc-blue-9);
   --color-saved-set-soft: var(--oc-blue-0);
+  --color-saved-set-fill: var(--color-saved-set);
   --color-on-saved-set: var(--oc-white);
   --color-topic: var(--oc-teal-9);
   --color-topic-soft: var(--oc-teal-0);
+  --color-topic-fill: var(--color-topic);
   --color-personal-deck: var(--oc-violet-9);
   --color-personal-deck-soft: var(--oc-violet-1);
   --color-highlight: var(--revue-coral);

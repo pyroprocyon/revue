@@ -79,15 +79,6 @@ export function DeckTitleForm({
           {problem}
         </div>
         <div ref={actionFrame} className="deck-title-form-actions flex flex-wrap gap-3 empty:hidden">
-          {(!saveOnlyWhenChanged || title !== initialTitle) && (
-            <button
-              type="submit"
-              className={`${submitButtonClass} ${sharedRow}`}
-              disabled={saving || titleTooLong || saveDisabled}
-            >
-              {saving ? savingLabel : saveLabel}
-            </button>
-          )}
           {onCancel && (
             <button
               type="button"
@@ -96,6 +87,15 @@ export function DeckTitleForm({
               disabled={saving}
             >
               Cancel
+            </button>
+          )}
+          {(!saveOnlyWhenChanged || title !== initialTitle) && (
+            <button
+              type="submit"
+              className={`${submitButtonClass} ${sharedRow}`}
+              disabled={saving || titleTooLong || saveDisabled}
+            >
+              {saving ? savingLabel : saveLabel}
             </button>
           )}
         </div>

@@ -2326,12 +2326,10 @@ test('the Account daily allowance updates the deck pill and survives a reload', 
     const [selector, action] = await Promise.all([choices.boundingBox(), save.boundingBox()]);
     expect(action!.x - (selector!.x + selector!.width)).toBeCloseTo(8, 0);
     expect(action!.y + action!.height / 2).toBeCloseTo(selector!.y + selector!.height / 2, 0);
-    if (viewport.width === 390) {
-      expect(action!.width).toBeCloseTo(action!.height, 0);
-      expect(action!.height).toBeGreaterThanOrEqual(48);
-      await expect(save).toHaveText('Save');
-      await expect(save.locator('svg')).toBeVisible();
-    }
+    expect(action!.width, `Save at ${viewport.width}px`).toBeCloseTo(action!.height, 0);
+    expect(action!.height).toBeGreaterThanOrEqual(48);
+    await expect(save).toHaveText('Save');
+    await expect(save.locator('svg')).toBeVisible();
   }
   await page.setViewportSize({ width: 375, height: 667 });
   await twenty.press('ArrowLeft');
@@ -3195,7 +3193,7 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
           const [editBox, deleteBox] = await Promise.all([edit.boundingBox(), remove.boundingBox()]);
           if (label === 'phone') {
             expect(deleteBox!.y).toBe(editBox!.y);
-            expect(deleteBox!.x - editBox!.x - editBox!.width).toBeGreaterThanOrEqual(12);
+            expect(editBox!.x - deleteBox!.x - deleteBox!.width).toBeGreaterThanOrEqual(12);
           }
           await remove.press('Enter');
           await expect(

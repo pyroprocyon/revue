@@ -6,7 +6,7 @@
   "start_url": "/today",
   "scope": "/",
   "display": "standalone",
-  "theme_color": "#faf9f6",
+  "theme_color": "#ffffff",
   "background_color": "#faf9f6",
   "icons": [
     { "src": "/icons/revue-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

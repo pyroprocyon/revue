@@ -7,6 +7,7 @@ import {
   ChartNoAxesColumnIncreasing,
   LogIn,
   Menu,
+  SunMoon,
   UserRoundPlus,
   Zap,
   type LucideIcon,
@@ -25,6 +26,7 @@ import {
   indigoGlassButton,
   quietGlassOutline,
 } from '../../shared/ui/buttonStyles';
+import { AppearanceChoice } from '../../shared/ui/AppearanceChoice';
 import { AccountHeaderLink, HomeLink } from '../../shared/ui/HeaderLinks';
 import { SessionCheckScreen } from '../../shared/ui/MessageScreen';
 import { LandingLayout } from './LandingLayout';
@@ -108,6 +110,9 @@ export function LandingPage() {
 
 function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: boolean }>) {
   const menuId = useId();
+  const menuAppearanceId = useId();
+  const appearancePanelId = useId();
+  const appearanceTitleId = useId();
   return (
     <>
       <HomeLink />
@@ -143,7 +148,29 @@ function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: bo
               />
             </div>
           )}
+          <div className="landing-menu-appearance border-t border-line">
+            <p id={menuAppearanceId} className="landing-appearance-title">
+              Appearance
+            </p>
+            <AppearanceChoice labelledBy={menuAppearanceId} layout="stacked" />
+          </div>
         </nav>
+      </div>
+      <div className="landing-appearance">
+        <button
+          type="button"
+          aria-label="Appearance"
+          popoverTarget={appearancePanelId}
+          className="pressable grid size-12 place-items-center rounded-full"
+        >
+          <SunMoon aria-hidden="true" size={22} />
+        </button>
+        <div id={appearancePanelId} popover="auto" className="landing-appearance-panel rounded-card">
+          <p id={appearanceTitleId} className="landing-appearance-title">
+            Appearance
+          </p>
+          <AppearanceChoice labelledBy={appearanceTitleId} layout="list" />
+        </div>
       </div>
     </>
   );

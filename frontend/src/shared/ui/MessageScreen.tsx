@@ -23,7 +23,7 @@ type MessageScreenProps = {
 export function MessageScreen({ title, icon, action, children }: Readonly<MessageScreenProps>) {
   const headingFocus = useFocusOnMount<HTMLHeadingElement>();
   return (
-    <PageLayout top={<HomeLink />} actions={action}>
+    <PageLayout top={<HomeLink />} actions={action && <div className="max-w-(--public-reading-width)">{action}</div>}>
       <section className="pearl-card w-full max-w-(--public-reading-width) rounded-card p-(--public-card-padding)">
         {icon}
         <h1 {...headingFocus} className="public-page-title text-balance wrap-anywhere outline-none">
@@ -38,7 +38,7 @@ export function MessageScreen({ title, icon, action, children }: Readonly<Messag
 export function SessionCheckScreen() {
   return (
     <PageLayout top={<HomeLink />}>
-      <div className="pt-3">
+      <div className="grid pt-3 sm:justify-items-end">
         <Link to={SETS_PATH} className={`${indigoGlassButton} w-full sm:w-auto`}>
           Browse reviewers
         </Link>

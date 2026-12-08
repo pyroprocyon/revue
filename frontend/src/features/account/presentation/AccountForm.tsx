@@ -8,7 +8,6 @@ import { saveSignedInHint } from '../../../shared/navigation/signedInHint';
 import { Eye, EyeOff } from 'lucide-react';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 import { AccountRateLimitedError, SignupInviteRequiredError, type AccountRetryDeadline } from '../application/account';
 import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 import { useAccountGateway } from './AccountProvider';
@@ -76,8 +75,6 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
   const [retryWait, setRetryWait] = useState<ReturnType<typeof waitUntil>>(null);
   const retryDeadline = retryWait?.deadline ?? null;
   const errorRef = useRef<HTMLParagraphElement>(null);
-  const form = useRef<HTMLFormElement>(null);
-  useTouchFieldVisibility(form);
   useEffect(() => {
     if (error) errorRef.current?.focus();
   }, [error]);
@@ -176,11 +173,10 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
     >
       <h1 className="public-page-title text-balance">{register ? 'Create your account' : 'Welcome back'}</h1>
       <form
-        ref={form}
         onInput={firstInput}
         id="account-form"
         onSubmit={(event) => void submit(event)}
-        className="touch-field-form mt-(--public-page-gap) grid gap-4"
+        className="mt-(--public-page-gap) grid gap-4"
         aria-busy={busy}
       >
         <FieldLayout htmlFor="username" label="Username">

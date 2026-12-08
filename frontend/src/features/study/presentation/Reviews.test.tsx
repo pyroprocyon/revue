@@ -783,7 +783,13 @@ describe('saved daily study', () => {
   it('records seeing the answer first only as a miss and never rates on reveal', async () => {
     const { fetcher } = api(ready);
     renderApp('/review/set-1/start');
-    fireEvent.click(await screen.findByRole('button', { name: 'I don’t know' }));
+    const dontKnow = await screen.findByRole('button', { name: 'I don’t know' });
+    expect(
+      within(dontKnow.parentElement!)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['I don’t know', 'Show answer']);
+    fireEvent.click(dontKnow);
     expect(screen.queryByRole('button', { name: /^Good:/ })).toBeNull();
     expect(fetcher.mock.calls.filter(([path]) => path.includes('/reviews/'))).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Finish batch' }));

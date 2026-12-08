@@ -521,6 +521,9 @@ describe('personal decks', () => {
     renderApp(deckPage);
     const preview = () => within(screen.getByRole('region', { name: 'Selected card' }));
     expect(await screen.findByRole('button', { name: /^What is osmosis\?/, pressed: true })).toBeDefined();
+    const paneButtons = preview().getAllByRole('button');
+    expect(paneButtons.at(-2)).toBe(preview().getByRole('button', { name: 'Delete' }));
+    expect(paneButtons.at(-1)).toBe(preview().getByRole('button', { name: 'Edit card' }));
     fireEvent.click(preview().getByRole('button', { name: 'Edit card' }));
     type('Answer', 'Unsaved correction');
 
@@ -709,8 +712,11 @@ describe('personal decks', () => {
       expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Something went wrong', level: 1 })),
     );
     expect(screen.getByText('This page stopped working. Cards and progress you saved are safe.')).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Go to Today' }).getAttribute('href')).toBe('/today');
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    const today = screen.getByRole('link', { name: 'Go to Today' });
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    expect(today.getAttribute('href')).toBe('/today');
+    expect(today.nextElementSibling).toBe(retry);
+    fireEvent.click(retry);
     expect(reloadPage).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getAllByRole('link', { name: 'Library' })[0]);
     expect(await screen.findByRole('heading', { name: 'Library', level: 1 })).toBeDefined();
@@ -721,7 +727,9 @@ describe('personal decks', () => {
   it('cancels creating a deck back to Library without a request', async () => {
     const { writes } = api();
     renderApp('/library/decks/new');
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    expect(Array.from(cancel.parentElement!.children, (action) => action.textContent)).toEqual(['Cancel', 'Create']);
+    fireEvent.click(cancel);
     expect(await screen.findByRole('heading', { name: 'Library', level: 1 })).toBeDefined();
     expect(writes).toEqual([]);
   });
