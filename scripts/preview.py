@@ -223,7 +223,7 @@ def launch(name, project, owner, port, phone):
                 "The preview is limiting sign-in attempts. Wait a minute, then run start again.") from error
         raise SystemExit(f"Signing in or signing up {name} failed with HTTP {error.code}. "
                          f"`scripts/preview.py stop {name}` resets the preview and its database.") from error
-    return origin, password
+    return origin
 
 
 def discard(project, owner):
@@ -263,7 +263,7 @@ def start(name, port, phone):
         fresh = project not in stacks(owner) and not docker_output(
             "volume", "ls", "--quiet", *owned_filters(owner, project))
         try:
-            origin, password = launch(name, project, owner, port, phone)
+            origin = launch(name, project, owner, port, phone)
         except BaseException:
             if fresh:
                 discard(project, owner)
@@ -272,7 +272,7 @@ def start(name, port, phone):
     print(f"  Desktop: {origin}")
     if phone:
         print(f"  Phone:   https://{phone}:{PHONE_PORT}")
-    print(f"  Learner: {name} / {password}")
+    print(f"  Learner: {name}, password saved in {STACK_STATE / project / 'learner-password'}")
     print(f"{cleanup_note()} `scripts/preview.py stop {name}` removes it now.")
     return 0
 
