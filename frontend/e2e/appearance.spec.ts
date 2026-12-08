@@ -10,7 +10,7 @@ test('the page head applies the device appearance before any app script runs', a
   await expect(root).toHaveAttribute('data-theme', 'dark');
   await expect(themeColor).toHaveAttribute('content', '#070920');
   await expect(page.locator('meta[name="darkreader-lock"]')).toHaveCount(1);
-  await expect(page.locator('#root')).toBeEmpty();
+  await expect(page.locator('#root > .crawler-text')).toHaveCount(1);
 
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(root).toHaveAttribute('data-theme', 'light');
