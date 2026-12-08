@@ -2,13 +2,12 @@ import { NativeDialog } from '../../../shared/ui/NativeDialog';
 import { CardDetailContent, cardDetailLabel } from '../../../shared/ui/CardDetailContent';
 import { useCallback, useContext, useId, useLayoutEffect, useRef } from 'react';
 import { BookOpenText, X } from 'lucide-react';
-import { blueGlassOutlineButton, iconButtonSize, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { blueGlassOutlineButton, iconButtonSize, pillPaddingY, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { CardSource } from '../../../shared/ui/CardSource';
 import { FocusRequestContext, InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import { IconButton } from '../../../shared/ui/IconButton';
 
-const detailButton =
-  'pressable inline-flex min-h-12 items-center gap-1.5 rounded-full border border-accent/30 bg-surface px-2.5 py-2 text-left text-label font-semibold text-accent';
+const detailButton = `pressable inline-flex min-h-12 items-center gap-1.5 rounded-full border border-accent/30 bg-surface px-2.5 ${pillPaddingY} text-left text-label font-semibold text-accent`;
 
 const detailCloseButton = `${blueGlassOutlineButton} focus-visible:after:opacity-0!`;
 

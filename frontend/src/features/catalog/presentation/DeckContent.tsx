@@ -54,7 +54,12 @@ import { pasteCardsPath } from '../../../shared/navigation/paths';
 import { useDeckSessionRecovery } from './useDeckSessionRecovery';
 import { routeState } from '../../../shared/navigation/routeState';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
-import { destructiveGlassOutlineButton, neutralGlassSurface, secondaryButton } from '../../../shared/ui/buttonStyles';
+import {
+  destructiveGlassOutlineButton,
+  neutralGlassSurface,
+  pillPaddingY,
+  secondaryButton,
+} from '../../../shared/ui/buttonStyles';
 import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
@@ -885,7 +890,7 @@ function PasteCardsLink({ deckId }: Readonly<{ deckId: string }>) {
   return (
     <Link
       to={pasteCardsPath(deckId)}
-      className={`${deckToolGlass} inline-flex min-h-12 w-full max-w-full items-center gap-2 px-3 py-2 text-label font-semibold`}
+      className={`${deckToolGlass} inline-flex min-h-12 w-full max-w-full items-center gap-2 px-3 ${pillPaddingY} text-label font-semibold`}
     >
       <ClipboardPaste aria-hidden="true" className="size-5 shrink-0" />
       <span className="min-w-0 flex-1 wrap-anywhere">Paste cards</span>
@@ -1192,7 +1197,7 @@ function CardEditorPane({ sticky = false, children }: Readonly<{ sticky?: boolea
 
 const editButtonStyle: Record<ControlPlace, string> = {
   pane: `${secondaryButton} max-w-full text-label wrap-anywhere`,
-  screen: `pressable ${neutralGlassSurface} inline-flex min-h-12 items-center gap-1.5 rounded-full px-4 text-label font-bold text-ink`,
+  screen: `pressable ${neutralGlassSurface} inline-flex min-h-12 items-center gap-1.5 rounded-full px-4 ${pillPaddingY} text-label font-bold text-ink`,
   card: `${secondaryButton} min-w-0 text-label wrap-anywhere max-sm:px-3`,
 };
 

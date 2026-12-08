@@ -17,7 +17,7 @@ import { useActionLongPress } from './useActionLongPress';
 import type { CollectionLinkItem } from './collectionItem';
 import { LIBRARY_PATH, NEW_DECK_PATH } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
-import { indigoGlassFill, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassFill, pillPaddingY, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
@@ -29,7 +29,7 @@ export function CreateDeckLink() {
   return (
     <Link
       to={NEW_DECK_PATH}
-      className={`create-deck-link pressable inline-flex min-h-12 max-w-full items-center justify-center gap-1.5 rounded-full border border-transparent px-4 py-2 text-center text-body font-semibold @max-[20rem]:min-h-[48px] @max-[20rem]:px-2 @max-[20rem]:text-label ${indigoGlassFill}`}
+      className={`create-deck-link pressable inline-flex min-h-12 max-w-full items-center justify-center gap-1.5 rounded-full border border-transparent px-4 ${pillPaddingY} text-center text-body font-semibold @max-[20rem]:min-h-[48px] @max-[20rem]:px-2 @max-[20rem]:text-label ${indigoGlassFill}`}
     >
       <Plus aria-hidden="true" className="size-4 shrink-0" />
       <span className="min-w-0 wrap-anywhere">Create a deck</span>

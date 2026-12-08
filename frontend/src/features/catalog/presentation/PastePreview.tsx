@@ -54,6 +54,7 @@ import {
   iconButtonSize,
   indigoGlassButton,
   inlineConfirmationButton,
+  pillPaddingY,
   secondaryButton,
 } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel, cardNoun } from '../../../shared/ui/cardCount';
@@ -927,7 +928,7 @@ function RemovedPlaceholder({ removed, undoRef, onUndo, onEditText }: Readonly<R
             ref={undoRef}
             type="button"
             onClick={onUndo}
-            className="pressable inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-4 font-semibold text-accent-strong focus-visible:outline-current"
+            className={`pressable inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-4 ${pillPaddingY} font-semibold text-accent-strong focus-visible:outline-current`}
           >
             <Undo2 aria-hidden="true" className="size-[1.125em] shrink-0" />
             Undo

@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { SegmentedChoice, segmentedControl } from '../../../shared/ui/SegmentedChoice';
+import { pillPaddingY } from '../../../shared/ui/buttonStyles';
 
 export type DueFilterProps = Readonly<{ dueOnly: boolean; onChange: (dueOnly: boolean) => void }>;
 
@@ -70,7 +71,7 @@ export function CardScope({ dueOnly, onChange }: DueFilterProps) {
         aria-label={`Card scope: ${label}`}
         aria-controls={id}
         aria-expanded={open}
-        className="pressable inline-flex min-h-12 max-w-full items-center gap-1 rounded-full border border-line bg-surface px-3 py-1 text-label font-semibold text-accent wrap-anywhere max-[359px]:px-2"
+        className={`pressable inline-flex min-h-12 max-w-full items-center gap-1 rounded-full border border-line bg-surface px-3 ${pillPaddingY} text-label font-semibold text-accent wrap-anywhere max-[359px]:px-2`}
         onClick={() => setOpen(!open)}
         onKeyDown={closeOnEscape}
       >

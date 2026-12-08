@@ -3,7 +3,7 @@ import { SegmentedChoice } from '../../../shared/ui/SegmentedChoice';
 import { ChevronDown, Download, Share } from 'lucide-react';
 import { useState } from 'react';
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
-import { neutralGlassSurface } from '../../../shared/ui/buttonStyles';
+import { neutralGlassSurface, pillPaddingY } from '../../../shared/ui/buttonStyles';
 import { installRevue, useInstallOffer } from './homeScreenInstall';
 
 type Phone = 'iPhone' | 'Android';
@@ -115,7 +115,7 @@ export function InstallRevue() {
                     key={option}
                     selected={option === phone}
                     onClick={() => setSelectedPhone(option)}
-                    className={`pressable min-h-12 rounded-full border border-line px-4 font-semibold ${option === phone ? 'bg-accent-soft text-accent-strong' : neutralGlassSurface}`}
+                    className={`pressable min-h-12 rounded-full border border-line px-4 ${pillPaddingY} font-semibold ${option === phone ? 'bg-accent-soft text-accent-strong' : neutralGlassSurface}`}
                   >
                     {option}
                   </SegmentedChoice>

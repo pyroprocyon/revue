@@ -1,6 +1,9 @@
 // Shared button looks. `pressable` (index.css) adds the hover, focus and pressed states.
-const buttonBase =
-  'pressable inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-5 py-2 text-center text-body font-semibold disabled:cursor-not-allowed';
+
+// Inter's lowercase letters sit about 1 px below the middle of a centered line (measured December 8, 2026), so pill labels sit 1 px higher.
+export const pillPaddingY = 'pt-[calc(0.5rem-1px)] pb-[calc(0.5rem+1px)]';
+
+const buttonBase = `pressable inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-5 ${pillPaddingY} text-center text-body font-semibold disabled:cursor-not-allowed`;
 
 const indigoFill = 'bg-accent-fill text-on-accent disabled:bg-subtle disabled:text-muted';
 export const indigoGlassFill = `${indigoFill} glass-accent-control [--glass-accent-color:var(--color-accent-fill)]`;
@@ -15,8 +18,7 @@ export const neutralGlassSurface = 'neutral-glass-control';
 export const secondaryButton = `${buttonBase} ${neutralGlassSurface} text-ink`;
 export const iconButtonSize = 'size-12 min-w-12 shrink-0 p-0!';
 
-const outlineButton =
-  'pressable inline-flex min-h-12 max-w-full items-center justify-center gap-2 rounded-full border px-4 py-2 text-center text-label wrap-anywhere';
+const outlineButton = `pressable inline-flex min-h-12 max-w-full items-center justify-center gap-2 rounded-full border px-4 ${pillPaddingY} text-center text-label wrap-anywhere`;
 export const glassOutlineSurface = 'glass-outline-control';
 export const quietGlassOutline = '[--glass-outline-elevation:0_0_0_transparent]';
 const accentOutlineSurface = `${glassOutlineSurface} [--glass-edge-color:var(--color-accent)] [--glass-outline-soft:var(--color-accent-soft)]`;
@@ -32,8 +34,7 @@ export const destructiveOutlineButton = `${destructiveGlassOutlineButton} ${quie
 
 export const inlineConfirmationButton = 'min-w-0 flex-[1_1_7rem] max-sm:px-3';
 
-const accountControl =
-  'pressable inline-flex min-h-12 min-w-12 items-center justify-center rounded-full py-2 text-center font-semibold';
+const accountControl = `pressable inline-flex min-h-12 min-w-12 items-center justify-center rounded-full ${pillPaddingY} text-center font-semibold`;
 
 export const accountLink = `${accountControl} px-3 text-label text-accent`;
 

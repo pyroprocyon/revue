@@ -1,4 +1,4 @@
-import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test as base, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
@@ -174,6 +174,28 @@ export async function openSignup(page: Page, signupUrl: string) {
 }
 
 export { expect } from '@playwright/test';
+
+export async function lowercaseOffsetBelowMiddle(button: Locator) {
+  return button.evaluate(async (element) => {
+    await document.fonts.ready;
+    const label = document
+      .createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+        acceptNode: (node) => (node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
+      })
+      .nextNode();
+    if (!label) throw new Error('The button has no text label');
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const style = getComputedStyle(element);
+    const canvas = document.createElement('canvas').getContext('2d');
+    if (!canvas) throw new Error('Canvas 2D is unavailable');
+    canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const letter = canvas.measureText('x');
+    const baseline = range.getBoundingClientRect().top + letter.fontBoundingBoxAscent;
+    const box = element.getBoundingClientRect();
+    return baseline - letter.actualBoundingBoxAscent / 2 - (box.top + box.height / 2);
+  });
+}
 
 export async function signOut(page: Page) {
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
