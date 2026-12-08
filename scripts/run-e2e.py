@@ -10,14 +10,13 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import uuid
 
+from local_docker import (OWNER_LABEL, docker, docker_output, docker_time, image_lease, owner_id,
+                          prune_stopped_stacks, prune_unused_stack_images, use_local_engine)
 from process_control import defer_signals, process_group
 
 ROOT = Path(__file__).resolve().parents[1]
-CACHE = Path.home() / ".cache/revue"
-OWNER_LABEL = "com.revuetayo.e2e.owner"
 OWNED_TAG = re.compile(r"revue-e2e-app:run-[0-9a-f-]{36}")
 TEST_DATA_VOLUME = re.compile(r"(revue-e2e-(?:chromium|firefox|webkit)-[0-9a-f]{8}-[0-9a-f]{3})_data")
 BUILD_TIMEOUT = 600
@@ -36,44 +35,16 @@ program.parse(['test', ...process.argv.slice(1)], { from: 'user' });
 """
 
 
-@contextlib.contextmanager
-def image_lease(mode):
-    CACHE.mkdir(parents=True, exist_ok=True)
-    with (CACHE / "e2e-images.lock").open("a") as lock:
-        fcntl.flock(lock, mode)
-        yield
-
-
-def docker(*args, **options):
-    return subprocess.run(("docker", *args), **options, text=True)
-
-
-def owner_id():
-    path = CACHE / "e2e-image-owner"
-    if not path.exists():
-        with tempfile.NamedTemporaryFile(mode="w", dir=CACHE) as candidate:
-            candidate.write(uuid.uuid4().hex)
-            candidate.flush()
-            with contextlib.suppress(FileExistsError):
-                os.link(candidate.name, path)
-    return uuid.UUID(hex=path.read_text().strip()).hex
-
-
-def docker_output(*args, timeout=30):
-    return docker(*args, capture_output=True, check=True, timeout=timeout).stdout.strip()
-
-
 def prune():
-    os.environ.pop("DOCKER_HOST", None)
-    os.environ["DOCKER_CONTEXT"] = "default"
+    use_local_engine()
     try:
         with image_lease(fcntl.LOCK_EX | fcntl.LOCK_NB):
             owner = owner_id()
-            cutoff = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0) - datetime.timedelta(days=1)
-            image_status = prune_idle_images(owner, cutoff)
-            volume_status = prune_idle_volumes(owner, cutoff)
-            cache_status = prune_old_cache()
-            return image_status or volume_status or cache_status
+            now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+            cutoff = now - datetime.timedelta(days=1)
+            statuses = (prune_idle_images(owner, cutoff), prune_idle_volumes(owner, cutoff),
+                        prune_stopped_stacks(owner, now), prune_unused_stack_images(owner, now), prune_old_cache())
+            return next((status for status in statuses if status), 0)
     except BlockingIOError:
         print("Revue E2E is active. Skipping Docker cleanup.")
         return 0
@@ -88,8 +59,7 @@ def prune_idle_images(owner, cutoff):
         if not OWNED_TAG.fullmatch(image):
             continue
         metadata = json.loads(docker_output("image", "inspect", "--format", "{{json .}}", image))
-        timestamp = re.sub(r"\.\d+", "", metadata["Created"]).replace("Z", "+00:00")
-        created = datetime.datetime.fromisoformat(timestamp)
+        created = docker_time(metadata["Created"])
         labels = metadata["Config"].get("Labels") or {}
         if labels.get(OWNER_LABEL) != owner or created >= cutoff or docker_output(
                 "ps", "--all", "--quiet", "--filter", f"ancestor={image}"):

@@ -33,7 +33,7 @@ if sys.argv[1:3] == ["buildx", "build"]:
             print(json.dumps(["build-waiting"]), file=log)
         time.sleep(8)
     sys.exit(int(os.environ.get("BUILD_STATUS", "0")))
-if sys.argv[1:3] == ["image", "ls"]:
+if sys.argv[1:3] == ["image", "ls"] and any(arg.startswith("reference=") for arg in sys.argv):
     print(os.environ.get("OWNED_IMAGE", ""))
 if sys.argv[1:5] == ["image", "inspect", "--format", "{{.Id}}"]:
     print("test-prebuilt-image")
@@ -59,7 +59,7 @@ if sys.argv[1:3] == ["image", "rm"]:
     sys.exit(int(os.environ.get("CLEANUP_STATUS", "0")))
 if sys.argv[1:3] == ["ps", "--format"]:
     print(os.environ.get("RUNNING_CONTAINERS", ""))
-if sys.argv[1:3] == ["ps", "--all"]:
+if sys.argv[1:3] == ["ps", "--all"] and any(arg.startswith("ancestor=") for arg in sys.argv):
     print(os.environ.get("REFERENCING_CONTAINERS", ""))
 if sys.argv[1:4] == ["buildx", "history", "ls"]:
     print(os.environ.get("BUILD_HISTORY", ""))
@@ -368,7 +368,7 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
         with patch.object(sys, "path", [str(RUNNER.parent), *sys.path]):
             spec.loader.exec_module(runner)
         with patch.dict(os.environ, {**self.env, "OWNED_IMAGE": "image-created-before-timeout"}), patch.object(
-                runner, "CACHE", Path(self.env["HOME"]) / ".cache/revue"):
+                sys.modules["local_docker"], "CACHE", Path(self.env["HOME"]) / ".cache/revue"):
             timeout = subprocess.TimeoutExpired("build", 600)
             with patch.object(runner, "wait", side_effect=timeout) as build:
                 self.assertEqual(runner.run(["test-command"]), 124)
