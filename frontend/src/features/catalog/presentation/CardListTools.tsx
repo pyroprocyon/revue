@@ -1,4 +1,4 @@
-import { neutralGlassSurface } from '../../../shared/ui/buttonStyles';
+import { neutralGlassSurface, pillPaddingY } from '../../../shared/ui/buttonStyles';
 
 export const cardListTools = 'flex min-w-0 flex-wrap items-start gap-2';
 export const deckTool = 'pressable rounded-full text-accent';
@@ -20,7 +20,7 @@ export function CardSelectButton({
       aria-haspopup="dialog"
       disabled={disabled}
       onClick={(event) => onSelect(event.currentTarget)}
-      className={`${deckToolGlass} min-h-12 px-3 text-label font-semibold disabled:text-muted ${compact ? 'min-w-11 shrink-0 max-[359px]:px-2' : 'min-w-20'}`}
+      className={`${deckToolGlass} min-h-12 px-3 ${pillPaddingY} text-label font-semibold disabled:text-muted ${compact ? 'min-w-11 shrink-0 max-[359px]:px-2' : 'min-w-20'}`}
     >
       Select
     </button>

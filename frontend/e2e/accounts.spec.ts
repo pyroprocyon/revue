@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect, signOut, PILOT_INVITE_CODE, openSignup } from './fixtures';
+import { test, expect, signOut, PILOT_INVITE_CODE, openSignup, lowercaseOffsetBelowMiddle } from './fixtures';
 
 // Synthetic credentials exist only in the disposable test database.
 const PASSWORD = 'kanjii';
@@ -204,6 +204,9 @@ test('inline sign-out stays open while pending and can be retried after an error
   );
 
   await trigger.click();
+  expect(
+    Math.abs(await lowercaseOffsetBelowMiddle(prompt.getByRole('button', { name: 'Stay signed in' }))),
+  ).toBeLessThanOrEqual(0.5);
   await prompt.getByRole('button', { name: 'Sign out', exact: true }).click();
   await page.keyboard.press('Escape');
   await expect(prompt.getByRole('button', { name: 'Signing out…' })).toBeVisible();

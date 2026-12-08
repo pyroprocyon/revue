@@ -1,6 +1,6 @@
 import type { Locator, Request } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect, openSignup } from './fixtures';
+import { test, expect, lowercaseOffsetBelowMiddle, openSignup } from './fixtures';
 import { historyCards, historySet } from '../src/test/fixtures';
 
 test('practice preview stacks the sample above actions on tablet and docks them on phones', async ({ page }) => {
@@ -169,6 +169,7 @@ test('tablet trial keeps recall and rating controls close to the card', async ({
   const check = page.getByRole('button', { name: 'Show answer', exact: true });
   const controls = page.locator('.active-review-card > .review-dock');
   await expect(check).toBeVisible();
+  expect(Math.abs(await lowercaseOffsetBelowMiddle(check))).toBeLessThanOrEqual(0.5);
   const backdrop = page.locator('.page-framing');
   expect(await backdrop.evaluate((element) => getComputedStyle(element, '::before').opacity)).toBe('0.68');
   await expect(check).toHaveCSS('background-color', 'rgb(24, 100, 171)');

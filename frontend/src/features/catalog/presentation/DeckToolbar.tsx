@@ -30,7 +30,12 @@ import { CardSelectButton, deckTool, deckToolGlass } from './CardListTools';
 import { CardScope, DueFilter, type DueFilterProps } from './DueFilter';
 import { LIBRARY_PATH, pasteCardsPath, reviewTopicPath } from '../../../shared/navigation/paths';
 import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
-import { blueAccentButton, glassOutlineSurface, indigoGlassButton } from '../../../shared/ui/buttonStyles';
+import {
+  blueAccentButton,
+  glassOutlineSurface,
+  indigoGlassButton,
+  pillPaddingY,
+} from '../../../shared/ui/buttonStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { FlashcardsIcon } from '../../../shared/ui/FlashcardsIcon';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
@@ -38,7 +43,7 @@ import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 let reviewDay: Intl.DateTimeFormat | undefined;
 
 export const cardToolButton = `${glassOutlineSurface} ${deckTool} grid size-12 shrink-0 place-items-center border`;
-const addCardButton = `${deckToolGlass} inline-flex min-h-12 items-center justify-center gap-2 px-5 py-2 text-center text-label font-semibold`;
+const addCardButton = `${deckToolGlass} inline-flex min-h-12 items-center justify-center gap-2 px-5 ${pillPaddingY} text-center text-label font-semibold`;
 
 const deckStatusPill = 'status-pill-compact inline-flex items-center gap-1.5 font-semibold';
 
@@ -362,7 +367,7 @@ function DeckAddMenu({
             trigger.current = event.currentTarget;
             setMenuOpen(true);
           }}
-          className={`${deckToolGlass} inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1.5 px-3 py-2 text-center text-label font-semibold wrap-anywhere`}
+          className={`${deckToolGlass} inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1.5 px-3 ${pillPaddingY} text-center text-label font-semibold wrap-anywhere`}
         >
           <Plus aria-hidden="true" className="size-4 shrink-0" />
           Add cards

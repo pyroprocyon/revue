@@ -1,6 +1,7 @@
 import { Check, ChevronDown } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ReviewCounts, ReviewGroup } from '../application/library';
+import { pillPaddingY } from '../../../shared/ui/buttonStyles';
 
 const labels: Record<ReviewGroup, string> = { active: 'Active', paused: 'Paused' };
 
@@ -62,7 +63,7 @@ export function CollectionStatusMenu({ group, counts, onChoose, saved = false, c
           aria-controls={menu}
           onClick={() => setOpen(!open)}
           onKeyDown={escape}
-          className={`pressable inline-flex min-h-12 max-w-full items-center gap-1.5 rounded-full px-3 py-2 text-label font-bold wrap-anywhere ${accent}`}
+          className={`pressable inline-flex min-h-12 max-w-full items-center gap-1.5 rounded-full px-3 ${pillPaddingY} text-label font-bold wrap-anywhere ${accent}`}
         >
           {labels[group]}
           <ChevronDown aria-hidden="true" className="size-[1em] shrink-0" />
