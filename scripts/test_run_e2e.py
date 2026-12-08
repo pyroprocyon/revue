@@ -22,6 +22,8 @@ import json, os, signal, sys, time
 from pathlib import Path
 with Path(os.environ["EVENTS"]).open("a") as log:
     print(json.dumps(sys.argv[1:]), file=log)
+if os.environ.get("FAIL_COMMAND") == " ".join(sys.argv[1:3]):
+    sys.exit(1)
 if sys.argv[1:3] == ["buildx", "build"]:
     if os.environ.get("WAIT_FOR_BUILD_INTERRUPT") == "1":
         def stop_build(signum, _frame):
@@ -63,7 +65,7 @@ if sys.argv[1:3] == ["ps", "--all"] and any(arg.startswith("ancestor=") for arg 
     print(os.environ.get("REFERENCING_CONTAINERS", ""))
 if sys.argv[1:4] == ["buildx", "history", "ls"]:
     print(os.environ.get("BUILD_HISTORY", ""))
-if sys.argv[1:3] == ["volume", "ls"]:
+if sys.argv[1:3] == ["volume", "ls"] and "dangling=true" in sys.argv:
     print("\\n".join(json.loads(os.environ.get("DETACHED_VOLUMES", "{}"))))
 if sys.argv[1:3] == ["volume", "inspect"]:
     print(json.dumps(json.loads(os.environ["DETACHED_VOLUMES"])[sys.argv[-1]]))
@@ -397,6 +399,13 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
                 if should_prune:
                     self.assertIn("type!=exec.cachemount", prunes[0])
 
+    def test_a_failing_cleanup_step_still_trims_the_cache_and_reports_failure(self):
+        result = subprocess.run([sys.executable, str(RUNNER), "--prune"], env={**self.env, "FAIL_COMMAND": "network ls"},
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("prune_leftover_stacks failed", result.stderr)
+        self.assertTrue(any(call[:2] == ["buildx", "prune"] for call in self.calls()))
+
     def test_idle_prune_removes_only_stale_owned_detached_test_data(self):
         self.write_owner()
         volumes = {}
@@ -415,7 +424,7 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
                                 env={**self.env, "DETACHED_VOLUMES": json.dumps(volumes)},
                                 capture_output=True, text=True, timeout=5)
         self.assertEqual(result.returncode, 0, result.stderr)
-        volume_list, = [call for call in self.calls() if call[:2] == ["volume", "ls"]]
+        volume_list, = [call for call in self.calls() if call[:2] == ["volume", "ls"] and "dangling=true" in call]
         self.assertIn("dangling=true", volume_list)
         self.assertIn(f"label={OWNER_KEY}={OWNER}", volume_list)
         self.assertEqual([call for call in self.calls() if call[:2] == ["volume", "rm"]],

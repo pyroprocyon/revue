@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 import argparse
+import contextlib
 import fcntl
 import http.cookiejar
+from http import HTTPStatus
 import ipaddress
 import json
 from pathlib import Path
 import re
 import secrets
+import signal
 import subprocess
 import sys
 import time
@@ -14,8 +17,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from local_docker import (OWNER_LABEL, PHONE_CA_VOLUME, STACK_LABEL, STACK_STATE, STOPPED_STACK_LIFETIME, docker,
-                          docker_output, image_lease, owner_id, remove_stack, stacks, use_local_engine)
+from local_docker import (CACHE, COMPOSE_PROJECT_LABEL, OWNER_LABEL, PHONE_CA_VOLUME, STACK_LABEL, STACK_STATE,
+                          STOPPED_STACK_LIFETIME, docker, docker_output, forget_leftover, image_lease, leftover_stacks,
+                          owned_filters, owner_id, remove_stack, stack_names, stacks, use_local_engine)
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE_COMPOSE = ROOT / "frontend/e2e/compose.yaml"
@@ -26,11 +30,14 @@ PHONE_PORT = 8443
 BUILD_TIMEOUT = 600
 READY_TIMEOUT = 120
 STACK_LABELS = "    labels: *stack-labels"
+CLEANUP_HELPER = Path.home() / ".local/lib/revue-e2e"
+CLEANUP_HELPER_FILES = ("run-e2e.py", "local_docker.py", "process_control.py")
 
 
 def preview_name(value):
     if not PREVIEW_NAME.fullmatch(value):
-        raise argparse.ArgumentTypeError("use 3-31 lowercase letters, digits or hyphens, starting with a letter or digit")
+        raise argparse.ArgumentTypeError(
+            "use 3-31 lowercase letters, digits or hyphens, starting with a letter or digit")
     return value
 
 
@@ -116,73 +123,167 @@ def wait_until_ready(opener, origin):
             time.sleep(2)
 
 
-def register_learner(origin, username, password, invite_code):
-    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+def csrf_headers(opener, origin):
     token = wait_until_ready(opener, origin)
-    headers = {token["headerName"]: token["token"]}
-    for path, form in (("/api/v1/auth/invite", {"code": invite_code}),
-                       ("/api/v1/auth/register", {"username": username, "password": password})):
-        request = urllib.request.Request(origin + path, data=urllib.parse.urlencode(form).encode(), headers=headers)
-        opener.open(request, timeout=30).close()
+    return {token["headerName"]: token["token"]}
+
+
+def post_form(opener, origin, path, form, headers):
+    request = urllib.request.Request(origin + path, data=urllib.parse.urlencode(form).encode(), headers=headers)
+    opener.open(request, timeout=30).close()
+
+
+def ensure_learner(origin, username, password, invite_code):
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    credentials = {"username": username, "password": password}
+    try:
+        post_form(opener, origin, "/api/v1/auth/login", credentials, csrf_headers(opener, origin))
+        return
+    except urllib.error.HTTPError as error:
+        if error.code != HTTPStatus.UNAUTHORIZED:
+            raise
+    headers = csrf_headers(opener, origin)
+    post_form(opener, origin, "/api/v1/auth/invite", {"code": invite_code}, headers)
+    post_form(opener, origin, "/api/v1/auth/register", credentials, headers)
+
+
+def learner_password(path):
+    if not path.exists():
+        write_private(path, secrets.token_urlsafe(12) + "\n")
+    return path.read_text().strip()
+
+
+def published_address(project, state, service, port):
+    found = compose(project, state, "port", service, str(port), capture_output=True, timeout=30)
+    return found.stdout.strip() if found.returncode == 0 else ""
+
+
+def phone_port_holders(project, phone):
+    bindings = (f"{phone}:{PHONE_PORT}->", f"0.0.0.0:{PHONE_PORT}->", f"[::]:{PHONE_PORT}->", f":::{PHONE_PORT}->")
+    rows = docker_output("ps", "--format", f'{{{{.Label "{COMPOSE_PROJECT_LABEL}"}}}}\t{{{{.Names}}}}\t{{{{.Ports}}}}')
+    holders = []
+    for row in rows.splitlines():
+        holder_project, _, rest = row.partition("\t")
+        name, _, ports = rest.partition("\t")
+        if holder_project != project and any(published.startswith(bindings) for published in ports.split(", ")):
+            holders.append(name)
+    return holders
+
+
+def cleanup_helper_is_current():
+    return all((CLEANUP_HELPER / name).is_file()
+               and (CLEANUP_HELPER / name).read_bytes() == (ROOT / "scripts" / name).read_bytes()
+               for name in CLEANUP_HELPER_FILES)
+
+
+def cleanup_note():
+    if cleanup_helper_is_current():
+        return f"Hourly cleanup removes it {STOPPED_STACK_LIFETIME.days} days after it stops."
+    return (f"The hourly cleanup copy in {CLEANUP_HELPER} doesn't match this checkout, so it may miss this preview. "
+            "Run `make install-cleanup-helper` from an up-to-date main checkout.")
+
+
+def launch(name, project, owner, port, phone):
+    image = f"revue-preview:{name}"
+    state = STACK_STATE / project
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    settings = read_settings(state / ".env")
+    if phone:
+        write_private(state / "Caddyfile", caddyfile(phone))
+        if docker("volume", "inspect", PHONE_CA_VOLUME, capture_output=True, timeout=30).returncode != 0:
+            docker_output("volume", "create", PHONE_CA_VOLUME)
+            print(f"Created a new phone CA in {PHONE_CA_VOLUME}. Install its root certificate on the phone.")
+    write_private(state / "compose.yaml", overlay(project, image, owner, port=port, phone=phone,
+                                                  caddyfile=state / "Caddyfile"))
+    previous = image_id(image)
+    print(f"Building {image} from {ROOT}", flush=True)
+    build = docker("buildx", "build", "--load", "--label", f"{OWNER_LABEL}={owner}",
+                   "--label", f"{STACK_LABEL}={project}", "--tag", image, ".", cwd=ROOT, timeout=BUILD_TIMEOUT)
+    if build.returncode != 0:
+        raise SystemExit(build.returncode)
+    started = compose(project, state, "up", "--no-build", "--detach", "--wait", "--wait-timeout",
+                      str(READY_TIMEOUT), timeout=READY_TIMEOUT + 60)
+    if started.returncode != 0:
+        raise SystemExit(started.returncode)
+    if previous and previous != image_id(image):
+        docker("image", "rm", "--no-prune", previous, capture_output=True, timeout=60)
+    address = published_address(project, state, "app", 8080)
+    host, _, published_port = address.rpartition(":")
+    if host != "127.0.0.1" or not published_port.isdigit():
+        raise SystemExit(f"The preview app must publish only on 127.0.0.1, not {address or 'nothing'}.")
+    if phone and published_address(project, state, "https", PHONE_PORT) != f"{phone}:{PHONE_PORT}":
+        raise SystemExit(f"Docker didn't publish {phone}:{PHONE_PORT} for the phone. Another container may hold it.")
+    origin = f"http://127.0.0.1:{published_port}"
+    password = learner_password(state / "learner-password")
+    try:
+        ensure_learner(origin, name, password, settings["REVUE_E2E_PILOT_INVITE_CODE"])
+    except urllib.error.HTTPError as error:
+        if error.code == HTTPStatus.TOO_MANY_REQUESTS:
+            raise SystemExit(
+                "The preview is limiting sign-in attempts. Wait a minute, then run start again.") from error
+        raise SystemExit(f"Signing in or signing up {name} failed with HTTP {error.code}. "
+                         f"`scripts/preview.py stop {name}` resets the preview and its database.") from error
+    return origin, password
+
+
+def discard(project, owner):
+    with contextlib.suppress(OSError):
+        print(f"Removing the unfinished preview {project}.", file=sys.stderr, flush=True)
+    try:
+        leftover = stacks(owner).get(project)
+        remove_stack(project, owner, leftover.containers if leftover else (), force=True)
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        with contextlib.suppress(OSError):
+            print(f"Couldn't remove {project}: {error}", file=sys.stderr)
+
+
+@contextlib.contextmanager
+def preview_lock(name):
+    locks = CACHE / "previews"
+    locks.mkdir(parents=True, exist_ok=True)
+    with (locks / f"{name}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def stop_on_signal(signum, _frame):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    raise SystemExit(128 + signum)
 
 
 def start(name, port, phone):
     project = PROJECT_PREFIX + name
-    image = f"revue-preview:{name}"
-    state = STACK_STATE / project
-    with image_lease(fcntl.LOCK_SH):
+    with preview_lock(name), image_lease(fcntl.LOCK_SH):
         owner = owner_id()
-        state.mkdir(mode=0o700, parents=True, exist_ok=True)
-        settings = read_settings(state / ".env")
-        if phone:
-            write_private(state / "Caddyfile", caddyfile(phone))
-            if docker("volume", "inspect", PHONE_CA_VOLUME, capture_output=True, timeout=30).returncode != 0:
-                docker_output("volume", "create", PHONE_CA_VOLUME)
-                print(f"Created a new phone CA in {PHONE_CA_VOLUME}. Install its root certificate on the phone.")
-        write_private(state / "compose.yaml", overlay(project, image, owner, port=port, phone=phone,
-                                                      caddyfile=state / "Caddyfile"))
-        previous = image_id(image)
-        print(f"Building {image} from {ROOT}", flush=True)
-        build = docker("buildx", "build", "--load", "--label", f"{OWNER_LABEL}={owner}",
-                       "--label", f"{STACK_LABEL}={project}", "--tag", image, ".", cwd=ROOT, timeout=BUILD_TIMEOUT)
-        if build.returncode != 0:
-            return build.returncode
-        started = compose(project, state, "up", "--no-build", "--detach", "--wait", "--wait-timeout",
-                          str(READY_TIMEOUT), timeout=READY_TIMEOUT + 60)
-        if started.returncode != 0:
-            return started.returncode
-        if previous and previous != image_id(image):
-            docker("image", "rm", "--no-prune", previous, capture_output=True, timeout=60)
-        address = compose(project, state, "port", "app", "8080", capture_output=True, check=True,
-                          timeout=30).stdout.strip()
-        host, _, published_port = address.rpartition(":")
-        if host != "127.0.0.1" or not published_port.isdigit():
-            raise SystemExit(f"The preview app must publish only on 127.0.0.1, not {address}.")
-        origin = f"http://127.0.0.1:{published_port}"
-        password_file = state / "learner-password"
-        if not password_file.exists():
-            password = secrets.token_urlsafe(12)
-            try:
-                register_learner(origin, name, password, settings["REVUE_E2E_PILOT_INVITE_CODE"])
-            except urllib.error.HTTPError as error:
-                raise SystemExit(f"Signing up the learner {name} failed with HTTP {error.code}.") from error
-            write_private(password_file, password + "\n")
+        forget_leftover(project)
+        holders = phone_port_holders(project, phone) if phone else []
+        if holders:
+            raise SystemExit(f"Port {PHONE_PORT} on {phone} is in use by {', '.join(holders)}. Stop that first.")
+        fresh = project not in stacks(owner) and not docker_output(
+            "volume", "ls", "--quiet", *owned_filters(owner, project))
+        try:
+            origin, password = launch(name, project, owner, port, phone)
+        except BaseException:
+            if fresh:
+                discard(project, owner)
+            raise
     print(f"Preview {project} is running.")
     print(f"  Desktop: {origin}")
     if phone:
         print(f"  Phone:   https://{phone}:{PHONE_PORT}")
-    print(f"  Learner: {name} / {password_file.read_text().strip()}")
-    print(f"Hourly cleanup removes it {STOPPED_STACK_LIFETIME.days} days after it stops. "
-          f"`scripts/preview.py stop {name}` removes it now.")
+    print(f"  Learner: {name} / {password}")
+    print(f"{cleanup_note()} `scripts/preview.py stop {name}` removes it now.")
     return 0
 
 
 def stop(name):
     project = PROJECT_PREFIX + name
-    with image_lease(fcntl.LOCK_SH):
+    with preview_lock(name), image_lease(fcntl.LOCK_SH):
         owner = owner_id()
         stack = stacks(owner).get(project)
-        if stack is None and not (STACK_STATE / project).exists():
+        if (stack is None and project not in stack_names(owner)
+                and not docker_output("image", "ls", "--quiet", *owned_filters(owner, project))):
             print(f"No preview named {name}.")
             return 1
         status = remove_stack(project, owner, stack.containers if stack else (), force=True)
@@ -191,7 +292,9 @@ def stop(name):
 
 
 def show():
-    found = sorted(stacks(owner_id()).values(), key=lambda stack: stack.name)
+    owner = owner_id()
+    found = sorted(stacks(owner).values(), key=lambda stack: stack.name)
+    leftovers = sorted(leftover_stacks(owner).items())
     for stack in found:
         if stack.running:
             print(f"{stack.name}  running")
@@ -199,8 +302,14 @@ def show():
             removal = stack.stopped_since + STOPPED_STACK_LIFETIME
             print(f"{stack.name}  stopped since {stack.stopped_since:%Y-%m-%d %H:%M} UTC, "
                   f"removed after {removal:%Y-%m-%d %H:%M} UTC")
-    if not found:
+    for name, noticed in leftovers:
+        removal = (f"removed after {noticed + STOPPED_STACK_LIFETIME:%Y-%m-%d %H:%M} UTC" if noticed
+                   else f"removed {STOPPED_STACK_LIFETIME.days} days after the next hourly check")
+        print(f"{name}  no containers left, {removal}")
+    if not found and not leftovers:
         print("No labelled Revue stacks.")
+    if not cleanup_helper_is_current():
+        print(cleanup_note())
     return 0
 
 
@@ -217,11 +326,20 @@ def main(argv):
     commands.add_parser("list", help="list labelled stacks and when cleanup removes them")
     arguments = parser.parse_args(argv)
     use_local_engine()
-    if arguments.command == "start":
-        return start(arguments.name, arguments.port, arguments.phone)
-    if arguments.command == "stop":
-        return stop(arguments.name)
-    return show()
+    signal.signal(signal.SIGTERM, stop_on_signal)
+    signal.signal(signal.SIGHUP, stop_on_signal)
+    try:
+        if arguments.command == "start":
+            return start(arguments.name, arguments.port, arguments.phone)
+        if arguments.command == "stop":
+            return stop(arguments.name)
+        return show()
+    except subprocess.TimeoutExpired as error:
+        raise SystemExit(f"Docker didn't finish within {error.timeout:.0f} seconds.") from error
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f"`{' '.join(error.cmd[:3])}` failed: {(error.stderr or '').strip()}") from error
+    except RuntimeError as error:
+        raise SystemExit(str(error)) from error
 
 
 if __name__ == "__main__":

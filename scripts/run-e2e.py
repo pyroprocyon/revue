@@ -13,13 +13,14 @@ import sys
 import uuid
 
 from local_docker import (OWNER_LABEL, docker, docker_output, docker_time, image_lease, owner_id,
-                          prune_stopped_stacks, prune_unused_stack_images, use_local_engine)
+                          prune_leftover_stacks, prune_stopped_stacks, prune_unused_stack_images, use_local_engine)
 from process_control import defer_signals, process_group
 
 ROOT = Path(__file__).resolve().parents[1]
 OWNED_TAG = re.compile(r"revue-e2e-app:run-[0-9a-f-]{36}")
 TEST_DATA_VOLUME = re.compile(r"(revue-e2e-(?:chromium|firefox|webkit)-[0-9a-f]{8}-[0-9a-f]{3})_data")
 BUILD_TIMEOUT = 600
+CLEANUP_ERRORS = (OSError, LookupError, RuntimeError, TypeError, ValueError, subprocess.SubprocessError)
 INFORMATION_FLAGS = {"--list", "--help", "--version"}
 SHORT_INFORMATION_FLAG = re.compile(r"^-[^-]*[hV]")
 PLAYWRIGHT_INFORMATION_PROBE = """
@@ -42,12 +43,21 @@ def prune():
             owner = owner_id()
             now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
             cutoff = now - datetime.timedelta(days=1)
-            statuses = (prune_idle_images(owner, cutoff), prune_idle_volumes(owner, cutoff),
-                        prune_stopped_stacks(owner, now), prune_unused_stack_images(owner, now), prune_old_cache())
+            statuses = (cleanup_step(prune_idle_images, owner, cutoff), cleanup_step(prune_idle_volumes, owner, cutoff),
+                        cleanup_step(prune_stopped_stacks, owner, now), cleanup_step(prune_leftover_stacks, owner, now),
+                        cleanup_step(prune_unused_stack_images, owner, now), cleanup_step(prune_old_cache))
             return next((status for status in statuses if status), 0)
     except BlockingIOError:
         print("Revue E2E is active. Skipping Docker cleanup.")
         return 0
+
+
+def cleanup_step(step, *args):
+    try:
+        return step(*args)
+    except CLEANUP_ERRORS as error:
+        print(f"Docker cleanup step {step.__name__} failed: {error}", file=sys.stderr, flush=True)
+        return 1
 
 
 def prune_idle_images(owner, cutoff):
@@ -61,7 +71,7 @@ def prune_idle_images(owner, cutoff):
         metadata = json.loads(docker_output("image", "inspect", "--format", "{{json .}}", image))
         created = docker_time(metadata["Created"])
         labels = metadata["Config"].get("Labels") or {}
-        if labels.get(OWNER_LABEL) != owner or created >= cutoff or docker_output(
+        if labels.get(OWNER_LABEL) != owner or created is None or created >= cutoff or docker_output(
                 "ps", "--all", "--quiet", "--filter", f"ancestor={image}"):
             continue
         print(f"Removing abandoned Revue E2E image {image}", flush=True)

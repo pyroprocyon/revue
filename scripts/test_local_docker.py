@@ -1,4 +1,4 @@
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 import datetime
 import io
 import json
@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import local_docker  # noqa: E402
@@ -32,8 +32,11 @@ def container(identifier, stack, status="exited", stopped=datetime.timedelta(day
 
 
 class FakeDocker:
-    def __init__(self, containers=(), images=None, volumes=None, networks=None, referenced=()):
+    def __init__(self, containers=(), images=None, volumes=None, networks=None, referenced=(), running_ports=(),
+                 inspect_fails=False):
         self.containers = {item["Id"]: item for item in containers}
+        self.running_ports = running_ports
+        self.inspect_fails = inspect_fails
         self.images = images or {}
         self.volumes = volumes or {}
         self.networks = networks or {}
@@ -42,7 +45,8 @@ class FakeDocker:
 
     def __call__(self, *args, **_options):
         self.calls.append(list(args))
-        return subprocess.CompletedProcess(args, 0, self.answer(list(args)), "")
+        failed = self.inspect_fails and args[:2] == ("container", "inspect")
+        return subprocess.CompletedProcess(args, 1 if failed else 0, "" if failed else self.answer(list(args)), "")
 
     def answer(self, args):
         label_filter = {arg.removeprefix("label=") for arg in args if arg.startswith("label=")}
@@ -50,7 +54,8 @@ class FakeDocker:
             ancestor = next((arg.removeprefix("ancestor=") for arg in args if arg.startswith("ancestor=")), None)
             if ancestor:
                 return "some-container" if ancestor in self.referenced else ""
-            return "\n".join(self.containers)
+            return "\n".join(identifier for identifier, item in self.containers.items()
+                             if self.matches(item["Config"]["Labels"], label_filter))
         if args[:2] == ["container", "inspect"]:
             return json.dumps([self.containers[identifier] for identifier in args[2:]])
         if args[:2] == ["image", "ls"]:
@@ -60,10 +65,14 @@ class FakeDocker:
             if "--format" in args:
                 return json.dumps(self.images[args[-1]])
             return json.dumps([self.images[identifier] for identifier in args[2:]])
-        if args[:2] == ["volume", "ls"]:
-            return "\n".join(name for name, labels in self.volumes.items() if self.matches(labels, label_filter))
-        if args[:2] == ["network", "ls"]:
-            return "\n".join(name for name, labels in self.networks.items() if self.matches(labels, label_filter))
+        if args[:2] == ["ps", "--format"]:
+            return "\n".join("\t".join(row) for row in self.running_ports)
+        if args[:2] in (["volume", "ls"], ["network", "ls"]):
+            resources = self.volumes if args[0] == "volume" else self.networks
+            matching = {name: labels for name, labels in resources.items() if self.matches(labels, label_filter)}
+            if "--format" in args:
+                return "\n".join(labels[local_docker.STACK_LABEL] for labels in matching.values())
+            return "\n".join(matching)
         return ""
 
     @staticmethod
@@ -148,7 +157,9 @@ class StackSweepTests(unittest.TestCase):
     def test_failed_removal_keeps_the_stack_state(self):
         stack = "revue-preview-a"
         (local_docker.STACK_STATE / stack).mkdir()
-        fake = FakeDocker(containers=[container("db1", stack)])
+        fake = FakeDocker(containers=[container("db1", stack)], volumes={f"{stack}_data": stack_labels(stack)},
+                          networks={f"{stack}_default": stack_labels(stack)},
+                          images={"sha256:a": image("sha256:a", stack, tags=["revue-preview:a"])})
 
         def failing(*args, **options):
             result = fake(*args, **options)
@@ -157,12 +168,95 @@ class StackSweepTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(self.sweep(failing), 1)
         self.assertTrue((local_docker.STACK_STATE / stack).exists())
+        self.assertEqual(fake.removals(), [["rm", "--volumes", "db1"]])
 
     def test_explicit_stop_forces_running_containers(self):
         fake = FakeDocker(containers=[container("app1", "revue-preview-a", "running")])
         with patch.object(local_docker, "docker", fake):
             local_docker.remove_stack("revue-preview-a", OWNER, ("app1",), force=True)
         self.assertEqual(fake.removals(), [["rm", "--volumes", "--force", "app1"]])
+
+
+    def test_inspect_failure_is_an_error_not_an_empty_list(self):
+        fake = FakeDocker(containers=[container("db1", "revue-preview-a")], inspect_fails=True)
+        with patch.object(local_docker, "docker", fake), self.assertRaises(RuntimeError):
+            local_docker.stacks(OWNER)
+
+
+class LeftoverStackTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        for name, value in (("STACK_STATE", root / "stacks"), ("CACHE", root / "cache")):
+            patcher = patch.object(local_docker, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def sweep(self, fake, now):
+        with patch.object(local_docker, "docker", fake), redirect_stdout(io.StringIO()):
+            return local_docker.prune_leftover_stacks(OWNER, now)
+
+    def test_volumes_left_without_containers_go_three_days_after_the_sweep_notices(self):
+        stack = "revue-preview-a"
+        fake = FakeDocker(volumes={f"{stack}_data": stack_labels(stack),
+                                   "revue-preview-foreign_data": stack_labels("revue-preview-foreign", "another")},
+                          networks={f"{stack}_default": stack_labels(stack)})
+        self.assertEqual(self.sweep(fake, NOW), 0)
+        self.assertEqual(fake.removals(), [])
+        self.assertEqual(self.sweep(fake, NOW + datetime.timedelta(days=2, hours=23)), 0)
+        self.assertEqual(fake.removals(), [])
+        self.assertEqual(self.sweep(fake, NOW + datetime.timedelta(days=3)), 0)
+        self.assertEqual(fake.removals(), [["volume", "rm", f"{stack}_data"], ["network", "rm", f"{stack}_default"]])
+        self.assertEqual(local_docker.read_leftover_marks(), {})
+
+    def test_a_state_folder_alone_is_removed_after_three_days(self):
+        state = local_docker.STACK_STATE / "revue-preview-a"
+        state.mkdir(parents=True)
+        self.sweep(FakeDocker(), NOW)
+        self.assertTrue(state.exists())
+        self.sweep(FakeDocker(), NOW + datetime.timedelta(days=3))
+        self.assertFalse(state.exists())
+
+    def test_a_stack_that_gets_containers_again_loses_its_mark(self):
+        stack = "revue-preview-a"
+        volumes = {f"{stack}_data": stack_labels(stack)}
+        self.sweep(FakeDocker(volumes=volumes), NOW)
+        restarted = FakeDocker(containers=[container("db1", stack, "running")], volumes=volumes)
+        self.sweep(restarted, NOW + datetime.timedelta(days=1))
+        self.assertEqual(local_docker.read_leftover_marks(), {})
+        fake = FakeDocker(volumes=volumes)
+        self.sweep(fake, NOW + datetime.timedelta(days=3))
+        self.assertEqual(fake.removals(), [])
+
+    def test_unreadable_marks_start_the_wait_again(self):
+        local_docker.CACHE.mkdir(parents=True)
+        local_docker.leftover_marks_path().write_text("[not json")
+        fake = FakeDocker(volumes={"revue-preview-a_data": stack_labels("revue-preview-a")})
+        self.sweep(fake, NOW)
+        self.assertEqual(fake.removals(), [])
+        self.assertEqual(local_docker.read_leftover_marks(), {"revue-preview-a": NOW})
+
+
+    def test_a_running_stack_from_a_former_owner_id_keeps_its_state(self):
+        stack = "revue-preview-a"
+        state = local_docker.STACK_STATE / stack
+        state.mkdir(parents=True)
+        fake = FakeDocker(containers=[container("app1", stack, "running", owner="former-owner")])
+        self.sweep(fake, NOW)
+        self.sweep(fake, NOW + datetime.timedelta(days=4))
+        self.assertTrue(state.exists())
+        self.assertEqual(fake.removals(), [])
+
+    def test_a_mark_without_a_time_zone_is_ignored(self):
+        local_docker.CACHE.mkdir(parents=True)
+        local_docker.leftover_marks_path().write_text('{"revue-preview-a": "2026-12-01T00:00:00"}')
+        self.assertEqual(local_docker.read_leftover_marks(), {})
+
+    def test_starting_a_preview_forgets_its_mark(self):
+        self.sweep(FakeDocker(volumes={"revue-preview-a_data": stack_labels("revue-preview-a")}), NOW)
+        local_docker.forget_leftover("revue-preview-a")
+        self.assertEqual(local_docker.read_leftover_marks(), {})
 
 
 class StackImageSweepTests(unittest.TestCase):
@@ -178,6 +272,57 @@ class StackImageSweepTests(unittest.TestCase):
             self.assertEqual(local_docker.prune_unused_stack_images(OWNER, NOW), 0)
         self.assertEqual(fake.removals(), [["image", "rm", "--no-prune", "sha256:dangling"],
                                            ["image", "rm", "--no-prune", "revue-preview:a"]])
+
+
+class PreviewStartTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        for target, name, value in ((local_docker, "STACK_STATE", root / "stacks"), (local_docker, "CACHE", root),
+                                    (preview, "owner_id", lambda: OWNER),
+                                    (preview, "image_lease", lambda _mode: nullcontext()),
+                                    (preview, "preview_lock", lambda _name: nullcontext())):
+            patcher = patch.object(target, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def start_failing(self, fake):
+        discard = Mock()
+        with patch.object(local_docker, "docker", fake), patch.object(preview, "discard", discard), \
+                patch.object(preview, "launch", side_effect=SystemExit(1)), self.assertRaises(SystemExit):
+            preview.start("demo", None, None)
+        return discard
+
+    def test_a_failed_first_start_removes_what_it_created(self):
+        self.start_failing(FakeDocker()).assert_called_once_with("revue-preview-demo", OWNER)
+
+    def test_a_failed_refresh_keeps_the_existing_database_and_containers(self):
+        stack = "revue-preview-demo"
+        for fake in (FakeDocker(volumes={f"{stack}_data": stack_labels(stack)}),
+                     FakeDocker(containers=[container("db1", stack)])):
+            with self.subTest(fake=fake):
+                self.start_failing(fake).assert_not_called()
+
+    def test_discard_force_removes_the_unfinished_stack(self):
+        fake = FakeDocker(containers=[container("db1", "revue-preview-demo", "running")])
+        with patch.object(local_docker, "docker", fake), redirect_stderr(io.StringIO()):
+            preview.discard("revue-preview-demo", OWNER)
+        self.assertEqual(fake.removals(), [["rm", "--volumes", "--force", "db1"]])
+
+    def test_discard_still_removes_the_stack_after_the_terminal_closed(self):
+        fake = FakeDocker(containers=[container("db1", "revue-preview-demo", "running")])
+        closed = Mock()
+        closed.write.side_effect = OSError(5, "Input/output error")
+        with patch.object(local_docker, "docker", fake), patch.object(sys, "stderr", closed):
+            preview.discard("revue-preview-demo", OWNER)
+        self.assertEqual(fake.removals(), [["rm", "--volumes", "--force", "db1"]])
+
+    def test_stopping_an_unknown_preview_changes_nothing(self):
+        fake = FakeDocker()
+        with patch.object(local_docker, "docker", fake), redirect_stdout(io.StringIO()):
+            self.assertEqual(preview.stop("demo"), 1)
+        self.assertEqual(fake.removals(), [])
 
 
 class PreviewOverlayTests(unittest.TestCase):
@@ -210,6 +355,19 @@ class PreviewOverlayTests(unittest.TestCase):
         self.assertNotIn("https:", text)
         self.assertNotIn("SERVER_FORWARD_HEADERS_STRATEGY", text)
         self.assertNotIn("!override", text)
+
+    def test_phone_port_holders_ignore_this_preview_and_other_ports(self):
+        fake = FakeDocker(running_ports=[
+            ("revue-preview-demo", "revue-preview-demo-https-1", "192.0.2.10:8443->8443/tcp"),
+            ("revue-moonlit-preview", "revue-moonlit-preview-https-1", "192.0.2.10:8443->8443/tcp"),
+            ("", "hand-started", "0.0.0.0:8443->8443/tcp, [::]:8443->8443/tcp"),
+            ("revue-recovery-preview", "revue-recovery-preview-https-1", "192.0.2.10:8444->8444/tcp"),
+            ("", "other-lan", "10.0.0.0:8443->8443/tcp"),
+            ("revue-preview-demo-two", "revue-preview-demo-two-app-1", "127.0.0.1:18443->8080/tcp"),
+        ])
+        with patch.object(local_docker, "docker", fake):
+            self.assertEqual(preview.phone_port_holders("revue-preview-demo", "192.0.2.10"),
+                             ["revue-moonlit-preview-https-1", "hand-started"])
 
     def test_names_that_could_escape_the_state_folder_are_rejected(self):
         for name in ("../x", "ab", "Upper", "-lead", "a" * 32):
