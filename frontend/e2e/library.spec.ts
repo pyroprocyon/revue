@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect, signOut, openSignup } from './fixtures';
+import { test, expect, signOut, openSignup, lowercaseOffsetBelowMiddle } from './fixtures';
 
 const savedSetsPath = (url: URL) => url.pathname === '/api/v1/me/saved-sets';
 
@@ -510,6 +510,9 @@ test('wide saved reviewer search retains composing text when due cards finish lo
     await search.fill('Test question');
     release();
     await expect(filter.getByRole('button', { name: 'Due only', exact: true })).toBeVisible();
+    expect(
+      Math.abs(await lowercaseOffsetBelowMiddle(filter.getByRole('button', { name: 'Due only', exact: true }))),
+    ).toBeLessThanOrEqual(0.5);
     await expect(search).toBeFocused();
     await expect(search).toHaveValue('Test question');
     await search.dispatchEvent('compositionend');
@@ -969,6 +972,7 @@ test('the collection switch opens Saved by keyboard and keeps its count beside t
   await expect(createDeck).toHaveCSS('width', '48px');
   const shelf = page.getByRole('button', { name: 'Saved 1', exact: true });
   const help = page.getByRole('link', { name: 'Help', exact: true });
+  expect(Math.abs(await lowercaseOffsetBelowMiddle(shelf))).toBeLessThanOrEqual(0.5);
   await expect(help).toHaveCount(0);
   await shelf.focus();
   await page.keyboard.press('Enter');
@@ -980,6 +984,7 @@ test('the collection switch opens Saved by keyboard and keeps its count beside t
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(shelf).toHaveAttribute('aria-pressed', 'true');
   await expect(shelf).toHaveCSS('border-bottom-color', 'rgb(24, 100, 171)');
+  expect(Math.abs(await lowercaseOffsetBelowMiddle(shelf))).toBeLessThanOrEqual(0.5);
   const [label, count] = await Promise.all([
     shelf.getByText('Saved', { exact: true }).boundingBox(),
     shelf.getByText('1', { exact: true }).boundingBox(),
@@ -1042,6 +1047,9 @@ test('Saved keeps Search and the desktop layout switch as it grows from one revi
   await page.setViewportSize({ width: 1366, height: 673 });
   await expect(search).toBeVisible();
   await expect(layout).toBeVisible();
+  expect(
+    Math.abs(await lowercaseOffsetBelowMiddle(layout.getByRole('button', { name: 'Grid', exact: true }))),
+  ).toBeLessThanOrEqual(0.5);
   await expectSavedHeadingHoldsOnlyLayout(page);
   await search.fill('missing');
   await expect(page.getByText('No saved reviewers match your search.')).toBeVisible();
