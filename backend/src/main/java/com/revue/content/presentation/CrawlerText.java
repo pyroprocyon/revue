@@ -14,6 +14,13 @@ import org.jspecify.annotations.Nullable;
 final class CrawlerText {
     static final String SET_LIST_HEADING = "Reviewers";
     private static final String SET_LIST_LEAD = "Try a five-card practice session.";
+    private static final String HOME_HEADING = "Get that ‘I know this’ feeling.";
+    private static final String HOME_LEAD = "Remember what you study, from your next quiz to your biggest exam.";
+    private static final String HOME_TRIAL_NOTE = "Try 5 cards. No account needed.";
+    private static final List<Benefit> STUDY_BENEFITS = List.of(
+        new Benefit("See what you know.", "Test yourself before checking the answer."),
+        new Benefit("Know what to review.", "Revue brings cards back when they're due."),
+        new Benefit("Find your study rhythm.", "See your study days add up."));
     private static final String START = "<main class=\"crawler-text\">\n";
     private static final String END = "</main>";
 
@@ -21,6 +28,31 @@ final class CrawlerText {
     }
 
     record SetLink(String title, String description, String path) {
+    }
+
+    private record Benefit(String title, String description) {
+    }
+
+    static String home(String setListPath, String howItWorksPath, String joinPath) {
+        var html = new StringBuilder(START).append(element("h1", HOME_HEADING))
+            .append('\n')
+            .append(element("p", HOME_LEAD))
+            .append('\n')
+            .append(linkLine(setListPath, "Start studying"))
+            .append(element("p", HOME_TRIAL_NOTE))
+            .append('\n')
+            .append("<ul>\n");
+        for (var benefit : STUDY_BENEFITS) {
+            html.append("<li>")
+                .append(element("p", benefit.title()))
+                .append(element("p", benefit.description()))
+                .append("</li>\n");
+        }
+        return html.append("</ul>\n")
+            .append(linkLine(howItWorksPath, "How it works"))
+            .append(linkLine(joinPath, "Create account"))
+            .append(END)
+            .toString();
     }
 
     static String setList(List<SetLink> sets) {
@@ -56,9 +88,9 @@ final class CrawlerText {
         }
         if (trialPath != null) {
             String trialLabel = "Try " + cardCount(PublicSetService.TRIAL_CARD_COUNT);
-            html.append("<p>").append(link(trialPath, trialLabel)).append("</p>\n");
+            html.append(linkLine(trialPath, trialLabel));
         }
-        html.append("<p>").append(link(setListPath, "All reviewers")).append("</p>\n");
+        html.append(linkLine(setListPath, "All reviewers"));
         return html.append(END).toString();
     }
 
@@ -68,6 +100,10 @@ final class CrawlerText {
 
     private static String link(String path, String text) {
         return "<a href=\"" + escape(path) + "\">" + escape(text) + "</a>";
+    }
+
+    private static String linkLine(String path, String text) {
+        return "<p>" + link(path, text) + "</p>\n";
     }
 
     private static String cardCount(long count) {
