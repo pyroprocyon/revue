@@ -61,23 +61,36 @@ test('a fresh reviewer link uses its published summary once', async ({ page, pil
   }
 });
 
+const desktopWithStudyBenefits = { width: 1440, height: 900 };
+
 test("the home page's crawler text says only what the landing page shows", async ({ page }) => {
   const firstResponse = await (await page.request.get('/')).text();
   const crawlerText = /<main class="crawler-text">[\s\S]*?<\/main>/.exec(firstResponse)?.[0] ?? '';
-  const phrases = await page.evaluate(
-    (html) =>
-      [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('h1, p, a')].map(
-        (element) => element.textContent?.trim() ?? '',
-      ),
-    crawlerText,
-  );
+  const { phrases, links } = await page.evaluate((html) => {
+    const body = new DOMParser().parseFromString(html, 'text/html').body;
+    const hasOwnText = (element: Element) =>
+      [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+    const elements = [...body.querySelectorAll('*')].filter(hasOwnText);
+    return {
+      phrases: elements
+        .filter((element) => element.tagName !== 'A')
+        .map((element) => element.textContent?.trim() ?? ''),
+      links: elements
+        .filter((element) => element.tagName === 'A')
+        .map((link) => ({ label: link.textContent?.trim() ?? '', href: link.getAttribute('href') ?? '' })),
+    };
+  }, crawlerText);
   expect(phrases).toContain('Get that ‘I know this’ feeling.');
+  expect(links.map(({ label }) => label)).toContain('Start studying');
 
+  await page.setViewportSize(desktopWithStudyBenefits);
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(phrases[0]);
   await expect(page.locator('.crawler-text')).toHaveCount(0);
-  for (const phrase of new Set(phrases)) {
-    await expect(page.getByText(phrase, { exact: true }).first(), phrase).toBeAttached();
+  for (const phrase of phrases) {
+    await expect(page.getByText(phrase, { exact: true }).filter({ visible: true }).first(), phrase).toBeVisible();
+  }
+  for (const { label, href } of links) {
+    await expect(page.getByRole('link', { name: label, exact: true }).first(), label).toHaveAttribute('href', href);
   }
 });
 
