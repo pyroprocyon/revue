@@ -27,7 +27,7 @@ NODE_RUN := $(abspath scripts/with-node.sh)
 # Every Compose target needs a local .env file and a running Docker engine.
 PREREQS := .env check-docker
 
-.PHONY: format-java format-frontend e2e browser-regressions perf-startup perf-paint lint install-hooks tooling-test quality quality-local sonar sonar-ide sonar-ide-check check-build-context help start stop up down restart rebuild rebuild-clean logs ps db db-shell reset test check build frontend-install check-docker check-java smoke
+.PHONY: format-java format-frontend e2e browser-regressions perf-startup perf-paint lint install-hooks install-cleanup-helper preview preview-stop previews tooling-test quality quality-local sonar sonar-ide sonar-ide-check check-build-context help start stop up down restart rebuild rebuild-clean logs ps db db-shell reset test check build frontend-install check-docker check-java smoke
 
 help: ## Show this list
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -125,6 +125,18 @@ install-hooks: ## Enable the local pre-push quality gate without replacing exist
 	    done; \
 	  fi; \
 	  git config --local core.hooksPath .githooks
+
+install-cleanup-helper: ## Copy the Docker cleanup helper that a scheduled `run-e2e.py --prune` runs
+	install -D -m 600 -t "$(HOME)/.local/lib/revue-e2e" scripts/run-e2e.py scripts/local_docker.py scripts/process_control.py
+
+preview: check-docker ## Build the working tree into a preview: PREVIEW=<name> [PREVIEW_PORT=<port>] [PREVIEW_PHONE=<LAN IP>]
+	python3 scripts/preview.py start "$(PREVIEW)" $(if $(PREVIEW_PORT),--port "$(PREVIEW_PORT)") $(if $(PREVIEW_PHONE),--phone "$(PREVIEW_PHONE)")
+
+preview-stop: check-docker ## Remove a preview with its database and image: PREVIEW=<name>
+	python3 scripts/preview.py stop "$(PREVIEW)"
+
+previews: check-docker ## List previews and when hourly cleanup removes them
+	python3 scripts/preview.py list
 
 tooling-test: ## Check that analysis cannot silently omit application code or tests
 	python3 -m unittest discover -s scripts -p 'test_*.py'
