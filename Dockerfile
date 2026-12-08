@@ -28,8 +28,10 @@ FROM ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e
 # This image supplies Maven 3.10.0, the version pinned by backend/.mvn/wrapper/maven-wrapper.properties.
 FROM maven@sha256:6f82f859270d10c423374100049eb7837294390aaa21b50bb94b549b28b70d46 AS maven-toolchain
 
+FROM eclipse-temurin:25.0.5_8-jdk-alpine AS jdk
+
 # ---- Build stage: package the Spring Boot jar.
-FROM eclipse-temurin:25.0.5_8-jdk-alpine AS build
+FROM jdk AS build
 
 WORKDIR /build
 COPY backend/ ./
@@ -59,8 +61,26 @@ RUN --network=none --mount=from=frontend,source=/frontend,target=/release-fronte
     java config/release/com/revue/tools/VerifyPublicArtifact.java /release-frontend/dist /build/extracted \
  && gitleaks dir --no-banner --redact=100 --ignore-gitleaks-allow /release-frontend/dist
 
+# Temurin's JRE image adds 60 MB of default class-sharing archives, which the AOT cache replaces,
+# and 22 MB of Alpine packages for fonts, locales, time zones and certificate import, which the app
+# doesn't use. This links the same JRE modules except jdk.localedata, 27 MB of formatting data for
+# other languages, because the server formats text only in English. It also leaves out the debugger
+# agent, the Graal compiler and the incubator modules, which load only when a JVM option asks for
+# them. Like Temurin's JRE, it strips debug attributes, so JDK stack frames show no line numbers.
+FROM jdk AS java-runtime
+RUN jlink --strip-java-debug-attributes --no-header-files --no-man-pages --output /java-runtime \
+      --add-modules java.se,java.smartcardio \
+      --add-modules jdk.accessibility,jdk.charsets,jdk.crypto.cryptoki,jdk.dynalink,jdk.httpserver \
+      --add-modules jdk.jfr,jdk.jsobject,jdk.management,jdk.management.agent,jdk.management.jfr \
+      --add-modules jdk.naming.dns,jdk.naming.rmi,jdk.net,jdk.nio.mapmode,jdk.sctp \
+      --add-modules jdk.security.auth,jdk.security.jgss,jdk.unsupported,jdk.xml.dom,jdk.zipfs
+
 # ---- Runtime stage: only the Java runtime and the app.
-FROM eclipse-temurin:25.0.5_8-jre-alpine
+FROM alpine:3.24
+
+ENV JAVA_HOME=/opt/java/openjdk
+ENV PATH=$JAVA_HOME/bin:$PATH
+COPY --from=java-runtime /java-runtime $JAVA_HOME
 
 # Run as a dedicated user with no login shell, not as root.
 RUN adduser -S -H -s /sbin/nologin revue
