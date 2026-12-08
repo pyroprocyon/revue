@@ -61,6 +61,26 @@ test('a fresh reviewer link uses its published summary once', async ({ page, pil
   }
 });
 
+test("the home page's crawler text says only what the landing page shows", async ({ page }) => {
+  const firstResponse = await (await page.request.get('/')).text();
+  const crawlerText = /<main class="crawler-text">[\s\S]*?<\/main>/.exec(firstResponse)?.[0] ?? '';
+  const phrases = await page.evaluate(
+    (html) =>
+      [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('h1, p, a')].map(
+        (element) => element.textContent?.trim() ?? '',
+      ),
+    crawlerText,
+  );
+  expect(phrases).toContain('Get that ‘I know this’ feeling.');
+
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(phrases[0]);
+  await expect(page.locator('.crawler-text')).toHaveCount(0);
+  for (const phrase of new Set(phrases)) {
+    await expect(page.getByText(phrase, { exact: true }).first(), phrase).toBeAttached();
+  }
+});
+
 test('in-app navigation names the tab after the open page and drops the first page canonical link', async ({
   page,
   pilot,

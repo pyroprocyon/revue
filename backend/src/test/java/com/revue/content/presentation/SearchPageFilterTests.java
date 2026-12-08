@@ -60,7 +60,12 @@ class SearchPageFilterTests {
         assertThat(home.getContentAsString()).contains(
             "<title>Revue test build</title>",
             "<link rel=\"canonical\" href=\"https://revuetayo.com/\" />",
-            "<meta property=\"og:url\" content=\"https://revuetayo.com/\" />");
+            "<meta property=\"og:url\" content=\"https://revuetayo.com/\" />",
+            "<main class=\"crawler-text\">\n<h1>Get that ‘I know this’ feeling.</h1>",
+            "<p><a href=\"/sets\">Start studying</a></p>",
+            "<li><p>Know what to review.</p><p>Revue brings cards back when they&#39;re due.</p></li>",
+            "<p><a href=\"/how-it-works\">How it works</a></p>",
+            "<p><a href=\"/join\">Create account</a></p>");
 
         var setList = send(filter, "/sets");
         assertThat(setList.getContentAsString())
@@ -147,6 +152,8 @@ class SearchPageFilterTests {
         var routes = new BrowserRoutes(json, new ByteArrayResource("""
             {"publicPages":{
               "home":"/",
+              "howItWorks":"/how-it-works",
+              "join":"/join",
               "sets":"/sets",
               "sharedSet":"/share/:shareCode",
               "setPreview":"/sets/:setKey",

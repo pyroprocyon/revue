@@ -88,11 +88,13 @@ class SearchPageFilter extends OncePerRequestFilter {
             SET_LIST_TITLE,
             SET_LIST_DESCRIPTION,
             canonicalUrl("sets")).toHtml();
+        String homeText = CrawlerText
+            .home(routes.path("sets", Map.of()), routes.path("howItWorks", Map.of()), routes.path("join", Map.of()));
         // The app page names the current asset files, so browsers must fetch it again on each visit.
         homePage = new Page(
             HttpServletResponse.SC_OK,
             Map.of(HttpHeaders.CACHE_CONTROL, NO_CACHE),
-            document.render(homeMetadata, ""));
+            document.render(homeMetadata, homeText));
         missingSetPage = new Page(
             HttpServletResponse.SC_NOT_FOUND,
             Map.of(HttpHeaders.CACHE_CONTROL, NO_STORE, ROBOTS, KEPT_OUT_OF_SEARCH),
