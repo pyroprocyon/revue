@@ -1,7 +1,7 @@
 import { NativeDialog } from '../../../shared/ui/NativeDialog';
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Outlet, useOutletContext } from 'react-router';
-import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { destructiveGlassOutlineButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { useWorkspaceBlocker } from '../../../shared/navigation/WorkspaceRouter';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 
@@ -117,11 +117,13 @@ export function useUnsavedDeckForm(dirty: boolean) {
 
 function DiscardDialog({ onStay, onDiscard }: Readonly<{ onStay: () => void; onDiscard: () => void }>) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const keepEditing = useRef<HTMLButtonElement>(null);
   const headingId = useId();
   const descriptionId = useId();
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
+    keepEditing.current?.focus();
     return () => element?.close();
   }, []);
   function stay() {
@@ -143,11 +145,11 @@ function DiscardDialog({ onStay, onDiscard }: Readonly<{ onStay: () => void; onD
         Your unsaved text will be lost.
       </p>
       <div className="dialog-frame-footer grid gap-3 sm:grid-cols-2">
-        <button type="button" className={indigoGlassButton} onClick={stay}>
-          Keep editing
-        </button>
-        <button type="button" className={secondaryButton} onClick={onDiscard}>
+        <button type="button" className={destructiveGlassOutlineButton} onClick={onDiscard}>
           Discard changes
+        </button>
+        <button ref={keepEditing} type="button" className={indigoGlassButton} onClick={stay}>
+          Keep editing
         </button>
       </div>
     </NativeDialog>

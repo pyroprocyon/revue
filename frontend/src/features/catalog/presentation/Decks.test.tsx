@@ -747,6 +747,18 @@ describe('personal decks', () => {
     expect(writes).toEqual([]);
   });
 
+  it('puts Keep editing last and focuses it when the discard prompt opens', async () => {
+    api();
+    renderApp('/library/decks/new');
+    await screen.findByLabelText('Name');
+    type('Name', 'Chemistry finals');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const prompt = screen.getByRole('dialog', { name: 'Discard your changes?' });
+    const actions = within(prompt).getAllByRole('button');
+    expect(actions.map((button) => button.textContent)).toEqual(['Discard changes', 'Keep editing']);
+    expect(document.activeElement).toBe(actions[1]);
+  });
+
   it('shows the discard prompt again when Back follows Keep editing before the guard reset renders', async () => {
     api();
     const { router } = renderApp(['/library', '/library/decks/new']);
