@@ -1224,13 +1224,16 @@
   /* Material's standard and emphasized-decelerate curves. */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  /* Traces Apple's smooth spring (0.5 s response, no bounce) over the 600 ms --card-flip to within 3.2°
+     without overshooting. Core Animation can't run linear() easing off Safari's main thread.
+     The card turns edge-on at 132 ms, which --card-flip-edge-on records. */
+  --ease-card-flip: cubic-bezier(0.27, 0.3, 0.11, 1);
 
   --animate-reveal: reveal 200ms var(--ease-enter);
   --animate-review-actions-in: review-actions-in calc(var(--card-flip) / 2) var(--ease-standard);
-  --animate-review-actions-out: review-actions-out calc(var(--card-flip) / 3) var(--ease-standard) both;
+  --animate-review-actions-out: review-actions-out calc(var(--card-flip-edge-on) / 2) var(--ease-standard) both;
   @keyframes review-actions-in {
-    from,
-    20% {
+    from {
       opacity: 0;
       pointer-events: none;
     }
@@ -1273,7 +1276,8 @@
 }
 
 :root {
-  --card-flip: 360ms;
+  --card-flip: 600ms;
+  --card-flip-edge-on: 132ms;
   --standalone-top-clearance: 0px;
   --phone-edge-gutter: 0px;
   --phone-side-gutter: max(var(--spacing-compact-gutter), var(--phone-edge-gutter));

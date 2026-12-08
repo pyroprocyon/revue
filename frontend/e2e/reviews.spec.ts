@@ -592,10 +592,10 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     await page.getByRole('button', { name: 'Show answer' }).focus();
     await page.keyboard.press('Enter');
     const rotatingCard = page.locator('[data-card-frame]');
-    await expect(rotatingCard).toHaveCSS('transition-duration', width === 320 ? '0s' : '0.36s');
+    await expect(rotatingCard).toHaveCSS('transition-duration', width === 320 ? '0s' : '0.6s');
     await expect(page.locator('.animate-review-actions-in')).toHaveCSS(
       'animation-duration',
-      width === 320 ? '0s' : '0.18s',
+      width === 320 ? '0s' : '0.3s',
     );
     const revealedHeight = await settledCardHeight(rotatingCard);
     await expect(page.getByRole('heading', { name: 'Test answer', exact: true })).toBeFocused();

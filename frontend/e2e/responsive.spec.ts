@@ -757,17 +757,49 @@ test('rapid flip reversals start at the current angle on a narrow phone', async 
     }, progress);
 
   await page.getByRole('button', { name: 'Show answer' }).press('Enter');
-  const turningToAnswer = await angleAt(0.7);
+  const turningToAnswer = await angleAt(0.3);
   expect(turningToAnswer).toBeGreaterThan(90);
   expect(turningToAnswer).toBeLessThan(178);
   await page.getByRole('button', { name: 'Back to question' }).press('Enter');
   expect(Math.abs((await angleAt(0)) - turningToAnswer)).toBeLessThan(2);
 
-  const turningToQuestion = await angleAt(0.7);
+  const turningToQuestion = await angleAt(0.3);
   expect(turningToQuestion).toBeGreaterThan(2);
   expect(turningToQuestion).toBeLessThan(90);
   await page.getByRole('button', { name: 'Back to answer' }).press('Enter');
   expect(Math.abs((await angleAt(0)) - turningToQuestion)).toBeLessThan(2);
+});
+
+test('a turn reversed after the faces swap always shows a face', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/sets/philippine-history/try');
+  await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
+
+  const blankTimes = await page.evaluate(async () => {
+    const card = document.querySelector<HTMLElement>('[data-card-frame]')!;
+    const [question, answer] = [...card.children];
+    const press = (name: string) =>
+      [...document.querySelectorAll('button')].find((button) => button.textContent?.includes(name))!.click();
+    press('Show answer');
+    await new Promise(requestAnimationFrame);
+    for (const animation of card.getAnimations({ subtree: true })) {
+      animation.pause();
+      animation.currentTime = 150;
+    }
+    press('Back to question');
+    await new Promise(requestAnimationFrame);
+    const reversal = card.getAnimations({ subtree: true });
+    for (const animation of reversal) animation.pause();
+    const blank = [];
+    for (let time = 0; time <= 320; time += 8) {
+      for (const animation of reversal) animation.currentTime = time;
+      const facingQuestion = new DOMMatrixReadOnly(getComputedStyle(card).transform).m11 > 0;
+      if (getComputedStyle(facingQuestion ? question : answer).opacity === '0') blank.push(time);
+    }
+    return blank;
+  });
+  expect(blankTimes).toEqual([]);
 });
 
 for (const [width, height] of [
@@ -785,12 +817,35 @@ for (const [width, height] of [
     const frames = await show.evaluate(async (button: HTMLButtonElement) => {
       const dock = document.querySelector<HTMLElement>('.review-dock')!;
       const card = document.querySelector<HTMLElement>('[data-card-frame]')!;
-      const content = document.querySelector<HTMLElement>('.review-card-content')!;
       const before = dock.getBoundingClientRect();
+      const showAnswerBefore = button.getBoundingClientRect();
       button.click();
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       const resize = dock.getAnimations().find((animation) => animation.effect?.getTiming().duration !== 0);
-      resize?.pause();
+      const dockAnimations = dock.getAnimations({ subtree: true });
+      for (const animation of dockAnimations) animation.pause();
+      const fadingLayer = dock.querySelector<HTMLElement>('[inert]')!;
+      const fadeOut = fadingLayer
+        .getAnimations()
+        .find((animation) => animation instanceof CSSAnimation && animation.animationName === 'review-actions-out')!;
+      const showAnswerShift = Math.max(
+        ...[0, 0.5, 0.99].map((fraction) => {
+          for (const animation of dockAnimations) {
+            animation.currentTime = Number(fadeOut.effect!.getTiming().duration) * fraction;
+          }
+          const showAnswer = fadingLayer.querySelector('button')!.getBoundingClientRect();
+          return Math.max(
+            Math.abs(showAnswer.top - showAnswerBefore.top),
+            Math.abs(showAnswer.left - showAnswerBefore.left),
+            Math.abs(showAnswer.width - showAnswerBefore.width),
+          );
+        }),
+      );
+      const turnTiming = {
+        duration: card.getAnimations()[0].effect!.getTiming().duration,
+        easing: getComputedStyle(card).transitionTimingFunction,
+      };
+      const dockTiming = { duration: resize?.effect?.getTiming().duration, easing: resize?.effect?.getTiming().easing };
       const measureDock = (fraction: number) => {
         if (resize?.effect) resize.currentTime = Number(resize.effect.getTiming().duration) * fraction;
         return dock.getBoundingClientRect();
@@ -800,27 +855,44 @@ for (const [width, height] of [
       const end = measureDock(1);
       const flip = card.getAnimations()[0];
       flip.pause();
-      const topClearance = [0.25, 0.5, 0.75].map((progress) => {
+      const clipClearance = () => {
+        const turned = card.getBoundingClientRect();
+        const clearances = [];
+        for (let box = card.parentElement; box && box !== document.body; box = box.parentElement) {
+          if (getComputedStyle(box).overflow === 'visible') continue;
+          const edge = box.getBoundingClientRect();
+          clearances.push(
+            turned.top - edge.top,
+            edge.bottom - turned.bottom,
+            turned.left - edge.left,
+            edge.right - turned.right,
+          );
+        }
+        return Math.min(...clearances);
+      };
+      const turningClearance = [0.1, 0.2, 0.25, 0.3, 0.5, 0.75].map((progress) => {
         flip.currentTime = Number(flip.effect!.getTiming().duration) * progress;
-        return card.getBoundingClientRect().top - content.getBoundingClientRect().top;
+        return clipClearance();
       });
       return {
         before: before.height,
         start: start.height,
         middle: middle.height,
         end: end.height,
-        flipDuration: Number(flip.effect!.getTiming().duration),
-        dockDuration: Number(resize?.effect?.getTiming().duration),
         bottomShift: Math.max(...[start, middle, end].map((frame) => Math.abs(frame.bottom - before.bottom))),
-        minimumClearance: Math.min(...topClearance),
+        showAnswerShift,
+        minimumClearance: Math.min(...turningClearance),
+        turnTiming,
+        dockTiming,
       };
     });
 
+    expect(frames.dockTiming).toEqual(frames.turnTiming);
     expect(frames.start).toBeCloseTo(frames.before, 0);
     expect(frames.middle).toBeGreaterThan(frames.start);
     expect(frames.middle).toBeLessThan(frames.end);
-    expect(frames.flipDuration).toBeLessThanOrEqual(frames.dockDuration);
     expect(frames.bottomShift).toBeLessThan(1);
+    expect(frames.showAnswerShift).toBeLessThan(1);
     expect(frames.minimumClearance).toBeGreaterThanOrEqual(0);
   });
 }
@@ -839,13 +911,14 @@ touchPhone('a repeated trial reveal tap cannot rate before the answer face appea
     const box = button.getBoundingClientRect();
     const card = document.querySelector<HTMLElement>('[data-card-frame]')!;
     const dock = document.querySelector<HTMLElement>('.review-dock')!;
+    const answerFace = document.querySelector<HTMLElement>('.review-back')!;
     button.click();
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    const flipDuration = Number(card.getAnimations()[0].effect!.getTiming().duration);
+    const answerFaceAppears = Number(answerFace.getAnimations()[0].effect!.getTiming().delay);
     for (const element of [card, dock]) {
       for (const animation of element.getAnimations({ subtree: true })) {
         animation.pause();
-        animation.currentTime = flipDuration * 0.45;
+        animation.currentTime = answerFaceAppears * 0.9;
       }
     }
     return { x: Math.round(box.left + box.width * 0.38), y: Math.round(box.top + box.height / 2) };

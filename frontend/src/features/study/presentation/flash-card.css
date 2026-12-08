@@ -1,9 +1,5 @@
 @reference "../../../index.css";
 
-.review-flow[data-trial] {
-  --card-flip: 240ms;
-}
-
 .review-face {
   --review-face-ink: var(--color-ink);
   --review-face-inset: min(1.25rem, 6vw);
@@ -22,7 +18,8 @@
   color: var(--review-face-ink);
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
-  transition: opacity var(--card-flip) steps(2, jump-none);
+  /* Core Animation runs this on Safari's compositor with the turn; it can't run steps(). */
+  transition: opacity 1ms linear var(--card-flip-edge-on);
 }
 @media (width >= 40rem) {
   .review-face {
@@ -31,6 +28,9 @@
 }
 .review-face[aria-hidden='true'] {
   opacity: 0;
+}
+.study-layout:has([data-card-turning]) > .phone-page-header {
+  z-index: auto;
 }
 .review-card-frame > div {
   border-radius: inherit;
@@ -310,7 +310,7 @@
     }
 
     .active-review-card .review-card-frame {
-      perspective: none;
+      perspective: 1400px;
     }
 
     .study-layout:has(.saved-review-card, .review-dock-after-reveal) {
@@ -350,6 +350,10 @@
       overflow-y: auto;
       scrollbar-width: thin;
       scrollbar-gutter: stable;
+    }
+    .active-review-card > .review-card-content[data-card-turning] {
+      overflow: visible;
+      padding-inline-end: calc(0.125rem + var(--review-scrollbar-gutter));
     }
     :is(.saved-review-card, .active-review-card:has(> .review-dock-after-reveal)) > .review-card-content {
       flex: 1;

@@ -385,26 +385,81 @@ test('phone comparison flips do not create a temporary scroll range', async ({ p
     await document.fonts.ready;
   });
 
-  for (const label of ['Back to question', 'Back to answer']) {
-    const scrollRanges = await page.getByRole('button', { name: label, exact: true }).evaluate(async (button) => {
-      const content = button.closest('.review-card-content')!;
-      const cardFrame = button.closest('[data-card-frame]')!;
-      (button as HTMLButtonElement).click();
-      await new Promise(requestAnimationFrame);
-      const flip = cardFrame
-        .getAnimations()
-        .find((animation) => animation instanceof CSSTransition && animation.transitionProperty === 'transform')!;
-      flip.pause();
-      const duration = Number(flip.effect!.getComputedTiming().activeDuration);
-      const ranges = [0, 0.3, 0.4, 0.6, 0.7, 1].map((progress) => {
-        flip.currentTime = duration * progress;
-        return content.scrollHeight - content.clientHeight;
-      });
-      flip.finish();
-      return ranges;
-    });
-    expect(scrollRanges).toEqual([0, 0, 0, 0, 0, 0]);
+  for (const [label, reverseWith] of [
+    ['Back to question', null],
+    ['Back to answer', null],
+    ['Back to question', 'Back to answer'],
+  ] as const) {
+    const scrollRanges = await page
+      .getByRole('button', { name: label, exact: true })
+      .evaluate(async (button, reverseWith) => {
+        const cardFrame = button.closest('[data-card-frame]')!;
+        const largestScrollRange = () => {
+          const scroller = document.scrollingElement!;
+          let range = scroller.scrollHeight - scroller.clientHeight;
+          for (let box = cardFrame.parentElement; box && box !== scroller; box = box.parentElement) {
+            if (/auto|scroll/.test(getComputedStyle(box).overflowY)) {
+              range = Math.max(range, box.scrollHeight - box.clientHeight);
+            }
+          }
+          return range;
+        };
+        const turn = () =>
+          cardFrame
+            .getAnimations()
+            .find((animation) => animation instanceof CSSTransition && animation.transitionProperty === 'transform')!;
+        (button as HTMLButtonElement).click();
+        await new Promise(requestAnimationFrame);
+        let flip = turn();
+        flip.pause();
+        if (reverseWith) {
+          flip.currentTime = Number(flip.effect!.getComputedTiming().activeDuration) * 0.15;
+          [...cardFrame.querySelectorAll('button')].find((other) => other.textContent?.includes(reverseWith))!.click();
+          await new Promise(requestAnimationFrame);
+          flip = turn();
+          flip.pause();
+        }
+        const duration = Number(flip.effect!.getComputedTiming().activeDuration);
+        const ranges = [0, 0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 1].map((progress) => {
+          flip.currentTime = duration * progress;
+          return largestScrollRange();
+        });
+        flip.finish();
+        return ranges;
+      }, reverseWith);
+    expect(scrollRanges).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
   }
+});
+
+test('a saved review revealed on a wide screen fits the page after narrowing', async ({ page }) => {
+  const card: StudyCard = {
+    id: '24',
+    question: 'What is the median?',
+    answer: 'The middle value of the sorted data.',
+    explanation: null,
+    memoryHook: null,
+    source: null,
+    setTitle: 'Statistics basics',
+    publisherName: null,
+    contentVersion: 1,
+    version: 0,
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'focus_learner' } }));
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      json: { totalCards: 1, availableCards: 1, dueCards: 1, newCards: 0, nextReviewDate: null, cards: [card] },
+    }),
+  );
+  await page.goto('/review/set-1');
+  await page.getByRole('button', { name: 'Show answer', exact: true }).click();
+  await page
+    .locator('.review-dock [inert]')
+    .evaluate((layer) => Promise.all(layer.getAnimations().map((animation) => animation.finished)));
+
+  await page.setViewportSize({ width: 390, height: 763 });
+  await expect(page.locator('html')).toHaveJSProperty('scrollWidth', 390);
 });
 
 test('phone answer comparisons fit their text and keep the rating controls in place', async ({ page }) => {
