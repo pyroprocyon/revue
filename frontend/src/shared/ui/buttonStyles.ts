@@ -1,7 +1,9 @@
 // Shared button looks. `pressable` (index.css) adds the hover, focus and pressed states.
 
-// Inter's lowercase letters sit about 1 px below the middle of a centered line (measured December 8, 2026), so pill labels sit 1 px higher.
+// Inter's lowercase letters sit about 1 px below the middle of a centered line (measured December 8, 2026), so pill and segmented labels sit 1 px higher.
 export const pillPaddingY = 'pt-[calc(0.5rem-1px)] pb-[calc(0.5rem+1px)]';
+export const segmentPaddingY = 'pt-[calc(0.375rem-1px)] pb-[calc(0.375rem+1px)]';
+export const compactSegmentPaddingY = 'pt-[calc(0.25rem-1px)] pb-[calc(0.25rem+1px)]';
 
 const buttonBase = `pressable inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-5 ${pillPaddingY} text-center text-body font-semibold disabled:cursor-not-allowed`;
 

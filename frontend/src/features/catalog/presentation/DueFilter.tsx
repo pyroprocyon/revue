@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { SegmentedChoice, segmentedControl } from '../../../shared/ui/SegmentedChoice';
-import { pillPaddingY } from '../../../shared/ui/buttonStyles';
+import { compactSegmentPaddingY, pillPaddingY } from '../../../shared/ui/buttonStyles';
 
 export type DueFilterProps = Readonly<{ dueOnly: boolean; onChange: (dueOnly: boolean) => void }>;
 
@@ -10,8 +10,7 @@ const choices = [
   { label: 'Due only', dueOnly: true },
 ] as const;
 
-const choiceStyle =
-  'pressable flex min-h-12 min-w-0 items-center justify-center px-2 py-1 text-center text-label leading-tight font-bold wrap-anywhere';
+const choiceStyle = `pressable flex min-h-12 min-w-0 items-center justify-center px-2 ${compactSegmentPaddingY} text-center text-label font-bold wrap-anywhere`;
 
 export function DueFilter({ dueOnly, onChange }: DueFilterProps) {
   return (

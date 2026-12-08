@@ -11,7 +11,7 @@ import type { useDecks } from './useDecks';
 import { SavedSets } from './SavedSets';
 import { PageControls } from '../../../shared/ui/PageControls';
 import { usePageCursor } from '../../../shared/navigation/usePageCursor';
-import { secondaryButton } from '../../../shared/ui/buttonStyles';
+import { compactSegmentPaddingY, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 import { CollectionStackContext } from './useCollectionLayoutVisible';
@@ -202,6 +202,8 @@ function isSavedShelf(shelf: string | null, firstPage: boolean, showCollections:
   return shelf ? shelf === 'saved' : defaultToSaved;
 }
 
+const shelfChoice = `pressable ${compactSegmentPaddingY}`;
+
 type CollectionControlsProps = {
   saved: boolean;
   onShelfChange: (shelf: string) => void;
@@ -221,13 +223,13 @@ function CollectionControls({
     <div className="mb-3 @min-[64rem]/workspace:border-b @min-[64rem]/workspace:border-line">
       <fieldset className="collection-switch">
         <legend className="sr-only">Library collections</legend>
-        <SegmentedChoice className="pressable" selected={!saved} onClick={() => onShelfChange('mine')}>
+        <SegmentedChoice className={shelfChoice} selected={!saved} onClick={() => onShelfChange('mine')}>
           <span>My decks</span>
           {deckCount !== undefined && <span className="collection-count">{deckCount}</span>}
         </SegmentedChoice>
         <SegmentedChoice
           ref={savedButton}
-          className="pressable"
+          className={shelfChoice}
           data-saved=""
           selected={saved}
           onClick={() => onShelfChange('saved')}

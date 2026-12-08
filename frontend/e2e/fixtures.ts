@@ -175,27 +175,45 @@ export async function openSignup(page: Page, signupUrl: string) {
 
 export { expect } from '@playwright/test';
 
-export async function lowercaseOffsetBelowMiddle(button: Locator) {
-  return button.evaluate(async (element) => {
+async function labelOffsetsBelowMiddle(control: Locator) {
+  return control.evaluate(async (element) => {
     await document.fonts.ready;
     const label = document
       .createTreeWalker(element, NodeFilter.SHOW_TEXT, {
         acceptNode: (node) => (node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
       })
       .nextNode();
-    if (!label) throw new Error('The button has no text label');
+    if (!label?.parentElement) throw new Error('The control has no text label');
     const range = document.createRange();
     range.selectNodeContents(label);
     if (range.getClientRects().length > 1) throw new Error('The label wraps onto more than one line');
-    const style = getComputedStyle(element);
+    const font = getComputedStyle(label.parentElement);
     const canvas = document.createElement('canvas').getContext('2d');
     if (!canvas) throw new Error('Canvas 2D is unavailable');
-    canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    canvas.font = `${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
     const letter = canvas.measureText('x');
     const baseline = range.getBoundingClientRect().top + letter.fontBoundingBoxAscent;
     const box = element.getBoundingClientRect();
-    return baseline - letter.actualBoundingBoxAscent / 2 - (box.top + box.height / 2);
+    const borders = getComputedStyle(element);
+    const faceTop = box.top + Number.parseFloat(borders.borderTopWidth);
+    const faceBottom = box.bottom - Number.parseFloat(borders.borderBottomWidth);
+    const faceMiddle = (faceTop + faceBottom) / 2;
+    const icon = element.querySelector('svg')?.getBoundingClientRect();
+    return {
+      lowercase: baseline - letter.actualBoundingBoxAscent / 2 - faceMiddle,
+      iconTopToBaseline: icon ? (icon.top + baseline) / 2 - faceMiddle : null,
+    };
   });
+}
+
+export async function lowercaseOffsetBelowMiddle(control: Locator) {
+  return (await labelOffsetsBelowMiddle(control)).lowercase;
+}
+
+export async function iconAndLabelOffsetBelowMiddle(control: Locator) {
+  const { iconTopToBaseline } = await labelOffsetsBelowMiddle(control);
+  if (iconTopToBaseline === null) throw new Error('The control has no icon');
+  return iconTopToBaseline;
 }
 
 export async function signOut(page: Page) {

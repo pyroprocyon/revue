@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Frame, Locator, Page } from '@playwright/test';
-import { test, expect, signOut, registrationHeaders, openSignup } from './fixtures';
+import { test, expect, signOut, registrationHeaders, openSignup, lowercaseOffsetBelowMiddle } from './fixtures';
 
 async function signup(page: Page, signupUrl: string) {
   await openSignup(page, signupUrl);
@@ -2332,6 +2332,7 @@ test('the Account daily allowance updates the deck pill and survives a reload', 
     await expect(save.locator('svg')).toBeVisible();
   }
   await page.setViewportSize({ width: 375, height: 667 });
+  expect(Math.abs(await lowercaseOffsetBelowMiddle(choices.locator('label').first()))).toBeLessThanOrEqual(0.5);
   await twenty.press('ArrowLeft');
   await expect(ten).toBeChecked();
   await expect(save).toHaveCount(0);
