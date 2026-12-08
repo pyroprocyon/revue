@@ -19,11 +19,12 @@ const FRAME_CLASSES: Record<AppearanceLayout, string> = {
   list: 'grid gap-0.5',
 };
 
+const segmentOption =
+  'segmented-radio-option relative flex min-h-12 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-2 py-1 text-center leading-tight font-semibold';
+
 const OPTION_CLASSES: Record<AppearanceLayout, string> = {
-  segmented:
-    'segmented-radio-option relative flex min-h-12 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-2 py-1 text-center text-label leading-tight font-semibold',
-  stacked:
-    'segmented-radio-option relative flex min-h-12 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-2 py-1 text-center text-[.8125rem] leading-tight font-semibold',
+  segmented: `${segmentOption} text-label`,
+  stacked: `${segmentOption} text-[.8125rem]`,
   list: 'segmented-radio-option pressable flex min-h-12 min-w-0 cursor-pointer items-center gap-2.5 rounded-control px-3 py-2 text-start text-label font-semibold has-checked:bg-accent-soft',
 };
 

@@ -242,7 +242,6 @@
 /* The workspace has one navigation tree at every width. Container queries also
    let enlarged text release the phone bar into document flow. */
 .workspace-container {
-  /* Sticky bars paint the page color, and the backdrop's top fifth measures within 3 levels of white. */
   --color-page: var(--page-framing-top);
   container: workspace / inline-size;
 }
@@ -1402,7 +1401,6 @@
 
 @layer base {
   html {
-    color-scheme: light;
     -webkit-tap-highlight-color: transparent;
   }
 
