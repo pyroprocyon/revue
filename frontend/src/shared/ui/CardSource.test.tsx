@@ -7,6 +7,11 @@ function sourceLink(source: string) {
   return screen.queryByRole('link');
 }
 
+function expectOpensInNewTab(link: HTMLElement | null) {
+  expect(link?.getAttribute('target')).toBe('_blank');
+  expect(link?.getAttribute('rel')).toBe('noreferrer');
+}
+
 describe('CardSource', () => {
   it.each([
     ['www.wikipedia.org', 'https://www.wikipedia.org'],
@@ -18,7 +23,7 @@ describe('CardSource', () => {
 
     expect(link?.textContent).toBe(source);
     expect(link?.getAttribute('href')).toBe(address);
-    expect(link?.getAttribute('target')).toBe('_blank');
+    expectOpensInNewTab(link);
   });
 
   it.each([
@@ -30,11 +35,13 @@ describe('CardSource', () => {
     ['Wikipedia: www.wikipedia.org', 'Wikipedia', 'https://www.wikipedia.org'],
     ['Class notes http://example.com/notes', 'Class notes', 'http://example.com/notes'],
     ['Aklat ni Rizal\nhttps://example.com/rizal', 'Aklat ni Rizal', 'https://example.com/rizal'],
+    ['A.P. 6 Module: https://example.com/module', 'A.P. 6 Module', 'https://example.com/module'],
   ])('puts the link on the name written before the address in %s', (source, name, address) => {
     const link = sourceLink(source);
 
     expect(link?.textContent).toBe(name);
     expect(link?.getAttribute('href')).toBe(address);
+    expectOpensInNewTab(link);
   });
 
   it('leaves sentence punctuation after an address out of the link', () => {
@@ -44,18 +51,23 @@ describe('CardSource', () => {
   it.each([
     ['Tingnan ang www.deped.gov.ph, pahina 3', 'www.deped.gov.ph', 'https://www.deped.gov.ph'],
     ['See (www.wikipedia.org) for more', 'www.wikipedia.org', 'https://www.wikipedia.org'],
+    ['(see https://example.com/a).', 'https://example.com/a', 'https://example.com/a'],
     ['"https://example.com/a"', 'https://example.com/a', 'https://example.com/a'],
+    ['<https://example.com>', 'https://example.com', 'https://example.com'],
+    ['«www.example.com»', 'www.example.com', 'https://www.example.com'],
     ['www.example.com...', 'www.example.com', 'https://www.example.com'],
     ['https://a.example.com and https://b.example.com', 'https://a.example.com', 'https://a.example.com'],
-    ['«www.example.com»', 'www.example.com', 'https://www.example.com'],
+    ['http://localhost https://example.com', 'https://example.com', 'https://example.com'],
     ['bdo.com.ph: https://evil.example/login', 'https://evil.example/login', 'https://evil.example/login'],
-  ])('shows all of %s and links only its first address', (source, linkText, address) => {
+    ['bdo。com: https://evil.example/login', 'https://evil.example/login', 'https://evil.example/login'],
+  ])('shows all of %s and links only its first web address', (source, linkText, address) => {
     const { container } = render(<CardSource source={source} />);
     const link = screen.getByRole('link');
 
     expect(container.textContent).toBe(`Source: ${source}`);
     expect(link.textContent).toBe(linkText);
     expect(link.getAttribute('href')).toBe(address);
+    expectOpensInNewTab(link);
   });
 
   it('keeps brackets that belong to the address and drops the one that closes the source', () => {
@@ -72,6 +84,14 @@ describe('CardSource', () => {
     'Awww.ok',
     'www.wikipedia.org@evil.example',
     'Wikipedia: https://wikipedia.org@evil.example/login',
+    'ftp://www.example.com/file',
+    'mailto:me@www.example.com',
+    'bdo.www.evil.example',
+    'éwww.example.com',
+    'www.example.com,www.other.com',
+    'http://2130706433/',
+    'http://127.0.0.1/notes',
+    'http://localhost:5173/notes',
     'www..',
     'http://.',
     'https://[::1',

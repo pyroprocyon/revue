@@ -1,11 +1,20 @@
 import { textLink, textLinkTarget } from './buttonStyles';
 import { cardDetailLabel } from './CardDetailContent';
 
-const WEB_ADDRESS = /\b(?:https?:\/\/|www\.)\S+/i;
+const WEB_ADDRESS = /(^|[\s([{<"'“‘«（:])((?:https?:\/\/|www\.)\S+)/giu;
 const HAS_SCHEME = /^https?:\/\//i;
-const MARKS_AFTER_AN_ADDRESS = new Set(['.', ',', ';', ':', '!', '?', '"', "'", '”', '’', '»', '…', '）', '。']);
+const MENTIONS_AN_ADDRESS = /https?:\/\/|www\./i;
+const CONTAINS_A_DOMAIN = /[\p{L}\p{N}][.．。｡]\p{L}{2,}/u;
+const MARKS_AFTER_AN_ADDRESS = new Set(['.', ',', ';', ':', '!', '?', '"', "'", '”', '’', '»', '…', '。', '，', '、']);
+const OPENING_BRACKETS = new Map([
+  [')', '('],
+  [']', '['],
+  ['>', '<'],
+  ['）', '（'],
+]);
 const LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
-const LOOKS_LIKE_A_DOMAIN = /\.\p{L}/u;
+const HOST_LABEL = /^[a-z0-9_-]+$/;
+const TOP_LEVEL_DOMAIN = /^[a-z][a-z0-9-]+$/;
 
 function count(text: string, character: string) {
   return text.split(character).length - 1;
@@ -13,8 +22,8 @@ function count(text: string, character: string) {
 
 function endsWithStrayMark(address: string) {
   const last = address.at(-1) ?? '';
-  if (last === ')') return count(address, ')') > count(address, '(');
-  if (last === ']') return count(address, ']') > count(address, '[');
+  const opening = OPENING_BRACKETS.get(last);
+  if (opening !== undefined) return count(address, last) > count(address, opening);
   return MARKS_AFTER_AN_ADDRESS.has(last);
 }
 
@@ -28,37 +37,59 @@ function dropLastWhile(text: string, shouldDrop: (text: string) => boolean) {
   return kept;
 }
 
+function isDomainName(hostname: string) {
+  const labels = hostname.split('.');
+  return (
+    labels.length > 1 && labels.every((label) => HOST_LABEL.test(label)) && TOP_LEVEL_DOMAIN.test(labels.at(-1) ?? '')
+  );
+}
+
 function linkableHref(address: string) {
   const href = HAS_SCHEME.test(address) ? address : `https://${address}`;
   try {
     const { username, password, hostname } = new URL(href);
-    return username === '' && password === '' && hostname.includes('.') ? href : undefined;
+    return username === '' && password === '' && isDomainName(hostname) ? href : undefined;
   } catch {
     return undefined;
   }
 }
 
+function firstLinkableAddress(source: string) {
+  for (const match of source.matchAll(WEB_ADDRESS)) {
+    const boundary = match[1] ?? '';
+    const written = match[2] ?? '';
+    const address = dropLastWhile(written, endsWithStrayMark);
+    const href = linkableHref(address);
+    if (href !== undefined) return { start: match.index + boundary.length, written, address, href };
+  }
+  return undefined;
+}
+
+function linkName(textBefore: string) {
+  const name = dropLastWhile(textBefore.trim(), endsWithoutLetterOrDigit);
+  const startsWithLetterOrDigit = LETTER_OR_DIGIT.test(name.at(0) ?? '');
+  const looksLikeAnAddress = MENTIONS_AN_ADDRESS.test(name) || CONTAINS_A_DOMAIN.test(name);
+  return startsWithLetterOrDigit && !looksLikeAnAddress ? name : undefined;
+}
+
 /**
  * A card's source text, such as a teacher's "Grade 6 Araling Panlipunan book, page 45" or a name
  * followed by a web address. When the address ends the source, the link goes on the name, so a long
- * address never stretches the card. A name that looks like an address never carries the link, so a
- * link never shows one address while opening another. The link opens a new tab, so the student keeps
- * their place.
+ * address never stretches the card. A name that looks like an address doesn't carry the link, because
+ * a phishing source could name one site and link to another. The link opens a new tab, so the student
+ * keeps their place.
  */
 export function CardSourceText({ source, flush = false }: Readonly<{ source: string; flush?: boolean }>) {
-  const match = WEB_ADDRESS.exec(source);
-  if (match === null) return source;
-  const address = dropLastWhile(match[0], endsWithStrayMark);
-  const href = linkableHref(address);
-  if (href === undefined) return source;
+  const found = firstLinkableAddress(source);
+  if (found === undefined) return source;
 
-  const before = source.slice(0, match.index);
-  const after = source.slice(match.index + address.length);
-  const name = dropLastWhile(before, endsWithoutLetterOrDigit);
-  const addressEndsSource = source.slice(match.index + match[0].length).trim() === '';
+  const before = source.slice(0, found.start);
+  const after = source.slice(found.start + found.address.length);
+  const addressEndsSource = source.slice(found.start + found.written.length).trim() === '';
+  const name = linkName(before);
   const link = (text: string, insideText: boolean) => (
     <a
-      href={href}
+      href={found.href}
       target="_blank"
       rel="noreferrer"
       className={`${textLink} ${textLinkTarget} ${flush || insideText ? 'px-0!' : ''}`}
@@ -66,11 +97,11 @@ export function CardSourceText({ source, flush = false }: Readonly<{ source: str
       {text}
     </a>
   );
-  if (addressEndsSource && name !== '' && !LOOKS_LIKE_A_DOMAIN.test(name)) return link(name, false);
+  if (addressEndsSource && name !== undefined) return link(name, false);
   return (
     <>
       {before}
-      {link(address, before !== '' || after !== '')}
+      {link(found.address, before !== '' || after !== '')}
       {after}
     </>
   );
