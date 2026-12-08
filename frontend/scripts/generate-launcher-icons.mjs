@@ -77,3 +77,12 @@ for (const { name, ...frame } of icons) {
   const png = new Resvg(glassIcon(frame)).render().asPng();
   writeFileSync(new URL(`${name}.png`, outputDir), png);
 }
+
+const share = { width: 1200, height: 630, tile: 336, background: '#faf9f6' };
+const shareImage = `<svg xmlns="http://www.w3.org/2000/svg" width="${share.width}" height="${share.height}">
+  <rect width="100%" height="100%" fill="${share.background}"/>
+  <g transform="translate(${(share.width - share.tile) / 2} ${(share.height - share.tile) / 2})">
+    ${glassIcon({ size: share.tile, extent: 0.98, radius: 7.75 })}
+  </g>
+</svg>`;
+writeFileSync(new URL('revue-share.png', outputDir), new Resvg(shareImage).render().asPng());

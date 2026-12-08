@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 /** Serves published set summaries and complete five-card trials to guests. */
 @Service
 public class PublicSetService {
-    private static final int TRIAL_CARD_COUNT = 5;
+    public static final int TRIAL_CARD_COUNT = 5;
     private static final Pattern SHARE_CODE = Pattern.compile("[0-9a-z]{1,13}");
     private static final List<String> ONBOARDING_KEYS = List
         .of("philippine-history", "philippine-nature", "weather-and-disasters");
@@ -44,6 +44,10 @@ public class PublicSetService {
 
     public List<PublicSetQueries.Subject> subjects() {
         return queries.subjects();
+    }
+
+    public List<PublicSetQueries.IndexedSet> indexedSets() {
+        return queries.indexedSets();
     }
 
     public List<PublicSetSummary> onboarding() {

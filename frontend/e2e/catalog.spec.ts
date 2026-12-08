@@ -39,10 +39,22 @@ test('a fresh reviewer link uses its published summary once', async ({ page, pil
     if (summaryPaths.includes(path)) summaryReads.push(path);
   });
   await page.route('**/demo-cards', (route) => route.abort());
+  const setList = await (await page.request.get('/sets')).text();
+  expect(setList).toContain(`<li><a href="/sets/${setKey}">${title}</a>`);
   for (const path of [`/s/${shareCode}`, `/sets/${setKey}`]) {
+    const firstResponse = await (await page.request.get(path)).text();
+    expect(firstResponse).toContain(`<main class="crawler-text">\n<h1>${title}</h1>`);
     await page.goto(path);
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    await expect(page.locator('.crawler-text')).toHaveCount(0);
     await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', description);
+    await expect(page).toHaveTitle(`${title} · Revue`);
+    const canonical = page.locator('link[rel="canonical"]');
+    if (path.startsWith('/s/')) {
+      await expect(canonical).toHaveCount(0);
+    } else {
+      await expect(canonical).toHaveAttribute('href', `https://revuetayo.com/sets/${setKey}`);
+    }
     await expect(page.getByRole('region', { name: 'Sample question' })).toHaveText(sampleQuestion!);
     await expect(page.locator('meta[name="revue:reviewer"]')).toHaveCount(0);
     expect(summaryReads).toEqual([]);

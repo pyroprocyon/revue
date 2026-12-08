@@ -27,7 +27,8 @@ import org.springframework.web.util.pattern.PathPatternParser;
  *
  * <p>Only the home page, the list of sets and each set's preview, such as {@code /sets/philippine-history}, may appear
  * in search results. The app documents carry shared metadata, so this filter sends a
- * {@code X-Robots-Tag: noindex} header on the other routes, including each set's trial.
+ * {@code X-Robots-Tag: noindex} header on the other routes, including each set's trial. A search page requested with a
+ * trailing slash is permanently redirected to its one address.
  *
  * <p>The filter runs after Spring Security, whose firewall has already rejected malformed paths, such as encoded
  * slashes or {@code ..} segments.
@@ -60,6 +61,10 @@ class BrowserRouteFilter extends OncePerRequestFilter {
         throws ServletException, IOException {
         String path = pathOf(request);
         var route = routes.match(path).orElse(null);
+        if (route != null && isSearchPageWithTrailingSlash(route, path)) {
+            redirectToCanonicalPath(request, response, route.canonicalPath());
+            return;
+        }
         if (!isIndexable(route, path)) {
             response.setHeader("X-Robots-Tag", "noindex");
         }
@@ -101,6 +106,20 @@ class BrowserRouteFilter extends OncePerRequestFilter {
         }
         String lastSegment = path.substring(path.lastIndexOf('/') + 1);
         return lastSegment.indexOf('.') < 0;
+    }
+
+    private static boolean isSearchPageWithTrailingSlash(Match route, String path) {
+        String canonicalPath = route.canonicalPath();
+        return path.equals(canonicalPath + "/") && isIndexable(route, canonicalPath);
+    }
+
+    private static void redirectToCanonicalPath(
+        HttpServletRequest request,
+        HttpServletResponse response,
+        String canonicalPath) {
+        String query = request.getQueryString();
+        response.setStatus(HttpServletResponse.SC_MOVED_PERMANENTLY);
+        response.setHeader(HttpHeaders.LOCATION, query == null ? canonicalPath : canonicalPath + "?" + query);
     }
 
     private static boolean isIndexable(@Nullable Match route, String path) {

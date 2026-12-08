@@ -42,7 +42,7 @@ COPY --from=frontend /frontend/src/shared/navigation/browser-routes.json /fronte
 # Spring Boot serves the files under static/ in the jar. The backend tests use their own small
 # copy in src/test/resources instead, so they don't need a frontend build.
 COPY --from=frontend /frontend/dist/ ./src/main/resources/static/
-COPY --from=frontend /frontend/dist/index.html ./src/main/resources/templates/reviewer.html
+COPY --from=frontend /frontend/dist/index.html ./src/main/resources/templates/app.html
 
 # Tests need Docker for Testcontainers, so they run in `make test` and CI, not here.
 # The cache mount keeps downloaded dependencies between builds.

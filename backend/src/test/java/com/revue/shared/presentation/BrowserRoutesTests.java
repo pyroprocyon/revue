@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
@@ -21,6 +22,20 @@ class BrowserRoutesTests {
             assertThat(route.parameters()).containsEntry("setKey", "philippine-history");
         });
         assertThat(routes.match("/missing-page")).isEmpty();
+    }
+
+    @Test
+    void pagePathsComeFromTheSameDefinitionsAndRequireEveryParameter() throws IOException {
+        var routes = routesFrom("""
+            {"publicPages":{"home":"/","setPreview":"/reviewers/:setKey"}}
+            """);
+
+        assertThat(routes.path("home", Map.of())).isEqualTo("/");
+        assertThat(routes.path("setPreview", Map.of("setKey", "philippine-history")))
+            .isEqualTo("/reviewers/philippine-history");
+        assertThat(routes.path("setPreview", Map.of("setKey", "a/b c"))).isEqualTo("/reviewers/a%2Fb%20c");
+        assertThatThrownBy(() -> routes.path("setPreview", Map.of())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> routes.path("sets", Map.of())).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
