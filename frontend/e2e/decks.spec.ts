@@ -2404,6 +2404,7 @@ test('a refreshed search preserves a draft after another tab changes the matchin
     await expect(discard).toBeHidden();
     await search.press('Enter');
     await expect(discard).toBeVisible();
+    await expect(discard.getByRole('button', { name: 'Keep editing', exact: true })).toBeFocused();
     await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
     await expect(answer).toHaveValue('Keep my unsaved correction');
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
