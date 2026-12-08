@@ -50,9 +50,10 @@ asset=${BASH_REMATCH[0]}
 home_headers=$(headers "$backend_url/")
 [[ "$home_headers" != *'x-robots-tag'* ]] || fail 'The home page must stay indexable.'
 
-# Reloading a browser route loads the same page, kept out of search results.
+# The home page adds its own canonical link, so a browser route matches it only by the built script.
 route_page=$(curl --fail --silent --show-error --max-time 10 "$backend_url/review/smoke-check")
-[[ "$route_page" == "$page" ]] || fail 'A browser route did not return the React page.'
+[[ "$route_page" == *'id="root"'* && "$route_page" == *"$asset"* ]] \
+  || fail 'A browser route did not return the React page.'
 route_headers=$(headers "$backend_url/review/smoke-check")
 [[ "$route_headers" == *'x-robots-tag: noindex'* ]] \
   || fail 'A browser route is missing X-Robots-Tag: noindex.'
