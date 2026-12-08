@@ -1,6 +1,7 @@
 package com.revue.shared.presentation;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -15,6 +16,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.http.server.PathContainer;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.UriUtils;
 import org.springframework.web.util.pattern.PathPattern;
 import org.springframework.web.util.pattern.PathPatternParser;
 import tools.jackson.databind.DeserializationFeature;
@@ -55,6 +57,21 @@ public class BrowserRoutes {
             }
         }
         return Optional.empty();
+    }
+
+    /** Builds a page's path from its route definition, such as {@code /sets/philippine-history}. */
+    public String path(String id, Map<String, String> parameters) {
+        var route = routes.stream()
+            .filter(candidate -> candidate.id().equals(id))
+            .findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("Unknown browser route: " + id));
+        return PARAMETER.matcher(route.template()).replaceAll(parameter -> {
+            String value = parameters.get(parameter.group(1));
+            if (value == null) {
+                throw new IllegalArgumentException("Missing " + parameter.group(1) + " for browser route " + id);
+            }
+            return Matcher.quoteReplacement(UriUtils.encodePathSegment(value, StandardCharsets.UTF_8));
+        });
     }
 
     private static List<Route> compile(JsonNode definitions) {

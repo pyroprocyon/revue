@@ -46,6 +46,35 @@ class BrowserRouteFilterTests {
     }
 
     @Test
+    void searchPagesRequestedWithTrailingSlashMoveToTheirOneAddress() throws Exception {
+        var filter = appFilter();
+        var setList = new MockHttpServletResponse();
+        var preview = new MockHttpServletResponse();
+        var sharedLink = new MockHttpServletRequest("GET", "/sets/philippine-history/");
+        sharedLink.setQueryString("fbclid=abc");
+        var appPage = new MockHttpServletResponse();
+        var invalidKey = new MockHttpServletResponse();
+
+        filter.doFilter(new MockHttpServletRequest("GET", "/sets/"), setList, (request, response) -> {
+        });
+        filter.doFilter(sharedLink, preview, (request, response) -> {
+        });
+        filter.doFilter(new MockHttpServletRequest("GET", "/review/42/"), appPage, (request, response) -> {
+        });
+        filter.doFilter(new MockHttpServletRequest("GET", "/sets/Not_A_Key/"), invalidKey, (request, response) -> {
+        });
+
+        assertThat(setList.getStatus()).isEqualTo(301);
+        assertThat(setList.getHeader("Location")).isEqualTo("/sets");
+        assertThat(preview.getStatus()).isEqualTo(301);
+        assertThat(preview.getHeader("Location")).isEqualTo("/sets/philippine-history?fbclid=abc");
+        assertThat(appPage.getStatus()).isEqualTo(200);
+        assertThat(appPage.getForwardedUrl()).isEqualTo("/index.html");
+        assertThat(invalidKey.getStatus()).isEqualTo(200);
+        assertThat(invalidKey.getHeader("X-Robots-Tag")).isEqualTo("noindex");
+    }
+
+    @Test
     void changedConfigurationControlsTheStatusOfDirectVisits() throws Exception {
         var definitions = new ByteArrayResource("""
             {"publicPages":{"home":"/","help":"/guide"}}

@@ -2,23 +2,28 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <!-- reviewer-preview -->
+    <!-- page-metadata -->
+    <title>Revue</title>
+    <meta
+      name="description"
+      content="Free reviewer app with spaced repetition. Remember what you study, from your next quiz to your biggest exam. Try 5 cards. No account needed."
+    />
     <meta property="og:title" content="Revue · Get that ‘I know this’ feeling." />
     <meta
       property="og:description"
       content="Remember what you study, from your next quiz to your biggest exam."
     />
-    <!-- reviewer-preview -->
+    <!-- page-metadata -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Revue" />
+    <meta property="og:image" content="https://revuetayo.com/icons/revue-share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Revue logo" />
+    <meta name="twitter:card" content="summary_large_image" />
     <!-- collection-startup -->
     <!-- workspace-preloads -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
-    <title>Revue</title>
-    <meta
-      name="description"
-      content="Remember what you study, from your next quiz to your biggest exam. Try 5 cards. No account needed."
-    />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Revue" />
     <meta name="theme-color" content="#faf9f6" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
@@ -28,16 +33,36 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "WebApplication",
-        "name": "Revue",
-        "url": "https://revuetayo.com/",
-        "applicationCategory": "EducationalApplication"
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://revuetayo.com/#website",
+            "name": "Revue",
+            "alternateName": "revuetayo.com",
+            "url": "https://revuetayo.com/",
+            "publisher": { "@id": "https://revuetayo.com/#organization" }
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://revuetayo.com/#organization",
+            "name": "Revue",
+            "url": "https://revuetayo.com/",
+            "logo": "https://revuetayo.com/icons/revue-512.png",
+            "sameAs": ["https://github.com/pyroprocyon/revue"]
+          },
+          {
+            "@type": "WebApplication",
+            "name": "Revue",
+            "url": "https://revuetayo.com/",
+            "applicationCategory": "EducationalApplication"
+          }
+        ]
       }
     </script>
   </head>
   <body>
     <div class="standalone-top-edge" aria-hidden="true"></div>
-    <div id="root"></div>
+    <div id="root"><!-- page-content --></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

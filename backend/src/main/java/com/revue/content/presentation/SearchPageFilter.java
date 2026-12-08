@@ -1,0 +1,263 @@
+package com.revue.content.presentation;
+
+import com.revue.content.application.PublicSetQueries;
+import com.revue.content.application.PublicSetService;
+import com.revue.content.application.PublicSetSummary;
+import com.revue.shared.presentation.AcceptedEncodings;
+import com.revue.shared.presentation.BrowserRoutes;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.Semaphore;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnResource;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.web.filter.OncePerRequestFilter;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Sends the pages search engines may index with their own title, description and canonical URL in the first HTML
+ * response: the home page, the set list and each set's preview. Short reviewer links get their set's metadata too,
+ * because messaging crawlers read link previews without running JavaScript, but they stay out of search.
+ *
+ * <p>A set page answers 404 when no active set has that key or share code, and 503 when the catalog can't be read right
+ * now, so search engines drop a retired set but keep a live one. Both answers still carry the app, which shows the
+ * unavailable set or reads the catalog again.
+ */
+@Component
+@ConditionalOnResource(resources = "classpath:/" + SearchPageFilter.TEMPLATE)
+@Order(Ordered.LOWEST_PRECEDENCE - 2)
+class SearchPageFilter extends OncePerRequestFilter {
+    static final String TEMPLATE = "templates/app.html";
+    private static final Pattern IDENTIFIER = Pattern.compile("[a-z0-9]++(?:-[a-z0-9]++)*+");
+    private static final String TITLE_SUFFIX = " · Revue";
+    private static final String SET_LIST_TITLE = CrawlerText.SET_LIST_HEADING + TITLE_SUFFIX;
+    private static final String SET_LIST_DESCRIPTION = "Free reviewers you can try in a five-card practice session. "
+        + "No account needed.";
+    private static final String ROBOTS = "X-Robots-Tag";
+    private static final String KEPT_OUT_OF_SEARCH = "noindex";
+    private static final String NO_CACHE = "no-cache";
+    private static final String NO_STORE = "no-store";
+    private static final String CATALOG_RETRY_SECONDS = "1";
+    private static final String SET_KEY = "setKey";
+
+    private final PublicSetService publicSets;
+    private final Semaphore publicCatalogPermits;
+    private final JsonMapper json;
+    private final BrowserRoutes routes;
+    private final String siteUrl;
+    private final PageDocument document;
+    private final Page homePage;
+    private final String setListMetadata;
+    private final Page missingSetPage;
+    private final Page unavailableSetPage;
+
+    SearchPageFilter(
+        PublicSetService publicSets,
+        Semaphore publicCatalogPermits,
+        JsonMapper json,
+        BrowserRoutes routes,
+        @Value("${revue.site-url}") String siteUrl) throws IOException {
+        this.publicSets = publicSets;
+        this.publicCatalogPermits = publicCatalogPermits;
+        this.json = json;
+        this.routes = routes;
+        this.siteUrl = siteUrl;
+        document = new PageDocument(new ClassPathResource(TEMPLATE).getContentAsString(StandardCharsets.UTF_8));
+
+        var appOnly = document.render(document.defaultMetadata(), "");
+        String homeMetadata = document.defaultMetadata() + PageMetadata.canonicalTags(canonicalUrl("home"));
+        setListMetadata = new PageMetadata(
+            SET_LIST_TITLE,
+            SET_LIST_DESCRIPTION,
+            SET_LIST_TITLE,
+            SET_LIST_DESCRIPTION,
+            canonicalUrl("sets")).toHtml();
+        // The app page names the current asset files, so browsers must fetch it again on each visit.
+        homePage = new Page(
+            HttpServletResponse.SC_OK,
+            Map.of(HttpHeaders.CACHE_CONTROL, NO_CACHE),
+            document.render(homeMetadata, ""));
+        missingSetPage = new Page(
+            HttpServletResponse.SC_NOT_FOUND,
+            Map.of(HttpHeaders.CACHE_CONTROL, NO_STORE, ROBOTS, KEPT_OUT_OF_SEARCH),
+            appOnly);
+        unavailableSetPage = new Page(
+            HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+            Map.of(HttpHeaders.CACHE_CONTROL, NO_STORE, HttpHeaders.RETRY_AFTER, CATALOG_RETRY_SECONDS),
+            appOnly);
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return !HttpMethod.GET.matches(request.getMethod()) && !HttpMethod.HEAD.matches(request.getMethod());
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+        throws ServletException, IOException {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        var page = routes.match(path).flatMap(route -> pageFor(route, path));
+        if (page.isEmpty()) {
+            chain.doFilter(request, response);
+            return;
+        }
+        send(request, response, page.orElseThrow());
+    }
+
+    private Optional<Page> pageFor(BrowserRoutes.Match route, String path) {
+        String canonicalPath = route.canonicalPath();
+        if (route.id().equals("sharedSet") && (path.equals(canonicalPath) || path.equals(canonicalPath + "/"))) {
+            return setPage(route, true);
+        }
+        if (!path.equals(canonicalPath)) {
+            return Optional.empty();
+        }
+        return switch (route.id()) {
+            case "home" -> Optional.of(homePage);
+            case "sets" -> Optional.of(setListPage());
+            case "setPreview" -> setPage(route, false);
+            default -> Optional.empty();
+        };
+    }
+
+    private Page setListPage() {
+        String crawlerText = readCatalog(publicSets::indexedSets).map(this::setListText).orElse("");
+        return new Page(
+            HttpServletResponse.SC_OK,
+            Map.of(HttpHeaders.CACHE_CONTROL, NO_CACHE),
+            document.render(setListMetadata, crawlerText));
+    }
+
+    private String setListText(List<PublicSetQueries.IndexedSet> sets) {
+        var links = sets.stream()
+            .map(set -> new CrawlerText.SetLink(set.title(), set.description(), previewPath(set.setKey())))
+            .toList();
+        return CrawlerText.setList(links);
+    }
+
+    private Optional<Page> setPage(BrowserRoutes.Match route, boolean shortLink) {
+        String identifier = route.parameters().getOrDefault(shortLink ? "shareCode" : SET_KEY, "");
+        if (!IDENTIFIER.matcher(identifier).matches()) {
+            return Optional.empty();
+        }
+        return Optional.of(switch (findReviewer(shortLink, identifier)) {
+            case Lookup.Found(var preview) when shortLink -> shortLinkPage(preview);
+            case Lookup.Found(var preview) -> previewPage(preview, siteUrl + route.canonicalPath());
+            case Lookup.Missing _ -> missingSetPage;
+            case Lookup.Unavailable _ -> unavailableSetPage;
+        });
+    }
+
+    private Page previewPage(PublicSetSummary.Preview preview, String canonicalUrl) {
+        return new Page(
+            HttpServletResponse.SC_OK,
+            Map.of(HttpHeaders.CACHE_CONTROL, NO_STORE),
+            reviewerDocument(preview, canonicalUrl));
+    }
+
+    private Page shortLinkPage(PublicSetSummary.Preview preview) {
+        return new Page(
+            HttpServletResponse.SC_OK,
+            Map.of(HttpHeaders.CACHE_CONTROL, NO_STORE, ROBOTS, KEPT_OUT_OF_SEARCH),
+            reviewerDocument(preview, null));
+    }
+
+    private PageDocument.Body reviewerDocument(PublicSetSummary.Preview preview, @Nullable String canonicalUrl) {
+        var set = preview.summary();
+        var metadata = new PageMetadata(
+            set.title() + TITLE_SUFFIX,
+            set.description(),
+            set.title(),
+            set.description(),
+            canonicalUrl);
+        String reviewerJson = json.writeValueAsString(PublicSetPreviewResponse.from(preview));
+        String startupData = "<meta name=\"revue:reviewer\" content=\"" + PageMetadata.escape(reviewerJson) + "\" />\n";
+        String trialPath = set.trialAvailable() ? routes.path("trial", Map.of(SET_KEY, set.setKey())) : null;
+        String crawlerText = CrawlerText.setPage(preview, trialPath, routes.path("sets", Map.of()));
+        return document.render(metadata.toHtml() + startupData, crawlerText);
+    }
+
+    private Lookup findReviewer(boolean shortLink, String identifier) {
+        var read = readCatalog(
+            () -> shortLink ? publicSets.summaryByShareCode(identifier) : publicSets.summary(identifier));
+        if (read.isEmpty()) {
+            return new Lookup.Unavailable();
+        }
+        return read.orElseThrow().<Lookup>map(Lookup.Found::new).orElseGet(Lookup.Missing::new);
+    }
+
+    /** Reads the catalog with one of its shared permits, or returns nothing when it can't be read right now. */
+    private <T> Optional<T> readCatalog(Supplier<T> read) {
+        if (!publicCatalogPermits.tryAcquire()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(read.get());
+        } catch (CannotCreateTransactionException | DataAccessResourceFailureException _) {
+            // The app still opens and reads the catalog again after the database wakes up.
+            return Optional.empty();
+        } finally {
+            publicCatalogPermits.release();
+        }
+    }
+
+    private String previewPath(String setKey) {
+        return routes.path("setPreview", Map.of(SET_KEY, setKey));
+    }
+
+    private String canonicalUrl(String routeId) {
+        return siteUrl + routes.path(routeId, Map.of());
+    }
+
+    private static void send(HttpServletRequest request, HttpServletResponse response, Page page) throws IOException {
+        page.headers().forEach(response::setHeader);
+        response.addHeader(HttpHeaders.VARY, HttpHeaders.ACCEPT_ENCODING);
+        var codings = AcceptedEncodings.from(request).preferred(List.of("gzip", "identity"));
+        if (codings.isEmpty()) {
+            response.setStatus(HttpServletResponse.SC_NOT_ACCEPTABLE);
+            return;
+        }
+        boolean gzip = codings.getFirst().equals("gzip");
+        byte[] body = gzip ? page.body().gzip() : page.body().plain();
+        response.setStatus(page.status());
+        response.setContentType("text/html;charset=UTF-8");
+        response.setContentLength(body.length);
+        if (gzip) {
+            response.setHeader(HttpHeaders.CONTENT_ENCODING, "gzip");
+        }
+        if (!HttpMethod.HEAD.matches(request.getMethod())) {
+            response.getOutputStream().write(body);
+        }
+    }
+
+    private record Page(int status, Map<String, String> headers, PageDocument.Body body) {
+    }
+
+    private sealed interface Lookup {
+        record Found(PublicSetSummary.Preview preview) implements Lookup {
+        }
+
+        record Missing() implements Lookup {
+        }
+
+        record Unavailable() implements Lookup {
+        }
+    }
+}

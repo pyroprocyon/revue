@@ -1,0 +1,184 @@
+package com.revue.content.presentation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.revue.content.application.PublicSetQueries;
+import com.revue.content.application.PublicSetService;
+import com.revue.content.application.PublicSetSummary;
+import com.revue.shared.presentation.BrowserRoutes;
+import java.nio.charset.StandardCharsets;
+import java.sql.SQLTransientConnectionException;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.Semaphore;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import tools.jackson.databind.json.JsonMapper;
+
+class SearchPageFilterTests {
+    private static final String SITE = "https://revuetayo.com";
+    private static final PublicSetSummary.Preview HISTORY = new PublicSetSummary.Preview(
+        new PublicSetSummary(
+            "philippine-history",
+            "Philippine History",
+            "Five moments every Filipino student meets in class.",
+            "Revue",
+            "History",
+            5,
+            true,
+            "6",
+            false),
+        "Who led the Battle of Mactan?");
+
+    private final PublicSetService catalog = mock(PublicSetService.class);
+    private final Semaphore permits = new Semaphore(1);
+
+    @Test
+    void eachSearchPageNamesItsOwnTitleAndCanonicalAddress() throws Exception {
+        when(catalog.summary("philippine-history")).thenReturn(Optional.of(HISTORY));
+        when(catalog.indexedSets()).thenReturn(
+            List.of(
+                new PublicSetQueries.IndexedSet(
+                    "philippine-history",
+                    "Philippine History",
+                    "Five moments every Filipino student meets in class.",
+                    OffsetDateTime.parse("2026-12-08T00:00:00Z"))));
+        var filter = appFilter();
+
+        var home = send(filter, "/");
+        assertThat(home.getStatus()).isEqualTo(200);
+        assertThat(home.getHeader("Cache-Control")).isEqualTo("no-cache");
+        assertThat(home.getContentAsString()).contains(
+            "<title>Revue test build</title>",
+            "<link rel=\"canonical\" href=\"https://revuetayo.com/\" />",
+            "<meta property=\"og:url\" content=\"https://revuetayo.com/\" />");
+
+        var setList = send(filter, "/sets");
+        assertThat(setList.getContentAsString())
+            .contains(
+                "<title>Reviewers · Revue</title>",
+                "<link rel=\"canonical\" href=\"https://revuetayo.com/sets\" />")
+            .contains(
+                "<main class=\"crawler-text\">",
+                "<li><a href=\"/sets/philippine-history\">Philippine History</a>"
+                    + "<p>Five moments every Filipino student meets in class.</p></li>")
+            .doesNotContain("Revue test build");
+
+        var preview = send(filter, "/sets/philippine-history");
+        assertThat(preview.getStatus()).isEqualTo(200);
+        assertThat(preview.getHeader("X-Robots-Tag")).isNull();
+        assertThat(preview.getContentAsString()).containsOnlyOnce("<title>")
+            .contains(
+                "<title>Philippine History · Revue</title>",
+                "<meta name=\"description\" content=\"Five moments every Filipino student meets in class.\" />",
+                "<meta property=\"og:title\" content=\"Philippine History\" />",
+                "<link rel=\"canonical\" href=\"https://revuetayo.com/sets/philippine-history\" />",
+                "name=\"revue:reviewer\"",
+                "<main class=\"crawler-text\">\n<h1>Philippine History</h1>",
+                "<p>History · 5 cards · Published by Revue</p>",
+                "<h2>Sample question</h2>\n<p>Who led the Battle of Mactan?</p>",
+                "<a href=\"/sets/philippine-history/try\">Try 5 cards</a>",
+                "<a href=\"/sets\">All reviewers</a>");
+    }
+
+    @Test
+    void shortLinksCarryTheirSetMetadataButStayOutOfSearch() throws Exception {
+        when(catalog.summaryByShareCode("6")).thenReturn(Optional.of(HISTORY));
+
+        var response = send(appFilter(), "/s/6");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("X-Robots-Tag")).isEqualTo("noindex");
+        assertThat(response.getContentAsString()).contains("<title>Philippine History · Revue</title>")
+            .doesNotContain("rel=\"canonical\"", "og:url");
+    }
+
+    @Test
+    void unpublishedSetKeysAnswerNotFoundWithTheApp() throws Exception {
+        when(catalog.summary("no-such-set")).thenReturn(Optional.empty());
+
+        var response = send(appFilter(), "/sets/no-such-set");
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getHeader("X-Robots-Tag")).isEqualTo("noindex");
+        assertThat(response.getContentAsString()).contains("<title>Revue test build</title>", "id=\"root\"")
+            .doesNotContain("rel=\"canonical\"", "crawler-text");
+    }
+
+    @Test
+    void anUnreadableCatalogAsksCrawlersToRetryWithoutDroppingThePage() throws Exception {
+        when(catalog.summaryByShareCode("8")).thenThrow(
+            new CannotGetJdbcConnectionException(
+                "Failed to obtain JDBC Connection",
+                new SQLTransientConnectionException("Connection is not available")));
+        var filter = appFilter();
+
+        final var databaseAsleep = send(filter, "/s/8");
+        assertThat(permits.tryAcquire()).isTrue();
+        final var catalogBusy = send(filter, "/sets/philippine-history");
+        var setListWhileBusy = send(filter, "/sets");
+        permits.release();
+
+        assertThat(setListWhileBusy.getStatus()).isEqualTo(200);
+        assertThat(setListWhileBusy.getContentAsString()).contains("<title>Reviewers · Revue</title>")
+            .doesNotContain("crawler-text");
+
+        for (var response : new MockHttpServletResponse[] {databaseAsleep, catalogBusy}) {
+            assertThat(response.getStatus()).isEqualTo(503);
+            assertThat(response.getHeader("Retry-After")).isEqualTo("1");
+            assertThat(response.getHeader("X-Robots-Tag")).isNull();
+            assertThat(response.getContentAsString()).contains("id=\"root\"").doesNotContain("crawler-text");
+        }
+        assertThat(permits.availablePermits()).isEqualTo(1);
+    }
+
+    @Test
+    void retiredSharePathAndStaticPageCannotServeReviewerMetadata() throws Exception {
+        var json = new JsonMapper();
+        var routes = new BrowserRoutes(json, new ByteArrayResource("""
+            {"publicPages":{
+              "home":"/",
+              "sets":"/sets",
+              "sharedSet":"/share/:shareCode",
+              "setPreview":"/sets/:setKey",
+              "about":"/sets/about"
+            }}
+            """.getBytes(StandardCharsets.UTF_8)));
+        var filter = new SearchPageFilter(catalog, permits, json, routes, SITE);
+
+        for (String path : new String[] {"/s/8", "/sets/about", "/sets/philippine-history/"}) {
+            var chain = new MockFilterChain();
+            var request = new MockHttpServletRequest("GET", path);
+            var response = new MockHttpServletResponse();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(chain.getRequest()).as(path).isSameAs(request);
+            assertThat(response.getContentAsByteArray()).as(path).isEmpty();
+        }
+        verifyNoInteractions(catalog);
+    }
+
+    private SearchPageFilter appFilter() throws Exception {
+        var json = new JsonMapper();
+        var routes = new BrowserRoutes(json, new ClassPathResource("navigation/browser-routes.json"));
+        return new SearchPageFilter(catalog, permits, json, routes, SITE);
+    }
+
+    private static MockHttpServletResponse send(SearchPageFilter filter, String path) throws Exception {
+        var request = new MockHttpServletRequest("GET", path);
+        request.addHeader("Accept-Encoding", "identity");
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        return response;
+    }
+}

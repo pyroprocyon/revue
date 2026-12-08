@@ -79,6 +79,18 @@ class JdbcPublicSetQueries implements PublicSetQueries {
     }
 
     @Override
+    public List<IndexedSet> indexedSets() {
+        String sql = """
+            select s.set_key, s.title, s.description, greatest(s.updated_at, max(c.updated_at)) as last_modified
+            from sets s left join cards c on c.set_id = s.id
+            where s.retired_at is null
+            group by s.id
+            order by s.title, s.id
+            """;
+        return jdbc.sql(sql).query(IndexedSet.class).list();
+    }
+
+    @Override
     public List<Overview> onboarding(List<String> keys) {
         return jdbc.sql(OVERVIEW + ONBOARDING_SCOPE).param("keys", keys).query(Overview.class).list();
     }

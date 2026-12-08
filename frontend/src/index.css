@@ -1320,6 +1320,11 @@
   padding-block-start: var(--page-top-gutter);
 }
 
+/* The server writes this text for crawlers that don't run JavaScript; React replaces it when the app starts. */
+.crawler-text {
+  display: none;
+}
+
 @media (width < 40rem) and (pointer: coarse) {
   html:has(.workspace-layout, .study-layout, .reviewer-preview) {
     overscroll-behavior-y: none;

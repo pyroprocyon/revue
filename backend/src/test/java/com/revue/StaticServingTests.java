@@ -125,15 +125,26 @@ class StaticServingTests {
                 assertThat(response.statusCode()).isEqualTo(200);
                 assertThat(header(response, "Cache-Control")).isEqualTo("no-store");
                 assertThat(response.headers().firstValue("Set-Cookie")).isEmpty();
-                assertThat(response.body()).containsOnlyOnce("property=\"og:title\"")
+                assertThat(response.body()).containsOnlyOnce("<title>")
+                    .containsOnlyOnce("name=\"description\"")
+                    .containsOnlyOnce("property=\"og:title\"")
                     .containsOnlyOnce("property=\"og:description\"")
                     .contains(
+                        "<title>Music &amp; Math · Revue</title>",
                         "content=\"Music &amp; Math\"",
                         "content=\"₱70 for &quot;A&lt;B&gt;&quot;?\"",
                         "&quot;sampleQuestion&quot;:&quot;Public sample &lt;one&gt;&quot;",
                         "/assets/app-test1234.js",
-                        "id=\"root\"")
+                        "id=\"root\"",
+                        "<h1>Music &amp; Math</h1>",
+                        "<h2>Sample question</h2>\n<p>Public sample &lt;one&gt;</p>")
                     .doesNotContain("Test app description", "Other question sentinel", "Answer sentinel");
+                if (path.equals(fullPath)) {
+                    assertThat(response.body())
+                        .contains("<link rel=\"canonical\" href=\"https://revuetayo.com" + fullPath + "\" />");
+                } else {
+                    assertThat(response.body()).doesNotContain("rel=\"canonical\"");
+                }
                 var head = send("HEAD", path);
                 assertThat(head.statusCode()).isEqualTo(200);
                 assertThat(head.body()).isEmpty();
@@ -145,12 +156,16 @@ class StaticServingTests {
             retireSet(id);
         }
         for (String path : List.of(shortPath, fullPath)) {
-            assertThat(send("GET", path).body()).isEqualTo(fixture("static/index.html"));
+            var retired = send("GET", path);
+            assertThat(retired.statusCode()).isEqualTo(404);
+            assertThat(header(retired, "X-Robots-Tag")).isEqualTo("noindex");
+            assertThat(retired.body()).contains("<title>Revue test build</title>", "id=\"root\"")
+                .doesNotContain("Music &amp; Math", "crawler-text");
         }
     }
 
     @Test
-    void busyCatalogLeavesThePreviewShellAvailableAndRecoversItsSharedCapacity() {
+    void busyCatalogAsksCrawlersToRetryAndRecoversItsSharedCapacity() {
         String key = "preview-capacity-" + UUID.randomUUID();
         long id = insertSet(key, "Question", "Answer");
         List<String> paths = List.of("/s/" + Long.toString(id, 36), "/sets/" + key);
@@ -159,7 +174,11 @@ class StaticServingTests {
             try {
                 assertThat(send("GET", "/api/v1/public-sets/" + key).statusCode()).isEqualTo(503);
                 for (String path : paths) {
-                    assertThat(send("GET", path).body()).isEqualTo(fixture("static/index.html"));
+                    var busy = send("GET", path);
+                    assertThat(busy.statusCode()).isEqualTo(503);
+                    assertThat(header(busy, "Retry-After")).isEqualTo("1");
+                    assertThat(busy.headers().firstValue("X-Robots-Tag")).isEmpty();
+                    assertThat(busy.body()).contains("<title>Revue test build</title>", "id=\"root\"");
                 }
             } finally {
                 publicCatalogPermits.release(3);
@@ -174,11 +193,11 @@ class StaticServingTests {
     }
 
     @Test
-    void currentReviewerPagesNegotiateGzipIdentityAndUnacceptableEncodings() throws IOException {
+    void searchPagesNegotiateGzipIdentityAndUnacceptableEncodings() throws IOException {
         String key = "preview-encoding-" + UUID.randomUUID();
         long id = insertSet(key, "Question", "Answer");
         try {
-            for (String path : List.of("/s/" + Long.toString(id, 36), "/sets/" + key)) {
+            for (String path : List.of("/", "/sets", "/s/" + Long.toString(id, 36), "/sets/" + key)) {
                 var plain = sendBytes(path, "gzip;q=0, identity");
                 assertThat(plain.statusCode()).isEqualTo(200);
                 assertThat(plain.headers().firstValue("Content-Encoding")).isEmpty();
@@ -283,9 +302,7 @@ class StaticServingTests {
             "/how-it-works",
             "/help",
             "/sets",
-            "/sets/sample",
             "/sets/sample/try",
-            "/s/example",
             "/sign-in",
             "/join",
             "/i",
@@ -310,11 +327,22 @@ class StaticServingTests {
 
     @Test
     void onlyTheHomePageTheSetListAndSetPreviewsCanBeIndexed() {
-        for (String path : new String[] {"/", "/sets", "/sets/unknown-" + UUID.randomUUID()}) {
+        String key = "crawler-list-" + UUID.randomUUID();
+        long set = insertSet(key, "Question", "Answer");
+        try {
+            assertThat(send("GET", "/sets").body())
+                .contains("<li><a href=\"/sets/" + key + "\">Compression</a>", "<main class=\"crawler-text\">");
+        } finally {
+            retireSet(set);
+        }
+        assertThat(send("GET", "/sets").body()).doesNotContain(key);
+        for (String path : new String[] {"/", "/sets"}) {
             HttpResponse<String> response = send("GET", path);
 
             assertThat(response.statusCode()).as(path).isEqualTo(200);
-            assertThat(response.body()).as(path).isEqualTo(fixture("static/index.html"));
+            assertThat(header(response, "Cache-Control")).as(path).isEqualTo("no-cache");
+            assertThat(response.body()).as(path)
+                .contains("<link rel=\"canonical\" href=\"https://revuetayo.com" + path + "\" />", "id=\"root\"");
             assertThat(response.headers().firstValue("X-Robots-Tag")).as(path).isEmpty();
         }
         for (String path : new String[] {"/sets/philippine-history/try", "/sets/Not_A_Key"}) {
@@ -322,6 +350,72 @@ class StaticServingTests {
 
             assertThat(response.statusCode()).as(path).isEqualTo(200);
             assertThat(header(response, "X-Robots-Tag")).as(path).isEqualTo("noindex");
+        }
+    }
+
+    @Test
+    void unknownSetsAndShortLinksAnswerNotFoundEvenForRangeRequests() {
+        for (String path : List.of("/sets/unknown-" + UUID.randomUUID(), "/s/example")) {
+            var response = send("GET", path);
+            assertThat(response.statusCode()).as(path).isEqualTo(404);
+            assertThat(header(response, "X-Robots-Tag")).as(path).isEqualTo("noindex");
+            assertThat(response.body()).as(path).contains("id=\"root\"").doesNotContain("rel=\"canonical\"");
+
+            var head = send("HEAD", path);
+            assertThat(head.statusCode()).as(path).isEqualTo(404);
+            assertThat(head.body()).as(path).isEmpty();
+
+            var range = sendBytes(path, "identity", "Range", "bytes=0-9");
+            assertThat(range.statusCode()).as(path).isEqualTo(404);
+            assertThat(range.body()).as(path).hasSizeGreaterThan(10);
+            assertThat(range.headers().firstValue("Content-Range")).as(path).isEmpty();
+        }
+    }
+
+    @Test
+    void searchPagesWithTrailingSlashRedirectToTheirOneAddress() {
+        String key = "trailing-slash-" + UUID.randomUUID();
+        long set = insertSet(key, "Question", "Answer");
+        try {
+            var preview = send("GET", "/sets/" + key + "/?fbclid=abc");
+            assertThat(preview.statusCode()).isEqualTo(301);
+            assertThat(header(preview, "Location")).endsWith("/sets/" + key + "?fbclid=abc");
+            var setList = send("HEAD", "/sets/");
+            assertThat(setList.statusCode()).isEqualTo(301);
+            assertThat(header(setList, "Location")).endsWith("/sets");
+            assertThat(send("GET", "/s/" + Long.toString(set, 36) + "/").statusCode()).isEqualTo(200);
+        } finally {
+            retireSet(set);
+        }
+    }
+
+    @Test
+    void theSitemapListsHomeTheSetListAndEachActiveSet() {
+        String active = "sitemap-" + UUID.randomUUID();
+        String retired = "sitemap-retired-" + UUID.randomUUID();
+        long activeSet = insertSet(active, "Question", "Answer");
+        long retiredSet = insertSet(retired, "Question", "Answer");
+        retireSet(retiredSet);
+        try {
+            jdbc.update("update sets set updated_at = timestamptz '2026-01-02 03:04:05.6+00' where id = ?", activeSet);
+            jdbc.update(
+                "update cards set updated_at = timestamptz '2026-02-03 04:05:06.7+08' where set_id = ?",
+                activeSet);
+
+            var response = send("GET", "/sitemap.xml");
+
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(header(response, "Content-Type")).startsWith("application/xml");
+            assertThat(response.headers().firstValue("X-Robots-Tag")).isEmpty();
+            assertThat(response.body()).startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
+                .contains(
+                    "<url><loc>https://revuetayo.com/</loc></url>",
+                    "<url><loc>https://revuetayo.com/sets</loc></url>",
+                    "<url><loc>https://revuetayo.com/sets/" + active
+                        + "</loc><lastmod>2026-02-02T20:05:06Z</lastmod></url>")
+                .doesNotContain(retired, "changefreq", "priority");
+        } finally {
+            retireSet(activeSet);
         }
     }
 
@@ -372,7 +466,7 @@ class StaticServingTests {
     @Test
     void theFormatTheClientRejectsIsNeverServed() {
         // A weight of zero rejects a format (RFC 9110, section 12.5.3).
-        for (String path : new String[] {"/", "/review/42", ASSET}) {
+        for (String path : new String[] {"/help", "/review/42", ASSET}) {
             byte[] plain = fixtureBytes(path.equals(ASSET) ? "static" + ASSET : "static/index.html");
             // Fill Spring's resource cache with compressed answers first, because its cache key
             // ignores weights and could hand them to a later request.

@@ -1,5 +1,6 @@
 package com.revue.content.application;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -23,6 +24,10 @@ public interface PublicSetQueries {
     record Subject(String subject, long topicCount) {
     }
 
+    /** An active set's key, title, description and the last time its details or cards changed. */
+    record IndexedSet(String setKey, String title, String description, OffsetDateTime lastModified) {
+    }
+
     /** Lists at most limit sets after the alphabetical cursor, with active card counts. */
     List<Overview> list(
         String afterTitle,
@@ -33,6 +38,9 @@ public interface PublicSetQueries {
         String search);
 
     List<Subject> subjects();
+
+    /** Every active set, ordered by title like the catalog. */
+    List<IndexedSet> indexedSets();
 
     List<Overview> onboarding(List<String> keys);
 
