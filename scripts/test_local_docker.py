@@ -294,6 +294,17 @@ class PreviewStartTests(unittest.TestCase):
             preview.start("demo", None, None)
         return discard
 
+    def test_start_names_the_password_file_without_printing_the_password(self):
+        state = local_docker.STACK_STATE / "revue-preview-demo"
+        state.mkdir(parents=True)
+        (state / "learner-password").write_text("synthetic-password\n")
+        output = io.StringIO()
+        with patch.object(local_docker, "docker", FakeDocker()), patch.object(preview, "STACK_STATE", state.parent), \
+                patch.object(preview, "launch", return_value="http://127.0.0.1:4180"), redirect_stdout(output):
+            self.assertEqual(preview.start("demo", None, None), 0)
+        self.assertIn(str(state / "learner-password"), output.getvalue())
+        self.assertNotIn("synthetic-password", output.getvalue())
+
     def test_a_failed_first_start_removes_what_it_created(self):
         self.start_failing(FakeDocker()).assert_called_once_with("revue-preview-demo", OWNER)
 
