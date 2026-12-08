@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 export const cardDetailLabel = {
   explanation: 'Explanation',
   tip: 'Tip to remember',
@@ -8,7 +10,7 @@ export function CardDetailContent({
   title,
   children,
   reading = false,
-}: Readonly<{ title: string; children: string; reading?: boolean }>) {
+}: Readonly<{ title: string; children: ReactNode; reading?: boolean }>) {
   const Title = reading ? 'h3' : 'dt';
   const Text = reading ? 'p' : 'dd';
   return (

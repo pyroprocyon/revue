@@ -1,9 +1,10 @@
 import { BookOpenText, Lightbulb, Link2, type LucideIcon } from 'lucide-react';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import type { DeckCard } from '../application/decks';
 import { CardDetailContent, cardDetailLabel } from '../../../shared/ui/CardDetailContent';
+import { CardSourceText } from '../../../shared/ui/CardSource';
 
-type CardExtra = { label: string; value: string; icon: LucideIcon; tile: string };
+type CardExtra = { label: string; value: ReactNode; icon: LucideIcon; tile: string };
 
 // Tip to remember uses the coral tint of Review's "Try to remember" hint; the other details stay indigo.
 const indigoTile = 'bg-accent-soft text-accent';
@@ -18,7 +19,14 @@ export function cardExtras(card: DeckCard): CardExtra[] {
   if (card.memoryHook) {
     extras.push({ label: cardDetailLabel.tip, value: card.memoryHook, icon: Lightbulb, tile: coralTile });
   }
-  if (card.source) extras.push({ label: cardDetailLabel.source, value: card.source, icon: Link2, tile: indigoTile });
+  if (card.source) {
+    extras.push({
+      label: cardDetailLabel.source,
+      value: <CardSourceText source={card.source} flush />,
+      icon: Link2,
+      tile: indigoTile,
+    });
+  }
   return extras;
 }
 
