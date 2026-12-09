@@ -10,7 +10,7 @@ RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000,sharing=locked \
     mkdir -p /home/node/.npm/_cacache \
  && cp -r /npm-cacache/. /home/node/.npm/_cacache/ \
  && npm ci --prefer-offline
-COPY --chown=node:node index.html vite.config.ts tsconfig.json tsconfig.domain.json .oxlintrc.json ./
+COPY --chown=node:node index.html vite.config.ts supported-browsers.json tsconfig.json tsconfig.domain.json .oxlintrc.json ./
 COPY --chown=node:node src/ ./src/
 COPY --chown=node:node public/ ./public/
 COPY --chown=node:node scripts/ ./scripts/
