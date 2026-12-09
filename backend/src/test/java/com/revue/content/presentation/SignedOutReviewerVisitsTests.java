@@ -41,6 +41,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.node.BooleanNode;
 
 /**
  * A signed-out student who opens a shared reviewer link reaches the trial's last card without a database read, so the
@@ -82,8 +83,18 @@ class SignedOutReviewerVisitsTests {
         long id = jdbc.queryForObject("select id from sets where set_key = ?", Long.class, KEY);
         String shareCode = Long.toString(id, 36);
         String sharedLink = "/s/" + shareCode;
-        mvc.perform(get(sharedLink)).andExpect(status().isOk());
         var database = (RefusingDataSource) dataSource;
+        database.refuseConnectionsFrom(Thread.currentThread());
+        try {
+            mvc.perform(get(sharedLink)).andExpect(status().isServiceUnavailable());
+        } finally {
+            database.acceptAllConnections();
+        }
+        assertThat(StructuredEvents.named(output, REFRESH_EVENT)).singleElement().satisfies(event -> {
+            assertThat(event.at("/event/outcome").asString()).isEqualTo("failure");
+            assertThat(event.at("/catalog/old_copy_served")).isEqualTo(BooleanNode.FALSE);
+        });
+        mvc.perform(get(sharedLink)).andExpect(status().isOk());
 
         database.refuseConnectionsFrom(Thread.currentThread());
         try {
@@ -101,7 +112,9 @@ class SignedOutReviewerVisitsTests {
             mvc.perform(get("/sitemap.xml"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("/sets/" + KEY)));
-            mvc.perform(get("/api/v1/me")).andExpect(status().isUnauthorized());
+            mvc.perform(get("/api/v1/auth/session"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.signedIn").value(false));
             mvc.perform(get("/s/zzzzzz")).andExpect(status().isNotFound());
             assertThat(database.refusedConnections()).isZero();
 
@@ -115,6 +128,7 @@ class SignedOutReviewerVisitsTests {
         assertThat(StructuredEvents.named(output, REFRESH_EVENT)).last().satisfies(event -> {
             assertThat(event.at("/event/outcome").asString()).isEqualTo("failure");
             assertThat(event.at("/event/reason").asString()).isEqualTo("CannotGetJdbcConnectionException");
+            assertThat(event.at("/catalog/old_copy_served")).isEqualTo(BooleanNode.TRUE);
         });
 
         jdbc.update("update sets set title = 'Philippine History, revised' where id = ?", id);
@@ -123,7 +137,7 @@ class SignedOutReviewerVisitsTests {
         mvc.perform(get(sharedLink)).andExpect(content().string(containsString("Philippine History, revised")));
         assertThat(StructuredEvents.named(output, REFRESH_EVENT))
             .extracting(event -> event.at("/event/outcome").asString())
-            .containsExactly("success", "failure", "success");
+            .containsExactly("failure", "success", "failure", "success");
     }
 
     private static SetDefinition reviewer() {
@@ -173,6 +187,7 @@ class SignedOutReviewerVisitsTests {
         }
 
         void refuseConnectionsFrom(Thread thread) {
+            refused.set(0);
             refusedThread = thread;
         }
 

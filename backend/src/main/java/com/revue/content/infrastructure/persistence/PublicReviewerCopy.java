@@ -23,13 +23,13 @@ import org.springframework.stereotype.Component;
 
 /**
  * Keeps every active public reviewer's preview and first trial cards in memory, so signed-out visits to a reviewer's
- * page, its trial and the sitemap don't wake the database. Publication runs before each deploy, so a new process
- * starts without a copy and loads the published content on its first visit.
+ * page, its trial and the sitemap don't wake the database. A new process starts without a copy, so a publication that
+ * commits before the deploy shows once the deploy finishes.
  *
  * <p>The copy refreshes on the first visit after it is older than its lifetime, with no background job, so nothing
- * reads the database without a visitor. Each refresh keeps Neon awake for at least five minutes, which is why the
- * lifetime is an hour rather than minutes. A reviewer edited or retired outside publication can show its old content
- * for that long.
+ * reads the database without a visitor. Until then, a reviewer published, edited, retired or made saveable while the
+ * process runs keeps its old page and trial, although the reviewer list, which reads the database, already shows the
+ * change.
  */
 @Component
 class PublicReviewerCopy implements PublicReviewers {
@@ -107,15 +107,16 @@ class PublicReviewerCopy implements PublicReviewers {
                 .log("Public reviewer copy refreshed");
             return Copy.of(reviewers, now.plus(lifetime));
         } catch (DataAccessException failure) {
-            if (previous == null) {
-                throw failure;
-            }
             LOG.atWarn()
                 .addKeyValue(EVENT_NAME, REFRESH_EVENT)
                 .addKeyValue(EVENT_OUTCOME, "failure")
                 .addKeyValue("event.reason", failure.getClass().getSimpleName())
                 .addKeyValue("error.cause_type", failure.getMostSpecificCause().getClass().getSimpleName())
-                .log("Public reviewer copy refresh failed; the old copy stays in use and a later visit retries");
+                .addKeyValue("catalog.old_copy_served", previous != null)
+                .log("Public reviewer copy refresh failed");
+            if (previous == null) {
+                throw failure;
+            }
             return previous.servingUntil(now.plus(RETRY_AFTER_FAILURE));
         }
     }

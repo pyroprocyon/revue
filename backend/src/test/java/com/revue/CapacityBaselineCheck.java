@@ -25,7 +25,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 
 /** Opt-in local measurement, never a deployment capacity promise. Uses only a disposable test database. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "server.tomcat.threads.max=20")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+    "server.tomcat.threads.max=20", "revue.public-reviewers.copy-lifetime=PT1H"})
 @Import(TestcontainersConfiguration.class)
 class CapacityBaselineCheck {
     @LocalServerPort
