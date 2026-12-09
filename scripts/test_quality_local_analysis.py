@@ -97,11 +97,14 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual([tuple(process.args) for process in self.started], [("false",)])
         self.assert_server_removed()
 
-    def test_failed_checks_stop_the_running_browser_tests(self):
-        self.use(checks=("false",), browser=("sleep", "60"))
+    def test_failed_checks_stop_the_running_browser_tests_before_later_checks_start(self):
+        self.use(checks=("false",), checks_during_analysis=("true", "later checks"), browser=("sleep", "60"),
+                 scan=("true", "ide scan"))
         with self.assertRaises(subprocess.CalledProcessError) as failure:
             local.main()
         self.assertEqual(failure.exception.cmd, ("false",))
+        self.assertEqual([tuple(process.args) for process in self.started],
+                         [("true",), ("true",), ("sleep", "60"), ("false",)])
         self.assertEqual(self.process(("sleep", "60")).returncode, STOPPED)
         self.analyze.assert_not_called()
         self.assert_server_removed()
@@ -145,14 +148,36 @@ class AnalysisTests(unittest.TestCase):
         self.ide_check.assert_not_called()
         self.assert_server_removed()
 
-    def test_browser_failure_after_the_analysis_fails_the_gate(self):
+    def browser_failing_after_the_analysis(self):
         analyzed = self.reports / "analyzed"
-        browser = ("sh", "-c", f"while [ ! -e '{analyzed}' ]; do sleep 0.05; done; exit 1")
-        self.use(browser=browser)
         self.analyze.side_effect = lambda container: analyzed.touch()
+        return "sh", "-c", f"while [ ! -e '{analyzed}' ]; do sleep 0.05; done; exit 1"
+
+    def test_browser_failure_after_the_analysis_fails_the_gate(self):
+        browser = self.browser_failing_after_the_analysis()
+        self.use(browser=browser)
         with self.assertRaises(subprocess.CalledProcessError) as failure:
             local.main()
         self.assertEqual(failure.exception.cmd, browser)
+        self.ide_check.assert_not_called()
+        self.assert_server_removed()
+
+    def test_browser_failure_stops_the_later_checks_still_running(self):
+        browser = self.browser_failing_after_the_analysis()
+        self.use(checks_during_analysis=("sleep", "60"), browser=browser)
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            local.main()
+        self.assertEqual(failure.exception.cmd, browser)
+        self.assertEqual(self.process(("sleep", "60")).returncode, STOPPED)
+        self.assert_server_removed()
+
+    def test_browser_failure_stops_the_ide_scan_still_running(self):
+        browser = self.browser_failing_after_the_analysis()
+        self.use(browser=browser, scan=("sleep", "62"))
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            local.main()
+        self.assertEqual(failure.exception.cmd, browser)
+        self.assertEqual(self.process(("sleep", "62")).returncode, STOPPED)
         self.ide_check.assert_not_called()
         self.assert_server_removed()
 

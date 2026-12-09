@@ -61,7 +61,6 @@ def succeed_alongside(process, *others):
 
 
 def run_checks_and_analyses(scan_output):
-    """Returns the IDE scan's exit status once everything else has passed."""
     with contextlib.ExitStack() as running:
         container = running.enter_context(server_analysis.disposable_server())
         run_stoppable(INSTALL, cwd=ROOT)
@@ -91,8 +90,9 @@ def main():
 
 
 if __name__ == "__main__":
-    def stop_on_termination(signum, frame):
+    def stop_on_signal(signum, frame):
         raise SystemExit(128 + signum)
 
-    signal.signal(signal.SIGTERM, stop_on_termination)
+    for stop_signal in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(stop_signal, stop_on_signal)
     main()
