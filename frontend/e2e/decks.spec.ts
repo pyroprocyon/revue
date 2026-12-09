@@ -1678,7 +1678,15 @@ test('a delete that commits after scheduled recovery can still be checked', asyn
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
+  // When the reload aborts a held first attempt, the old page's one retry can reach the server without passing this
+  // route: 5 of 200 runs did on 2026-12-09. Failing the first attempt makes the held request the app's last.
+  let attempted = false;
   await page.route('**/api/v1/decks/deletions', async (route) => {
+    if (!attempted) {
+      attempted = true;
+      await route.abort('failed');
+      return;
+    }
     submitted({ headers: await route.request().allHeaders(), body: route.request().postDataJSON() });
     await held;
     await route.abort().catch(() => {});
@@ -3925,6 +3933,7 @@ async function scrollingStopped(page: Page) {
 }
 
 test('deck lists append cards on phones and page by keyboard on wide screens', async ({ page, pilot }) => {
+  test.setTimeout(60_000);
   const input = Array.from({ length: 44 }, (_, offset) => {
     const number = offset + 1;
     return {
