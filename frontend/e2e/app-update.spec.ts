@@ -4,13 +4,33 @@ import { test, expect, registrationHeaders } from './fixtures';
 
 const NEW_BUILD = 'ffffffffffffffff';
 
+const PAGE_LEFT_MID_ANSWER = /disposed|closed/i;
+
 async function answerWithBuild(page: Page, build: () => string | undefined) {
   await page.route('**/api/**', async (route) => {
-    const response = await route.fetch();
-    const server = build();
-    const headers = server ? { ...response.headers(), 'x-revue-build': server } : response.headers();
-    await route.fulfill({ response, headers });
+    try {
+      const response = await route.fetch();
+      const server = build();
+      const headers = server ? { ...response.headers(), 'x-revue-build': server } : response.headers();
+      await route.fulfill({ response, headers });
+    } catch (error) {
+      if (!PAGE_LEFT_MID_ANSWER.test(String(error))) throw error;
+    }
   });
+}
+
+async function signUpWithDeck(page: Page, origin: string) {
+  const username = `deck_${randomUUID().slice(0, 16)}`;
+  const registration = await page.request.post(`${origin}/api/v1/auth/register`, {
+    form: { username, password: 'kanjii' },
+    headers: await registrationHeaders(page.request, origin),
+  });
+  await expect(registration).toBeOK();
+  const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
+  const headers = { [headerName]: token, 'X-Revue-Learner': username };
+  const deck = await page.request.post('/api/v1/decks', { headers, data: { title: 'Update checks' } });
+  const { id }: { id: string } = await deck.json();
+  return { id, headers };
 }
 
 function countPageLoads(page: Page) {
@@ -93,16 +113,7 @@ test('discarding an unsaved card edit after a deploy moves on without a browser 
   pilot,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  const username = `deck_${randomUUID().slice(0, 16)}`;
-  const registration = await page.request.post(`${pilot.origin}/api/v1/auth/register`, {
-    form: { username, password: 'kanjii' },
-    headers: await registrationHeaders(page.request, pilot.origin),
-  });
-  await expect(registration).toBeOK();
-  const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
-  const headers = { [headerName]: token, 'X-Revue-Learner': username };
-  const deck = await page.request.post('/api/v1/decks', { headers, data: { title: 'Update checks' } });
-  const { id }: { id: string } = await deck.json();
+  const { id, headers } = await signUpWithDeck(page, pilot.origin);
   const imported = await page.request.post(`/api/v1/decks/${id}/import`, {
     headers: { ...headers, 'Idempotency-Key': randomUUID() },
     data: { cards: [{ question: 'Saved question', answer: 'Saved answer' }] },
@@ -142,6 +153,23 @@ test('discarding an unsaved card edit after a deploy moves on without a browser 
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   await expect.poll(() => pageLoads).toEqual([`/library/decks/${id}`, '/library']);
   expect(leaveWarnings).toEqual([]);
+});
+
+test('a deploy reload right after a paste import still shows how many cards were imported', async ({ page, pilot }) => {
+  const { id } = await signUpWithDeck(page, pilot.origin);
+  let serverBuild: string | undefined;
+  await answerWithBuild(page, () => serverBuild);
+  const pageLoads = countPageLoads(page);
+  await page.goto(`/library/decks/${id}/paste`);
+  await page.getByLabel('Questions and answers').fill('What is a strait?\nA narrow channel of water.');
+  await page.getByRole('button', { name: /^Preview / }).click();
+  await expect(page.getByRole('heading', { name: 'Preview cards', level: 1 })).toBeFocused();
+
+  serverBuild = NEW_BUILD;
+  await page.getByRole('button', { name: 'Import 1 card', exact: true }).click();
+
+  await expect.poll(() => pageLoads).toEqual([`/library/decks/${id}/paste`, `/library/decks/${id}`]);
+  await expect(page.getByText('1 card imported.', { exact: true })).toBeVisible();
 });
 
 test('API answers, refusals included, name the build of the page the server sends', async ({ page }) => {

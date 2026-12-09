@@ -232,6 +232,20 @@ describe('app updates', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('stays on the page while the browser is offline, and loads the server build on the next move online', async () => {
+    const { history, reload, answer } = await openPage();
+    touch();
+    answer(SERVER_BUILD);
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+
+    history.push('/library');
+    expect(reload).not.toHaveBeenCalled();
+
+    online.mockReturnValue(true);
+    history.push('/today');
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('treats unsaved work it cannot check as held, and still lets the router see the move', async () => {
     const { history, reload, answer, holdUnsavedWork } = await openPage();
     holdUnsavedWork(() => {

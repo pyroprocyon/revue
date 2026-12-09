@@ -1,7 +1,16 @@
 import { type History, type Transition, type Update } from 'history';
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { NavigationType, Router, useLocation } from 'react-router';
-import { RouteErrorBoundary, RouteErrorPage } from '../ui/RouteError';
+import { ReloadingPageStatus, RouteErrorBoundary, RouteErrorPage } from '../ui/RouteError';
+import { onUpdateReload, updateReloadStarted } from './appUpdate';
 
 const NavigationHistory = createContext<History | null>(null);
 const navigationTypes = { POP: NavigationType.Pop, PUSH: NavigationType.Push, REPLACE: NavigationType.Replace };
@@ -9,11 +18,12 @@ const navigationTypes = { POP: NavigationType.Pop, PUSH: NavigationType.Push, RE
 export function WorkspaceRouter({ history, children }: Readonly<{ history: History; children: ReactNode }>) {
   const [state, setState] = useState<Update>({ location: history.location, action: history.action });
   useLayoutEffect(() => history.listen(setState), [history]);
+  const reloading = useSyncExternalStore(onUpdateReload, updateReloadStarted);
   return (
     <NavigationHistory value={history}>
       <Router location={state.location} navigationType={navigationTypes[state.action]} navigator={history}>
         <RouteErrorBoundary resetKey={state.location.key} fallback={<RouteErrorPage />}>
-          {children}
+          {reloading ? <ReloadingPageStatus /> : children}
         </RouteErrorBoundary>
       </Router>
     </NavigationHistory>

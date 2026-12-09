@@ -31,10 +31,13 @@ export class RouteErrorBoundary extends Component<BoundaryProps, BoundaryState> 
   }
 
   render() {
-    if (this.state.phase === 'reloading')
-      return <LoadingStatus className="mx-auto mt-8 w-fit">Reloading this page…</LoadingStatus>;
+    if (this.state.phase === 'reloading') return <ReloadingPageStatus />;
     return this.state.phase === 'failed' ? this.props.fallback : this.props.children;
   }
+}
+
+export function ReloadingPageStatus() {
+  return <LoadingStatus className="mx-auto mt-8 w-fit">Reloading this page…</LoadingStatus>;
 }
 
 export function RouteErrorCard({ signedIn }: Readonly<{ signedIn: boolean }>) {
