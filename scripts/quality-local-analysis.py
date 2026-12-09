@@ -28,6 +28,7 @@ WITHOUT_REINSTALL = ("make", "--old-file=frontend-install")
 CHECKS_BEFORE_ANALYSIS = (*WITHOUT_REINSTALL, "lint", "backend-test", "build")
 CHECKS_DURING_ANALYSIS = (*WITHOUT_REINSTALL, "frontend-test", "tooling-test")
 IDE_SCAN = ("bash", "scripts/with-node.sh", "bash", "scripts/scan-sonar-ide.sh")
+BROWSER_STOP_SECONDS = 60
 
 
 def load_server_analysis():
@@ -65,7 +66,9 @@ def run_checks_and_analyses(scan_output):
         container = running.enter_context(server_analysis.disposable_server())
         run_stoppable(INSTALL, cwd=ROOT)
         run_stoppable(BROWSER_INSTALL, cwd=ROOT / "frontend")
-        browser = running.enter_context(process_group(browser_tests(), cwd=ROOT / "frontend"))
+        # Once stopped, run-e2e.py gives Playwright 10 s, then removes any test stack it left and the run's image.
+        browser = running.enter_context(process_group(browser_tests(), cwd=ROOT / "frontend",
+                                                      grace_seconds=BROWSER_STOP_SECONDS))
         with process_group(CHECKS_BEFORE_ANALYSIS, cwd=ROOT) as first_checks:
             succeed_alongside(first_checks, browser)
         checks = running.enter_context(process_group(CHECKS_DURING_ANALYSIS, cwd=ROOT))

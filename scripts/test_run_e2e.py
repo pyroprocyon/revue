@@ -449,6 +449,18 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
     def test_interruption_cleans_local_run_and_excludes_pruner(self):
         self.assert_worker_cancellation()
 
+    def test_interruption_removes_test_stacks_left_on_the_run_image_before_the_image(self):
+        stack = "revue-e2e-chromium-0123abcd-456"
+        self.assert_worker_cancellation(REFERENCING_CONTAINERS=f"{stack}\n{stack}\nrevue-preview-keep")
+        calls = self.calls()
+        test = next(call for call in calls if call[0] == "test")
+        tag = test[1]
+        self.assertEqual(calls[calls.index(test) + 1:], [
+            ["ps", "--all", "--filter", f"ancestor={tag}", "--format", '{{.Label "com.docker.compose.project"}}'],
+            ["compose", "--project-name", stack, "down", "--volumes", "--timeout", "0"],
+            ["image", "rm", "--no-prune", tag],
+        ])
+
     def cancel_e2e(self, env, expected_calls=None, *, command=None, verify_worker_exit=False):
         process = subprocess.Popen(command or self.command, env=env, cwd=ROOT / "frontend",
                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)

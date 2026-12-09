@@ -13,7 +13,7 @@ def defer_signals():
     def remember(signum, _frame):
         pending.append(signum)
 
-    for signum in (signal.SIGINT, signal.SIGTERM):
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         if callable(signal.getsignal(signum)):
             handlers[signum] = signal.signal(signum, remember)
     try:

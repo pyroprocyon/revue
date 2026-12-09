@@ -18,7 +18,9 @@ from process_control import defer_signals, process_group
 
 ROOT = Path(__file__).resolve().parents[1]
 OWNED_TAG = re.compile(r"revue-e2e-app:run-[0-9a-f-]{36}")
-TEST_DATA_VOLUME = re.compile(r"(revue-e2e-(?:chromium|firefox|webkit)-[0-9a-f]{8}-[0-9a-f]{3})_data")
+TEST_STACK = r"revue-e2e-(?:chromium|firefox|webkit)-[0-9a-f]{8}-[0-9a-f]{3}"
+TEST_STACK_NAME = re.compile(TEST_STACK)
+TEST_DATA_VOLUME = re.compile(rf"({TEST_STACK})_data")
 BUILD_TIMEOUT = 600
 CLEANUP_ERRORS = (OSError, LookupError, RuntimeError, TypeError, ValueError, subprocess.SubprocessError)
 INFORMATION_FLAGS = {"--list", "--help", "--version"}
@@ -158,21 +160,41 @@ def run_tests(command, image):
                      "REVUE_E2E_OWNER": owner_id()})
 
 
+def remove_stacks_left_on(image):
+    try:
+        projects = docker_output("ps", "--all", "--filter", f"ancestor={image}", "--format",
+                                 '{{.Label "com.docker.compose.project"}}', timeout=8).split()
+        status = 0
+        for project in sorted(set(filter(TEST_STACK_NAME.fullmatch, projects))):
+            with contextlib.suppress(BrokenPipeError):
+                print(f"Removing test stack {project}, left by the stopped browser tests", flush=True)
+            removal = docker("compose", "--project-name", project, "down", "--volumes", "--timeout", "0",
+                             capture_output=True, timeout=30)
+            status = status or removal.returncode
+        return status
+    except CLEANUP_ERRORS as error:
+        print(f"Unable to remove the test stacks on {image}: {error}", file=sys.stderr)
+        return 1
+
+
 def run(command):
     with image_lease(fcntl.LOCK_SH):
         image = f"revue-e2e-app:run-{uuid.uuid4()}"
         status = 1
         built = False
+        tests_finished = False
         try:
             print(f"Building temporary Revue E2E image {image}", flush=True)
             status = build(image)
             if status == 0:
                 built = True
                 status = run_tests(command, image)
+                tests_finished = True
         finally:
             with defer_signals():
+                stack_status = remove_stacks_left_on(image) if built and not tests_finished else 0
                 cleanup_status = remove_run_image(image, built)
-        return status or cleanup_status
+        return status or stack_status or cleanup_status
 
 
 def stop_on_signal(signum, _frame):
