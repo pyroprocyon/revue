@@ -46,6 +46,10 @@ const STUDY_LAYOUT_PARTS = /[\\/]src[\\/]features[\\/]study[\\/]presentation[\\/
 const FORM_FIELDS =
   /[\\/]src[\\/](?:features[\\/]catalog[\\/]presentation[\\/]TextField|shared[\\/]ui[\\/](?:FieldLayout|TextareaMirror))\.tsx$/;
 
+// Revue supports iPhones on iOS 17.4 and newer. Safari, Chrome and Edge first shipped AbortSignal.any in 17.4 and 116,
+// and Tailwind 4 needs Firefox 128.
+const OLDEST_SUPPORTED_BROWSERS = ['chrome116', 'edge116', 'firefox128', 'safari17.4', 'ios17.4'];
+
 // Development keeps React Fast Refresh. Browser checks exercise the smaller packaged renderer.
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, '.', 'API_PROXY_');
@@ -66,6 +70,7 @@ export default defineConfig(({ command, mode }) => {
             ],
           },
     build: {
+      target: OLDEST_SUPPORTED_BROWSERS,
       rolldownOptions: {
         output: {
           codeSplitting: {
