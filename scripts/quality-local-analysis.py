@@ -1,21 +1,32 @@
 #!/usr/bin/env python3
-"""make quality-local: make check, then the browser tests and both SonarQube analyses, under the checkout lock.
+"""make quality-local: make check, the browser tests and both SonarQube analyses, under the checkout lock.
 
-SonarQube boots and the SonarQube for IDE scan runs while the browser tests run, instead of one after another.
-Measured November 17, 2026 on a 12-core WSL machine: the full gate took 368 s instead of 414 s, and the browser
-tests took about a minute longer.
-Set REVUE_LOCAL_E2E_WORKERS=1 to run local browser tests with one worker.
+The browser tests build their own app image from the working tree, so they run beside the checks instead of after
+them. The SonarQube scanner and the SonarQube for IDE scan start once lint, the backend tests and the frontend build
+have passed, while the unit and tooling tests still run.
+Set REVUE_LOCAL_E2E_WORKERS to change the number of local browser test workers.
 """
 
+import contextlib
 import importlib.util
 import os
 from pathlib import Path
 import signal
 import subprocess
 import sys
+import time
+
+from process_control import process_group, run_stoppable
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECKS = ("make", "check")
+INSTALL = ("make", "frontend-install")
+BROWSER_INSTALL = ("bash", "../scripts/with-node.sh", "npx", "--no-install", "playwright", "install", "--only-shell",
+                   "chromium")
+# Another `npm ci` would delete frontend/node_modules under the running browser tests.
+WITHOUT_REINSTALL = ("make", "--old-file=frontend-install")
+# The analyses read the compiled backend, and `build` rewrites files under frontend/ that the server scanner reads.
+CHECKS_BEFORE_ANALYSIS = (*WITHOUT_REINSTALL, "lint", "backend-test", "build")
+CHECKS_DURING_ANALYSIS = (*WITHOUT_REINSTALL, "frontend-test", "tooling-test")
 IDE_SCAN = ("bash", "scripts/with-node.sh", "bash", "scripts/scan-sonar-ide.sh")
 
 
@@ -29,26 +40,50 @@ def load_server_analysis():
 server_analysis = load_server_analysis()
 
 
-def run_browser_tests():
-    workers = os.environ.get("REVUE_LOCAL_E2E_WORKERS", "2")
-    commands = (
-        ("npx", "--no-install", "playwright", "install", "--only-shell", "chromium"),
-        ("npm", "run", "test:e2e", "--", f"--workers={workers}"),
-    )
-    for command in commands:
-        server_analysis.run_stoppable(("bash", "../scripts/with-node.sh", *command), cwd=ROOT / "frontend")
+def browser_tests():
+    workers = os.environ.get("REVUE_LOCAL_E2E_WORKERS", "3")
+    return "bash", "../scripts/with-node.sh", "npm", "run", "test:e2e", "--", f"--workers={workers}"
+
+
+def wait_alongside(process, *others):
+    """Returns the process's exit status, or fails as soon as one of the others fails."""
+    while process.poll() is None:
+        failed = next((other for other in others if other.poll()), None)
+        if failed:
+            raise subprocess.CalledProcessError(failed.returncode, failed.args)
+        time.sleep(0.2)
+    return process.returncode
+
+
+def succeed_alongside(process, *others):
+    if wait_alongside(process, *others):
+        raise subprocess.CalledProcessError(process.returncode, process.args)
+
+
+def run_checks_and_analyses(scan_output):
+    """Returns the IDE scan's exit status once everything else has passed."""
+    with contextlib.ExitStack() as running:
+        container = running.enter_context(server_analysis.disposable_server())
+        run_stoppable(INSTALL, cwd=ROOT)
+        run_stoppable(BROWSER_INSTALL, cwd=ROOT / "frontend")
+        browser = running.enter_context(process_group(browser_tests(), cwd=ROOT / "frontend"))
+        with process_group(CHECKS_BEFORE_ANALYSIS, cwd=ROOT) as first_checks:
+            succeed_alongside(first_checks, browser)
+        checks = running.enter_context(process_group(CHECKS_DURING_ANALYSIS, cwd=ROOT))
+        output = running.enter_context(scan_output.open("w"))
+        scan = running.enter_context(process_group(IDE_SCAN, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT))
+        server_analysis.analyze(container)
+        succeed_alongside(checks, browser)
+        scan_status = wait_alongside(scan, browser)
+        if scan_status == 0:
+            succeed_alongside(browser)
+        return scan_status
 
 
 def main():
     scan_output = server_analysis.REPORTS / "sonar-ide-scan.out"
     with server_analysis.analysis_lock():
-        server_analysis.run_stoppable(CHECKS, cwd=ROOT)
-        with (scan_output.open("w") as output,
-              server_analysis.process_group(IDE_SCAN, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT) as scan):
-            with server_analysis.disposable_server() as container:
-                run_browser_tests()
-                server_analysis.analyze(container)
-            scan_status = scan.wait()
+        scan_status = run_checks_and_analyses(scan_output)
         print(scan_output.read_text(), end="", flush=True)
         if scan_status != 0:
             raise SystemExit(scan_status)

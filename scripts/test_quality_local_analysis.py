@@ -1,4 +1,5 @@
 import importlib.util
+import io
 from pathlib import Path
 import signal
 import subprocess
@@ -10,6 +11,8 @@ spec = importlib.util.spec_from_file_location(
     "quality_local_analysis", Path(__file__).with_name("quality-local-analysis.py"))
 local = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(local)
+
+STOPPED = -signal.SIGTERM
 
 
 class MakeEntryPointTests(unittest.TestCase):
@@ -29,41 +32,155 @@ class MakeEntryPointTests(unittest.TestCase):
                 self.assertNotIn("npm ci", plan)
                 self.assertEqual(plan.strip().splitlines()[-1], launcher)
 
+    def test_check_groups_together_run_make_check_without_reinstalling_packages(self):
+        def plan(command):
+            dry_run = (command[0], "-n", "--no-print-directory", *command[1:])
+            return subprocess.run(dry_run, cwd=local.ROOT, capture_output=True, text=True, check=True).stdout
+
+        before, during = plan(local.CHECKS_BEFORE_ANALYSIS), plan(local.CHECKS_DURING_ANALYSIS)
+        whole = plan((*local.WITHOUT_REINSTALL, "check"))
+        self.assertEqual(sorted((before + during).splitlines()), sorted(whole.splitlines()))
+        self.assertNotIn("npm ci", whole)
+        for part in ("./mvnw verify", "npm run build"):
+            self.assertIn(part, before)
+
 
 class AnalysisTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        reports = Path(directory.name)
+        self.reports = Path(directory.name)
         analysis = local.server_analysis
-        for name, value in (("REPORTS", reports), ("LOCK", reports / "sonar-analysis.lock")):
-            patcher = patch.object(analysis, name, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-
-    def test_failed_browser_tests_remove_the_server_and_stop_the_scan(self):
-        analysis = local.server_analysis
+        self.started = []
         real_popen = subprocess.Popen
-        scans = []
 
-        def start_scan(*args, **kwargs):
-            scans.append(real_popen(*args, **kwargs))
-            return scans[-1]
+        def start(*args, **kwargs):
+            self.started.append(real_popen(*args, **kwargs))
+            return self.started[-1]
 
-        failure = subprocess.CalledProcessError(1, "npm run test:e2e")
-        with (patch.object(local, "IDE_SCAN", ("sleep", "60")),
-              patch.object(local.subprocess, "Popen", side_effect=start_scan),
-              patch.object(analysis, "run_stoppable") as checks,
-              patch.object(analysis, "start_server") as start_server,
-              patch.object(analysis, "stop_server") as stop_server,
-              patch.object(analysis, "analyze") as analyze,
-              patch.object(local, "run_browser_tests", side_effect=failure),
-              self.assertRaises(subprocess.CalledProcessError)):
+        self.patch(analysis, "REPORTS", new=self.reports)
+        self.patch(analysis, "LOCK", new=self.reports / "sonar-analysis.lock")
+        self.patch(subprocess, "Popen", side_effect=start)
+        self.start_server = self.patch(analysis, "start_server")
+        self.stop_server = self.patch(analysis, "stop_server")
+        self.analyze = self.patch(analysis, "analyze")
+        self.ide_check = self.patch(local.subprocess, "run")
+        self.use(install=("true",), checks=("true",), checks_during_analysis=("true",), browser=("true",),
+                 scan=("true",))
+
+    def patch(self, target, name, **options):
+        patcher = patch.object(target, name, **options)
+        mock = patcher.start()
+        self.addCleanup(patcher.stop)
+        return mock
+
+    def use(self, *, install=None, checks=None, checks_during_analysis=None, browser=None, scan=None):
+        for name, command in (("INSTALL", install), ("BROWSER_INSTALL", install), ("CHECKS_BEFORE_ANALYSIS", checks),
+                              ("CHECKS_DURING_ANALYSIS", checks_during_analysis), ("IDE_SCAN", scan)):
+            if command:
+                self.patch(local, name, new=command)
+        if browser:
+            self.patch(local, "browser_tests", return_value=browser)
+
+    def process(self, command):
+        return next(process for process in self.started if tuple(process.args) == command)
+
+    def assert_server_removed(self):
+        self.stop_server.assert_called_once_with(self.start_server.call_args.args[0])
+        with local.server_analysis.analysis_lock():
+            pass
+
+    def test_failed_install_removes_the_server_and_starts_nothing_else(self):
+        self.use(install=("false",))
+        with self.assertRaises(subprocess.CalledProcessError):
             local.main()
-        checks.assert_called_once_with(local.CHECKS, cwd=local.ROOT)
-        stop_server.assert_called_once_with(start_server.call_args.args[0])
-        analyze.assert_not_called()
-        self.assertEqual(scans[0].returncode, -signal.SIGTERM)
+        self.assertEqual([tuple(process.args) for process in self.started], [("false",)])
+        self.assert_server_removed()
+
+    def test_failed_checks_stop_the_running_browser_tests(self):
+        self.use(checks=("false",), browser=("sleep", "60"))
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            local.main()
+        self.assertEqual(failure.exception.cmd, ("false",))
+        self.assertEqual(self.process(("sleep", "60")).returncode, STOPPED)
+        self.analyze.assert_not_called()
+        self.assert_server_removed()
+
+    def test_failed_browser_tests_stop_the_running_checks(self):
+        self.use(checks=("sleep", "60"), browser=("false",))
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            local.main()
+        self.assertEqual(failure.exception.cmd, ("false",))
+        self.assertEqual(self.process(("sleep", "60")).returncode, STOPPED)
+        self.analyze.assert_not_called()
+        self.assert_server_removed()
+
+    def test_termination_while_checks_and_browser_tests_run_stops_both(self):
+        self.use(checks=("sleep", "60"), browser=("sleep", "61"))
+        self.patch(local, "time").sleep.side_effect = SystemExit(128 + signal.SIGTERM)
+        with self.assertRaises(SystemExit):
+            local.main()
+        self.assertEqual(self.process(("sleep", "60")).returncode, STOPPED)
+        self.assertEqual(self.process(("sleep", "61")).returncode, STOPPED)
+        self.assert_server_removed()
+
+    def test_analysis_starts_before_later_checks_and_their_failure_stops_the_rest(self):
+        self.use(checks_during_analysis=("false",), browser=("sleep", "60"), scan=("sleep", "62"))
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            local.main()
+        self.assertEqual(failure.exception.cmd, ("false",))
+        self.analyze.assert_called_once_with(self.start_server.call_args.args[0])
+        self.assertEqual(self.process(("sleep", "60")).returncode, STOPPED)
+        self.assertEqual(self.process(("sleep", "62")).returncode, STOPPED)
+        self.ide_check.assert_not_called()
+        self.assert_server_removed()
+
+    def test_failed_ide_scan_stops_the_browser_tests_and_shows_the_scan_output(self):
+        self.use(browser=("sleep", "60"), scan=("sh", "-c", "echo engine stopped; exit 3"))
+        with patch("sys.stdout", new_callable=io.StringIO) as printed, self.assertRaises(SystemExit) as failure:
+            local.main()
+        self.assertEqual(failure.exception.code, 3)
+        self.assertIn("engine stopped", printed.getvalue())
+        self.assertEqual(self.process(("sleep", "60")).returncode, STOPPED)
+        self.ide_check.assert_not_called()
+        self.assert_server_removed()
+
+    def test_browser_failure_after_the_analysis_fails_the_gate(self):
+        analyzed = self.reports / "analyzed"
+        browser = ("sh", "-c", f"while [ ! -e '{analyzed}' ]; do sleep 0.05; done; exit 1")
+        self.use(browser=browser)
+        self.analyze.side_effect = lambda container: analyzed.touch()
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            local.main()
+        self.assertEqual(failure.exception.cmd, browser)
+        self.ide_check.assert_not_called()
+        self.assert_server_removed()
+
+    def test_failed_analysis_stops_the_browser_tests_later_checks_and_ide_scan(self):
+        self.use(checks_during_analysis=("sleep", "60"), browser=("sleep", "61"), scan=("sleep", "62"))
+        self.analyze.side_effect = RuntimeError("SonarQube analysis or quality gate failed")
+        with self.assertRaises(RuntimeError):
+            local.main()
+        for command in (("sleep", "60"), ("sleep", "61"), ("sleep", "62")):
+            self.assertEqual(self.process(command).returncode, STOPPED)
+        self.ide_check.assert_not_called()
+        self.assert_server_removed()
+
+    def test_passing_gate_checks_the_ide_scan_after_both_analyses_under_the_lock(self):
+        lock_held = []
+
+        def check_lock(*args, **kwargs):
+            try:
+                with local.server_analysis.analysis_lock():
+                    lock_held.append(False)
+            except SystemExit:
+                lock_held.append(True)
+
+        self.ide_check.side_effect = check_lock
+        local.main()
+        self.analyze.assert_called_once_with(self.start_server.call_args.args[0])
+        self.assertEqual(lock_held, [True])
+        self.assert_server_removed()
 
 
 if __name__ == "__main__":
