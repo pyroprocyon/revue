@@ -6,14 +6,17 @@ const HAS_SCHEME = /^https?:\/\//i;
 const MENTIONS_AN_ADDRESS = /https?:\/\/|www\./i;
 const CONTAINS_A_DOMAIN = /[\p{L}\p{N}][.．。｡]\p{L}{2,}/u;
 const CONTAINS_A_LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
-const MARKS_AFTER_AN_ADDRESS = new Set(['.', ',', ';', ':', '!', '?', '"', "'", '”', '’', '»', '…', '。', '，', '、']);
+const MARKS_AFTER_AN_ADDRESS = new Set(['.', ',', ';', ':', '!', '?', '"', "'", '…', '。', '，', '、']);
 const SEPARATORS_BEFORE_AN_ADDRESS = new Set([':', ',', ';', '-', '–', '—', '(', '[', '{', '<', '（', '«', '“', '‘']);
-const OPENING_BRACKETS = new Map([
+const OPENING_MARKS = new Map([
   [')', '('],
   [']', '['],
   ['}', '{'],
   ['>', '<'],
   ['）', '（'],
+  ['”', '“'],
+  ['’', '‘'],
+  ['»', '«'],
 ]);
 const WHITESPACE = /^\s$/u;
 const HOST_LABEL = /^[a-z0-9_-]+$/;
@@ -25,13 +28,17 @@ function count(text: string, character: string) {
 
 function endsWithStrayMark(address: string) {
   const last = address.at(-1) ?? '';
-  const opening = OPENING_BRACKETS.get(last);
+  const opening = OPENING_MARKS.get(last);
   if (opening !== undefined) return count(address, last) > count(address, opening);
   return MARKS_AFTER_AN_ADDRESS.has(last);
 }
 
-function hasUnclosedBracket(text: string) {
-  return [...OPENING_BRACKETS].some(([closing, opening]) => count(text, opening) > count(text, closing));
+function hasUnclosedMark(text: string) {
+  const unclosedStraightQuote = count(text, '"') % 2 === 1;
+  return (
+    unclosedStraightQuote ||
+    [...OPENING_MARKS].some(([closing, opening]) => count(text, opening) > count(text, closing))
+  );
 }
 
 function endsWithSeparator(text: string) {
@@ -76,7 +83,7 @@ function firstLinkableAddress(source: string) {
 function linkName(textBefore: string) {
   const name = dropLastWhile(textBefore.trim(), endsWithSeparator);
   const looksLikeAnAddress = MENTIONS_AN_ADDRESS.test(name) || CONTAINS_A_DOMAIN.test(name);
-  return CONTAINS_A_LETTER_OR_DIGIT.test(name) && !hasUnclosedBracket(name) && !looksLikeAnAddress ? name : undefined;
+  return CONTAINS_A_LETTER_OR_DIGIT.test(name) && !hasUnclosedMark(name) && !looksLikeAnAddress ? name : undefined;
 }
 
 /**
