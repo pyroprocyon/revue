@@ -175,6 +175,7 @@ export function CardForm({
           label="Source"
           note="Optional for your own cards"
           placeholder="Book, page or link"
+          description="Start a link with https:// or www."
           growWithText
           rows={1}
           optional
