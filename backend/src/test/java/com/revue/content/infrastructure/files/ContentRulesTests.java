@@ -125,8 +125,8 @@ class ContentRulesTests {
                 "address http://evil.example/login must start with https://"),
             brokenSource(
                 "address after an invisible zero-width no-break space",
-                "https://example.org/a\uFEFFhttps://www.wikipediа.org",
-                "must name its site by a domain"),
+                "https://example.org\uFEFFhttps://www.wikipediа.org",
+                "address https://www.wikipediа.org must name its site by a domain"),
             brokenSource(
                 "http address inside the path of another address",
                 "Archive: https://web.archive.org/web/2019/http://www.example.com",
@@ -187,9 +187,16 @@ class ContentRulesTests {
         "HTTPS://WWW.EXAMPLE.ORG/Page?q=1#top", "Two sites: https://example.org and https://www.example.com/a_(b)",
         "\"Noli Me Tangere\": https://example.org/noli", "DepEd （https://www.deped.gov.ph）", "https://example.org?q=1",
         "https://example.org#top", "Two sites: https://example.org\u00A0https://www.example.com",
+        "Two sites: https://example.org\uFEFFhttps://www.example.com",
         "Archive: https://web.archive.org/web/2019/https://www.example.com/page"})
     void sourcesWithoutAddressesOrWithHttpsDomainAddressesArePublished(String source) {
         assertThat(problemsFor(withSource(source))).isEmpty();
+    }
+
+    @Test
+    void addressWithTwoAddressStartsIsReportedOnce() {
+        assertThat(problemsFor(withSource("Example: http://www.example.com/page"))).containsExactly(
+            "file-0.yaml, card card-one: source address http://www.example.com/page must start with https://");
     }
 
     @Test

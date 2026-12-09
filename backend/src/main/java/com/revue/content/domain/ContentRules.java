@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -44,7 +45,8 @@ public final class ContentRules {
     private static final String HTTPS = "https://";
 
     private static final String NOT_A_DOMAIN_NAME = " must name its site by a domain such as www.example.org, "
-        + "written in English letters, with no user name, port, IP address or xn-- label";
+        + "written in English letters, with no user name, port, IP address or xn-- label, "
+        + "and with a space, /, ? or # right after the domain";
 
     private static final Pattern END_OF_HOST = Pattern.compile("[/?#]");
 
@@ -130,19 +132,22 @@ public final class ContentRules {
         Matcher addresses = WEB_ADDRESS.matcher(source);
         int from = 0;
         while (addresses.find(from)) {
-            String address = withoutTrailingMarks(addresses.group());
-            from = addresses.end();
-            if (!address.regionMatches(true, 0, HTTPS, 0, HTTPS.length())) {
-                problems.add(label + " address " + address + " must start with " + HTTPS);
-                continue;
-            }
-            String host = END_OF_HOST.split(address.substring(HTTPS.length()), 2)[0];
-            if (isDomainName(host)) {
-                from = addresses.start() + HTTPS.length() + host.length();
-            } else {
-                problems.add(label + " address " + address + NOT_A_DOMAIN_NAME);
-            }
+            from = resumeAfterChecking(addresses, label, problems);
         }
+    }
+
+    private static int resumeAfterChecking(MatchResult found, String label, List<String> problems) {
+        String address = withoutTrailingMarks(found.group());
+        if (!address.regionMatches(true, 0, HTTPS, 0, HTTPS.length())) {
+            problems.add(label + " address " + address + " must start with " + HTTPS);
+            return found.end();
+        }
+        String host = END_OF_HOST.split(address.substring(HTTPS.length()), 2)[0];
+        if (!isDomainName(host)) {
+            problems.add(label + " address " + address + NOT_A_DOMAIN_NAME);
+            return found.end();
+        }
+        return found.start() + HTTPS.length() + host.length();
     }
 
     private static String withoutTrailingMarks(String address) {
