@@ -129,6 +129,7 @@ class SignedOutReviewerVisitsTests {
             assertThat(event.at("/event/outcome").asString()).isEqualTo("failure");
             assertThat(event.at("/event/reason").asString()).isEqualTo("CannotGetJdbcConnectionException");
             assertThat(event.at("/catalog/old_copy_served")).isEqualTo(BooleanNode.TRUE);
+            assertThat(event.at("/event/duration").asLong()).isPositive();
         });
 
         jdbc.update("update sets set title = 'Philippine History, revised' where id = ?", id);

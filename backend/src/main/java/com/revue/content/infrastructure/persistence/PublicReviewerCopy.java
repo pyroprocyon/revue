@@ -42,6 +42,8 @@ class PublicReviewerCopy implements PublicReviewers {
 
     private static final String EVENT_OUTCOME = "event.outcome";
 
+    private static final String EVENT_DURATION_NANOS = "event.duration";
+
     private static final String REFRESH_EVENT = "catalog.copy_refresh";
 
     private final PublicSetQueries queries;
@@ -98,26 +100,31 @@ class PublicReviewerCopy implements PublicReviewers {
     }
 
     private Copy refreshed(@Nullable Copy previous, Instant now) {
+        long started = System.nanoTime();
         try {
             var reviewers = queries.reviewers(PublicSetService.TRIAL_CARD_COUNT);
+            Copy fresh = Copy.of(reviewers, now.plus(lifetime));
             LOG.atInfo()
                 .addKeyValue(EVENT_NAME, REFRESH_EVENT)
                 .addKeyValue(EVENT_OUTCOME, "success")
+                .addKeyValue(EVENT_DURATION_NANOS, System.nanoTime() - started)
                 .addKeyValue("catalog.reviewers", reviewers.size())
                 .log("Public reviewer copy refreshed");
-            return Copy.of(reviewers, now.plus(lifetime));
+            return fresh;
         } catch (DataAccessException failure) {
+            Copy kept = lifetime.isZero() ? null : previous;
             LOG.atWarn()
                 .addKeyValue(EVENT_NAME, REFRESH_EVENT)
                 .addKeyValue(EVENT_OUTCOME, "failure")
+                .addKeyValue(EVENT_DURATION_NANOS, System.nanoTime() - started)
                 .addKeyValue("event.reason", failure.getClass().getSimpleName())
                 .addKeyValue("error.cause_type", failure.getMostSpecificCause().getClass().getSimpleName())
-                .addKeyValue("catalog.old_copy_served", previous != null)
+                .addKeyValue("catalog.old_copy_served", kept != null)
                 .log("Public reviewer copy refresh failed");
-            if (previous == null) {
+            if (kept == null) {
                 throw failure;
             }
-            return previous.servingUntil(now.plus(RETRY_AFTER_FAILURE));
+            return kept.servingUntil(now.plus(RETRY_AFTER_FAILURE));
         }
     }
 
