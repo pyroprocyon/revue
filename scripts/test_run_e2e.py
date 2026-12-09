@@ -444,7 +444,7 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
         self.assert_worker_cancellation(IGNORE_INTERRUPT="1")
 
     def assert_worker_cancellation(self, **extra_env):
-        self.cancel_e2e({**self.env, "TEST_SECONDS": "60", **extra_env})
+        return self.cancel_e2e({**self.env, "TEST_SECONDS": "60", **extra_env})
 
     def test_interruption_cleans_local_run_and_excludes_pruner(self):
         self.assert_worker_cancellation()
@@ -460,6 +460,15 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
             ["compose", "--project-name", stack, "down", "--volumes", "--timeout", "0"],
             ["image", "rm", "--no-prune", tag],
         ])
+
+    def test_a_failed_stack_removal_is_reported_and_the_next_stack_still_removed(self):
+        stacks = ["revue-e2e-chromium-0123abcd-456", "revue-e2e-chromium-89abcdef-012"]
+        stderr = self.assert_worker_cancellation(REFERENCING_CONTAINERS="\n".join(stacks),
+                                                 FAIL_COMMAND="compose --project-name")
+        removals = [call[2] for call in self.calls() if call[:2] == ["compose", "--project-name"]]
+        self.assertEqual(removals, stacks)
+        for stack in stacks:
+            self.assertIn(f"Unable to remove test stack {stack}", stderr)
 
     def cancel_e2e(self, env, expected_calls=None, *, command=None, verify_worker_exit=False):
         process = subprocess.Popen(command or self.command, env=env, cwd=ROOT / "frontend",
@@ -487,6 +496,7 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
                 self.assertEqual(self.calls()[-1], ["image", "rm", "--no-prune", before[-1][1]])
             else:
                 self.assertEqual(self.calls(), expected_calls)
+            return stderr
         finally:
             if process.poll() is None:
                 process.kill()
