@@ -1,6 +1,7 @@
 package com.revue;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,6 +14,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
@@ -190,7 +192,8 @@ class StaticServingTests {
                 assertThat(send("GET", path).body()).contains("name=\"revue:reviewer\"");
             }
             assertThat(send("GET", "/sitemap.xml").body()).contains("/sets/" + key + "</loc>");
-            assertThat(publicCatalogPermits.availablePermits()).isEqualTo(3);
+            // Spring flushes the response to the client before the admission filter returns its permit.
+            await().atMost(Duration.ofSeconds(1)).until(() -> publicCatalogPermits.availablePermits() == 3);
         } finally {
             retireSet(id);
         }
