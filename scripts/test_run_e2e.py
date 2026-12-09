@@ -1,4 +1,6 @@
+import datetime
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -67,8 +69,19 @@ if sys.argv[1:4] == ["buildx", "history", "ls"]:
     print(os.environ.get("BUILD_HISTORY", ""))
 if sys.argv[1:3] == ["volume", "ls"] and "dangling=true" in sys.argv:
     print("\\n".join(json.loads(os.environ.get("DETACHED_VOLUMES", "{}"))))
+if sys.argv[1:3] == ["volume", "ls"] and "dangling=true" not in sys.argv and "{{.Name}}" in sys.argv:
+    print("\\n".join(json.loads(os.environ.get("STACK_VOLUMES", "{}"))))
 if sys.argv[1:3] == ["volume", "inspect"]:
-    print(json.dumps(json.loads(os.environ["DETACHED_VOLUMES"])[sys.argv[-1]]))
+    volumes = {**json.loads(os.environ.get("DETACHED_VOLUMES", "{}")), **json.loads(os.environ.get("STACK_VOLUMES", "{}"))}
+    print(json.dumps(volumes[sys.argv[-1]]))
+stacks = json.loads(os.environ.get("STACK_CONTAINERS", "{}"))
+project_filters = [arg.removeprefix("label=com.docker.compose.project=") for arg in sys.argv
+                   if arg.startswith("label=com.docker.compose.project=")]
+if sys.argv[1:3] == ["ps", "--all"] and project_filters:
+    print("\\n".join(container["Id"] for container in stacks.get(project_filters[0], [])))
+if sys.argv[1:3] == ["container", "inspect"]:
+    print(json.dumps([container for containers in stacks.values() for container in containers
+                      if container["Id"] in sys.argv[3:]]))
 """
 
 TEST_COMMAND = """import json, os, signal, sys, time
@@ -364,11 +377,15 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
             with self.subTest(override=override):
                 self.assertEqual(self.prune_managed_image(**override), [])
 
-    def test_build_timeout_still_checks_for_partial_export(self):
+    def load_runner(self):
         spec = importlib.util.spec_from_file_location("run_e2e", RUNNER)
         runner = importlib.util.module_from_spec(spec)
         with patch.object(sys, "path", [str(RUNNER.parent), *sys.path]):
             spec.loader.exec_module(runner)
+        return runner
+
+    def test_build_timeout_still_checks_for_partial_export(self):
+        runner = self.load_runner()
         with patch.dict(os.environ, {**self.env, "OWNED_IMAGE": "image-created-before-timeout"}), patch.object(
                 sys.modules["local_docker"], "CACHE", Path(self.env["HOME"]) / ".cache/revue"):
             timeout = subprocess.TimeoutExpired("build", 600)
@@ -429,6 +446,63 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
         self.assertIn(f"label={OWNER_KEY}={OWNER}", volume_list)
         self.assertEqual([call for call in self.calls() if call[:2] == ["volume", "rm"]],
                          [["volume", "rm", "revue-e2e-chromium-01234567-000_data"]])
+
+    def prune_test_stacks(self, stacks, **env):
+        self.write_owner()
+        projects = {case: f"revue-e2e-chromium-89abcdef-{index:03x}" for index, case in enumerate(stacks)}
+        volumes = {f"{projects[case]}_data": {"CreatedAt": "2020-01-01T00:00:00Z", "Labels": {
+            "com.docker.compose.project": "revue-e2e-chromium-ffffffff-fff" if case == "other-project"
+            else projects[case],
+            "com.docker.compose.volume": "data",
+            OWNER_KEY: "another-owner" if case == "foreign" else OWNER}} for case in stacks}
+        containers = {projects[case]: [{"Id": f"{case}-{index}", "Created": "2020-01-01T00:00:00Z",
+                                        "State": {"Status": status, "FinishedAt": finished}}
+                                       for index, (status, finished) in enumerate(states)]
+                      for case, states in stacks.items()}
+        result = subprocess.run([sys.executable, str(RUNNER), "--prune"],
+                                env={**self.env, "STACK_VOLUMES": json.dumps(volumes),
+                                     "STACK_CONTAINERS": json.dumps(containers), **env},
+                                capture_output=True, text=True, timeout=5)
+        removals = [call for call in self.calls() if call[:2] == ["compose", "--project-name"]]
+        return result, projects, removals
+
+    def test_prune_removes_only_owned_test_stacks_stopped_for_an_hour(self):
+        now = datetime.datetime.now(datetime.timezone.utc)
+        over_an_hour, under_an_hour = (f"{now - datetime.timedelta(minutes=minutes):%Y-%m-%dT%H:%M:%SZ}"
+                                       for minutes in (61, 59))
+        never = "0001-01-01T00:00:00Z"
+        result, projects, removals = self.prune_test_stacks({
+            "stopped": [("exited", over_an_hour), ("exited", over_an_hour)],
+            "never-started": [("created", never)],
+            "recently-stopped": [("exited", over_an_hour), ("exited", under_an_hour)],
+            "running": [("exited", over_an_hour), ("running", never)],
+            "volume-only": [],
+            "foreign": [("exited", over_an_hour)],
+            "other-project": [("exited", over_an_hour)],
+        })
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(removals, [["compose", "--project-name", projects[case], "down", "--volumes", "--timeout", "0"]
+                                    for case in ("stopped", "never-started")])
+        volume_list, = [call for call in self.calls() if call[:2] == ["volume", "ls"] and "{{.Name}}" in call
+                        and "dangling=true" not in call]
+        self.assertIn(f"label={OWNER_KEY}={OWNER}", volume_list)
+
+    def test_prune_reports_a_failed_stack_removal_and_still_removes_the_next(self):
+        stopped = [("exited", "2020-01-01T00:00:00Z")]
+        result, projects, removals = self.prune_test_stacks({"first": stopped, "second": stopped},
+                                                            FAIL_COMMAND="compose --project-name")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual([removal[2] for removal in removals], [projects["first"], projects["second"]])
+        for project in projects.values():
+            self.assertIn(f"Unable to remove test stack {project}", result.stderr)
+
+    def test_a_stack_removal_that_raises_is_reported_as_a_failure(self):
+        runner = self.load_runner()
+        stack = "revue-e2e-chromium-0123abcd-456"
+        with patch.object(runner, "docker", side_effect=subprocess.TimeoutExpired("docker compose", 60)), \
+                patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
+            self.assertEqual(runner.remove_test_stack(stack, 60), 1)
+        self.assertIn(f"Unable to remove test stack {stack}", stderr.getvalue())
 
     def test_failed_cleanup_preserves_the_test_exit_status(self):
         result = self.run_e2e(TEST_STATUS="17", CLEANUP_STATUS="1")

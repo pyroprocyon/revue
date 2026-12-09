@@ -90,12 +90,15 @@ def stacks(owner):
         if (labels.get(OWNER_LABEL) == owner and labels.get(COMPOSE_PROJECT_LABEL) == name
                 and STACK_NAME.fullmatch(name)):
             members.setdefault(name, []).append(container)
-    return {name: Stack(name=name,
-                        running=any(container["State"]["Status"] not in STOPPED_STATES for container in containers),
-                        stopped_since=max(docker_time(container["State"].get("FinishedAt"))
-                                          or docker_time(container["Created"]) for container in containers),
-                        containers=tuple(container["Id"] for container in containers))
-            for name, containers in members.items()}
+    return {name: stack_from_containers(name, containers) for name, containers in members.items()}
+
+
+def stack_from_containers(name, containers):
+    return Stack(name=name,
+                 running=any(container["State"]["Status"] not in STOPPED_STATES for container in containers),
+                 stopped_since=max(docker_time(container["State"].get("FinishedAt"))
+                                   or docker_time(container["Created"]) for container in containers),
+                 containers=tuple(container["Id"] for container in containers))
 
 
 def remove_images(images):
