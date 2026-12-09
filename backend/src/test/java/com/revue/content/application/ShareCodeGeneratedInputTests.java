@@ -19,23 +19,23 @@ class ShareCodeGeneratedInputTests {
 
     @Test
     void everyCanonicalShareCodeLooksUpTheIdentifierItEncodes() {
-        PublicSetQueries queries = mock(PublicSetQueries.class);
-        when(queries.summaryById(anyLong())).thenReturn(Optional.empty());
-        var service = new PublicSetService(queries);
+        PublicReviewers reviewers = mock(PublicReviewers.class);
+        when(reviewers.reviewer(anyLong())).thenReturn(Optional.empty());
+        var service = new PublicSetService(mock(PublicSetQueries.class), reviewers);
         Random random = new Random(SEED);
         for (int run = 0; run < RUNS; run++) {
             long id = 1 + random.nextLong(Long.MAX_VALUE);
 
             service.summaryByShareCode(Long.toString(id, 36));
 
-            verify(queries).summaryById(id);
+            verify(reviewers).reviewer(id);
         }
     }
 
     @Test
-    void codesThatAreNotCanonicalNeverReachTheDatabase() {
-        PublicSetQueries queries = mock(PublicSetQueries.class);
-        var service = new PublicSetService(queries);
+    void codesThatAreNotCanonicalAreNeverLookedUp() {
+        PublicReviewers reviewers = mock(PublicReviewers.class);
+        var service = new PublicSetService(mock(PublicSetQueries.class), reviewers);
         Random random = new Random(SEED);
         for (int run = 0; run < RUNS; run++) {
             String code = Long.toString(1 + random.nextLong(Long.MAX_VALUE), 36);
@@ -48,6 +48,6 @@ class ShareCodeGeneratedInputTests {
             }
         }
         assertThat(service.summaryByShareCode("zzzzzzzzzzzzz")).isEmpty();
-        verifyNoInteractions(queries);
+        verifyNoInteractions(reviewers);
     }
 }

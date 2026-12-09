@@ -23,9 +23,10 @@ import org.springframework.web.server.ResponseStatusException;
  * The public, read-only endpoints behind the set list, each set's preview and its trial (plan section 10). They work
  * signed out and only ever serve active public sets.
  *
- * <p>An unknown or retired set answers 404, and the page shows its unavailable state. Trial responses require server
- * revalidation before reuse, so a cached response cannot hide retirement or changed content. Their validator comes from
- * the catalog response filter, after Spring has chosen the media type.
+ * <p>An unknown or retired set answers 404, and the page shows its unavailable state. Previews and trials come from
+ * the server's in-memory reviewer copy. Trial responses require server revalidation before reuse, so a browser never
+ * keeps a trial the copy has changed or retired. Their validator comes from the catalog
+ * response filter, after Spring has chosen the media type.
  */
 @RestController
 @RequestMapping("/api/v1/public-sets")

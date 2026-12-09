@@ -5,9 +5,11 @@ import com.revue.content.application.TrialCards;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -19,11 +21,6 @@ class JdbcPublicSetQueries implements PublicSetQueries {
             (select count(*) from cards c where c.set_id = s.id and c.retired_at is null) as card_count
         """;
     private static final String OVERVIEW = OVERVIEW_FIELDS + ", cast(null as text) as sample_question from ";
-    private static final String PREVIEW = OVERVIEW_FIELDS + """
-        , (select c.question from cards c where c.set_id = s.id and c.retired_at is null
-            order by c.position, c.id limit 1) as sample_question
-        from
-        """;
     private static final String ACTIVE_SETS = "sets s where s.retired_at is null";
     private static final String SUBJECT = "coalesce(nullif(btrim(s.subject), ''), 'Other subjects')";
     private static final String LIST_SCOPE = ACTIVE_SETS + " and (s.save_allowed or not :saveableOnly)"
@@ -32,17 +29,18 @@ class JdbcPublicSetQueries implements PublicSetQueries {
     private static final String PAGE_ORDER = " order by s.title, s.id limit :limit";
     private static final String ONBOARDING_SCOPE = ACTIVE_SETS
         + " and not s.save_allowed and s.set_key in (:keys) order by s.title, s.id";
-    private static final String TRIAL = """
-        select s.title, s.publisher_name, trial.content_key, trial.question, trial.answer,
-            trial.explanation, trial.source
+    private static final String REVIEWERS = OVERVIEW_FIELDS + """
+        , greatest(s.updated_at, (select max(c.updated_at) from cards c where c.set_id = s.id)) as last_modified,
+            first_cards.content_key, first_cards.question, first_cards.answer, first_cards.explanation,
+            first_cards.source
         from sets s
         left join lateral (
             select c.content_key, c.question, c.answer, c.explanation, c.source, c.position, c.id
             from cards c where c.set_id = s.id and c.retired_at is null
             order by c.position, c.id limit :limit
-        ) trial on true
-        where s.set_key = :setKey and s.retired_at is null
-        order by trial.position, trial.id
+        ) first_cards on true
+        where s.retired_at is null
+        order by s.title, s.id, first_cards.position, first_cards.id
         """;
     private final JdbcClient jdbc;
 
@@ -79,45 +77,56 @@ class JdbcPublicSetQueries implements PublicSetQueries {
     }
 
     @Override
-    public List<IndexedSet> indexedSets() {
-        String sql = """
-            select s.set_key, s.title, s.description, greatest(s.updated_at, max(c.updated_at)) as last_modified
-            from sets s left join cards c on c.set_id = s.id
-            where s.retired_at is null
-            group by s.id
-            order by s.title, s.id
-            """;
-        return jdbc.sql(sql).query(IndexedSet.class).list();
-    }
-
-    @Override
     public List<Overview> onboarding(List<String> keys) {
         return jdbc.sql(OVERVIEW + ONBOARDING_SCOPE).param("keys", keys).query(Overview.class).list();
     }
 
     @Override
-    public Optional<Overview> summary(String setKey) {
-        return jdbc.sql(PREVIEW + ACTIVE_SETS + " and s.set_key = ?").param(setKey).query(Overview.class).optional();
+    public List<Reviewer> reviewers(int firstCardCount) {
+        return jdbc.sql(REVIEWERS).param("limit", firstCardCount).query(JdbcPublicSetQueries::readReviewers);
     }
 
-    @Override
-    public Optional<Overview> summaryById(long id) {
-        return jdbc.sql(PREVIEW + ACTIVE_SETS + " and s.id = ?").param(id).query(Overview.class).optional();
-    }
-
-    @Override
-    public Optional<TrialCards> trialCards(String setKey, int limit) {
-        return jdbc.sql(TRIAL).param("setKey", setKey).param("limit", limit).query(JdbcPublicSetQueries::readTrial);
-    }
-
-    private static Optional<TrialCards> readTrial(ResultSet rows) throws SQLException {
-        if (!rows.next()) {
-            return Optional.empty();
+    private static List<Reviewer> readReviewers(ResultSet rows) throws SQLException {
+        Map<Long, ReviewerRows> reviewers = new LinkedHashMap<>();
+        while (rows.next()) {
+            long id = rows.getLong("id");
+            ReviewerRows reviewer = reviewers.get(id);
+            if (reviewer == null) {
+                reviewer = ReviewerRows.read(rows);
+                reviewers.put(id, reviewer);
+            }
+            reviewer.addCard(rows);
         }
-        String title = rows.getString("title");
-        String publisher = rows.getString("publisher_name");
-        List<TrialCards.TrialCard> cards = new ArrayList<>();
-        do {
+        return reviewers.values().stream().map(ReviewerRows::reviewer).toList();
+    }
+
+    private record ReviewerRows(
+        long id,
+        String setKey,
+        String title,
+        String description,
+        String publisherName,
+        String subject,
+        long cardCount,
+        boolean saveAllowed,
+        OffsetDateTime lastModified,
+        List<TrialCards.TrialCard> cards) {
+
+        static ReviewerRows read(ResultSet rows) throws SQLException {
+            return new ReviewerRows(
+                rows.getLong("id"),
+                rows.getString("set_key"),
+                rows.getString("title"),
+                rows.getString("description"),
+                rows.getString("publisher_name"),
+                rows.getString("subject"),
+                rows.getLong("card_count"),
+                rows.getBoolean("save_allowed"),
+                rows.getObject("last_modified", OffsetDateTime.class),
+                new ArrayList<>());
+        }
+
+        void addCard(ResultSet rows) throws SQLException {
             String key = rows.getString("content_key");
             if (key != null) {
                 cards.add(
@@ -128,7 +137,21 @@ class JdbcPublicSetQueries implements PublicSetQueries {
                         rows.getString("explanation"),
                         rows.getString("source")));
             }
-        } while (rows.next());
-        return Optional.of(new TrialCards(title, publisher, cards));
+        }
+
+        Reviewer reviewer() {
+            String sampleQuestion = cards.isEmpty() ? null : cards.getFirst().question();
+            var overview = new Overview(
+                id,
+                setKey,
+                title,
+                description,
+                publisherName,
+                subject,
+                cardCount,
+                saveAllowed,
+                sampleQuestion);
+            return new Reviewer(overview, new TrialCards(title, publisherName, cards), lastModified);
+        }
     }
 }
