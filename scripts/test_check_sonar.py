@@ -269,6 +269,30 @@ class ProcessGroupTests(unittest.TestCase):
                 child.kill()
                 child.wait()
 
+    def test_hangup_during_process_stop_does_not_leave_the_child_running(self):
+        stop_group = quality.stop_group
+        child = None
+
+        def hang_up_then_stop(*args, **kwargs):
+            signal.raise_signal(signal.SIGHUP)
+            stop_group(*args, **kwargs)
+
+        def exit_on_hangup(signum, _frame):
+            raise SystemExit(128 + signum)
+
+        previous = signal.signal(signal.SIGHUP, exit_on_hangup)
+        try:
+            with (patch("process_control.stop_group", side_effect=hang_up_then_stop),
+                  self.assertRaises(SystemExit)):
+                with quality.process_group(("sleep", "60")) as child:
+                    pass
+            self.assertIsNotNone(child.poll())
+        finally:
+            signal.signal(signal.SIGHUP, previous)
+            if child and child.poll() is None:
+                child.kill()
+                child.wait()
+
     def test_a_command_that_ignores_termination_is_killed_after_the_grace_period(self):
         ignores_termination = ("import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
                                "print(flush=True); time.sleep(60)")
