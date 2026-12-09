@@ -218,9 +218,16 @@ class ReviewHttpTests {
                 connection.close();
             }
         }
-        assertThat(StructuredEvents.named(output, "service.database_unavailable"))
-            .extracting(event -> event.at("/endpoint/group").asString())
+        var events = StructuredEvents.named(output, "service.database_unavailable");
+        assertThat(events).extracting(event -> event.at("/endpoint/group").asString())
             .containsExactly("study", "study");
+        assertThat(events).allSatisfy(event -> {
+            assertThat(event.at("/log/level").asString()).isEqualTo("WARN");
+            assertThat(event.at("/event/outcome").asString()).isEqualTo("failure");
+            assertThat(event.at("/error/message").asString()).contains("total=");
+            assertThat(event.at("/error/stack_trace").isMissingNode()).isTrue();
+            assertThat(event.at("/operation/id").asString()).isNotBlank();
+        });
         assertUnchanged(learner.id);
         assertThat(body(learner.send(get("/api/v1/cards/due"))).at("/cards/0/id").asLong()).isEqualTo(card);
         var saved = learner.rate(card, input);

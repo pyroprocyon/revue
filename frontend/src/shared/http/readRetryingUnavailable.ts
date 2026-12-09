@@ -2,8 +2,8 @@ const UNAVAILABLE_RETRIES = 2;
 const UNAVAILABLE_RETRY_DELAY_MS = 1_000;
 
 /**
- * Repeats a read that the server answered with 503 and Retry-After: 1, which it does while its database wakes after
- * an idle period. Pass only reads that are safe to repeat.
+ * Repeats a read answered with 503, as the server does while its database wakes after an idle period. Pass only reads
+ * that are safe to repeat.
  */
 export function readRetryingUnavailable(read: () => Promise<Response>, signal?: AbortSignal): Promise<Response> {
   return readWithRetries(read, UNAVAILABLE_RETRIES, signal);
