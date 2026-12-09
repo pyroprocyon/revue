@@ -5,7 +5,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -40,20 +39,20 @@ public final class ContentRules {
     private static final int MAX_SOURCE = 500;
 
     private static final Pattern WEB_ADDRESS = Pattern
-        .compile("(?:https?://|www\\.)\\S++", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
+        .compile("(?:https?://|www\\.)[^\\p{IsWhite_Space}\\x{FEFF}]++", Pattern.CASE_INSENSITIVE);
 
     private static final String HTTPS = "https://";
 
     private static final String NOT_A_DOMAIN_NAME = " must name its site by a domain such as www.example.org, "
-        + "written in English letters, with no user name, port or IP address";
+        + "written in English letters, with no user name, port, IP address or xn-- label";
 
     private static final Pattern END_OF_HOST = Pattern.compile("[/?#]");
 
-    private static final String MARKS_AFTER_AN_ADDRESS = ".,;:!?\"'…。，、)]}>”’»";
+    private static final String MARKS_AFTER_AN_ADDRESS = ".,;:!?\"'…。，、)]}>）”’»";
 
-    private static final Pattern HOST_LABEL = Pattern.compile("[a-z0-9_-]++");
+    private static final Pattern HOST_LABEL = Pattern.compile("(?!xn--)[a-z0-9_-]++", Pattern.CASE_INSENSITIVE);
 
-    private static final Pattern TOP_LEVEL_DOMAIN = Pattern.compile("[a-z][a-z0-9-]++");
+    private static final Pattern TOP_LEVEL_DOMAIN = Pattern.compile("[a-z][a-z0-9-]++", Pattern.CASE_INSENSITIVE);
 
     private ContentRules() {
     }
@@ -121,29 +120,37 @@ public final class ContentRules {
     /**
      * Every learner who opens a shared set sees its source links, so each address must open over https and name its
      * site by a plain domain. A user name, port, IP address or lookalike letter can open a different site from the one
-     * the text appears to name.
+     * the text appears to name. An address can begin anywhere, even inside the path of the address before it, because
+     * the card page starts a link after punctuation such as a comma.
      */
     private static void checkSourceAddresses(@Nullable String source, String label, List<String> problems) {
-        if (source == null) {
+        if (source == null || source.length() > MAX_SOURCE) {
             return;
         }
         Matcher addresses = WEB_ADDRESS.matcher(source);
-        while (addresses.find()) {
-            String address = addresses.group();
+        int from = 0;
+        while (addresses.find(from)) {
+            String address = withoutTrailingMarks(addresses.group());
+            from = addresses.end();
             if (!address.regionMatches(true, 0, HTTPS, 0, HTTPS.length())) {
                 problems.add(label + " address " + address + " must start with " + HTTPS);
-            } else if (!isDomainName(hostOf(address))) {
+                continue;
+            }
+            String host = END_OF_HOST.split(address.substring(HTTPS.length()), 2)[0];
+            if (isDomainName(host)) {
+                from = addresses.start() + HTTPS.length() + host.length();
+            } else {
                 problems.add(label + " address " + address + NOT_A_DOMAIN_NAME);
             }
         }
     }
 
-    private static String hostOf(String httpsAddress) {
-        String host = END_OF_HOST.split(httpsAddress.substring(HTTPS.length()), 2)[0];
-        while (!host.isEmpty() && MARKS_AFTER_AN_ADDRESS.indexOf(host.charAt(host.length() - 1)) >= 0) {
-            host = host.substring(0, host.length() - 1);
+    private static String withoutTrailingMarks(String address) {
+        int end = address.length();
+        while (end > 0 && MARKS_AFTER_AN_ADDRESS.indexOf(address.charAt(end - 1)) >= 0) {
+            end--;
         }
-        return host.toLowerCase(Locale.ROOT);
+        return address.substring(0, end);
     }
 
     private static boolean isDomainName(String host) {

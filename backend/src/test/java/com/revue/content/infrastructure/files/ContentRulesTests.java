@@ -107,6 +107,38 @@ class ContentRulesTests {
                 "lookalike Cyrillic letter",
                 "Wikipedia: https://www.wikipediа.org",
                 "must name its site by a domain"),
+            brokenSource(
+                "lookalike written as an xn-- label",
+                "Wikipedia: https://www.xn--wikipedi-86g.org",
+                "must name its site by a domain"),
+            brokenSource(
+                "Kelvin sign that lower-cases to k",
+                "Wikipedia: https://www.wiKipedia.org",
+                "must name its site by a domain"),
+            brokenSource(
+                "lookalike joined to an earlier address",
+                "Notes-https://example.org/a,https://www.wikipediа.org/login",
+                "address https://www.wikipediа.org/login must name its site by a domain"),
+            brokenSource(
+                "http address joined to an earlier address",
+                "Notes-https://example.org/a,http://evil.example/login",
+                "address http://evil.example/login must start with https://"),
+            brokenSource(
+                "address after an invisible zero-width no-break space",
+                "https://example.org/a\uFEFFhttps://www.wikipediа.org",
+                "must name its site by a domain"),
+            brokenSource(
+                "http address inside the path of another address",
+                "Archive: https://web.archive.org/web/2019/http://www.example.com",
+                "address http://www.example.com must start with https://"),
+            brokenSource(
+                "backslash before a user name",
+                "https://evil.example\\@www.wikipedia.org/login",
+                "must name its site by a domain"),
+            brokenSource(
+                "mark inside the host before a path",
+                "https://example.org)/page",
+                "must name its site by a domain"),
             broken("missing subject", "subject: Science\n", "", "subject is missing"),
             broken("blank question", "question: What is one?", "question: ' '", "question must not be blank"),
             broken(
@@ -153,9 +185,20 @@ class ContentRulesTests {
         "ASEAN Centre for Biodiversity: https://www.aseanbiodiversity.org/asean-heritage-parks/mt-apo/",
         "PAGASA (https://www.pagasa.dost.gov.ph).", "See https://example.org, page 3",
         "HTTPS://WWW.EXAMPLE.ORG/Page?q=1#top", "Two sites: https://example.org and https://www.example.com/a_(b)",
-        "\"Noli Me Tangere\": https://example.org/noli"})
+        "\"Noli Me Tangere\": https://example.org/noli", "DepEd （https://www.deped.gov.ph）", "https://example.org?q=1",
+        "https://example.org#top", "Two sites: https://example.org\u00A0https://www.example.com",
+        "Archive: https://web.archive.org/web/2019/https://www.example.com/page"})
     void sourcesWithoutAddressesOrWithHttpsDomainAddressesArePublished(String source) {
         assertThat(problemsFor(withSource(source))).isEmpty();
+    }
+
+    @Test
+    void sourceOverTheLengthLimitReportsOnlyItsLength() {
+        String source = "Notes-http://example.org/" + "a,https://www.example.org/".repeat(20);
+
+        assertThat(problemsFor(withSource(source))).singleElement()
+            .asString()
+            .contains("source is longer than 500 characters");
     }
 
     private static Arguments brokenSource(String rule, String source, String expectedProblem) {
