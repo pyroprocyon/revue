@@ -5,6 +5,12 @@ import { bindWritesTo, forgetCsrfToken } from '../shared/http/sameOriginRequest'
 // Lazy routes can stay on their loading placeholder past one second on the parallel CI runner.
 configure({ asyncUtilTimeout: 2500 });
 
+// The WSL host clock stepped back about 2.1 s under load on December 9, 2026. React Query then counted data it had just
+// fetched as fresh, so a refocus started no refetch.
+const wallClockAtTimeOrigin = Date.now() - performance.now();
+const forwardOnlyNow = () => Math.floor(wallClockAtTimeOrigin + performance.now());
+Date.now = forwardOnlyNow;
+
 // jsdom has no layout, so it doesn't implement scrolling; the app scrolls each new page to the top.
 window.scrollTo = () => {};
 Element.prototype.scrollIntoView = () => {};
