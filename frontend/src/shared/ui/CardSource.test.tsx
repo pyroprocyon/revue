@@ -43,6 +43,8 @@ describe('CardSource', () => {
     ['📘 Notes: https://example.com/notes', '📘 Notes', 'https://example.com/notes'],
     ['Wikipedia,www.wikipedia.org', 'Wikipedia', 'https://www.wikipedia.org'],
     ['DepEd—www.deped.gov.ph', 'DepEd', 'https://www.deped.gov.ph'],
+    ['“Noli Me Tangere”: https://example.com/noli', '“Noli Me Tangere”', 'https://example.com/noli'],
+    ['Rizal’s notes: https://example.com/notes', 'Rizal’s notes', 'https://example.com/notes'],
   ])('puts the link on the name written before the address in %s', (source, name, address) => {
     const link = sourceLink(source);
 
@@ -63,6 +65,9 @@ describe('CardSource', () => {
     ['<https://example.com>', 'https://example.com', 'https://example.com'],
     ['«www.example.com»', 'www.example.com', 'https://www.example.com'],
     ['{www.example.com}', 'www.example.com', 'https://www.example.com'],
+    ['"Tingnan https://example.com"', 'https://example.com', 'https://example.com'],
+    ['“Tingnan https://example.com”', 'https://example.com', 'https://example.com'],
+    ['«Tingnan https://example.com»', 'https://example.com', 'https://example.com'],
     ['www.example.com，', 'www.example.com', 'https://www.example.com'],
     ['www.example.com、', 'www.example.com', 'https://www.example.com'],
     ['www.example.com...', 'www.example.com', 'https://www.example.com'],
