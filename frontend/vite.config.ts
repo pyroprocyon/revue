@@ -34,7 +34,7 @@ const SAVED_REVIEWER_CONTROLS =
 const CATALOG_STARTUP =
   /[\\/]src[\\/]features[\\/]catalog[\\/](?:application[\\/](?:decks|publicContent)\.ts|presentation[\\/]LibraryProvider\.tsx)$/;
 const APP_HELPERS =
-  /[\\/]src[\\/]shared[\\/](?:randomUuid|navigation[\\/](?:paths|publicSession|sessionChanges|signedInHint)|http[\\/](?:sameOriginRequest|collectionReadPaths|collectionStartup|publicReadPaths|publicStartup)|product[\\/]studyRules)\.tsx?$/;
+  /[\\/]src[\\/]shared[\\/](?:randomUuid|navigation[\\/](?:paths|publicSession|sessionChanges|signedInHint)|http[\\/](?:sameOriginRequest|collectionReadPaths|collectionStartup|publicReadPaths|publicStartup|appBuild)|product[\\/]studyRules)\.tsx?$/;
 const SHARED_UI_HELPERS =
   /[\\/]src[\\/]shared[\\/]ui[\\/](?:BrandMark|buttonStyles|Disclosure|EmptyStatePanel|FocusRequestContext|IconButton|InlineConfirmation|InlineWarning|LayoutParts|SearchField|SearchResultStatus|useActionFrame|useFirstLoadNotice|useStillMounted)\.tsx?$/;
 const SHARED_UI_PATTERNS = /[\\/]src[\\/]shared[\\/]ui[\\/](?:CardDetailContent|NativeDialog|SegmentedChoice)\.tsx?$/;

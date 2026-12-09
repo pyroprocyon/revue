@@ -5,6 +5,7 @@ import { type StartupRead, takeCollectionStartup } from './collectionStartup';
 import { takePublicStartup } from './publicStartup';
 
 const REQUEST_TIMEOUT_MS = 10_000;
+const SAFE_METHODS = new Set(['GET', 'HEAD']);
 
 const CSRF_PATH = '/api/v1/auth/csrf';
 type CsrfToken = { token: string; headerName: string; username?: string | null };
@@ -32,15 +33,18 @@ function startupReadOrRequest(startupRead: StartupRead | undefined, path: string
   });
 }
 
-async function request(path: string, init: RequestInit): Promise<Response> {
-  const response = await fetch(path, {
-    credentials: 'same-origin',
-    cache: 'no-store',
-    ...init,
-    signal: requestSignal(init.signal),
-  });
-  noteServerBuild(response);
-  return response;
+function request(path: string, init: RequestInit): Promise<Response> {
+  async function send() {
+    const response = await fetch(path, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      ...init,
+      signal: requestSignal(init.signal),
+    });
+    noteServerBuild(response);
+    return response;
+  }
+  return SAFE_METHODS.has((init.method ?? 'GET').toUpperCase()) ? send() : whileWriting(send);
 }
 
 function requestSignal(signal?: AbortSignal | null) {
@@ -169,23 +173,27 @@ export async function answeredByOlderServer(response: Response): Promise<boolean
  * to that server. A bound write that succeeds tells `onConfirmedWrite` listeners, so a page can drop that warning. Public
  * pages stay unbound, because saving a public set carries no learner's text.
  */
-export async function sameOriginWrite(
+export function sameOriginWrite(
   path: string,
   init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> },
   learner = boundLearner,
 ): Promise<Response> {
-  writesInFlight++;
-  try {
-    return await sendWrite(path, init, learner);
-  } finally {
-    writesInFlight--;
-  }
+  return whileWriting(() => sendWrite(path, init, learner));
 }
 
 let writesInFlight = 0;
 
 export function writesPending(): boolean {
   return writesInFlight > 0;
+}
+
+async function whileWriting<T>(write: () => Promise<T>): Promise<T> {
+  writesInFlight++;
+  try {
+    return await write();
+  } finally {
+    writesInFlight--;
+  }
 }
 
 async function sendWrite(

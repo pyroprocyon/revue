@@ -9,18 +9,19 @@ const stopWatching: (() => void)[] = [];
 
 async function openPage(path = '/today') {
   vi.resetModules();
-  const [{ watchForAppUpdates }, build, requests, { toast }] = await Promise.all([
+  const [{ watchForAppUpdates }, build, requests, { toast }, { holdUnsavedWork }] = await Promise.all([
     import('./appUpdate'),
     import('../http/appBuild'),
     import('../http/sameOriginRequest'),
     import('../ui/toast'),
+    import('./unsavedWork'),
   ]);
   const history = createMemoryHistory({ initialEntries: [path] });
   const reload = vi.fn();
   stopWatching.push(watchForAppUpdates(history, reload));
   const answer = (server?: string) =>
     build.noteServerBuild(new Response(null, server ? { headers: { [build.APP_BUILD_HEADER]: server } } : {}));
-  return { history, reload, answer, requests, toast };
+  return { history, reload, answer, requests, toast, holdUnsavedWork };
 }
 
 function touch() {
@@ -112,7 +113,6 @@ describe('app updates', () => {
 
   it('loads the server build just after the app is shown again, before the learner touches it', async () => {
     const { reload, answer } = await openPage();
-    touch();
     show(60_000);
     now = 61_000;
 
@@ -123,13 +123,39 @@ describe('app updates', () => {
 
   it('loads a server build it learned about while hidden as soon as the app is shown again', async () => {
     const { reload, answer } = await openPage();
-    touch();
     visibility = 'hidden';
     document.dispatchEvent(new Event('visibilitychange'));
     answer(SERVER_BUILD);
     expect(reload).not.toHaveBeenCalled();
 
     show(60_000);
+
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a page the learner touched before leaving the app, until they move to another page', async () => {
+    const { history, reload, answer } = await openPage('/sets/philippine-history/try');
+    touch();
+    show(60_000);
+
+    answer(SERVER_BUILD);
+    expect(reload).not.toHaveBeenCalled();
+
+    history.push('/sets/philippine-history');
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a page that holds unsaved work, on return and when the learner moves to another page', async () => {
+    const { history, reload, answer, holdUnsavedWork } = await openPage('/library/decks/7/paste');
+    let unsaved = true;
+    holdUnsavedWork(() => unsaved);
+    show(60_000);
+    answer(SERVER_BUILD);
+    history.push('/library');
+    expect(reload).not.toHaveBeenCalled();
+
+    unsaved = false;
+    history.push('/today');
 
     expect(reload).toHaveBeenCalledTimes(1);
   });
@@ -169,6 +195,56 @@ describe('app updates', () => {
     vi.spyOn(Date, 'now').mockReturnValue(1_000_000 + 10 * 60_000);
     reloaded.history.push('/account');
     expect(reloaded.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads at most once into each build while an old and a new server both answer', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    let reloads = 0;
+    for (const [pageBuild, serverBuild] of [
+      [PAGE_BUILD, SERVER_BUILD],
+      [SERVER_BUILD, PAGE_BUILD],
+      [PAGE_BUILD, SERVER_BUILD],
+      [SERVER_BUILD, PAGE_BUILD],
+    ]) {
+      document.head.querySelector('meta[name="revue-build"]')?.setAttribute('content', pageBuild);
+      const page = await openPage();
+      page.answer(serverBuild);
+      reloads += page.reload.mock.calls.length;
+      stopWatching.splice(0).forEach((stop) => stop());
+    }
+
+    expect(reloads).toBe(2);
+  });
+
+  it.each([
+    ['text that is not JSON', 'aaaaaaaaaaaaaaaa 1000000'],
+    ['a reload time ahead of the clock', JSON.stringify({ [SERVER_BUILD]: 1_000_000 + 60_000 })],
+  ])('reloads once when the stored reload record holds %s', async (_, stored) => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    sessionStorage.setItem('revue.build-reload', stored);
+    const { history, reload, answer } = await openPage();
+    touch();
+    answer(SERVER_BUILD);
+
+    history.push('/library');
+    history.push('/account');
+
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats unsaved work it cannot check as held, and still lets the router see the move', async () => {
+    const { history, reload, answer, holdUnsavedWork } = await openPage();
+    holdUnsavedWork(() => {
+      throw new Error('draft store unavailable');
+    });
+    const routerSaw: string[] = [];
+    history.listen(({ location }) => routerSaw.push(location.pathname));
+    answer(SERVER_BUILD);
+
+    history.push('/library');
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(routerSaw).toEqual(['/library']);
   });
 
   it.each([
