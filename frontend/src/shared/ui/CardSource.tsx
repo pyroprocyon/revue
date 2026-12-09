@@ -1,18 +1,21 @@
 import { textLink, textLinkTarget } from './buttonStyles';
 import { cardDetailLabel } from './CardDetailContent';
 
-const WEB_ADDRESS = /(^|[\s([{<"'“‘«（:])((?:https?:\/\/|www\.)\S+)/giu;
+const WEB_ADDRESS = /(^|[\s([{<"'“‘«（:,–—])((?:https?:\/\/|www\.)\S+)/giu;
 const HAS_SCHEME = /^https?:\/\//i;
 const MENTIONS_AN_ADDRESS = /https?:\/\/|www\./i;
 const CONTAINS_A_DOMAIN = /[\p{L}\p{N}][.．。｡]\p{L}{2,}/u;
+const CONTAINS_A_LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 const MARKS_AFTER_AN_ADDRESS = new Set(['.', ',', ';', ':', '!', '?', '"', "'", '”', '’', '»', '…', '。', '，', '、']);
+const SEPARATORS_BEFORE_AN_ADDRESS = new Set([':', ',', ';', '-', '–', '—', '(', '[', '{', '<', '（', '«', '“', '‘']);
 const OPENING_BRACKETS = new Map([
   [')', '('],
   [']', '['],
+  ['}', '{'],
   ['>', '<'],
   ['）', '（'],
 ]);
-const LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
+const WHITESPACE = /^\s$/u;
 const HOST_LABEL = /^[a-z0-9_-]+$/;
 const TOP_LEVEL_DOMAIN = /^[a-z][a-z0-9-]+$/;
 
@@ -27,8 +30,13 @@ function endsWithStrayMark(address: string) {
   return MARKS_AFTER_AN_ADDRESS.has(last);
 }
 
-function endsWithoutLetterOrDigit(text: string) {
-  return !LETTER_OR_DIGIT.test(text.at(-1) ?? '');
+function hasUnclosedBracket(text: string) {
+  return [...OPENING_BRACKETS].some(([closing, opening]) => count(text, opening) > count(text, closing));
+}
+
+function endsWithSeparator(text: string) {
+  const last = text.at(-1) ?? '';
+  return WHITESPACE.test(last) || SEPARATORS_BEFORE_AN_ADDRESS.has(last);
 }
 
 function dropLastWhile(text: string, shouldDrop: (text: string) => boolean) {
@@ -66,10 +74,9 @@ function firstLinkableAddress(source: string) {
 }
 
 function linkName(textBefore: string) {
-  const name = dropLastWhile(textBefore.trim(), endsWithoutLetterOrDigit);
-  const startsWithLetterOrDigit = LETTER_OR_DIGIT.test(name.at(0) ?? '');
+  const name = dropLastWhile(textBefore.trim(), endsWithSeparator);
   const looksLikeAnAddress = MENTIONS_AN_ADDRESS.test(name) || CONTAINS_A_DOMAIN.test(name);
-  return startsWithLetterOrDigit && !looksLikeAnAddress ? name : undefined;
+  return CONTAINS_A_LETTER_OR_DIGIT.test(name) && !hasUnclosedBracket(name) && !looksLikeAnAddress ? name : undefined;
 }
 
 /**
