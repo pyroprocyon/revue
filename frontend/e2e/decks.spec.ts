@@ -2084,7 +2084,7 @@ test('Help offers Check again after the Undo profile lookup fails', async ({ pag
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Help', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible();
-  await page.route('**/api/v1/me', (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await page.route('**/api/v1/me', (route) => route.fulfill({ status: 500 }), { times: 1 });
   let deckReads = 0;
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === '/api/v1/decks') deckReads++;
