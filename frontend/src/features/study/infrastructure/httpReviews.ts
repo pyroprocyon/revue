@@ -5,11 +5,9 @@ import {
   type StudyCard,
   type StudyQueue,
 } from '../application/reviews';
-import { sameOriginRequest, sameOriginWrite } from '../../../shared/http/sameOriginRequest';
-
-async function request(path: string) {
-  return checked(await sameOriginRequest(path));
-}
+import { studyQueuePath } from '../../../shared/http/collectionReadPaths';
+import { startupRequestTime } from '../../../shared/http/collectionStartup';
+import { sameOriginLearnerRead, sameOriginWrite } from '../../../shared/http/sameOriginRequest';
 
 async function checked(response: Response) {
   if (response.status === 401) throw new ReviewFailure('signed-out');
@@ -24,17 +22,15 @@ async function checked(response: Response) {
 }
 
 export const httpReviews: ReviewGateway = {
-  async queue(selection, summaryOnly, pausedTopic) {
-    const params = new URLSearchParams();
-    if (selection) {
-      params.set('topic', selection.topic);
-      params.set('includeNew', String(selection.includeNew));
-    }
-    if (summaryOnly) params.set('summaryOnly', 'true');
-    if (pausedTopic) params.set('pausedTopic', pausedTopic);
-    const query = params.size ? `?${params}` : '';
-    const response = await request(`/api/v1/cards/due${query}`);
-    return response.json() as Promise<StudyQueue>;
+  async queue(username, selection, summaryOnly, pausedTopic) {
+    const appRequestedAt = Date.now();
+    const path = studyQueuePath(selection, summaryOnly, pausedTopic);
+    const response = await checked(await sameOriginLearnerRead(path, username));
+    const queue = (await response.json()) as StudyQueue;
+    const { recoveryRefreshAfterMs } = queue;
+    if (recoveryRefreshAfterMs == null) return queue;
+    const elapsed = Date.now() - (startupRequestTime(response) ?? appRequestedAt);
+    return { ...queue, recoveryRefreshAfterMs: Math.max(0, recoveryRefreshAfterMs - elapsed) };
   },
   async rate(cardId, input) {
     try {

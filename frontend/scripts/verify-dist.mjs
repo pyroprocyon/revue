@@ -2,6 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { JSDOM } from 'jsdom';
+import { APP_BUILD_META } from '../src/shared/http/appBuild.ts';
 
 export const publicFiles = new Set([
   'favicon.ico',
@@ -35,6 +36,7 @@ export async function verifyDist(dist, publicDir, manifest) {
   const documents = ['index.html', 'card-browser.html'];
   await verifyEntryScript(dist, manifest['index.html'], 'index.html');
   await verifyEntryScript(dist, manifest['index.html'], 'card-browser.html');
+  await verifySameBuild(dist, documents);
   const expected = new Set([...publicFiles, ...documents]);
   for (const { file, assets = [], css = [] } of Object.values(manifest)) {
     for (const name of [file, ...assets, ...css]) {
@@ -63,6 +65,19 @@ async function verifyEntryScript(dist, entry, name) {
     if (![...scripts].some((script) => script.src === expected))
       throw new Error(`${name} does not load its entry script from ${route}`);
   }
+}
+
+async function verifySameBuild(dist, documents) {
+  const builds = await Promise.all(
+    documents.map(async (name) => {
+      const { document } = new JSDOM(await readFile(join(dist, name), 'utf8')).window;
+      const tags = document.querySelectorAll(`meta[name="${APP_BUILD_META}"]`);
+      if (tags.length !== 1 || !/^[0-9a-f]{16}$/.test(tags[0].content))
+        throw new Error(`${name} does not name its build`);
+      return tags[0].content;
+    }),
+  );
+  if (new Set(builds).size !== 1) throw new Error('The app pages name different builds');
 }
 
 async function verifyCompressed(dist, expected, name) {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isPositiveLongId } from '../navigation/paths';
+import { isPositiveLongId, isReviewTopic } from '../navigation/paths';
+import { pausedReviewKey } from '../../features/study/presentation/pausedReviewKey';
 import { SESSION_REVISION_KEY, SIGNED_IN_HINT_KEY } from '../navigation/signedInHint';
 import {
   ACCOUNT_PROFILE_PATH,
@@ -10,11 +11,12 @@ import {
   collectionPath,
   libraryShelfQuery,
   savedSetsReadPath,
+  studyQueuePath,
 } from './collectionReadPaths';
 import { startCollectionReads, takeCollectionStartup } from './collectionStartup';
 import { PUBLIC_SESSION_PATH, REVIEWER_PREVIEW_META, trialCardsPath } from './publicReadPaths';
 import { startPublicReads, takePublicStartup } from './publicStartup';
-import { sameOriginPublicRead } from './sameOriginRequest';
+import { sameOriginLearnerRead, sameOriginPublicRead } from './sameOriginRequest';
 
 const SAVED_SETS_PATH = savedSetsReadPath(50, undefined, 'active');
 
@@ -28,7 +30,7 @@ function stubFetch(answer: (path: string) => Promise<Response> = () => new Promi
   return { fetcher, signals };
 }
 
-function startLibraryReads() {
+function startAccountReads() {
   startCollectionReads(
     {
       signedInHint: SIGNED_IN_HINT_KEY,
@@ -39,6 +41,9 @@ function startLibraryReads() {
       libraryPath: '/library',
       deckListPath: DECK_LIST_PATH,
       savedSetLimit: 50,
+      todayPath: '/today',
+      reviewPattern: '^/review/([^/]+)$',
+      startPattern: '^/review/([^/]+)/start$',
     },
     {
       validId: isPositiveLongId,
@@ -47,8 +52,18 @@ function startLibraryReads() {
       query: cardBrowserQuery,
       shelf: libraryShelfQuery,
       savedSets: savedSetsReadPath,
+      studyQueue: studyQueuePath,
+      pausedKey: pausedReviewKey,
+      validTopic: isReviewTopic,
     },
   );
+}
+
+function answerLearner(username: string, answers: Record<string, Response> = {}) {
+  return stubFetch((path) => {
+    if (path === ACCOUNT_PROFILE_PATH) return Promise.resolve(Response.json({ username }));
+    return path in answers ? Promise.resolve(answers[path]) : new Promise(() => {});
+  });
 }
 
 function startSetReads() {
@@ -112,7 +127,7 @@ describe('startup reads', () => {
       if (path === ACCOUNT_PROFILE_PATH) return Promise.resolve(Response.json({ username: 'ana' }));
       return path === SAVED_SETS_PATH ? shelf : new Promise(() => {});
     });
-    startLibraryReads();
+    startAccountReads();
 
     await takeCollectionStartup(ACCOUNT_PROFILE_PATH)?.response;
     await vi.waitFor(() => expect(signals.has(SAVED_SETS_PATH)).toBe(true));
@@ -126,6 +141,94 @@ describe('startup reads', () => {
     expect(signals.get(DECK_LIST_PATH)?.aborted).toBe(true);
     expect(fetcher.mock.calls.filter(([path]) => path === SAVED_SETS_PATH)).toHaveLength(1);
   });
+
+  it.each([
+    ['holds a paused topic', 'deck-7', studyQueuePath(undefined, true, 'deck-7')],
+    ['holds an invalid topic', 'deck-x', studyQueuePath(undefined, true)],
+  ])('reads Today early for the learner when storage %s and hands it only to that learner', async (_, stored, path) => {
+    history.replaceState(null, '', '/today');
+    localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+    localStorage.setItem(pausedReviewKey('ana'), stored);
+    const summary = Response.json({ totalCards: 0 });
+    const { fetcher } = answerLearner('ana', { [path]: summary });
+    startAccountReads();
+
+    await takeCollectionStartup(ACCOUNT_PROFILE_PATH)?.response;
+    expect(takeCollectionStartup(path, 'ben')).toBeUndefined();
+
+    expect(await sameOriginLearnerRead(path, 'ana')).toBe(summary);
+    expect(fetcher.mock.calls.map(([url, init]) => [url, init.headers])).toEqual([
+      [ACCOUNT_PROFILE_PATH, undefined],
+      [path, { [LEARNER_HEADER]: 'ana' }],
+    ]);
+  });
+
+  it('sends no Today read when the page is left before the account answers', async () => {
+    history.replaceState(null, '', '/today');
+    localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+    let answerProfile!: (response: Response) => void;
+    const { fetcher } = stubFetch((path) =>
+      path === ACCOUNT_PROFILE_PATH
+        ? new Promise((resolve) => {
+            answerProfile = resolve;
+          })
+        : new Promise(() => {}),
+    );
+    startAccountReads();
+
+    window.dispatchEvent(new Event('pagehide'));
+    answerProfile(Response.json({ username: 'ana' }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(fetcher.mock.calls.map(([path]) => path)).toEqual([ACCOUNT_PROFILE_PATH]);
+    expect(window.revueCollectionStartup).toBeUndefined();
+  });
+
+  it('leaves Today’s read to the app when the account read fails', async () => {
+    history.replaceState(null, '', '/today');
+    localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+    const path = studyQueuePath(undefined, true);
+    const appAnswer = Response.json({ totalCards: 0 });
+    const { fetcher } = stubFetch((url) =>
+      Promise.resolve(url === ACCOUNT_PROFILE_PATH ? new Response(null, { status: 401 }) : appAnswer),
+    );
+    startAccountReads();
+
+    await takeCollectionStartup(ACCOUNT_PROFILE_PATH)?.response;
+
+    expect(await sameOriginLearnerRead(path, 'ana')).toBe(appAnswer);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([ACCOUNT_PROFILE_PATH, path]);
+  });
+
+  it.each([
+    ['/Review/deck-7/start/', { topic: 'deck-7', includeNew: true }],
+    ['/review/set-4', { topic: 'set-4', includeNew: false }],
+  ])('reads the review batch for %s early', async (address, selection) => {
+    history.replaceState(null, '', address);
+    localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+    const batch = Response.json({ cards: [] });
+    const path = studyQueuePath(selection, false);
+    const { fetcher } = answerLearner('ana', { [path]: batch });
+    startAccountReads();
+
+    await takeCollectionStartup(ACCOUNT_PROFILE_PATH)?.response;
+
+    expect(await sameOriginLearnerRead(path, 'ana')).toBe(batch);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['/review/Deck-7', '/review/deck-0/start', '/review'])(
+    'starts no early reads for the review address %s, which names no topic the app accepts',
+    (address) => {
+      history.replaceState(null, '', address);
+      localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+      const { fetcher } = answerLearner('ana');
+      startAccountReads();
+
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(takeCollectionStartup(ACCOUNT_PROFILE_PATH)).toBeUndefined();
+    },
+  );
 
   it.each([
     ['offers a trial', { setKey: 'demo', trialAvailable: true }, true],

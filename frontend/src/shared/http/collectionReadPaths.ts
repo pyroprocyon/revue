@@ -19,6 +19,21 @@ export function savedSetsReadPath(limit: number, after?: string, group?: SavedSh
   return `/api/v1/me/saved-sets?${params}`;
 }
 
+export function studyQueuePath(
+  selection?: { topic: string; includeNew: boolean },
+  summaryOnly?: boolean,
+  pausedTopic?: string,
+) {
+  const params = new URLSearchParams();
+  if (selection) {
+    params.set('topic', selection.topic);
+    params.set('includeNew', String(selection.includeNew));
+  }
+  if (summaryOnly) params.set('summaryOnly', 'true');
+  if (pausedTopic) params.set('pausedTopic', pausedTopic);
+  return params.size ? `/api/v1/cards/due?${params}` : '/api/v1/cards/due';
+}
+
 export function collectionPath(collection: 'deck' | 'saved', id: string) {
   const prefix = collection === 'deck' ? '/api/v1/decks' : '/api/v1/me/saved-sets';
   return `${prefix}/${encodeURIComponent(id)}`;

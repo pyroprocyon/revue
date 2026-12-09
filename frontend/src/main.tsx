@@ -9,6 +9,7 @@ import { watchPhoneInstall } from './features/account/presentation/homeScreenIns
 import { watchKeyboardDismissal } from './app/keyboardDismissal';
 import { watchTouchFocus } from './app/touchFocus';
 import { watchPagePreloadErrors } from './shared/navigation/pageLoads';
+import { watchForAppUpdates } from './shared/navigation/appUpdate';
 import './index.css';
 
 const rootElement = document.getElementById('root');
@@ -24,6 +25,7 @@ watchPagePreloadErrors();
 preloadWorkspacePage(window.location);
 const queryClient = new QueryClient();
 const history = createBrowserHistory();
+watchForAppUpdates(history);
 
 createRoot(rootElement).render(
   <StrictMode>

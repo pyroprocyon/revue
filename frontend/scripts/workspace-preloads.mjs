@@ -24,6 +24,7 @@ import {
   TODAY_PATH,
   TRIAL_ROUTE,
   isPositiveLongId,
+  isReviewTopic,
 } from '../src/shared/navigation/paths.ts';
 import { SESSION_REVISION_KEY, SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint.ts';
 import {
@@ -35,8 +36,10 @@ import {
   collectionPath,
   libraryShelfQuery,
   savedSetsReadPath,
+  studyQueuePath,
 } from '../src/shared/http/collectionReadPaths.ts';
 import { SAVED_SET_LIMIT } from '../src/features/catalog/application/savedSetLimit.ts';
+import { pausedReviewKey } from '../src/features/study/presentation/pausedReviewKey.ts';
 import { startCollectionReads } from '../src/shared/http/collectionStartup.ts';
 import { PUBLIC_SESSION_PATH, REVIEWER_PREVIEW_META, trialCardsPath } from '../src/shared/http/publicReadPaths.ts';
 import { startPublicReads } from '../src/shared/http/publicStartup.ts';
@@ -154,6 +157,9 @@ export async function writeRoutePreloader(dist, manifest) {
     libraryPath: LIBRARY_PATH,
     deckListPath: DECK_LIST_PATH,
     savedSetLimit: SAVED_SET_LIMIT,
+    todayPath: TODAY_PATH,
+    reviewPattern: parameterPattern(REVIEW_TOPIC_ROUTE),
+    startPattern: parameterPattern(START_TOPIC_ROUTE),
   };
   const helpers = {
     validId: isPositiveLongId,
@@ -162,6 +168,9 @@ export async function writeRoutePreloader(dist, manifest) {
     query: cardBrowserQuery,
     shelf: libraryShelfQuery,
     savedSets: savedSetsReadPath,
+    studyQueue: studyQueuePath,
+    pausedKey: pausedReviewKey,
+    validTopic: isReviewTopic,
   };
   const helperSources = Object.entries(helpers).map(([key, helper]) => `${key}:${helper.toString()}`);
   const startReads = `(${startCollectionReads.toString()})(${JSON.stringify(startupConfig)},{${helperSources.join(',')}});`;

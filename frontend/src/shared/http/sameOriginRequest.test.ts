@@ -6,9 +6,18 @@ import {
   onOutdatedPage,
   onSessionMismatch,
   prepareCsrfToken,
+  sameOriginLearnerRead,
   sameOriginRequest,
   sameOriginWrite,
+  writesPending,
 } from './sameOriginRequest';
+import {
+  APP_BUILD_HEADER,
+  APP_BUILD_META,
+  differentServerBuild,
+  noteServerBuild,
+  onDifferentServerBuild,
+} from './appBuild';
 
 const tokenAnswer = (token: string) => Response.json({ token, headerName: 'X-XSRF-TOKEN' });
 const tokenRequests = (fetcher: ReturnType<typeof vi.fn>) =>
@@ -27,6 +36,57 @@ describe('same-origin requests', () => {
     expect(path).toBe('/api/v1/example');
     expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin', cache: 'no-store' });
     expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('notices an answer, including one started in the page head, that names a different build', async () => {
+    const pageBuild = 'aaaaaaaaaaaaaaaa';
+    const named = (build: string) => new Response(null, { headers: { [APP_BUILD_HEADER]: build } });
+    const tag = Object.assign(document.createElement('meta'), { name: APP_BUILD_META, content: pageBuild });
+    document.head.append(tag);
+    const noticed = vi.fn();
+    const stopNoticing = onDifferentServerBuild(noticed);
+    try {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(named(pageBuild)));
+      await sameOriginRequest('/api/v1/example');
+      expect(differentServerBuild()).toBeUndefined();
+
+      window.revueCollectionStartup = () => ({
+        controller: new AbortController(),
+        response: Promise.resolve(named('bbbbbbbbbbbbbbbb')),
+      });
+      await sameOriginLearnerRead('/api/v1/decks', 'ana');
+
+      expect(differentServerBuild()).toBe('bbbbbbbbbbbbbbbb');
+      expect(noticed).toHaveBeenCalledTimes(1);
+    } finally {
+      stopNoticing();
+      noteServerBuild(named(pageBuild));
+      tag.remove();
+      delete window.revueCollectionStartup;
+    }
+  });
+
+  it('counts a write as pending until its answer arrives', async () => {
+    let answer!: (response: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((path: string) =>
+        path === '/api/v1/auth/csrf'
+          ? Promise.resolve(tokenAnswer('pending'))
+          : new Promise<Response>((resolve) => {
+              answer = resolve;
+            }),
+      ),
+    );
+    forgetCsrfToken();
+
+    const write = sameOriginWrite('/api/v1/example', { method: 'POST' }, null);
+    expect(writesPending()).toBe(true);
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    answer(new Response());
+    await write;
+
+    expect(writesPending()).toBe(false);
   });
 
   it('combines caller cancellation with the request timeout', async () => {

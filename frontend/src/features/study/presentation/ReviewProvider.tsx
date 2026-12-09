@@ -33,16 +33,7 @@ export function useTodayQueueFor(username: string, selection?: ReviewSelection, 
   const client = useQueryClient();
   return useQuery({
     queryKey: todayKey(username, selection, pausedTopic),
-    queryFn: async () => {
-      const requestedAt = performance.now();
-      const queue = await gateway.queue(selection, true, pausedTopic);
-      const recoveryRefreshAfterMs = queue.recoveryRefreshAfterMs;
-      if (recoveryRefreshAfterMs == null) return queue;
-      return {
-        ...queue,
-        recoveryRefreshAfterMs: Math.max(0, recoveryRefreshAfterMs - (performance.now() - requestedAt)),
-      };
-    },
+    queryFn: () => gateway.queue(username, selection, true, pausedTopic),
     enabled,
     retry: false,
     networkMode: 'always',
@@ -106,7 +97,7 @@ export function useBatchQueue(selection: ReviewSelection) {
   const { username } = useOutletContext<{ username: string }>();
   return useQuery({
     queryKey: reviewKeys.batch(username, visit),
-    queryFn: () => gateway.queue(selection),
+    queryFn: () => gateway.queue(username, selection),
     enabled: !interactionsPaused,
     // Confirming the same account can resume this visit without fetching its batch again.
     staleTime: Infinity,

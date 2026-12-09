@@ -11,7 +11,7 @@ let dist: string;
 let publicDir: string;
 const chunk = 'assets/main-12345678.js';
 const manifest = { 'index.html': { file: chunk, isEntry: true } };
-const homepage = `<script type="module" src="/${chunk}"></script>`;
+const homepage = `<meta name="revue-build" content="0123456789abcdef" /><script type="module" src="/${chunk}"></script>`;
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'revue-dist-'));
@@ -73,6 +73,14 @@ it.each([
 ])('requires the homepage to load its declared local module', async (html) => {
   await writeFile(join(dist, 'index.html'), html);
   await expect(verifyDist(dist, publicDir, manifest)).rejects.toThrow('entry script');
+});
+
+it.each([
+  ['names another build', homepage.replace('0123456789abcdef', 'fedcba9876543210'), 'The app pages name different builds'],
+  ['names no build', `<script type="module" src="/${chunk}"></script>`, 'card-browser.html does not name its build'],
+])('rejects a card browser page that %s', async (_, page, problem) => {
+  await writeFile(join(dist, 'card-browser.html'), page);
+  await expect(verifyDist(dist, publicDir, manifest)).rejects.toThrow(problem);
 });
 
 it('rejects trailing bytes after a complete Brotli stream', async () => {
