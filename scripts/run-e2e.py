@@ -12,8 +12,9 @@ import subprocess
 import sys
 import uuid
 
-from local_docker import (OWNER_LABEL, docker, docker_output, docker_time, image_lease, owner_id,
-                          prune_leftover_stacks, prune_stopped_stacks, prune_unused_stack_images, use_local_engine)
+from local_docker import (COMPOSE_PROJECT_LABEL, OWNER_LABEL, docker, docker_output, docker_time, image_lease,
+                          owner_id, prune_leftover_stacks, prune_stopped_stacks, prune_unused_stack_images,
+                          stack_from_containers, use_local_engine)
 from process_control import defer_signals, process_group
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +24,8 @@ TEST_STACK_NAME = re.compile(TEST_STACK)
 TEST_DATA_VOLUME = re.compile(rf"({TEST_STACK})_data")
 BUILD_TIMEOUT = 600
 STACK_CLEANUP_TIMEOUT = 8
+STOPPED_TEST_STACK_LIFETIME = datetime.timedelta(hours=1)
+STOPPED_TEST_STACK_REMOVAL_TIMEOUT = 60
 CLEANUP_ERRORS = (OSError, LookupError, RuntimeError, TypeError, ValueError, subprocess.SubprocessError)
 INFORMATION_FLAGS = {"--list", "--help", "--version"}
 SHORT_INFORMATION_FLAG = re.compile(r"^-[^-]*[hV]")
@@ -46,7 +49,8 @@ def prune():
             owner = owner_id()
             now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
             cutoff = now - datetime.timedelta(days=1)
-            statuses = (cleanup_step(prune_idle_images, owner, cutoff), cleanup_step(prune_idle_volumes, owner, cutoff),
+            statuses = (cleanup_step(prune_stopped_test_stacks, owner, now),
+                        cleanup_step(prune_idle_images, owner, cutoff), cleanup_step(prune_idle_volumes, owner, cutoff),
                         cleanup_step(prune_stopped_stacks, owner, now), cleanup_step(prune_leftover_stacks, owner, now),
                         cleanup_step(prune_unused_stack_images, owner, now), cleanup_step(prune_old_cache))
             return next((status for status in statuses if status), 0)
@@ -83,20 +87,46 @@ def prune_idle_images(owner, cutoff):
     return status
 
 
-def prune_idle_volumes(owner, cutoff):
-    label = f"{OWNER_LABEL}={owner}"
-    candidates = docker_output("volume", "ls", "--filter", "dangling=true", "--filter", f"label={label}",
+def owned_test_data_volumes(owner, *, dangling=False):
+    only_dangling = ("--filter", "dangling=true") if dangling else ()
+    candidates = docker_output("volume", "ls", *only_dangling, "--filter", f"label={OWNER_LABEL}={owner}",
                                "--format", "{{.Name}}")
-    status = 0
     for volume in candidates.splitlines():
         match = TEST_DATA_VOLUME.fullmatch(volume)
         if not match:
             continue
         metadata = json.loads(docker_output("volume", "inspect", "--format", "{{json .}}", volume))
         labels = metadata.get("Labels") or {}
-        if (labels.get(OWNER_LABEL) != owner or labels.get("com.docker.compose.project") != match[1]
-                or labels.get("com.docker.compose.volume") != "data"):
+        if (labels.get(OWNER_LABEL) == owner and labels.get(COMPOSE_PROJECT_LABEL) == match[1]
+                and labels.get("com.docker.compose.volume") == "data"):
+            yield volume, match[1], metadata
+
+
+def prune_stopped_test_stacks(owner, now):
+    status = 0
+    # Only a test stack's data volume carries the owner label (frontend/e2e/compose.yaml); its containers don't.
+    for _volume, project, _metadata in owned_test_data_volumes(owner):
+        containers = containers_in_stack(project)
+        if not containers:
             continue
+        stack = stack_from_containers(project, containers)
+        if stack.running or now - stack.stopped_since < STOPPED_TEST_STACK_LIFETIME:
+            continue
+        print(f"Removing abandoned Revue E2E stack {project}, stopped since {stack.stopped_since:%Y-%m-%d %H:%M} UTC",
+              flush=True)
+        status = remove_test_stack(project, STOPPED_TEST_STACK_REMOVAL_TIMEOUT) or status
+    return status
+
+
+def containers_in_stack(project):
+    ids = docker_output("ps", "--all", "--quiet", "--no-trunc", "--filter",
+                        f"label={COMPOSE_PROJECT_LABEL}={project}").split()
+    return json.loads(docker_output("container", "inspect", *ids)) if ids else []
+
+
+def prune_idle_volumes(owner, cutoff):
+    status = 0
+    for volume, _project, metadata in owned_test_data_volumes(owner, dangling=True):
         try:
             created = datetime.datetime.fromisoformat(metadata["CreatedAt"].replace("Z", "+00:00"))
         except (KeyError, AttributeError, ValueError):
@@ -176,14 +206,19 @@ def remove_stacks_left_on(image):
     for project in sorted(set(filter(TEST_STACK_NAME.fullmatch, projects))):
         with contextlib.suppress(BrokenPipeError):
             print(f"Removing test stack {project}, left by the stopped browser tests", flush=True)
-        try:
-            removal = docker("compose", "--project-name", project, "down", "--volumes", "--timeout", "0",
-                             capture_output=True, timeout=STACK_CLEANUP_TIMEOUT)
-        except CLEANUP_ERRORS as error:
-            report_cleanup_problem(f"Unable to remove test stack {project}: {error}")
-            continue
-        if removal.returncode != 0:
-            report_cleanup_problem(f"Unable to remove test stack {project}: {removal.stderr.strip()}")
+        remove_test_stack(project, STACK_CLEANUP_TIMEOUT)
+
+
+def remove_test_stack(project, timeout):
+    try:
+        removal = docker("compose", "--project-name", project, "down", "--volumes", "--timeout", "0",
+                         capture_output=True, timeout=timeout)
+    except CLEANUP_ERRORS as error:
+        report_cleanup_problem(f"Unable to remove test stack {project}: {error}")
+        return 1
+    if removal.returncode != 0:
+        report_cleanup_problem(f"Unable to remove test stack {project}: {removal.stderr.strip()}")
+    return removal.returncode
 
 
 def run(command):
