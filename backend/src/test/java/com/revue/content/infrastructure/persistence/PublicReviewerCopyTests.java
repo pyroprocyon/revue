@@ -2,6 +2,7 @@ package com.revue.content.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.revue.content.application.PublicSetQueries;
 import com.revue.content.application.PublicSetQueries.IndexedSet;
@@ -15,6 +16,9 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -101,6 +105,43 @@ class PublicReviewerCopyTests {
     }
 
     @Test
+    void zeroLifetimeNeverServesTheOldCopyWhenReadsFail() {
+        var uncopied = new PublicReviewerCopy(database, clock, Duration.ZERO);
+        database.serve(reviewer(1, "history"));
+        uncopied.reviewer("history");
+        database.failing = true;
+
+        assertThatThrownBy(() -> uncopied.reviewer("history")).isInstanceOf(DataAccessResourceFailureException.class);
+
+        database.failing = false;
+        database.serve(reviewer(1, "history"), reviewer(2, "nature"));
+        assertThat(uncopied.reviewer("nature")).isPresent();
+        assertThat(database.reads).isEqualTo(3);
+    }
+
+    @Test
+    void visitorsWhoArriveDuringTheRefreshUseItsResult() throws Exception {
+        database.serve(reviewer(1, "history"));
+        database.holdReads();
+        var first = new FutureTask<>(() -> copy.reviewer("history"));
+        var second = new FutureTask<>(() -> copy.reviewer("history"));
+        try {
+            Thread.ofPlatform().start(first);
+            database.awaitReadStarted();
+            Thread waiting = Thread.ofPlatform().start(second);
+            await().pollInterval(Duration.ofMillis(5))
+                .atMost(Duration.ofSeconds(1))
+                .until(() -> waiting.getState() == Thread.State.BLOCKED);
+        } finally {
+            database.releaseReads();
+        }
+
+        assertThat(first.get(1, TimeUnit.SECONDS)).isPresent();
+        assertThat(second.get(1, TimeUnit.SECONDS)).isPresent();
+        assertThat(database.reads).isEqualTo(1);
+    }
+
+    @Test
     void negativeLifetimeIsRejected() {
         Duration negative = Duration.ofSeconds(-1);
 
@@ -123,6 +164,8 @@ class PublicReviewerCopyTests {
     }
 
     private static final class CountingQueries implements PublicSetQueries {
+        private final CountDownLatch readStarted = new CountDownLatch(1);
+        private CountDownLatch readRelease = new CountDownLatch(0);
         private List<Reviewer> reviewers = List.of();
         private int reads;
         private boolean failing;
@@ -131,13 +174,38 @@ class PublicReviewerCopyTests {
             reviewers = List.of(served);
         }
 
+        void holdReads() {
+            readRelease = new CountDownLatch(1);
+        }
+
+        void releaseReads() {
+            readRelease.countDown();
+        }
+
+        void awaitReadStarted() throws InterruptedException {
+            assertThat(readStarted.await(1, TimeUnit.SECONDS)).isTrue();
+        }
+
         @Override
         public List<Reviewer> reviewers(int firstCardCount) {
             reads++;
+            readStarted.countDown();
+            awaitRelease();
             if (failing) {
                 throw new DataAccessResourceFailureException("Database asleep");
             }
             return reviewers;
+        }
+
+        private void awaitRelease() {
+            try {
+                if (!readRelease.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("The test never released the held read");
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
+            }
         }
 
         @Override

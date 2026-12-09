@@ -10,7 +10,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.SimplePropertyRowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -31,8 +34,8 @@ class JdbcPublicSetQueries implements PublicSetQueries {
         + " and not s.save_allowed and s.set_key in (:keys) order by s.title, s.id";
     private static final String REVIEWERS = OVERVIEW_FIELDS + """
         , greatest(s.updated_at, (select max(c.updated_at) from cards c where c.set_id = s.id)) as last_modified,
-            first_cards.content_key, first_cards.question, first_cards.answer, first_cards.explanation,
-            first_cards.source
+            first_cards.question as sample_question, first_cards.content_key, first_cards.question,
+            first_cards.answer, first_cards.explanation, first_cards.source
         from sets s
         left join lateral (
             select c.content_key, c.question, c.answer, c.explanation, c.source, c.position, c.id
@@ -42,6 +45,7 @@ class JdbcPublicSetQueries implements PublicSetQueries {
         where s.retired_at is null
         order by s.title, s.id, first_cards.position, first_cards.id
         """;
+    private static final RowMapper<Overview> OVERVIEW_ROW = new SimplePropertyRowMapper<>(Overview.class);
     private final JdbcClient jdbc;
 
     JdbcPublicSetQueries(JdbcClient jdbc) {
@@ -92,7 +96,8 @@ class JdbcPublicSetQueries implements PublicSetQueries {
             long id = rows.getLong("id");
             ReviewerRows reviewer = reviewers.get(id);
             if (reviewer == null) {
-                reviewer = ReviewerRows.read(rows);
+                var overview = Objects.requireNonNull(OVERVIEW_ROW.mapRow(rows, rows.getRow()));
+                reviewer = new ReviewerRows(overview, rows.getObject("last_modified", OffsetDateTime.class));
                 reviewers.put(id, reviewer);
             }
             reviewer.addCard(rows);
@@ -100,36 +105,20 @@ class JdbcPublicSetQueries implements PublicSetQueries {
         return reviewers.values().stream().map(ReviewerRows::reviewer).toList();
     }
 
-    private record ReviewerRows(
-        long id,
-        String setKey,
-        String title,
-        String description,
-        String publisherName,
-        String subject,
-        long cardCount,
-        boolean saveAllowed,
-        OffsetDateTime lastModified,
-        List<TrialCards.TrialCard> cards) {
+    private static final class ReviewerRows {
+        private final Overview overview;
+        private final OffsetDateTime lastModified;
+        private final List<TrialCards.TrialCard> firstCards = new ArrayList<>();
 
-        static ReviewerRows read(ResultSet rows) throws SQLException {
-            return new ReviewerRows(
-                rows.getLong("id"),
-                rows.getString("set_key"),
-                rows.getString("title"),
-                rows.getString("description"),
-                rows.getString("publisher_name"),
-                rows.getString("subject"),
-                rows.getLong("card_count"),
-                rows.getBoolean("save_allowed"),
-                rows.getObject("last_modified", OffsetDateTime.class),
-                new ArrayList<>());
+        ReviewerRows(Overview overview, OffsetDateTime lastModified) {
+            this.overview = overview;
+            this.lastModified = lastModified;
         }
 
         void addCard(ResultSet rows) throws SQLException {
             String key = rows.getString("content_key");
             if (key != null) {
-                cards.add(
+                firstCards.add(
                     new TrialCards.TrialCard(
                         key,
                         rows.getString("question"),
@@ -140,18 +129,8 @@ class JdbcPublicSetQueries implements PublicSetQueries {
         }
 
         Reviewer reviewer() {
-            String sampleQuestion = cards.isEmpty() ? null : cards.getFirst().question();
-            var overview = new Overview(
-                id,
-                setKey,
-                title,
-                description,
-                publisherName,
-                subject,
-                cardCount,
-                saveAllowed,
-                sampleQuestion);
-            return new Reviewer(overview, new TrialCards(title, publisherName, cards), lastModified);
+            var trial = new TrialCards(overview.title(), overview.publisherName(), firstCards);
+            return new Reviewer(overview, trial, lastModified);
         }
     }
 }
