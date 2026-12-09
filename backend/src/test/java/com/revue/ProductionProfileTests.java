@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.revue.identity.AccountFixtures;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -14,6 +15,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,9 +39,18 @@ class ProductionProfileTests {
     @Autowired
     private CookieSerializer cookieSerializer;
 
+    @Autowired
+    private Environment environment;
+
     @Test
     void theSessionCookieIsSecureBehindThePlainHttpProxy() {
         assertThat(SessionAndPoolSettingsTests.writeSessionCookie(cookieSerializer)).contains("Secure");
+    }
+
+    @Test
+    void publicReviewerPagesAndTrialsComeFromAnHourLongCopy() {
+        assertThat(environment.getRequiredProperty("revue.public-reviewers.copy-lifetime", Duration.class))
+            .isEqualTo(Duration.ofHours(1));
     }
 
     @Test

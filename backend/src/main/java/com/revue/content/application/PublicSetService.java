@@ -14,9 +14,11 @@ public class PublicSetService {
     private static final List<String> ONBOARDING_KEYS = List
         .of("philippine-history", "philippine-nature", "weather-and-disasters");
     private final PublicSetQueries queries;
+    private final PublicReviewers reviewers;
 
-    public PublicSetService(PublicSetQueries queries) {
+    public PublicSetService(PublicSetQueries queries, PublicReviewers reviewers) {
         this.queries = queries;
+        this.reviewers = reviewers;
     }
 
     public CatalogPage list(
@@ -47,7 +49,7 @@ public class PublicSetService {
     }
 
     public List<PublicSetQueries.IndexedSet> indexedSets() {
-        return queries.indexedSets();
+        return reviewers.indexedSets();
     }
 
     public List<PublicSetSummary> onboarding() {
@@ -55,7 +57,7 @@ public class PublicSetService {
     }
 
     public Optional<PublicSetSummary.Preview> summary(String setKey) {
-        return queries.summary(setKey).map(PublicSetService::previewOf);
+        return reviewers.reviewer(setKey).map(reviewer -> previewOf(reviewer.overview()));
     }
 
     /** Resolves a canonical short code to an active public set. */
@@ -68,7 +70,7 @@ public class PublicSetService {
             if (id <= 0 || !Long.toString(id, 36).equals(code)) {
                 return Optional.empty();
             }
-            return queries.summaryById(id).map(PublicSetService::previewOf);
+            return reviewers.reviewer(id).map(reviewer -> previewOf(reviewer.overview()));
         } catch (NumberFormatException _) {
             return Optional.empty();
         }
@@ -76,7 +78,9 @@ public class PublicSetService {
 
     /** Returns a trial only when the set has the full required number of cards. */
     public Optional<TrialCards> trialCards(String setKey) {
-        return queries.trialCards(setKey, TRIAL_CARD_COUNT).filter(result -> result.cards().size() == TRIAL_CARD_COUNT);
+        return reviewers.reviewer(setKey)
+            .map(PublicSetQueries.Reviewer::firstCards)
+            .filter(trial -> trial.cards().size() == TRIAL_CARD_COUNT);
     }
 
     private static PublicSetSummary summaryOf(PublicSetQueries.Overview set) {

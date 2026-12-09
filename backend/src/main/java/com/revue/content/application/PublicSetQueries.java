@@ -2,7 +2,6 @@ package com.revue.content.application;
 
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /** Read port: projections avoid loading entire publication aggregates for public browsing. */
@@ -28,6 +27,13 @@ public interface PublicSetQueries {
     record IndexedSet(String setKey, String title, String description, OffsetDateTime lastModified) {
     }
 
+    /** An active set's preview, its first active cards and the last time its details or cards changed. */
+    record Reviewer(Overview overview, TrialCards firstCards, OffsetDateTime lastModified) {
+        public IndexedSet indexed() {
+            return new IndexedSet(overview.setKey(), overview.title(), overview.description(), lastModified);
+        }
+    }
+
     /** Lists at most limit sets after the alphabetical cursor, with active card counts. */
     List<Overview> list(
         String afterTitle,
@@ -39,17 +45,8 @@ public interface PublicSetQueries {
 
     List<Subject> subjects();
 
-    /** Every active set, ordered by title like the catalog. */
-    List<IndexedSet> indexedSets();
-
     List<Overview> onboarding(List<String> keys);
 
-    /** Finds an available set by its stable key. */
-    Optional<Overview> summary(String setKey);
-
-    /** Finds an available set by its permanent public identifier. */
-    Optional<Overview> summaryById(long id);
-
-    /** Loads at most the requested number of active trial cards. */
-    Optional<TrialCards> trialCards(String setKey, int limit);
+    /** Every active set with at most the requested number of its first active cards, ordered by title. */
+    List<Reviewer> reviewers(int firstCardCount);
 }
