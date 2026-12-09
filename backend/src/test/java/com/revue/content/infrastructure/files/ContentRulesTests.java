@@ -14,11 +14,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Publishing rules for shared sets: a question, answer and source are required. Explanations and up to two distinct key
- * ideas are optional but follow the rules when written. Keys are unique across files, and a set cannot repeat a
- * question. Each case breaks one rule of a valid file.
+ * Publishing rules for shared sets: a question, answer and source are required. Explanations and memory hooks are
+ * optional but follow the rules when written. A web address in a source must use https and name its site by a plain
+ * domain. Keys are unique across files, and a set cannot repeat a question. Each case breaks one rule of a valid file.
  */
 class ContentRulesTests {
 
@@ -87,6 +88,25 @@ class ContentRulesTests {
                 "    source: A plain source.",
                 "    source: " + "x".repeat(501),
                 "source is longer than 500 characters"),
+            brokenSource("http address", "Example: http://www.example.com/page", "must start with https://"),
+            brokenSource("upper-case http address", "HTTP://EXAMPLE.ORG", "must start with https://"),
+            brokenSource("www address without https", "Example: www.example.com/page", "must start with https://"),
+            brokenSource("address inside a mail address", "Write to me@www.example.com", "must start with https://"),
+            brokenSource(
+                "second address over http",
+                "Example: https://www.example.com and http://example.org",
+                "address http://example.org must start with https://"),
+            brokenSource(
+                "address with a user name",
+                "Wikipedia: https://www.wikipedia.org@evil.example/login",
+                "must name its site by a domain"),
+            brokenSource("IP address", "Router: https://192.168.0.1/admin", "must name its site by a domain"),
+            brokenSource("one-word host", "Notes: https://localhost/page", "must name its site by a domain"),
+            brokenSource("address with a port", "https://www.example.com:8443/page", "must name its site by a domain"),
+            brokenSource(
+                "lookalike Cyrillic letter",
+                "Wikipedia: https://www.wikipediа.org",
+                "must name its site by a domain"),
             broken("missing subject", "subject: Science\n", "", "subject is missing"),
             broken("blank question", "question: What is one?", "question: ' '", "question must not be blank"),
             broken(
@@ -126,6 +146,26 @@ class ContentRulesTests {
 
         assertThat(problemsFor(VALID, other))
             .anySatisfy(problem -> assertThat(problem).contains("set_key test-set is also used in file-0.yaml"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Book, page 12",
+        "ASEAN Centre for Biodiversity: https://www.aseanbiodiversity.org/asean-heritage-parks/mt-apo/",
+        "PAGASA (https://www.pagasa.dost.gov.ph).", "See https://example.org, page 3",
+        "HTTPS://WWW.EXAMPLE.ORG/Page?q=1#top", "Two sites: https://example.org and https://www.example.com/a_(b)",
+        "\"Noli Me Tangere\": https://example.org/noli"})
+    void sourcesWithoutAddressesOrWithHttpsDomainAddressesArePublished(String source) {
+        assertThat(problemsFor(withSource(source))).isEmpty();
+    }
+
+    private static Arguments brokenSource(String rule, String source, String expectedProblem) {
+        return Arguments.of(rule, withSource(source), expectedProblem);
+    }
+
+    private static String withSource(String source) {
+        String yaml = VALID.replace("    source: A plain source.", "    source: '" + source + "'");
+        assertThat(yaml).isNotEqualTo(VALID);
+        return yaml;
     }
 
     private static Arguments broken(String rule, String find, String replaceWith, String expectedProblem) {
