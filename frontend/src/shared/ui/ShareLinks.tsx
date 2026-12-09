@@ -48,6 +48,7 @@ export function ShareLinks({ title, path }: Readonly<ShareLinksProps>) {
 
   async function share() {
     try {
+      // oxlint-disable-next-line revue/browser-support -- Share appears only when canShare found navigator.share.
       await navigator.share({ title, url: link });
     } catch {
       // Closing the share sheet also rejects. Nothing to report: Copy link is still there.

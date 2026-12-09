@@ -34,6 +34,7 @@ function request(path: string, init: RequestInit): Promise<Response> {
 }
 
 function requestSignal(signal?: AbortSignal | null) {
+  // oxlint-disable-next-line revue/browser-support -- Chrome and Edge before 124 abort with AbortError, not TimeoutError, and nothing reads the name.
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }

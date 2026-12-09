@@ -134,6 +134,7 @@ function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: bo
         >
           <Menu aria-hidden="true" size={24} />
         </button>
+        {/* oxlint-disable-next-line revue/browser-support -- Safari on iOS before 18.3 closes it on an outside tap only while the page listens for pointerdown, which touchFocus.ts does. */}
         <nav id={menuId} popover="auto" aria-label="Menu" className="landing-menu-links rounded-card">
           <HowItWorksLink leading={<LandingMenuIcon icon={BookOpen} />} />
           {showAccountLinks && (
@@ -165,6 +166,7 @@ function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: bo
         >
           <SunMoon aria-hidden="true" size={22} />
         </button>
+        {/* oxlint-disable-next-line revue/browser-support -- Safari on iOS before 18.3 closes it on an outside tap only while the page listens for pointerdown, which touchFocus.ts does. */}
         <div id={appearancePanelId} popover="auto" className="landing-appearance-panel rounded-card">
           <p id={appearanceTitleId} className="landing-appearance-title">
             Appearance

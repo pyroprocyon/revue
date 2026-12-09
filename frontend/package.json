@@ -31,6 +31,7 @@
     "react-router": "8.5.1"
   },
   "devDependencies": {
+    "@mdn/browser-compat-data": "8.1.12",
     "@playwright/test": "1.65.0",
     "@resvg/resvg-js": "2.6.2",
     "@tailwindcss/vite": "4.3.4",
