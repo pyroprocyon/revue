@@ -38,7 +38,7 @@ describe('App', () => {
 
       await act(async () =>
         finish(
-          session === 'unavailable' ? jsonResponse(503) : jsonResponse(200, { signedIn: session === 'signed-in' }),
+          session === 'unavailable' ? jsonResponse(500) : jsonResponse(200, { signedIn: session === 'signed-in' }),
         ),
       );
       expect(

@@ -143,3 +143,33 @@ describe('signup invitation', () => {
     await expect(httpAccount.hasSignupGrant()).resolves.toBe(true);
   });
 });
+
+describe('session checks while the database wakes', () => {
+  it('confirms the public and private session checks after a 503', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ signedIn: true }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ username: 'student' }));
+    vi.stubGlobal('fetch', request);
+    const { httpAccount } = await import('./httpAccount');
+    vi.useFakeTimers();
+    try {
+      const signedIn = httpAccount.signedIn();
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect(signedIn).resolves.toBe(true);
+      const current = httpAccount.current();
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect(current).resolves.toEqual({ username: 'student' });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(request.mock.calls.map(([path]) => path)).toEqual([
+      '/api/v1/auth/session',
+      '/api/v1/auth/session',
+      '/api/v1/me',
+      '/api/v1/me',
+    ]);
+  });
+});
