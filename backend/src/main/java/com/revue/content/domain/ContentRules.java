@@ -1,11 +1,14 @@
 package com.revue.content.domain;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -35,6 +38,22 @@ public final class ContentRules {
     private static final int MAX_MEMORY_HOOK = 300;
 
     private static final int MAX_SOURCE = 500;
+
+    private static final Pattern WEB_ADDRESS = Pattern
+        .compile("(?:https?://|www\\.)\\S++", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
+
+    private static final String HTTPS = "https://";
+
+    private static final String NOT_A_DOMAIN_NAME = " must name its site by a domain such as www.example.org, "
+        + "written in English letters, with no user name, port or IP address";
+
+    private static final Pattern END_OF_HOST = Pattern.compile("[/?#]");
+
+    private static final String MARKS_AFTER_AN_ADDRESS = ".,;:!?\"'…。，、)]}>”’»";
+
+    private static final Pattern HOST_LABEL = Pattern.compile("[a-z0-9_-]++");
+
+    private static final Pattern TOP_LEVEL_DOMAIN = Pattern.compile("[a-z][a-z0-9-]++");
 
     private ContentRules() {
     }
@@ -71,6 +90,7 @@ public final class ContentRules {
                 checkOptionalText(card.explanation(), MAX_EXPLANATION, label + ": explanation", problems);
                 checkOptionalText(card.memoryHook(), MAX_MEMORY_HOOK, label + ": memory_hook", problems);
                 checkText(card.source(), MAX_SOURCE, label + ": source", problems);
+                checkSourceAddresses(card.source(), label + ": source", problems);
             }
         }
     }
@@ -96,6 +116,41 @@ public final class ContentRules {
         } else if (text.length() > maxLength) {
             problems.add(label + " is longer than " + maxLength + " characters");
         }
+    }
+
+    /**
+     * Every learner who opens a shared set sees its source links, so each address must open over https and name its
+     * site by a plain domain. A user name, port, IP address or lookalike letter can open a different site from the one
+     * the text appears to name.
+     */
+    private static void checkSourceAddresses(@Nullable String source, String label, List<String> problems) {
+        if (source == null) {
+            return;
+        }
+        Matcher addresses = WEB_ADDRESS.matcher(source);
+        while (addresses.find()) {
+            String address = addresses.group();
+            if (!address.regionMatches(true, 0, HTTPS, 0, HTTPS.length())) {
+                problems.add(label + " address " + address + " must start with " + HTTPS);
+            } else if (!isDomainName(hostOf(address))) {
+                problems.add(label + " address " + address + NOT_A_DOMAIN_NAME);
+            }
+        }
+    }
+
+    private static String hostOf(String httpsAddress) {
+        String host = END_OF_HOST.split(httpsAddress.substring(HTTPS.length()), 2)[0];
+        while (!host.isEmpty() && MARKS_AFTER_AN_ADDRESS.indexOf(host.charAt(host.length() - 1)) >= 0) {
+            host = host.substring(0, host.length() - 1);
+        }
+        return host.toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean isDomainName(String host) {
+        String[] labels = host.split("\\.", -1);
+        return labels.length > 1
+            && Arrays.stream(labels).allMatch(HOST_LABEL.asMatchPredicate())
+            && TOP_LEVEL_DOMAIN.matcher(labels[labels.length - 1]).matches();
     }
 
     /** Rejects moving an existing card key into another published set. */
