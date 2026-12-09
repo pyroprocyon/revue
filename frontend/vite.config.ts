@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { minifySync } from 'rolldown/utils';
 import { loadEnv, type Plugin } from 'vite';
 import { configDefaults, defineConfig } from 'vitest/config';
+import supportedBrowsers from './supported-browsers.json' with { type: 'json' };
 import { appearanceStartupScript } from './src/shared/ui/appearance.ts';
 
 const APPEARANCE_MARKER = '<!-- appearance -->';
@@ -46,9 +47,11 @@ const STUDY_LAYOUT_PARTS = /[\\/]src[\\/]features[\\/]study[\\/]presentation[\\/
 const FORM_FIELDS =
   /[\\/]src[\\/](?:features[\\/]catalog[\\/]presentation[\\/]TextField|shared[\\/]ui[\\/](?:FieldLayout|TextareaMirror))\.tsx$/;
 
-// Revue supports iPhones on iOS 17.4 and newer. Safari, Chrome and Edge first shipped AbortSignal.any in 17.4 and 116,
-// and Tailwind 4 needs Firefox 128.
-const OLDEST_SUPPORTED_BROWSERS = ['chrome116', 'edge116', 'firefox128', 'safari17.4', 'ios17.4'];
+// The iOS version in supported-browsers.json is the maintainer's decision, and Tailwind 4 needs Firefox 128 or newer.
+const BUILD_TARGET_NAMES: Partial<Record<string, string>> = { safari_ios: 'ios' };
+const BUILD_TARGET = Object.entries(supportedBrowsers).map(
+  ([browser, version]) => `${BUILD_TARGET_NAMES[browser] ?? browser}${version}`,
+);
 
 // Development keeps React Fast Refresh. Browser checks exercise the smaller packaged renderer.
 export default defineConfig(({ command, mode }) => {
@@ -70,7 +73,7 @@ export default defineConfig(({ command, mode }) => {
             ],
           },
     build: {
-      target: OLDEST_SUPPORTED_BROWSERS,
+      target: BUILD_TARGET,
       rolldownOptions: {
         output: {
           codeSplitting: {

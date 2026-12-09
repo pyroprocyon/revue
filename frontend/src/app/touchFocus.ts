@@ -2,6 +2,8 @@ export function watchTouchFocus() {
   const root = document.documentElement;
   const { dataset } = root;
   root.toggleAttribute('data-touch-focus', matchMedia('(pointer: coarse)').matches);
+  // Safari on iOS before 18.3 also closes an open popover on an outside tap only while the page listens for
+  // pointerdown (https://webkit.org/b/267688).
   document.addEventListener(
     'pointerdown',
     (event) => {

@@ -24,5 +24,22 @@
     "coverage/**",
     "playwright-report/**",
     "test-results/**"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "src/**/*.{ts,tsx,mjs}"
+      ],
+      "excludeFiles": [
+        "src/**/*.test.{ts,tsx}",
+        "src/test/**"
+      ],
+      "jsPlugins": [
+        "./scripts/browser-support-lint.mjs"
+      ],
+      "rules": {
+        "revue/browser-support": "error"
+      }
+    }
   ]
 }
