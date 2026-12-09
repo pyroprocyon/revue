@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import { Outlet, useOutletContext } from 'react-router';
 import { destructiveGlassOutlineButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { useWorkspaceBlocker } from '../../../shared/navigation/WorkspaceRouter';
+import { holdUnsavedWork } from '../../../shared/navigation/unsavedWork';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 
 type DraftGuard = {
@@ -48,12 +49,16 @@ export function UnsavedDeckChanges() {
   const promptKey = blocker.pending?.location.key ?? 'confirm';
 
   useEffect(() => {
+    const unsaved = () => drafts.current.size > 0;
     function warnOnUnload(event: BeforeUnloadEvent) {
-      if (drafts.current.size === 0) return;
-      event.preventDefault();
+      if (unsaved()) event.preventDefault();
     }
     window.addEventListener('beforeunload', warnOnUnload);
-    return () => window.removeEventListener('beforeunload', warnOnUnload);
+    const releaseUnsavedWork = holdUnsavedWork(unsaved);
+    return () => {
+      window.removeEventListener('beforeunload', warnOnUnload);
+      releaseUnsavedWork();
+    };
   }, []);
 
   function stay() {

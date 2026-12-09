@@ -89,6 +89,30 @@ describe('same-origin requests', () => {
     expect(writesPending()).toBe(false);
   });
 
+  it.each([
+    ['POST', true],
+    ['GET', false],
+  ])('counts a %s sent without a write token as pending: %s', async (method, pending) => {
+    let answer!: (response: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = resolve;
+          }),
+      ),
+    );
+
+    const sent = sameOriginRequest('/api/v1/auth/logout', { method });
+    expect(writesPending()).toBe(pending);
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    answer(new Response());
+    await sent;
+
+    expect(writesPending()).toBe(false);
+  });
+
   it('combines caller cancellation with the request timeout', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response());
     vi.stubGlobal('fetch', fetcher);

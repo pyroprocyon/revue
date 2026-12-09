@@ -1,30 +1,28 @@
 import type { History } from 'history';
 import { differentServerBuild, onDifferentServerBuild } from '../http/appBuild';
 import { writesPending } from '../http/sameOriginRequest';
+import { isTextEntryField } from '../ui/textEntryField';
 import { toast } from '../ui/toast';
 import { browserRoutes } from './paths';
+import { unsavedWorkHeld } from './unsavedWork';
 
 const ARRIVAL_WINDOW_MS = 10_000;
 const RELOAD_RETRY_MS = 10 * 60_000;
 const RELOAD_KEY = 'revue.build-reload';
 const TOUCH_EVENTS = ['pointerdown', 'keydown'];
-const TEXT_INPUT_TYPES = new Set(['text', 'search', 'email', 'url', 'tel', 'password', 'number']);
 const focusedPages = Object.values(browserRoutes.focusedPages).map(
   (route) => new RegExp(`^${route.replace(/:\w+/g, '[^/]+')}/?$`, 'i'),
 );
 
 /**
- * A reload must not cost the learner a review in progress, typed text or a tap. A page learns the server's build only
- * from its API answers, and the page a learner just arrived at is often the first to reveal it.
+ * A reload must not cost the learner a review in progress, unsaved work, typed text or a tap, including a tap made
+ * before they left the app. A page learns the server's build only from its API answers, and the page a learner just
+ * arrived at or returned to is often the first to reveal it.
  */
 export function watchForAppUpdates(history: History, reload = () => window.location.reload()) {
   let pathname = history.location.pathname;
   let arrivedAt = performance.now();
   let touched = false;
-  function arrive() {
-    arrivedAt = performance.now();
-    touched = false;
-  }
   function loadWhileUntouched() {
     const justArrived = document.visibilityState === 'visible' && performance.now() - arrivedAt <= ARRIVAL_WINDOW_MS;
     if (!justArrived || touched || focusedPages.some((page) => page.test(pathname)) || textEntered()) return;
@@ -32,7 +30,7 @@ export function watchForAppUpdates(history: History, reload = () => window.locat
   }
   function returnToPage() {
     if (document.visibilityState !== 'visible') return;
-    arrive();
+    arrivedAt = performance.now();
     loadWhileUntouched();
   }
   function touch() {
@@ -41,7 +39,8 @@ export function watchForAppUpdates(history: History, reload = () => window.locat
   const stopFollowingPages = history.listen(({ location }) => {
     if (location.pathname === pathname) return;
     pathname = location.pathname;
-    arrive();
+    arrivedAt = performance.now();
+    touched = false;
     loadServerBuild(reload);
   });
   const stopNoticingBuilds = onDifferentServerBuild(loadWhileUntouched);
@@ -57,27 +56,44 @@ export function watchForAppUpdates(history: History, reload = () => window.locat
 
 function loadServerBuild(reload: () => void) {
   const build = differentServerBuild();
-  if (!build || writesPending() || toast.getSnapshot().length > 0 || !claimReload(build)) return;
+  if (!build || writesPending() || unsavedWorkHeld() || toast.getSnapshot().length > 0 || !claimReload(build)) return;
   reload();
 }
 
 /**
- * While an old and a new server both answer during a deploy, a reloaded page can still come from the old one. One
- * reload per build within the retry window keeps that from repeating on every page change.
+ * While an old and a new server both answer during a deploy, a reloaded page can come from either one. One reload
+ * into each build within the retry window keeps a page from switching back and forth between them.
  */
 function claimReload(build: string) {
   try {
-    const [lastBuild, lastAt] = (sessionStorage.getItem(RELOAD_KEY) ?? '').split(' ');
-    if (lastBuild === build && Date.now() - Number(lastAt) < RELOAD_RETRY_MS) return false;
-    sessionStorage.setItem(RELOAD_KEY, `${build} ${Date.now()}`);
+    const now = Date.now();
+    const recent = recentReloads(sessionStorage.getItem(RELOAD_KEY), now);
+    if (Object.hasOwn(recent, build)) return false;
+    sessionStorage.setItem(RELOAD_KEY, JSON.stringify({ ...recent, [build]: now }));
     return true;
   } catch {
     return false;
   }
 }
 
+function recentReloads(stored: string | null, now: number): Record<string, number> {
+  const reloads = parsedOrEmpty(stored);
+  return Object.fromEntries(
+    Object.entries(reloads).filter(([, at]) => typeof at === 'number' && at <= now && now - at < RELOAD_RETRY_MS),
+  );
+}
+
+function parsedOrEmpty(stored: string | null): object {
+  try {
+    const parsed: unknown = JSON.parse(stored ?? '{}');
+    return typeof parsed === 'object' && parsed !== null ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 function textEntered() {
-  return Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')).some(
-    (field) => (field instanceof HTMLTextAreaElement || TEXT_INPUT_TYPES.has(field.type)) && field.value.trim() !== '',
+  return Array.from(document.querySelectorAll('input, textarea')).some(
+    (field) => isTextEntryField(field) && field.value.trim() !== '',
   );
 }

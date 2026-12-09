@@ -1,25 +1,61 @@
-import { test, expect } from './fixtures';
+import { randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
+import { test, expect, registrationHeaders } from './fixtures';
 
-test('an open page loads a newer server build when the next page reveals it, once per build', async ({ page }) => {
-  let serverBuild: string | undefined;
+const NEW_BUILD = 'ffffffffffffffff';
+
+async function answerWithBuild(page: Page, build: () => string | undefined) {
   await page.route('**/api/**', async (route) => {
     const response = await route.fetch();
-    const headers = serverBuild ? { ...response.headers(), 'x-revue-build': serverBuild } : response.headers();
+    const server = build();
+    const headers = server ? { ...response.headers(), 'x-revue-build': server } : response.headers();
     await route.fulfill({ response, headers });
   });
+}
+
+function countPageLoads(page: Page) {
   const pageLoads: string[] = [];
   page.on('request', (request) => {
     if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
       pageLoads.push(new URL(request.url()).pathname);
     }
   });
+  return pageLoads;
+}
+
+function newBuildAnswer(page: Page) {
+  return page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.startsWith('/api/') && response.headers()['x-revue-build'] === NEW_BUILD,
+  );
+}
+
+function reloadRecord(page: Page) {
+  return page.evaluate(() => sessionStorage.getItem('revue.build-reload'));
+}
+
+async function leaveAndReturn(page: Page) {
+  await page.evaluate(() => {
+    let state: DocumentVisibilityState = 'hidden';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => state === 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    state = 'visible';
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  });
+}
+
+test('an open page loads a newer server build when the next page reveals it, once per build', async ({ page }) => {
+  let serverBuild: string | undefined;
+  await answerWithBuild(page, () => serverBuild);
+  const pageLoads = countPageLoads(page);
   const preview = page.getByRole('heading', { name: 'Philippine History', exact: true });
   const tryTrial = page.getByRole('link', { name: 'Try 5 cards', exact: true });
   const firstQuestion = page.getByRole('button', { name: 'Show answer', exact: true });
 
   await page.goto('/sets/philippine-history');
   await expect(tryTrial).toBeVisible();
-  serverBuild = 'ffffffffffffffff';
+  serverBuild = NEW_BUILD;
   await tryTrial.click();
   await expect.poll(() => pageLoads).toEqual(['/sets/philippine-history', '/sets/philippine-history/try']);
   await expect(firstQuestion).toBeVisible();
@@ -29,6 +65,83 @@ test('an open page loads a newer server build when the next page reveals it, onc
   await tryTrial.click();
   await expect(firstQuestion).toBeVisible();
   expect(pageLoads).toHaveLength(2);
+});
+
+test('a trial the learner started keeps its place when they return to the app after a deploy', async ({ page }) => {
+  let serverBuild: string | undefined;
+  await answerWithBuild(page, () => serverBuild);
+  const pageLoads = countPageLoads(page);
+  const showAnswer = page.getByRole('button', { name: 'Show answer', exact: true });
+  await page.goto('/sets/philippine-history/try');
+  await showAnswer.click();
+  await expect(showAnswer).toHaveCount(0);
+
+  serverBuild = NEW_BUILD;
+  const revealed = newBuildAnswer(page);
+  await leaveAndReturn(page);
+  await revealed;
+
+  await expect(showAnswer).toHaveCount(0);
+  expect(await reloadRecord(page)).toBeNull();
+  expect(pageLoads).toEqual(['/sets/philippine-history/try']);
+  await page.getByRole('button', { name: 'Exit trial' }).click();
+  await expect.poll(() => pageLoads).toEqual(['/sets/philippine-history/try', '/sets/philippine-history']);
+});
+
+test('discarding an unsaved card edit after a deploy moves on without a browser leave warning', async ({
+  page,
+  pilot,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const username = `deck_${randomUUID().slice(0, 16)}`;
+  const registration = await page.request.post(`${pilot.origin}/api/v1/auth/register`, {
+    form: { username, password: 'kanjii' },
+    headers: await registrationHeaders(page.request, pilot.origin),
+  });
+  await expect(registration).toBeOK();
+  const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
+  const headers = { [headerName]: token, 'X-Revue-Learner': username };
+  const deck = await page.request.post('/api/v1/decks', { headers, data: { title: 'Update checks' } });
+  const { id }: { id: string } = await deck.json();
+  const imported = await page.request.post(`/api/v1/decks/${id}/import`, {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+    data: { cards: [{ question: 'Saved question', answer: 'Saved answer' }] },
+  });
+  expect(imported.status()).toBe(201);
+
+  let serverBuild: string | undefined;
+  await answerWithBuild(page, () => serverBuild);
+  const pageLoads = countPageLoads(page);
+  const leaveWarnings: string[] = [];
+  page.on('dialog', async (dialog) => {
+    leaveWarnings.push(dialog.type());
+    await dialog.dismiss();
+  });
+  await page.goto(`/library/decks/${id}`);
+  await page
+    .locator('[data-card-row]')
+    .filter({ has: page.getByText('Saved question', { exact: true }) })
+    .click();
+  await page.getByRole('button', { name: 'Edit card', exact: true }).click();
+  await page.getByLabel('Answer', { exact: true }).fill('Changed answer');
+
+  serverBuild = NEW_BUILD;
+  const revealed = newBuildAnswer(page);
+  await leaveAndReturn(page);
+  await revealed;
+  await page.getByRole('link', { name: 'Today', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Discard your changes?' })
+    .getByRole('button', { name: 'Discard changes', exact: true })
+    .click();
+
+  await expect(page).toHaveURL(/\/today$/);
+  expect(await reloadRecord(page)).toBeNull();
+  expect(leaveWarnings).toEqual([]);
+  expect(pageLoads).toEqual([`/library/decks/${id}`]);
+  await page.getByRole('link', { name: 'Library', exact: true }).click();
+  await expect.poll(() => pageLoads).toEqual([`/library/decks/${id}`, '/library']);
+  expect(leaveWarnings).toEqual([]);
 });
 
 test('API answers, refusals included, name the build of the page the server sends', async ({ page }) => {

@@ -198,7 +198,7 @@ export function startCollectionReads(
   if (queuePathFor) {
     const request = track(studyQueueKey, (signal) =>
       learner.then((username) => {
-        if (!username || !matchingVisit() || requests.get(studyQueueKey) !== request) return undefined;
+        if (!username || !matchingVisit() || signal.aborted) return undefined;
         const path = queuePathFor(username);
         requests.delete(studyQueueKey);
         requests.set(path, request);
