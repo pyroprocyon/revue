@@ -22,6 +22,7 @@ TEST_STACK = r"revue-e2e-(?:chromium|firefox|webkit)-[0-9a-f]{8}-[0-9a-f]{3}"
 TEST_STACK_NAME = re.compile(TEST_STACK)
 TEST_DATA_VOLUME = re.compile(rf"({TEST_STACK})_data")
 BUILD_TIMEOUT = 600
+STACK_CLEANUP_TIMEOUT = 8
 CLEANUP_ERRORS = (OSError, LookupError, RuntimeError, TypeError, ValueError, subprocess.SubprocessError)
 INFORMATION_FLAGS = {"--list", "--help", "--version"}
 SHORT_INFORMATION_FLAG = re.compile(r"^-[^-]*[hV]")
@@ -160,21 +161,29 @@ def run_tests(command, image):
                      "REVUE_E2E_OWNER": owner_id()})
 
 
+def report_cleanup_problem(message):
+    with contextlib.suppress(BrokenPipeError):
+        print(message, file=sys.stderr, flush=True)
+
+
 def remove_stacks_left_on(image):
     try:
         projects = docker_output("ps", "--all", "--filter", f"ancestor={image}", "--format",
-                                 '{{.Label "com.docker.compose.project"}}', timeout=8).split()
-        status = 0
-        for project in sorted(set(filter(TEST_STACK_NAME.fullmatch, projects))):
-            with contextlib.suppress(BrokenPipeError):
-                print(f"Removing test stack {project}, left by the stopped browser tests", flush=True)
-            removal = docker("compose", "--project-name", project, "down", "--volumes", "--timeout", "0",
-                             capture_output=True, timeout=30)
-            status = status or removal.returncode
-        return status
+                                 '{{.Label "com.docker.compose.project"}}', timeout=STACK_CLEANUP_TIMEOUT).split()
     except CLEANUP_ERRORS as error:
-        print(f"Unable to remove the test stacks on {image}: {error}", file=sys.stderr)
-        return 1
+        report_cleanup_problem(f"Unable to look for test stacks on {image}: {error}")
+        return
+    for project in sorted(set(filter(TEST_STACK_NAME.fullmatch, projects))):
+        with contextlib.suppress(BrokenPipeError):
+            print(f"Removing test stack {project}, left by the stopped browser tests", flush=True)
+        try:
+            removal = docker("compose", "--project-name", project, "down", "--volumes", "--timeout", "0",
+                             capture_output=True, timeout=STACK_CLEANUP_TIMEOUT)
+        except CLEANUP_ERRORS as error:
+            report_cleanup_problem(f"Unable to remove test stack {project}: {error}")
+            continue
+        if removal.returncode != 0:
+            report_cleanup_problem(f"Unable to remove test stack {project}: {removal.stderr.strip()}")
 
 
 def run(command):
@@ -192,9 +201,10 @@ def run(command):
                 tests_finished = True
         finally:
             with defer_signals():
-                stack_status = remove_stacks_left_on(image) if built and not tests_finished else 0
+                if built and not tests_finished:
+                    remove_stacks_left_on(image)
                 cleanup_status = remove_run_image(image, built)
-        return status or stack_status or cleanup_status
+        return status or cleanup_status
 
 
 def stop_on_signal(signum, _frame):
