@@ -71,10 +71,13 @@ test('a review that finishes loading waits for the new learner to be confirmed',
     await reviewCode;
     await route.continue();
   });
-  const reviewReads: boolean[] = [];
+  const reviewReads: { learner?: string; confirmed: boolean }[] = [];
   const question = 'A question for the new learner';
+  const previousQuestion = 'A question for the previous learner';
   await page.route('**/api/v1/cards/due*', (route) => {
-    reviewReads.push(confirmed);
+    const reader = route.request().headers()['x-revue-learner'];
+    reviewReads.push({ learner: reader, confirmed });
+    const shown = reader === 'learner_b' ? question : previousQuestion;
     return route.fulfill({
       json: {
         totalCards: 1,
@@ -82,7 +85,9 @@ test('a review that finishes loading waits for the new learner to be confirmed',
         dueCards: 1,
         newCards: 0,
         nextReviewDate: null,
-        cards: [{ ...historyCards.cards[0], id: '23', question, setTitle: 'History', contentVersion: 1, version: 0 }],
+        cards: [
+          { ...historyCards.cards[0], id: '23', question: shown, setTitle: 'History', contentVersion: 1, version: 0 },
+        ],
       },
     });
   });
@@ -108,14 +113,19 @@ test('a review that finishes loading waits for the new learner to be confirmed',
       await new Promise(requestAnimationFrame);
       await new Promise(requestAnimationFrame);
     }, moduleUrl);
-    expect(reviewReads).toEqual([]);
+    expect(reviewReads).toEqual([{ learner: 'learner_a', confirmed: false }]);
+    await expect(page.getByText(previousQuestion)).toHaveCount(0);
     confirmLearner();
     await expect(page.getByRole('heading', { name: question })).toBeVisible();
+    await expect(page.getByText(previousQuestion)).toHaveCount(0);
     const pausedReview = (username: string) =>
       page.evaluate((name) => localStorage.getItem(`revue.paused-review.${name}`), username);
     await expect.poll(() => pausedReview('learner_b')).toBe('set-1');
     expect(await pausedReview('learner_a')).toBeNull();
-    expect(reviewReads).toEqual([true]);
+    expect(reviewReads).toEqual([
+      { learner: 'learner_a', confirmed: false },
+      { learner: 'learner_b', confirmed: true },
+    ]);
   } finally {
     releaseCode();
     confirmLearner();

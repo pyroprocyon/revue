@@ -1,4 +1,5 @@
 import { sessionSnapshot } from '../navigation/sessionChanges';
+import { noteServerBuild } from './appBuild';
 import { LEARNER_HEADER } from './collectionReadPaths';
 import { type StartupRead, takeCollectionStartup } from './collectionStartup';
 import { takePublicStartup } from './publicStartup';
@@ -25,12 +26,21 @@ function startupReadOrRequest(startupRead: StartupRead | undefined, path: string
   if (signal.aborted) stop();
   return startupRead.response.then((response) => {
     signal.throwIfAborted();
-    return response ?? request(path, init);
+    if (!response) return request(path, init);
+    noteServerBuild(response);
+    return response;
   });
 }
 
-function request(path: string, init: RequestInit): Promise<Response> {
-  return fetch(path, { credentials: 'same-origin', cache: 'no-store', ...init, signal: requestSignal(init.signal) });
+async function request(path: string, init: RequestInit): Promise<Response> {
+  const response = await fetch(path, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    ...init,
+    signal: requestSignal(init.signal),
+  });
+  noteServerBuild(response);
+  return response;
 }
 
 function requestSignal(signal?: AbortSignal | null) {
@@ -163,6 +173,25 @@ export async function sameOriginWrite(
   path: string,
   init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> },
   learner = boundLearner,
+): Promise<Response> {
+  writesInFlight++;
+  try {
+    return await sendWrite(path, init, learner);
+  } finally {
+    writesInFlight--;
+  }
+}
+
+let writesInFlight = 0;
+
+export function writesPending(): boolean {
+  return writesInFlight > 0;
+}
+
+async function sendWrite(
+  path: string,
+  init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> },
+  learner: string | null,
 ): Promise<Response> {
   const { headerName, token, username } = await csrfToken();
   if (learner !== null && username === undefined) return refusedForOutdatedPage();

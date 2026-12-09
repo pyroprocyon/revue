@@ -2,6 +2,7 @@ import { test, expect, openSignup, registrationHeaders } from './fixtures';
 import { historyCards } from '../src/test/fixtures';
 import type { PublicSet } from '../src/features/catalog/application/publicContent';
 import { SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
+import { pausedReviewKey } from '../src/features/study/presentation/pausedReviewKey';
 
 test('a public reviewer starts downloading before the shared app finishes loading', async ({ page }) => {
   let releaseShell!: () => void;
@@ -164,6 +165,53 @@ test('a direct review starts downloading before the shared app finishes loading'
   }
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 });
+
+for (const { address, queueRead, heading } of [
+  { address: '/today', queueRead: '/api/v1/cards/due?summaryOnly=true&pausedTopic=deck-7', heading: 'Your review' },
+  {
+    address: '/Review/deck-7/start',
+    queueRead: '/api/v1/cards/due?topic=deck-7&includeNew=true',
+    heading: 'No cards ready right now',
+  },
+]) {
+  test(`${address} reads its study queue before the shared app finishes loading`, async ({ page }) => {
+    await page.addInitScript(
+      ({ hint, paused }) => {
+        localStorage.setItem(hint, 'true');
+        localStorage.setItem(paused, 'deck-7');
+      },
+      { hint: SIGNED_IN_HINT_KEY, paused: pausedReviewKey('startup_learner') },
+    );
+    let profileReads = 0;
+    await page.route('**/api/v1/me', (route) => {
+      profileReads++;
+      return route.fulfill({ json: { username: 'startup_learner' } });
+    });
+    const queueReads: string[] = [];
+    await page.route('**/api/v1/cards/due?*', (route) => {
+      const { pathname, search } = new URL(route.request().url());
+      queueReads.push(`${pathname}${search} for ${route.request().headers()['x-revue-learner']}`);
+      return route.fulfill({ json: { totalCards: 0, availableCards: 0, dueCards: 0, newCards: 0, cards: [] } });
+    });
+    let releaseShell!: () => void;
+    const shell = new Promise<void>((resolve) => {
+      releaseShell = resolve;
+    });
+    await page.route('**/assets/vendor-*.js', async (route) => {
+      await shell;
+      await route.continue();
+    });
+    try {
+      await page.goto(address, { waitUntil: 'commit' });
+      await expect.poll(() => queueReads).toEqual([`${queueRead} for startup_learner`]);
+    } finally {
+      releaseShell();
+    }
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    expect(queueReads).toHaveLength(1);
+    expect(profileReads).toBe(1);
+  });
+}
 
 test('a deck downloads its editor while the cards are loading', async ({ page }) => {
   await page.addInitScript((key) => localStorage.setItem(key, 'true'), SIGNED_IN_HINT_KEY);

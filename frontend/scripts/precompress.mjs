@@ -5,6 +5,7 @@
 // Plain Node and its zlib module, so the build needs no compression plugin and the app's
 // type checking needs no Node types.
 import { readdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { writeBuildId } from './build-id.mjs';
 import { verifyDist } from './verify-dist.mjs';
 import { writeRoutePreloader } from './workspace-preloads.mjs';
 import { join } from 'node:path';
@@ -24,6 +25,7 @@ if (!buildDir) {
 const manifestPath = join(buildDir, '.vite', 'manifest.json');
 const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
 await writeRoutePreloader(buildDir, manifest);
+await writeBuildId(buildDir);
 await unlink(manifestPath);
 
 const entries = await readdir(buildDir, { recursive: true, withFileTypes: true });
