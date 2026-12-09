@@ -493,9 +493,16 @@ class UsernameAccountHttpTests {
             }
         }
         assertThat(unavailable.count()).isEqualTo(before + 2);
-        assertThat(StructuredEvents.named(output, "service.database_unavailable"))
-            .extracting(event -> event.at("/endpoint/group").asString())
+        var events = StructuredEvents.named(output, "service.database_unavailable");
+        assertThat(events).extracting(event -> event.at("/endpoint/group").asString())
             .containsExactly("session_check", "session_check");
+        assertThat(events).allSatisfy(event -> {
+            assertThat(event.at("/log/level").asString()).isEqualTo("WARN");
+            assertThat(event.at("/event/outcome").asString()).isEqualTo("failure");
+            assertThat(event.at("/error/message").asString()).contains("total=");
+            assertThat(event.at("/error/stack_trace").isMissingNode()).isTrue();
+            assertThat(event.at("/operation/id").asString()).isNotBlank();
+        });
         assertThat(browser.send(get("/api/v1/auth/session")).getResponse().getContentAsString())
             .isEqualTo("{\"signedIn\":true}");
         assertThat(browser.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(200);
