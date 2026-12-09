@@ -13,11 +13,25 @@ const TOUCH_EVENTS = ['pointerdown', 'keydown'];
 const focusedPages = Object.values(browserRoutes.focusedPages).map(
   (route) => new RegExp(`^${route.replace(/:\w+/g, '[^/]+')}/?$`, 'i'),
 );
+const reloadListeners = new Set<() => void>();
+let reloadStarted = false;
+
+export function onUpdateReload(listener: () => void) {
+  reloadListeners.add(listener);
+  return () => {
+    reloadListeners.delete(listener);
+  };
+}
+
+export function updateReloadStarted() {
+  return reloadStarted;
+}
 
 /**
  * A reload must not cost the learner a review in progress, unsaved work, typed text or a tap, including a tap made
- * before they left the app. A page learns the server's build only from its API answers, and the page a learner just
- * arrived at or returned to is often the first to reveal it.
+ * before they left the app. Offline, it would replace the app with the browser's error page. A page learns the server's
+ * build only from its API answers, and the page a learner just arrived at or returned to is often the first to reveal
+ * it.
  */
 export function watchForAppUpdates(history: History, reload = () => window.location.reload()) {
   let pathname = history.location.pathname;
@@ -56,8 +70,14 @@ export function watchForAppUpdates(history: History, reload = () => window.locat
 
 function loadServerBuild(reload: () => void) {
   const build = differentServerBuild();
-  if (!build || writesPending() || unsavedWorkHeld() || toast.getSnapshot().length > 0 || !claimReload(build)) return;
+  if (!build || !nothingToLose() || !claimReload(build)) return;
+  reloadStarted = true;
+  reloadListeners.forEach((listener) => listener());
   reload();
+}
+
+function nothingToLose() {
+  return navigator.onLine && !writesPending() && !unsavedWorkHeld() && toast.getSnapshot().length === 0;
 }
 
 /**
