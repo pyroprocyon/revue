@@ -31,7 +31,7 @@ function pendingSession() {
   return {
     fetcher,
     finish: (signedIn: boolean) => act(async () => resolve(jsonResponse(200, { signedIn }))),
-    fail: () => act(async () => resolve(jsonResponse(503))),
+    fail: () => act(async () => resolve(jsonResponse(500))),
   };
 }
 
@@ -302,7 +302,7 @@ describe('session-dependent navigation', () => {
       });
       await waitFor(() => expect(finish).toBeDefined());
       expect(screen.getByRole('link', { name: 'Account' })).toBeDefined();
-      await act(async () => finish(jsonResponse(503)));
+      await act(async () => finish(jsonResponse(500)));
       expect(screen.getByRole('link', { name: 'Account' })).toBeDefined();
       await act(async () => {
         focusManager.setFocused(false);

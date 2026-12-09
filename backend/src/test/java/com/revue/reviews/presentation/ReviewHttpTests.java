@@ -200,7 +200,7 @@ class ReviewHttpTests {
     }
 
     @Test
-    void dueQueueAndRatingRecoverAfterSessionConnectionExhaustion() throws Exception {
+    void dueQueueAndRatingRecoverAfterSessionConnectionExhaustion(CapturedOutput output) throws Exception {
         var learner = new Browser();
         long set = publication(1);
         learner.save(set);
@@ -218,6 +218,9 @@ class ReviewHttpTests {
                 connection.close();
             }
         }
+        assertThat(StructuredEvents.named(output, "service.database_unavailable"))
+            .extracting(event -> event.at("/endpoint/group").asString())
+            .containsExactly("study", "study");
         assertUnchanged(learner.id);
         assertThat(body(learner.send(get("/api/v1/cards/due"))).at("/cards/0/id").asLong()).isEqualTo(card);
         var saved = learner.rate(card, input);

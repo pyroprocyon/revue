@@ -651,7 +651,7 @@ for (const verification of ['succeeds', 'fails'] as const) {
       async (route) => {
         await pending;
         if (verification === 'succeeds') await route.continue();
-        else await route.fulfill({ status: 503 });
+        else await route.fulfill({ status: 500 });
       },
       { times: 1 },
     );

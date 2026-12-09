@@ -1,6 +1,7 @@
 import { announceSessionChange } from '../../../shared/navigation/sessionChanges';
 import { ACCOUNT_PROFILE_PATH } from '../../../shared/http/collectionReadPaths';
 import { PUBLIC_SESSION_PATH } from '../../../shared/http/publicReadPaths';
+import { readRetryingUnavailable } from '../../../shared/http/readRetryingUnavailable';
 import {
   AccountRateLimitedError,
   InviteCodeError,
@@ -107,14 +108,14 @@ async function postForProfile(path: string, values: Record<string, string>): Pro
 export const httpAccount: AccountGateway = {
   prepareWrite: prepareCsrfToken,
   async signedIn(signal) {
-    const response = await sameOriginPublicRead(PUBLIC_SESSION_PATH, { signal });
+    const response = await readRetryingUnavailable(() => sameOriginPublicRead(PUBLIC_SESSION_PATH, { signal }), signal);
     if (!response.ok) throw new Error(SESSION_CHECK_FAILED);
     const status = (await response.json()) as { signedIn?: unknown } | null;
     if (typeof status?.signedIn !== 'boolean') throw new Error(SESSION_CHECK_FAILED);
     return status.signedIn;
   },
   async current(signal) {
-    const response = await sameOriginRequest(ACCOUNT_PROFILE_PATH, { signal });
+    const response = await readRetryingUnavailable(() => sameOriginRequest(ACCOUNT_PROFILE_PATH, { signal }), signal);
     if (response.status === 401) return null;
     if (!response.ok) throw new Error(ACCOUNT_LOAD_FAILED);
     const profile = (await response.json()) as Partial<AccountProfile> | null;

@@ -26,6 +26,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -467,6 +468,37 @@ class UsernameAccountHttpTests {
             }
         }
         assertThat(browser.send(login(name, "kanjii")).getResponse().getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void sessionChecksAskBrowsersToRetryWhileNoDatabaseConnectionIsAvailable(CapturedOutput output) throws Exception {
+        Browser browser = signedIn(username());
+        var unavailable = metrics.counter("revue.session.database.unavailable");
+        double before = unavailable.count();
+        var held = new ArrayList<Connection>();
+        try {
+            for (int i = 0; i < pool.getMaximumPoolSize(); i++) {
+                held.add(pool.getConnection());
+            }
+            for (String check : List.of("/api/v1/auth/session", "/api/v1/me")) {
+                var answer = browser.send(get(check)).getResponse();
+                assertThat(answer.getStatus()).as(check).isEqualTo(503);
+                assertThat(answer.getHeader("Retry-After")).as(check).isEqualTo("1");
+                assertThat(answer.getHeader("Cache-Control")).as(check).contains("private", "no-store");
+                assertThat(answer.getContentAsByteArray()).as(check).isEmpty();
+            }
+        } finally {
+            for (var connection : held) {
+                connection.close();
+            }
+        }
+        assertThat(unavailable.count()).isEqualTo(before + 2);
+        assertThat(StructuredEvents.named(output, "service.database_unavailable"))
+            .extracting(event -> event.at("/endpoint/group").asString())
+            .containsExactly("session_check", "session_check");
+        assertThat(browser.send(get("/api/v1/auth/session")).getResponse().getContentAsString())
+            .isEqualTo("{\"signedIn\":true}");
+        assertThat(browser.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(200);
     }
 
     @Test
