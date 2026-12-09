@@ -5,6 +5,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { assertPrebuiltTestImageAllowed, leaseTestImage } from './build-test-image';
+import { SESSION_FRESH_MS } from '../src/features/account/presentation/confirmedProfile';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const PILOT_INVITE_CODE = 'synthetic-pilot-invite';
@@ -219,4 +220,16 @@ export async function iconAndLabelOffsetBelowMiddle(control: Locator) {
 export async function signOut(page: Page) {
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await page.getByRole('region', { name: 'Sign out of Revue?' }).getByRole('button', { name: 'Sign out' }).click();
+}
+
+const CLOCK_STEP_MARGIN_MS = 5_000;
+
+/**
+ * Fixes the page clock past the window in which the app reuses its last session check, so returning to the tab checks
+ * the session again. On December 9, 2026, the host clock stepped back by 0.5 to 1.6 seconds between a session check
+ * and the next clock reading, which kept a fake time at exactly the window's end inside the window.
+ */
+export async function moveClockPastSessionReuse(page: Page) {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setFixedTime(new Date(now + SESSION_FRESH_MS + CLOCK_STEP_MARGIN_MS));
 }

@@ -4,7 +4,7 @@ import { pendingLoginKey } from '../../../shared/cache/queryKeys';
 import type { sessionRevision } from '../../../shared/navigation/sessionChanges';
 
 const confirmedProfileKey = ['account', 'confirmed-profile'] as const;
-const SESSION_FRESH_MS = 30_000;
+export const SESSION_FRESH_MS = 30_000;
 
 type ConfirmedProfile = { profile: AccountProfile; revision: ReturnType<typeof sessionRevision> };
 
