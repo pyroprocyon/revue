@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, moveClockPastSessionReuse } from './fixtures';
 import type { Locator } from '@playwright/test';
 import type { StudyCard } from '../src/features/study/application/reviews';
 
@@ -908,7 +908,7 @@ test('Card details stays on the answer face and opens the combined details modal
     await details.press('Enter');
     await expect(detailsDialog).toBeVisible();
     pauseSession = true;
-    await page.clock.setFixedTime(new Date((await page.evaluate(() => Date.now())) + 30_000));
+    await moveClockPastSessionReuse(page);
     const sessionRequest = page.waitForRequest('**/api/v1/me');
     await page.evaluate(() => {
       window.dispatchEvent(new Event('blur'));
@@ -1283,7 +1283,7 @@ for (const { cardCount, focusExit } of [
       await page.getByRole('button', { name: /^Good:/ }).click();
       await ratingRequest;
       checkSession = true;
-      await page.clock.setFixedTime(new Date((await page.evaluate(() => Date.now())) + 30_000));
+      await moveClockPastSessionReuse(page);
       const sessionRequest = page.waitForRequest('**/api/v1/me');
       await page.evaluate(() => {
         window.dispatchEvent(new Event('blur'));

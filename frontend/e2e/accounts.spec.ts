@@ -1,6 +1,14 @@
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect, signOut, PILOT_INVITE_CODE, openSignup, lowercaseOffsetBelowMiddle } from './fixtures';
+import {
+  test,
+  expect,
+  signOut,
+  PILOT_INVITE_CODE,
+  openSignup,
+  lowercaseOffsetBelowMiddle,
+  moveClockPastSessionReuse,
+} from './fixtures';
 
 // Synthetic credentials exist only in the disposable test database.
 const PASSWORD = 'kanjii';
@@ -361,7 +369,7 @@ test('returning to Account reports a slow check once and restores focus without 
   });
   const controlsPaused = () => signOut.evaluate((element) => element.closest('[inert]') !== null);
   try {
-    await page.clock.setFixedTime(new Date((await page.evaluate(() => Date.now())) + 30_000));
+    await moveClockPastSessionReuse(page);
     const recheck = page.waitForRequest((request) => request.url().endsWith('/api/v1/me'));
     await page.evaluate(() => {
       window.dispatchEvent(new Event('blur'));
@@ -419,7 +427,7 @@ test.describe('workspace touch navigation', () => {
       pending = new Promise<void>((resolve) => {
         release = resolve;
       });
-      await page.clock.setFixedTime(new Date((await page.evaluate(() => Date.now())) + 30_000));
+      await moveClockPastSessionReuse(page);
       const resume = () =>
         page.evaluate(() => {
           window.dispatchEvent(new Event('blur'));

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect } from './fixtures';
+import { test, expect, moveClockPastSessionReuse } from './fixtures';
 import { historyCards, historySet } from '../src/test/fixtures';
 import { SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
 
@@ -158,7 +158,7 @@ test('review and Help reuse the current session until the freshness window close
 
   await page.getByRole('link', { name: 'Help', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible();
-  await page.clock.setFixedTime(new Date((await page.evaluate(() => Date.now())) + 30_000));
+  await moveClockPastSessionReuse(page);
   await page.getByRole('link', { name: 'Today', exact: true }).click();
   await expect.poll(() => checks).toEqual(['account', 'account']);
 });

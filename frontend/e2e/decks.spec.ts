@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { Frame, Locator, Page } from '@playwright/test';
-import { test, expect, signOut, registrationHeaders, openSignup, lowercaseOffsetBelowMiddle } from './fixtures';
+import {
+  test,
+  expect,
+  signOut,
+  registrationHeaders,
+  openSignup,
+  lowercaseOffsetBelowMiddle,
+  moveClockPastSessionReuse,
+} from './fixtures';
 
 async function signup(page: Page, signupUrl: string) {
   await openSignup(page, signupUrl);
@@ -2885,7 +2893,7 @@ async function holdSessionChecks(page: Page) {
       held = new Promise<void>((resolve) => {
         release = resolve;
       });
-      await page.clock.setFixedTime(new Date((await page.evaluate(() => Date.now())) + 30_000));
+      await moveClockPastSessionReuse(page);
       const check = page.waitForRequest('**/api/v1/me');
       await page.evaluate(() => {
         window.dispatchEvent(new Event('blur'));
