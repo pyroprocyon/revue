@@ -4121,7 +4121,15 @@ test('Library decks follow the finger on phones and tablets and filter the same 
   expect(await page.evaluate(() => scrollY)).toBe(scrollBefore);
   await activeDeck.hover();
   await page.mouse.wheel(0, 120);
-  await expect(activeDeck).toHaveAccessibleName('Open Biology final');
+  // The stack's scroll starts after a main-thread hit test. When that test finishes after the
+  // frame deadline, Chrome before 161 holds the wheel's scroll until something draws a frame,
+  // and this page draws none (fixed in chromium/chromium@3f7e3b49d6, crbug.com/582542028).
+  await expect
+    .poll(async () => {
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      return activeDeck.getAttribute('aria-label');
+    })
+    .toBe('Open Biology final');
   await expect(next).toHaveCount(0);
   await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
   // The compact Library can fit the whole page. Give the document room to scroll so
