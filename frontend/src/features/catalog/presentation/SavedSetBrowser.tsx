@@ -90,8 +90,6 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
   const pagination = (earlier || nextCursor) && (
     <PageControls
       label="Card pages"
-      compact
-      className=""
       onPrevious={earlier}
       onNext={nextCursor ? () => pageTo(nextCursor, [...cursors, after]) : undefined}
     />

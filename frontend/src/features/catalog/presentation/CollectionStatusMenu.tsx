@@ -11,10 +11,18 @@ type Props = {
   counts?: ReviewCounts;
   onChoose: (group: ReviewGroup) => void;
   saved?: boolean;
-  children: ReactNode;
+  menuAlign?: 'start' | 'end';
+  children?: ReactNode;
 };
 
-export function CollectionStatusMenu({ group, counts, onChoose, saved = false, children }: Readonly<Props>) {
+export function CollectionStatusMenu({
+  group,
+  counts,
+  onChoose,
+  saved = false,
+  children,
+  menuAlign = children ? 'end' : 'start',
+}: Readonly<Props>) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -63,7 +71,7 @@ export function CollectionStatusMenu({ group, counts, onChoose, saved = false, c
           id={menu}
           data-saved={saved || undefined}
           hidden={!open}
-          className={`collection-status-menu absolute top-full z-30 mt-1 min-w-[min(9rem,calc(100vw_-_2rem))] rounded-control border border-line bg-surface p-1 ${children ? 'end-0' : 'start-0'}`}
+          className={`collection-status-menu absolute top-full z-30 mt-1 min-w-[min(9rem,calc(100vw_-_2rem))] rounded-control border border-line bg-surface p-1 ${menuAlign === 'end' ? 'end-0' : 'start-0'}`}
         >
           <legend className="sr-only">{saved ? 'Show saved reviewers' : 'Show decks'}</legend>
           {(['active', 'paused'] as const).map((option) => (

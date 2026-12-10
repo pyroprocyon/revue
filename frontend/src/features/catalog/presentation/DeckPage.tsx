@@ -162,8 +162,6 @@ function deckPagination(
   return (
     <PageControls
       label="Deck pages"
-      compact
-      className=""
       onPrevious={onPrevious}
       onNext={nextCursor ? () => nextPage(nextCursor) : undefined}
     />

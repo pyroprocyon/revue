@@ -149,11 +149,13 @@ export function RecentlyDeletedPage() {
                 ))}
               </ul>
               {lastPage > 0 && (
-                <PageControls
-                  label="Recently deleted pages"
-                  onPrevious={page > 0 ? () => turnPage(page - 1) : undefined}
-                  onNext={page < lastPage ? () => turnPage(page + 1) : undefined}
-                />
+                <div className="mt-4 flex justify-end">
+                  <PageControls
+                    label="Recently deleted pages"
+                    onPrevious={page > 0 ? () => turnPage(page - 1) : undefined}
+                    onNext={page < lastPage ? () => turnPage(page + 1) : undefined}
+                  />
+                </div>
               )}
             </>
           ) : (

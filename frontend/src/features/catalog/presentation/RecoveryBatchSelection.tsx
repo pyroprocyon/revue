@@ -91,7 +91,6 @@ export function RecoveryBatchSelection({
           paged && (
             <PageControls
               label="Batch items"
-              compact
               className="mt-2"
               onPrevious={!disabled && page > 0 ? () => turnPage(page - 1) : undefined}
               onNext={!disabled && members.data?.hasNext ? () => turnPage(page + 1) : undefined}
