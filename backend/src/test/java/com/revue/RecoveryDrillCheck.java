@@ -23,7 +23,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Import(TestcontainersConfiguration.class)
 class RecoveryDrillCheck {
     @Autowired
-    private PostgreSQLContainer postgres;
+    private TestcontainersConfiguration.TestDatabase database;
     @Autowired
     private JdbcTemplate jdbc;
     @Autowired
@@ -49,12 +49,13 @@ class RecoveryDrillCheck {
                 + " expires_at) VALUES ('00000000-0000-0000-0000-000000000005',"
                 + " '00000000-0000-0000-0000-000000000001', 'RESET_PASSWORD', repeat('b', 64), 0,"
                 + " clock_timestamp(), clock_timestamp() + interval '1 day')");
+        var postgres = database.server();
         var backup = postgres.execInContainer(
             "pg_dump",
             "-U",
             postgres.getUsername(),
             "-d",
-            postgres.getDatabaseName(),
+            database.name(),
             "-Fc",
             "--no-owner",
             "--no-acl",
