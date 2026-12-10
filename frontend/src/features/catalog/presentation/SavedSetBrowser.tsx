@@ -1,6 +1,6 @@
 import { ReadActionButton, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
 import { Info } from 'lucide-react';
-import { lazy, Suspense, useCallback, useContext, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useId, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { DeckCard, DeckCardQuery } from '../application/decks';
@@ -28,8 +28,9 @@ import {
 } from './cardBrowserLayout';
 import { useMeasuredHeight } from './useMeasuredHeight';
 import { studySideMarker, useStudySidePlacement } from './useStudySidePlacement';
-import { useSearchesLoadedCards, type useSavedSetCards, type CardPages } from './useDecks';
-import { savedReviewerCardQuery } from './useSavedSets';
+import type { useSavedSetCards, CardPages } from './useDecks';
+import { savedReviewerCardQuery, useSavedCardFilter } from './useSavedSets';
+import type { useCardSearch } from './useCardSearch';
 import { useTwoPanes } from './useTwoPanes';
 import { libraryKeys } from '../../../shared/cache/queryKeys';
 import { LIBRARY_PATH } from '../../../shared/navigation/paths';
@@ -47,19 +48,20 @@ const SavedReviewerSettings = lazy(() => import('./SavedReviewerSettings'));
 type Props = {
   set: SavedSet;
   cards: ReturnType<typeof useSavedSetCards>;
+  search: ReturnType<typeof useCardSearch>;
   showLoading: boolean;
   username: string;
   backTo: string;
   onRemoved: (title: string, restoreFocus: boolean) => void;
 };
 
-export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onRemoved }: Readonly<Props>) {
+export function SavedSetBrowser({ set, cards, search, showLoading, username, backTo, onRemoved }: Readonly<Props>) {
   const location = useLocation();
-  const { search, dueOnly, after, view, onSearch, onDue, pageTo, cursors } = useSavedCardFilters();
+  const { dueOnly, after, view, onDue, pageTo, cursors } = useSavedCardFilters();
   const { items, dueIds, deck, progress, unavailable, signedOut, nextCursor } = useSavedCardPage(
     set,
     username,
-    { search, dueOnly, after },
+    { search: search.term, dueOnly, after },
     cards,
   );
   const [panes, wide] = useTwoPanes();
@@ -68,7 +70,6 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
   const heading = useDeckHeading(wide, true);
   const toolbarBottom = wide ? heading.bottom : compactToolbarBottom;
   const settings = useSetSettings();
-  const searchesLoadedCards = useSearchesLoadedCards(libraryKeys.cardPage, username, set.id);
   const { selected, phoneCard, openCard, closeCard, results } = useCardSelection(wide, items, settings.control.open);
   const question = useRef<HTMLHeadingElement>(null);
   const questionId = useId();
@@ -111,7 +112,6 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
       <p className="mt-1 text-muted wrap-anywhere">{set.description}</p>
     </div>
   );
-  const cardSearch = { term: search, onSearch, onClearSearch: () => onSearch(''), searchesLoadedCards };
   return (
     <WorkspacePage
       title={set.title}
@@ -123,7 +123,7 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
       {!wide && (
         <DeckToolbar
           {...actions}
-          {...cardSearch}
+          {...search}
           collectionAction={<AboutButton about={about} />}
           savedSetBack={backTo}
           stickyBottom={compactToolbarBottom}
@@ -142,7 +142,7 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
         cards={cards}
         showLoading={showLoading}
         unavailable={unavailable}
-        search={search}
+        search={search.term}
         filtered={dueOnly || Boolean(after)}
       />
       <div ref={panes} className={wide ? twoPanes : onePane} style={belowToolbar(toolbarBottom)}>
@@ -157,7 +157,7 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
         )}
         <div className={wide ? cardListBesidePanes : cardListColumn}>
           <DeckCardsHeader
-            tools={wide && <DeckListTools {...cardSearch} filter={filter} />}
+            tools={wide && <DeckListTools {...search} filter={filter} />}
             pagination={wide && pagination}
           />
           <DeckCardList
@@ -167,7 +167,7 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
               cards.isSuccess &&
               items.length === 0 && (
                 <CardListEmptyState
-                  search={search}
+                  search={search.term}
                   paginated={Boolean(after)}
                   dueOnly={dueOnly}
                   emptyMessage="There are no cards here."
@@ -294,19 +294,9 @@ function useSetSettings() {
 function useSavedCardFilters() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
-  const { search, dueOnly, after } = savedReviewerCardQuery(params);
+  const { dueOnly, after } = savedReviewerCardQuery(params);
   const cursors = routeState(location).savedCardCursors ?? [];
-  const changeFilter = useCallback(
-    (key: 'cardQuery' | 'cardDue', value: string) => {
-      const updated = new URLSearchParams(params);
-      if (value) updated.set(key, value);
-      else updated.delete(key);
-      updated.delete('cardAfter');
-      setParams(updated, { replace: true, state: { ...routeState(location), savedCardCursors: [] } });
-    },
-    [params, setParams, location],
-  );
-  const onSearch = useCallback((value: string) => changeFilter('cardQuery', value), [changeFilter]);
+  const changeFilter = useSavedCardFilter();
 
   function pageTo(cursor: string | undefined, earlier: (string | undefined)[]) {
     const updated = new URLSearchParams(params);
@@ -316,11 +306,9 @@ function useSavedCardFilters() {
   }
 
   return {
-    search,
     dueOnly,
     after,
     view: params.toString(),
-    onSearch,
     onDue: (value: boolean) => changeFilter('cardDue', value ? '1' : ''),
     pageTo,
     cursors,

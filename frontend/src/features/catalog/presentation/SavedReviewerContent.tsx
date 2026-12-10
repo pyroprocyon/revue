@@ -7,7 +7,7 @@ import { secondaryButton } from '../../../shared/ui/buttonStyles';
 
 export function SavedSetDetails({
   set,
-  linkedSet: { browser, cards },
+  linkedSet: { browser, cards, search },
   showLoading,
   username,
   backTo,
@@ -34,6 +34,7 @@ export function SavedSetDetails({
       key={`${username}:${set.id}`}
       set={set}
       cards={cards}
+      search={search}
       showLoading={showLoading}
       username={username}
       backTo={backTo}

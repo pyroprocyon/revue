@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useOutletContext, useSearchParams } from 'react-router';
 import { LibraryFailure, type ReviewGroup } from '../application/library';
 import { libraryShelfQuery } from '../../../shared/http/collectionReadPaths';
-import { useDecks, useSavedSetCards } from './useDecks';
-import { savedReviewerCardQuery, useSavedSet, useSavedSets } from './useSavedSets';
+import { useDecks, useSavedSetCards, useSearchesLoadedCards } from './useDecks';
+import { savedReviewerCardQuery, useSavedCardFilter, useSavedSet, useSavedSets } from './useSavedSets';
+import { useCardSearch } from './useCardSearch';
+import { libraryKeys } from '../../../shared/cache/queryKeys';
 import type { LibraryBrowsing } from './LibraryBrowsingLayout';
 import { pageModule } from '../../../shared/navigation/usePageModule';
 import { LIBRARY_PATH, isPositiveLongId, savedSetListParams } from '../../../shared/navigation/paths';
@@ -114,7 +116,17 @@ function useLinkedSavedSet(
   const needsDetail = validId && !listed;
   const selected = useSavedSet(username, id ?? '', needsDetail);
   const browser = useSavedReviewerBrowser(validId);
-  const cards = useSavedSetCards(username, id ?? '', cardQuery, validId);
+  const changeFilter = useSavedCardFilter();
+  const writeCardQuery = useCallback((value: string) => changeFilter('cardQuery', value), [changeFilter]);
+  const searchesLoadedCards = useSearchesLoadedCards(libraryKeys.cardPage, username, id ?? '');
+  const search = useCardSearch({
+    scope: id ?? '',
+    urlTerm: cardQuery.search,
+    searchesLoadedCards,
+    writeUrl: writeCardQuery,
+  });
+  const shownAfter = search.term === cardQuery.search ? cardQuery.after : undefined;
+  const cards = useSavedSetCards(username, id ?? '', { ...cardQuery, search: search.term, after: shownAfter }, validId);
   const detail = listed ?? selected.data;
   const loadingDetail = needsDetail && selected.isPending;
   return {
@@ -122,6 +134,7 @@ function useLinkedSavedSet(
     detail,
     browser,
     cards,
+    search,
     loadingDetail,
     loading: loadingDetail || (detail !== undefined && (browser === undefined || cards.isPending)),
     unavailable: !validId || (selected.error instanceof LibraryFailure && selected.error.reason === 'unavailable'),
