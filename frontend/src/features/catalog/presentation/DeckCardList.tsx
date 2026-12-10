@@ -26,6 +26,7 @@ export function DeckCardsHeader({
   besideStudyPanel = false,
 }: Readonly<{ tools: ReactNode; pagination: ReactNode; besideStudyPanel?: boolean }>) {
   if (!tools && !pagination) return null;
+  // The study panel's buttons sit inside its inset and 1px border, so the rows beside it start that far down.
   return (
     <fieldset
       className={`col-span-full min-w-0 ${besideStudyPanel ? 'pt-[calc(var(--action-frame-inset)_+_1px)]' : ''}`}
