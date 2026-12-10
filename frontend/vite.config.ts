@@ -125,6 +125,9 @@ export default defineConfig(({ command, mode }) => {
       environment: 'jsdom',
       exclude: [...configDefaults.exclude, 'e2e/**'],
       setupFiles: ['./src/test/setup.ts'],
+      // On December 10, 2026, tests that take 1 to 1.5 s alone passed Vitest's default 5 s limit while the local
+      // quality gate ran beside another session's browser tests, and again under 48 busy loops on 12 cores.
+      testTimeout: 20_000,
     },
   };
 });

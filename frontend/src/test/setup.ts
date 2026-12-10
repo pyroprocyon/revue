@@ -2,8 +2,9 @@ import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 import { bindWritesTo, forgetCsrfToken } from '../shared/http/sameOriginRequest';
 
-// Lazy routes can stay on their loading placeholder past one second on the parallel CI runner.
-configure({ asyncUtilTimeout: 2500 });
+// Lazy routes can stay on their loading placeholder past one second on the parallel CI runner. On December 10, 2026, a
+// deck that appears in 0.5 s alone took over 2.5 s while the local quality gate ran beside another session's tests.
+configure({ asyncUtilTimeout: 5000 });
 
 // The WSL host clock stepped back about 2.1 s under load on December 9, 2026. React Query then counted data it had just
 // fetched as fresh, so a refocus started no refetch.
