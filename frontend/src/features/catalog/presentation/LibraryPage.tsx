@@ -56,6 +56,7 @@ export function LibraryPage({
     !browsingSet && firstPage && !removed && isLoadingLibraryShelf(shelf, saved, defaultToSaved, decks, library);
   const showSavedSets = saved && Boolean(library.data || browsingSet || library.isError);
   const showLinkedSetNotice = showLoading && linkedSet.loadingDetail;
+  const pageTurns = !browsingSet && libraryPageTurns(library, after, previousPage, nextPage);
   function chooseShelf(value: string) {
     if (value !== 'saved') setManagingSaved(false);
     const next = new URLSearchParams();
@@ -130,17 +131,15 @@ export function LibraryPage({
                   counts={counts}
                   username={profile.username}
                   paginated={Boolean(after || nextCursor)}
+                  pager={pageTurns && <PageControls label="Library pages" {...pageTurns} />}
                   readNeedsCheck={library.isError || library.isPaused}
                   onManage={() => setManagingSaved(true)}
                   onRemoved={onRemoved}
                 />
-                {!browsingSet && !library.isPlaceholderData && !library.isError && (
-                  <LibraryPaging
-                    after={after}
-                    nextCursor={nextCursor}
-                    previousPage={previousPage}
-                    nextPage={nextPage}
-                  />
+                {pageTurns && (
+                  <div className="mt-5 hidden justify-end @min-[64rem]/workspace:flex">
+                    <PageControls label="Pages below the list" {...pageTurns} />
+                  </div>
                 )}
               </>
             )}
@@ -171,25 +170,19 @@ function isLoadingLibraryShelf(
   return !saved && !decks.isFetched && decks.data === undefined;
 }
 
-function LibraryPaging({
-  after,
-  nextCursor,
-  previousPage,
-  nextPage,
-}: Readonly<{
-  after?: string;
-  nextCursor?: string | null;
-  previousPage: () => void;
-  nextPage: (cursor: string) => void;
-}>) {
-  if (after === undefined && !nextCursor) return null;
-  return (
-    <PageControls
-      label="Library pages"
-      onPrevious={after === undefined ? undefined : previousPage}
-      onNext={nextCursor ? () => nextPage(nextCursor) : undefined}
-    />
-  );
+function libraryPageTurns(
+  library: ReturnType<typeof useSavedSets>,
+  after: string | undefined,
+  previousPage: () => void,
+  nextPage: (cursor: string) => void,
+) {
+  const nextCursor = library.data?.nextCursor;
+  if (library.isError || (after === undefined && !nextCursor)) return undefined;
+  if (library.isPlaceholderData) return {};
+  return {
+    onPrevious: after === undefined ? undefined : previousPage,
+    onNext: nextCursor ? () => nextPage(nextCursor) : undefined,
+  };
 }
 
 function showLibraryCollections(shelf: string | null, firstPage: boolean, fetched: boolean, savedCount?: number) {

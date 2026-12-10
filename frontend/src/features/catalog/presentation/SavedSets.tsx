@@ -8,6 +8,7 @@ import { CollectionMoreButton } from './CollectionMoreButton';
 import { CollectionSearch } from './CollectionSearch';
 import { CollectionStatusMenu } from './CollectionStatusMenu';
 import { LibrarySearchRow } from './LibraryRecoveryLink';
+import { SearchWithControls } from './SearchWithControls';
 import { LIBRARY_PATH, savedSetListParams } from '../../../shared/navigation/paths';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
@@ -31,6 +32,7 @@ type Props = Readonly<{
   counts?: ReviewCounts;
   username: string;
   paginated: boolean;
+  pager?: ReactNode;
   readNeedsCheck: boolean;
   onManage: () => void;
   onRemoved: (title: string, focus: boolean) => void;
@@ -46,6 +48,7 @@ export function SavedSets({
   counts,
   username,
   paginated,
+  pager,
   readNeedsCheck,
   onManage,
   onRemoved,
@@ -144,10 +147,10 @@ export function SavedSets({
     requestAnimationFrame(() => {
       const trigger = actionsTrigger.current;
       const status = list.current?.querySelector<HTMLElement>('[data-collection-status]');
+      const searchOpener = list.current?.querySelector<HTMLElement>('.search-with-controls-open');
+      const search = [searchInput.current, searchOpener].find((control) => control?.getClientRects().length);
       requestFocus(
-        trigger?.getClientRects().length
-          ? trigger
-          : (searchInput.current ?? status ?? document.querySelector('.library-page h1')),
+        trigger?.getClientRects().length ? trigger : (search ?? status ?? document.querySelector('.library-page h1')),
       );
     });
   }
@@ -172,10 +175,11 @@ export function SavedSets({
     next.set('set', set.id);
     return { ...set, archived: set.reviewsPaused, savedSetPath: `${LIBRARY_PATH}?${next}` };
   });
+  const searchLabel = paginated ? 'Search reviewers on this page' : 'Search reviewers';
   const search = (Boolean(sets?.length) || term || paginated || showStatus) && (
     <CollectionSearch
-      label={paginated ? 'Search reviewers on this page' : 'Search reviewers'}
-      placeholder={paginated ? 'Search this page' : 'Search'}
+      label={searchLabel}
+      placeholder="Search"
       clearLabel="Clear reviewer search"
       value={term}
       onChange={reviewerSearch.onSearch}
@@ -184,7 +188,9 @@ export function SavedSets({
     />
   );
   const emptyResults = term ? (
-    <SearchResultStatus>No saved reviewers match your search.</SearchResultStatus>
+    <SearchResultStatus>
+      {paginated ? 'No saved reviewers on this page match your search.' : 'No saved reviewers match your search.'}
+    </SearchResultStatus>
   ) : (
     <output>{emptyShelfMessage(group, paginated)}</output>
   );
@@ -192,7 +198,7 @@ export function SavedSets({
     <>
       <DeckCarousel
         decks={items}
-        fillsScreen={!paginated}
+        fillsScreen
         restartKey={view}
         startIndex={Math.max(
           0,
@@ -226,12 +232,29 @@ export function SavedSets({
       {detailFeedback || (
         <div ref={list} className="deck-action-targets saved-reviewer-actions" {...longPress}>
           <LibrarySearchRow>
-            {showStatus ? (
-              <CollectionStatusMenu saved group={group} counts={counts} onChoose={chooseGroup}>
-                {search}
-              </CollectionStatusMenu>
-            ) : (
-              search
+            {search && (
+              <SearchWithControls
+                search={search}
+                controls={
+                  <>
+                    {showStatus && (
+                      <CollectionStatusMenu
+                        saved
+                        group={group}
+                        counts={counts}
+                        menuAlign={pager ? 'start' : 'end'}
+                        onChoose={chooseGroup}
+                      />
+                    )}
+                    {pager}
+                  </>
+                }
+                searchLabel={searchLabel}
+                expandable={Boolean(pager)}
+                term={term}
+                inputRef={searchInput}
+                onCancel={reviewerSearch.onClearSearch}
+              />
             )}
           </LibrarySearchRow>
           {loading ? (

@@ -1151,7 +1151,14 @@ test('Saved reviewers status starts a new page and preserves search', async ({ p
   });
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/library?shelf=saved');
-  await page.getByRole('searchbox', { name: 'Search reviewers' }).fill('Biology');
+  await expect(page.getByRole('searchbox')).toBeHidden();
+  await page.getByRole('button', { name: 'Search reviewers on this page', exact: true }).click();
+  const search = page.getByRole('searchbox', { name: 'Search reviewers on this page' });
+  await expect(search).toBeFocused();
+  await search.fill('Biology');
+  await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeHidden();
+  await search.blur();
+  await expect(page.getByRole('button', { name: 'Search reviewers on this page: Biology' })).toBeVisible();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Open Biology finals' })).toBeVisible();
   await page.evaluate(() => {

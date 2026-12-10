@@ -430,11 +430,44 @@ describe('saved shared sets', () => {
     fireEvent.change(await screen.findByRole('searchbox', { name: /Search reviewers/ }), {
       target: { value: 'Nature' },
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    const pages = await screen.findByRole('navigation', { name: 'Library pages' });
+    fireEvent.click(within(pages).getByRole('button', { name: 'Next' }));
 
     expect(await screen.findByRole('link', { name: 'Open Philippine Nature' })).toBeDefined();
     expect(screen.getByRole('searchbox', { name: /Search reviewers/ })).toHaveProperty('value', 'Nature');
     await waitFor(() => expect(router.state.location.search).toBe('?shelf=saved&after=p2&q=Nature'));
+  });
+
+  it('opens the paged reviewer search from its button and closes it with Cancel', async () => {
+    const fetcher = api({ saved: true });
+    const fallback = fetcher.getMockImplementation()!;
+    fetcher.mockImplementation(async (path, init) =>
+      path === '/api/v1/me/saved-sets?limit=50&paused=false'
+        ? jsonResponse(200, { items: [savedSet], nextCursor: 'p2' })
+        : fallback(path, init),
+    );
+    const { router } = renderApp('/library?shelf=saved');
+    const field = await screen.findByRole('searchbox', { name: 'Search reviewers on this page' });
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search reviewers on this page' }));
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: 'Nature' } });
+    await waitFor(() => expect(router.state.location.search).toBe('?shelf=saved&q=Nature'));
+    const row = field.closest('.search-with-controls')!;
+    expect(row.hasAttribute('data-open')).toBe(true);
+
+    fireEvent.blur(field);
+    expect(row.hasAttribute('data-open')).toBe(false);
+    expect(field).toHaveProperty('value', 'Nature');
+    fireEvent.focus(field);
+    expect(row.hasAttribute('data-open')).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(field).toHaveProperty('value', '');
+    await waitFor(() => expect(router.state.location.search).toBe('?shelf=saved'));
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   });
 
   it('waits for confirmed removal before updating Library', async () => {
@@ -521,6 +554,53 @@ describe('saved shared sets', () => {
     expect(fetcher.mock.calls.filter(([path, init]) => path === actionsPath && init?.method === 'POST')).toHaveLength(
       1,
     );
+  });
+
+  it('keeps the paged reviewer search row still when its clear button takes focus', async () => {
+    const fetcher = api({ saved: true });
+    const respond = fetcher.getMockImplementation()!;
+    fetcher.mockImplementation(async (path, init) =>
+      path === '/api/v1/me/saved-sets?limit=50&paused=false'
+        ? jsonResponse(200, { items: [savedSet], nextCursor: 'p2' })
+        : respond(path, init),
+    );
+    const { router } = renderApp('/library?shelf=saved&q=Philippine');
+    const field = await screen.findByRole('searchbox', { name: 'Search reviewers on this page' });
+    const row = field.closest('.search-with-controls')!;
+    const clear = screen.getByRole('button', { name: 'Clear reviewer search' });
+
+    fireEvent.focus(clear);
+    expect(row.hasAttribute('data-open')).toBe(false);
+    fireEvent.focus(field);
+    expect(row.hasAttribute('data-open')).toBe(true);
+    fireEvent.blur(field, { relatedTarget: clear });
+    fireEvent.focus(clear);
+    expect(row.hasAttribute('data-open')).toBe(true);
+    fireEvent.click(clear);
+    expect(field).toHaveProperty('value', '');
+    await waitFor(() => expect(router.state.location.search).toBe('?shelf=saved'));
+  });
+
+  it('keeps focus on the status button when the chosen group has a single page', async () => {
+    const fetcher = api({ saved: true });
+    const respond = fetcher.getMockImplementation()!;
+    const pausedSet = { ...savedSet, id: '2', title: 'Paused reviewer', reviewsPaused: true };
+    const counts = { active: 60, paused: 1 };
+    fetcher.mockImplementation(async (path, init) => {
+      if (path === '/api/v1/me/saved-sets?limit=50&paused=false')
+        return jsonResponse(200, { items: [savedSet], nextCursor: 'p2', counts });
+      if (path === '/api/v1/me/saved-sets?limit=50&paused=true')
+        return jsonResponse(200, { items: [pausedSet], nextCursor: null, counts });
+      return respond(path, init);
+    });
+    renderApp('/library?shelf=saved');
+    expect(await screen.findByRole('navigation', { name: 'Library pages' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Review status: Active' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Paused/ }));
+
+    await screen.findByRole('link', { name: 'Open Paused reviewer' });
+    expect(screen.queryByRole('navigation', { name: 'Library pages' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Review status: Paused' }));
   });
 
   it('keeps the Saved shelf and status menu available after a Paused read fails', async () => {
