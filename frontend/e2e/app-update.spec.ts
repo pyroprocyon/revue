@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { test, expect, registrationHeaders } from './fixtures';
 
 const NEW_BUILD = 'ffffffffffffffff';
 
 const PAGE_LEFT_MID_ANSWER = /disposed|closed/i;
 
-async function answerWithBuild(page: Page, build: () => string | undefined) {
+async function answerWithBuild(page: Page, build: (request: Request) => string | undefined) {
   await page.route('**/api/**', async (route) => {
     try {
       const response = await route.fetch();
-      const server = build();
+      const server = build(route.request());
       const headers = server ? { ...response.headers(), 'x-revue-build': server } : response.headers();
       await route.fulfill({ response, headers });
     } catch (error) {
@@ -170,6 +170,33 @@ test('a deploy reload right after a paste import still shows how many cards were
 
   await expect.poll(() => pageLoads).toEqual([`/library/decks/${id}/paste`, `/library/decks/${id}`]);
   await expect(page.getByText('1 card imported.', { exact: true })).toBeVisible();
+});
+
+test('the deck page an import leads to keeps its notice when its own reads reveal a deploy', async ({
+  page,
+  pilot,
+}) => {
+  const { id } = await signUpWithDeck(page, pilot.origin);
+  let importAnswered = false;
+  await answerWithBuild(page, (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/import')) {
+      importAnswered = true;
+      return undefined;
+    }
+    return importAnswered ? NEW_BUILD : undefined;
+  });
+  const pageLoads = countPageLoads(page);
+  await page.goto(`/library/decks/${id}/paste`);
+  await page.getByLabel('Questions and answers').fill('What is a strait?\nA narrow channel of water.');
+  await page.getByRole('button', { name: /^Preview / }).click();
+  await expect(page.getByRole('heading', { name: 'Preview cards', level: 1 })).toBeFocused();
+
+  const revealed = newBuildAnswer(page);
+  await page.getByRole('button', { name: 'Import 1 card', exact: true }).click();
+  await revealed;
+
+  await expect(page.getByText('1 card imported.', { exact: true })).toBeVisible();
+  expect(pageLoads).toEqual([`/library/decks/${id}/paste`]);
 });
 
 test('API answers, refusals included, name the build of the page the server sends', async ({ page }) => {

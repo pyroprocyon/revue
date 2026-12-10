@@ -232,6 +232,18 @@ describe('app updates', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the tap that led to a redirect, so the redirected page stays until the next move', async () => {
+    const { history, reload, answer } = await openPage('/library/decks/x/paste');
+    touch();
+    history.replace('/library/decks/x');
+
+    answer(SERVER_BUILD);
+    expect(reload).not.toHaveBeenCalled();
+
+    history.push('/library');
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('stays on the page while the browser is offline, and loads the server build on the next move online', async () => {
     const { history, reload, answer } = await openPage();
     touch();
