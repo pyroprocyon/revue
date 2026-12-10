@@ -191,14 +191,23 @@ function cubicBezierTimeAt(easing: string, progress: number) {
   return along(x1, x2, (low + high) / 2);
 }
 
-function swapFacesWhenEdgeOn(turningCard: Element) {
-  const turn = turningCard.getAnimations?.()[0];
-  const effect = turn?.effect;
-  if (!turn || !(effect instanceof KeyframeEffect)) return;
+type CardTurn = { animation: Animation; from: number; to: number; timing: ComputedEffectTiming };
+
+function currentTurn(turningCard: Element): CardTurn | undefined {
+  const animation = turningCard.getAnimations?.()[0];
+  const effect = animation?.effect;
+  if (!animation || !(effect instanceof KeyframeEffect)) return undefined;
   const [from, to] = effect.getKeyframes().map((keyframe) => rotationOf(keyframe.transform));
-  const edgeOnProgress = (90 - from) / (to - from);
+  return { animation, from, to, timing: effect.getComputedTiming() };
+}
+
+const EDGE_ON_ANGLE = 90;
+const QUESTION_SHADE_CLEAR_ANGLE = 40;
+const ANSWER_SHADE_CLEAR_ANGLE = 125;
+
+function swapFacesWhenEdgeOn({ animation, from, to, timing }: CardTurn, turningCard: Element) {
+  const edgeOnProgress = (EDGE_ON_ANGLE - from) / (to - from);
   if (!(edgeOnProgress > 0 && edgeOnProgress < 1)) return;
-  const timing = effect.getComputedTiming();
   const edgeOn = cubicBezierTimeAt(String(timing.easing), edgeOnProgress);
   if (edgeOn === undefined) return;
 
@@ -207,8 +216,32 @@ function swapFacesWhenEdgeOn(turningCard: Element) {
     for (const swap of face.getAnimations()) {
       if (Math.abs(Number(swap.effect?.getTiming().delay) - delay) >= 1) swap.effect?.updateTiming({ delay });
       // Measured in Chromium: a reversed turn starts at once, while new face transitions start about two frames later.
-      if (turn.startTime !== null) swap.startTime = turn.startTime;
+      if (animation.startTime !== null) swap.startTime = animation.startTime;
     }
+  }
+}
+
+function shadeAt(clearAngle: number, angle: number) {
+  return Math.min(1, Math.max(0, (angle - clearAngle) / (EDGE_ON_ANGLE - clearAngle)));
+}
+
+function shadeKeyframes(clearAngle: number, { from, to }: CardTurn): Keyframe[] {
+  return [from, clearAngle, EDGE_ON_ANGLE, to]
+    .map((angle) => ({ angle, offset: (angle - from) / (to - from) }))
+    .filter(({ offset }) => offset >= 0 && offset <= 1)
+    .sort((first, second) => first.offset - second.offset)
+    .map(({ angle, offset }) => ({ offset, opacity: shadeAt(clearAngle, angle) }));
+}
+
+function shadeFacesAsTheyTurn(turn: CardTurn, turningCard: Element) {
+  for (const shade of turningCard.querySelectorAll('.review-face-shade')) {
+    for (const previous of shade.getAnimations()) previous.cancel();
+    const clearAngle = shade.closest('.review-back') ? ANSWER_SHADE_CLEAR_ANGLE : QUESTION_SHADE_CLEAR_ANGLE;
+    const darken = shade.animate(shadeKeyframes(clearAngle, turn), {
+      duration: turn.timing.duration,
+      easing: turn.timing.easing,
+    });
+    if (turn.animation.startTime !== null) darken.startTime = turn.animation.startTime;
   }
 }
 
@@ -341,7 +374,11 @@ export function FlashCard({
     const content = frameRef.current?.parentElement;
     const turningCard = frameRef.current?.firstElementChild;
     if (!content || !turningCard) return;
-    swapFacesWhenEdgeOn(turningCard);
+    const turn = currentTurn(turningCard);
+    if (turn) {
+      swapFacesWhenEdgeOn(turn, turningCard);
+      shadeFacesAsTheyTurn(turn, turningCard);
+    }
     return letTurningCardOverflow(content, turningCard);
   }, [showingBack]);
 
@@ -515,7 +552,9 @@ export function FlashCard({
                 >
                   {revealActions}
                 </div>
-                <div className="relative animate-review-actions-in focus-within:opacity-100!">{ratingControls}</div>
+                <div className="review-ratings-reveal relative animate-review-actions-in focus-within:opacity-100!">
+                  {ratingControls}
+                </div>
               </div>
             )
           : revealActions}
@@ -552,6 +591,7 @@ function CardSide({ label, hidden, progress, back = false, headerAction, footer,
         <div className="review-copy">{children}</div>
       </section>
       {footer}
+      <span className="review-face-shade" />
     </section>
   );
 }
