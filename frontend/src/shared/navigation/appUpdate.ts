@@ -1,4 +1,4 @@
-import type { History } from 'history';
+import { Action, type History } from 'history';
 import { differentServerBuild, onDifferentServerBuild } from '../http/appBuild';
 import { writesPending } from '../http/sameOriginRequest';
 import { isTextEntryField } from '../ui/textEntryField';
@@ -50,11 +50,11 @@ export function watchForAppUpdates(history: History, reload = () => window.locat
   function touch() {
     touched = true;
   }
-  const stopFollowingPages = history.listen(({ location }) => {
+  const stopFollowingPages = history.listen(({ action, location }) => {
     if (location.pathname === pathname) return;
     pathname = location.pathname;
     arrivedAt = performance.now();
-    touched = false;
+    if (action !== Action.Replace) touched = false;
     loadServerBuild(reload);
   });
   const stopNoticingBuilds = onDifferentServerBuild(loadWhileUntouched);
