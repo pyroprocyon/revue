@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigationType, useOutletContext, useSearchParams } from 'react-router';
@@ -21,9 +21,10 @@ import { CollectionCarousel } from './DeckCarousel';
 import { ReviewerSubjectIcon } from './ReviewerSubjectIcon';
 import { usePublicContentQueries } from './PublicContentProvider';
 import { useSavedReviewerKeys } from './useSavedSets';
+import { SERVER_SEARCH_DELAY_MS, useUrlSearch } from './useUrlSearch';
+import type { PublicSetPage } from '../application/publicContent';
 
 const REVIEWERS_HEADING_ID = 'reviewers-heading';
-const TOPIC_SEARCH_DELAY_MS = 200;
 const positionKey = ['published-position'] as const;
 
 type CatalogPosition = { locationKey: string; scrollY: number; setKey: string; pageCount: number };
@@ -37,10 +38,10 @@ export function PublishedPage() {
   const interactionsPaused = useContext(InteractionPausedContext);
   const requestFocus = useContext(FocusRequestContext);
   const [params, setParams] = useSearchParams();
-  const query = params.get('q') ?? '';
-  const searchTerm = query.trim();
-  const term = searchTerm.toLocaleLowerCase();
   const requestedSubject = params.get('subject') || undefined;
+  const { typing, ...search } = useBrowseSearch(requestedSubject ?? '');
+  const searchTerm = search.term.trim();
+  const term = searchTerm.toLocaleLowerCase();
   const stack = params.get('view') === 'stack';
   const [lastOpenedSubject, setLastOpenedSubject] = useState(requestedSubject);
   const restoredTopic = useRef<{ position: CatalogPosition; link: HTMLAnchorElement } | null>(null);
@@ -56,13 +57,13 @@ export function PublishedPage() {
   const selected = subjects.find(({ subject }) => subject === requestedSubject);
   const matches = subjects.filter(({ subject }) => subject.toLocaleLowerCase().includes(term));
   const showSubjects = !selected && matches.length > 0;
-  const restoreSubject = showSubjects && Boolean(lastOpenedSubject) && navigationType !== 'REPLACE';
+  const restoreSubject = showSubjects && Boolean(lastOpenedSubject) && navigationType !== 'REPLACE' && !typing;
   const subjectFocusId = restoreSubject ? lastOpenedSubject : undefined;
   const subjectInView = selected?.subject;
   const subjectHeading = catalog.isPending ? requestedSubject : subjectInView;
   const subjectForAccent = hasCatalog ? subjectInView : requestedSubject;
-  const topicSearch = useTopicSearch(subjectForAccent, searchTerm);
-  const topics = usePublishedTopics(subjectForAccent ?? '', topicSearch);
+  const topicSearch = useSubjectTopics(subjectForAccent, searchTerm);
+  const { topics } = topicSearch;
 
   const restoreTopic = useCallback(
     (link: HTMLAnchorElement) => {
@@ -88,17 +89,6 @@ export function PublishedPage() {
       document.getElementById(REVIEWERS_HEADING_ID)?.focus({ preventScroll: true });
     }
   }, [subjectInView, interactionsPaused, returning]);
-
-  function setQuery(value: string) {
-    setParams(
-      (current) => {
-        if (value) current.set('q', value);
-        else current.delete('q');
-        return current;
-      },
-      { replace: true },
-    );
-  }
 
   function changeLayout(showStack: boolean) {
     if (stack === showStack) return;
@@ -137,7 +127,7 @@ export function PublishedPage() {
 
   const items = matches.map(({ subject, topicCount }) => {
     const subjectParams = new URLSearchParams({ subject });
-    if (query) subjectParams.set('subjectSearch', query);
+    if (search.term) subjectParams.set('subjectSearch', search.term);
     if (stack) subjectParams.set('view', 'stack');
     return {
       id: subject,
@@ -156,8 +146,9 @@ export function PublishedPage() {
       label={searchLabel}
       placeholder={searchLabel}
       clearLabel={`Clear ${searchTarget} search`}
-      value={query}
-      onChange={setQuery}
+      value={search.term}
+      onChange={search.onSearch}
+      onClear={search.onClearSearch}
       inputRef={searchInput}
     />
   );
@@ -180,7 +171,7 @@ export function PublishedPage() {
           </Link>
         )
       }
-      focusHeading={!returning && !restoreSubject && navigationType !== 'REPLACE'}
+      focusHeading={!returning && !restoreSubject && navigationType !== 'REPLACE' && !typing}
       headingAction={layoutCount > 1 && <CollectionLayoutSwitch stack={stack} onChange={changeLayout} />}
       headerControls={headerControls}
     >
@@ -224,8 +215,8 @@ export function PublishedPage() {
         <SubjectTopics
           key={selected.subject}
           topics={topics}
-          search={topicSearch}
-          searchPending={searchTerm !== topicSearch}
+          search={topicSearch.search}
+          searchPending={topicSearch.searchPending}
           stack={stack}
           returnTo={returning ? catalogPosition : undefined}
           onOpen={rememberTopic}
@@ -239,21 +230,80 @@ export function PublishedPage() {
   );
 }
 
+function useBrowseSearch(scope: string) {
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const writeQuery = useCallback(
+    (value: string) =>
+      setParams(
+        (current) => {
+          if (value) current.set('q', value);
+          else current.delete('q');
+          return current;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+  const search = useUrlSearch({ scope, urlTerm: params.get('q') ?? '', filtersInBrowser: true, writeUrl: writeQuery });
+  const [typedOn, setTypedOn] = useState<string>();
+  if (typedOn !== undefined && typedOn !== location.key) setTypedOn(undefined);
+  const { onSearch } = search;
+  const typeSearch = useCallback(
+    (value: string) => {
+      setTypedOn(location.key);
+      onSearch(value);
+    },
+    [location.key, onSearch],
+  );
+  return { ...search, onSearch: typeSearch, typing: typedOn === location.key };
+}
+
+function useSubjectTopics(subject: string | undefined, searchTerm: string) {
+  const filtersTopics = useHoldsEveryTopic(subject);
+  const settledSearch = useTopicSearch(subject, filtersTopics ? '' : searchTerm);
+  const serverSearch = filtersTopics ? '' : settledSearch;
+  const topics = usePublishedTopics(subject ?? '', serverSearch, filtersTopics ? searchTerm : '');
+  return {
+    topics,
+    search: filtersTopics ? searchTerm : serverSearch,
+    searchPending: !filtersTopics && searchTerm !== serverSearch,
+  };
+}
+
 function useTopicSearch(subject: string | undefined, query: string) {
   const term = subject ? query : '';
   const [settled, setSettled] = useState({ subject, term });
   if (settled.subject !== subject) setSettled({ subject, term });
   useEffect(() => {
     if (term === settled.term) return;
-    const timer = window.setTimeout(() => setSettled({ subject, term }), TOPIC_SEARCH_DELAY_MS);
+    const timer = window.setTimeout(() => setSettled({ subject, term }), SERVER_SEARCH_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [subject, term, settled.term]);
   return settled.subject === subject ? settled.term : term;
 }
 
-function usePublishedTopics(subject: string, search: string) {
+function useHoldsEveryTopic(subject: string | undefined) {
+  const client = useQueryClient();
   const { publishedTopicsQuery } = usePublicContentQueries();
-  return useInfiniteQuery({ ...publishedTopicsQuery(subject, search), enabled: Boolean(subject) });
+  if (!subject) return false;
+  return client.getQueryData(publishedTopicsQuery(subject, '').queryKey)?.pages.at(-1)?.nextCursor === null;
+}
+
+function usePublishedTopics(subject: string, search: string, filter: string) {
+  const { publishedTopicsQuery } = usePublicContentQueries();
+  const term = filter.toLowerCase();
+  const select = useCallback(
+    (topics: InfiniteData<PublicSetPage, string | undefined>) => ({
+      ...topics,
+      pages: topics.pages.map((page) => ({
+        ...page,
+        items: page.items.filter(({ title }) => title.toLowerCase().includes(term)),
+      })),
+    }),
+    [term],
+  );
+  return useInfiniteQuery({ ...publishedTopicsQuery(subject, search), enabled: Boolean(subject), select });
 }
 
 function SubjectTopics({

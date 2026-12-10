@@ -2,8 +2,7 @@ import { SearchField } from '../../../shared/ui/SearchField';
 import { useCallback, useEffect, useRef, useState, type ComponentPropsWithRef, type SubmitEvent } from 'react';
 import { CARD_SEARCH_MAX_LENGTH } from '../application/decks';
 import { useReadDeckDrafts, useHasUnsavedDeckChanges } from './UnsavedDeckChanges';
-
-const SERVER_SEARCH_DELAY_MS = 300;
+import { SERVER_SEARCH_DELAY_MS } from './useUrlSearch';
 
 export function DeckSearch({
   term,

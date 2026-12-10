@@ -30,7 +30,7 @@ import { useMeasuredHeight } from './useMeasuredHeight';
 import { studySideMarker, useStudySidePlacement } from './useStudySidePlacement';
 import type { useSavedSetCards, CardPages } from './useDecks';
 import { savedReviewerCardQuery, useSavedCardFilter } from './useSavedSets';
-import type { useCardSearch } from './useCardSearch';
+import type { useUrlSearch } from './useUrlSearch';
 import { useTwoPanes } from './useTwoPanes';
 import { libraryKeys } from '../../../shared/cache/queryKeys';
 import { LIBRARY_PATH } from '../../../shared/navigation/paths';
@@ -48,7 +48,7 @@ const SavedReviewerSettings = lazy(() => import('./SavedReviewerSettings'));
 type Props = {
   set: SavedSet;
   cards: ReturnType<typeof useSavedSetCards>;
-  search: ReturnType<typeof useCardSearch>;
+  search: ReturnType<typeof useUrlSearch> & { searchesLoadedCards: boolean };
   showLoading: boolean;
   username: string;
   backTo: string;

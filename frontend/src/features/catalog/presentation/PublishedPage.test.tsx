@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { historySet, natureSet } from '../../../test/fixtures';
 import { jsonResponse, renderApp } from '../../../test/renderApp';
@@ -27,7 +27,7 @@ it('searches the subject index and restores both search scopes after navigation'
   });
   vi.stubGlobal('fetch', fetcher);
 
-  renderApp('/published');
+  const { router } = renderApp('/published');
   await screen.findByRole('heading', { level: 1, name: 'Reviewers' });
   const carousel = await screen.findByRole('region', { name: 'Subjects' });
   const biologyLink = within(carousel).getByRole('link', { name: 'Open Biology' });
@@ -51,6 +51,7 @@ it('searches the subject index and restores both search scopes after navigation'
   fireEvent.change(topicSearch, { target: { value: 'cell' } });
   expect(await screen.findByText('No matching topics.')).toBeDefined();
   fireEvent.change(topicSearch, { target: { value: 'data' } });
+  await waitFor(() => expect(router.state.location.search).toContain('q=data'));
   fireEvent.click(await screen.findByRole('link', { name: /Data structures/ }));
   expect(await screen.findByRole('link', { name: 'Try 5 cards' })).toBeDefined();
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
@@ -100,4 +101,112 @@ it('returns to a visible topic without fetching unseen pages when the previous t
     firstPage,
     firstPage,
   ]);
+});
+
+const cellBiology = { ...historySet, title: 'Cell Biology', subject: 'Biology', saveAllowed: true };
+const genetics = { ...natureSet, title: 'Genetics', subject: 'Biology', saveAllowed: true };
+const biologyTopics = '/api/v1/public-sets?published=true&limit=100&subject=Biology';
+
+function browseApi(topics: (path: string) => Response | undefined) {
+  const fetcher = vi.fn(async (path: string) => {
+    if (path === '/api/v1/me') return jsonResponse(200, { username: 'learner' });
+    if (path === '/api/v1/auth/session') return jsonResponse(200, { signedIn: true });
+    if (path === '/api/v1/public-sets/catalog/subjects')
+      return jsonResponse(200, [
+        { subject: 'Biology', topicCount: 2 },
+        { subject: 'Computing', topicCount: 1 },
+      ]);
+    if (path === '/api/v1/me/saved-sets/keys') return jsonResponse(200, []);
+    return topics(path) ?? jsonResponse(404);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  return fetcher;
+}
+
+it('filters loaded topics on every key, without asking the server, and writes the search to the URL after a pause', async () => {
+  const fetcher = browseApi((path) =>
+    path === biologyTopics ? jsonResponse(200, [cellBiology, genetics]) : undefined,
+  );
+  const { router } = renderApp('/published?subject=Biology');
+  await screen.findByRole('link', { name: /Cell Biology/ });
+  const field = screen.getByRole('searchbox', { name: 'Search topics' });
+
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(field, { target: { value: 'GEN' } });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole('link', { name: /Genetics/ })).toBeDefined();
+    expect(screen.queryByRole('link', { name: /Cell Biology/ })).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(299));
+    expect(router.state.location.search).toBe('?subject=Biology');
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(router.state.location.search).toBe('?subject=Biology&q=GEN');
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(fetcher.mock.calls.filter(([path]) => path.includes('q='))).toEqual([]);
+});
+
+it('asks the server once typing pauses when a subject has more topics than are loaded', async () => {
+  const fetcher = browseApi((path) => {
+    if (path === biologyTopics) {
+      const more = Array.from({ length: 99 }, (_, i) => ({ ...cellBiology, setKey: `cell-${i}`, title: `Cell ${i}` }));
+      const response = jsonResponse(200, [cellBiology, ...more]);
+      response.headers.set('X-Next-Cursor', 'later');
+      return response;
+    }
+    if (path === `${biologyTopics}&q=gen`) return jsonResponse(200, [genetics]);
+  });
+  renderApp('/published?subject=Biology');
+  await screen.findByRole('link', { name: /Cell Biology/ });
+  const field = screen.getByRole('searchbox', { name: 'Search topics' });
+
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(field, { target: { value: 'gen' } });
+    await act(() => vi.advanceTimersByTimeAsync(299));
+    expect(fetcher.mock.calls.some(([path]) => path.includes('q='))).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(screen.getByRole('link', { name: /Genetics/ })).toBeDefined();
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(fetcher.mock.calls.map(([path]) => path).filter((path) => path.includes('q='))).toEqual([
+    `${biologyTopics}&q=gen`,
+  ]);
+});
+
+it('keeps focus in the subject search while typing right after returning to the subjects', async () => {
+  browseApi((path) =>
+    path === '/api/v1/public-sets?published=true&limit=100&subject=Computing' ? jsonResponse(200, []) : undefined,
+  );
+  const { router } = renderApp('/published?subject=Computing');
+  await screen.findByRole('heading', { level: 1, name: 'Computing' });
+  fireEvent.click(screen.getByRole('link', { name: /^Reviewers$/ }));
+  const computing = await screen.findByRole('link', { name: 'Open Computing' });
+  await waitFor(() => expect(document.activeElement).toBe(computing));
+
+  const field = screen.getByRole('searchbox', { name: 'Search subjects' });
+  field.focus();
+  fireEvent.change(field, { target: { value: 'o' } });
+  fireEvent.change(field, { target: { value: 'om' } });
+  expect(document.activeElement).toBe(field);
+  await waitFor(() => expect(router.state.location.search).toBe('?q=om'));
+  expect(document.activeElement).toBe(field);
+});
+
+it('restores focus to a subject opened right after typing when Back returns to the subjects', async () => {
+  browseApi((path) =>
+    path === '/api/v1/public-sets?published=true&limit=100&subject=Computing' ? jsonResponse(200, []) : undefined,
+  );
+  const { router } = renderApp('/published');
+  const field = await screen.findByRole('searchbox', { name: 'Search subjects' });
+  fireEvent.change(field, { target: { value: 'comp' } });
+  fireEvent.click(screen.getByRole('link', { name: 'Open Computing' }));
+  await screen.findByRole('heading', { level: 1, name: 'Computing' });
+
+  await act(() => router.navigate(-1));
+  const computing = await screen.findByRole('link', { name: 'Open Computing' });
+  await waitFor(() => expect(document.activeElement).toBe(computing));
 });

@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useHasUnsavedDeckChanges, useReadDeckDrafts } from './UnsavedDeckChanges';
 
-// WebKit refuses more than 100 URL writes in 10 seconds, so a search of loaded cards reaches the URL after typing pauses.
+export const SERVER_SEARCH_DELAY_MS = 300;
+
+// WebKit refuses more than 100 URL writes in 10 seconds, so a typed search reaches the URL after typing pauses.
 const URL_WRITE_DELAY_MS = 300;
 
-type CardSearchUrl = {
+type UrlSearch = {
   scope: string;
   urlTerm: string;
-  searchesLoadedCards: boolean;
+  filtersInBrowser: boolean;
   writeUrl: (term: string, cleared: boolean) => void;
 };
 
-export function useCardSearch({ scope, urlTerm, searchesLoadedCards, writeUrl }: CardSearchUrl) {
+export function useUrlSearch({ scope, urlTerm, filtersInBrowser, writeUrl }: UrlSearch) {
   const [typed, setTyped] = useState({ scope, urlTerm, term: urlTerm, written: null as string | null });
   const hasCurrentDrafts = useReadDeckDrafts();
   const hasDrafts = useHasUnsavedDeckChanges();
@@ -35,14 +37,14 @@ export function useCardSearch({ scope, urlTerm, searchesLoadedCards, writeUrl }:
 
   const onSearch = useCallback(
     (value: string) => {
-      if (searchesLoadedCards) setTyped((current) => ({ ...current, term: value }));
+      if (filtersInBrowser) setTyped((current) => ({ ...current, term: value }));
       else writeUrl(value, false);
     },
-    [searchesLoadedCards, writeUrl],
+    [filtersInBrowser, writeUrl],
   );
   const onClearSearch = useCallback(() => {
     setTyped((current) => ({ ...current, term: '' }));
     writeUrl('', true);
   }, [writeUrl]);
-  return { term, onSearch, onClearSearch, searchesLoadedCards };
+  return { term, onSearch, onClearSearch };
 }
