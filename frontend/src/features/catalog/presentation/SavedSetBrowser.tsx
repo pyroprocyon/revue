@@ -28,7 +28,7 @@ import {
 } from './cardBrowserLayout';
 import { useMeasuredHeight } from './useMeasuredHeight';
 import { studySideMarker, useStudySidePlacement } from './useStudySidePlacement';
-import type { useSavedSetCards, CardPages } from './useDecks';
+import { useSearchesLoadedCards, type useSavedSetCards, type CardPages } from './useDecks';
 import { savedReviewerCardQuery } from './useSavedSets';
 import { useTwoPanes } from './useTwoPanes';
 import { libraryKeys } from '../../../shared/cache/queryKeys';
@@ -68,6 +68,7 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
   const heading = useDeckHeading(wide, true);
   const toolbarBottom = wide ? heading.bottom : compactToolbarBottom;
   const settings = useSetSettings();
+  const searchesLoadedCards = useSearchesLoadedCards(libraryKeys.cardPage, username, set.id);
   const { selected, phoneCard, openCard, closeCard, results } = useCardSelection(wide, items, settings.control.open);
   const question = useRef<HTMLHeadingElement>(null);
   const questionId = useId();
@@ -110,7 +111,7 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
       <p className="mt-1 text-muted wrap-anywhere">{set.description}</p>
     </div>
   );
-  const cardSearch = { term: search, onSearch, onClearSearch: () => onSearch('') };
+  const cardSearch = { term: search, onSearch, onClearSearch: () => onSearch(''), searchesLoadedCards };
   return (
     <WorkspacePage
       title={set.title}

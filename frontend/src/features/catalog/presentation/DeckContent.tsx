@@ -144,6 +144,7 @@ type DeckContentProps = {
   view: string;
   term: string;
   onSearch: (value: string, replace?: boolean) => void;
+  searchesLoadedCards: boolean;
   feedback: ReactNode;
   pagination: ReactNode;
   moreCards: ReactNode;
@@ -164,6 +165,7 @@ export function DeckContent({
   view,
   term,
   onSearch,
+  searchesLoadedCards,
   feedback,
   pagination,
   moreCards,
@@ -683,6 +685,7 @@ export function DeckContent({
       term,
       onSearch: (value) => onSearch(value, Boolean(term)),
       onClearSearch: () => onSearch(''),
+      searchesLoadedCards,
       onSelectCards: (trigger) => openCardActions(null, trigger),
       selectableCards: listed.length,
       filter,
@@ -747,7 +750,10 @@ type DeckToolsOptions = {
   showDeckTools: boolean;
   showEmptyDeck: boolean;
   actions: ComponentProps<typeof DeckHeadingActions>;
-  list: Pick<ComponentProps<typeof DeckToolbar>, 'term' | 'onSearch' | 'onClearSearch' | 'filter'> & {
+  list: Pick<
+    ComponentProps<typeof DeckToolbar>,
+    'term' | 'onSearch' | 'onClearSearch' | 'searchesLoadedCards' | 'filter'
+  > & {
     selectableCards: number;
     onSelectCards: (trigger: HTMLButtonElement) => void;
   };
@@ -775,6 +781,7 @@ function useDeckTools({ wide, phoneActions, showDeckTools, showEmptyDeck, action
           term={list.term}
           onSearch={list.onSearch}
           onClearSearch={list.onClearSearch}
+          searchesLoadedCards={list.searchesLoadedCards}
           filter={list.filter}
         >
           {list.selectableCards > 0 && <CardSelectButton onSelect={list.onSelectCards} compact />}
