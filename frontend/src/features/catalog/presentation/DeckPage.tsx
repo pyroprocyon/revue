@@ -14,6 +14,7 @@ import { useHasUnsavedDeckChanges } from './UnsavedDeckChanges';
 import { MoreCards } from './MoreCards';
 import { useDeckCards, usePendingDeckDeletion, useSearchesLoadedCards, type CardPages } from './useDecks';
 import { useDeckSessionRecovery } from './useDeckSessionRecovery';
+import { useCardSearch } from './useCardSearch';
 import { usePageCursor } from '../../../shared/navigation/usePageCursor';
 import { pageModule } from '../../../shared/navigation/usePageModule';
 import { PageControls } from '../../../shared/ui/PageControls';
@@ -34,11 +35,21 @@ export function DeckPage() {
   const location = useLocation();
   const { deckId = '' } = useParams();
   const [params, setParams] = useSearchParams();
-  const { cursor: after, previousPage, nextPage } = usePageCursor();
-  const term = params.get('q')?.trim() ?? '';
+  const { previousPage, nextPage } = usePageCursor();
+  const urlTerm = params.get('q')?.trim() ?? '';
   const dueOnly = params.get('due') === '1';
-  const cards = useDeckCards(profile.username, deckId, { after, search: term, dueOnly });
+  const writeTerm = useCallback(
+    (value: string, cleared: boolean) => {
+      if (value !== urlTerm) setParams(firstPageWith(params, 'q', value), { replace: !cleared && Boolean(urlTerm) });
+    },
+    [params, setParams, urlTerm],
+  );
   const searchesLoadedCards = useSearchesLoadedCards(deckKeys.cardPage, profile.username, deckId);
+  const search = useCardSearch({ scope: deckId, urlTerm, searchesLoadedCards, writeUrl: writeTerm });
+  const { term } = search;
+  const shownParams = term === urlTerm ? params : firstPageWith(params, 'q', term);
+  const shownAfter = shownParams.get('after') ?? undefined;
+  const cards = useDeckCards(profile.username, deckId, { after: shownAfter, search: term, dueOnly });
   const client = useQueryClient();
   const editor = useDeckContent();
   const navigate = useNavigate();
@@ -52,12 +63,6 @@ export function DeckPage() {
   const hidden = usePendingDeckDeletion(profile.username, deckId);
   const { returnTo, redirect } = useDeckSessionRecovery();
   const signedOut = hasDeckReadFailure(cards.error, 'signed-out');
-  const search = useCallback(
-    (value: string, replace = false) => {
-      if (value !== term) setParams(firstPageWith(params, 'q', value), { replace });
-    },
-    [params, setParams, term],
-  );
   const showDue = (value: boolean) => setParams(firstPageWith(params, 'due', value ? '1' : ''));
   if (signedOut && !hasDrafts) {
     return <SessionExpiredRedirect returnTo={returnTo} />;
@@ -69,7 +74,7 @@ export function DeckPage() {
       .getQueriesData<CardPages>({ queryKey: deckKeys.cardPages(profile.username, deckId) })
       .find(([, cached]) => cached)?.[1]?.pages[0];
   const deck = page?.deck;
-  const onEarlier = after === undefined ? undefined : previousPage;
+  const onEarlier = shownAfter === undefined ? undefined : previousPage;
   const canShowCards = page && deck && (!deckIsGone || hasDrafts);
   const waitingForEditor = Boolean(canShowCards && !editor);
   const feedback = (
@@ -99,12 +104,13 @@ export function DeckPage() {
         dueOnly={dueOnly}
         filter={deckDueFilter(deck, page.progress.dueCards, dueOnly, showDue)}
         unavailable={deckIsGone}
-        view={params.toString()}
+        view={shownParams.toString()}
         term={term}
-        onSearch={search}
+        onSearch={search.onSearch}
+        onClearSearch={search.onClearSearch}
         searchesLoadedCards={searchesLoadedCards}
         feedback={feedback}
-        moreCards={<MoreCards key={params.toString()} cards={cards} onEarlier={onEarlier} />}
+        moreCards={<MoreCards key={shownParams.toString()} cards={cards} onEarlier={onEarlier} />}
         pagination={deckPagination(onEarlier, cards.data?.pages.at(-1)?.nextCursor, nextPage)}
       />
     );

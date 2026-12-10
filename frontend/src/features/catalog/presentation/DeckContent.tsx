@@ -143,7 +143,8 @@ type DeckContentProps = {
   items: DeckCard[] | undefined;
   view: string;
   term: string;
-  onSearch: (value: string, replace?: boolean) => void;
+  onSearch: (value: string) => void;
+  onClearSearch: () => void;
   searchesLoadedCards: boolean;
   feedback: ReactNode;
   pagination: ReactNode;
@@ -165,6 +166,7 @@ export function DeckContent({
   view,
   term,
   onSearch,
+  onClearSearch,
   searchesLoadedCards,
   feedback,
   pagination,
@@ -683,8 +685,8 @@ export function DeckContent({
     },
     list: {
       term,
-      onSearch: (value) => onSearch(value, Boolean(term)),
-      onClearSearch: () => onSearch(''),
+      onSearch,
+      onClearSearch,
       searchesLoadedCards,
       onSelectCards: (trigger) => openCardActions(null, trigger),
       selectableCards: listed.length,

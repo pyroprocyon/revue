@@ -4,8 +4,6 @@ import { CARD_SEARCH_MAX_LENGTH } from '../application/decks';
 import { useReadDeckDrafts, useHasUnsavedDeckChanges } from './UnsavedDeckChanges';
 
 const SERVER_SEARCH_DELAY_MS = 300;
-// Each search rewrites the URL, and WebKit refuses more than 100 URL rewrites in 10 seconds.
-const LOADED_SEARCH_DELAY_MS = 150;
 
 export function DeckSearch({
   term,
@@ -27,7 +25,7 @@ export function DeckSearch({
   const hasCurrentDrafts = useReadDeckDrafts();
   const hasDrafts = useHasUnsavedDeckChanges();
   const value = input.value.trim();
-  const searchDelayMs = searchesLoadedCards ? LOADED_SEARCH_DELAY_MS : SERVER_SEARCH_DELAY_MS;
+  const searchDelayMs = searchesLoadedCards ? 0 : SERVER_SEARCH_DELAY_MS;
   if (input.term !== term) {
     setInput({ term, value: term === input.requestedTerm ? input.value : term, requestedTerm: null });
   }

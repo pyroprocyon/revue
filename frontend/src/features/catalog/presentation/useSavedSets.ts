@@ -1,11 +1,29 @@
+import { useCallback } from 'react';
+import { useLocation, useSearchParams } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LibraryPage, ReviewGroup } from '../application/library';
 import { useLibraryGateway, useListRefetchOnMount } from './LibraryProvider';
 import { libraryKeys } from '../../../shared/cache/queryKeys';
 import { cardBrowserQuery } from '../../../shared/http/collectionReadPaths';
+import { routeState } from '../../../shared/navigation/routeState';
 
 export function savedReviewerCardQuery(params: URLSearchParams) {
   return cardBrowserQuery(params, 'saved');
+}
+
+export function useSavedCardFilter() {
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  return useCallback(
+    (key: 'cardQuery' | 'cardDue', value: string) => {
+      const updated = new URLSearchParams(params);
+      if (value) updated.set(key, value);
+      else updated.delete(key);
+      updated.delete('cardAfter');
+      setParams(updated, { replace: true, state: { ...routeState(location), savedCardCursors: [] } });
+    },
+    [params, setParams, location],
+  );
 }
 
 /** Keeps paginated Library reads scoped to the signed-in learner. */

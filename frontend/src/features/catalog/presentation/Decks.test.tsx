@@ -31,6 +31,12 @@ const osmosis: StoredCard = {
   source: null,
   contentVersion: 1,
 };
+const photosynthesis: StoredCard = {
+  ...osmosis,
+  id: '32',
+  question: 'What is photosynthesis?',
+  answer: 'Making sugar.',
+};
 const cardsBeyondThisPage = { nextCursor: '31' };
 const emptyQueue = { totalCards: 0, availableCards: 0, dueCards: 0, newCards: 0, nextReviewDate: null, cards: [] };
 
@@ -584,8 +590,7 @@ describe('personal decks', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add card' }));
   });
 
-  it('searches a deck whose cards are all loaded after a short pause, without asking the server', async () => {
-    const photosynthesis = { ...osmosis, id: '32', question: 'What is photosynthesis?', answer: 'Making sugar.' };
+  it('filters a deck whose cards are all loaded on every key, without asking the server', async () => {
     const { fetcher } = api({ cards: [osmosis, photosynthesis] });
     const { router } = renderApp(deckPage);
     fireEvent.click(await screen.findByRole('button', { name: 'Search cards' }));
@@ -593,36 +598,176 @@ describe('personal decks', () => {
 
     vi.useFakeTimers();
     try {
+      fireEvent.change(field, { target: { value: 'PER' } });
+      await act(() => vi.advanceTimersByTimeAsync(100));
       fireEvent.change(field, { target: { value: 'PERMEABLE' } });
-      await act(() => vi.advanceTimersByTimeAsync(149));
-      expect(router.state.location.search).toBe('');
-      await act(() => vi.advanceTimersByTimeAsync(1));
-      expect(router.state.location.search).toBe('?q=PERMEABLE');
+      await act(() => vi.advanceTimersByTimeAsync(0));
       expect(screen.getByRole('button', { name: /^What is osmosis\?/ })).toBeDefined();
       expect(screen.queryByRole('button', { name: /^What is photosynthesis\?/ })).toBeNull();
 
       fireEvent.change(field, { target: { value: 'awewaewaewa' } });
-      await act(() => vi.advanceTimersByTimeAsync(150));
+      await act(() => vi.advanceTimersByTimeAsync(0));
       expect(screen.getByText('No cards match your search.')).toBeDefined();
       expect(screen.queryByText('Searching cards…')).toBeNull();
     } finally {
       vi.useRealTimers();
     }
     expect(fetcher.mock.calls.filter(([path]) => path.startsWith('/api/v1/decks/7/cards?'))).toEqual([]);
+    expect(router.state.location.search).toBe('');
   });
 
-  it('searches a saved reviewer whose cards are all loaded without asking the server', async () => {
+  it('writes a search of loaded cards to the URL once typing pauses for 300 ms', async () => {
+    api({ cards: [osmosis, photosynthesis] });
+    const { router } = renderApp(deckPage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Search cards' }));
+    const field = await screen.findByRole('searchbox', { name: 'Search cards' });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(field, { target: { value: 'osm' } });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      fireEvent.change(field, { target: { value: 'osmosis' } });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(299));
+      expect(router.state.location.search).toBe('');
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(router.state.location.search).toBe('?q=osmosis');
+      expect(field).toHaveProperty('value', 'osmosis');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a card opened right after typing open when the search reaches the URL', async () => {
+    api({ cards: [osmosis, photosynthesis] });
+    const { router } = renderApp(deckPage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Search cards' }));
+    const field = await screen.findByRole('searchbox', { name: 'Search cards' });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(field, { target: { value: 'osmosis' } });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      fireEvent.click(screen.getByRole('button', { name: /^What is osmosis\?/ }));
+      expect(screen.getByRole('button', { name: 'Edit card' })).toBeDefined();
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      expect(router.state.location.search).toBe('?q=osmosis');
+      expect(screen.getByRole('button', { name: 'Edit card' })).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('holds a typed search out of the URL while a card has unsaved edits, so no discard prompt appears', async () => {
+    wideLayout();
+    api({ cards: [osmosis, photosynthesis] });
+    const { router } = renderApp(deckPage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit card' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    const field = await screen.findByRole('searchbox', { name: 'Search cards' });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(field, { target: { value: 'osmosis' } });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      fireEvent.click(screen.getByRole('button', { name: 'Edit card' }));
+      type('Answer', 'Unsaved answer');
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(router.state.location.search).toBe('');
+      expect(screen.queryByRole('dialog', { name: 'Discard your changes?' })).toBeNull();
+      expect(screen.getByLabelText('Answer')).toHaveProperty('value', 'Unsaved answer');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops a typed search that has not reached the URL when Back is pressed', async () => {
+    api({ cards: [osmosis, photosynthesis] });
+    const { router } = renderApp(deckPage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Search cards' }));
+    const field = await screen.findByRole('searchbox', { name: 'Search cards' });
+    fireEvent.change(field, { target: { value: 'osmosis' } });
+    await waitFor(() => expect(router.state.location.search).toBe('?q=osmosis'));
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(field, { target: { value: 'photosynthesis' } });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(screen.queryByRole('button', { name: /^What is osmosis\?/ })).toBeNull();
+      await act(() => router.navigate(-1));
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      expect(router.state.location.search).toBe('');
+      expect(screen.getByRole('button', { name: /^What is osmosis\?/ })).toBeDefined();
+      expect(screen.getByRole('button', { name: /^What is photosynthesis\?/ })).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens the next deck without the search typed in the previous one', async () => {
+    const { fetcher } = api({ anotherDeck: true, cards: [osmosis, photosynthesis] });
+    const { router } = renderApp(deckPage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Search cards' }));
+    const field = await screen.findByRole('searchbox', { name: 'Search cards' });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(field, { target: { value: 'osmosis' } });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => router.navigate('/library/decks/8'));
+      await act(() => vi.advanceTimersByTimeAsync(300));
+    } finally {
+      vi.useRealTimers();
+    }
+    const nextDeckReads = () =>
+      fetcher.mock.calls.map(([path]) => path).filter((path) => path.startsWith('/api/v1/decks/8/cards'));
+    await waitFor(() => expect(nextDeckReads().length).toBeGreaterThan(0));
+    expect(nextDeckReads().filter((path) => path.includes('q='))).toEqual([]);
+    expect(router.state.location.pathname).toBe('/library/decks/8');
+    expect(router.state.location.search).toBe('');
+  });
+
+  it('drops a typed search that has not reached the URL when the learner leaves the deck', async () => {
+    api({ cards: [osmosis, photosynthesis] });
+    const { router } = renderApp(deckPage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Search cards' }));
+    const field = await screen.findByRole('searchbox', { name: 'Search cards' });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(field, { target: { value: 'osmosis' } });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => router.navigate('/library'));
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      expect(router.state.location.pathname).toBe('/library');
+      expect(router.state.location.search).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('filters a saved reviewer whose cards are all loaded on every key, without asking the server', async () => {
     const { fetcher } = api();
     const { router } = renderApp('/library?shelf=saved&set=1');
     fireEvent.click(await screen.findByRole('button', { name: 'Search cards' }));
     const field = await screen.findByRole('searchbox', { name: 'Search cards' });
+    const cardQuery = () => new URLSearchParams(router.state.location.search).get('cardQuery');
 
-    fireEvent.change(field, { target: { value: 'MIDDLE' } });
-    await waitFor(() => expect(new URLSearchParams(router.state.location.search).get('cardQuery')).toBe('MIDDLE'));
-    expect(await screen.findByRole('button', { name: /^What is the median\?/ })).toBeDefined();
-
-    fireEvent.change(field, { target: { value: 'awewaewaewa' } });
-    expect(await screen.findByText('No cards match your search.')).toBeDefined();
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(field, { target: { value: 'awewaewaewa' } });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(screen.getByText('No cards match your search.')).toBeDefined();
+      fireEvent.change(field, { target: { value: 'MIDDLE' } });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(screen.getByRole('button', { name: /^What is the median\?/ })).toBeDefined();
+      expect(cardQuery()).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      expect(cardQuery()).toBe('MIDDLE');
+    } finally {
+      vi.useRealTimers();
+    }
     expect(fetcher.mock.calls.filter(([path]) => path.startsWith('/api/v1/me/saved-sets/1/cards?'))).toEqual([]);
   });
 
@@ -925,7 +1070,7 @@ describe('personal decks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search cards' }));
     fireEvent.change(await screen.findByRole('searchbox', { name: 'Search cards' }), { target: { value: 'osmosis' } });
     await screen.findByText('No cards match your search.');
-    expect(router.state.location.search).toBe('?q=osmosis');
+    await waitFor(() => expect(router.state.location.search).toBe('?q=osmosis'));
     fireEvent.click(await screen.findByRole('button', { name: 'Clear card search' }));
 
     await waitFor(() => expect(router.state.location.search).toBe(''));
