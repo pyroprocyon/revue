@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """make quality-local: make check, the browser tests and both SonarQube analyses, under the checkout lock.
 
+Only one checkout on the machine runs it at a time; a second one waits for its turn.
+
 The browser tests build their own app image from the working tree, so they run beside the checks instead of after
 them. The SonarQube scanner and the SonarQube for IDE scan start once lint, the backend tests and the frontend build
 have passed, while the unit and tooling tests still run.
@@ -8,6 +10,7 @@ Set REVUE_LOCAL_E2E_WORKERS to change the number of local browser test workers.
 """
 
 import contextlib
+import fcntl
 import importlib.util
 import os
 from pathlib import Path
@@ -16,6 +19,7 @@ import subprocess
 import sys
 import time
 
+from local_docker import CACHE
 from process_control import process_group, run_stoppable
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +33,7 @@ CHECKS_BEFORE_ANALYSIS = (*WITHOUT_REINSTALL, "lint", "backend-test", "build")
 CHECKS_DURING_ANALYSIS = (*WITHOUT_REINSTALL, "frontend-test", "tooling-test")
 IDE_SCAN = ("bash", "scripts/with-node.sh", "bash", "scripts/scan-sonar-ide.sh")
 BROWSER_STOP_SECONDS = 60
+MACHINE_LOCK = CACHE / "quality-gate.lock"
 
 
 def load_server_analysis():
@@ -82,9 +87,22 @@ def run_checks_and_analyses(scan_output):
         return scan_status
 
 
+@contextlib.contextmanager
+def machine_turn():
+    """Makes a gate in another checkout wait: two at once slow each other past the unit tests' time limits."""
+    MACHINE_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    with MACHINE_LOCK.open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("Waiting for the quality gate running in another checkout.", flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def main():
     scan_output = server_analysis.REPORTS / "sonar-ide-scan.out"
-    with server_analysis.analysis_lock():
+    with server_analysis.analysis_lock(), machine_turn():
         scan_status = run_checks_and_analyses(scan_output)
         print(scan_output.read_text(), end="", flush=True)
         if scan_status != 0:
