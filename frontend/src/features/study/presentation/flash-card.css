@@ -16,9 +16,10 @@
   border-radius: inherit;
   corner-shape: inherit;
   color: var(--review-face-ink);
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  /* Core Animation runs this on Safari's compositor with the turn; it can't run steps(). */
+  /* No backface-visibility: hidden. Chromium skips rastering a face turned away from the viewer,
+     so the answer face rastered at edge-on and the turn dropped two frames there (traced at 4× CPU).
+     The opacity swap below hides the turned-away face instead.
+     Core Animation runs this on Safari's compositor with the turn; it can't run steps(). */
   transition: opacity 1ms linear var(--card-flip-edge-on);
 }
 @media (width >= 40rem) {
@@ -28,6 +29,15 @@
 }
 .review-face[aria-hidden='true'] {
   opacity: 0;
+}
+.review-face-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  background: var(--revealed-answer-base);
+  opacity: 0;
+  pointer-events: none;
 }
 .study-layout:has([data-card-turning]) > .phone-page-header {
   z-index: auto;
@@ -252,6 +262,36 @@
   inset: 0 0 auto;
   visibility: hidden;
   pointer-events: none;
+}
+/* Lifting pointer-events: none from the fading ratings restyled all 54 of their elements while the card
+   still turned, which cost Chromium a frame at 4× CPU. */
+.review-ratings-reveal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  animation: review-ratings-tap-shield calc(var(--card-flip) / 2);
+}
+@keyframes review-ratings-tap-shield {
+  from,
+  to {
+    visibility: visible;
+  }
+}
+/* Saved review's dock is otherwise still, so dropping the fade's compositor layer at 300 ms repainted it
+   while the card turned and cost Chromium a frame at 4× CPU. The ratings fade in over 300 ms,
+   and the layer goes when the turn ends. */
+.saved-review-card .review-ratings-reveal {
+  animation: review-ratings-held-fade-in var(--card-flip) var(--ease-standard);
+}
+@keyframes review-ratings-held-fade-in {
+  from {
+    opacity: 0;
+  }
+  50%,
+  to {
+    opacity: 1;
+  }
 }
 .saved-review-card .review-dock button[aria-busy='true']::after {
   opacity: 0.1;

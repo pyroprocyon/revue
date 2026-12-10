@@ -233,3 +233,27 @@ export async function moveClockPastSessionReuse(page: Page) {
   const now = await page.evaluate(() => Date.now());
   await page.clock.setFixedTime(new Date(now + SESSION_FRESH_MS + CLOCK_STEP_MARGIN_MS));
 }
+
+const RATINGS_FADE_MS = 300;
+
+export async function revealAndCheckTapsOnMissed(page: Page) {
+  return page.evaluate(async (fadeEnd) => {
+    [...document.querySelectorAll('button')].find((button) => button.textContent?.includes('Show answer'))!.click();
+    await Promise.resolve();
+    const missed = [...document.querySelectorAll('.review-dock button')].find((button) =>
+      button.textContent?.startsWith('Missed'),
+    )!;
+    const tapReaches = () => {
+      const box = missed.getBoundingClientRect();
+      return missed.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    };
+    const animations = document.getAnimations();
+    for (const animation of animations) {
+      animation.pause();
+      animation.currentTime = fadeEnd - 1;
+    }
+    const beforeFadeEnds = tapReaches();
+    for (const animation of animations) animation.currentTime = fadeEnd + 1;
+    return { beforeFadeEnds, afterFadeEnds: tapReaches() };
+  }, RATINGS_FADE_MS);
+}

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect, openSignup, moveClockPastSessionReuse } from './fixtures';
+import { test, expect, openSignup, moveClockPastSessionReuse, revealAndCheckTapsOnMissed } from './fixtures';
 
 async function signup(page: import('@playwright/test').Page, signupUrl: string) {
   await openSignup(page, signupUrl);
@@ -207,6 +207,28 @@ test('a short desktop review keeps Show answer and the ratings in view', async (
   await page.setViewportSize(short);
   await expect(ratings).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test('saved review ratings take taps once they have faded in, or at once with reduced motion', async ({
+  page,
+  pilot,
+}) => {
+  pilot.addSaveableSet();
+  await signup(page, pilot.signupUrl);
+  await page.goto('/sets/published-test-set');
+  await page.getByRole('button', { name: 'Save to Library' }).click();
+  await expect(page.getByText('Saved to your Library')).toBeVisible();
+  const reviewPath = await savedSetReviewPath(page);
+  await page.setViewportSize({ width: 390, height: 763 });
+
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto(reviewPath);
+    await expect(page.getByRole('button', { name: 'Show answer', exact: true })).toBeVisible();
+
+    const tapsReachMissed = await revealAndCheckTapsOnMissed(page);
+    expect(tapsReachMissed).toEqual({ beforeFadeEnds: reducedMotion === 'reduce', afterFadeEnds: true });
+  }
 });
 
 test('review completion keeps one centered card and a focused exit while the next topic loads', async ({
@@ -593,10 +615,23 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     await page.keyboard.press('Enter');
     const rotatingCard = page.locator('[data-card-frame]');
     await expect(rotatingCard).toHaveCSS('transition-duration', width === 320 ? '0s' : '0.6s');
-    await expect(page.locator('.animate-review-actions-in')).toHaveCSS(
-      'animation-duration',
-      width === 320 ? '0s' : '0.3s',
-    );
+    const ratingsOpacity = await page.locator('.animate-review-actions-in').evaluate((ratings) => {
+      const fade = ratings.getAnimations().find((animation) => animation instanceof CSSAnimation);
+      if (!fade) return null;
+      fade.pause();
+      const opacityAt = (time: number) => {
+        fade.currentTime = time;
+        return Number(getComputedStyle(ratings).opacity);
+      };
+      const opacity = { halfway: opacityAt(150), at300: opacityAt(300) };
+      fade.finish();
+      return opacity;
+    });
+    if (width === 320) expect(ratingsOpacity).toBeNull();
+    else {
+      expect(ratingsOpacity!.halfway).toBeLessThan(1);
+      expect(ratingsOpacity!.at300).toBe(1);
+    }
     const revealedHeight = await settledCardHeight(rotatingCard);
     await expect(page.getByRole('heading', { name: 'Test answer', exact: true })).toBeFocused();
     if (textSize === '100%') {

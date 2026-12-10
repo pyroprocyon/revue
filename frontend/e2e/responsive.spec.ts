@@ -1,6 +1,6 @@
 import type { Locator, Request } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect, lowercaseOffsetBelowMiddle, openSignup } from './fixtures';
+import { test, expect, lowercaseOffsetBelowMiddle, openSignup, revealAndCheckTapsOnMissed } from './fixtures';
 import { historyCards, historySet } from '../src/test/fixtures';
 
 test('practice preview stacks the sample above actions on tablet and docks them on phones', async ({ page }) => {
@@ -770,36 +770,160 @@ test('rapid flip reversals start at the current angle on a narrow phone', async 
   expect(Math.abs((await angleAt(0)) - turningToQuestion)).toBeLessThan(2);
 });
 
-test('a turn reversed after the faces swap always shows a face', async ({ page }) => {
+test('a turn shows only the face toward the viewer, also when reversed after the faces swap', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/sets/philippine-history/try');
   await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
 
-  const blankTimes = await page.evaluate(async () => {
+  const wrongFaces = await page.evaluate(async () => {
     const card = document.querySelector<HTMLElement>('[data-card-frame]')!;
     const [question, answer] = [...card.children];
     const press = (name: string) =>
       [...document.querySelectorAll('button')].find((button) => button.textContent?.includes(name))!.click();
+    const edgeOnTolerance = Math.sin(Math.PI / 180);
+    const wrong: string[] = [];
+    const stepThrough = (turn: string, animations: Animation[], until: number, step: number) => {
+      for (let time = 0; time <= until; time += step) {
+        for (const animation of animations) animation.currentTime = time;
+        const facing = new DOMMatrixReadOnly(getComputedStyle(card).transform).m11;
+        if (Math.abs(facing) < edgeOnTolerance) continue;
+        const [toward, away] = facing > 0 ? [question, answer] : [answer, question];
+        const shown = `${getComputedStyle(toward).opacity}/${getComputedStyle(away).opacity}`;
+        if (shown !== '1/0') wrong.push(`${turn} ${time} ms: ${shown}`);
+      }
+    };
     press('Show answer');
     await new Promise(requestAnimationFrame);
-    for (const animation of card.getAnimations({ subtree: true })) {
-      animation.pause();
-      animation.currentTime = 150;
-    }
+    const reveal = card.getAnimations({ subtree: true });
+    for (const animation of reveal) animation.pause();
+    stepThrough('reveal', reveal, 150, 2);
     press('Back to question');
     await new Promise(requestAnimationFrame);
     const reversal = card.getAnimations({ subtree: true });
     for (const animation of reversal) animation.pause();
-    const blank = [];
-    for (let time = 0; time <= 320; time += 8) {
-      for (const animation of reversal) animation.currentTime = time;
-      const facingQuestion = new DOMMatrixReadOnly(getComputedStyle(card).transform).m11 > 0;
-      if (getComputedStyle(facingQuestion ? question : answer).opacity === '0') blank.push(time);
-    }
-    return blank;
+    stepThrough('reversal', reversal, 320, 4);
+    return wrong;
   });
-  expect(blankTimes).toEqual([]);
+  expect(wrongFaces).toEqual([]);
+});
+
+test('the side toward the viewer darkens next to edge-on and is clear facing the viewer, also when reversed', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/sets/philippine-history/try');
+  await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
+
+  const problems = await page.evaluate(async () => {
+    const card = document.querySelector<HTMLElement>('[data-card-frame]')!;
+    const press = (name: string) =>
+      [...document.querySelectorAll('button')].find((button) => button.textContent?.includes(name))!.click();
+    const shadeOf = (side: Element) => Number(getComputedStyle(side.querySelector('.review-face-shade')!).opacity);
+    const found: string[] = [];
+    let previous = 0;
+    const stepThrough = (turn: string, animations: Animation[], until: number) => {
+      for (let time = 0; time <= until; time += 4) {
+        for (const animation of animations) animation.currentTime = time;
+        const matrix = new DOMMatrixReadOnly(getComputedStyle(card).transform);
+        const angle = Math.abs((Math.atan2(matrix.m31, matrix.m11) * 180) / Math.PI);
+        const shade = shadeOf(card.children[angle < 90 ? 0 : 1]);
+        const moment = `${turn} ${time} ms at ${angle.toFixed(0)}°: shade ${shade.toFixed(2)}`;
+        if (Math.abs(angle - 90) < 8 && shade < 0.7) found.push(`${moment}, too light next to edge-on`);
+        if ((angle < 35 || angle > 145) && shade > 0) found.push(`${moment}, not clear facing the viewer`);
+        if (Math.abs(shade - previous) > 0.15) found.push(`${moment}, jumped from ${previous.toFixed(2)}`);
+        previous = shade;
+      }
+    };
+    press('Show answer');
+    await new Promise(requestAnimationFrame);
+    const reveal = card.getAnimations({ subtree: true });
+    for (const animation of reveal) animation.pause();
+    stepThrough('reveal', reveal, 150);
+    press('Back to question');
+    await new Promise(requestAnimationFrame);
+    const reversal = card.getAnimations({ subtree: true });
+    for (const animation of reversal) animation.pause();
+    stepThrough('reversal', reversal, 600);
+    for (const animation of reversal) animation.finish();
+    const settled = [...card.children].map(shadeOf);
+    if (settled.some((shade) => shade !== 0)) found.push(`settled shades ${settled.join(' / ')}`);
+    return found;
+  });
+  expect(problems).toEqual([]);
+});
+
+test('the Trial ratings take taps once they have faded in, or at once with reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/sets/philippine-history/try');
+    await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
+
+    const tapsReachMissed = await revealAndCheckTapsOnMissed(page);
+    expect(tapsReachMissed).toEqual({ beforeFadeEnds: reducedMotion === 'reduce', afterFadeEnds: true });
+  }
+});
+
+test('the answer face is rastered before the card turns edge-on', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/sets/philippine-history/try');
+  const show = page.getByRole('button', { name: 'Show answer' });
+  await expect(show).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const cdp = await context.newCDPSession(page);
+  const { result } = await cdp.send('Runtime.evaluate', { expression: "document.querySelector('.review-back')" });
+  const { node } = await cdp.send('DOM.describeNode', { objectId: result.objectId });
+  const answerLayers = new Set<string>();
+  cdp.on('LayerTree.layerTreeDidChange', ({ layers }) => {
+    for (const layer of layers ?? []) if (layer.backendNodeId === node.backendNodeId) answerLayers.add(layer.layerId);
+  });
+  await cdp.send('LayerTree.enable');
+  await page.evaluate(() => {
+    const card = document.querySelector<HTMLElement>('[data-card-frame]')!;
+    const answer = document.querySelector<HTMLElement>('.review-back')!;
+    addEventListener(
+      'click',
+      () => {
+        performance.mark('reveal');
+        requestAnimationFrame(() => {
+          const [turn, swap] = [card.getAnimations()[0], answer.getAnimations()[0]];
+          void turn.finished.then(() => {
+            const revealedAt = performance.getEntriesByName('reveal')[0].startTime;
+            const edgeOn = Number(turn.startTime) + Number(swap.effect!.getTiming().delay);
+            document.body.dataset.edgeOnAfterReveal = String(edgeOn - revealedAt);
+          });
+        });
+      },
+      { capture: true, once: true },
+    );
+  });
+
+  type TraceEvent = { name: string; ph: string; ts: number; args?: { tileData?: { layerId?: number } } };
+  const events: TraceEvent[] = [];
+  const traced = new Promise((resolve) => cdp.once('Tracing.tracingComplete', resolve));
+  cdp.on('Tracing.dataCollected', ({ value }) => events.push(...(value as object[] as TraceEvent[])));
+  await cdp.send('Tracing.start', {
+    categories: 'blink.user_timing,disabled-by-default-devtools.timeline',
+    transferMode: 'ReportEvents',
+  });
+  await show.click();
+  await expect(page.locator('body[data-edge-on-after-reveal]')).toHaveCount(1);
+  await cdp.send('Tracing.end');
+  await traced;
+
+  const edgeOnAfterReveal = Number(await page.locator('body').getAttribute('data-edge-on-after-reveal'));
+  const reveal = events.find((event) => event.name === 'reveal')!;
+  const answerRasterTimes = events
+    .filter((event) => event.name === 'RasterTask' && event.ph === 'X')
+    .filter((event) => answerLayers.has(String(event.args?.tileData?.layerId)))
+    .map((event) => Math.round((event.ts - reveal.ts) / 1000 - edgeOnAfterReveal));
+  expect(answerLayers.size).toBeGreaterThan(0);
+  expect(answerRasterTimes.some((time) => time < 0)).toBe(true);
+  expect(answerRasterTimes.filter((time) => time >= 0 && time < 120)).toEqual([]);
 });
 
 for (const [width, height] of [
