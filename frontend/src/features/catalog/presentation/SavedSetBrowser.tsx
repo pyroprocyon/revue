@@ -159,6 +159,7 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
           <DeckCardsHeader
             tools={wide && <DeckListTools {...search} filter={filter} />}
             pagination={wide && pagination}
+            besideStudyPanel={wide}
           />
           <DeckCardList
             cards={items}

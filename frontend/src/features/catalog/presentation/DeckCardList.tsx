@@ -20,10 +20,16 @@ type DeckCardListProps = {
   onActions?: (id: string | null, trigger: HTMLElement) => void;
 };
 
-export function DeckCardsHeader({ tools, pagination }: Readonly<{ tools: ReactNode; pagination: ReactNode }>) {
+export function DeckCardsHeader({
+  tools,
+  pagination,
+  besideStudyPanel = false,
+}: Readonly<{ tools: ReactNode; pagination: ReactNode; besideStudyPanel?: boolean }>) {
   if (!tools && !pagination) return null;
   return (
-    <fieldset className="col-span-full min-w-0">
+    <fieldset
+      className={`col-span-full min-w-0 ${besideStudyPanel ? 'pt-[calc(var(--action-frame-inset)_+_1px)]' : ''}`}
+    >
       <legend className="sr-only">Cards header</legend>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {tools}

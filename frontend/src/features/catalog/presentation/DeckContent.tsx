@@ -1075,7 +1075,11 @@ function DeckCards({
           </div>
         )}
         <div className={wide ? cardListBesidePanes : cardListColumn}>
-          <DeckCardsHeader tools={headerTools} pagination={wide && showDeckTools && list.pagination} />
+          <DeckCardsHeader
+            tools={headerTools}
+            pagination={wide && showDeckTools && list.pagination}
+            besideStudyPanel={wide && Boolean(studyPanel)}
+          />
           <DeckCardList
             cards={list.cards}
             dueIds={list.dueIds}
