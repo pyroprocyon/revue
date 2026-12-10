@@ -5,7 +5,6 @@ from pathlib import Path
 import signal
 import subprocess
 import tempfile
-import threading
 import unittest
 from unittest.mock import patch
 
@@ -94,22 +93,38 @@ class AnalysisTests(unittest.TestCase):
             pass
 
     def test_gate_waits_for_the_gate_running_in_another_checkout(self):
-        started_while_waiting = []
+        started_before_its_turn = []
+        lock_file = fcntl.flock
 
-        def finish_other_gate():
-            started_while_waiting.append(self.start_server.called)
-            fcntl.flock(other_checkout, fcntl.LOCK_UN)
+        def finish_other_gate_once_this_one_waits(handle, operation):
+            if operation == fcntl.LOCK_EX:
+                started_before_its_turn.append(self.start_server.called)
+                lock_file(other_checkout, fcntl.LOCK_UN)
+            lock_file(handle, operation)
 
         with local.MACHINE_LOCK.open("w") as other_checkout:
-            fcntl.flock(other_checkout, fcntl.LOCK_EX)
-            other_gate = threading.Timer(0.3, finish_other_gate)
-            other_gate.start()
-            self.addCleanup(other_gate.join)
+            lock_file(other_checkout, fcntl.LOCK_EX)
+            self.patch(fcntl, "flock", side_effect=finish_other_gate_once_this_one_waits)
             with patch("sys.stdout", new_callable=io.StringIO) as output:
                 local.main()
-        self.assertEqual(started_while_waiting, [False])
+        self.assertEqual(started_before_its_turn, [False])
         self.assertIn("Waiting for the quality gate running in another checkout.", output.getvalue())
         self.assert_server_removed()
+
+    def test_termination_while_waiting_for_another_checkout_starts_nothing(self):
+        def stop(signum, frame):
+            raise SystemExit(128 + signal.SIGTERM)
+
+        self.addCleanup(signal.signal, signal.SIGALRM, signal.signal(signal.SIGALRM, stop))
+        self.addCleanup(signal.setitimer, signal.ITIMER_REAL, 0)
+        with local.MACHINE_LOCK.open("w") as other_checkout:
+            fcntl.flock(other_checkout, fcntl.LOCK_EX)
+            signal.setitimer(signal.ITIMER_REAL, 0.2)
+            with patch("sys.stdout", new_callable=io.StringIO), self.assertRaises(SystemExit):
+                local.main()
+        self.start_server.assert_not_called()
+        with local.server_analysis.analysis_lock():
+            pass
 
     def test_failed_install_removes_the_server_and_starts_nothing_else(self):
         self.use(install=("false",))
