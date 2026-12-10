@@ -1,19 +1,13 @@
 import { NativeDialog } from '../../../shared/ui/NativeDialog';
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Outlet, useOutletContext } from 'react-router';
 import { destructiveGlassOutlineButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { useWorkspaceBlocker } from '../../../shared/navigation/WorkspaceRouter';
 import { holdUnsavedWork } from '../../../shared/navigation/unsavedWork';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
+import { DraftContext, HasDraftsContext, type DraftGuard } from './deckDrafts';
 
-type DraftGuard = {
-  hasDrafts: () => boolean;
-  register: (id: string) => () => void;
-  confirm: (action: () => void) => void;
-  clear: () => void;
-};
-const DraftContext = createContext<DraftGuard | null>(null);
-const HasDraftsContext = createContext(false);
+export { useHasUnsavedDeckChanges, useReadDeckDrafts } from './deckDrafts';
 
 export function UnsavedDeckChanges() {
   const account = useOutletContext();
@@ -85,14 +79,6 @@ export function useDeckDraftGuard() {
   const guard = useContext(DraftContext);
   if (!guard) throw new Error('Deck editors need UnsavedDeckChanges');
   return guard;
-}
-
-export function useReadDeckDrafts() {
-  return useContext(DraftContext)?.hasDrafts;
-}
-
-export function useHasUnsavedDeckChanges() {
-  return useContext(HasDraftsContext);
 }
 
 export function useUnsavedDeckForm(dirty: boolean) {

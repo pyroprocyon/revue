@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useHasUnsavedDeckChanges, useReadDeckDrafts } from './UnsavedDeckChanges';
+import { useHasUnsavedDeckChanges, useReadDeckDrafts } from './deckDrafts';
 
 export const SERVER_SEARCH_DELAY_MS = 300;
 
