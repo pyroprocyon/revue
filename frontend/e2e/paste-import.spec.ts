@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { test, expect, signOut, openSignup } from './fixtures';
+import { test, expect, signOut, openSignup, chooseFromMoreActions } from './fixtures';
 
 const MIXED_PASTE = `What is an archipelago?
 A group of islands.
@@ -516,7 +516,7 @@ test.describe('card actions', () => {
       await route.abort();
     });
     await page.route(receiptPath, (route) => route.abort());
-    await page.getByRole('button', { name: 'Select cards', exact: true }).click();
+    await chooseFromMoreActions(page, 'Select cards');
     await page.getByRole('checkbox', { name: 'Select all 2 cards', exact: true }).check();
     await expect(page.getByText('2 of 2 selected', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Delete 2 cards' }).click();
@@ -582,24 +582,27 @@ test.describe('card actions', () => {
     await expect(page.getByRole('heading', { name: 'Card actions', exact: true })).toBeVisible();
     await page.setViewportSize({ width: 320, height: 568 });
     await expect(page.locator('[data-toast-viewport]')).toHaveCSS('backdrop-filter', /^blur\(/);
-    const glass = await page.getByRole('button', { name: 'Add cards', exact: true }).evaluate((button) => {
+    const circles = ['Add cards', 'Search cards', 'More actions'].map((name) =>
+      page.getByRole('button', { name, exact: true }),
+    );
+    const glass = await circles[0].evaluate((button) => {
       const style = getComputedStyle(button);
       return { gradient: style.backgroundImage, shadow: style.boxShadow, blur: style.backdropFilter };
     });
+    expect(glass.gradient).toMatch(/^radial-gradient\(/);
     expect(glass.blur).toBe('none');
-    const select = page.getByRole('button', { name: 'Select cards', exact: true });
-    await expect(select).toHaveCSS('background-image', glass.gradient);
-    await expect(select).toHaveCSS('box-shadow', glass.shadow);
-    await expect(select).toHaveCSS('backdrop-filter', glass.blur);
-    const settings = page.getByRole('button', { name: 'Deck settings', exact: true });
-    await expect(settings).toHaveCSS('background-image', /^radial-gradient\(/);
-    await expect(settings).toHaveCSS('border-inline-end-style', 'solid');
-    const outline = await settings.evaluate((button) => ({
-      radius: parseFloat(getComputedStyle(button).borderTopRightRadius),
-      height: button.getBoundingClientRect().height,
-    }));
-    expect(outline.height).toBeGreaterThanOrEqual(48);
-    expect(outline.radius).toBeGreaterThanOrEqual(outline.height / 2);
+    for (const circle of circles) {
+      await expect(circle).toHaveCSS('background-image', glass.gradient);
+      await expect(circle).toHaveCSS('box-shadow', glass.shadow);
+      await expect(circle).toHaveCSS('backdrop-filter', glass.blur);
+      await expect(circle).toHaveCSS('border-inline-end-style', 'solid');
+      const outline = await circle.evaluate((button) => ({
+        radius: parseFloat(getComputedStyle(button).borderTopRightRadius),
+        height: button.getBoundingClientRect().height,
+      }));
+      expect(outline.height).toBeGreaterThanOrEqual(48);
+      expect(outline.radius).toBeGreaterThanOrEqual(outline.height / 2);
+    }
     await page.setViewportSize({ width: 390, height: 763 });
 
     await expect(page.getByRole('link', { name: 'Paste cards', exact: true })).toHaveCount(0);
@@ -611,16 +614,19 @@ test.describe('card actions', () => {
     await expect(page.getByRole('heading', { name: 'Paste cards', exact: true })).toBeVisible();
     await page.goBack();
 
+    await page.getByRole('button', { name: 'Search cards', exact: true }).click();
     const search = page.getByRole('searchbox', { name: 'Search cards' });
     await search.fill('Third question');
     await expect(page.locator('[data-card-row]')).toHaveText(['Third question?']);
     await page.getByRole('button', { name: 'Clear card search' }).click();
     await expect(page.locator('[data-card-row]')).toHaveCount(3);
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Search cards', exact: true })).toBeFocused();
 
     const firstRow = page.getByRole('button', { name: /^First question/ });
     await expect(firstRow).not.toHaveAttribute('data-card-hold');
     await expect(page.getByRole('button', { name: 'More actions for First question?' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Select cards', exact: true }).click();
+    await chooseFromMoreActions(page, 'Select cards');
     await page.getByRole('checkbox', { name: 'First question?' }).check();
     await page.getByRole('checkbox', { name: 'Second question?' }).check();
     await page.getByRole('button', { name: 'Delete 2 cards' }).click();

@@ -217,6 +217,11 @@ export async function iconAndLabelOffsetBelowMiddle(control: Locator) {
   return iconTopToBaseline;
 }
 
+export async function chooseFromMoreActions(page: Page, action: string) {
+  await page.getByRole('button', { name: /^More actions(, showing due cards only)?$/ }).click();
+  await page.getByRole('button', { name: action, exact: true }).click();
+}
+
 export async function signOut(page: Page) {
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await page.getByRole('region', { name: 'Sign out of Revue?' }).getByRole('button', { name: 'Sign out' }).click();

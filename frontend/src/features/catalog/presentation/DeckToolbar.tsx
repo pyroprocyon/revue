@@ -1,10 +1,10 @@
 import {
   ArrowRight,
-  ChevronDown,
   ChevronLeft,
   CirclePause,
   ClipboardPaste,
   Clock,
+  Info,
   PartyPopper,
   Play,
   Plus,
@@ -26,8 +26,10 @@ import { Link } from 'react-router';
 import type { Deck, DeckProgress } from '../application/decks';
 import { DeckSearch } from './DeckSearch';
 import { DeckActionMenuHeading, DeckActionModal, deckActionMenuRow } from './DeckActionModal';
-import { CardSelectButton, deckTool, deckToolGlass } from './CardListTools';
-import { CardScope, DueFilter, type DueFilterProps } from './DueFilter';
+import { cardToolButton, deckToolGlass } from './CardListTools';
+import { DeckMoreMenu, type DeckSettingsControl } from './DeckMoreMenu';
+import { DueFilter, type DueFilterProps } from './DueFilter';
+import { typingInStudySide } from './useStudySidePlacement';
 import { LIBRARY_PATH, pasteCardsPath, reviewTopicPath } from '../../../shared/navigation/paths';
 import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
 import {
@@ -39,10 +41,11 @@ import {
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { FlashcardsIcon } from '../../../shared/ui/FlashcardsIcon';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
+import { isTextEntryField } from '../../../shared/ui/textEntryField';
+import { visibleViewportEdges } from '../../../shared/ui/useSoftwareKeyboard';
 
 let reviewDay: Intl.DateTimeFormat | undefined;
 
-export const cardToolButton = `${glassOutlineSurface} ${deckTool} grid size-12 shrink-0 place-items-center border`;
 const addCardButton = `${deckToolGlass} inline-flex min-h-12 items-center justify-center gap-2 px-5 ${pillPaddingY} text-center text-label font-semibold`;
 
 const deckStatusPill = 'status-pill-compact inline-flex items-center gap-1.5 font-semibold';
@@ -133,8 +136,6 @@ type DeckToolbarProps = {
   onHeldBottomChange: (bottom: number | null) => void;
 };
 
-type DeckSettingsControl = { id: string; open: boolean; onToggle: () => void; label?: string };
-
 function DeckSettingsButton({
   settings,
   buttonRef,
@@ -159,24 +160,79 @@ function DeckSettingsButton({
 }
 
 type DeckHeadingActionsProps = Omit<DeckStudyActionProps, 'wide'> & {
-  collectionAction?: ReactNode;
   settings: DeckSettingsControl;
   settingsButton: Ref<HTMLButtonElement>;
 };
 
-export function DeckHeadingActions({
-  settings,
-  settingsButton,
-  onAdd,
-  collectionAction,
-  ...study
-}: Readonly<DeckHeadingActionsProps>) {
+export function DeckHeadingActions({ settings, settingsButton, ...study }: Readonly<DeckHeadingActionsProps>) {
   return (
     <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-      {onAdd && <DeckAddMenu deckId={study.deck.id} addButton={study.addButton} onAdd={onAdd} wide />}
-      {collectionAction}
       <DeckSettingsButton settings={settings} buttonRef={settingsButton} />
       <DeckStudyAction {...study} wide />
+    </div>
+  );
+}
+
+type DisclosureControl = { id: string; open: boolean; onToggle: () => void };
+
+type DeckStudyPanelProps = Omit<DeckStudyActionProps, 'wide'> & {
+  settings: DeckSettingsControl;
+  settingsButton: Ref<HTMLButtonElement>;
+  about?: DisclosureControl;
+};
+
+const studyPanelAction = `${glassOutlineSurface} pressable rounded-control text-accent inline-flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 px-1 pt-2.5 pb-1.5 text-center text-label font-semibold wrap-anywhere @min-[28.5rem]/study:flex-row @min-[28.5rem]/study:gap-2 @min-[28.5rem]/study:px-4 @min-[28.5rem]/study:pt-[calc(0.5rem-1px)] @min-[28.5rem]/study:pb-[calc(0.5rem+1px)] border`;
+
+export function DeckStudyPanel({
+  settings,
+  settingsButton,
+  about,
+  addButton,
+  onAdd,
+  ...study
+}: Readonly<DeckStudyPanelProps>) {
+  return (
+    <div className="deck-study-panel @container/study grid gap-2">
+      <DeckStudyAction {...study} wide />
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-2">
+        {onAdd && (
+          <button ref={addButton} type="button" onClick={onAdd} className={studyPanelAction}>
+            <Plus aria-hidden="true" className="size-5 shrink-0" />
+            Add card
+          </button>
+        )}
+        {onAdd && (
+          <Link to={pasteCardsPath(study.deck.id)} className={studyPanelAction}>
+            <ClipboardPaste aria-hidden="true" className="size-5 shrink-0" />
+            Paste cards
+          </Link>
+        )}
+        {about && (
+          <button
+            type="button"
+            aria-label="About this reviewer"
+            aria-expanded={about.open}
+            aria-controls={about.id}
+            onClick={about.onToggle}
+            className={studyPanelAction}
+          >
+            <Info aria-hidden="true" className="size-5 shrink-0" />
+            About
+          </button>
+        )}
+        <button
+          ref={settingsButton}
+          type="button"
+          aria-label={settings.label ?? 'Deck settings'}
+          aria-expanded={settings.open}
+          aria-controls={settings.id}
+          onClick={settings.onToggle}
+          className={studyPanelAction}
+        >
+          <SlidersHorizontal aria-hidden="true" className="size-5 shrink-0" />
+          Settings
+        </button>
+      </div>
     </div>
   );
 }
@@ -186,26 +242,28 @@ export function DeckListTools({
   onSearch,
   onClearSearch,
   filter,
-  phone = false,
-  className = '',
   children,
 }: Readonly<
   Pick<DeckToolbarProps, 'term' | 'onSearch' | 'onClearSearch' | 'filter'> & {
-    phone?: boolean;
-    className?: string;
     children?: ReactNode;
   }
 >) {
-  const inlineFilter = phone ? undefined : filter;
-  const scope = phone ? filter : undefined;
+  const search = <DeckSearch term={term} onSearch={onSearch} onClear={onClearSearch} />;
+  if (!filter) {
+    return (
+      <div className="flex min-w-0 flex-1 basis-full items-start gap-2">
+        {search}
+        {children}
+      </div>
+    );
+  }
   return (
-    <div
-      className={`flex min-w-0 flex-wrap gap-2 ${filter ? 'items-center' : 'items-start'} ${phone ? '' : 'flex-[1_1_25rem]'} ${className}`}
-    >
-      {inlineFilter && <DueFilter {...inlineFilter} />}
-      <DeckSearch term={term} onSearch={onSearch} onClear={onClearSearch} compact={Boolean(scope)} />
-      {scope && <CardScope {...scope} />}
-      {children}
+    <div className="grid min-w-0 flex-1 basis-full gap-2">
+      {search}
+      <div className="flex flex-wrap items-center gap-2">
+        <DueFilter {...filter} />
+        {children && <div className="ms-auto">{children}</div>}
+      </div>
     </div>
   );
 }
@@ -224,61 +282,68 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
     savedReviewer,
     collectionAction,
     phoneActions,
-    selectableCards,
-    onSelectCards,
     onAdd,
     filter,
     stickyBottom,
     onHeldBottomChange,
   } = props;
   const [searching, setSearching] = useState(false);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const requestFocus = useContext(FocusRequestContext);
   const titleMarker = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const showBackBar = useHeldAtStickyTop(titleMarker, bar, stickyBottom);
   useReportedHeldBottom(bar, onHeldBottomChange);
-  const kind = progress && studyKind(deck, progress);
-  const addIsStudyAction = kind === 'add';
+  const addIsStudyAction = progress !== undefined && studyKind(deck, progress) === 'add';
+  const phoneAdd = phoneActions ? onAdd : undefined;
+  const oneRow = Boolean(savedReviewer || phoneAdd);
+  const moreMenu = oneRow ? moreActionsMenu(props) : null;
   const studyAction = <DeckStudyAction {...props} wide={false} />;
   const settingsButton = settings && <DeckSettingsButton settings={settings} buttonRef={settingsRef} />;
-  const showSearchRow = savedReviewer || (phoneActions && (deck.cardCount > 0 || term));
-  const useScopeMenu = Boolean(showSearchRow && filter);
+  const searchToggle = (
+    <button
+      ref={searchButton}
+      type="button"
+      aria-label="Search cards"
+      onClick={() => setSearching(true)}
+      className={cardToolButton}
+    >
+      <Search aria-hidden="true" className="size-5" />
+    </button>
+  );
+
+  function closeSearch() {
+    setSearching(false);
+    onClearSearch();
+    requestAnimationFrame(() => requestFocus(searchButton.current));
+  }
+
   let tools: ReactNode;
-  if (phoneActions && onAdd) {
-    tools = (
-      <>
-        <DeckAddMenu
-          deckId={deck.id}
-          addButton={addButton}
-          grow={addIsStudyAction}
-          settingsButton={settingsButton}
-          onAdd={onAdd}
-        />
-        {!addIsStudyAction && studyAction}
-      </>
-    );
-  } else if (savedReviewer) {
-    tools = (
-      <>
-        {collectionAction}
-        {settingsButton}
-        {studyAction}
-      </>
-    );
-  } else if (searching || term) {
+  if (searching || term) {
     tools = (
       <>
         <DeckSearch term={term} onSearch={onSearch} onClear={onClearSearch} focusOnMount={searching} />
+        {moreMenu}
         <button
           type="button"
-          onClick={() => {
-            setSearching(false);
-            onClearSearch();
-          }}
+          onClick={closeSearch}
           className="pressable min-h-12 shrink-0 rounded-full px-2 text-label font-semibold text-accent"
         >
           Cancel
         </button>
       </>
+    );
+  } else if (oneRow) {
+    tools = (
+      <OneRowActions
+        {...props}
+        onAdd={phoneAdd}
+        addIsStudyAction={addIsStudyAction}
+        searchToggle={searchToggle}
+        moreMenu={moreMenu}
+        settingsCircle={settingsButton}
+        studyAction={studyAction}
+      />
     );
   } else {
     tools = (
@@ -290,9 +355,7 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
           </button>
         )}
         {collectionAction}
-        <button type="button" aria-label="Search cards" onClick={() => setSearching(true)} className={cardToolButton}>
-          <Search aria-hidden="true" className="size-5" />
-        </button>
+        {searchToggle}
         {settingsButton}
       </>
     );
@@ -303,48 +366,92 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
       <div
         ref={bar}
         data-stuck={showBackBar || undefined}
-        className={`deck-toolbar z-10 -mx-1 mb-1 flex flex-wrap items-center gap-x-2 bg-page px-1 py-2 data-stuck:shadow-[0_1px_0_var(--color-line)] ${useScopeMenu ? 'gap-y-3' : 'gap-y-2'} ${stickyBottom !== null ? 'sticky' : ''}`}
+        className={`deck-toolbar z-10 -mx-1 mb-1 flex flex-wrap items-center gap-2 bg-page px-1 py-2 data-stuck:shadow-[0_1px_0_var(--color-line)] ${stickyBottom === null ? '' : 'sticky'}`}
       >
         {showBackBar && <DeckBackBar deck={deck} backTo={savedSetBack ?? LIBRARY_PATH} />}
         {tools}
-        {filter && !useScopeMenu && (
+        {filter && !oneRow && (
           <div className="mb-3 min-w-0 basis-full">
             <DueFilter {...filter} />
           </div>
-        )}
-        {showSearchRow && (
-          <DeckListTools
-            term={term}
-            onSearch={onSearch}
-            onClearSearch={onClearSearch}
-            filter={filter}
-            phone
-            className={`basis-full justify-end ${useScopeMenu ? '' : 'pt-1.5'}`}
-          >
-            {Boolean(selectableCards) && onSelectCards && (
-              <CardSelectButton onSelect={onSelectCards} compact={useScopeMenu} />
-            )}
-          </DeckListTools>
         )}
       </div>
     </>
   );
 }
 
+type OneRowActionsProps = Pick<
+  DeckToolbarProps,
+  'deck' | 'addButton' | 'onAdd' | 'collectionAction' | 'savedReviewer'
+> & {
+  addIsStudyAction: boolean;
+  searchToggle: ReactNode;
+  moreMenu: ReactNode;
+  settingsCircle: ReactNode;
+  studyAction: ReactNode;
+};
+
+function moreActionsMenu({
+  deck,
+  progress,
+  filter,
+  selectableCards,
+  onSelectCards,
+  settings,
+  settingsButton,
+}: Readonly<DeckToolbarProps>) {
+  const listOptions = Boolean(filter) || Boolean(onSelectCards && deck.cardCount > 0);
+  if (!settings || !listOptions) return null;
+  return (
+    <DeckMoreMenu
+      filter={filter}
+      dueCards={progress?.dueCards ?? 0}
+      onSelectCards={selectableCards ? onSelectCards : undefined}
+      settings={settings}
+      settingsButton={settingsButton}
+    />
+  );
+}
+
+function OneRowActions({
+  deck,
+  addButton,
+  onAdd,
+  collectionAction,
+  savedReviewer,
+  addIsStudyAction,
+  searchToggle,
+  moreMenu,
+  settingsCircle,
+  studyAction,
+}: Readonly<OneRowActionsProps>) {
+  return (
+    <>
+      {onAdd && !addIsStudyAction && <DeckAddMenu deckId={deck.id} addButton={addButton} onAdd={onAdd} look="circle" />}
+      {collectionAction}
+      {(savedReviewer || deck.cardCount > 0) && searchToggle}
+      {moreMenu ?? settingsCircle}
+      {onAdd && addIsStudyAction ? (
+        <DeckAddMenu deckId={deck.id} addButton={addButton} onAdd={onAdd} look="fill" />
+      ) : (
+        studyAction
+      )}
+    </>
+  );
+}
+
+const addMenuButton = `${deckToolGlass} inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1.5 px-3 ${pillPaddingY} text-center text-label font-semibold wrap-anywhere`;
+
 function DeckAddMenu({
   deckId,
   addButton,
-  grow = false,
-  settingsButton,
   onAdd,
-  wide = false,
+  look,
 }: Readonly<{
   deckId: string;
   addButton?: Ref<HTMLButtonElement>;
-  grow?: boolean;
-  settingsButton?: ReactNode;
   onAdd: () => void;
-  wide?: boolean;
+  look: 'circle' | 'fill';
 }>) {
   const headingId = useId();
   const requestFocus = useContext(FocusRequestContext);
@@ -358,22 +465,21 @@ function DeckAddMenu({
 
   return (
     <>
-      <div className={`flex min-w-0 max-w-full items-stretch gap-2 ${grow ? 'flex-1' : ''}`}>
+      <div className={`flex min-w-0 max-w-full items-stretch ${look === 'fill' ? 'flex-1' : ''}`}>
         <button
           ref={addButton}
           type="button"
           aria-haspopup="dialog"
+          aria-label={look === 'circle' ? 'Add cards' : undefined}
           onClick={(event) => {
             trigger.current = event.currentTarget;
             setMenuOpen(true);
           }}
-          className={`${deckToolGlass} inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1.5 px-3 ${pillPaddingY} text-center text-label font-semibold wrap-anywhere`}
+          className={look === 'circle' ? cardToolButton : addMenuButton}
         >
-          <Plus aria-hidden="true" className="size-4 shrink-0" />
-          Add cards
-          {wide && <ChevronDown aria-hidden="true" className="size-4 shrink-0" />}
+          <Plus aria-hidden="true" className={`${look === 'circle' ? 'size-5' : 'size-4'} shrink-0`} />
+          {look !== 'circle' && 'Add cards'}
         </button>
-        {settingsButton}
       </div>
       {menuOpen && (
         <DeckActionModal headingId={headingId} view="menu" onBack={close}>
@@ -428,7 +534,7 @@ function useHeldAtStickyTop(
 export function useDeckHeading(enabled: boolean, withCardTools: boolean) {
   const headerRef = useRef<HTMLDivElement>(null);
   const [bottom, setBottom] = useState<number | null>(null);
-  useReportedHeldBottom(headerRef, setBottom, enabled);
+  useReportedHeldBottom(headerRef, setBottom, { enabled, holdWhileTyping: true });
   return {
     bottom,
     headerProps: {
@@ -438,32 +544,41 @@ export function useDeckHeading(enabled: boolean, withCardTools: boolean) {
   };
 }
 
+type HeldBottomOptions = { enabled?: boolean; holdWhileTyping?: boolean };
+
 function useReportedHeldBottom(
   bar: RefObject<HTMLElement | null>,
   report: (bottom: number | null) => void,
-  enabled = true,
+  { enabled = true, holdWhileTyping = false }: HeldBottomOptions = {},
 ) {
   useLayoutEffect(() => {
     const element = bar.current;
     if (!enabled || !element) return;
     const viewport = window.visualViewport ?? window;
+    let width = window.innerWidth;
     const measure = () => {
       const top = stickyTop(element);
       const bottom = top + element.offsetHeight;
-      const height = window.visualViewport?.height ?? window.innerHeight;
-      const leavesRoomForCards = bottom <= height / 2;
+      const keyboardIgnored = holdWhileTyping && typingInStudySide();
+      const visible = visibleViewportEdges(isTextEntryField(document.activeElement) && !keyboardIgnored);
+      const leavesRoomForCards = bottom <= (visible.bottom - visible.top) / 2;
       report(top > 0 && leavesRoomForCards ? bottom : null);
+    };
+    const measureUnlessHeld = () => {
+      const keyboardResize = holdWhileTyping && window.innerWidth === width && typingInStudySide();
+      width = window.innerWidth;
+      if (!keyboardResize) measure();
     };
     measure();
     const sizeChanges = new ResizeObserver(measure);
     sizeChanges.observe(element);
-    viewport.addEventListener('resize', measure);
+    viewport.addEventListener('resize', measureUnlessHeld);
     return () => {
-      viewport.removeEventListener('resize', measure);
+      viewport.removeEventListener('resize', measureUnlessHeld);
       sizeChanges.disconnect();
       report(null);
     };
-  }, [bar, enabled, report]);
+  }, [bar, enabled, holdWhileTyping, report]);
 }
 
 function stickyTop(element: HTMLElement) {

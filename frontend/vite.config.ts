@@ -28,7 +28,9 @@ const ICON_RUNTIME =
   /[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:createLucideIcon|Icon|context|shared[\\/]src[\\/](?:build|utils)[\\/][^\\/]+)\.mjs$/;
 const DECK_CONTROL_ICONS = /[\\/]icons[\\/](?:circle-pause|clock|ellipsis|pencil|trash)\.mjs$/;
 const CARD_LIST_CONTROLS =
-  /[\\/]catalog[\\/]presentation[\\/](?:CardActionButton|CardBrowserParts|CardDeletionNotices|CardListRow|CardListTools|DeckToolbar|DeckSearch|DeckActionModal|DeckWriteProblem|DeferredCardActions|DueFilter|cardBrowserLayout|rowSelection|useActionLongPress|useTwoPanes)\.tsx?$/;
+  /[\\/]catalog[\\/]presentation[\\/](?:CardActionButton|CardBrowserParts|CardDeletionNotices|CardListRow|CardListTools|DeckToolbar|DeckSearch|DeckActionModal|DeckMoreMenu|DeckWriteProblem|DeferredCardActions|DueFilter|cardBrowserLayout|rowSelection)\.tsx?$/;
+const CARD_LIST_LAYOUT_HOOKS =
+  /[\\/]catalog[\\/]presentation[\\/]use(?:ActionLongPress|MeasuredHeight|StudySidePlacement|TwoPanes)\.ts$/;
 const SAVED_REVIEWER_CONTROLS =
   /[\\/]src[\\/](?:features[\\/]catalog[\\/]presentation[\\/](?:RemoveSetAction|useSetReviewPause)|shared[\\/]ui[\\/]useStillMounted)\.tsx?$/;
 const CATALOG_STARTUP =
@@ -36,7 +38,7 @@ const CATALOG_STARTUP =
 const APP_HELPERS =
   /[\\/]src[\\/]shared[\\/](?:randomUuid|navigation[\\/](?:paths|publicSession|sessionChanges|signedInHint)|http[\\/](?:sameOriginRequest|collectionReadPaths|collectionStartup|publicReadPaths|publicStartup)|product[\\/]studyRules)\.tsx?$/;
 const SHARED_UI_HELPERS =
-  /[\\/]src[\\/]shared[\\/]ui[\\/](?:BrandMark|buttonStyles|Disclosure|EmptyStatePanel|FocusRequestContext|IconButton|InlineConfirmation|InlineWarning|LayoutParts|SearchField|SearchResultStatus|useActionFrame|useFirstLoadNotice|useStillMounted)\.tsx?$/;
+  /[\\/]src[\\/]shared[\\/]ui[\\/](?:BrandMark|buttonStyles|Disclosure|EmptyStatePanel|FocusRequestContext|IconButton|InlineConfirmation|InlineWarning|LayoutParts|SearchField|SearchResultStatus|useActionFrame|useCloseWhenOutside|useFirstLoadNotice|useStillMounted)\.tsx?$/;
 const SHARED_UI_PATTERNS = /[\\/]src[\\/]shared[\\/]ui[\\/](?:CardDetailContent|NativeDialog|SegmentedChoice)\.tsx?$/;
 const KEYBOARD_UI =
   /[\\/]src[\\/]shared[\\/]ui[\\/](?:observeTouchPointer|textEntryField|useFocusWithoutPageScroll|useSoftwareKeyboard|useTouchFieldVisibility)\.ts$/;
@@ -84,7 +86,8 @@ export default defineConfig(({ command, mode }) => {
               },
               {
                 name: 'deck-controls',
-                test: (id) => DECK_CONTROL_ICONS.test(id) || CARD_LIST_CONTROLS.test(id),
+                test: (id) =>
+                  DECK_CONTROL_ICONS.test(id) || CARD_LIST_CONTROLS.test(id) || CARD_LIST_LAYOUT_HOOKS.test(id),
                 includeDependenciesRecursively: false,
               },
               {
