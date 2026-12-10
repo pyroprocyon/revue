@@ -7,6 +7,7 @@ type CollectionSearchProps = {
   clearLabel: string;
   value: string;
   onChange: (value: string) => void;
+  onClear?: () => void;
   inputRef?: RefObject<HTMLInputElement | null>;
 };
 
@@ -16,6 +17,7 @@ export function CollectionSearch({
   clearLabel,
   value,
   onChange,
+  onClear,
   inputRef,
 }: Readonly<CollectionSearchProps>) {
   const ownInput = useRef<HTMLInputElement>(null);
@@ -30,7 +32,8 @@ export function CollectionSearch({
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onClear={() => {
-        onChange('');
+        if (onClear) onClear();
+        else onChange('');
         input.current?.focus();
       }}
     />

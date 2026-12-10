@@ -1,5 +1,5 @@
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
-import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 import type { ReviewCounts, ReviewGroup, SavedSet } from '../application/library';
 import { DeckCarousel } from './DeckCarousel';
@@ -18,6 +18,7 @@ import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { SavedSetDetails } from './SavedReviewerContent';
 import { DeferredSavedReviewerActions } from './DeferredSavedReviewerActions';
 import { useActionLongPress } from './useActionLongPress';
+import { useUrlSearch } from './useUrlSearch';
 import type { CollectionLinkItem } from './collectionItem';
 
 type Props = Readonly<{
@@ -62,7 +63,30 @@ export function SavedSets({
   const [action, setAction] = useState<{ reviewer: SavedSet; view: string } | null>(null);
   const [notice, setNotice] = useState('');
   useToastFeedback('info', notice || null);
-  const term = params.get('q') ?? '';
+  const urlTerm = params.get('q') ?? '';
+  const writeQuery = useCallback(
+    (value: string) => {
+      const next = new URLSearchParams(params);
+      next.set('shelf', 'saved');
+      if (value) next.set('q', value);
+      else next.delete('q');
+      setParams(next, {
+        replace: true,
+        state: { ...routeState(location), fromSavedSetList: false, savedCardCursors: undefined },
+      });
+    },
+    [location, params, setParams],
+  );
+  const reviewerSearch = useUrlSearch({
+    scope: `${group}:${params.get('set') ?? ''}`,
+    urlTerm,
+    filtersInBrowser: true,
+    writeUrl: writeQuery,
+  });
+  const { term } = reviewerSearch;
+  const shownParams = new URLSearchParams(params);
+  if (term) shownParams.set('q', term);
+  else shownParams.delete('q');
   const view = `${group}:${params.get('after') ?? ''}:${term}`;
   const groupSets = (sets ?? []).filter((set) => Boolean(set.reviewsPaused) === (group === 'paused'));
   const matches = loading ? [] : groupSets.filter((set) => set.title.toLowerCase().includes(term.trim().toLowerCase()));
@@ -84,16 +108,11 @@ export function SavedSets({
     }
   }, [showing, requestFocus]);
 
-  function setParam(key: string, value: string) {
-    const next = key === 'set' ? savedSetListParams(params) : new URLSearchParams(params);
+  function openSet(id: string) {
+    const next = savedSetListParams(shownParams);
     next.set('shelf', 'saved');
-    if (value) next.set(key, value);
-    else next.delete(key);
-    const opening = key === 'set' && Boolean(value);
-    setParams(next, {
-      replace: !opening,
-      state: { ...routeState(location), fromSavedSetList: opening, savedCardCursors: undefined },
-    });
+    next.set('set', id);
+    setParams(next, { state: { ...routeState(location), fromSavedSetList: true, savedCardCursors: undefined } });
   }
   function onOpen(event: MouseEvent<HTMLAnchorElement>) {
     if (
@@ -109,7 +128,7 @@ export function SavedSets({
     if (!id) return;
     event.preventDefault();
     setOpened(id);
-    setParam('set', id);
+    openSet(id);
   }
   function openActions(id: string, trigger: HTMLElement) {
     const reviewer = matches.find((item) => item.id === id);
@@ -139,7 +158,7 @@ export function SavedSets({
 
   function chooseGroup(option: ReviewGroup) {
     if (option === group) return;
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(shownParams);
     next.set('shelf', 'saved');
     next.delete('after');
     if (option === 'active') next.delete('setStatus');
@@ -148,7 +167,7 @@ export function SavedSets({
     setParams(next, { replace: true });
   }
   const items = matches.map((set) => {
-    const next = savedSetListParams(params);
+    const next = savedSetListParams(shownParams);
     next.set('shelf', 'saved');
     next.set('set', set.id);
     return { ...set, archived: set.reviewsPaused, savedSetPath: `${LIBRARY_PATH}?${next}` };
@@ -159,7 +178,8 @@ export function SavedSets({
       placeholder={paginated ? 'Search this page' : 'Search'}
       clearLabel="Clear reviewer search"
       value={term}
-      onChange={(value) => setParam('q', value)}
+      onChange={reviewerSearch.onSearch}
+      onClear={reviewerSearch.onClearSearch}
       inputRef={searchInput}
     />
   );

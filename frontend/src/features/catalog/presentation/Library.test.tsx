@@ -367,6 +367,58 @@ describe('saved shared sets', () => {
     expect(document.activeElement).toBe(search);
   });
 
+  it('filters saved reviewers on every key and writes the search to the URL after a pause', async () => {
+    api({
+      saved: true,
+      moreSaved: [{ ...savedSet, id: '2', setKey: 'philippine-nature', title: 'Philippine Nature' }],
+    });
+    const { router } = renderApp('/library?shelf=saved');
+    const field = await screen.findByRole('searchbox', { name: 'Search reviewers' });
+    await screen.findByRole('link', { name: 'Open Philippine History' });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(field, { target: { value: 'Nature' } });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(screen.getByRole('link', { name: 'Open Philippine Nature' }).getAttribute('href')).toContain('q=Nature');
+      expect(screen.queryByText('Philippine History')).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(299));
+      expect(router.state.location.search).toBe('?shelf=saved');
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(router.state.location.search).toBe('?shelf=saved&q=Nature');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Clear reviewer search' }));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(router.state.location.search).toBe('?shelf=saved');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a reviewer search typed just before Next on the next page', async () => {
+    const fetcher = api({ saved: true });
+    const fallback = fetcher.getMockImplementation()!;
+    fetcher.mockImplementation(async (path, init) => {
+      if (path === '/api/v1/me/saved-sets?limit=50&paused=false')
+        return jsonResponse(200, { items: [savedSet], nextCursor: 'p2' });
+      if (path === '/api/v1/me/saved-sets?limit=50&after=p2&paused=false')
+        return jsonResponse(200, {
+          items: [{ ...savedSet, id: '2', setKey: 'philippine-nature', title: 'Philippine Nature' }],
+          nextCursor: null,
+        });
+      return fallback(path, init);
+    });
+    const { router } = renderApp('/library?shelf=saved');
+    fireEvent.change(await screen.findByRole('searchbox', { name: /Search reviewers/ }), {
+      target: { value: 'Nature' },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+
+    expect(await screen.findByRole('link', { name: 'Open Philippine Nature' })).toBeDefined();
+    expect(screen.getByRole('searchbox', { name: /Search reviewers/ })).toHaveProperty('value', 'Nature');
+    await waitFor(() => expect(router.state.location.search).toBe('?shelf=saved&after=p2&q=Nature'));
+  });
+
   it('waits for confirmed removal before updating Library', async () => {
     let finish!: (response: Response) => void;
     const fetcher = api({

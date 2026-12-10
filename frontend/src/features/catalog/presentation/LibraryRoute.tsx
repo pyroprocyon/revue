@@ -4,7 +4,7 @@ import { LibraryFailure, type ReviewGroup } from '../application/library';
 import { libraryShelfQuery } from '../../../shared/http/collectionReadPaths';
 import { useDecks, useSavedSetCards, useSearchesLoadedCards } from './useDecks';
 import { savedReviewerCardQuery, useSavedCardFilter, useSavedSet, useSavedSets } from './useSavedSets';
-import { useCardSearch } from './useCardSearch';
+import { useUrlSearch } from './useUrlSearch';
 import { libraryKeys } from '../../../shared/cache/queryKeys';
 import type { LibraryBrowsing } from './LibraryBrowsingLayout';
 import { pageModule } from '../../../shared/navigation/usePageModule';
@@ -119,10 +119,10 @@ function useLinkedSavedSet(
   const changeFilter = useSavedCardFilter();
   const writeCardQuery = useCallback((value: string) => changeFilter('cardQuery', value), [changeFilter]);
   const searchesLoadedCards = useSearchesLoadedCards(libraryKeys.cardPage, username, id ?? '');
-  const search = useCardSearch({
+  const search = useUrlSearch({
     scope: id ?? '',
     urlTerm: cardQuery.search,
-    searchesLoadedCards,
+    filtersInBrowser: searchesLoadedCards,
     writeUrl: writeCardQuery,
   });
   const shownAfter = search.term === cardQuery.search ? cardQuery.after : undefined;
@@ -134,7 +134,7 @@ function useLinkedSavedSet(
     detail,
     browser,
     cards,
-    search,
+    search: { ...search, searchesLoadedCards },
     loadingDetail,
     loading: loadingDetail || (detail !== undefined && (browser === undefined || cards.isPending)),
     unavailable: !validId || (selected.error instanceof LibraryFailure && selected.error.reason === 'unavailable'),

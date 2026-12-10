@@ -14,7 +14,7 @@ import { useHasUnsavedDeckChanges } from './UnsavedDeckChanges';
 import { MoreCards } from './MoreCards';
 import { useDeckCards, usePendingDeckDeletion, useSearchesLoadedCards, type CardPages } from './useDecks';
 import { useDeckSessionRecovery } from './useDeckSessionRecovery';
-import { useCardSearch } from './useCardSearch';
+import { useUrlSearch } from './useUrlSearch';
 import { usePageCursor } from '../../../shared/navigation/usePageCursor';
 import { pageModule } from '../../../shared/navigation/usePageModule';
 import { PageControls } from '../../../shared/ui/PageControls';
@@ -45,7 +45,12 @@ export function DeckPage() {
     [params, setParams, urlTerm],
   );
   const searchesLoadedCards = useSearchesLoadedCards(deckKeys.cardPage, profile.username, deckId);
-  const search = useCardSearch({ scope: deckId, urlTerm, searchesLoadedCards, writeUrl: writeTerm });
+  const search = useUrlSearch({
+    scope: deckId,
+    urlTerm,
+    filtersInBrowser: searchesLoadedCards,
+    writeUrl: writeTerm,
+  });
   const { term } = search;
   const shownParams = term === urlTerm ? params : firstPageWith(params, 'q', term);
   const shownAfter = shownParams.get('after') ?? undefined;
