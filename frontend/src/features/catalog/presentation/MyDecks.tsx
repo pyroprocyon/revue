@@ -135,7 +135,7 @@ function DeckList({
   const found = term ? decks.filter((deck) => deck.title.toLowerCase().includes(term)) : decks;
   const matches = found.filter((deck) => groupOf(deck) === group);
   const otherGroupMatches = found.length - matches.length;
-  const initialIndex = Math.max(
+  const startIndex = Math.max(
     0,
     matches.findIndex((deck) => deck.id === openedDeckId),
   );
@@ -245,10 +245,10 @@ function DeckList({
       {matches.length > 0 && (
         <>
           <DeckCarousel
-            key={group + term}
             decks={matches}
             fillsScreen={fillsScreen}
-            initialIndex={initialIndex}
+            restartKey={`${group}:${term}`}
+            startIndex={startIndex}
             onOpen={openDeck}
             deckActions={actionButton}
           />

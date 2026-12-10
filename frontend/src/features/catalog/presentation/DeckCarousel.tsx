@@ -34,7 +34,8 @@ const carouselLabels = {
 
 type CarouselNavigation = Readonly<{
   fillsScreen: boolean;
-  initialIndex: number;
+  startIndex: number;
+  restartKey: string;
   onOpen: (event: MouseEvent<HTMLAnchorElement>) => void;
   deckActions?: (item: CollectionLinkItem) => ReactNode;
 }>;
@@ -61,7 +62,8 @@ export function CollectionCarousel({
   onRestoreFocus,
   onNearEnd,
   fillsScreen,
-  initialIndex,
+  startIndex,
+  restartKey,
   onOpen,
   deckActions,
 }: CarouselNavigation &
@@ -72,10 +74,10 @@ export function CollectionCarousel({
     onRestoreFocus?: (link: HTMLAnchorElement) => void;
     onNearEnd?: () => void;
   }>) {
-  const [selection, setSelection] = useState(() => ({ index: initialIndex, id: items[initialIndex]?.id }));
+  const [selection, setSelection] = useState(() => ({ index: startIndex, id: items[startIndex]?.id, restartKey }));
   const [nativeScroll, setNativeScroll] = useState(false);
   const currentItems = useRef(items);
-  const selectedIndex = useRef(initialIndex);
+  const selectedIndex = useRef(startIndex);
   const carousel = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const snapPoints = useRef<HTMLDivElement>(null);
@@ -85,12 +87,14 @@ export function CollectionCarousel({
   const focusWasInCarousel = useRef(false);
   const visible = useCollectionLayoutVisible(carousel);
   const fittedStageHeight = useFittedStageHeight(carousel, fillsScreen && visible);
+  const restarting = selection.restartKey !== restartKey;
+  const wanted = restarting ? { index: startIndex, id: items[startIndex]?.id } : selection;
   const retainedIndex =
-    items[selection.index]?.id === selection.id ? selection.index : items.findIndex(({ id }) => id === selection.id);
-  const frontIndex = Math.min(retainedIndex === -1 ? selection.index : retainedIndex, items.length - 1);
+    items[wanted.index]?.id === wanted.id ? wanted.index : items.findIndex(({ id }) => id === wanted.id);
+  const frontIndex = Math.min(retainedIndex === -1 ? wanted.index : retainedIndex, items.length - 1);
   const frontDeck = items[frontIndex];
-  if (selection.index !== frontIndex || selection.id !== frontDeck?.id) {
-    setSelection({ index: frontIndex, id: frontDeck?.id });
+  if (restarting || selection.index !== frontIndex || selection.id !== frontDeck?.id) {
+    setSelection({ index: frontIndex, id: frontDeck?.id, restartKey });
   }
   const catalog = kind === 'subjects' || kind === 'topics';
   const labels = carouselLabels[kind];
@@ -133,7 +137,7 @@ export function CollectionCarousel({
     if (index === selectedIndex.current) return;
     selectedIndex.current = index;
     focusWasInCarousel.current = carousel.current?.contains(document.activeElement) ?? false;
-    setSelection({ index, id: currentItems.current[index]?.id });
+    setSelection((current) => ({ ...current, index, id: currentItems.current[index]?.id }));
   }, []);
 
   useLayoutEffect(() => {

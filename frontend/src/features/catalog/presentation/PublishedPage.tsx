@@ -192,11 +192,11 @@ export function PublishedPage() {
         <CollectionStackContext value={stack}>
           <div className="reviewer-collections loading-reveal" data-stack={stack || undefined}>
             <CollectionCarousel
-              key={term}
               kind="subjects"
               fillsScreen
               items={items}
-              initialIndex={
+              restartKey={term}
+              startIndex={
                 restoreSubject
                   ? Math.max(
                       0,
@@ -370,11 +370,11 @@ function SubjectTopics({
         {items.length > 0 && (
           <>
             <CollectionCarousel
-              key={search}
               kind="topics"
               fillsScreen
               items={items}
-              initialIndex={Math.max(0, restoredIndex)}
+              restartKey={search}
+              startIndex={Math.max(0, restoredIndex)}
               focusId={focusId}
               onRestoreFocus={onRestoreFocus}
               onOpen={onOpen}
