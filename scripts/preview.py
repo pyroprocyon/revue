@@ -61,6 +61,7 @@ def overlay(project, image, owner, *, port=None, phone=None, caddyfile=None):
               f"      {STACK_LABEL}: {yaml_string(project)}\n")
     lines = [f"name: {yaml_string(project)}", "services:",
              "  db:", "    labels: &stack-labels", labels.rstrip("\n"),
+             "  app-role:", STACK_LABELS,
              "  publisher:", f"    image: {yaml_string(image)}", STACK_LABELS,
              "  app:", f"    image: {yaml_string(image)}", STACK_LABELS]
     if phone:
