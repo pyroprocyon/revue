@@ -243,7 +243,7 @@ describe('pilot account forms', () => {
     expect(alert.textContent).toBe('Sign-in is busy. Your entries are still here.');
     expect(password.value).toBe(testPassword);
     expect((screen.getByRole('button', { name: /Try again in/ }) as HTMLButtonElement).disabled).toBe(true);
-    const retry = await screen.findByRole('button', { name: 'Try again' }, { timeout: 2500 });
+    const retry = await screen.findByRole('button', { name: 'Try again' });
     expect(gateway.signIn).toHaveBeenCalledTimes(1);
     vi.mocked(gateway.signIn).mockResolvedValue({ username: 'student' });
     fireEvent.click(retry);

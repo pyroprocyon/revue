@@ -97,7 +97,7 @@ function spoken(element: HTMLElement) {
 
 async function paste(text: string) {
   // The textarea can render before the deck is ready to accept an import.
-  await screen.findByRole('link', { name: 'Philippine geography' }, { timeout: 2500 });
+  await screen.findByRole('link', { name: 'Philippine geography' });
   const field = screen.getByRole('textbox', { name: 'Questions and answers' });
   fireEvent.change(field, { target: { value: text } });
 }
@@ -115,11 +115,7 @@ async function loadPastePageIntoApp() {
   await import('./PasteCardsPage');
 }
 
-// CI runs these tests beside the backend suite. In a failing run on December 7, 2026, this file's tests took 33.0 s
-// against about 3.9 s locally, and Vitest stopped the first one at the 5 s default.
-const ciRunnerTestTimeoutMs = 10_000;
-
-describe('paste import', { timeout: ciRunnerTestTimeoutMs }, () => {
+describe('paste import', () => {
   beforeAll(loadPastePageIntoApp);
 
   it('counts the pasted cards, opens the incomplete one and imports the fixed cards in one request', async () => {

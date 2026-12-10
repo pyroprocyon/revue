@@ -173,7 +173,7 @@ describe('Set preview', () => {
     );
     renderApp(SET_PAGE);
 
-    expect(await screen.findByText(historyCards.cards[0]!.question, {}, { timeout: 2_500 })).toBeDefined();
+    expect(await screen.findByText(historyCards.cards[0]!.question)).toBeDefined();
     expect(attempts).toBe(2);
   });
 
