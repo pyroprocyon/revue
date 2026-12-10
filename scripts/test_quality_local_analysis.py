@@ -1,9 +1,11 @@
+import fcntl
 import importlib.util
 import io
 from pathlib import Path
 import signal
 import subprocess
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -60,6 +62,7 @@ class AnalysisTests(unittest.TestCase):
 
         self.patch(analysis, "REPORTS", new=self.reports)
         self.patch(analysis, "LOCK", new=self.reports / "sonar-analysis.lock")
+        self.patch(local, "MACHINE_LOCK", new=self.reports / "quality-gate.lock")
         self.patch(subprocess, "Popen", side_effect=start)
         self.start_server = self.patch(analysis, "start_server")
         self.stop_server = self.patch(analysis, "stop_server")
@@ -89,6 +92,24 @@ class AnalysisTests(unittest.TestCase):
         self.stop_server.assert_called_once_with(self.start_server.call_args.args[0])
         with local.server_analysis.analysis_lock():
             pass
+
+    def test_gate_waits_for_the_gate_running_in_another_checkout(self):
+        started_while_waiting = []
+
+        def finish_other_gate():
+            started_while_waiting.append(self.start_server.called)
+            fcntl.flock(other_checkout, fcntl.LOCK_UN)
+
+        with local.MACHINE_LOCK.open("w") as other_checkout:
+            fcntl.flock(other_checkout, fcntl.LOCK_EX)
+            other_gate = threading.Timer(0.3, finish_other_gate)
+            other_gate.start()
+            self.addCleanup(other_gate.join)
+            with patch("sys.stdout", new_callable=io.StringIO) as output:
+                local.main()
+        self.assertEqual(started_while_waiting, [False])
+        self.assertIn("Waiting for the quality gate running in another checkout.", output.getvalue())
+        self.assert_server_removed()
 
     def test_failed_install_removes_the_server_and_starts_nothing_else(self):
         self.use(install=("false",))
