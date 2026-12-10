@@ -191,10 +191,10 @@ export function SavedSets({
   const results = items.length ? (
     <>
       <DeckCarousel
-        key={`${group}:${params.get('after') ?? ''}:${term}`}
         decks={items}
         fillsScreen={!paginated}
-        initialIndex={Math.max(
+        restartKey={view}
+        startIndex={Math.max(
           0,
           items.findIndex((set) => set.id === opened),
         )}

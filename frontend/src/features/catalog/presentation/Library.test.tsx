@@ -367,6 +367,24 @@ describe('saved shared sets', () => {
     expect(document.activeElement).toBe(search);
   });
 
+  it('starts each saved reviewer search at the first match in the stack', async () => {
+    api({
+      saved: true,
+      moreSaved: [{ ...savedSet, id: '2', setKey: 'philippine-nature', title: 'Philippine Nature' }],
+    });
+    renderApp('/library?shelf=saved');
+    await screen.findByRole('link', { name: 'Open Philippine History' });
+    const stack = screen
+      .getAllByRole('region', { name: 'Saved reviewers' })
+      .find((region) => region.getAttribute('aria-roledescription') === 'carousel')!;
+    fireEvent.click(within(stack).getByRole('button', { name: /^Next reviewer: Philippine Nature/ }));
+    expect(within(stack).getByRole('link', { name: 'Open Philippine Nature' })).toBeDefined();
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search reviewers' }), { target: { value: 'philippine' } });
+
+    expect(within(stack).getByRole('link', { name: 'Open Philippine History' })).toBeDefined();
+  });
+
   it('filters saved reviewers on every key and writes the search to the URL after a pause', async () => {
     api({
       saved: true,

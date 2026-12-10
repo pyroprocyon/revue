@@ -147,6 +147,20 @@ it('filters loaded topics on every key, without asking the server, and writes th
   expect(fetcher.mock.calls.filter(([path]) => path.includes('q='))).toEqual([]);
 });
 
+it('starts each topic search at the first match without rebuilding the topic stack', async () => {
+  const cellDivision = { ...cellBiology, setKey: 'cell-division', title: 'Cell division' };
+  browseApi((path) => (path === biologyTopics ? jsonResponse(200, [cellBiology, genetics, cellDivision]) : undefined));
+  renderApp('/published?subject=Biology');
+  const stack = await screen.findByRole('region', { name: 'Topics' });
+  fireEvent.click(within(stack).getByRole('button', { name: 'Next topic: Genetics' }));
+  expect(within(stack).getByRole('link', { name: 'Open Genetics' })).toBeDefined();
+
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search topics' }), { target: { value: 'e' } });
+
+  expect(within(stack).getByRole('link', { name: 'Open Cell Biology' })).toBeDefined();
+  expect(screen.getByRole('region', { name: 'Topics' })).toBe(stack);
+});
+
 it('asks the server once typing pauses when a subject has more topics than are loaded', async () => {
   const fetcher = browseApi((path) => {
     if (path === biologyTopics) {

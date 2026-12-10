@@ -322,6 +322,18 @@ describe('personal decks', () => {
     expect(within(next).getByText('0 cards')).toBeDefined();
   });
 
+  it('starts each deck search at the first match in the Library stack', async () => {
+    api({ anotherDeck: true });
+    renderApp('/library');
+    const stack = await screen.findByRole('region', { name: 'Decks' });
+    fireEvent.click(await within(stack).findByRole('button', { name: /^Next deck: Chemistry/ }));
+    expect(within(stack).getByRole('link', { name: 'Open Chemistry' })).toBeDefined();
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search decks' }), { target: { value: 'y' } });
+
+    expect(within(stack).getByRole('link', { name: 'Open Biology quiz' })).toBeDefined();
+  });
+
   it('restores the Library search after a visit to a matching deck', async () => {
     api({ anotherDeck: true, cards: [osmosis] });
     renderApp('/library');
