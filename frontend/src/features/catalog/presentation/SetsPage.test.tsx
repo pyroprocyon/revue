@@ -37,7 +37,7 @@ describe('Set list', () => {
 
     renderApp('/sets');
 
-    expect(await screen.findByText(historySet.title, {}, { timeout: 3_000 })).toBeDefined();
+    expect(await screen.findByText(historySet.title)).toBeDefined();
     expect(answers).toHaveLength(0);
   });
 
