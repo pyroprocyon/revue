@@ -31,6 +31,7 @@ const osmosis: StoredCard = {
   source: null,
   contentVersion: 1,
 };
+const cardsBeyondThisPage = { nextCursor: '31' };
 const emptyQueue = { totalCards: 0, availableCards: 0, dueCards: 0, newCards: 0, nextReviewDate: null, cards: [] };
 
 function deletedCardResponse(requestId: string | null, cardCount: number) {
@@ -77,6 +78,7 @@ function api({
   let deckTitle: string | null = initialTitle;
   let leftToday = newCardsLeftToday;
   let archived = paused;
+  let cursor = nextCursor;
   let stored = [...cards];
   let today = emptyQueue;
   let savedCardsRead: Promise<void> | undefined;
@@ -136,7 +138,7 @@ function api({
         if (oldCardPages) return jsonResponse(200, { deck, items, nextCursor: null });
         return failRefresh && writes.length
           ? jsonResponse(503)
-          : jsonResponse(200, { deck, progress, items, dueCardIds: dueIds, nextCursor });
+          : jsonResponse(200, { deck, progress, items, dueCardIds: dueIds, nextCursor: cursor });
       }
       return deckNotFound();
     }
@@ -205,6 +207,9 @@ function api({
     },
     replaceCards: (next: StoredCard[]) => {
       stored = [...next];
+    },
+    setNextCursor: (next: string | null) => {
+      cursor = next;
     },
     removeDeck: () => {
       deckTitle = null;
@@ -369,7 +374,8 @@ describe('personal decks', () => {
     const dueOnly = within(screen.getByRole('group', { name: 'Show cards' })).getByRole('button', { name: 'Due only' });
     fireEvent.click(dueOnly);
     await waitFor(() => expect(screen.queryByRole('button', { name: /^What is osmosis\?/ })).toBeNull());
-    expect(fetcher.mock.calls.some(([path]) => String(path).includes('due=true'))).toBe(true);
+    expect(screen.getByRole('button', { name: /What is photosynthesis\?.*Due today/ })).toBeDefined();
+    expect(fetcher.mock.calls.some(([path]) => String(path).includes('due=true'))).toBe(false);
     expect(dueOnly.getAttribute('aria-pressed')).toBe('true');
   });
 
@@ -578,8 +584,65 @@ describe('personal decks', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add card' }));
   });
 
+  it('searches a deck whose cards are all loaded after a short pause, without asking the server', async () => {
+    const photosynthesis = { ...osmosis, id: '32', question: 'What is photosynthesis?', answer: 'Making sugar.' };
+    const { fetcher } = api({ cards: [osmosis, photosynthesis] });
+    const { router } = renderApp(deckPage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Search cards' }));
+    const field = await screen.findByRole('searchbox', { name: 'Search cards' });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(field, { target: { value: 'PERMEABLE' } });
+      await act(() => vi.advanceTimersByTimeAsync(149));
+      expect(router.state.location.search).toBe('');
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(router.state.location.search).toBe('?q=PERMEABLE');
+      expect(screen.getByRole('button', { name: /^What is osmosis\?/ })).toBeDefined();
+      expect(screen.queryByRole('button', { name: /^What is photosynthesis\?/ })).toBeNull();
+
+      fireEvent.change(field, { target: { value: 'awewaewaewa' } });
+      await act(() => vi.advanceTimersByTimeAsync(150));
+      expect(screen.getByText('No cards match your search.')).toBeDefined();
+      expect(screen.queryByText('Searching cards…')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(fetcher.mock.calls.filter(([path]) => path.startsWith('/api/v1/decks/7/cards?'))).toEqual([]);
+  });
+
+  it('searches a saved reviewer whose cards are all loaded without asking the server', async () => {
+    const { fetcher } = api();
+    const { router } = renderApp('/library?shelf=saved&set=1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Search cards' }));
+    const field = await screen.findByRole('searchbox', { name: 'Search cards' });
+
+    fireEvent.change(field, { target: { value: 'MIDDLE' } });
+    await waitFor(() => expect(new URLSearchParams(router.state.location.search).get('cardQuery')).toBe('MIDDLE'));
+    expect(await screen.findByRole('button', { name: /^What is the median\?/ })).toBeDefined();
+
+    fireEvent.change(field, { target: { value: 'awewaewaewa' } });
+    expect(await screen.findByText('No cards match your search.')).toBeDefined();
+    expect(fetcher.mock.calls.filter(([path]) => path.startsWith('/api/v1/me/saved-sets/1/cards?'))).toEqual([]);
+  });
+
+  it('searches the server once a refresh shows more cards than the deck had loaded', async () => {
+    const { fetcher, setNextCursor } = api({ cards: [osmosis] });
+    const { queryClient, router } = renderApp(deckPage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Search cards' }));
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search cards' }), { target: { value: 'osmosis' } });
+    await waitFor(() => expect(router.state.location.search).toBe('?q=osmosis'));
+    const searches = () => fetcher.mock.calls.filter(([path]) => path === '/api/v1/decks/7/cards?q=osmosis');
+    expect(searches()).toEqual([]);
+
+    setNextCursor('31');
+    await act(() => queryClient.invalidateQueries({ queryKey: ['decks'] }));
+    await waitFor(() => expect(searches()).toHaveLength(1));
+    expect(await screen.findByRole('button', { name: /^What is osmosis\?/ })).toBeDefined();
+  });
+
   it('sends one search after typing pauses and cancels an update when Escape clears the search', async () => {
-    const { fetcher } = api({ cards: [osmosis] });
+    const { fetcher } = api({ cards: [osmosis], ...cardsBeyondThisPage });
     renderApp(deckPage);
     fireEvent.click(await screen.findByRole('button', { name: 'Search cards' }));
     const field = await screen.findByRole('searchbox', { name: 'Search cards' });
@@ -612,7 +675,7 @@ describe('personal decks', () => {
   });
 
   it('aborts an obsolete card search when a newer search starts', async () => {
-    const { fetcher } = api({ cards: [osmosis] });
+    const { fetcher } = api({ cards: [osmosis], ...cardsBeyondThisPage });
     const ordinary = fetcher.getMockImplementation()!;
     let obsoleteSignal: AbortSignal | undefined;
     fetcher.mockImplementation((path, init) => {
@@ -638,7 +701,7 @@ describe('personal decks', () => {
 
   it('waits for an unsaved edit to close before updating search results', async () => {
     wideLayout();
-    const { fetcher } = api({ cards: [osmosis] });
+    const { fetcher } = api({ cards: [osmosis], ...cardsBeyondThisPage });
     renderApp(deckPage);
     fireEvent.click(await screen.findByRole('button', { name: 'Edit card' }));
     type('Answer', 'Unsaved answer');
@@ -988,7 +1051,7 @@ describe('personal decks', () => {
       () => jsonResponse(200, saved),
       () => jsonResponse(200, { ...newer, answer: 'Final correction', contentVersion: 4 }),
     );
-    const { replaceCards, fetcher } = api({ cards: [osmosis], failWrite });
+    const { replaceCards, fetcher } = api({ cards: [osmosis], failWrite, ...cardsBeyondThisPage });
     const { router } = renderApp(deckPage);
     fireEvent.click(await screen.findByRole('button', { name: 'Edit card' }));
     type('Answer', saved.answer);

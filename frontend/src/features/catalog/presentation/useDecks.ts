@@ -49,15 +49,37 @@ export function usePendingDeckDeletion(username: string, deckId: string) {
   );
 }
 
-function useDeckCardOptions(username: string, deckId: string, query: DeckCardQuery) {
-  const gateway = useDeckGateway();
-  return cardPageOptions(deckKeys.cardPage(username, deckId, query), username, deckId, query, gateway.cards);
+const EVERY_CARD: DeckCardQuery = { search: '', dueOnly: false };
+
+type CardPageKey = (username: string, id: string, query: DeckCardQuery) => readonly unknown[];
+
+export function useSearchesLoadedCards(pageKey: CardPageKey, username: string, id: string) {
+  const client = useQueryClient();
+  return holdsEveryCard(client.getQueryData<CardPages>(pageKey(username, id, EVERY_CARD)));
+}
+
+/** The server can take seconds to answer while its database wakes, so a collection loaded in full is filtered here. */
+function useCardPageOptions(
+  pageKey: CardPageKey,
+  username: string,
+  id: string,
+  query: DeckCardQuery,
+  read: DeckGateway['cards'],
+) {
+  const searchesLoadedCards = useSearchesLoadedCards(pageKey, username, id);
+  const everyCardKey = pageKey(username, id, EVERY_CARD);
+  const filtersLoadedCards = !query.after && Boolean(query.search || query.dueOnly) && searchesLoadedCards;
+  if (!filtersLoadedCards) return cardPageOptions(pageKey(username, id, query), username, id, query, read);
+  return {
+    ...cardPageOptions(everyCardKey, username, id, EVERY_CARD, read),
+    select: (cards: CardPages) => onlyMatchingCards(cards, query),
+  };
 }
 
 export function useSavedSetCards(username: string, setId: string, query: DeckCardQuery, enabled: boolean) {
   const gateway = useLibraryGateway();
   return useInfiniteQuery({
-    ...cardPageOptions(libraryKeys.cardPage(username, setId, query), username, setId, query, gateway.cards),
+    ...useCardPageOptions(libraryKeys.cardPage, username, setId, query, gateway.cards),
     enabled,
   });
 }
@@ -83,13 +105,17 @@ function cardPageOptions(
 }
 
 export function useDeckCards(username: string, deckId: string, query: DeckCardQuery) {
-  const options = useDeckCardOptions(username, deckId, query);
+  const gateway = useDeckGateway();
+  const options = useCardPageOptions(deckKeys.cardPage, username, deckId, query, gateway.cards);
   const client = useQueryClient();
   return useInfiniteQuery({ ...options, refetchOnMount: client.getQueryData(pendingLoginKey) !== username });
 }
 
 export function usePrefetchDeckCards(username: string, deckId: string) {
-  usePrefetchInfiniteQuery(useDeckCardOptions(username, deckId, { dueOnly: false, search: '' }));
+  const gateway = useDeckGateway();
+  usePrefetchInfiniteQuery(
+    cardPageOptions(deckKeys.cardPage(username, deckId, EVERY_CARD), username, deckId, EVERY_CARD, gateway.cards),
+  );
 }
 
 type CachedCardPage = DeckCardPage & { search: string };
@@ -109,6 +135,20 @@ export function updateDeckPages(
 export function matchesCardSearch(card: DeckCard, term: string) {
   const search = term.toLowerCase();
   return card.question.toLowerCase().includes(search) || card.answer.toLowerCase().includes(search);
+}
+
+function holdsEveryCard(cards: CardPages | undefined): cards is CardPages {
+  return cards?.pages.at(-1)?.nextCursor === null;
+}
+
+function onlyMatchingCards(cards: CardPages, { search = '', dueOnly = false }: DeckCardQuery): CardPages {
+  const due = new Set(cards.pages.flatMap((page) => page.dueCardIds));
+  const items = cards.pages
+    .flatMap((page) => page.items)
+    .filter((card) => matchesCardSearch(card, search) && (!dueOnly || due.has(card.id)));
+  const dueCardIds = items.filter((card) => due.has(card.id)).map((card) => card.id);
+  const [first] = cards.pages;
+  return { pages: [{ ...first, items, dueCardIds, nextCursor: null, search }], pageParams: [undefined] };
 }
 
 export function latestCachedCard(client: QueryClient, queryKey: readonly unknown[], card: DeckCard) {

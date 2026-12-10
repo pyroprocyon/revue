@@ -3479,6 +3479,39 @@ test('the More actions menu ends above an open keyboard while Search keeps focus
   await expect(field).toBeFocused();
 });
 
+test('fast typing in a loaded deck narrows the cards without asking the server, and Back shows every card', async ({
+  page,
+  pilot,
+}) => {
+  const id = await seedDeckCards(page, pilot.origin, 'Landforms', [
+    { question: 'What is a strait?', answer: 'A narrow waterway.' },
+    { question: 'What is a peninsula?', answer: 'Land surrounded by water on most sides.' },
+    { question: 'What is a delta?', answer: 'Land at a river mouth.' },
+  ]);
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.goto(`/library/decks/${id}`);
+  const rows = page.locator('[data-card-row]');
+  await expect(rows).toHaveCount(3);
+  const searches: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === `/api/v1/decks/${id}/cards` && url.searchParams.has('q')) searches.push(request.url());
+  });
+
+  await page.getByRole('button', { name: 'Search cards', exact: true }).click();
+  const field = page.getByRole('searchbox', { name: 'Search cards' });
+  await field.pressSequentially('PENINSULA');
+  await expect(field).toHaveValue('PENINSULA');
+  await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'PENINSULA');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('What is a peninsula?');
+
+  await page.goBack();
+  await expect(page).toHaveURL((url) => url.pathname === `/library/decks/${id}` && !url.searchParams.has('q'));
+  await expect(rows).toHaveCount(3);
+  expect(searches).toEqual([]);
+});
+
 test('phone search keeps More actions beside the field so matching cards can be selected', async ({ page, pilot }) => {
   const id = await seedDeckCards(page, pilot.origin, 'Coastlines', [
     { question: 'What is a strait?', answer: 'A narrow waterway.' },

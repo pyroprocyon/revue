@@ -118,6 +118,7 @@ type DeckToolbarProps = {
   term: string;
   onSearch: (value: string) => void;
   onClearSearch: () => void;
+  searchesLoadedCards?: boolean;
   addButton?: Ref<HTMLButtonElement>;
   startLink?: Ref<HTMLAnchorElement>;
   resuming?: boolean;
@@ -241,14 +242,17 @@ export function DeckListTools({
   term,
   onSearch,
   onClearSearch,
+  searchesLoadedCards,
   filter,
   children,
 }: Readonly<
-  Pick<DeckToolbarProps, 'term' | 'onSearch' | 'onClearSearch' | 'filter'> & {
+  Pick<DeckToolbarProps, 'term' | 'onSearch' | 'onClearSearch' | 'searchesLoadedCards' | 'filter'> & {
     children?: ReactNode;
   }
 >) {
-  const search = <DeckSearch term={term} onSearch={onSearch} onClear={onClearSearch} />;
+  const search = (
+    <DeckSearch term={term} onSearch={onSearch} onClear={onClearSearch} searchesLoadedCards={searchesLoadedCards} />
+  );
   if (!filter) {
     return (
       <div className="flex min-w-0 flex-1 basis-full items-start gap-2">
@@ -275,6 +279,7 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
     term,
     onSearch,
     onClearSearch,
+    searchesLoadedCards,
     addButton,
     settings,
     settingsButton: settingsRef,
@@ -322,7 +327,13 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
   if (searching || term) {
     tools = (
       <>
-        <DeckSearch term={term} onSearch={onSearch} onClear={onClearSearch} focusOnMount={searching} />
+        <DeckSearch
+          term={term}
+          onSearch={onSearch}
+          onClear={onClearSearch}
+          searchesLoadedCards={searchesLoadedCards}
+          focusOnMount={searching}
+        />
         {moreMenu}
         <button
           type="button"

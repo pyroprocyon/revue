@@ -12,7 +12,7 @@ import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpire
 import { DeckFailure, type Deck, type DeckList } from '../application/decks';
 import { useHasUnsavedDeckChanges } from './UnsavedDeckChanges';
 import { MoreCards } from './MoreCards';
-import { useDeckCards, usePendingDeckDeletion, type CardPages } from './useDecks';
+import { useDeckCards, usePendingDeckDeletion, useSearchesLoadedCards, type CardPages } from './useDecks';
 import { useDeckSessionRecovery } from './useDeckSessionRecovery';
 import { usePageCursor } from '../../../shared/navigation/usePageCursor';
 import { pageModule } from '../../../shared/navigation/usePageModule';
@@ -38,6 +38,7 @@ export function DeckPage() {
   const term = params.get('q')?.trim() ?? '';
   const dueOnly = params.get('due') === '1';
   const cards = useDeckCards(profile.username, deckId, { after, search: term, dueOnly });
+  const searchesLoadedCards = useSearchesLoadedCards(deckKeys.cardPage, profile.username, deckId);
   const client = useQueryClient();
   const editor = useDeckContent();
   const navigate = useNavigate();
@@ -101,6 +102,7 @@ export function DeckPage() {
         view={params.toString()}
         term={term}
         onSearch={search}
+        searchesLoadedCards={searchesLoadedCards}
         feedback={feedback}
         moreCards={<MoreCards key={params.toString()} cards={cards} onEarlier={onEarlier} />}
         pagination={deckPagination(onEarlier, cards.data?.pages.at(-1)?.nextCursor, nextPage)}
