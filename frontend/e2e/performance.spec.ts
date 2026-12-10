@@ -1,4 +1,4 @@
-import { test, expect, openSignup, registrationHeaders } from './fixtures';
+import { test, expect, openSignup, registrationHeaders, chooseFromMoreActions } from './fixtures';
 import { historyCards } from '../src/test/fixtures';
 import type { PublicSet } from '../src/features/catalog/application/publicContent';
 import { SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
@@ -300,7 +300,7 @@ test('a deck shows its cards before loading the editing and settings panels', as
   await expect(page.getByRole('link', { name: 'Start review' })).toBeVisible();
   await expect(page.getByText('What is osmosis?', { exact: true })).toBeVisible();
   expect([...panels]).toEqual([]);
-  await page.getByRole('button', { name: 'Deck settings', exact: true }).click();
+  await chooseFromMoreActions(page, 'Deck settings');
   await expect(page.getByRole('heading', { name: 'Deck settings', exact: true })).toBeFocused();
   expect([...panels]).toEqual(['DeckSettings']);
   await page.getByRole('button', { name: 'Back to cards' }).click();

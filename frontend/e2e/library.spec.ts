@@ -439,9 +439,10 @@ test('saved cards can be searched and opened read-only on a phone and tablet', a
   await expect(reader.getByRole('button', { name: /Edit|Delete|Rate/ })).toHaveCount(0);
   await reader.getByRole('button', { name: 'Back to cards' }).click();
   await expect(row).toBeFocused();
+  await page.getByRole('button', { name: 'Search cards', exact: true }).click();
   const search = page.getByRole('searchbox', { name: 'Search cards' });
-  await expect(search).toBeVisible();
-  expect((await search.boundingBox())!.y).toBeGreaterThan((await about.boundingBox())!.y);
+  await expect(search).toBeFocused();
+  await expect(about).toBeHidden();
   await search.fill('no matching question');
   await search.press('Enter');
   await expect(page.getByText('No cards match your search.')).toBeVisible();
@@ -455,6 +456,21 @@ test('saved cards can be searched and opened read-only on a phone and tablet', a
   await row.focus();
   await page.keyboard.press('Tab');
   await expect(selectedCard).toBeFocused();
+  const tileBefore = (await about.boundingBox())!;
+  await about.click();
+  const description = page.getByText(saved[0].description, { exact: true });
+  await expect(description).toBeVisible();
+  const [tileAfter, descriptionBox, cardBox] = await Promise.all([
+    about.boundingBox(),
+    description.boundingBox(),
+    selectedCard.boundingBox(),
+  ]);
+  expect(tileAfter!.y).toBe(tileBefore.y);
+  expect(descriptionBox!.y).toBeGreaterThan(tileAfter!.y + tileAfter!.height);
+  expect(descriptionBox!.y).toBeLessThan(cardBox!.y);
+  expect(descriptionBox!.x).toBeGreaterThanOrEqual(cardBox!.x);
+  await about.click();
+  await expect(description).toBeHidden();
   await page.getByRole('button', { name: 'Reviewer settings' }).click();
   const pane = page.getByRole('region', { name: 'Reviewer settings' });
   const remove = pane.getByRole('button', { name: /Remove from Library/ });

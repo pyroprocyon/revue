@@ -1,7 +1,8 @@
 import { Check, ChevronDown } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ReviewCounts, ReviewGroup } from '../application/library';
 import { pillPaddingY } from '../../../shared/ui/buttonStyles';
+import { useCloseWhenOutside } from '../../../shared/ui/useCloseWhenOutside';
 
 const labels: Record<ReviewGroup, string> = { active: 'Active', paused: 'Paused' };
 
@@ -25,18 +26,7 @@ export function CollectionStatusMenu({ group, counts, onChoose, saved = false, c
     if (open) options.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    function closeOutside(event: Event) {
-      if (event.target instanceof Node && !container.current?.contains(event.target)) setOpen(false);
-    }
-    document.addEventListener('pointerdown', closeOutside);
-    document.addEventListener('focusin', closeOutside);
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside);
-      document.removeEventListener('focusin', closeOutside);
-    };
-  }, [open]);
+  useCloseWhenOutside(open, container, setOpen);
 
   function close() {
     setOpen(false);

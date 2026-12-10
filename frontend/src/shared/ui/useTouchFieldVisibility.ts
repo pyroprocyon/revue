@@ -6,9 +6,11 @@ import { followsSoftwareKeyboard, visibleViewportEdges } from './useSoftwareKeyb
 const FIELD_CLEARANCE = 8;
 const KEYBOARD_ROOM = '--touch-field-scroll-room';
 
+type FieldScope = 'page' | 'pane' | 'pinnedPane';
+
 export function useTouchFieldVisibility(
   ref: RefObject<HTMLElement | null>,
-  mode: 'page' | 'pane' = 'page',
+  mode: FieldScope = 'page',
   scrollRoomRef?: RefObject<HTMLElement | null>,
 ) {
   useEffect(() => {
@@ -19,7 +21,7 @@ export function useTouchFieldVisibility(
   }, [ref, mode, scrollRoomRef]);
 }
 
-function trackFields(scope: HTMLElement, mode: 'page' | 'pane', scrollRoom: HTMLElement) {
+function trackFields(scope: HTMLElement, mode: FieldScope, scrollRoom: HTMLElement) {
   const viewport = window.visualViewport;
   let frame: number | undefined;
   let disclosure: HTMLDetailsElement | null = null;
@@ -58,7 +60,7 @@ function trackFields(scope: HTMLElement, mode: 'page' | 'pane', scrollRoom: HTML
   };
 
   const paneResize = new ResizeObserver(schedule);
-  if (mode === 'pane') {
+  if (mode !== 'page') {
     scope.addEventListener('click', revealDisclosure);
     paneResize.observe(scope);
   }
@@ -85,14 +87,14 @@ function trackFields(scope: HTMLElement, mode: 'page' | 'pane', scrollRoom: HTML
 
 function keepFieldVisible(
   scope: HTMLElement,
-  mode: 'page' | 'pane',
+  mode: FieldScope,
   target: HTMLElement,
   viewportTop: number,
   viewportBottom: number,
   followEnd: boolean,
 ) {
   const header = scope.querySelector('[data-card-form-bar]');
-  if (mode === 'pane' && getComputedStyle(scope).overflowY === 'auto') {
+  if (mode !== 'page' && getComputedStyle(scope).overflowY === 'auto') {
     const followsKeyboard = followsSoftwareKeyboard(scope);
     const alignPane = () => {
       const bounds = scope.getBoundingClientRect();
@@ -102,7 +104,8 @@ function keepFieldVisible(
       scrollFieldIntoView(scope, target, top, visibleBottom, followEnd);
     };
     alignPane();
-    if (scope.closest('dialog[open]')) return;
+    const pinnedWhileTyping = mode === 'pinnedPane' && isTextEntryField(target);
+    if (pinnedWhileTyping || scope.closest('dialog[open]')) return;
     // The pane can scroll locally while still sitting partly below the visual viewport.
     const pageScroll = window.scrollY;
     scrollFieldIntoView(window, target, viewportTop, viewportBottom, followEnd);

@@ -9,18 +9,25 @@ import { CardPreview } from './CardPreview';
 import { CardBrowserPane } from './CardBrowserParts';
 import { CardScreen } from './CardScreen';
 import { CardListEmptyState, DeckCardList, DeckCardsHeader } from './DeckCardList';
-import {
-  cardToolButton,
-  DeckHeadingActions,
-  DeckListTools,
-  DeckStatus,
-  DeckToolbar,
-  useDeckHeading,
-} from './DeckToolbar';
+import { cardToolButton } from './CardListTools';
+import { DeckListTools, DeckStatus, DeckStudyPanel, DeckToolbar, useDeckHeading } from './DeckToolbar';
 import { useRemoveSetAction } from './RemoveSetAction';
 import { setReviewPauseProblem, useSetReviewPause } from './useSetReviewPause';
 import { MoreCards } from './MoreCards';
-import { belowToolbar, cardBrowserTwoPanes, onePane, paneBelowStickyToolbar } from './cardBrowserLayout';
+import {
+  studySideOffsets,
+  belowToolbar,
+  besideCardSideHeight,
+  cardListBesidePanes,
+  cardListColumn,
+  cardSideBesideStudyPanel,
+  onePane,
+  paneInCardSide,
+  studyPanelBesideCardList,
+  twoPanes,
+} from './cardBrowserLayout';
+import { useMeasuredHeight } from './useMeasuredHeight';
+import { studySideMarker, useStudySidePlacement } from './useStudySidePlacement';
 import type { useSavedSetCards, CardPages } from './useDecks';
 import { savedReviewerCardQuery } from './useSavedSets';
 import { useTwoPanes } from './useTwoPanes';
@@ -67,8 +74,11 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
   const aboutId = useId();
   const [aboutOpen, setAboutOpen] = useState(false);
   const removal = useRemoveSetAction({ set, username, onRemoved });
+  const [measureStudyPanel, studyPanelHeight, studyPanelSlot] = useMeasuredHeight();
+  const [measureCardSide, cardSideHeight, cardSide] = useMeasuredHeight();
+  const studySide = useStudySidePlacement(toolbarBottom, studyPanelHeight, studyPanelSlot, cardSide);
+  const studySidePinned = studySide.placement !== 'scrollsWithPage';
   const pause = useSetReviewPause(username, set);
-  const paneClass = toolbarBottom === null ? 'min-w-0' : paneBelowStickyToolbar;
   const previewTabIndex = toolbarBottom === null ? undefined : 0;
 
   if (signedOut || (pause.error instanceof LibraryFailure && pause.error.reason === 'signed-out')) {
@@ -92,20 +102,14 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
     savedReviewer: true,
     settings: settings.control,
     settingsButton: settings.button,
-    collectionAction: (
-      <button
-        type="button"
-        title="About this reviewer"
-        aria-label="About this reviewer"
-        aria-expanded={aboutOpen}
-        aria-controls={aboutId}
-        className={cardToolButton}
-        onClick={() => setAboutOpen(!aboutOpen)}
-      >
-        <Info aria-hidden="true" className="size-5" />
-      </button>
-    ),
   };
+  const about = { id: aboutId, open: aboutOpen, onToggle: () => setAboutOpen(!aboutOpen) };
+  const aboutCard = (placement: string) => (
+    <div id={aboutId} hidden={!aboutOpen} className={`${placement} rounded-card pearl-card p-4 text-support`}>
+      <p className="font-semibold text-saved-set">By {set.publisherName}</p>
+      <p className="mt-1 text-muted wrap-anywhere">{set.description}</p>
+    </div>
+  );
   const cardSearch = { term: search, onSearch, onClearSearch: () => onSearch('') };
   return (
     <WorkspacePage
@@ -114,12 +118,12 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
       aboveTitle={<SavedSetBack to={backTo} reviewerId={set.id} />}
       subtitle={<DeckStatus deck={deck} progress={progress ?? { dueCards: 0, newCards: 0, nextReviewDate: null }} />}
       {...(wide ? heading.headerProps : undefined)}
-      headingAction={wide && <DeckHeadingActions {...actions} />}
     >
       {!wide && (
         <DeckToolbar
           {...actions}
           {...cardSearch}
+          collectionAction={<AboutButton about={about} />}
           savedSetBack={backTo}
           stickyBottom={compactToolbarBottom}
           onHeldBottomChange={setCompactToolbarBottom}
@@ -131,10 +135,7 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
           <InlineWarning>{setReviewPauseProblem(pause.error)}</InlineWarning>
         </p>
       )}
-      <div id={aboutId} hidden={!aboutOpen} className="my-3 rounded-card pearl-card p-4 text-support">
-        <p className="font-semibold text-saved-set">By {set.publisherName}</p>
-        <p className="mt-1 text-muted wrap-anywhere">{set.description}</p>
-      </div>
+      {!wide && aboutCard('my-3')}
       {set.retired && <p className="my-2 text-support font-semibold">No longer offered · Still in your Library</p>}
       <SavedCardsFeedback
         cards={cards}
@@ -143,56 +144,77 @@ export function SavedSetBrowser({ set, cards, showLoading, username, backTo, onR
         search={search}
         filtered={dueOnly || Boolean(after)}
       />
-      <div ref={panes} className={wide ? cardBrowserTwoPanes : onePane} style={belowToolbar(toolbarBottom)}>
-        <DeckCardsHeader
-          tools={wide && <DeckListTools {...cardSearch} filter={filter} />}
-          pagination={wide && pagination}
-        />
-        <DeckCardList
-          cards={items}
-          dueIds={dueIds}
-          emptyState={
-            cards.isSuccess &&
-            items.length === 0 && (
-              <CardListEmptyState
-                search={search}
-                paginated={Boolean(after)}
-                dueOnly={dueOnly}
-                emptyMessage="There are no cards here."
-              />
-            )
-          }
-          wide={wide}
-          selectedId={selected?.id ?? null}
-          onOpen={(card) => {
-            settings.hide();
-            openCard(card);
-          }}
-          resultsRef={results}
-        />
-        {!wide && !unavailable && <MoreCards key={view} cards={cards} onEarlier={earlier} />}
-        {wide && selected && (
-          <CardBrowserPane
-            label="Selected card"
-            tabIndex={previewTabIndex /* NOSONAR S6845: WebKit skips unfocusable scroll panes. */}
-            className={paneClass}
-            reviewerCard
+      <div ref={panes} className={wide ? twoPanes : onePane} style={belowToolbar(toolbarBottom)}>
+        {wide && (
+          <div
+            ref={measureStudyPanel}
+            className={studyPanelBesideCardList(studySidePinned)}
+            style={besideCardSideHeight(cardSideHeight)}
           >
-            <CardPreview card={selected} questionId={questionId} savedSet />
-          </CardBrowserPane>
+            <DeckStudyPanel {...actions} about={about} />
+          </div>
         )}
-        {wide && settings.control.open && (
-          <CardBrowserPane id={settings.control.id} label="Reviewer settings" className={paneClass}>
-            <Suspense fallback={<LoadingStatus>Loading reviewer settings…</LoadingStatus>}>
-              <SavedReviewerSettings
-                set={set}
-                removal={removal}
-                paused={deck.archived}
-                pause={pause}
-                onClose={settings.close}
-              />
-            </Suspense>
-          </CardBrowserPane>
+        <div className={wide ? cardListBesidePanes : cardListColumn}>
+          <DeckCardsHeader
+            tools={wide && <DeckListTools {...cardSearch} filter={filter} />}
+            pagination={wide && pagination}
+          />
+          <DeckCardList
+            cards={items}
+            dueIds={dueIds}
+            emptyState={
+              cards.isSuccess &&
+              items.length === 0 && (
+                <CardListEmptyState
+                  search={search}
+                  paginated={Boolean(after)}
+                  dueOnly={dueOnly}
+                  emptyMessage="There are no cards here."
+                />
+              )
+            }
+            wide={wide}
+            selectedId={selected?.id ?? null}
+            onOpen={(card) => {
+              settings.hide();
+              openCard(card);
+            }}
+            resultsRef={results}
+          />
+        </div>
+        {!wide && !unavailable && <MoreCards key={view} cards={cards} onEarlier={earlier} />}
+        {wide && (
+          <div
+            ref={measureCardSide}
+            {...studySideMarker}
+            className={cardSideBesideStudyPanel(studySide.placement)}
+            style={studySideOffsets(studyPanelHeight, studySide.aboveKeyboard)}
+          >
+            {aboutCard('shrink-0')}
+            {selected && (
+              <CardBrowserPane
+                label="Selected card"
+                tabIndex={previewTabIndex /* NOSONAR S6845: WebKit skips unfocusable scroll panes. */}
+                className={paneInCardSide}
+                reviewerCard
+              >
+                <CardPreview card={selected} questionId={questionId} savedSet />
+              </CardBrowserPane>
+            )}
+            {settings.control.open && (
+              <CardBrowserPane id={settings.control.id} label="Reviewer settings" className={paneInCardSide}>
+                <Suspense fallback={<LoadingStatus>Loading reviewer settings…</LoadingStatus>}>
+                  <SavedReviewerSettings
+                    set={set}
+                    removal={removal}
+                    paused={deck.archived}
+                    pause={pause}
+                    onClose={settings.close}
+                  />
+                </Suspense>
+              </CardBrowserPane>
+            )}
+          </div>
         )}
       </div>
       {!wide && phoneCard && (
@@ -396,5 +418,21 @@ function SavedCardsFeedback({
       </ReadProblemMessage>
       {!unavailable && <ReadActionButton onClick={() => void cards.refetch()} disabled={cards.isFetching} />}
     </div>
+  );
+}
+
+function AboutButton({ about }: Readonly<{ about: { id: string; open: boolean; onToggle: () => void } }>) {
+  return (
+    <button
+      type="button"
+      title="About this reviewer"
+      aria-label="About this reviewer"
+      aria-expanded={about.open}
+      aria-controls={about.id}
+      className={cardToolButton}
+      onClick={about.onToggle}
+    >
+      <Info aria-hidden="true" className="size-5" />
+    </button>
   );
 }

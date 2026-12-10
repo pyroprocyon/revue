@@ -1,7 +1,8 @@
 import { Ellipsis } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { IconButton, roundIconButton } from '../../../shared/ui/IconButton';
 import { iconButtonSize, neutralGlassSurface } from '../../../shared/ui/buttonStyles';
+import { useCloseWhenOutside } from '../../../shared/ui/useCloseWhenOutside';
 import { LibraryRecoveryLink } from './LibraryRecoveryLink';
 
 export function LibraryActionsMenu() {
@@ -9,18 +10,7 @@ export function LibraryActionsMenu() {
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
-  useEffect(() => {
-    if (!open) return;
-    function closeOutside(event: Event) {
-      if (event.target instanceof Node && !menu.current?.contains(event.target)) setOpen(false);
-    }
-    document.addEventListener('pointerdown', closeOutside);
-    document.addEventListener('focusin', closeOutside);
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside);
-      document.removeEventListener('focusin', closeOutside);
-    };
-  }, [open]);
+  useCloseWhenOutside(open, menu, setOpen);
 
   function closeOnEscape(event: KeyboardEvent) {
     if (!open || event.key !== 'Escape') return;

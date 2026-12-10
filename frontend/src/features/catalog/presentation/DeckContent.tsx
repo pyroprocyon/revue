@@ -42,10 +42,32 @@ import type { SelectionScope } from '../../../shared/ui/BulkSelectionControls';
 import { CardScreen, CardScreenBar, type CardControls } from './CardScreen';
 import { InlineCardDelete } from './InlineCardDelete';
 import { CardListEmptyState, DeckCardList, DeckCardsHeader } from './DeckCardList';
-import { belowToolbar, cardBrowserTwoPanes, onePane, paneBelowStickyToolbar, twoPanes } from './cardBrowserLayout';
+import {
+  studySideOffsets,
+  belowToolbar,
+  besideCardSideHeight,
+  cardListBesidePanes,
+  cardListColumn,
+  cardSideBesideStudyPanel,
+  cardSideWithoutStudyPanel,
+  onePane,
+  paneBesideEmptyDeck,
+  paneInCardSide,
+  studyPanelBesideCardList,
+  twoPanes,
+} from './cardBrowserLayout';
+import { useMeasuredHeight } from './useMeasuredHeight';
+import { studySideMarker, useHeightBeforeTyping, useStudySidePlacement } from './useStudySidePlacement';
 import { DueFilter, type DueFilterProps } from './DueFilter';
 import { useDeckGateway } from './DeckProvider';
-import { DeckHeadingActions, DeckListTools, DeckStatus, DeckToolbar, useDeckHeading } from './DeckToolbar';
+import {
+  DeckHeadingActions,
+  DeckListTools,
+  DeckStatus,
+  DeckStudyPanel,
+  DeckToolbar,
+  useDeckHeading,
+} from './DeckToolbar';
 import { DeckWriteProblem } from './DeckWriteProblem';
 import { matchesCardSearch, latestCachedCard, updateCachedCards, updateDeckPages, useDeckWrite } from './useDecks';
 import { useTwoPanes } from './useTwoPanes';
@@ -684,6 +706,7 @@ export function DeckContent({
           toolbarBottom: tools.bottom,
           showDeckTools,
         }}
+        studyPanel={tools.studyPanel}
         addForm={addForm}
         editForm={editForm}
         emptyActions={
@@ -744,8 +767,9 @@ function useDeckTools({ wide, phoneActions, showDeckTools, showEmptyDeck, action
           showEmptyDeck && !actions.settings.open
             ? `${heading.headerProps.headerClassName} empty-deck-heading`
             : heading.headerProps.headerClassName,
-        headingAction: <DeckHeadingActions {...actions} onAdd={showEmptyDeck ? undefined : actions.onAdd} />,
+        headingAction: showEmptyDeck && <DeckHeadingActions {...actions} onAdd={undefined} />,
       },
+      studyPanel: !showEmptyDeck && <DeckStudyPanel {...actions} />,
       listTools: !showEmptyDeck && (
         <DeckListTools
           term={list.term}
@@ -953,6 +977,7 @@ type DeckCardsProps = {
     toolbarBottom: number | null;
     showDeckTools: boolean;
   };
+  studyPanel?: ReactNode;
   addForm: ReactNode;
   editForm: ReactNode;
   emptyActions: ReactNode;
@@ -979,6 +1004,7 @@ type DeckCardsProps = {
 function DeckCards({
   layout: { wide, phoneActions, firstCard, measured, panes, toolbarBottom, showDeckTools },
   moreCards,
+  studyPanel,
   addForm,
   editForm,
   emptyActions,
@@ -991,6 +1017,11 @@ function DeckCards({
   controls,
   back,
 }: Readonly<DeckCardsProps>) {
+  const [measureStudyPanel, studyPanelHeight, studyPanelSlot] = useMeasuredHeight();
+  const [measureCardSide, cardSideHeight, cardSide] = useMeasuredHeight();
+  const studySide = useStudySidePlacement(toolbarBottom, studyPanelHeight, studyPanelSlot, cardSide);
+  const studySidePinned = studySide.placement !== 'scrollsWithPage';
+  const cardSideHeightBeforeTyping = useHeightBeforeTyping(cardSideHeight, studySide.aboveKeyboard !== null);
   // The first card waits for the width check, so a desktop never opens the phone editor before switching.
   if (firstCard && !measured) return <div ref={panes} />;
   if (firstCard && wide) {
@@ -1001,49 +1032,64 @@ function DeckCards({
     );
   }
   const form = addForm || editForm;
-  const pane = wide && (
-    <CardPane
-      sticky={toolbarBottom !== null}
-      form={form}
-      settings={settings}
-      settingsId={settingsId}
-      card={selected}
-      controls={controls}
-    />
+  const sticky = toolbarBottom !== null;
+  const cardPane = (className: string) => (
+    <CardPane className={className} settings={settings} settingsId={settingsId} card={selected} controls={controls} />
   );
   if (emptyActions) {
     return (
-      <div ref={panes} className={settings ? twoPanes : 'mt-2'} style={belowToolbar(toolbarBottom)}>
-        <section
-          ref={results}
-          aria-label="Cards"
-          tabIndex={-1}
-          className={`min-w-0 max-w-3xl outline-none ${settings ? '' : 'tablet-centered-column'}`}
-        >
-          {emptyActions}
-        </section>
-        {pane}
-      </div>
+      <EmptyDeckCards
+        panes={panes}
+        results={results}
+        settingsOpen={Boolean(settings)}
+        toolbarBottom={toolbarBottom}
+        pane={wide && cardPane(paneBesideEmptyDeck(sticky))}
+      >
+        {emptyActions}
+      </EmptyDeckCards>
     );
   }
   const headerTools = list.tools ?? (!showDeckTools && list.filter && <DueFilter {...list.filter} />);
+  const side = studyPanel
+    ? { className: cardSideBesideStudyPanel(studySide.placement), pinned: studySidePinned }
+    : { className: cardSideWithoutStudyPanel, pinned: false };
   return (
     <>
-      <div ref={panes} className={wide ? cardBrowserTwoPanes : onePane} style={belowToolbar(toolbarBottom)}>
-        <DeckCardsHeader tools={headerTools} pagination={wide && showDeckTools && list.pagination} />
-        <DeckCardList
-          cards={list.cards}
-          dueIds={list.dueIds}
-          emptyState={list.emptyState}
-          wide={wide}
-          phoneActions={phoneActions}
-          selectedId={selected?.id ?? null}
-          onOpen={list.onOpen}
-          onActions={wide ? undefined : list.onActions}
-          resultsRef={results}
-        />
+      <div ref={panes} className={wide ? twoPanes : onePane} style={belowToolbar(toolbarBottom)}>
+        {wide && studyPanel && (
+          <div
+            ref={measureStudyPanel}
+            className={studyPanelBesideCardList(studySidePinned)}
+            style={besideCardSideHeight(cardSideHeightBeforeTyping)}
+          >
+            {studyPanel}
+          </div>
+        )}
+        <div className={wide ? cardListBesidePanes : cardListColumn}>
+          <DeckCardsHeader tools={headerTools} pagination={wide && showDeckTools && list.pagination} />
+          <DeckCardList
+            cards={list.cards}
+            dueIds={list.dueIds}
+            emptyState={list.emptyState}
+            wide={wide}
+            phoneActions={phoneActions}
+            selectedId={selected?.id ?? null}
+            onOpen={list.onOpen}
+            onActions={wide ? undefined : list.onActions}
+            resultsRef={results}
+          />
+        </div>
         {moreCards}
-        {pane}
+        {wide && (
+          <div
+            ref={measureCardSide}
+            {...studySideMarker}
+            className={side.className}
+            style={studySideOffsets(studyPanelHeight, studySide.aboveKeyboard)}
+          >
+            {form ? <CardEditorPane scrolls={side.pinned}>{form}</CardEditorPane> : cardPane(paneInCardSide)}
+          </div>
+        )}
       </div>
       {!wide && (
         <PhoneCardScreen
@@ -1060,6 +1106,38 @@ function DeckCards({
         />
       )}
     </>
+  );
+}
+
+type EmptyDeckCardsProps = {
+  panes: (element: HTMLElement | null) => void;
+  results: Ref<HTMLElement>;
+  settingsOpen: boolean;
+  toolbarBottom: number | null;
+  pane: ReactNode;
+  children: ReactNode;
+};
+
+function EmptyDeckCards({
+  panes,
+  results,
+  settingsOpen,
+  toolbarBottom,
+  pane,
+  children,
+}: Readonly<EmptyDeckCardsProps>) {
+  return (
+    <div ref={panes} className={settingsOpen ? twoPanes : 'mt-2'} style={belowToolbar(toolbarBottom)}>
+      <section
+        ref={results}
+        aria-label="Cards"
+        tabIndex={-1}
+        className={`min-w-0 max-w-3xl outline-none ${settingsOpen ? '' : 'tablet-centered-column'}`}
+      >
+        {children}
+      </section>
+      {pane}
+    </div>
   );
 }
 
@@ -1152,21 +1230,18 @@ function PhoneCardScreen({
 }
 
 type CardPaneProps = {
-  sticky: boolean;
-  form: ReactNode;
+  className: string;
   settings: ReactNode;
   settingsId: string;
   card: DeckCard | null;
   controls: (card: DeckCard, questionId: string, place: ControlPlace) => CardControls;
 };
 
-function CardPane({ sticky, form, settings, settingsId, card, controls }: Readonly<CardPaneProps>) {
-  const paneStyle = sticky ? paneBelowStickyToolbar : 'min-w-0';
+function CardPane({ className, settings, settingsId, card, controls }: Readonly<CardPaneProps>) {
   const questionId = useId();
-  if (form) return <CardEditorPane sticky={sticky}>{form}</CardEditorPane>;
   if (settings) {
     return (
-      <CardBrowserPane id={settingsId} label="Deck settings" className={paneStyle}>
+      <CardBrowserPane id={settingsId} label="Deck settings" className={className}>
         {settings}
       </CardBrowserPane>
     );
@@ -1174,7 +1249,7 @@ function CardPane({ sticky, form, settings, settingsId, card, controls }: Readon
   if (!card) return null;
   const { edit, remove } = controls(card, questionId, 'pane');
   return (
-    <CardBrowserPane label="Selected card" className={paneStyle}>
+    <CardBrowserPane label="Selected card" className={className}>
       <CardPreview card={card} questionId={questionId} />
       <div className="mt-5 flex flex-wrap justify-end gap-3 border-t border-line pt-4">
         {remove}
@@ -1184,10 +1259,10 @@ function CardPane({ sticky, form, settings, settingsId, card, controls }: Readon
   );
 }
 
-function CardEditorPane({ sticky = false, children }: Readonly<{ sticky?: boolean; children: ReactNode }>) {
+function CardEditorPane({ scrolls = false, children }: Readonly<{ scrolls?: boolean; children: ReactNode }>) {
   const pane = useRef<HTMLDivElement>(null);
-  useTouchFieldVisibility(pane, 'pane');
-  const layout = sticky ? paneBelowStickyToolbar + ' touch-field-pane' : 'min-w-0 touch-field-form';
+  useTouchFieldVisibility(pane, scrolls ? 'pinnedPane' : 'pane');
+  const layout = scrolls ? `${paneInCardSide} touch-field-pane` : 'min-w-0 touch-field-form';
   return (
     <div ref={pane} className={`${layout} -m-1 scroll-pt-24 p-1`}>
       {children}
