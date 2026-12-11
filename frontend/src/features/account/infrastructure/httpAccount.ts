@@ -28,7 +28,14 @@ const ACCOUNT_LOAD_FAILED = 'We could not load your account. Please try again.';
 const REQUEST_UNCONFIRMED = 'We could not confirm the request. Check your connection, then try signing in.';
 const STUDY_SETTINGS_PATH = '/api/v1/me/study-settings';
 const REGISTER_PATH = '/api/v1/auth/register';
+const SIGN_IN_PATH = '/api/v1/auth/login';
+const SIGN_OUT_PATH = '/api/v1/auth/logout';
 const INVITE_PATH = '/api/v1/auth/invite';
+const REFUSED_AFTER_SIGN_IN_CHANGE: Record<string, string> = {
+  [REGISTER_PATH]: 'Your sign-in changed in another tab, so your account wasn’t created. Try again.',
+  [SIGN_IN_PATH]: 'Your sign-in changed in another tab. Try signing in again.',
+  [SIGN_OUT_PATH]: 'Your sign-in changed in another tab. Try signing out again.',
+};
 
 function readRetryDeadline(header: string | null): AccountRetryDeadline | null {
   if (!header) return null;
@@ -84,7 +91,7 @@ async function post(path: string, values?: Record<string, string>): Promise<Resp
           throw new SignupInviteRequiredError('Verify an invite code to create an account.');
         }
       }
-      throw new Error('Your form expired. Please try again.');
+      throw new Error(REFUSED_AFTER_SIGN_IN_CHANGE[path] ?? 'Your sign-in changed in another tab. Try again.');
     }
     const detail = (await response.json().catch(() => null)) as { detail?: string } | null;
     throw new Error(detail?.detail?.slice(0, 240) ?? 'Please wait a moment and try again.');
@@ -168,9 +175,9 @@ export const httpAccount: AccountGateway = {
     return postForProfile(REGISTER_PATH, input);
   },
   async signIn(username, password) {
-    return postForProfile('/api/v1/auth/login', { username, password });
+    return postForProfile(SIGN_IN_PATH, { username, password });
   },
   async signOut() {
-    await post('/api/v1/auth/logout');
+    await post(SIGN_OUT_PATH);
   },
 };

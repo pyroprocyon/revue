@@ -70,7 +70,7 @@ export function SetPage({ preloadTrialPage }: Readonly<{ preloadTrialPage: () =>
     );
     return (
       <MessageScreen title="This reviewer isn't available right now." action={catalogAction}>
-        <p>Check back later.</p>
+        <p>Choose another reviewer instead.</p>
       </MessageScreen>
     );
   }

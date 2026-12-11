@@ -91,7 +91,7 @@ function TrialEntry({
         title={`The ${TRIAL_CARD_COUNT}-card trial isn't available right now.`}
         action={<SetLinks setKey={setKey} primary="back-to-set" />}
       >
-        <p>Check back later.</p>
+        <p>Choose another reviewer to try instead.</p>
       </MessageScreen>
     );
   }

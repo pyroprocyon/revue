@@ -50,7 +50,7 @@ export function useSetReviewPause(username: string, set: SavedSet) {
 export function setReviewPauseProblem(error: Error): string {
   if (error instanceof LibraryFailure) {
     if (error.reason === 'unavailable') return 'This reviewer is no longer in your Library.';
-    if (error.reason === 'expired-form') return 'Your form expired. Please try again.';
+    if (error.reason === 'expired-form') return 'Your sign-in changed in another tab, so nothing changed. Try again.';
   }
   return 'We couldn’t confirm the change. Check your connection, then check this page before trying again.';
 }

@@ -1838,7 +1838,7 @@ describe('personal decks', () => {
     const confirmation = screen.getByRole('region', { name: 'Delete deck?' });
     fireEvent.click(within(confirmation).getByRole('button', { name: /^Delete$/ }));
 
-    await screen.findByText('Deletion is temporarily unavailable. Try again later.');
+    await screen.findByText('Deleting is paused right now, so nothing was deleted. Try again later.');
     expect(writes).toHaveLength(1);
     expect(screen.getByRole('heading', { name: 'Biology quiz', level: 1 })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
