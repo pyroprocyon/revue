@@ -1,7 +1,16 @@
 import './study-page.css';
 import './flash-card.css';
 import { ArrowRight, Lightbulb, Repeat2 } from 'lucide-react';
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import { blueAccentButton } from '../../../shared/ui/buttonStyles';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
@@ -454,16 +463,13 @@ export function FlashCard({
               progress={`Card ${position.index + 1} of ${position.total}`}
               hidden={showingBack}
               headerAction={
-                <button
-                  type="button"
+                <SideSwitch
+                  to="answer"
                   onClick={revealAnswer}
                   className={`${sideSwitch}${answerShown ? '' : ' invisible'}`}
                   aria-hidden={!answerShown}
                   inert={!answerShown}
-                >
-                  <Repeat2 aria-hidden="true" className="size-4 shrink-0" />
-                  Back to answer
-                </button>
+                />
               }
               footer={
                 <div className="review-credit">
@@ -485,12 +491,7 @@ export function FlashCard({
               progress={learnerAnswer ? `Card ${position.index + 1} of ${position.total}` : undefined}
               hidden={!showingBack}
               back
-              headerAction={
-                <button type="button" onClick={() => setShowingBack(false)} className={sideSwitch}>
-                  <Repeat2 aria-hidden="true" className="size-4 shrink-0" />
-                  Back to question
-                </button>
-              }
+              headerAction={<SideSwitch to="question" onClick={() => setShowingBack(false)} className={sideSwitch} />}
               footer={
                 (card.source || card.explanation || card.memoryHook) && (
                   <div className="review-credit">
@@ -565,6 +566,22 @@ export function FlashCard({
 
 const attributionText = (publisherName: string | null) =>
   publisherName === null ? 'Personal card' : `Published by ${publisherName}`;
+
+type SideSwitchProps = Omit<ComponentProps<'button'>, 'type' | 'aria-label' | 'children'> & {
+  to: 'answer' | 'question';
+};
+
+function SideSwitch({ to, ...buttonProps }: Readonly<SideSwitchProps>) {
+  return (
+    <button type="button" aria-label={`Back to ${to}`} {...buttonProps}>
+      <Repeat2 aria-hidden="true" className="size-4 shrink-0" />
+      <span>
+        <span className="review-switch-prefix">Back to </span>
+        <span className="review-switch-side">{to}</span>
+      </span>
+    </button>
+  );
+}
 
 type CardSideProps = {
   label: string;
