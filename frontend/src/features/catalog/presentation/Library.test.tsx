@@ -4,7 +4,7 @@ import { historySet } from '../../../test/fixtures';
 import { jsonResponse, renderApp } from '../../../test/renderApp';
 import { libraryKeys } from '../../../shared/cache/queryKeys';
 
-const setPath = '/sets/philippine-history';
+const setPath = '/sets/watawat-at-lupang-hinirang';
 const savePath = `/api/v1/sets/${Number.parseInt(historySet.shareCode, 36)}/save`;
 const actionsPath = '/api/v1/me/saved-sets/actions';
 const savedSet = {
@@ -32,7 +32,7 @@ function api({
     if (path === '/api/v1/me') return jsonResponse(signedIn ? 200 : 401, { username: 'learner' });
     if (path === '/api/v1/auth/csrf')
       return jsonResponse(200, { token: 'csrf', headerName: 'X-XSRF-TOKEN', username: 'learner' });
-    if (path === '/api/v1/public-sets/philippine-history')
+    if (path === '/api/v1/public-sets/watawat-at-lupang-hinirang')
       return jsonResponse(200, { ...historySet, saveAllowed: true });
     if (path === actionsPath && init?.method === 'POST') {
       const response = await remove();
@@ -92,7 +92,7 @@ describe('saved shared sets', () => {
     const fetcher = api({ signedIn: false });
     renderApp(setPath);
     const signIn = await screen.findByRole('link', { name: 'Sign in to save' });
-    expect(signIn.getAttribute('href')).toBe('/sign-in?returnTo=%2Fsets%2Fphilippine-history');
+    expect(signIn.getAttribute('href')).toBe('/sign-in?returnTo=%2Fsets%2Fwatawat-at-lupang-hinirang');
     expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([]);
   });
 
@@ -177,7 +177,7 @@ describe('saved shared sets', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (path: string, init?: RequestInit) => {
-        if (path === '/api/v1/public-sets/philippine-history')
+        if (path === '/api/v1/public-sets/watawat-at-lupang-hinirang')
           return jsonResponse(200, { ...historySet, saveAllowed: true });
         if (path === '/api/v1/auth/csrf')
           return jsonResponse(200, { token: 'csrf', headerName: 'X-XSRF-TOKEN', username: 'learner' });
@@ -337,7 +337,7 @@ describe('saved shared sets', () => {
     await screen.findByText('Loading the saved reviewer…');
     expect(screen.queryByRole('link', { name: 'Open Java notes' })).toBeNull();
     finish(jsonResponse(200, savedSet));
-    expect(await screen.findByRole('heading', { name: 'Philippine History' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Watawat at Lupang Hinirang' })).toBeDefined();
   });
 
   it('shows deck creation and hides the saved sets section when no sets are saved', async () => {
@@ -359,7 +359,7 @@ describe('saved shared sets', () => {
   it('searches saved sets with the same clearable field as decks', async () => {
     api({
       saved: true,
-      moreSaved: [{ ...savedSet, id: '2', setKey: 'philippine-nature', title: 'Philippine Nature' }],
+      moreSaved: [{ ...savedSet, id: '2', setKey: 'totoo-ba-yan', title: 'Totoo Ba Yan?' }],
     });
     renderApp('/library?shelf=saved');
     fireEvent.change(await screen.findByRole('searchbox', { name: 'Search reviewers' }), {
@@ -375,40 +375,40 @@ describe('saved shared sets', () => {
   it('starts each saved reviewer search at the first match in the stack', async () => {
     api({
       saved: true,
-      moreSaved: [{ ...savedSet, id: '2', setKey: 'philippine-nature', title: 'Philippine Nature' }],
+      moreSaved: [{ ...savedSet, id: '2', setKey: 'totoo-ba-yan', title: 'Totoo Ba Yan?' }],
     });
     renderApp('/library?shelf=saved');
-    await screen.findByRole('link', { name: 'Open Philippine History' });
+    await screen.findByRole('link', { name: 'Open Watawat at Lupang Hinirang' });
     const stack = screen
       .getAllByRole('region', { name: 'Saved reviewers' })
       .find((region) => region.getAttribute('aria-roledescription') === 'carousel')!;
-    fireEvent.click(within(stack).getByRole('button', { name: /^Next reviewer: Philippine Nature/ }));
-    expect(within(stack).getByRole('link', { name: 'Open Philippine Nature' })).toBeDefined();
+    fireEvent.click(within(stack).getByRole('button', { name: /^Next reviewer: Totoo Ba Yan?/ }));
+    expect(within(stack).getByRole('link', { name: 'Open Totoo Ba Yan?' })).toBeDefined();
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search reviewers' }), { target: { value: 'philippine' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search reviewers' }), { target: { value: 'watawat' } });
 
-    expect(within(stack).getByRole('link', { name: 'Open Philippine History' })).toBeDefined();
+    expect(within(stack).getByRole('link', { name: 'Open Watawat at Lupang Hinirang' })).toBeDefined();
   });
 
   it('filters saved reviewers on every key and writes the search to the URL after a pause', async () => {
     api({
       saved: true,
-      moreSaved: [{ ...savedSet, id: '2', setKey: 'philippine-nature', title: 'Philippine Nature' }],
+      moreSaved: [{ ...savedSet, id: '2', setKey: 'totoo-ba-yan', title: 'Totoo Ba Yan?' }],
     });
     const { router } = renderApp('/library?shelf=saved');
     const field = await screen.findByRole('searchbox', { name: 'Search reviewers' });
-    await screen.findByRole('link', { name: 'Open Philippine History' });
+    await screen.findByRole('link', { name: 'Open Watawat at Lupang Hinirang' });
 
     vi.useFakeTimers();
     try {
-      fireEvent.change(field, { target: { value: 'Nature' } });
+      fireEvent.change(field, { target: { value: 'Totoo' } });
       await act(() => vi.advanceTimersByTimeAsync(0));
-      expect(screen.getByRole('link', { name: 'Open Philippine Nature' }).getAttribute('href')).toContain('q=Nature');
-      expect(screen.queryByText('Philippine History')).toBeNull();
+      expect(screen.getByRole('link', { name: 'Open Totoo Ba Yan?' }).getAttribute('href')).toContain('q=Totoo');
+      expect(screen.queryByText('Watawat at Lupang Hinirang')).toBeNull();
       await act(() => vi.advanceTimersByTimeAsync(299));
       expect(router.state.location.search).toBe('?shelf=saved');
       await act(() => vi.advanceTimersByTimeAsync(1));
-      expect(router.state.location.search).toBe('?shelf=saved&q=Nature');
+      expect(router.state.location.search).toBe('?shelf=saved&q=Totoo');
 
       fireEvent.click(screen.getByRole('button', { name: 'Clear reviewer search' }));
       await act(() => vi.advanceTimersByTimeAsync(0));
@@ -426,21 +426,21 @@ describe('saved shared sets', () => {
         return jsonResponse(200, { items: [savedSet], nextCursor: 'p2' });
       if (path === '/api/v1/me/saved-sets?limit=50&after=p2&paused=false')
         return jsonResponse(200, {
-          items: [{ ...savedSet, id: '2', setKey: 'philippine-nature', title: 'Philippine Nature' }],
+          items: [{ ...savedSet, id: '2', setKey: 'totoo-ba-yan', title: 'Totoo Ba Yan?' }],
           nextCursor: null,
         });
       return fallback(path, init);
     });
     const { router } = renderApp('/library?shelf=saved');
     fireEvent.change(await screen.findByRole('searchbox', { name: /Search reviewers/ }), {
-      target: { value: 'Nature' },
+      target: { value: 'Totoo' },
     });
     const pages = await screen.findByRole('navigation', { name: 'Library pages' });
     fireEvent.click(within(pages).getByRole('button', { name: 'Next' }));
 
-    expect(await screen.findByRole('link', { name: 'Open Philippine Nature' })).toBeDefined();
-    expect(screen.getByRole('searchbox', { name: /Search reviewers/ })).toHaveProperty('value', 'Nature');
-    await waitFor(() => expect(router.state.location.search).toBe('?shelf=saved&after=p2&q=Nature'));
+    expect(await screen.findByRole('link', { name: 'Open Totoo Ba Yan?' })).toBeDefined();
+    expect(screen.getByRole('searchbox', { name: /Search reviewers/ })).toHaveProperty('value', 'Totoo');
+    await waitFor(() => expect(router.state.location.search).toBe('?shelf=saved&after=p2&q=Totoo'));
   });
 
   it('opens the paged reviewer search from its button and closes it with Cancel', async () => {

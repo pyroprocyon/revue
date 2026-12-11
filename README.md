@@ -6,7 +6,7 @@ Revue helps you remember what you learn with flashcards. In a five-card trial, a
 
 ## What you can try
 
-Choose Philippine History, Philippine Nature, or Tag-ulan Na, a Taglish set on PAGASA wind signals and the habagat. Rate each attempt and share the set with a classmate. Trial ratings aren’t saved. The example schedule illustrates when a card could return.
+Choose one of three Taglish sets: Tag-ulan Na on PAGASA wind signals, Totoo Ba Yan? on Philippine nature, or Watawat at Lupang Hinirang on the flag and anthem laws. Rate each attempt and share the set with a classmate. Trial ratings aren’t saved. The example schedule illustrates when a card could return.
 
 Invited pilot learners can manage previously saved sets in Library. Removing a set keeps its progress. The three public samples are for practice.
 

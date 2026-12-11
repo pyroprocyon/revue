@@ -715,7 +715,7 @@ test('an open reviewer removal confirmation cannot remove a replacement membersh
 test('onboarding samples offer practice and reject direct saves', async ({ page, pilot }) => {
   await register(page, pilot.signupUrl);
   const csrf = await (await page.request.get('/api/v1/auth/csrf')).json();
-  for (const key of ['philippine-history', 'philippine-nature', 'tag-ulan-na']) {
+  for (const key of ['tag-ulan-na', 'totoo-ba-yan', 'watawat-at-lupang-hinirang']) {
     const summary = await (await page.request.get(`/api/v1/public-sets/${key}`)).json();
     expect(summary.saveAllowed).toBe(false);
     await page.goto(`/s/${summary.shareCode}`);
@@ -1139,7 +1139,7 @@ test('Saved reviewers status starts a new page and preserves search', async ({ p
           {
             id: paused ? '3' : later ? '2' : '1',
             title: paused ? 'Biology past exam' : later ? 'Biology finals' : 'Biology basics',
-            setKey: 'philippine-history',
+            setKey: 'watawat-at-lupang-hinirang',
             cardCount: 5,
             reviewsPaused: paused,
           },
@@ -1184,7 +1184,15 @@ test('a failed Active shelf keeps the Saved status switch available', async ({ p
     }
     return route.fulfill({
       json: {
-        items: [{ id: '1', title: 'Paused reviewer', setKey: 'philippine-history', cardCount: 5, reviewsPaused: true }],
+        items: [
+          {
+            id: '1',
+            title: 'Paused reviewer',
+            setKey: 'watawat-at-lupang-hinirang',
+            cardCount: 5,
+            reviewsPaused: true,
+          },
+        ],
         nextCursor: null,
         counts: { active: 1, paused: 1 },
       },
@@ -1212,8 +1220,8 @@ test('Library preserves its page through a preview and offers Previous after a f
   let failSecondPage = true;
   const secondSet = {
     id: '2',
-    title: 'Philippine Nature',
-    setKey: 'philippine-nature',
+    title: 'Totoo Ba Yan?',
+    setKey: 'totoo-ba-yan',
     description: 'A saved set.',
     publisherName: 'Revue',
     cardCount: 5,
@@ -1230,7 +1238,9 @@ test('Library preserves its page through a preview and offers Previous after a f
     await route.fulfill({
       json: {
         items: [
-          secondPage ? secondSet : { ...secondSet, id: '1', title: 'Philippine History', setKey: 'philippine-history' },
+          secondPage
+            ? secondSet
+            : { ...secondSet, id: '1', title: 'Watawat at Lupang Hinirang', setKey: 'watawat-at-lupang-hinirang' },
         ],
         nextCursor: secondPage ? null : '1',
       },
@@ -1240,21 +1250,21 @@ test('Library preserves its page through a preview and offers Previous after a f
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByRole('alert')).toContainText('saved reviewers couldn’t load');
   await page.getByRole('button', { name: 'Previous' }).click();
-  await expect(page.getByRole('link', { name: 'Open Philippine History' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open Watawat at Lupang Hinirang' })).toBeVisible();
 
   failSecondPage = false;
   await page.getByRole('button', { name: 'Next' }).click();
-  await page.getByRole('link', { name: 'Open Philippine Nature' }).click();
+  await page.getByRole('link', { name: 'Open Totoo Ba Yan?' }).click();
   await page.getByRole('button', { name: 'Reviewer settings' }).click();
-  await page.getByRole('link', { name: 'Public preview: Philippine Nature' }).click();
-  await expect(page).toHaveURL(/\/sets\/philippine-nature$/);
+  await page.getByRole('link', { name: 'Public preview: Totoo Ba Yan?' }).click();
+  await expect(page).toHaveURL(/\/sets\/totoo-ba-yan$/);
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'Philippine Nature' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Totoo Ba Yan?' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Philippine Nature' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Totoo Ba Yan?' })).toBeVisible();
   await page.getByRole('link', { name: 'Back to Library', exact: true }).click();
   await page.getByRole('button', { name: 'Previous' }).click();
-  await expect(page.getByRole('link', { name: 'Open Philippine History' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open Watawat at Lupang Hinirang' })).toBeVisible();
 });
 
 test('Saved reviewers keep their place, preview return and blue identity in the stack and desktop grid', async ({
@@ -1264,8 +1274,8 @@ test('Saved reviewers keep their place, preview return and blue identity in the 
   await register(page, pilot.signupUrl);
   const sets = Array.from({ length: 12 }, (_, index) => ({
     id: String(index + 1),
-    title: index === 1 ? 'Philippine Nature' : `Study set ${index + 1}`,
-    setKey: index === 1 ? 'philippine-nature' : 'philippine-history',
+    title: index === 1 ? 'Totoo Ba Yan?' : `Study set ${index + 1}`,
+    setKey: index === 1 ? 'totoo-ba-yan' : 'watawat-at-lupang-hinirang',
     cardCount: 5,
     description: 'Practice cards',
     publisherName: 'Revue',
@@ -1276,13 +1286,13 @@ test('Saved reviewers keep their place, preview return and blue identity in the 
   await page.route(savedSetsPath, (route) => route.fulfill({ json: { items: sets, nextCursor: null } }));
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/library');
-  await page.getByRole('button', { name: 'Next reviewer: Philippine Nature' }).click();
-  const selected = page.getByRole('link', { name: 'Open Philippine Nature' });
+  await page.getByRole('button', { name: 'Next reviewer: Totoo Ba Yan?' }).click();
+  const selected = page.getByRole('link', { name: 'Open Totoo Ba Yan?' });
   await expect(selected.locator('.saved-set-icon')).toHaveCSS('color', 'rgb(24, 100, 171)');
   await selected.press('Enter');
   await page.getByRole('button', { name: 'Reviewer settings' }).click();
-  await page.getByRole('link', { name: 'Public preview: Philippine Nature' }).click();
-  await expect(page.getByRole('heading', { name: 'Philippine Nature' })).toBeVisible();
+  await page.getByRole('link', { name: 'Public preview: Totoo Ba Yan?' }).click();
+  await expect(page.getByRole('heading', { name: 'Totoo Ba Yan?' })).toBeVisible();
   await expect(page.locator('.saved-set-icon')).toHaveCSS('background-color', 'rgb(231, 245, 255)');
   await page.getByRole('button', { name: 'Library', exact: true }).click();
   await page.getByRole('link', { name: 'Back to Library', exact: true }).click();
@@ -1299,7 +1309,7 @@ test('Saved reviewers keep their place, preview return and blue identity in the 
   expect(recoveryBounds!.y + recoveryBounds!.height / 2).toBeCloseTo(searchBounds!.y + searchBounds!.height / 2, 0);
   await expectSavedHeadingHoldsOnlyLayout(page);
   await expect(selected.locator('.saved-set-icon')).toHaveCSS('color', 'rgb(24, 100, 171)');
-  const more = page.getByRole('button', { name: 'More actions for Philippine Nature', exact: true });
+  const more = page.getByRole('button', { name: 'More actions for Totoo Ba Yan?', exact: true });
   const tileBounds = (await selected.boundingBox())!;
   const moreBounds = (await more.boundingBox())!;
   await page.mouse.move(tileBounds.x + tileBounds.width / 2, tileBounds.y + tileBounds.height / 2);

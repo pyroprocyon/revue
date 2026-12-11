@@ -1,0 +1,37 @@
+# The Watawat at Lupang Hinirang set, published by Revue.
+#
+# Each card keeps a stable key. Never change or reuse a key once a set is live: the loader finds
+# cards by key, and students' schedules follow the card. Fixing a card's text reaches every
+# student who saved the set. Removing a card from this file retires it; putting its key back
+# restores it.
+#
+# Keep questions and answers short. Explanations are optional. Every shared card must name its
+# source so students can inspect the reference. Publisher credit identifies who maintains the
+# set; neither a source nor publisher credit is a checked approval.
+#
+set_key: "watawat-at-lupang-hinirang"
+title: "Watawat at Lupang Hinirang"
+description: "Bakit June 12, hindi July 4? Pwede bang gawing backdrop yung watawat? Yung mga rules na kasama mo tuwing flag ceremony."
+publisher: "Revue"
+subject: "History"
+cards:
+  - key: "independence-day-july-4"
+    question: "June 12 ang Independence Day ngayon. Kailan ba dati?"
+    answer: "July 4. Nilipat ng batas sa June 12 noong 1964, tapos naging Republic Day na lang yun."
+    source: "Republic Act No. 4166 (1964): https://lawphil.net/statutes/repacts/ra1964/ra_4166_1964.html"
+  - key: "flag-days-may-28"
+    question: "Bakit biglang dami ng watawat mula May 28 hanggang June 12?"
+    answer: "Flag Days kasi. Pinapa-display ng batas yung watawat sa lahat, pati sa bahay at school."
+    source: "Republic Act No. 8491, sec. 26: https://lawphil.net/statutes/repacts/ra1998/ra_8491_1998.html"
+  - key: "flag-not-a-backdrop"
+    question: "Gagawin niyong backdrop at tablecloth yung watawat sa school program. Pwede ba?"
+    answer: "Bawal. Hindi pwedeng gawing drapery, tablecloth o pantakip sa pader yung watawat."
+    source: "Republic Act No. 8491, sec. 34: https://lawphil.net/statutes/repacts/ra1998/ra_8491_1998.html"
+  - key: "anthem-in-filipino-abroad"
+    question: "May Pinoy event sa abroad. Pwede bang English version ng Lupang Hinirang?"
+    answer: "Hindi pwede. Sa batas, laging sa Filipino kinakanta, nasa Pilipinas ka man o wala."
+    source: "Republic Act No. 8491, sec. 36: https://lawphil.net/statutes/repacts/ra1998/ra_8491_1998.html"
+  - key: "anthem-everyone-sings"
+    question: "Lupang Hinirang na. Pwede bang tumayo ka lang at hindi kumanta?"
+    answer: "Dapat kumanta ka. Sabi ng batas, kakanta lahat ng nandun, at \"with fervor\" pa."
+    source: "Republic Act No. 8491, sec. 38: https://lawphil.net/statutes/repacts/ra1998/ra_8491_1998.html"

@@ -238,13 +238,13 @@ test('existing learners keep their shared-set destination when switching to sign
   await signOut(page);
   await expect(page).toHaveURL(/\/sign-in$/);
   const signupUrl = new URL(pilot.signupUrl);
-  signupUrl.searchParams.set('returnTo', '/sets/philippine-history');
+  signupUrl.searchParams.set('returnTo', '/sets/watawat-at-lupang-hinirang');
   await openSignup(page, signupUrl.href);
   await page.getByRole('link', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
   await signIn(page, name);
-  await expect(page).toHaveURL(/\/sets\/philippine-history$/);
-  await expect(page.getByRole('heading', { name: 'Philippine History', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/sets\/watawat-at-lupang-hinirang$/);
+  await expect(page.getByRole('heading', { name: 'Watawat at Lupang Hinirang', exact: true })).toBeVisible();
   const brand = page.getByRole('link', { name: 'Revue', exact: true });
   await expect(brand).toHaveAttribute('href', '/today');
   await brand.click();
@@ -556,7 +556,7 @@ test('losing a signup grant while the form is open returns to Join with the vali
   page,
   context,
 }) => {
-  const destination = '/sets/philippine-history';
+  const destination = '/sets/watawat-at-lupang-hinirang';
   await openSignup(page, `/register?returnTo=${encodeURIComponent(destination)}`);
   await page.getByLabel('Username', { exact: true }).fill(username());
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
@@ -617,23 +617,23 @@ test('first sign-in while offline gives guidance and recovers after reconnecting
 });
 
 test('a guest can open a share link and find a trial from Start studying @student-journey', async ({ page }) => {
-  const summary = await page.request.get('/api/v1/public-sets/philippine-history');
+  const summary = await page.request.get('/api/v1/public-sets/watawat-at-lupang-hinirang');
   expect(summary.ok()).toBe(true);
   const { shareCode } = (await summary.json()) as { shareCode: string };
   expect(shareCode).toMatch(/^[a-z0-9]+$/);
   const tryCards = page.getByRole('link', { name: 'Try 5 cards', exact: true });
   await page.goto(`/s/${shareCode}`);
-  await expect(page.getByRole('heading', { name: 'Philippine History', exact: true })).toBeVisible();
-  await expect(tryCards).toHaveAttribute('href', '/sets/philippine-history/try');
+  await expect(page.getByRole('heading', { name: 'Watawat at Lupang Hinirang', exact: true })).toBeVisible();
+  await expect(tryCards).toHaveAttribute('href', '/sets/watawat-at-lupang-hinirang/try');
   expect((await page.request.get('/api/v1/me')).status()).toBe(401);
 
   await page.goto('/');
   await page.getByRole('link', { name: 'Start studying', exact: true }).click();
   await expect(page).toHaveURL(/\/sets$/);
-  await page.getByRole('link', { name: /^Philippine History/ }).click();
-  await expect(page.getByRole('heading', { name: 'Philippine History', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: /^Watawat at Lupang Hinirang/ }).click();
+  await expect(page.getByRole('heading', { name: 'Watawat at Lupang Hinirang', exact: true })).toBeVisible();
   await tryCards.click();
-  await expect(page).toHaveURL(/\/sets\/philippine-history\/try$/);
+  await expect(page).toHaveURL(/\/sets\/watawat-at-lupang-hinirang\/try$/);
   for (let card = 0; card < 5; card++) {
     await page.getByRole('button', { name: 'Show answer' }).click();
     await page.getByRole('button', { name: /^Good:/ }).click();
@@ -693,12 +693,12 @@ test('a signed-in learner can visit public pages and complete an unsaved trial',
   await expect(account).toBeVisible();
 
   const sets: { setKey: string; shareCode: string }[] = await (await page.request.get('/api/v1/public-sets')).json();
-  const history = sets.find((set) => set.setKey === 'philippine-history')!;
-  const preview = '/sets/philippine-history';
+  const history = sets.find((set) => set.setKey === 'watawat-at-lupang-hinirang')!;
+  const preview = '/sets/watawat-at-lupang-hinirang';
   for (const [route, heading] of [
     ['/sets', 'Reviewers'],
-    [preview, 'Philippine History'],
-    [`/s/${history.shareCode}`, 'Philippine History'],
+    [preview, 'Watawat at Lupang Hinirang'],
+    [`/s/${history.shareCode}`, 'Watawat at Lupang Hinirang'],
     ['/how-it-works', 'How spaced repetition works'],
     ['/missing-page', 'Page not found.'],
   ]) {
@@ -740,8 +740,8 @@ test('a signed-in learner can visit public pages and complete an unsaved trial',
   await page.goto('/sets');
   await page.getByRole('link', { name: 'Account', exact: true }).click();
   await expect(account).toBeVisible();
-  await page.goto('/sign-in?returnTo=%2Fsets%2Fphilippine-history');
-  await expect(page).toHaveURL(/\/sets\/philippine-history$/);
+  await page.goto('/sign-in?returnTo=%2Fsets%2Fwatawat-at-lupang-hinirang');
+  await expect(page).toHaveURL(/\/sets\/watawat-at-lupang-hinirang$/);
   await expect(page.getByRole('button', { name: 'Save to Library' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Try 5 cards' }).click();
   for (let index = 0; index < 5; index++) {

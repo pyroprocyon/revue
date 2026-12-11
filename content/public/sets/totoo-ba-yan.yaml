@@ -1,0 +1,37 @@
+# The Totoo Ba Yan? set, published by Revue.
+#
+# Each card keeps a stable key. Never change or reuse a key once a set is live: the loader finds
+# cards by key, and students' schedules follow the card. Fixing a card's text reaches every
+# student who saved the set. Removing a card from this file retires it; putting its key back
+# restores it.
+#
+# Keep questions and answers short. Explanations are optional. Every shared card must name its
+# source so students can inspect the reference. Publisher credit identifies who maintains the
+# set; neither a source nor publisher credit is a checked approval.
+#
+set_key: "totoo-ba-yan"
+title: "Totoo Ba Yan?"
+description: "Ilan ang Chocolate Hills? Sa Bohol lang ba may tarsier? Hula ka muna bago i-flip."
+publisher: "Revue"
+subject: "Geography"
+cards:
+  - key: "chocolate-hills-count"
+    question: "Ilan lahat ang Chocolate Hills sa Bohol?"
+    answer: "Mga 1,776. Yan ang bilang sa proclamation na ginawa silang Natural Monument noong 1997."
+    source: "Proclamation No. 1037 (1997): https://lawphil.net/executive/proc/proc1997/proc_1037_1997.html"
+  - key: "tarsier-not-only-bohol"
+    question: "Sa Bohol lang ba may tarsier?"
+    answer: "Hindi lang. Meron din sa Samar, Leyte at Mindanao."
+    source: "Proclamation No. 1030 (1997): https://lawphil.net/executive/proc/proc1997/proc_1030_1997.html"
+  - key: "philippine-eagle-renamed"
+    question: "Dati, \"monkey-eating eagle\" ang tawag sa Philippine Eagle. Bakit pinalitan?"
+    answer: "Nakakababa raw kasi sa ibon yung lumang pangalan. Pinalitan siya noong 1978."
+    source: "Proclamation No. 1732 (1978): https://lawphil.net/executive/proc/proc1978/proc_1732_1978.html"
+  - key: "taal-volcano-island"
+    question: "Yung Taal Volcano, nasa gilid ba ng Taal Lake o nasa loob mismo?"
+    answer: "Nasa loob. Isla siya, napapaligiran ng lawa."
+    source: "Proclamation No. 906 (1996): https://lawphil.net/executive/proc/proc1996/proc_906_1996.html"
+  - key: "tubbataha-no-take"
+    question: "Nag-dive ka sa Tubbataha. Pwede bang mag-uwi ng kahit isang shell?"
+    answer: "Hindi. \"No-take\" ang Tubbataha, ibig sabihin bawal kumuha ng kahit ano."
+    source: "Republic Act No. 10067, secs. 2 and 26: https://lawphil.net/statutes/repacts/ra2010/ra_10067_2010.html"

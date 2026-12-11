@@ -4,7 +4,7 @@ test('keyboard focus during a rating dock resize keeps the first rating fully in
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.route('**/*.woff2', (route) => route.abort());
-  await page.goto('/sets/philippine-history/try');
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
   const show = page.getByRole('button', { name: 'Show answer', exact: true });
   await expect(show).toBeVisible();
   await page.evaluate(async () => {
@@ -24,7 +24,7 @@ test('keyboard focus during a rating dock resize keeps the first rating fully in
   });
   await show.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Lapulapu, the chief of Mactan' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'July 4. Nilipat ng batas sa June 12 noong 1964' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Card details' })).toBeFocused();
   expect(await dock.evaluate((element) => element.getAnimations()[0]?.playbackRate)).toBe(0.01);

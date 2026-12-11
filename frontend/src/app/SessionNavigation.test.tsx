@@ -23,7 +23,7 @@ function pendingSession() {
         nextReviewDate: null,
         cards: [],
       });
-    if (path === '/api/v1/public-sets/philippine-history/demo-cards') return jsonResponse(200, historyCards);
+    if (path === '/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards') return jsonResponse(200, historyCards);
     if (path === '/api/v1/public-sets/catalog/onboarding') return jsonResponse(200, [historySet]);
     return jsonResponse(404);
   });
@@ -192,7 +192,7 @@ describe('session-dependent navigation', () => {
     'keeps completed trial actions neutral until the session is known (signed in: %s)',
     async (signedIn) => {
       const session = pendingSession();
-      renderApp('/sets/philippine-history/try');
+      renderApp('/sets/watawat-at-lupang-hinirang/try');
       await screen.findByRole('heading', { name: 'Question 1?' });
       for (let card = 0; card < 5; card++) {
         fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
@@ -211,7 +211,7 @@ describe('session-dependent navigation', () => {
   );
 
   it.each([
-    { destination: '/library?shelf=saved&set=1', heading: 'Philippine History' },
+    { destination: '/library?shelf=saved&set=1', heading: 'Watawat at Lupang Hinirang' },
     { destination: '/published?subject=Biology&q=cell', heading: 'Biology' },
   ])('returns to $destination after signing in', async ({ destination, heading }) => {
     let signedIn = false;

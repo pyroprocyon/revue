@@ -91,7 +91,7 @@ export function CardDetails({
           </span>
           <h2
             id={titleId}
-            className={`min-w-0 flex-1 font-bold wrap-break-word ${hasNotes ? 'text-section leading-tight @max-[12rem]:min-w-min @max-[12rem]:text-label' : 'basis-28 text-label @min-[20rem]:text-section'}`}
+            className={`min-w-0 flex-1 font-bold wrap-break-word ${hasNotes ? 'text-section leading-tight @max-[12rem]:min-w-min @max-[12rem]:text-label' : 'text-label @min-[20rem]:text-section'}`}
           >
             {label}
           </h2>

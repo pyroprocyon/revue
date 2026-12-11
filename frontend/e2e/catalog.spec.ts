@@ -30,7 +30,7 @@ async function mockReviewers(page: Page, reviewers: (PublicSet & { subject: stri
 
 test('a fresh reviewer link uses its published summary once', async ({ page, pilot }) => {
   const { setKey, shareCode, title, description, sampleQuestion } = (await (
-    await page.request.get(`${pilot.origin}/api/v1/public-sets/philippine-history`)
+    await page.request.get(`${pilot.origin}/api/v1/public-sets/watawat-at-lupang-hinirang`)
   ).json()) as PublicSet;
   const summaryReads: string[] = [];
   const summaryPaths = [`/api/v1/public-sets/${setKey}`, `/api/v1/public-sets/share/${shareCode}/summary`];
@@ -99,7 +99,7 @@ test('in-app navigation names the tab after the open page and drops the first pa
   pilot,
 }) => {
   const { setKey, title } = (await (
-    await page.request.get(`${pilot.origin}/api/v1/public-sets/philippine-history`)
+    await page.request.get(`${pilot.origin}/api/v1/public-sets/watawat-at-lupang-hinirang`)
   ).json()) as PublicSet;
   await page.goto(`/sets/${setKey}`);
   await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
@@ -120,7 +120,7 @@ test('in-app navigation names the tab after the open page and drops the first pa
 
 async function openHistoryFromReviewers(page: Page) {
   await page.goto('/sets');
-  await page.getByRole('link', { name: /^Philippine History/ }).click();
+  await page.getByRole('link', { name: /^Watawat at Lupang Hinirang/ }).click();
 }
 
 test('the Browse preview keeps both study buttons pinned and Copy link tappable on iPhone', async ({ page }) => {
@@ -137,8 +137,8 @@ test('the Browse preview keeps both study buttons pinned and Copy link tappable 
   await mockReviewers(page, [reviewer]);
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'catalog_learner' } }));
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
-  await page.route('**/api/v1/public-sets/philippine-nature', (route) => route.fulfill({ json: reviewer }));
-  await page.route('**/api/v1/public-sets/philippine-nature/demo-cards', (route) =>
+  await page.route('**/api/v1/public-sets/totoo-ba-yan', (route) => route.fulfill({ json: reviewer }));
+  await page.route('**/api/v1/public-sets/totoo-ba-yan/demo-cards', (route) =>
     route.fulfill({
       json: { ...historyCards, cards: [{ ...historyCards.cards[0]!, question }, ...historyCards.cards.slice(1)] },
     }),
@@ -146,7 +146,7 @@ test('the Browse preview keeps both study buttons pinned and Copy link tappable 
   await page.route('**/api/v1/sets/2/save', (route) => route.fulfill({ json: { saved: false } }));
 
   await page.goto('/published?subject=Geography');
-  await page.getByRole('link', { name: 'Open Philippine Nature', exact: true }).click();
+  await page.getByRole('link', { name: 'Open Totoo Ba Yan?', exact: true }).click();
   await expect(page.getByText(question, { exact: true })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 
@@ -177,14 +177,14 @@ test('Sign in to save opens the form when membership rejects a recent session', 
   await mockReviewers(page, [reviewer]);
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'catalog_learner' } }));
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: false } }));
-  await page.route('**/api/v1/public-sets/philippine-history', (route) => route.fulfill({ json: reviewer }));
+  await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang', (route) => route.fulfill({ json: reviewer }));
   await page.route('**/api/v1/sets/1/save', (route) => route.fulfill({ status: 401 }));
 
   await page.goto('/published?subject=History');
-  await page.locator('a[href="/sets/philippine-history"]').filter({ visible: true }).first().click();
+  await page.locator('a[href="/sets/watawat-at-lupang-hinirang"]').filter({ visible: true }).first().click();
   await page.getByRole('link', { name: 'Sign in to save' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-  await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fsets%2Fphilippine-history$/);
+  await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fsets%2Fwatawat-at-lupang-hinirang$/);
 });
 
 for (const [method, notification] of [
@@ -239,7 +239,7 @@ for (const [method, notification] of [
       route.fulfill({ json: { token: learner, headerName: 'X-XSRF-TOKEN', username: learner } }),
     );
     await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'new_learner' } }));
-    await page.route('**/api/v1/public-sets/philippine-history', (route) =>
+    await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang', (route) =>
       route.fulfill({ json: { ...historySet, saveAllowed: true } }),
     );
     await page.route('**/api/v1/sets/1/save', async (route) => {
@@ -270,7 +270,7 @@ for (const [method, notification] of [
         await expect(page.locator('html')).toHaveAttribute('data-session-change', 'held');
         await page.getByRole('link', { name: 'Browse', exact: true }).click();
         await page.getByRole('link', { name: 'Open History', exact: true }).click();
-        await page.getByRole('link', { name: 'Open Philippine History', exact: true }).click();
+        await page.getByRole('link', { name: 'Open Watawat at Lupang Hinirang', exact: true }).click();
         await expect(save).toBeEnabled();
         await page.evaluate(() => dispatchEvent(new Event('release-session-change')));
       } else {
@@ -313,7 +313,7 @@ for (const [method, notification] of [
 
 for (const returnOldCards of ['before the summary', 'after opening the trial']) {
   test(`a trial replaces conflicting cards returned ${returnOldCards}`, async ({ page }) => {
-    const path = '**/api/v1/public-sets/philippine-history';
+    const path = '**/api/v1/public-sets/watawat-at-lupang-hinirang';
     const summary = holdResponse();
     const oldCards = holdResponse();
     const firstReadStarted = holdResponse();
@@ -338,7 +338,7 @@ for (const returnOldCards of ['before the summary', 'after opening the trial']) 
 
     try {
       await page.goto('/sets');
-      await page.getByRole('link', { name: /^Philippine History/ }).click();
+      await page.getByRole('link', { name: /^Watawat at Lupang Hinirang/ }).click();
       await firstReadStarted.ready;
       if (returnOldCards === 'before the summary') {
         oldCards.release();
@@ -360,7 +360,7 @@ for (const returnOldCards of ['before the summary', 'after opening the trial']) 
 
 for (const oldStatus of [404, 500]) {
   test(`a restored trial rechecks after an earlier card request returns ${oldStatus}`, async ({ page }) => {
-    const path = '**/api/v1/public-sets/philippine-history';
+    const path = '**/api/v1/public-sets/watawat-at-lupang-hinirang';
     const summary = holdResponse();
     const oldWithdrawal = holdResponse();
     const restoredCards = holdResponse();
@@ -384,7 +384,7 @@ for (const oldStatus of [404, 500]) {
 
     try {
       await page.goto('/sets');
-      const preview = page.getByRole('link', { name: /^Philippine History/ });
+      const preview = page.getByRole('link', { name: /^Watawat at Lupang Hinirang/ });
       const disabledTry = page.getByRole('button', { name: 'Try 5 cards' });
       await preview.click();
       await expect(disabledTry).toBeDisabled();
@@ -411,7 +411,7 @@ for (const oldStatus of [404, 500]) {
 
 for (const withdrawal of ['an unavailable summary', 'a missing reviewer']) {
   test(`Forward waits for fresh cards after the preview reports ${withdrawal}`, async ({ page }) => {
-    const path = '**/api/v1/public-sets/philippine-history';
+    const path = '**/api/v1/public-sets/watawat-at-lupang-hinirang';
     const updatedTrial = holdResponse();
     const latestTrial = holdResponse();
     const question = 'The updated first question?';
@@ -442,7 +442,7 @@ for (const withdrawal of ['an unavailable summary', 'a missing reviewer']) {
     });
 
     try {
-      await page.goto('/sets/philippine-history/try');
+      await page.goto('/sets/watawat-at-lupang-hinirang/try');
       await expect(page.getByRole('heading', { name: historyCards.cards[0]!.question })).toBeVisible();
       await page.getByRole('button', { name: 'Exit trial' }).click();
       await expect(page.getByText(question, { exact: true })).toBeVisible();
@@ -473,7 +473,7 @@ for (const withdrawal of ['an unavailable summary', 'a missing reviewer']) {
 }
 
 test('a delayed summary cannot re-enable a trial withdrawn during the same preview', async ({ page }) => {
-  const path = '**/api/v1/public-sets/philippine-history';
+  const path = '**/api/v1/public-sets/watawat-at-lupang-hinirang';
   let releaseSummary!: () => void;
   const summary = new Promise<void>((resolve) => {
     releaseSummary = resolve;
@@ -489,7 +489,7 @@ test('a delayed summary cannot re-enable a trial withdrawn during the same previ
 
   try {
     await page.goto('/sets');
-    await page.getByRole('link', { name: /^Philippine History/ }).click();
+    await page.getByRole('link', { name: /^Watawat at Lupang Hinirang/ }).click();
     await expect(page.getByRole('button', { name: 'Try 5 cards' })).toBeDisabled();
     releaseSummary();
     await expect(page.getByRole('heading', { name: 'Detailed preview' })).toBeVisible();
@@ -501,7 +501,7 @@ test('a delayed summary cannot re-enable a trial withdrawn during the same previ
 });
 
 test('a successful trial opens after the device clock moves backward', async ({ page }) => {
-  const path = '**/api/v1/public-sets/philippine-history';
+  const path = '**/api/v1/public-sets/watawat-at-lupang-hinirang';
   await page.clock.setFixedTime(new Date('2026-01-15T12:00:00Z'));
   let releaseCards!: () => void;
   const cards = new Promise<void>((resolve) => {
@@ -541,10 +541,10 @@ test('a slow preview keeps its sample label and study actions in place', async (
     showMembership = resolve;
   });
   const question = historyCards.cards[0]!.question;
-  await page.route('**/api/v1/public-sets/philippine-history', (route) =>
+  await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang', (route) =>
     route.fulfill({ json: { ...historySet, saveAllowed: true } }),
   );
-  await page.route('**/api/v1/public-sets/philippine-history/demo-cards', async (route) => {
+  await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards', async (route) => {
     await sampleResponse;
     await route.fulfill({ json: historyCards });
   });
@@ -561,7 +561,7 @@ test('a slow preview keeps its sample label and study actions in place', async (
   const indicators = slots.locator('[data-loading-indicator]');
   try {
     await page.goto('/sets');
-    await page.getByRole('link', { name: /^Philippine History/ }).focus();
+    await page.getByRole('link', { name: /^Watawat at Lupang Hinirang/ }).focus();
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
     await page.keyboard.press('Enter');
     await expect
@@ -605,10 +605,10 @@ test('a long preview sample fits its card and keeps Copy link in place when the 
   const question =
     '“Nag-heart siya sa story ko. May gusto to sakin.” “Beh, delulu ka na naman.” Anong ibig sabihin ng tropa mo?';
   const trial = holdResponse();
-  await page.route('**/api/v1/public-sets/philippine-history', (route) =>
+  await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang', (route) =>
     route.fulfill({ json: { ...historySet, sampleQuestion: question } }),
   );
-  await page.route('**/api/v1/public-sets/philippine-history/demo-cards', async (route) => {
+  await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards', async (route) => {
     await trial.ready;
     await route.fulfill({
       json: { ...historyCards, cards: [{ ...historyCards.cards[0]!, question }, ...historyCards.cards.slice(1)] },
@@ -617,7 +617,7 @@ test('a long preview sample fits its card and keeps Copy link in place when the 
 
   try {
     await page.goto('/sets');
-    await page.getByRole('link', { name: /^Philippine History/ }).click();
+    await page.getByRole('link', { name: /^Watawat at Lupang Hinirang/ }).click();
     const sample = page.getByRole('region', { name: 'Sample question' });
     await expect(sample).toHaveText(question);
     await page.evaluate(() => document.fonts.ready);
@@ -645,10 +645,10 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     const question = 'Explain the significance of this event and describe its consequences. '.repeat(8).slice(0, 500);
     const trial = holdResponse();
-    await page.route('**/api/v1/public-sets/philippine-history', (route) =>
+    await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang', (route) =>
       route.fulfill({ json: { ...historySet, sampleQuestion: undefined } }),
     );
-    await page.route('**/api/v1/public-sets/philippine-history/demo-cards', async (route) => {
+    await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards', async (route) => {
       await trial.ready;
       await route.fulfill({
         json: { ...historyCards, cards: [{ ...historyCards.cards[0]!, question }, ...historyCards.cards.slice(1)] },
@@ -656,7 +656,7 @@ for (const viewport of [
     });
     try {
       await page.goto('/sets');
-      await page.getByRole('link', { name: /^Philippine History/ }).click();
+      await page.getByRole('link', { name: /^Watawat at Lupang Hinirang/ }).click();
       await expect(page.locator('[data-loading-slot="sample"]')).toBeVisible();
       const copy = page.getByRole('button', { name: 'Copy link' });
       await expect(copy).toBeHidden();
@@ -678,10 +678,10 @@ test('the public list shows exactly the three onboarding reviewers across previe
   pilot.addSaveableSet();
   await page.goto('/sets');
   const reviewers = page.getByRole('main').getByRole('list').getByRole('link');
-  const links = ['/sets/philippine-history', '/sets/philippine-nature', '/sets/tag-ulan-na'];
+  const links = ['/sets/tag-ulan-na', '/sets/totoo-ba-yan', '/sets/watawat-at-lupang-hinirang'];
   const hrefs = () => reviewers.evaluateAll((items) => items.map((item) => item.getAttribute('href')));
   await expect.poll(hrefs).toEqual(links);
-  for (const [index, icon] of ['landmark', 'leaf', 'cloud-sun'].entries()) {
+  for (const [index, icon] of ['cloud-sun', 'leaf', 'landmark'].entries()) {
     await expect(reviewers.nth(index).locator(`svg.lucide-${icon}`)).toBeAttached();
   }
   const iconBackgrounds = await reviewers.locator('.collection-icon').evaluateAll((icons) => {
@@ -689,8 +689,8 @@ test('the public list shows exactly the three onboarding reviewers across previe
   });
   expect(new Set(iconBackgrounds).size).toBe(1);
 
-  await reviewers.getByText('Philippine Nature', { exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Philippine Nature', exact: true })).toBeVisible();
+  await reviewers.getByText('Totoo Ba Yan?', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Totoo Ba Yan?', exact: true })).toBeVisible();
   await page.goBack();
   await expect.poll(hrefs).toEqual(links);
   await page.reload();

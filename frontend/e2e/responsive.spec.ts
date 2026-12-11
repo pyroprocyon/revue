@@ -8,10 +8,10 @@ test('practice preview stacks the sample above actions on tablet and docks them 
     Object.defineProperty(navigator, 'share', { value: async () => {} });
   });
   await page.setViewportSize({ width: 640, height: 900 });
-  await page.goto('/sets/philippine-history');
+  await page.goto('/sets/watawat-at-lupang-hinirang');
   const trial = page.getByRole('link', { name: 'Try 5 cards' });
   const dock = page.getByRole('group', { name: 'Reviewer actions' });
-  const description = page.getByText(/from Mactan to Malolos/);
+  const description = page.getByText(/Bakit June 12, hindi July 4\?/);
   const sample = page.getByRole('heading', { name: 'Sample question' });
   const share = page.getByRole('button', { name: 'Share', exact: true });
   const copy = page.getByRole('button', { name: 'Copy link' });
@@ -146,7 +146,7 @@ test('the sticky phone header paints the backdrop’s top color in both themes',
   await page.setViewportSize({ width: 390, height: 763 });
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
-    for (const path of ['/privacy', '/sets/philippine-history/try']) {
+    for (const path of ['/privacy', '/sets/watawat-at-lupang-hinirang/try']) {
       await page.goto(path);
       const header = page.locator('.phone-page-header');
       await expect(header).toHaveCSS('position', 'sticky');
@@ -165,7 +165,7 @@ test('the sticky phone header paints the backdrop’s top color in both themes',
 
 test('tablet trial keeps recall and rating controls close to the card', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
-  await page.goto('/sets/philippine-history/try');
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
   const check = page.getByRole('button', { name: 'Show answer', exact: true });
   const controls = page.locator('.active-review-card > .review-dock');
   await expect(check).toBeVisible();
@@ -278,7 +278,7 @@ withVisibleScrollbars(
     };
     for (const width of [640, 655, 768, 1024, 1366]) {
       await page.setViewportSize({ width, height: 900 });
-      const { answerGradient: trialGradient, ...trial } = await measure('/sets/philippine-history/try');
+      const { answerGradient: trialGradient, ...trial } = await measure('/sets/watawat-at-lupang-hinirang/try');
       const { answerGradient: reviewGradient, ...review } = await measure(reviewPath);
       const cardWidth = Math.min(trial.availableWidth - 64, 640);
       expect(trial.availableWidth).toBeLessThan(width);
@@ -494,16 +494,16 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   expect(await backdrop.boundingBox()).toEqual(viewportBounds);
   await start.click();
-  await expectWordOnOneLine(page.getByText('Philippine History', { exact: true }), 'Philippine');
-  await page.getByRole('link', { name: /^Philippine History/ }).click();
-  await expectWordOnOneLine(page.getByRole('heading', { name: 'Philippine History' }), 'Philippine');
+  await expectWordOnOneLine(page.getByText('Watawat at Lupang Hinirang', { exact: true }), 'Hinirang');
+  await page.getByRole('link', { name: /^Watawat at Lupang Hinirang/ }).click();
+  await expectWordOnOneLine(page.getByRole('heading', { name: 'Watawat at Lupang Hinirang' }), 'Hinirang');
   await page.getByRole('link', { name: 'Try 5 cards' }).click();
   await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
   expect(await backdrop.boundingBox()).toEqual(viewportBounds);
   await page.getByRole('button', { name: 'Show answer' }).click();
-  const answer = page.getByRole('heading', { name: 'Lapulapu, the chief of Mactan' });
-  await expectWordOnOneLine(answer, 'Lapulapu,');
-  await expectWordOnOneLine(answer, 'Mactan');
+  const answer = page.getByRole('heading', { name: 'July 4. Nilipat ng batas sa June 12 noong 1964' });
+  await expectWordOnOneLine(answer, 'Nilipat');
+  await expectWordOnOneLine(answer, 'Republic');
   expect(await page.getByRole('main').evaluate((element) => getComputedStyle(element).overflowY)).toBe('visible');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   expect(await backdrop.boundingBox()).toEqual(viewportBounds);
@@ -525,7 +525,7 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   expect(await backdrop.boundingBox()).toEqual(viewportBounds);
   await page.getByRole('link', { name: 'View topic details', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Philippine History' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Watawat at Lupang Hinirang' })).toBeVisible();
 });
 
 test('trial sources appear only in Card details and links offer a 48-pixel target', async ({ page }) => {
@@ -537,9 +537,9 @@ test('trial sources appear only in Card details and links offer a 48-pixel targe
   await expectTouchTarget(page.getByRole('link', { name: 'Sign in', exact: true }));
   const details = page.getByRole('button', { name: 'Card details', exact: true });
   const citationTrigger = details.or(page.getByRole('button', { name: 'Source', exact: true }));
-  const source = page.getByRole('link', { name: 'NHCP historical marker' });
-  await page.goto('/sets/philippine-history');
-  await expect(page.getByText('Who led the soldiers Magellan fought at Mactan in 1521?')).toBeVisible();
+  const source = page.getByRole('link', { name: 'Republic Act No. 4166 (1964)' });
+  await page.goto('/sets/watawat-at-lupang-hinirang');
+  await expect(page.getByText('June 12 ang Independence Day ngayon. Kailan ba dati?')).toBeVisible();
   await expect(citationTrigger).toHaveCount(0);
   await expect(source).toHaveCount(0);
   await page.getByRole('link', { name: 'Try 5 cards' }).click();
@@ -552,11 +552,11 @@ test('trial sources appear only in Card details and links offer a 48-pixel targe
   await expect(source).toHaveCount(0);
   await details.click();
   const dialog = page.getByRole('dialog', { name: 'Card details' });
-  await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(['Explanation', 'Source']);
+  await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(0);
   await expect(dialog.locator(':scope > div').first()).toHaveCSS('padding-inline-start', '20px');
   await expect(dialog.locator(':scope > div').last()).toHaveCSS('padding-inline-start', '20px');
   const done = dialog.getByRole('button', { name: 'Close card details' });
-  await expect(done).toHaveCSS('color', 'rgb(24, 100, 171)');
+  await expect(done).toHaveCSS('color', 'rgb(8, 10, 35)');
   await expect(done).toHaveCSS('background-image', /^radial-gradient\(/);
   await expect(done).toHaveCSS('border-top-style', 'solid');
   await expectTouchTarget(done);
@@ -570,9 +570,9 @@ test('trial sources appear only in Card details and links offer a 48-pixel targe
     });
   expect(await gutterDifference()).toBeLessThan(1);
   await expectTouchTarget(source);
-  await expect(dialog.getByRole('link', { name: 'NHCP historical marker' })).toHaveAttribute(
+  await expect(dialog.getByRole('link', { name: 'Republic Act No. 4166 (1964)' })).toHaveAttribute(
     'href',
-    'https://philhistoricsites.nhcp.gov.ph/registry_database/ferdinand-magellans-death/',
+    'https://lawphil.net/statutes/repacts/ra1964/ra_4166_1964.html',
   );
   await expect(source).toBeInViewport({ ratio: 1 });
 
@@ -631,7 +631,7 @@ test('the compact trial bar gives long answers their own scroll area on phones',
   await page.route('**/demo-cards', (route) => route.fulfill({ json: { ...historyCards, cards } }));
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/sets/philippine-history/try');
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
   const hint = page.getByText('Trial · Progress isn’t saved');
   const frame = page.locator('.review-card-frame');
   await expect(page.getByText('Card 1 of 5', { exact: true })).toBeVisible();
@@ -700,7 +700,7 @@ test('keyboard reveal and tabbing keep enlarged answers and ratings reachable wi
   await page.route('**/*.woff2', (route) => route.abort());
   for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.emulateMedia({ reducedMotion });
-    await page.goto('/sets/philippine-history/try');
+    await page.goto('/sets/watawat-at-lupang-hinirang/try');
     const show = page.getByRole('button', { name: 'Show answer', exact: true });
     await expect(show).toBeVisible();
     await page.evaluate(async () => {
@@ -709,7 +709,7 @@ test('keyboard reveal and tabbing keep enlarged answers and ratings reachable wi
     });
     await show.focus();
     await page.keyboard.press('Enter');
-    const answer = page.getByRole('heading', { name: 'Lapulapu, the chief of Mactan' });
+    const answer = page.getByRole('heading', { name: 'July 4. Nilipat ng batas sa June 12 noong 1964' });
     await expect(answer).toBeFocused();
     await expect(answer).toBeInViewport({ ratio: 1 });
     const answerFace = page.locator('.review-back');
@@ -743,7 +743,7 @@ test('keyboard reveal and tabbing keep enlarged answers and ratings reachable wi
 test('rapid flip reversals start at the current angle on a narrow phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/sets/philippine-nature/try');
+  await page.goto('/sets/totoo-ba-yan/try');
   const card = page.locator('.transform-3d');
   const angleAt = (progress: number) =>
     card.evaluate((element, fraction) => {
@@ -773,7 +773,7 @@ test('rapid flip reversals start at the current angle on a narrow phone', async 
 test('a turn shows only the face toward the viewer, also when reversed after the faces swap', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/sets/philippine-history/try');
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
   await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
 
   const wrongFaces = await page.evaluate(async () => {
@@ -813,7 +813,7 @@ test('the side toward the viewer darkens next to edge-on and is clear facing the
 }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/sets/philippine-history/try');
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
   await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
 
   const problems = await page.evaluate(async () => {
@@ -858,7 +858,7 @@ test('the Trial ratings take taps once they have faded in, or at once with reduc
   await page.setViewportSize({ width: 390, height: 763 });
   for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.emulateMedia({ reducedMotion });
-    await page.goto('/sets/philippine-history/try');
+    await page.goto('/sets/watawat-at-lupang-hinirang/try');
     await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
 
     const tapsReachMissed = await revealAndCheckTapsOnMissed(page);
@@ -869,7 +869,7 @@ test('the Trial ratings take taps once they have faded in, or at once with reduc
 test('the answer face is rastered before the card turns edge-on', async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/sets/philippine-history/try');
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
   const show = page.getByRole('button', { name: 'Show answer' });
   await expect(show).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
@@ -933,7 +933,7 @@ for (const [width, height] of [
   test(`revealing a phone trial expands the rating dock without a jump or clipping at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto('/sets/philippine-history/try');
+    await page.goto('/sets/watawat-at-lupang-hinirang/try');
     const show = page.getByRole('button', { name: 'Show answer' });
     await expect(show).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
@@ -1026,7 +1026,7 @@ const touchPhone = test.extend({ hasTouch: true, isMobile: true });
 touchPhone('a repeated trial reveal tap cannot rate before the answer face appears', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/sets/philippine-history/try');
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
   const show = page.getByRole('button', { name: 'Show answer' });
   await expect(show).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
@@ -1068,7 +1068,7 @@ test('Help omits the Display setting and a saved preference no longer changes th
   await expect(page.getByRole('region', { name: 'Display' })).toHaveCount(0);
   await expect(page.getByRole('switch', { name: 'Solid controls' })).toHaveCount(0);
 
-  await page.goto('/sets/philippine-history/try');
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
   const dock = page.locator('.review-dock');
   await expect(dock).toHaveCSS('backdrop-filter', /^blur\(/);
   await page.getByRole('button', { name: 'Show answer' }).click();
@@ -1079,7 +1079,7 @@ test('Help omits the Display setting and a saved preference no longer changes th
 test('increased contrast makes the trial dock opaque on both card faces', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.emulateMedia({ contrast: 'more' });
-  await page.goto('/sets/philippine-history/try');
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
   const dock = page.locator('.review-dock');
   await expect(page.locator('.review-front')).toHaveCSS('background-image', 'none');
   await expect(dock).toHaveCSS('backdrop-filter', 'none');
@@ -1100,9 +1100,9 @@ test('increased contrast makes the trial dock opaque on both card faces', async 
 test('forced colors keeps the answer ratings visibly separate and keyboard accessible', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   await page.emulateMedia({ forcedColors: 'active' });
-  await page.goto('/sets/philippine-history/try');
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
   await page.getByRole('button', { name: 'Show answer' }).press('Enter');
-  await expect(page.getByRole('heading', { name: 'Lapulapu, the chief of Mactan' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'July 4. Nilipat ng batas sa June 12 noong 1964' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Card details' })).toBeFocused();
   for (const rating of ['Missed', 'Hard', 'Good', 'Easy']) {
@@ -1408,10 +1408,10 @@ test('public header and content share gutters at narrow and wide sizes', async (
   const layouts = [
     { path: '/', heading: 'Get that ‘I know this’ feeling.' },
     { path: '/sets', heading: 'Reviewers' },
-    { path: '/sets/philippine-history/try' },
+    { path: '/sets/watawat-at-lupang-hinirang/try' },
   ];
   const otherPublicPages = [
-    { path: '/sets/philippine-history', heading: 'Philippine History' },
+    { path: '/sets/watawat-at-lupang-hinirang', heading: 'Watawat at Lupang Hinirang' },
     { path: '/sign-in', heading: 'Welcome back' },
     { path: '/how-it-works', heading: 'How spaced repetition works' },
     { path: '/help', heading: 'Help' },
@@ -1486,7 +1486,7 @@ test('Android phone page edges line up across public, study, and workspace scree
       '/',
       '/how-it-works',
       '/sets',
-      '/sets/philippine-history',
+      '/sets/watawat-at-lupang-hinirang',
       '/sign-in',
       '/join',
       '/register',
@@ -1500,10 +1500,10 @@ test('Android phone page edges line up across public, study, and workspace scree
       await expectPageGutter();
     }
 
-    await open('/sets/philippine-history');
+    await open('/sets/watawat-at-lupang-hinirang');
     const studyDock = page.locator('.set-detail-study');
     await expect(studyDock).toHaveCSS('bottom', '20px');
-    await open('/sets/philippine-history/try');
+    await open('/sets/watawat-at-lupang-hinirang/try');
     await expectPageGutter();
     await page.getByRole('button', { name: 'Show answer' }).click();
     const ratings = page.locator('.review-dock-after-reveal');

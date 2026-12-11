@@ -4,8 +4,8 @@ import { historyCards, historySet, natureSet } from '../../../test/fixtures';
 import { jsonResponse, renderApp, stubFetch } from '../../../test/renderApp';
 import { publicContentKeys } from '../application/publicContentQueries';
 
-const SET_PAGE = '/sets/philippine-history';
-const SET_API = '/api/v1/public-sets/philippine-history';
+const SET_PAGE = '/sets/watawat-at-lupang-hinirang';
+const SET_API = '/api/v1/public-sets/watawat-at-lupang-hinirang';
 
 // jsdom has no clipboard or share sheet, so tests add them to navigator and remove them after.
 function addToNavigator(property: 'clipboard' | 'share', value: unknown) {
@@ -21,9 +21,11 @@ describe('Set preview', () => {
   it('opens a short share link and preserves the intended trial destination', async () => {
     const fetchMock = stubFetch(200, { ...historySet, shareCode: '1' });
     renderApp('/s/1');
-    await screen.findByRole('heading', { level: 1, name: 'Philippine History' });
+    await screen.findByRole('heading', { level: 1, name: 'Watawat at Lupang Hinirang' });
     expect(fetchMock).toHaveBeenCalledWith('/api/v1/public-sets/share/1/summary', expect.anything());
-    expect(screen.getByRole('link', { name: /Try 5 cards/ }).getAttribute('href')).toBe('/sets/philippine-history/try');
+    expect(screen.getByRole('link', { name: /Try 5 cards/ }).getAttribute('href')).toBe(
+      '/sets/watawat-at-lupang-hinirang/try',
+    );
   });
 
   it('shows unavailable for an unknown short share code', async () => {
@@ -37,7 +39,7 @@ describe('Set preview', () => {
 
     renderApp(SET_PAGE);
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Philippine History' })).toBeDefined();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Watawat at Lupang Hinirang' })).toBeDefined();
     expect(screen.getByText('Five moments from Mactan to Malolos.')).toBeDefined();
     expect(screen.getByText('Published by Revue')).toBeDefined();
     expect(screen.queryByText('Not yet checked')).toBeNull();
@@ -59,9 +61,9 @@ describe('Set preview', () => {
     );
     renderApp('/sets');
 
-    fireEvent.click(await screen.findByRole('link', { name: /^Philippine History/ }));
+    fireEvent.click(await screen.findByRole('link', { name: /^Watawat at Lupang Hinirang/ }));
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Philippine History' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Watawat at Lupang Hinirang' })).toBeDefined();
     expect(screen.queryByText('Loading the reviewer…')).toBeNull();
   });
 
@@ -211,7 +213,7 @@ describe('Set preview', () => {
     renderApp(SET_PAGE);
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Philippine History' })).toBeDefined();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Watawat at Lupang Hinirang' })).toBeDefined();
     const setCalls = fetchMock.mock.calls.filter(([path]) => path === SET_API);
     expect(setCalls).toHaveLength(2);
   });
@@ -267,6 +269,6 @@ describe('Set preview', () => {
     renderApp(SET_PAGE);
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
 
-    expect(share).toHaveBeenCalledWith({ title: 'Philippine History', url: `${window.location.origin}/s/1` });
+    expect(share).toHaveBeenCalledWith({ title: 'Watawat at Lupang Hinirang', url: `${window.location.origin}/s/1` });
   });
 });
