@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.revue.content.application.LinkTeaser;
 import com.revue.content.application.PublicSetQueries;
 import com.revue.content.application.PublicSetService;
 import com.revue.content.application.PublicSetSummary;
@@ -26,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 class SearchPageFilterTests {
     private static final String SITE = "https://revuetayo.com";
+    private static final LinkTeaser TEASER = new LinkTeaser("philippine-history", "Who wrote Noli Me Tangere?");
     private static final PublicSetSummary.Preview HISTORY = new PublicSetSummary.Preview(
         new PublicSetSummary(
             "philippine-history",
@@ -37,10 +39,12 @@ class SearchPageFilterTests {
             true,
             "6",
             false),
-        "Who led the Battle of Mactan?");
+        "Who led the Battle of Mactan?",
+        TEASER);
 
     private final PublicSetService catalog = mock(PublicSetService.class);
     private final Semaphore permits = new Semaphore(1);
+    private final ReviewerLinkImages images = new ReviewerLinkImages();
 
     @Test
     void eachSearchPageNamesItsOwnTitleAndCanonicalAddress() throws Exception {
@@ -71,7 +75,9 @@ class SearchPageFilterTests {
         assertThat(setList.getContentAsString())
             .contains(
                 "<title>Reviewers · Revue</title>",
-                "<link rel=\"canonical\" href=\"https://revuetayo.com/sets\" />")
+                "<link rel=\"canonical\" href=\"https://revuetayo.com/sets\" />",
+                "<meta property=\"og:image\" content=\"https://revuetayo.com/icons/revue-share.png\" />",
+                "<meta property=\"og:image:alt\" content=\"Revue logo\" />")
             .contains(
                 "<main class=\"crawler-text\">",
                 "<li><a href=\"/sets/philippine-history\">Philippine History</a>"
@@ -86,6 +92,11 @@ class SearchPageFilterTests {
                 "<title>Philippine History · Revue</title>",
                 "<meta name=\"description\" content=\"Five moments every Filipino student meets in class.\" />",
                 "<meta property=\"og:title\" content=\"Philippine History\" />",
+                "<meta property=\"og:image\" content=\"https://revuetayo.com/api/v1/public-sets/philippine-history"
+                    + "/link-image/" + images.version(TEASER) + ".jpg\" />",
+                "<meta property=\"og:image:width\" content=\"1200\" />",
+                "<meta property=\"og:image:height\" content=\"630\" />",
+                "<meta property=\"og:image:alt\" content=\"Who wrote Noli Me Tangere?\" />",
                 "<link rel=\"canonical\" href=\"https://revuetayo.com/sets/philippine-history\" />",
                 "name=\"revue:reviewer\"",
                 "<main class=\"crawler-text\">\n<h1>Philippine History</h1>",
@@ -104,6 +115,8 @@ class SearchPageFilterTests {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("X-Robots-Tag")).isEqualTo("noindex");
         assertThat(response.getContentAsString()).contains("<title>Philippine History · Revue</title>")
+            .containsOnlyOnce("property=\"og:image\"")
+            .contains("/api/v1/public-sets/philippine-history/link-image/" + images.version(TEASER) + ".jpg")
             .doesNotContain("rel=\"canonical\"", "og:url");
     }
 
@@ -160,7 +173,7 @@ class SearchPageFilterTests {
               "about":"/sets/about"
             }}
             """.getBytes(StandardCharsets.UTF_8)));
-        var filter = new SearchPageFilter(catalog, permits, json, routes, SITE);
+        var filter = new SearchPageFilter(catalog, images, permits, json, routes, SITE);
 
         for (String path : new String[] {"/s/8", "/sets/about", "/sets/philippine-history/"}) {
             var chain = new MockFilterChain();
@@ -178,7 +191,7 @@ class SearchPageFilterTests {
     private SearchPageFilter appFilter() throws Exception {
         var json = new JsonMapper();
         var routes = new BrowserRoutes(json, new ClassPathResource("navigation/browser-routes.json"));
-        return new SearchPageFilter(catalog, permits, json, routes, SITE);
+        return new SearchPageFilter(catalog, images, permits, json, routes, SITE);
     }
 
     private static MockHttpServletResponse send(SearchPageFilter filter, String path) throws Exception {

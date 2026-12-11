@@ -16,7 +16,7 @@ class PublicCatalogAdmissionFilterTests {
     private final PublicCatalogAdmissionFilter filter = new PublicCatalogAdmissionFilter(new Semaphore(3, true));
 
     @Test
-    void fullCatalogRejectsBeforeDispatchAndLeavesStudyAndHealthAccessible() throws Exception {
+    void fullCatalogRejectsBeforeDispatchAndLeavesStudyHealthAndLinkImagesAccessible() throws Exception {
         assertThatIOException().isThrownBy(() -> visit("/api/v1/public-sets", (_, _) -> {
             throw new IOException("Disconnected");
         }));
@@ -50,6 +50,10 @@ class PublicCatalogAdmissionFilterTests {
         assertThat(rejected.getHeader("Retry-After")).isEqualTo("1");
         assertThat(rejected.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(visit("/api/v1/cards/due", (_, response) -> response.flushBuffer()).isCommitted()).isTrue();
+        assertThat(
+            visit("/api/v1/public-sets/key/link-image/0123456789abcdef.jpg", (_, response) -> response.flushBuffer())
+                .isCommitted())
+            .isTrue();
         assertThat(visit("/actuator/health", (_, response) -> response.flushBuffer()).isCommitted()).isTrue();
     }
 

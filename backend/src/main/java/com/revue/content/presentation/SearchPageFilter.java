@@ -1,5 +1,6 @@
 package com.revue.content.presentation;
 
+import com.revue.content.application.LinkTeaser;
 import com.revue.content.application.PublicSetQueries;
 import com.revue.content.application.PublicSetService;
 import com.revue.content.application.PublicSetSummary;
@@ -23,7 +24,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnResource;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
@@ -55,12 +55,16 @@ class SearchPageFilter extends OncePerRequestFilter {
     private static final String NO_STORE = "no-store";
     private static final String CATALOG_RETRY_SECONDS = "1";
     private static final String SET_KEY = "setKey";
+    private static final String SITE_SHARE_IMAGE = "/icons/revue-share.png";
+    private static final String SITE_SHARE_IMAGE_ALT = "Revue logo";
 
     private final PublicSetService publicSets;
+    private final ReviewerLinkImages linkImages;
     private final Semaphore publicCatalogPermits;
     private final JsonMapper json;
     private final BrowserRoutes routes;
     private final String siteUrl;
+    private final PageMetadata.ShareImage siteShareImage;
     private final PageDocument document;
     private final Page homePage;
     private final String setListMetadata;
@@ -69,15 +73,18 @@ class SearchPageFilter extends OncePerRequestFilter {
 
     SearchPageFilter(
         PublicSetService publicSets,
+        ReviewerLinkImages linkImages,
         Semaphore publicCatalogPermits,
         JsonMapper json,
         BrowserRoutes routes,
         @Value("${revue.site-url}") String siteUrl) throws IOException {
         this.publicSets = publicSets;
+        this.linkImages = linkImages;
         this.publicCatalogPermits = publicCatalogPermits;
         this.json = json;
         this.routes = routes;
         this.siteUrl = siteUrl;
+        siteShareImage = new PageMetadata.ShareImage(siteUrl + SITE_SHARE_IMAGE, SITE_SHARE_IMAGE_ALT);
         document = new PageDocument(new ClassPathResource(TEMPLATE).getContentAsString(StandardCharsets.UTF_8));
 
         var appOnly = document.render(document.defaultMetadata(), "");
@@ -87,6 +94,7 @@ class SearchPageFilter extends OncePerRequestFilter {
             SET_LIST_DESCRIPTION,
             SET_LIST_TITLE,
             SET_LIST_DESCRIPTION,
+            siteShareImage,
             canonicalUrl("sets")).toHtml();
         String homeText = CrawlerText
             .home(routes.path("sets", Map.of()), routes.path("howItWorks", Map.of()), routes.path("join", Map.of()));
@@ -187,6 +195,7 @@ class SearchPageFilter extends OncePerRequestFilter {
             set.description(),
             set.title(),
             set.description(),
+            shareImage(preview.linkTeaser()),
             canonicalUrl);
         String reviewerJson = json.writeValueAsString(PublicSetPreviewResponse.from(preview));
         String startupData = "<meta name=\"revue:reviewer\" content=\"" + PageMetadata.escape(reviewerJson) + "\" />\n";
@@ -205,17 +214,11 @@ class SearchPageFilter extends OncePerRequestFilter {
     }
 
     private <T> Optional<T> tryReadCatalog(Supplier<T> read) {
-        if (!publicCatalogPermits.tryAcquire()) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(read.get());
-        } catch (DataAccessResourceFailureException _) {
-            // The app still opens and reads the catalog again after the database wakes up.
-            return Optional.empty();
-        } finally {
-            publicCatalogPermits.release();
-        }
+        return PublicCatalogRead.attempt(publicCatalogPermits, read);
+    }
+
+    private PageMetadata.ShareImage shareImage(LinkTeaser teaser) {
+        return new PageMetadata.ShareImage(siteUrl + linkImages.path(teaser), teaser.question());
     }
 
     private String previewPath(String setKey) {

@@ -235,6 +235,63 @@
 					</execution>
 				</executions>
 			</plugin>
+			<!--
+				Link images use Inter ExtraBold. The build unpacks the full font file, which draws
+				characters such as ₱, ₂, √ and Greek that Fontsource's Latin subsets leave out. Then
+				ReviewerLinkImageAssets turns it into TrueType and draws the shared background, so the
+				repository holds no font or image file.
+			-->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-dependency-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>unpack-link-image-typeface</id>
+						<phase>generate-resources</phase>
+						<goals>
+							<goal>unpack</goal>
+						</goals>
+						<configuration>
+							<artifactItems>
+								<artifactItem>
+									<groupId>org.webjars.npm</groupId>
+									<artifactId>typeface-inter</artifactId>
+									<version>3.18.1</version>
+									<includes>**/Inter?Web/Inter-ExtraBold.woff</includes>
+									<fileMappers>
+										<org.codehaus.plexus.components.io.filemappers.FlattenFileMapper />
+									</fileMappers>
+								</artifactItem>
+							</artifactItems>
+							<outputDirectory>${project.build.directory}/link-image-typeface</outputDirectory>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>exec-maven-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>build-link-image-assets</id>
+						<phase>process-classes</phase>
+						<goals>
+							<goal>exec</goal>
+						</goals>
+						<configuration>
+							<executable>${java.home}/bin/java</executable>
+							<arguments>
+								<argument>-Djava.awt.headless=true</argument>
+								<argument>-classpath</argument>
+								<argument>${project.build.outputDirectory}</argument>
+								<argument>com.revue.content.presentation.ReviewerLinkImageAssets</argument>
+								<argument>${project.build.directory}/link-image-typeface/Inter-ExtraBold.woff</argument>
+								<argument>${project.build.outputDirectory}</argument>
+							</arguments>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>

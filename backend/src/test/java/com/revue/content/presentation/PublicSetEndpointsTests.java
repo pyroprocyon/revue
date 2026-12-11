@@ -14,10 +14,13 @@ import com.revue.TestcontainersConfiguration;
 import com.revue.content.application.ContentLoader;
 import com.revue.content.domain.CardDefinition;
 import com.revue.content.domain.SetDefinition;
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.regex.Pattern;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -116,6 +119,42 @@ class PublicSetEndpointsTests {
         mvc.perform(get(PUBLIC_SETS).param("published", "true").param("subject", "Science").param("q", "b%"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[*].setKey", contains("search-b")));
+    }
+
+    @Test
+    void reviewerPagesNameTheirOwnLinkImageWithTeaserAfterTheFirstCard() throws Exception {
+        loader.load(List.of(set("link-image", "Link image", cards("first", "second", "third", "fourth", "fifth"))));
+
+        String page = mvc.perform(get("/sets/link-image").header(HttpHeaders.ACCEPT_ENCODING, "identity"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+        var image = Pattern.compile("<meta property=\"og:image\" content=\"https://[^/\"]+(/[^\"]+)\" />")
+            .matcher(page);
+        var alt = Pattern.compile("<meta property=\"og:image:alt\" content=\"([^\"]+)\" />").matcher(page);
+        assertThat(image.find()).as(page).isTrue();
+        assertThat(alt.find()).isTrue();
+        assertThat(alt.group(1)).isIn("Question second?", "Question third?", "Question fourth?", "Question fifth?");
+        String path = image.group(1);
+        assertThat(path).matches("/api/v1/public-sets/link-image/link-image/[0-9a-f]{16}\\.jpg");
+
+        var served = mvc.perform(get(path))
+            .andExpect(status().isOk())
+            .andExpect(content().contentType(MediaType.IMAGE_JPEG))
+            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "max-age=31536000, public, immutable"))
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+        var jpeg = ImageIO.read(new ByteArrayInputStream(served));
+        assertThat(jpeg.getWidth()).isEqualTo(1200);
+        assertThat(jpeg.getHeight()).isEqualTo(630);
+
+        mvc.perform(get("/api/v1/public-sets/link-image/link-image/0000000000000000.jpg"))
+            .andExpect(status().isFound())
+            .andExpect(header().string(HttpHeaders.LOCATION, path));
+        mvc.perform(get("/api/v1/public-sets/no-such-set/link-image/0000000000000000.jpg"))
+            .andExpect(status().isNotFound());
     }
 
     @Test
