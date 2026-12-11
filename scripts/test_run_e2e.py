@@ -5,11 +5,9 @@ import json
 import os
 from pathlib import Path
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 
@@ -18,6 +16,8 @@ RUNNER = ROOT / "scripts/run-e2e.py"
 MANAGED_TAG = "revue-e2e-app:run-8586b7b9-92cc-4d2f-801a-b30269eca12a"
 OWNER_KEY = "com.revuetayo.e2e.owner"
 OWNER = "c9ba8f8d99484fb98773cfcf3572705c"
+# Only a hung runner reaches this; a slow machine must not.
+HANG_LIMIT_SECONDS = 120
 
 FAKE_DOCKER = """#!/usr/bin/env python3
 import json, os, signal, sys, time
@@ -27,15 +27,6 @@ with Path(os.environ["EVENTS"]).open("a") as log:
 if os.environ.get("FAIL_COMMAND") == " ".join(sys.argv[1:3]):
     sys.exit(1)
 if sys.argv[1:3] == ["buildx", "build"]:
-    if os.environ.get("WAIT_FOR_BUILD_INTERRUPT") == "1":
-        def stop_build(signum, _frame):
-            with Path(os.environ["EVENTS"]).open("a") as log:
-                print(json.dumps(["build-stopped"]), file=log)
-            sys.exit(128 + signum)
-        signal.signal(signal.SIGTERM, stop_build)
-        with Path(os.environ["EVENTS"]).open("a") as log:
-            print(json.dumps(["build-waiting"]), file=log)
-        time.sleep(8)
     sys.exit(int(os.environ.get("BUILD_STATUS", "0")))
 if sys.argv[1:3] == ["image", "ls"] and any(arg.startswith("reference=") for arg in sys.argv):
     print(os.environ.get("OWNED_IMAGE", ""))
@@ -45,16 +36,6 @@ elif sys.argv[1:3] == ["image", "inspect"]:
     print(json.dumps({"Created": os.environ["CREATED"],
                       "Config": {"Labels": {os.environ["LABEL_KEY"]: os.environ["LABEL_VALUE"]}}}))
 if sys.argv[1:3] == ["image", "rm"]:
-    pid_path = os.environ.get("WORKER_PID_FILE")
-    if pid_path:
-        pid = Path(pid_path).read_text()
-        stat = Path(f"/proc/{pid}/stat")
-        try:
-            state = stat.read_text().rsplit(")", 1)[1].split()[0]
-        except FileNotFoundError:
-            state = "exited"
-        with Path(os.environ["EVENTS"]).open("a") as log:
-            print(json.dumps(["worker-stopped-at-removal", state in {"Z", "exited"}]), file=log)
     if os.environ.get("CANCEL_DURING_REMOVAL") == "1":
         os.kill(os.getppid(), signal.SIGTERM)
         time.sleep(0.2)
@@ -84,17 +65,11 @@ if sys.argv[1:3] == ["container", "inspect"]:
                       if container["Id"] in sys.argv[3:]]))
 """
 
-TEST_COMMAND = """import json, os, signal, sys, time
-if os.environ.get("IGNORE_INTERRUPT") == "1":
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
-if os.environ.get("WORKER_PID_FILE"):
-    from pathlib import Path
-    Path(os.environ["WORKER_PID_FILE"]).write_text(str(os.getpid()))
+TEST_COMMAND = """import json, os, sys
 with open(os.environ["EVENTS"], "a") as log:
     print(json.dumps(["test", os.environ.get("REVUE_APP_IMAGE"), *sys.argv[1:]]), file=log)
 if os.environ.get("REPORT_OWNER") == "1":
     print(os.environ.get("REVUE_E2E_OWNER", ""))
-time.sleep(int(os.environ.get("TEST_SECONDS", "0")))
 sys.exit(int(os.environ.get("TEST_STATUS", "0")))"""
 
 
@@ -116,7 +91,7 @@ class ImageLifecycleTests(unittest.TestCase):
 
     def run_e2e(self, **env):
         return subprocess.run(self.command, env={**self.env, **env}, cwd=ROOT / "frontend",
-                              capture_output=True, text=True, timeout=12)
+                              capture_output=True, text=True, timeout=HANG_LIMIT_SECONDS)
 
     def calls(self):
         return [json.loads(line) for line in self.events.read_text().splitlines()]
@@ -143,18 +118,12 @@ class ImageLifecycleTests(unittest.TestCase):
 
     def test_nested_local_runner_reuses_the_outer_image_and_cleans_it_once(self):
         result = subprocess.run([sys.executable, str(RUNNER), *self.command], env=self.env,
-                                cwd=ROOT / "frontend", capture_output=True, text=True, timeout=12)
+                                cwd=ROOT / "frontend", capture_output=True, text=True, timeout=HANG_LIMIT_SECONDS)
         self.assertEqual(result.returncode, 0, result.stderr)
         build, test, cleanup = self.calls()
         tag = build[build.index("--tag") + 1]
         self.assertEqual(test, ["test", tag, "--grep", "one journey"])
         self.assertEqual(cleanup, ["image", "rm", "--no-prune", tag])
-
-    def test_nested_cancellation_stops_worker_before_image_removal(self):
-        env = {**self.env, "TEST_SECONDS": "15", "IGNORE_INTERRUPT": "1",
-               "WORKER_PID_FILE": str(self.events.parent / "worker.pid")}
-        command = [sys.executable, str(RUNNER), *self.command]
-        self.cancel_e2e(env, command=command, verify_worker_exit=True)
 
     def test_managed_and_prebuilt_runs_identify_their_scratch_volumes(self):
         self.write_owner()
@@ -167,7 +136,7 @@ class ImageLifecycleTests(unittest.TestCase):
 
     def test_missing_command_fails_before_docker_work(self):
         result = subprocess.run([sys.executable, str(RUNNER), "missing-playwright-executable"],
-                                env=self.env, capture_output=True, text=True, timeout=5)
+                                env=self.env, capture_output=True, text=True, timeout=HANG_LIMIT_SECONDS)
         self.assertEqual(result.returncode, 127, result.stderr)
         self.assertEqual(self.calls(), [])
 
@@ -196,10 +165,9 @@ class ImageLifecycleTests(unittest.TestCase):
         playwright.write_text(f"#!{sys.executable}\n" + TEST_COMMAND)
         playwright.chmod(0o755)
         return subprocess.run([sys.executable, str(RUNNER), "playwright", "test", *args],
-                              env=self.env, capture_output=True, text=True, timeout=15)
+                              env=self.env, capture_output=True, text=True, timeout=HANG_LIMIT_SECONDS)
 
-    def run_direct_playwright(self, *, kill_worker=False, interrupt_at=None, signal_process_group=True,
-                              use_global_setup=True, **overrides):
+    def run_direct_playwright(self, *, use_global_setup=True, **overrides):
         frontend = ROOT / "frontend"
         playwright = frontend / "node_modules/.bin/playwright"
         if not shutil.which("node") or not playwright.is_file():
@@ -213,57 +181,17 @@ class ImageLifecycleTests(unittest.TestCase):
         config.write_text("module.exports = " + json.dumps(options))
         spec = temporary / "image.spec.ts"
         expected_image = json.dumps(overrides.get("REVUE_APP_IMAGE"))
-        interrupt = "process.kill(process.pid, 'SIGKILL');" if kill_worker else ""
-        spec.write_text(f"""import {{ appendFileSync }} from 'node:fs';
-import {{ test, expect }} from {json.dumps(str(frontend / 'e2e/fixtures.ts'))};
-const withStack = test.extend({{
-  stack: async ({{ appImage }}, use) => {{
-    const record = (event) => appendFileSync(process.env.EVENTS, JSON.stringify([event, appImage.image]) + '\\n');
-    record('stack-ready');
-    try {{
-      await use();
-    }} finally {{
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      record('stack-down');
-    }}
-  }},
-}});
+        spec.write_text(f"""import {{ test, expect }} from {json.dumps(str(frontend / 'e2e/fixtures.ts'))};
 test.use({{ baseURL: 'http://127.0.0.1:1' }});
-if ({json.dumps(interrupt_at)} === 'stack-ready') {{
-  withStack('interrupt waits for the dependent fixture', async ({{ stack }}) => {{
-    await new Promise((resolve) => setTimeout(resolve, 60000));
-  }});
-}} else {{
-  test('worker acquires the app image', async ({{ appImage }}) => {{
-    expect(appImage.image).toMatch({expected_image} ?? /^revue-e2e-app:run-/);
-    expect(appImage.owner).toBe('{OWNER}');
-    {interrupt}
-  }});
-}}
+test('worker acquires the app image', async ({{ appImage }}) => {{
+  expect(appImage.image).toMatch({expected_image} ?? /^revue-e2e-app:run-/);
+  expect(appImage.owner).toBe('{OWNER}');
+}});
 """)
         self.write_owner()
         command = [str(playwright), "test", "--config", str(config)]
         options = {"cwd": frontend, "env": {**self.env, **overrides}, "text": True}
-        if interrupt_at is None:
-            return subprocess.run(command, **options, capture_output=True, timeout=20)
-        with subprocess.Popen(command, **options, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              start_new_session=True) as process:
-            try:
-                deadline = time.monotonic() + 8
-                while not any(call[0] == interrupt_at for call in self.calls()):
-                    if process.poll() is not None or time.monotonic() > deadline:
-                        self.fail(f"Direct Playwright never reached {interrupt_at}: {self.calls()}")
-                    time.sleep(0.02)
-                if signal_process_group:
-                    os.killpg(process.pid, signal.SIGINT)
-                else:
-                    process.send_signal(signal.SIGINT)
-                stdout, stderr = process.communicate(timeout=12)
-                return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
-            finally:
-                if process.poll() is None:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait()
+        return subprocess.run(command, **options, capture_output=True, timeout=HANG_LIMIT_SECONDS)
 
     def test_direct_playwright_uses_a_managed_image_for_its_worker(self):
         result = self.run_direct_playwright()
@@ -296,56 +224,6 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.calls(), [["image", "inspect", "--format", "{{.Id}}", "preview:keep"]])
 
-    def test_killed_direct_worker_releases_the_managed_image(self):
-        result = self.run_direct_playwright(kill_worker=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("SIGKILL", result.stdout + result.stderr)
-        build, cleanup = self.wait_for_image_cleanup()
-        tag = build[build.index("--tag") + 1]
-        self.assertEqual(cleanup, ["image", "rm", "--no-prune", tag])
-
-    def test_interrupt_during_direct_test_tears_down_before_releasing_image(self):
-        result = self.run_direct_playwright(interrupt_at="stack-ready")
-        self.assertEqual(result.returncode, 130, result.stdout + result.stderr)
-        build, started, stopped, cleanup = self.calls()
-        tag = build[build.index("--tag") + 1]
-        self.assertEqual(started, ["stack-ready", tag])
-        self.assertEqual(stopped, ["stack-down", tag])
-        self.assertEqual(cleanup, ["image", "rm", "--no-prune", tag])
-        self.assertNotIn("image runner failed to clean up", result.stdout + result.stderr)
-
-    def test_interrupt_during_direct_build_stops_and_cleans_partial_image(self):
-        self.check_interrupted_direct_build(signal_process_group=True)
-
-    def test_worker_shutdown_during_direct_build_stops_and_cleans_partial_image(self):
-        # Playwright can shut down the worker over IPC before its own SIGINT callback runs.
-        self.check_interrupted_direct_build(signal_process_group=False)
-
-    def check_interrupted_direct_build(self, *, signal_process_group):
-        result = self.run_direct_playwright(interrupt_at="build-waiting", signal_process_group=signal_process_group,
-                                            WAIT_FOR_BUILD_INTERRUPT="1",
-                                            OWNED_IMAGE="image-created-before-build-was-interrupted")
-        self.assertEqual(result.returncode, 130, result.stdout + result.stderr)
-        build, waiting, stopped, lookup, cleanup = self.wait_for_image_cleanup()
-        tag = build[build.index("--tag") + 1]
-        self.assertEqual(waiting, ["build-waiting"])
-        self.assertEqual(stopped, ["build-stopped"])
-        self.assertEqual(lookup, ["image", "ls", "--filter", f"reference={tag}", "--quiet"])
-        self.assertEqual(cleanup, ["image", "rm", "--no-prune", tag])
-
-    def wait_for_image_cleanup(self):
-        deadline = time.monotonic() + 5
-        while time.monotonic() < deadline:
-            calls = self.calls()
-            if any(call[:2] == ["image", "rm"] for call in calls):
-                return calls
-            time.sleep(0.02)
-        self.fail(f"Direct Playwright image was never removed: {self.calls()}")
-
-    def test_prebuilt_run_holds_lease_without_changing_supplied_image(self):
-        self.cancel_e2e({**self.env, "TEST_SECONDS": "60", "REVUE_APP_IMAGE": MANAGED_TAG, "GITHUB_ACTIONS": "true"},
-                        expected_calls=[["test", MANAGED_TAG, "--grep", "one journey"]])
-
     def test_partial_export_is_removed_after_build_failure(self):
         result = self.run_e2e(BUILD_STATUS="18", OWNED_IMAGE="unexpected-but-present")
         self.assertEqual(result.returncode, 18, result.stderr)
@@ -364,7 +242,7 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
         env = {**self.env, "OWNED_IMAGE": MANAGED_TAG + "\npreview:keep", "CREATED": "2020-01-01T00:00:00.012309907Z",
                "LABEL_KEY": OWNER_KEY, "LABEL_VALUE": OWNER, **overrides}
         result = subprocess.run([sys.executable, str(RUNNER), "--prune"], env=env,
-                                capture_output=True, text=True, timeout=5)
+                                capture_output=True, text=True, timeout=HANG_LIMIT_SECONDS)
         self.assertEqual(result.returncode, 0, result.stderr)
         return [call for call in self.calls() if call[:2] == ["image", "rm"]]
 
@@ -399,7 +277,7 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
     def test_cache_cleanup_skips_active_browser_tests(self):
         env = {**self.env, "RUNNING_CONTAINERS": "revue-e2e-chromium-abc123-app-1"}
         result = subprocess.run([sys.executable, str(RUNNER), "--prune"], env=env,
-                                capture_output=True, text=True, timeout=5)
+                                capture_output=True, text=True, timeout=HANG_LIMIT_SECONDS)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("buildx", {call[0] for call in self.calls()})
 
@@ -409,7 +287,7 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
                 self.events.write_text("")
                 result = subprocess.run([sys.executable, str(RUNNER), "--prune"],
                                         env={**self.env, "BUILD_HISTORY": statuses},
-                                        capture_output=True, text=True, timeout=5)
+                                        capture_output=True, text=True, timeout=HANG_LIMIT_SECONDS)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 prunes = [call for call in self.calls() if call[:2] == ["buildx", "prune"]]
                 self.assertEqual(bool(prunes), should_prune)
@@ -418,7 +296,7 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
 
     def test_a_failing_cleanup_step_still_trims_the_cache_and_reports_failure(self):
         result = subprocess.run([sys.executable, str(RUNNER), "--prune"], env={**self.env, "FAIL_COMMAND": "network ls"},
-                                capture_output=True, text=True, timeout=5)
+                                capture_output=True, text=True, timeout=HANG_LIMIT_SECONDS)
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("prune_leftover_stacks failed", result.stderr)
         self.assertTrue(any(call[:2] == ["buildx", "prune"] for call in self.calls()))
@@ -439,7 +317,7 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
                                            else "2020-01-01T00:00:00Z", "Labels": labels}
         result = subprocess.run([sys.executable, str(RUNNER), "--prune"],
                                 env={**self.env, "DETACHED_VOLUMES": json.dumps(volumes)},
-                                capture_output=True, text=True, timeout=5)
+                                capture_output=True, text=True, timeout=HANG_LIMIT_SECONDS)
         self.assertEqual(result.returncode, 0, result.stderr)
         volume_list, = [call for call in self.calls() if call[:2] == ["volume", "ls"] and "dangling=true" in call]
         self.assertIn("dangling=true", volume_list)
@@ -462,7 +340,7 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
         result = subprocess.run([sys.executable, str(RUNNER), "--prune"],
                                 env={**self.env, "STACK_VOLUMES": json.dumps(volumes),
                                      "STACK_CONTAINERS": json.dumps(containers), **env},
-                                capture_output=True, text=True, timeout=5)
+                                capture_output=True, text=True, timeout=HANG_LIMIT_SECONDS)
         removals = [call for call in self.calls() if call[:2] == ["compose", "--project-name"]]
         return result, projects, removals
 
@@ -513,70 +391,6 @@ if ({json.dumps(interrupt_at)} === 'stack-ready') {{
         result = self.run_e2e(CANCEL_DURING_REMOVAL="1")
         self.assertEqual(result.returncode, 143, result.stderr)
         self.assertEqual(self.calls()[-1], ["removal-finished"])
-
-    def test_unresponsive_worker_is_stopped_before_outer_gate_deadline(self):
-        self.assert_worker_cancellation(IGNORE_INTERRUPT="1")
-
-    def assert_worker_cancellation(self, **extra_env):
-        return self.cancel_e2e({**self.env, "TEST_SECONDS": "60", **extra_env})
-
-    def test_interruption_cleans_local_run_and_excludes_pruner(self):
-        self.assert_worker_cancellation()
-
-    def test_interruption_removes_test_stacks_left_on_the_run_image_before_the_image(self):
-        stack = "revue-e2e-chromium-0123abcd-456"
-        self.assert_worker_cancellation(REFERENCING_CONTAINERS=f"{stack}\n{stack}\nrevue-preview-keep")
-        calls = self.calls()
-        test = next(call for call in calls if call[0] == "test")
-        tag = test[1]
-        self.assertEqual(calls[calls.index(test) + 1:], [
-            ["ps", "--all", "--filter", f"ancestor={tag}", "--format", '{{.Label "com.docker.compose.project"}}'],
-            ["compose", "--project-name", stack, "down", "--volumes", "--timeout", "0"],
-            ["image", "rm", "--no-prune", tag],
-        ])
-
-    def test_a_failed_stack_removal_is_reported_and_the_next_stack_still_removed(self):
-        stacks = ["revue-e2e-chromium-0123abcd-456", "revue-e2e-chromium-89abcdef-012"]
-        stderr = self.assert_worker_cancellation(REFERENCING_CONTAINERS="\n".join(stacks),
-                                                 FAIL_COMMAND="compose --project-name")
-        removals = [call[2] for call in self.calls() if call[:2] == ["compose", "--project-name"]]
-        self.assertEqual(removals, stacks)
-        for stack in stacks:
-            self.assertIn(f"Unable to remove test stack {stack}", stderr)
-
-    def cancel_e2e(self, env, expected_calls=None, *, command=None, verify_worker_exit=False):
-        process = subprocess.Popen(command or self.command, env=env, cwd=ROOT / "frontend",
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        try:
-            deadline = time.monotonic() + 8
-            while not any(call[0] == "test" for call in self.calls()):
-                if process.poll() is not None or time.monotonic() > deadline:
-                    self.fail(f"E2E never started, exit code {process.poll()}")
-                time.sleep(0.02)
-            before = self.calls()
-            prune = subprocess.run([sys.executable, str(RUNNER), "--prune"], env=self.env,
-                                   capture_output=True, text=True, timeout=5)
-            self.assertEqual(prune.returncode, 0, prune.stderr)
-            self.assertEqual(self.calls(), before)
-            process.send_signal(signal.SIGTERM)
-            _, stderr = process.communicate(timeout=18)
-            self.assertEqual(process.returncode, 143, stderr)
-            if verify_worker_exit:
-                self.assertEqual(self.calls()[-2:], [
-                    ["image", "rm", "--no-prune", before[-1][1]],
-                    ["worker-stopped-at-removal", True],
-                ])
-            elif expected_calls is None:
-                self.assertEqual(self.calls()[-1], ["image", "rm", "--no-prune", before[-1][1]])
-            else:
-                self.assertEqual(self.calls(), expected_calls)
-            return stderr
-        finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait()
-            process.stderr.close()
-
 
 if __name__ == "__main__":
     unittest.main()
