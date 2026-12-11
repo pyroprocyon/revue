@@ -1,7 +1,11 @@
 import { usePrefetchQuery } from '@tanstack/react-query';
 import { matchPath, useLocation } from 'react-router';
 import { usePublicContentQueries } from '../features/catalog/presentation/PublicContentProvider';
-import { useDecks, usePrefetchDeckCards } from '../features/catalog/presentation/useDecks';
+import {
+  useDecks,
+  usePrefetchDeckCards,
+  usePrefetchPracticeSuggestions,
+} from '../features/catalog/presentation/useDecks';
 import { useSavedSets } from '../features/catalog/presentation/useSavedSets';
 import { pausedReview } from '../features/study/presentation/pausedReview';
 import { useTodayQueueFor } from '../features/study/presentation/ReviewProvider';
@@ -41,5 +45,6 @@ function LibraryReads({ username, params }: Readonly<{ username: string; params:
 
 function DeckRead({ username, deckId }: Readonly<{ username: string; deckId: string }>) {
   usePrefetchDeckCards(username, deckId);
+  usePrefetchPracticeSuggestions(username, deckId);
   return null;
 }

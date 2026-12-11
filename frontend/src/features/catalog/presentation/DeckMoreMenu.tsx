@@ -1,4 +1,4 @@
-import { Ellipsis, SlidersHorizontal, SquareCheckBig } from 'lucide-react';
+import { Ellipsis, SlidersHorizontal, SquareCheckBig, Target } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from 'react';
 import { IconButton } from '../../../shared/ui/IconButton';
 import { SegmentedChoice } from '../../../shared/ui/SegmentedChoice';
@@ -16,12 +16,14 @@ const menuItem = `${deckActionMenuRow.addCards} w-full text-ink`;
 export function DeckMoreMenu({
   filter,
   dueCards,
+  onFocusPractice,
   onSelectCards,
   settings,
   settingsButton,
 }: Readonly<{
   filter?: DueFilterProps;
   dueCards: number;
+  onFocusPractice?: (trigger: HTMLButtonElement) => void;
   onSelectCards?: (trigger: HTMLButtonElement) => void;
   settings: DeckSettingsControl;
   settingsButton?: Ref<HTMLButtonElement>;
@@ -69,6 +71,22 @@ export function DeckMoreMenu({
         )}
       </IconButton>
       <div ref={menu} id={menuId} hidden={!open} className="library-actions-menu deck-more-menu">
+        {onFocusPractice && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            className={menuItem}
+            onKeyDown={closeOnEscape}
+            onClick={() =>
+              closeThen(() => {
+                if (trigger.current) onFocusPractice(trigger.current);
+              })
+            }
+          >
+            <Target aria-hidden="true" className="size-4 shrink-0" />
+            Focus practice
+          </button>
+        )}
         {filter && (
           <>
             <fieldset className="card-scope-options grid">

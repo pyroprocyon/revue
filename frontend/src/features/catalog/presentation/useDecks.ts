@@ -1,8 +1,10 @@
 import { useLibraryGateway, useListRefetchOnMount } from './LibraryProvider';
 import {
   infiniteQueryOptions,
+  queryOptions,
   useInfiniteQuery,
   usePrefetchInfiniteQuery,
+  usePrefetchQuery,
   useQuery,
   useQueryClient,
   type InfiniteData,
@@ -18,6 +20,7 @@ import {
   type DeckCardQuery,
   type DeckFailureReason,
   type DeckGateway,
+  type PracticeSuggestion,
 } from '../application/decks';
 import { useDeckGateway } from './DeckProvider';
 import { deckKeys, libraryKeys, pendingLoginKey, reviewKeys } from '../../../shared/cache/queryKeys';
@@ -109,6 +112,31 @@ export function useDeckCards(username: string, deckId: string, query: DeckCardQu
   const options = useCardPageOptions(deckKeys.cardPage, username, deckId, query, gateway.cards);
   const client = useQueryClient();
   return useInfiniteQuery({ ...options, refetchOnMount: client.getQueryData(pendingLoginKey) !== username });
+}
+
+function practiceSuggestionsOptions(gateway: DeckGateway, username: string, deckId: string) {
+  return queryOptions({
+    queryKey: deckKeys.practiceSuggestions(username, deckId),
+    queryFn: ({ signal }) => gateway.practiceSuggestions(username, deckId, signal),
+    retry: false,
+  });
+}
+
+/** A failed read counts as no suggestions, so Focus practice still opens to the card checklist. */
+export function usePracticeSuggestions(username: string, deckId: string): readonly PracticeSuggestion[] | undefined {
+  const gateway = useDeckGateway();
+  const client = useQueryClient();
+  const suggestions = useQuery({
+    ...practiceSuggestionsOptions(gateway, username, deckId),
+    select: (answer) => answer.items,
+    refetchOnMount: client.getQueryData(pendingLoginKey) !== username,
+  });
+  return suggestions.data ?? (suggestions.isError ? [] : undefined);
+}
+
+export function usePrefetchPracticeSuggestions(username: string, deckId: string) {
+  const gateway = useDeckGateway();
+  usePrefetchQuery(practiceSuggestionsOptions(gateway, username, deckId));
 }
 
 export function usePrefetchDeckCards(username: string, deckId: string) {
@@ -339,4 +367,6 @@ export async function refreshDeckStudyQueries(client: QueryClient, username: str
   void client.invalidateQueries(cards);
   void client.invalidateQueries(saved);
   void client.invalidateQueries(today);
+  // Suggestions follow each card's current text, so an edit, deletion or restore can change them.
+  void client.invalidateQueries({ queryKey: deckKeys.allPracticeSuggestions(username) });
 }

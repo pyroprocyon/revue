@@ -37,6 +37,9 @@ type FlashCardProps = {
   showRecallHint?: boolean;
   savedReview?: boolean;
   position: { index: number; total: number };
+  positionLabel?: string;
+  /** The controls shown after reveal, measured before reveal so the card can be sized to leave room for them. */
+  measuredControls?: ReactNode;
 };
 
 const sideSwitch = 'pressable rounded-full text-label font-semibold pointer-coarse:active:transform-none!';
@@ -288,6 +291,8 @@ export function FlashCard({
   showRecallHint = true,
   savedReview = false,
   position,
+  positionLabel = `Card ${position.index + 1} of ${position.total}`,
+  measuredControls = <RatingButtons onRate={() => undefined} />,
 }: Readonly<FlashCardProps>) {
   const [answerShown, setAnswerShown] = useState(false);
   const [showingBack, setShowingBack] = useState(false);
@@ -449,7 +454,7 @@ export function FlashCard({
     <div className={`active-review-card flex flex-1 flex-col ${savedReview ? 'saved-review-card relative' : ''}`}>
       {savedReview && (
         <div ref={ratingMeasureRef} className="review-rating-measure" aria-hidden="true" inert>
-          <RatingButtons onRate={() => undefined} />
+          {measuredControls}
         </div>
       )}
       <div className="review-card-content screen-enter">
@@ -460,7 +465,7 @@ export function FlashCard({
           >
             <CardSide
               label="Question"
-              progress={`Card ${position.index + 1} of ${position.total}`}
+              progress={positionLabel}
               hidden={showingBack}
               headerAction={
                 <SideSwitch
@@ -488,7 +493,7 @@ export function FlashCard({
             </CardSide>
             <CardSide
               label="Answer"
-              progress={learnerAnswer ? `Card ${position.index + 1} of ${position.total}` : undefined}
+              progress={learnerAnswer ? positionLabel : undefined}
               hidden={!showingBack}
               back
               headerAction={<SideSwitch to="question" onClick={() => setShowingBack(false)} className={sideSwitch} />}

@@ -4,6 +4,7 @@ import com.revue.reviews.application.DeckProblem;
 import com.revue.reviews.application.DeckService;
 import com.revue.reviews.application.DeckStore;
 import com.revue.reviews.application.LibraryProblem;
+import com.revue.reviews.application.PracticeService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -29,15 +30,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class DeckController {
     private final DeckService decks;
+    private final PracticeService practice;
     private final Clock clock;
 
     private final boolean deckDeletionEnabled;
 
     public DeckController(
         DeckService decks,
+        PracticeService practice,
         Clock clock,
         @Value("${revue.deck-deletion.enabled:true}") boolean deckDeletionEnabled) {
         this.decks = decks;
+        this.practice = practice;
         this.clock = clock;
         this.deckDeletionEnabled = deckDeletionEnabled;
     }
@@ -146,6 +150,16 @@ public class DeckController {
         @RequestParam(name = "q", defaultValue = "") String search,
         @RequestParam(defaultValue = "false") boolean due) {
         return decks.cards(id, after, limit, search, due);
+    }
+
+    @GetMapping("/api/v1/decks/{id}/practice/suggestions")
+    PracticeService.Suggestions practiceSuggestions(@PathVariable long id) {
+        return practice.suggestions(id);
+    }
+
+    @GetMapping("/api/v1/decks/{deckId}/practice/cards/{cardId}")
+    DeckStore.Card practiceCard(@PathVariable long deckId, @PathVariable long cardId) {
+        return practice.card(deckId, cardId);
     }
 
     @PostMapping("/api/v1/decks/{id}/cards")

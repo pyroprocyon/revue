@@ -71,6 +71,11 @@ export type DeckCardPage = {
 };
 export type DeckCardQuery = { after?: string; search?: string; dueOnly?: boolean };
 
+export const MAX_PRACTICE_CARDS = 5;
+/** A suggested card and its latest scheduled rating on the current text: Missed (AGAIN) or Hard. */
+export type PracticeSuggestion = { card: DeckCard; rating: 'AGAIN' | 'HARD' };
+export type PracticeSuggestions = { items: PracticeSuggestion[] };
+
 /** The server enforces the same limits; the forms use them so a learner sees the limit while typing. */
 export const DECK_TITLE_MAX_LENGTH = 50;
 
@@ -165,6 +170,15 @@ export interface DeckGateway {
     query: DeckCardQuery,
     signal?: AbortSignal,
   ) => Promise<DeckCardPage>;
+  /** Practice reads never change schedules, ratings or the daily allowance. */
+  practiceSuggestions: (
+    this: void,
+    username: string,
+    deckId: string,
+    signal?: AbortSignal,
+  ) => Promise<PracticeSuggestions>;
+  /** The card as it is now, refused with `not-found` once it left the learner's deck. */
+  practiceCard: (username: string, deckId: string, cardId: string, signal?: AbortSignal) => Promise<DeckCard>;
   addCard: (deckId: string, draft: CardDraft, requestId: string) => Promise<DeckCard>;
   /** Saves all the cards or none. Reusing the request ID for the same deck and cards returns the first result. */
   importCards: (deckId: string, cards: CardToImport[], requestId: string) => Promise<CardImport>;

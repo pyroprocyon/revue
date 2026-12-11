@@ -1,7 +1,7 @@
 import { UnsavedDeckChanges } from '../features/catalog/presentation/UnsavedDeckChanges';
 import { PendingLoginReads } from './PendingLoginReads';
 import { ReviewProvider } from '../features/study/presentation/ReviewProvider';
-import { ReviewHeading } from '../features/study/presentation/ReviewHeading';
+import { ReviewHeading, StudySessionHeading } from '../features/study/presentation/ReviewHeading';
 import { loadTodayOverview, TodayPage } from '../features/study/presentation/TodayPage';
 import { httpReviews } from '../features/study/infrastructure/httpReviews';
 import { LibraryProvider } from '../features/catalog/presentation/LibraryProvider';
@@ -13,7 +13,7 @@ import {
 } from '../features/catalog/presentation/LibraryRoute';
 import { httpLibrary } from '../features/catalog/infrastructure/httpLibrary';
 import { DeckUndoFeedback } from '../features/catalog/presentation/DeckUndoFeedback';
-import { DeckProvider } from '../features/catalog/presentation/DeckProvider';
+import { DeckProvider, useDeckGateway } from '../features/catalog/presentation/DeckProvider';
 import { DeckPage, preloadDeckContent } from '../features/catalog/presentation/DeckPage';
 import { httpDecks } from '../features/catalog/infrastructure/httpDecks';
 import { httpAccount } from '../features/account/infrastructure/httpAccount';
@@ -37,6 +37,7 @@ import {
   TODAY_PATH,
   REVIEW_TOPIC_ROUTE,
   START_TOPIC_ROUTE,
+  PRACTICE_ROUTE,
   HOME_PATH,
   TRIAL_ROUTE,
   LIBRARY_PATH,
@@ -64,6 +65,9 @@ const { Page: NewDeckPage, preload: loadNewDeckPage } = deferredPage(() =>
 const { usePageModule: useReviewPage, preload: loadReviewPage } = pageModule(() =>
   import('../features/study/presentation/ReviewPage').then(({ ReviewPage }) => ReviewPage),
 );
+const { usePageModule: usePracticePage, preload: loadPracticePage } = pageModule(() =>
+  import('../features/study/presentation/PracticePage').then(({ PracticePage }) => PracticePage),
+);
 const { Page: PasteCardsPage, preload: loadPasteCardsPage } = deferredPage(() =>
   import('../features/catalog/presentation/PasteCardsPage').then(({ PasteCardsPage }) => PasteCardsPage),
 );
@@ -78,6 +82,7 @@ const workspacePages = [
   [TODAY_PATH, loadTodayOverview],
   [REVIEW_TOPIC_ROUTE, loadReviewPage],
   [START_TOPIC_ROUTE, loadReviewPage],
+  [PRACTICE_ROUTE, loadPracticePage],
   [ACCOUNT_PATH, loadAccountPage],
   [PUBLISHED_PATH, loadPublishedPage],
 ] as const;
@@ -166,6 +171,7 @@ export function App() {
                     {mountBrowserPages(browserRoutes.focusedPages, {
                       reviewTopic: <DeferredReview />,
                       startTopic: <DeferredReview includeNew />,
+                      practice: <DeferredPractice />,
                     })}
                   </Route>
                 </Routes>
@@ -220,6 +226,25 @@ function DeferredReview({ includeNew }: Readonly<{ includeNew?: boolean }>) {
   }
   if ('error' in loaded) throw loaded.error;
   return createElement(loaded.component, { includeNew });
+}
+
+function DeferredPractice() {
+  const { reviewHeader } = useOutletContext<{ reviewHeader: HTMLElement | null }>();
+  const gateway = useDeckGateway();
+  const loaded = usePracticePage();
+  if (!loaded) {
+    const heading = <StudySessionHeading kind="loading" title="Practice" action={null} />;
+    return (
+      <div className="review-flow pb-4 sm:pb-6">
+        {reviewHeader ? createPortal(heading, reviewHeader) : heading}
+        <WhenSlow>
+          <LoadingPlaceholder kind="study">Loading your cards…</LoadingPlaceholder>
+        </WhenSlow>
+      </div>
+    );
+  }
+  if ('error' in loaded) throw loaded.error;
+  return createElement(loaded.component, { gateway });
 }
 
 function DeferredWorkspacePage({

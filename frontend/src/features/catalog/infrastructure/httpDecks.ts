@@ -10,6 +10,7 @@ import {
   type DeckCard,
   type DeckCardPage,
   type DeckGateway,
+  type PracticeSuggestions,
   type RecentlyDeleted,
   type RecoveryPage,
 } from '../application/decks';
@@ -235,6 +236,14 @@ export const httpDecks: DeckGateway = {
     const response = await sameOriginLearnerRead(path, username, signal);
     if (await answeredByOlderServer(response)) throw new DeckFailure('outdated');
     return (await checked(response)).json() as Promise<DeckCardPage>;
+  },
+  async practiceSuggestions(username, deckId, signal) {
+    const path = `/api/v1/decks/${encodeURIComponent(deckId)}/practice/suggestions`;
+    return confirmed<PracticeSuggestions>(await checked(await sameOriginLearnerRead(path, username, signal)));
+  },
+  async practiceCard(username, deckId, cardId, signal) {
+    const path = `/api/v1/decks/${encodeURIComponent(deckId)}/practice/cards/${encodeURIComponent(cardId)}`;
+    return confirmed<DeckCard>(await checked(await sameOriginLearnerRead(path, username, signal)));
   },
   async addCard(deckId, draft, requestId) {
     return confirmed<DeckCard>(

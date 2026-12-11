@@ -33,6 +33,7 @@
   },
   "focusedPages": {
     "reviewTopic": "/review/:topic",
-    "startTopic": "/review/:topic/start"
+    "startTopic": "/review/:topic/start",
+    "practice": "/library/decks/:deckId/practice"
   }
 }

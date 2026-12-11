@@ -27,9 +27,9 @@ const COMMON_ICONS =
   /(?:[\\/]icons[\\/](?:plus|chevron-down|play|layers|layers-2|x|party-popper|chevron-left|chevron-right|arrow-right|book-open-text|check|link-2|search|lightbulb|circle-alert)\.mjs|[\\/]FlashcardsIcon\.ts)$/;
 const ICON_RUNTIME =
   /[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:createLucideIcon|Icon|context|shared[\\/]src[\\/](?:build|utils)[\\/][^\\/]+)\.mjs$/;
-const DECK_CONTROL_ICONS = /[\\/]icons[\\/](?:circle-pause|clock|ellipsis|pencil|trash)\.mjs$/;
+const DECK_CONTROL_ICONS = /[\\/]icons[\\/](?:circle-pause|clock|ellipsis|pencil|target|trash)\.mjs$/;
 const CARD_LIST_CONTROLS =
-  /[\\/]catalog[\\/]presentation[\\/](?:CardActionButton|CardBrowserParts|CardDeletionNotices|CardListRow|CardListTools|DeckToolbar|DeckSearch|DeckActionModal|DeckMoreMenu|DeckWriteProblem|DeferredCardActions|DueFilter|cardBrowserLayout|rowSelection)\.tsx?$/;
+  /[\\/]catalog[\\/]presentation[\\/](?:CardActionButton|CardBrowserParts|CardDeletionNotices|CardListRow|CardListTools|DeckToolbar|DeckSearch|DeckActionModal|DeckMoreMenu|DeckWriteProblem|DeferredCardActions|DeferredFocusPractice|DueFilter|PracticeEntry|cardBrowserLayout|rowSelection)\.tsx?$/;
 const CARD_LIST_LAYOUT_HOOKS =
   /[\\/]catalog[\\/]presentation[\\/]use(?:ActionLongPress|MeasuredHeight|StudySidePlacement|TwoPanes)\.ts$/;
 const SAVED_REVIEWER_CONTROLS =

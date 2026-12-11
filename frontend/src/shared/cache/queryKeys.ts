@@ -30,6 +30,11 @@ export const deckKeys = {
   cardPages: deckCardPages,
   cardPage: (username: string, deckId: string, query: { after?: string; search?: string; dueOnly?: boolean }) =>
     [...deckCardPages(username, deckId), query.search, query.dueOnly ?? false, query.after] as const,
+  allPracticeSuggestions: (username: string) => ['decks', username, 'practice'] as const,
+  practiceSuggestions: (username: string, deckId: string) => ['decks', username, 'practice', deckId] as const,
+  /** Each shown question reads its card again, so the step keeps a late answer from an earlier step out. */
+  practiceCard: (username: string, deckId: string, cardId: string, step: number) =>
+    ['decks', username, 'practice-card', deckId, cardId, step] as const,
 };
 
 export const reviewKeys = {
