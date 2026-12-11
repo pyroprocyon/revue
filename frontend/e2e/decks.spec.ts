@@ -4476,6 +4476,7 @@ test('deck lists append cards on phones and page by keyboard on wide screens', a
   const backInPage = page.getByRole('main').getByRole('link', { name: 'Back to Library', exact: true });
   const title = page.getByRole('heading', { name: 'Pagination checks', level: 1 });
   const navigation = page.getByRole('navigation', { name: 'Your workspace' });
+  const transparent = 'rgba(0, 0, 0, 0)';
   for (const [width, height] of [
     [375, 667],
     [768, 1024],
@@ -4488,10 +4489,13 @@ test('deck lists append cards on phones and page by keyboard on wide screens', a
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect(phone ? backInHeader : backInPage).toBeInViewport({ ratio: 1 });
     await expect(phone ? backInPage : backInHeader).toHaveCount(0);
+    const pinningBar = page.locator(phone ? '.deck-toolbar' : '.deck-heading');
+    await expect(pinningBar, `bar at rest at ${width}px`).toHaveCSS('background-color', transparent);
     const navAtTop = (await navigation.boundingBox())!;
     await page.evaluate(() => window.scrollTo(0, 900));
     const backAboveToolbar = backInPage.last();
     await expect(backAboveToolbar).toBeInViewport({ ratio: 1 });
+    await expect(pinningBar, `pinned bar at ${width}px`).not.toHaveCSS('background-color', transparent);
     const backTop = (await backAboveToolbar.boundingBox())!.y;
     expect(backTop).toBeLessThan((await (phone ? moreActions : settings).boundingBox())!.y);
     if (phone) {
