@@ -5,16 +5,22 @@ export function TermsPage() {
   return (
     <PolicyPageLayout page="terms">
       <PolicySection title="Using Revue">
-        <p>Use your own account, keep your password private, and respect other learners and credited sources.</p>
-      </PolicySection>
-      <PolicySection title="Learning limits">
         <p>
-          Revue is in early development. Features may change and cards may contain mistakes. Check the credited sources.
-          Practice results don’t guarantee exam or job outcomes.
+          Use your own account, keep your password private, and be kind to other learners. Credit your sources. We may
+          pause an account that misuses Revue.
         </p>
       </PolicySection>
+      <PolicySection title="Cards and results">
+        <p>
+          Revue is still growing. Features can change and cards can have mistakes, so check the credited sources.
+          Practice helps you remember, but we can’t promise an exam or job result.
+        </p>
+      </PolicySection>
+      <PolicySection title="Changes">
+        <p>We may change Revue and these terms as it grows. If you keep using Revue after a change, you accept it.</p>
+      </PolicySection>
       <PolicySection id="help-and-corrections" title="Help and corrections">
-        <p>Email us for card corrections, account help, or removal.</p>
+        <p>Email us about a card mistake, account help or removal.</p>
         <SupportLink className="inline-flex min-h-12 max-w-full items-center wrap-anywhere" />
       </PolicySection>
     </PolicyPageLayout>
