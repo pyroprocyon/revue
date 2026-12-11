@@ -64,7 +64,7 @@ const onboardingIcons = new Map(
   Object.entries({
     'philippine-history': <Landmark size={20} />,
     'philippine-nature': <Leaf size={20} />,
-    'weather-and-disasters': <CloudSun size={20} />,
+    'tag-ulan-na': <CloudSun size={20} />,
   }),
 );
 

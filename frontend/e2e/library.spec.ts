@@ -715,7 +715,7 @@ test('an open reviewer removal confirmation cannot remove a replacement membersh
 test('onboarding samples offer practice and reject direct saves', async ({ page, pilot }) => {
   await register(page, pilot.signupUrl);
   const csrf = await (await page.request.get('/api/v1/auth/csrf')).json();
-  for (const key of ['philippine-history', 'philippine-nature', 'weather-and-disasters']) {
+  for (const key of ['philippine-history', 'philippine-nature', 'tag-ulan-na']) {
     const summary = await (await page.request.get(`/api/v1/public-sets/${key}`)).json();
     expect(summary.saveAllowed).toBe(false);
     await page.goto(`/s/${summary.shareCode}`);
