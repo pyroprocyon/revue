@@ -15,7 +15,7 @@ export function HomeLink({ to, compact = false }: Readonly<{ to?: string; compac
       data-home-link
       className={`pressable -ml-2 inline-flex min-h-12 items-center gap-2 rounded-full px-2 text-[1.5rem] font-extrabold tracking-tight ${compact ? 'workspace-home-link' : 'lg:text-[2.1875rem]'}`}
     >
-      <BrandMark className={`size-8 ${compact ? '' : 'lg:size-12'}`} />
+      <BrandMark className={`size-8 ${compact ? '' : 'lg:size-10'}`} />
       <span>Revue</span>
     </Link>
   );
