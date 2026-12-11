@@ -744,7 +744,7 @@ test('rapid flip reversals start at the current angle on a narrow phone', async 
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/sets/totoo-ba-yan/try');
-  const card = page.locator('.transform-3d');
+  const card = page.locator('[data-card-frame]');
   const angleAt = (progress: number) =>
     card.evaluate((element, fraction) => {
       const animations = element.getAnimations();

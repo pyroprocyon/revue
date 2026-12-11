@@ -75,6 +75,10 @@ test.describe('Focus practice on a touch phone', () => {
 
     await expect(page).toHaveURL(new RegExp(`/library/decks/${deckId}/practice$`));
     await expect(page.getByRole('heading', { name: 'Practice question 1?' })).toBeVisible();
+    // Practice's controls after reveal are shorter than this row plus Skip, so the card must leave room for the row.
+    const writeRow = await page.locator('summary', { hasText: 'Write an answer' }).boundingBox();
+    const skip = await page.getByRole('button', { name: 'Skip' }).boundingBox();
+    expect(writeRow!.y + writeRow!.height).toBeLessThanOrEqual(skip!.y);
     await page.getByRole('button', { name: 'Skip' }).tap();
     await expect(page.getByRole('heading', { name: 'Practice question 2?' })).toBeVisible();
     await page.getByRole('button', { name: 'Show answer' }).tap();

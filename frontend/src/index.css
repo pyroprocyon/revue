@@ -2040,12 +2040,13 @@
 .workspace-sheet[data-keyboard-open] > .card-screen-body {
   padding-block-end: 1.5rem;
 }
-/* After the keyboard closes, iOS can keep reporting the shrunken visual viewport for a second or more. A drag that
-   scrolls the page behind the card screen then moves the fixed screen with it. */
-:root:has(.workspace-sheet[open]) {
+/* A modal dialog leaves the page behind it scrollable. On iPhone a drag on the dimmed page, or on a dialog with
+   nothing to scroll, moves that page, and a mouse wheel does the same on desktop. After the keyboard closes, iOS can
+   also keep reporting the shrunken visual viewport for a second or more, so such a drag moves the fixed card screen. */
+:root:has(dialog:modal) {
   overflow: hidden;
 }
-:root:has(.workspace-sheet[open][data-preserve-scrollbar-gutter]) {
+:root:has(dialog:modal[data-preserve-scrollbar-gutter]) {
   scrollbar-gutter: stable;
 }
 /* In a Safari tab the visible area ends at the floating address bar, but Safari still draws the page between that

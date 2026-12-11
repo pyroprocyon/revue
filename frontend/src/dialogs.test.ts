@@ -6,9 +6,12 @@ const sources = import.meta.glob<string>('./**/*.tsx', {
   eager: true,
 });
 
+function appFiles(files: Record<string, string>, call: string): [string, string][] {
+  return Object.entries(files).filter(([file, source]) => !file.endsWith('.test.tsx') && source.includes(call));
+}
+
 function modalsIgnoringPause(files: Record<string, string>): string[] {
-  return Object.entries(files)
-    .filter(([file, source]) => !file.endsWith('.test.tsx') && source.includes('.showModal('))
+  return appFiles(files, 'openModalDialog(')
     .filter(([, source]) => !source.includes('InteractionPausedContext'))
     .map(([file]) => file);
 }
@@ -23,17 +26,21 @@ describe('modal dialogs', () => {
     expect(owners).toEqual(['./shared/ui/ConfirmationList.tsx']);
   });
 
+  it('open through the shared opener, so the page behind keeps its scrollbar space', () => {
+    expect(appFiles(sources, 'openModalDialog(')).not.toEqual([]);
+    expect(appFiles(sources, '.showModal(').map(([file]) => file)).toEqual([]);
+  });
+
   it('respond when the session check pauses private interactions', () => {
-    expect(Object.values(sources).some((source) => source.includes('.showModal('))).toBe(true);
     expect(modalsIgnoringPause(sources)).toEqual([]);
   });
 
   it('detects a modal that never reads the paused state', () => {
     expect(
       modalsIgnoringPause({
-        './Ignores.tsx': 'dialog.current?.showModal();',
-        './Responds.tsx': 'useContext(InteractionPausedContext); dialog.current?.showModal();',
-        './Opens.test.tsx': 'dialog.current?.showModal();',
+        './Ignores.tsx': 'openModalDialog(dialog.current);',
+        './Responds.tsx': 'useContext(InteractionPausedContext); openModalDialog(dialog.current);',
+        './Opens.test.tsx': 'openModalDialog(dialog.current);',
       }),
     ).toEqual(['./Ignores.tsx']);
   });

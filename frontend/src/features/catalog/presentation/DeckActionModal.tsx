@@ -4,6 +4,7 @@ import { glassOutlineSurface, secondaryButton } from '../../../shared/ui/buttonS
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import { IconButton, roundIconButton } from '../../../shared/ui/IconButton';
 import { NativeDialog } from '../../../shared/ui/NativeDialog';
+import { openModalDialog } from '../../../shared/ui/openModalDialog';
 import { useFocusWithoutPageScroll } from '../../../shared/ui/useFocusWithoutPageScroll';
 import { useSoftwareKeyboard } from '../../../shared/ui/useSoftwareKeyboard';
 
@@ -62,7 +63,7 @@ export function DeckActionModal({
       element.close();
       return;
     }
-    if (!element.open) element.showModal();
+    openModalDialog(element);
     const target = element.querySelector<HTMLElement>('[data-deck-dialog-focus]');
     target?.focus({ preventScroll: true });
     if (!target || document.activeElement !== element) return;

@@ -1,4 +1,5 @@
 import { NativeDialog } from '../../../shared/ui/NativeDialog';
+import { openModalDialog } from '../../../shared/ui/openModalDialog';
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Outlet, useOutletContext } from 'react-router';
 import { destructiveGlassOutlineButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
@@ -113,7 +114,7 @@ function DiscardDialog({ onStay, onDiscard }: Readonly<{ onStay: () => void; onD
   const descriptionId = useId();
   useEffect(() => {
     const element = dialog.current;
-    element?.showModal();
+    openModalDialog(element);
     keepEditing.current?.focus();
     return () => element?.close();
   }, []);

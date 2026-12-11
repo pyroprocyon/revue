@@ -39,9 +39,6 @@
   opacity: 0;
   pointer-events: none;
 }
-.study-layout:has([data-card-turning]) > .phone-page-header {
-  z-index: auto;
-}
 .review-card-frame > div {
   border-radius: inherit;
   corner-shape: inherit;
@@ -361,10 +358,6 @@
       scroll-margin-block-end: 7rem;
     }
 
-    .active-review-card .review-card-frame {
-      perspective: 1400px;
-    }
-
     .study-layout:has(.saved-review-card, .review-dock-after-reveal) {
       block-size: var(--page-height);
     }
@@ -402,10 +395,6 @@
       overflow-y: auto;
       scrollbar-width: thin;
       scrollbar-gutter: stable;
-    }
-    .active-review-card > .review-card-content[data-card-turning] {
-      overflow: visible;
-      padding-inline-end: calc(0.125rem + var(--review-scrollbar-gutter));
     }
     :is(.saved-review-card, .active-review-card:has(> .review-dock-after-reveal)) > .review-card-content {
       flex: 1;

@@ -56,6 +56,12 @@ const FITTED_ANSWER_SIZE = '--review-fitted-answer-size';
 const FITTED_CARD_HEIGHT = '--review-fitted-card-height';
 type AnswerSize = { rem: number; maxLines: number };
 
+function spaceTaken(block: Element | null) {
+  if (!block || block.getClientRects().length === 0) return 0;
+  const { marginBlockStart, marginBlockEnd } = getComputedStyle(block);
+  return block.getBoundingClientRect().height + Number.parseFloat(marginBlockStart) + Number.parseFloat(marginBlockEnd);
+}
+
 const REFERENCE_TYPE_SIZES = [
   { rem: 1.75, maxLines: 3 },
   { rem: 1.5, maxLines: 8 },
@@ -257,30 +263,6 @@ function shadeFacesAsTheyTurn(turn: CardTurn, turningCard: Element) {
   }
 }
 
-// With perspective, the turning card's near edge grows up to about 37 px past its box on phones,
-// where the card's scroll area would cut it off and the sticky header would cover it.
-// A reversed turn keeps the lift, because by then the turned card itself inflates the scroll height.
-function letTurningCardOverflow(content: HTMLElement, turningCard: Element) {
-  const turn = turningCard.getAnimations?.() ?? [];
-  const lifted = 'cardTurning' in content.dataset;
-  if (turn.length === 0 || (!lifted && content.scrollHeight > content.clientHeight)) {
-    delete content.dataset.cardTurning;
-    return undefined;
-  }
-
-  if (!lifted) {
-    content.style.setProperty('--review-scrollbar-gutter', `${content.offsetWidth - content.clientWidth}px`);
-    content.dataset.cardTurning = '';
-  }
-  let turning = true;
-  void Promise.allSettled(turn.map((animation) => animation.finished)).then(() => {
-    if (turning) delete content.dataset.cardTurning;
-  });
-  return () => {
-    turning = false;
-  };
-}
-
 export function FlashCard({
   card,
   publisherName,
@@ -305,6 +287,7 @@ export function FlashCard({
   useActionFrame(dockRef, !trialRatingsShown);
   const ratingMeasureRef = useRef<HTMLDivElement>(null);
   const referenceFrameSize = useRef({ width: 0, viewportHeight: 0, height: 0 });
+  const questionControlsSpace = useRef(0);
   const revealStart = useRef<{ actions: DOMRect; dockHeight: number } | null>(null);
   const fadingRevealRef = useRef<HTMLDivElement>(null);
   const dockResize = useRef<Animation | null>(null);
@@ -338,8 +321,18 @@ export function FlashCard({
     const fit = () => {
       if (editor?.open) return;
       const ratingsHeight = ratingMeasure.getBoundingClientRect().height;
-      const topPadding = Number.parseFloat(getComputedStyle(content).paddingBlockStart);
-      const availableHeight = ratingsHeight ? review.clientHeight - topPadding - ratingsHeight : 0;
+      const { paddingBlockStart, paddingBlockEnd } = getComputedStyle(content);
+      const topPadding = Number.parseFloat(paddingBlockStart);
+      // Focus practice's controls after reveal are shorter than Write an answer plus Show answer, so the card leaves
+      // room for the taller of the two. It keeps that room after reveal, so the card doesn't resize.
+      if (!answerShown) {
+        questionControlsSpace.current =
+          spaceTaken(content.querySelector('.review-card-controls')) +
+          Number.parseFloat(paddingBlockEnd) +
+          spaceTaken(dockRef.current);
+      }
+      const controlsHeight = Math.max(ratingsHeight, questionControlsSpace.current - REVEALED_CARD_GAP);
+      const availableHeight = ratingsHeight ? review.clientHeight - topPadding - controlsHeight : 0;
       const maximumHeight = availableHeight - REVEALED_CARD_GAP;
       const width = frame.clientWidth;
       const viewportHeight = window.innerHeight;
@@ -385,15 +378,11 @@ export function FlashCard({
   }, [answerShown, learnerAnswer]);
 
   useLayoutEffect(() => {
-    const content = frameRef.current?.parentElement;
     const turningCard = frameRef.current?.firstElementChild;
-    if (!content || !turningCard) return;
-    const turn = currentTurn(turningCard);
-    if (turn) {
-      swapFacesWhenEdgeOn(turn, turningCard);
-      shadeFacesAsTheyTurn(turn, turningCard);
-    }
-    return letTurningCardOverflow(content, turningCard);
+    const turn = turningCard && currentTurn(turningCard);
+    if (!turningCard || !turn) return;
+    swapFacesWhenEdgeOn(turn, turningCard);
+    shadeFacesAsTheyTurn(turn, turningCard);
   }, [showingBack]);
 
   useLayoutEffect(() => {
@@ -458,10 +447,12 @@ export function FlashCard({
         </div>
       )}
       <div className="review-card-content screen-enter">
-        <div ref={frameRef} className="review-card-frame perspective-[1600px]">
+        <div ref={frameRef} className="review-card-frame">
+          {/* No perspective, so the turn draws flat: the card narrows to its edge and widens back in place.
+              The 3D turn stuttered on an iPhone in Review and Focus practice (December 11, 2026). */}
           <div
             data-card-frame
-            className={`grid flex-1 transform-3d transition-transform duration-(--card-flip) ease-card-flip ${showingBack ? 'rotate-y-180' : 'rotate-y-0'}`}
+            className={`grid flex-1 transition-transform duration-(--card-flip) ease-card-flip ${showingBack ? 'rotate-y-180' : 'rotate-y-0'}`}
           >
             <CardSide
               label="Question"
@@ -603,7 +594,7 @@ function CardSide({ label, hidden, progress, back = false, headerAction, footer,
     <section
       inert={hidden}
       aria-hidden={hidden}
-      className={`review-face ${back ? 'review-back revealed-answer-surface rotate-y-180' : 'review-front pearl-card-inset'}`}
+      className={`review-face ${back ? 'review-back revealed-answer-surface -scale-x-100' : 'review-front pearl-card-inset'}`}
     >
       <div className="review-strip">
         <p className="review-side-label">{progress ?? label}</p>
