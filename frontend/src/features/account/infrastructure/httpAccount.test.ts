@@ -102,6 +102,26 @@ describe('account connection recovery', () => {
   });
 });
 
+describe('requests refused after a sign-in change', () => {
+  it('says what the refusal stopped for sign-up, sign-in and sign-out', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) =>
+        path === '/api/v1/auth/csrf' ? csrfAnswer() : new Response(null, { status: 403 }),
+      ),
+    );
+    const { httpAccount } = await import('./httpAccount');
+
+    await expect(httpAccount.register({ username: 'student', password: generatedPassword })).rejects.toThrow(
+      'Your sign-in changed in another tab, so your account wasn’t created. Try again.',
+    );
+    await expect(httpAccount.signIn('student', generatedPassword)).rejects.toThrow(
+      'Your sign-in changed in another tab. Try signing in again.',
+    );
+    await expect(httpAccount.signOut()).rejects.toThrow('Your sign-in changed in another tab. Try signing out again.');
+  });
+});
+
 describe('signup invitation', () => {
   it('sends the code in the CSRF-protected body and leaves authentication unchanged', async () => {
     const request = vi

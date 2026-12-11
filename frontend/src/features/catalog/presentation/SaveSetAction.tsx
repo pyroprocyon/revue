@@ -133,7 +133,7 @@ function SaveSetMembership({ id, setKey, session }: Readonly<{ id: string; setKe
           <InlineWarning>
             {state === 'unknown'
               ? 'We couldn’t confirm the save. Trying again won’t create a duplicate.'
-              : 'Your form expired. Please try again.'}
+              : 'Your sign-in changed in another tab, so this reviewer wasn’t saved. Try again.'}
           </InlineWarning>
         </p>
       </div>

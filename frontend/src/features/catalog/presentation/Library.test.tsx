@@ -164,6 +164,11 @@ describe('saved shared sets', () => {
       fireEvent.click(await screen.findByRole('link', { name: 'Sign in to save' }));
       expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeDefined();
     } else expect(await screen.findByRole('alert')).toBeDefined();
+    if (status === 403) {
+      expect(screen.getByRole('alert').textContent).toBe(
+        'Your sign-in changed in another tab, so this reviewer wasn’t saved. Try again.',
+      );
+    }
     expect(screen.queryByText('Saved')).toBeNull();
   });
 

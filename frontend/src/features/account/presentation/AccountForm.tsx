@@ -56,6 +56,12 @@ function retryMessage(register: boolean, waiting: boolean) {
   return waiting ? `${action} is busy. Your entries are still here.` : `${action} was busy. You can try again now.`;
 }
 
+function unconfirmedSubmit(register: boolean) {
+  return register
+    ? 'We couldn’t confirm your new account. Try signing in with it.'
+    : 'We couldn’t confirm your sign-in. Try again.';
+}
+
 export function AccountForm({ register = false }: Readonly<{ register?: boolean }>) {
   const gateway = useAccountGateway();
   const checking = usePublicSession() === 'checking';
@@ -142,7 +148,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
       }
       setPassword('');
       setPasswordConfirmation('');
-      setError(error_ instanceof Error ? error_.message : 'Please try again.');
+      setError(error_ instanceof Error ? error_.message : unconfirmedSubmit(register));
     } finally {
       setBusy(false);
     }

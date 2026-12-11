@@ -51,11 +51,25 @@ describe('Set list', () => {
     expect(catalogAnswer).toHaveBeenCalledTimes(1);
   });
 
-  it('says so when no set is available', async () => {
+  it('says so when no set is available and asks a visitor to sign in to make a deck', async () => {
     stubFetch(200, []);
 
     renderApp('/sets');
 
     expect(await screen.findByRole('heading', { name: 'No reviewers are available right now.' })).toBeDefined();
+    expect(await screen.findByText('Sign in to create your own deck in Library.')).toBeDefined();
+  });
+
+  it('points a signed-in learner to Library when no set is available', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) =>
+        path === ONBOARDING ? jsonResponse(200, []) : jsonResponse(200, { signedIn: true }),
+      ),
+    );
+
+    renderApp('/sets');
+
+    expect(await screen.findByText('Create a deck in Library to study your own cards.')).toBeDefined();
   });
 });

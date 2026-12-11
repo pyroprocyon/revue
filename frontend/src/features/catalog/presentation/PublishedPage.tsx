@@ -186,7 +186,9 @@ export function PublishedPage() {
         <InlineRetryPanel message="Reviewers couldn’t load." onRetry={() => void catalog.refetch()} />
       )}
       {hasCatalog && subjects.length === 0 && (
-        <p className="screen-enter text-muted">No reviewers are available yet.</p>
+        <p className="screen-enter text-muted">
+          No reviewers are available yet. Create a deck in Library to study your own cards.
+        </p>
       )}
       {showSubjects && (
         <CollectionStackContext value={stack}>

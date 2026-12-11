@@ -278,7 +278,7 @@ function ReviewerConfirmation({
   const messages = {
     'needs-check': 'Check your Library before trying again.',
     changed: 'The Library changed. Go back and check which reviewers are still in this view.',
-    expired: 'Your form expired. Please try again.',
+    expired: 'Your sign-in changed in another tab, so nothing changed. Try again.',
     outdated: 'Reviewer actions are unavailable on this version of Revue.',
     retry: 'The changes haven’t gone through. You can try again.',
   } as const;

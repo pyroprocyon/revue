@@ -70,6 +70,12 @@
   @apply rounded-card;
 }
 
+/* An alert's one-line width would otherwise size the study column and squeeze the share column to nothing. */
+.set-detail-study [role='alert'] {
+  inline-size: 0;
+  min-inline-size: 100%;
+}
+
 @media (width < 40rem) and (height >= 33rem) and (orientation: portrait) {
   @container (width >= 16.5em) {
     .set-detail-study {
@@ -124,6 +130,7 @@
     }
     .set-detail-study {
       align-self: center;
+      align-items: start;
       grid-auto-flow: column;
       grid-auto-columns: minmax(0, 1fr);
     }

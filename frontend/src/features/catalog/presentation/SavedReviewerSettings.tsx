@@ -190,7 +190,8 @@ function RemoveSetAction({ set, action }: Readonly<{ set: SavedSet; action: Retu
 }
 
 function removalError(state: Exclude<RemoveState, 'idle' | 'removing' | 'signed-out'>) {
-  if (state === 'expired-form') return 'Your form expired. Please try again.';
+  if (state === 'expired-form')
+    return 'Your sign-in changed in another tab, so this reviewer wasn’t removed. Try again.';
   if (state === 'changed') return 'This reviewer changed in another tab. Check its details before removing it.';
   if (state === 'outdated') return 'Revue changed while this page was open. Reload to check this reviewer.';
   return 'We couldn’t confirm removal. Please try again. Your progress is kept.';

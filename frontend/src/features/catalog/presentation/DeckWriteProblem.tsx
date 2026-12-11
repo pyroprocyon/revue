@@ -14,9 +14,9 @@ const PROBLEM_TEXT: Record<Exclude<DeckFailureReason, 'signed-out'>, string> = {
     'This card changed in another tab. Copy any text you want to keep, then close and reopen the editor to see the latest version.',
   'stale-deck': 'The deck changed in another tab. Check your Library before trying again.',
   'create-conflict': 'This save was already used. Check your Library before starting a new entry.',
-  'expired-form': 'Your form expired. Please try again.',
+  'expired-form': 'Your sign-in changed in another tab, so this change wasn’t saved. Try again.',
   'undo-expired': 'The Undo window has ended.',
-  'deletion-unavailable': 'Deletion is temporarily unavailable. Try again later.',
+  'deletion-unavailable': 'Deleting is paused right now, so nothing was deleted. Try again later.',
   'not-found': 'This is no longer in your Library. It may have been deleted in another tab.',
   invalid: 'Check the text and try again. A card needs a question and an answer.',
   'deck-limit':

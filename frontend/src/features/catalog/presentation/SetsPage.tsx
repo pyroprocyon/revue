@@ -12,6 +12,7 @@ import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { PageLayout } from '../../../shared/ui/PageLayout';
 import { usePageTitle } from '../../../shared/ui/usePageTitle';
 import { setPath } from '../../../shared/navigation/paths';
+import { usePublicSession } from '../../../shared/navigation/publicSession';
 import { ReviewerSubjectIcon } from './ReviewerSubjectIcon';
 
 /** "Browse reviewers" opens this list. Each set opens its preview, where the trial starts. */
@@ -19,6 +20,7 @@ export function SetsPage() {
   usePageTitle('Reviewers');
   const { onboardingSetsQuery } = usePublicContentQueries();
   const publicSets = useQuery(onboardingSetsQuery);
+  const session = usePublicSession();
   const top = (
     <>
       <HomeLink />
@@ -32,7 +34,11 @@ export function SetsPage() {
   if (publicSets.data?.length === 0) {
     return (
       <MessageScreen title="No reviewers are available right now.">
-        <p>Check back later.</p>
+        <p>
+          {session === 'signed-in'
+            ? 'Create a deck in Library to study your own cards.'
+            : 'Sign in to create your own deck in Library.'}
+        </p>
       </MessageScreen>
     );
   }
