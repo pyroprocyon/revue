@@ -678,7 +678,7 @@ test('the public list shows exactly the three onboarding reviewers across previe
   pilot.addSaveableSet();
   await page.goto('/sets');
   const reviewers = page.getByRole('main').getByRole('list').getByRole('link');
-  const links = ['/sets/philippine-history', '/sets/philippine-nature', '/sets/weather-and-disasters'];
+  const links = ['/sets/philippine-history', '/sets/philippine-nature', '/sets/tag-ulan-na'];
   const hrefs = () => reviewers.evaluateAll((items) => items.map((item) => item.getAttribute('href')));
   await expect.poll(hrefs).toEqual(links);
   for (const [index, icon] of ['landmark', 'leaf', 'cloud-sun'].entries()) {

@@ -124,15 +124,14 @@ class PublicSetEndpointsTests {
             List.of(
                 set("philippine-history", "Philippine History", cards("history-card")),
                 set("philippine-nature", "Philippine Nature", cards("nature-card")),
-                set("weather-and-disasters", "Weather & Disasters", cards("weather-card")),
+                set("tag-ulan-na", "Tag-ulan Na", cards("weather-card")),
                 set("extra-practice", "Extra practice", cards("extra-card")),
                 set("published-topic", "Published topic", cards("onboarding-excluded-card"))));
         jdbc.update("update sets set save_allowed = true where set_key = 'published-topic'");
 
         mvc.perform(get(PUBLIC_SETS + "/catalog/onboarding"))
             .andExpect(status().isOk())
-            .andExpect(
-                jsonPath("$[*].setKey", contains("philippine-history", "philippine-nature", "weather-and-disasters")));
+            .andExpect(jsonPath("$[*].setKey", contains("philippine-history", "philippine-nature", "tag-ulan-na")));
     }
 
     @Test

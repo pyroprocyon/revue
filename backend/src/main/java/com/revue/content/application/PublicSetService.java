@@ -12,7 +12,7 @@ public class PublicSetService {
     public static final int TRIAL_CARD_COUNT = 5;
     private static final Pattern SHARE_CODE = Pattern.compile("[0-9a-z]{1,13}");
     private static final List<String> ONBOARDING_KEYS = List
-        .of("philippine-history", "philippine-nature", "weather-and-disasters");
+        .of("philippine-history", "philippine-nature", "tag-ulan-na");
     private final PublicSetQueries queries;
     private final PublicReviewers reviewers;
 

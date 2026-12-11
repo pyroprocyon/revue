@@ -1,0 +1,37 @@
+# The Tag-ulan Na set, published by Revue.
+#
+# Each card keeps a stable key. Never change or reuse a key once a set is live: the loader finds
+# cards by key, and students' schedules follow the card. Fixing a card's text reaches every
+# student who saved the set. Removing a card from this file retires it; putting its key back
+# restores it.
+#
+# Keep questions and answers short. Explanations are optional. Every shared card must name its
+# source so students can inspect the reference. Publisher credit identifies who maintains the
+# set; neither a source nor publisher credit is a checked approval.
+#
+set_key: "tag-ulan-na"
+title: "Tag-ulan Na"
+description: "Signal No. 1 hanggang 5, habagat, local names. Ano talaga ibig sabihin ng PAGASA?"
+publisher: "Revue"
+subject: "Earth Science"
+cards:
+  - key: "signal-1-lead-time"
+    question: "Signal No. 1 na kaninang umaga, pero maaraw pa rin. False alarm ba?"
+    answer: "Hindi. Sa Signal No. 1, mga 36 hours pa bago dumating yung malakas na hangin."
+    source: "PAGASA, TCWS lead times: https://pagasa.dost.gov.ph/press-release/108"
+  - key: "signal-3-lead-time"
+    question: "Signal No. 3 na sa inyo. Mga ilang oras pa bago dumating yung malakas na hangin?"
+    answer: "Mga 18 hours. Habang tumataas yung signal, umiikli ang oras para maghanda."
+    source: "PAGASA, TCWS lead times: https://pagasa.dost.gov.ph/press-release/108"
+  - key: "signal-5-wind"
+    question: "Signal No. 5 na. Gaano kalakas yung hangin na inaasahan?"
+    answer: "185 km/h pataas. Yan na ang pinakamataas na signal ng PAGASA."
+    source: "PAGASA: https://www.pagasa.dost.gov.ph/learning-tools/tropical-cyclone-wind-signal"
+  - key: "yolanda-haiyan-names"
+    question: "Haiyan sa international news, Yolanda sa PAGASA. Bakit dalawa yung pangalan?"
+    answer: "Pag pumasok sa PAR ang bagyo, PAGASA ang nagbibigay ng local name. International name naman ang Haiyan."
+    source: "PAGASA: https://pagasa.dost.gov.ph/learning-tools/northwest-pacific-basin-names and https://pagasa.dost.gov.ph/press-release/108"
+  - key: "habagat-ulan-july"
+    question: "July, walang bagyo, pero ilang araw nang malakas ang ulan sa Manila. Ano malamang ang dahilan?"
+    answer: "Habagat, yung hanging galing southwest na nagdadala ng tag-ulan sa western Luzon at Visayas."
+    source: "PAGASA, onset of the rainy season, June 4, 2026: https://pagasa.dost.gov.ph/press-release/214"

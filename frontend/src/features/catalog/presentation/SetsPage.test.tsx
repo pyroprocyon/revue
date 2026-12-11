@@ -14,7 +14,7 @@ function stubCatalog(answer: () => Response) {
 
 describe('Set list', () => {
   it('lists the onboarding reviewers without pagination even on an older bookmarked page', async () => {
-    const weather = { ...historySet, setKey: 'weather-and-disasters', title: 'Weather & Disasters' };
+    const weather = { ...historySet, setKey: 'tag-ulan-na', title: 'Tag-ulan Na' };
     stubCatalog(() => jsonResponse(200, [historySet, natureSet, weather]));
     renderApp('/sets?after=old-cursor');
 
@@ -25,7 +25,7 @@ describe('Set list', () => {
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/sets/philippine-history',
       '/sets/philippine-nature',
-      '/sets/weather-and-disasters',
+      '/sets/tag-ulan-na',
     ]);
     expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
     expect(links[0].textContent).toContain('Five moments from Mactan to Malolos.');
