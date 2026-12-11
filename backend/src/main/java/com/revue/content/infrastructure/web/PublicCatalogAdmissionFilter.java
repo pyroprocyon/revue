@@ -19,7 +19,10 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** The public read permits leave connections for learner requests, including their JDBC session checks. */
+/**
+ * The public read permits leave connections for learner requests, including their JDBC session checks. A link image
+ * takes a permit only for its catalog read, so drawing it doesn't hold one.
+ */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 40)
 class PublicCatalogAdmissionFilter extends OncePerRequestFilter {
@@ -27,6 +30,8 @@ class PublicCatalogAdmissionFilter extends OncePerRequestFilter {
     private final RequestMatcher catalog = new OrRequestMatcher(
         PathPatternRequestMatcher.withDefaults().matcher("/api/v1/public-sets/**"),
         PathPatternRequestMatcher.withDefaults().matcher("/sitemap.xml"));
+    private final RequestMatcher linkImage = PathPatternRequestMatcher.withDefaults()
+        .matcher("/api/v1/public-sets/*/link-image/*");
 
     PublicCatalogAdmissionFilter(Semaphore publicCatalogPermits) {
         permits = new BoundedAdmission(publicCatalogPermits, 1, Duration.ofMillis(200));
@@ -44,7 +49,9 @@ class PublicCatalogAdmissionFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String method = request.getMethod();
-        return !("GET".equals(method) || "HEAD".equals(method)) || !catalog.matches(request);
+        return !("GET".equals(method) || "HEAD".equals(method))
+            || !catalog.matches(request)
+            || linkImage.matches(request);
     }
 
     @Override

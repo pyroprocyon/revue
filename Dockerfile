@@ -81,6 +81,10 @@ FROM alpine:3.24
 ENV JAVA_HOME=/opt/java/openjdk
 ENV PATH=$JAVA_HOME/bin:$PATH
 COPY --from=java-runtime /java-runtime $JAVA_HOME
+# On Linux, Java reads no font, not even one bundled in the jar, until Fontconfig lists at least
+# one system font. The link-preview typeface is that font.
+RUN apk add --no-cache fontconfig
+COPY --from=build /build/target/classes/fonts/*.ttf /usr/share/fonts/inter/
 
 # Run as a dedicated user with no login shell, not as root.
 RUN adduser -S -H -s /sbin/nologin revue
@@ -104,6 +108,8 @@ COPY --from=build /build/extracted/ ./
 # account-lock warm-up. Two log levels hide the expected warnings this causes: Spring failing
 # to read the database name, and Hibernate saying the dialect setting isn't needed, which it is
 # here, because the run never reads the database's metadata.
+# The run also draws one link image, so the cache holds the drawing classes and a runtime image
+# that can't load the typeface fails here.
 # The cache only works with this same JVM, classpath and jar timestamps, so it's made here, in the
 # runtime image, with the same JVM options as the start command. If a start can't use the cache,
 # Java warns and starts without it.
@@ -121,6 +127,7 @@ RUN java -Xlog:aot=error -XX:AOTCacheOutput=app.aot -XX:MaxRAM=512m -Xms64m -XX:
       -Dspring.flyway.enabled=false \
       -Drevue.content.publish=false \
       -Drevue.account-lock.warm-up=false \
+      -Drevue.link-image.training=true \
       -Dspring.jpa.hibernate.ddl-auto=none \
       -Dspring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect \
       -Dspring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access=false \

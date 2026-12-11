@@ -18,6 +18,6 @@ public record PublicSetSummary(
     boolean saveAllowed) {
 
     /** Detailed preview with the first active question when the set can offer a trial. */
-    public record Preview(PublicSetSummary summary, @Nullable String sampleQuestion) {
+    public record Preview(PublicSetSummary summary, @Nullable String sampleQuestion, LinkTeaser linkTeaser) {
     }
 }

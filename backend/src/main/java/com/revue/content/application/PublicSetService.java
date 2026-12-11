@@ -57,7 +57,7 @@ public class PublicSetService {
     }
 
     public Optional<PublicSetSummary.Preview> summary(String setKey) {
-        return reviewers.reviewer(setKey).map(reviewer -> previewOf(reviewer.overview()));
+        return reviewers.reviewer(setKey).map(PublicSetService::previewOf);
     }
 
     /** Resolves a canonical short code to an active public set. */
@@ -70,7 +70,7 @@ public class PublicSetService {
             if (id <= 0 || !Long.toString(id, 36).equals(code)) {
                 return Optional.empty();
             }
-            return reviewers.reviewer(id).map(reviewer -> previewOf(reviewer.overview()));
+            return reviewers.reviewer(id).map(PublicSetService::previewOf);
         } catch (NumberFormatException _) {
             return Optional.empty();
         }
@@ -81,6 +81,10 @@ public class PublicSetService {
         return reviewers.reviewer(setKey)
             .map(PublicSetQueries.Reviewer::firstCards)
             .filter(trial -> trial.cards().size() == TRIAL_CARD_COUNT);
+    }
+
+    public Optional<LinkTeaser> linkTeaser(String setKey) {
+        return reviewers.reviewer(setKey).map(LinkTeaser::of);
     }
 
     private static PublicSetSummary summaryOf(PublicSetQueries.Overview set) {
@@ -96,8 +100,12 @@ public class PublicSetService {
             set.saveAllowed());
     }
 
-    private static PublicSetSummary.Preview previewOf(PublicSetQueries.Overview set) {
+    private static PublicSetSummary.Preview previewOf(PublicSetQueries.Reviewer reviewer) {
+        var set = reviewer.overview();
         var summary = summaryOf(set);
-        return new PublicSetSummary.Preview(summary, summary.trialAvailable() ? set.sampleQuestion() : null);
+        return new PublicSetSummary.Preview(
+            summary,
+            summary.trialAvailable() ? set.sampleQuestion() : null,
+            LinkTeaser.of(reviewer));
     }
 }

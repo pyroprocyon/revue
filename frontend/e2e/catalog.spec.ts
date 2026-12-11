@@ -28,6 +28,28 @@ async function mockReviewers(page: Page, reviewers: (PublicSet & { subject: stri
   });
 }
 
+test('a reviewer link names its own drawn image with a teaser after the sample question', async ({ page, pilot }) => {
+  const { setKey, sampleQuestion } = (await (
+    await page.request.get(`${pilot.origin}/api/v1/public-sets/tag-ulan-na`)
+  ).json()) as PublicSet;
+  const html = await (await page.request.get(`/sets/${setKey}`)).text();
+  const image = /<meta property="og:image" content="https:\/\/[^/"]+(\/api\/v1\/public-sets\/[^"]+\.jpg)" \/>/.exec(
+    html,
+  );
+  const alt = /<meta property="og:image:alt" content="([^"]+)" \/>/.exec(html);
+  expect(image, html).not.toBeNull();
+  expect(alt?.[1]).toBeTruthy();
+  expect(alt?.[1]).not.toBe(sampleQuestion);
+
+  const response = await page.request.get(image![1]!);
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toBe('image/jpeg');
+  expect(response.headers()['cache-control']).toBe('max-age=31536000, public, immutable');
+  const jpeg = await response.body();
+  expect([...jpeg.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+  expect(jpeg.length).toBeGreaterThan(20_000);
+});
+
 test('a fresh reviewer link uses its published summary once', async ({ page, pilot }) => {
   const { setKey, shareCode, title, description, sampleQuestion } = (await (
     await page.request.get(`${pilot.origin}/api/v1/public-sets/watawat-at-lupang-hinirang`)

@@ -131,8 +131,10 @@ class StaticServingTests {
                     .containsOnlyOnce("name=\"description\"")
                     .containsOnlyOnce("property=\"og:title\"")
                     .containsOnlyOnce("property=\"og:description\"")
+                    .containsOnlyOnce("property=\"og:image\"")
                     .contains(
                         "<title>Music &amp; Math · Revue</title>",
+                        "<meta property=\"og:image:alt\" content=\"Other question sentinel\" />",
                         "content=\"Music &amp; Math\"",
                         "content=\"₱70 for &quot;A&lt;B&gt;&quot;?\"",
                         "&quot;sampleQuestion&quot;:&quot;Public sample &lt;one&gt;&quot;",
@@ -140,7 +142,7 @@ class StaticServingTests {
                         "id=\"root\"",
                         "<h1>Music &amp; Math</h1>",
                         "<h2>Sample question</h2>\n<p>Public sample &lt;one&gt;</p>")
-                    .doesNotContain("Test app description", "Other question sentinel", "Answer sentinel");
+                    .doesNotContain("Test app description", "Answer sentinel", "revue-share.png");
                 if (path.equals(fullPath)) {
                     assertThat(response.body())
                         .contains("<link rel=\"canonical\" href=\"https://revuetayo.com" + fullPath + "\" />");
