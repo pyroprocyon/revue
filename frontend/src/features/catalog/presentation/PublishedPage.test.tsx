@@ -215,7 +215,8 @@ it('restores focus to a subject opened right after typing when Back returns to t
     path === '/api/v1/public-sets?published=true&limit=100&subject=Computing' ? jsonResponse(200, []) : undefined,
   );
   const { router } = renderApp('/published');
-  const field = await screen.findByRole('searchbox', { name: 'Search subjects' });
+  await screen.findByRole('region', { name: 'Subjects' });
+  const field = screen.getByRole('searchbox', { name: 'Search subjects' });
   fireEvent.change(field, { target: { value: 'comp' } });
   fireEvent.click(screen.getByRole('link', { name: 'Open Computing' }));
   await screen.findByRole('heading', { level: 1, name: 'Computing' });
