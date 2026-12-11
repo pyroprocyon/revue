@@ -31,7 +31,7 @@ const homeRoute: Route = {
 };
 const reviewerPreviewRoute: Route = {
   name: 'Reviewer preview',
-  path: '/sets/philippine-history',
+  path: '/sets/watawat-at-lupang-hinirang',
   readySelector: '.set-detail-question',
 };
 const saveablePreviewRoute: Route = {
@@ -574,7 +574,7 @@ for (const saved of [false, true]) {
 
 test('reviewer preview stays unsettled until trial availability is known', async ({ page }) => {
   const availability = holdResponse();
-  await page.route('**/api/v1/public-sets/philippine-history/demo-cards', async (route) => {
+  await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards', async (route) => {
     await availability.pending;
     await route.fulfill({ status: 404 });
   });
@@ -625,7 +625,7 @@ test('reports cold mobile startup on simulated 3G', async ({ browser, pilot }, i
     saveablePreviewRoute,
     {
       name: 'Trial',
-      path: '/sets/philippine-history/try',
+      path: '/sets/watawat-at-lupang-hinirang/try',
       readySelector: reviewCardHeading,
     },
     {

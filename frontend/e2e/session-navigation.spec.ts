@@ -274,7 +274,7 @@ test('a remembered session can open reviewers from Home while the session check 
     expect(await browse.boundingBox()).toEqual(initialPosition);
     await browse.click();
     await expect(page).toHaveURL(/\/sets$/);
-    await expect(page.getByRole('link', { name: /Philippine History/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Watawat at Lupang Hinirang/ })).toBeVisible();
   } finally {
     release();
   }

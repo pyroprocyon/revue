@@ -69,15 +69,17 @@ test('an open page loads a newer server build when the next page reveals it, onc
   let serverBuild: string | undefined;
   await answerWithBuild(page, () => serverBuild);
   const pageLoads = countPageLoads(page);
-  const preview = page.getByRole('heading', { name: 'Philippine History', exact: true });
+  const preview = page.getByRole('heading', { name: 'Watawat at Lupang Hinirang', exact: true });
   const tryTrial = page.getByRole('link', { name: 'Try 5 cards', exact: true });
   const firstQuestion = page.getByRole('button', { name: 'Show answer', exact: true });
 
-  await page.goto('/sets/philippine-history');
+  await page.goto('/sets/watawat-at-lupang-hinirang');
   await expect(tryTrial).toBeVisible();
   serverBuild = NEW_BUILD;
   await tryTrial.click();
-  await expect.poll(() => pageLoads).toEqual(['/sets/philippine-history', '/sets/philippine-history/try']);
+  await expect
+    .poll(() => pageLoads)
+    .toEqual(['/sets/watawat-at-lupang-hinirang', '/sets/watawat-at-lupang-hinirang/try']);
   await expect(firstQuestion).toBeVisible();
 
   await page.getByRole('button', { name: 'Exit trial' }).click();
@@ -92,7 +94,7 @@ test('a trial the learner started keeps its place when they return to the app af
   await answerWithBuild(page, () => serverBuild);
   const pageLoads = countPageLoads(page);
   const showAnswer = page.getByRole('button', { name: 'Show answer', exact: true });
-  await page.goto('/sets/philippine-history/try');
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
   await showAnswer.click();
   await expect(showAnswer).toHaveCount(0);
 
@@ -103,9 +105,11 @@ test('a trial the learner started keeps its place when they return to the app af
 
   await expect(showAnswer).toHaveCount(0);
   expect(await reloadRecord(page)).toBeNull();
-  expect(pageLoads).toEqual(['/sets/philippine-history/try']);
+  expect(pageLoads).toEqual(['/sets/watawat-at-lupang-hinirang/try']);
   await page.getByRole('button', { name: 'Exit trial' }).click();
-  await expect.poll(() => pageLoads).toEqual(['/sets/philippine-history/try', '/sets/philippine-history']);
+  await expect
+    .poll(() => pageLoads)
+    .toEqual(['/sets/watawat-at-lupang-hinirang/try', '/sets/watawat-at-lupang-hinirang']);
 });
 
 test('discarding an unsaved card edit after a deploy moves on without a browser leave warning', async ({
@@ -200,7 +204,7 @@ test('the deck page an import leads to keeps its notice when its own reads revea
 });
 
 test('API answers, refusals included, name the build of the page the server sends', async ({ page }) => {
-  await page.goto('/sets/philippine-history');
+  await page.goto('/sets/watawat-at-lupang-hinirang');
   const pageBuild = await page.locator('meta[name="revue-build"]').getAttribute('content');
   expect(pageBuild).toMatch(/^[0-9a-f]{16}$/);
 

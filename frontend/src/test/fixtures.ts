@@ -1,9 +1,9 @@
 import type { TrialCard, TrialCards, PublicSet } from '../features/catalog/application/publicContent';
 
 export const historySet: PublicSet = {
-  setKey: 'philippine-history',
+  setKey: 'watawat-at-lupang-hinirang',
   shareCode: '1',
-  title: 'Philippine History',
+  title: 'Watawat at Lupang Hinirang',
   description: 'Five moments from Mactan to Malolos.',
   publisherName: 'Revue',
   cardCount: 5,
@@ -12,9 +12,9 @@ export const historySet: PublicSet = {
 };
 
 export const natureSet: PublicSet = {
-  setKey: 'philippine-nature',
+  setKey: 'totoo-ba-yan',
   shareCode: '2',
-  title: 'Philippine Nature',
+  title: 'Totoo Ba Yan?',
   description: 'From Mount Apo to the Sulu Sea.',
   publisherName: 'Revue',
   cardCount: 5,
@@ -39,7 +39,7 @@ function trialCard(number: number): TrialCard {
 }
 
 export const historyCards: TrialCards = {
-  setTitle: 'Philippine History',
+  setTitle: 'Watawat at Lupang Hinirang',
   publisherName: 'Revue',
   cards: [1, 2, 3, 4, 5].map(trialCard),
 };

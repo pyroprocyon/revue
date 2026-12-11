@@ -4,7 +4,9 @@ import { TODAY_PATH } from '../../../shared/navigation/paths';
 import { NavigationLink } from '../../../shared/ui/NavigationLink';
 
 const titleColumn = 'min-w-0 flex-[1_1_8rem]';
-const sessionTitle = 'text-lg leading-tight font-bold wrap-anywhere sm:text-section';
+const sessionTitleType = 'text-lg leading-tight font-bold sm:text-section';
+const sessionTitle = `${sessionTitleType} wrap-anywhere`;
+const trialTitle = `${sessionTitleType} truncate`;
 
 type StudySessionHeadingProps = Readonly<
   { title: string; action: ReactNode } & ({ kind: 'trial'; subtitle: string } | { kind: 'review' | 'loading' })
@@ -18,7 +20,7 @@ export function StudySessionHeading(heading: StudySessionHeadingProps) {
     >
       {kind === 'trial' ? (
         <div className={titleColumn}>
-          <p className={sessionTitle}>{title}</p>
+          <p className={trialTitle}>{title}</p>
           <p className="mt-1 text-support text-muted">{heading.subtitle}</p>
         </div>
       ) : (

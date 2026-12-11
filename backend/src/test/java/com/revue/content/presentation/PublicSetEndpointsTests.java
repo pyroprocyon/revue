@@ -122,8 +122,8 @@ class PublicSetEndpointsTests {
     void theOnboardingListReturnsOnlyTheThreePracticeReviewers() throws Exception {
         loader.load(
             List.of(
-                set("philippine-history", "Philippine History", cards("history-card")),
-                set("philippine-nature", "Philippine Nature", cards("nature-card")),
+                set("watawat-at-lupang-hinirang", "Watawat at Lupang Hinirang", cards("history-card")),
+                set("totoo-ba-yan", "Totoo Ba Yan?", cards("nature-card")),
                 set("tag-ulan-na", "Tag-ulan Na", cards("weather-card")),
                 set("extra-practice", "Extra practice", cards("extra-card")),
                 set("published-topic", "Published topic", cards("onboarding-excluded-card"))));
@@ -131,7 +131,7 @@ class PublicSetEndpointsTests {
 
         mvc.perform(get(PUBLIC_SETS + "/catalog/onboarding"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[*].setKey", contains("philippine-history", "philippine-nature", "tag-ulan-na")));
+            .andExpect(jsonPath("$[*].setKey", contains("tag-ulan-na", "totoo-ba-yan", "watawat-at-lupang-hinirang")));
     }
 
     @Test

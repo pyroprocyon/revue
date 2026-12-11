@@ -33,7 +33,7 @@ function trialLinkNames() {
 
 async function openTrial() {
   const fetchMock = stubFetch(200, historyCards);
-  renderApp('/sets/philippine-history/try');
+  renderApp('/sets/watawat-at-lupang-hinirang/try');
   await screen.findByRole('heading', { name: 'Question 1?' });
   return fetchMock;
 }
@@ -155,8 +155,8 @@ describe('Five-card trial', () => {
 
   it('keeps the current answer and earlier ratings when a background refresh fails and recovers', async () => {
     const fetchMock = stubFetch(200, historyCards);
-    const { queryClient } = renderApp('/sets/philippine-history/try');
-    const queryKey = publicContentKeys.trial('philippine-history');
+    const { queryClient } = renderApp('/sets/watawat-at-lupang-hinirang/try');
+    const queryKey = publicContentKeys.trial('watawat-at-lupang-hinirang');
     await screen.findByRole('heading', { name: 'Question 1?' });
     showAnswerAndRate('Missed');
     click('Show answer');
@@ -190,7 +190,7 @@ describe('Five-card trial', () => {
 
   it('offers a retry when the initial card load fails', async () => {
     const fetchMock = stubFetch(503);
-    renderApp('/sets/philippine-history/try');
+    renderApp('/sets/watawat-at-lupang-hinirang/try');
     await screen.findByRole('heading', { name: "We couldn't load this page." });
 
     fetchMock.mockResolvedValue(jsonResponse(200, historyCards));
@@ -202,28 +202,28 @@ describe('Five-card trial', () => {
 
   it('goes back to the set it came from', async () => {
     stubApi({
-      '/api/v1/public-sets/philippine-history': historySet,
-      '/api/v1/public-sets/philippine-history/demo-cards': historyCards,
+      '/api/v1/public-sets/watawat-at-lupang-hinirang': historySet,
+      '/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards': historyCards,
     });
-    renderApp(['/sets/philippine-history', '/sets/philippine-history/try']);
+    renderApp(['/sets/watawat-at-lupang-hinirang', '/sets/watawat-at-lupang-hinirang/try']);
     await screen.findByRole('heading', { name: 'Question 1?' });
 
     click('Exit trial');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Philippine History' })).toBeDefined();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Watawat at Lupang Hinirang' })).toBeDefined();
   });
 
   it('opens the set when Back is pressed on a trial opened directly', async () => {
     stubApi({
-      '/api/v1/public-sets/philippine-history': historySet,
-      '/api/v1/public-sets/philippine-history/demo-cards': historyCards,
+      '/api/v1/public-sets/watawat-at-lupang-hinirang': historySet,
+      '/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards': historyCards,
     });
-    renderApp('/sets/philippine-history/try');
+    renderApp('/sets/watawat-at-lupang-hinirang/try');
     await screen.findByRole('heading', { name: 'Question 1?' });
 
     click('Exit trial');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Philippine History' })).toBeDefined();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Watawat at Lupang Hinirang' })).toBeDefined();
   });
 
   it('ends with when each card would come back, says nothing was saved, and never calls the server again', async () => {
@@ -257,11 +257,14 @@ describe('Five-card trial', () => {
     expect(screen.getByText(/This practice wasn’t saved./)).toBeDefined();
     expect(screen.getByRole('link', { name: 'Browse reviewers' }).getAttribute('href')).toBe('/sets');
     expect(screen.getByRole('link', { name: 'View topic details' }).getAttribute('href')).toBe(
-      '/sets/philippine-history',
+      '/sets/watawat-at-lupang-hinirang',
     );
     expect(trialLinkNames()).toEqual(['View topic details', 'Browse reviewers']);
     expect(fetchMock).toHaveBeenCalledTimes(initialRequests);
-    expect(fetchMock).toHaveBeenCalledWith('/api/v1/public-sets/philippine-history/demo-cards', expect.anything());
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards',
+      expect.anything(),
+    );
   });
 
   it('shows one timing group and no empty earlier groups when every card was Easy', async () => {
@@ -284,18 +287,18 @@ describe('Five-card trial', () => {
   it('says the trial is unavailable when the server has no trial cards', async () => {
     stubFetch(404);
 
-    renderApp('/sets/philippine-history/try');
+    renderApp('/sets/watawat-at-lupang-hinirang/try');
 
     expect(await screen.findByRole('heading', { name: "The 5-card trial isn't available right now." })).toBeDefined();
     expect(screen.getByRole('link', { name: 'View topic details' }).getAttribute('href')).toBe(
-      '/sets/philippine-history',
+      '/sets/watawat-at-lupang-hinirang',
     );
     expect(trialLinkNames()).toEqual(['Browse reviewers', 'View topic details']);
   });
   it('keeps the starting questions, answers, credit and ratings when refreshed cards change', async () => {
     const fetchMock = stubFetch(200, historyCards);
-    const view = renderApp('/sets/philippine-history/try');
-    const queryKey = publicContentKeys.trial('philippine-history');
+    const view = renderApp('/sets/watawat-at-lupang-hinirang/try');
+    const queryKey = publicContentKeys.trial('watawat-at-lupang-hinirang');
     await screen.findByRole('heading', { name: 'Question 1?' });
     showAnswerAndRate('Missed');
     click('Show answer');
@@ -327,19 +330,19 @@ describe('Five-card trial', () => {
     expect(screen.queryByText('New Question 5?')).toBeNull();
 
     view.unmount();
-    renderApp('/sets/philippine-history/try');
+    renderApp('/sets/watawat-at-lupang-hinirang/try');
     expect(await screen.findByRole('heading', { name: 'New Question 5?' })).toBeDefined();
     expect(screen.getByText('Card 1 of 5')).toBeDefined();
   });
 
   it('ends an active trial when a refresh says its content is unavailable', async () => {
     const fetchMock = stubFetch(200, historyCards);
-    const { queryClient } = renderApp('/sets/philippine-history/try');
+    const { queryClient } = renderApp('/sets/watawat-at-lupang-hinirang/try');
     await screen.findByRole('heading', { name: 'Question 1?' });
     showAnswerAndRate('Good');
     fetchMock.mockResolvedValue(jsonResponse(404));
     await act(async () => {
-      await queryClient.refetchQueries({ queryKey: publicContentKeys.trial('philippine-history') });
+      await queryClient.refetchQueries({ queryKey: publicContentKeys.trial('watawat-at-lupang-hinirang') });
     });
     expect(await screen.findByRole('heading', { name: "The 5-card trial isn't available right now." })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Show answer' })).toBeNull();
@@ -348,7 +351,7 @@ describe('Five-card trial', () => {
   it('keeps the finish links in place when the session check ends after the trial', async () => {
     const reader = { trialCards: async () => historyCards };
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    queryClient.setQueryData(publicContentKeys.trial('philippine-history'), {
+    queryClient.setQueryData(publicContentKeys.trial('watawat-at-lupang-hinirang'), {
       value: historyCards,
       started: 0,
       finished: 0,
@@ -356,7 +359,7 @@ describe('Five-card trial', () => {
     const trialWithSession = (session: PublicSessionStatus) => (
       <QueryClientProvider client={queryClient}>
         <PublicSessionContext value={session}>
-          <MemoryRouter initialEntries={['/sets/philippine-history/try']}>
+          <MemoryRouter initialEntries={['/sets/watawat-at-lupang-hinirang/try']}>
             <Routes>
               <Route path="/sets/:setKey/try" element={<TrialPage reader={reader} />} />
             </Routes>
@@ -380,7 +383,7 @@ describe('Five-card trial', () => {
     };
     const reader = { trialCards: async (key: string) => (key === 'other-set' ? otherCards : historyCards) };
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    queryClient.setQueryData(publicContentKeys.trial('philippine-history'), {
+    queryClient.setQueryData(publicContentKeys.trial('watawat-at-lupang-hinirang'), {
       value: historyCards,
       started: 0,
       finished: 0,
@@ -388,7 +391,7 @@ describe('Five-card trial', () => {
     queryClient.setQueryData(publicContentKeys.trial('other-set'), { value: otherCards, started: 0, finished: 0 });
     render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/sets/philippine-history/try']}>
+        <MemoryRouter initialEntries={['/sets/watawat-at-lupang-hinirang/try']}>
           <Link to="/sets/other-set/try">Next trial</Link>
           <Routes>
             <Route path="/sets/:setKey/try" element={<TrialPage reader={reader} />} />

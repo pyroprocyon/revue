@@ -134,14 +134,14 @@ describe('app updates', () => {
   });
 
   it('keeps a page the learner touched before leaving the app, until they move to another page', async () => {
-    const { history, reload, answer } = await openPage('/sets/philippine-history/try');
+    const { history, reload, answer } = await openPage('/sets/watawat-at-lupang-hinirang/try');
     touch();
     show(60_000);
 
     answer(SERVER_BUILD);
     expect(reload).not.toHaveBeenCalled();
 
-    history.push('/sets/philippine-history');
+    history.push('/sets/watawat-at-lupang-hinirang');
     expect(reload).toHaveBeenCalledTimes(1);
   });
 

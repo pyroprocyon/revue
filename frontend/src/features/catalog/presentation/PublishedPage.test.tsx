@@ -21,7 +21,7 @@ it('searches the subject index and restores both search scopes after navigation'
       path === '/api/v1/public-sets?published=true&limit=100&subject=Computing&q=data'
     )
       return jsonResponse(200, [computing]);
-    if (path === '/api/v1/public-sets/philippine-nature') return jsonResponse(200, computing);
+    if (path === '/api/v1/public-sets/totoo-ba-yan') return jsonResponse(200, computing);
     if (path === '/api/v1/me/saved-sets/keys') return jsonResponse(200, []);
     return jsonResponse(404);
   });
@@ -72,7 +72,7 @@ it('returns to a visible topic without fetching unseen pages when the previous t
     if (path === '/api/v1/public-sets/catalog/subjects')
       return jsonResponse(200, [{ subject: 'Biology', topicCount: 300 }]);
     if (path === '/api/v1/me/saved-sets/keys') return jsonResponse(200, []);
-    if (path === '/api/v1/public-sets/philippine-history') return jsonResponse(200, original);
+    if (path === '/api/v1/public-sets/watawat-at-lupang-hinirang') return jsonResponse(200, original);
     if (path.startsWith(firstPage) && !path.includes('after=')) {
       const items = Array.from({ length: 99 }, (_, i) => ({
         ...replacement,

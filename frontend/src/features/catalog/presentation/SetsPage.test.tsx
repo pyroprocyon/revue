@@ -23,8 +23,8 @@ describe('Set list', () => {
     await screen.findByText(historySet.title);
     const links = screen.getAllByRole('link').filter((link) => link.getAttribute('href')?.startsWith('/sets/'));
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '/sets/philippine-history',
-      '/sets/philippine-nature',
+      '/sets/watawat-at-lupang-hinirang',
+      '/sets/totoo-ba-yan',
       '/sets/tag-ulan-na',
     ]);
     expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();

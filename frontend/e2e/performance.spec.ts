@@ -15,12 +15,15 @@ test('a public reviewer starts downloading before the shared app finishes loadin
   });
   const reviewerCode = page.waitForResponse((response) => /\/assets\/SetPage-.*\.js$/.test(response.url()));
   try {
-    const [, chunk] = await Promise.all([page.goto('/sets/philippine-history', { waitUntil: 'commit' }), reviewerCode]);
+    const [, chunk] = await Promise.all([
+      page.goto('/sets/watawat-at-lupang-hinirang', { waitUntil: 'commit' }),
+      reviewerCode,
+    ]);
     expect(chunk.ok()).toBe(true);
   } finally {
     releaseShell();
   }
-  await expect(page.getByRole('heading', { name: 'Philippine History', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Watawat at Lupang Hinirang', exact: true })).toBeVisible();
 });
 
 for (const { path, heading, chunkName } of [
@@ -50,7 +53,7 @@ for (const { path, heading, chunkName } of [
 }
 
 test('an available trial downloads its code before the first tap on a shared reviewer', async ({ page }) => {
-  const summary = await page.request.get('/api/v1/public-sets/philippine-history');
+  const summary = await page.request.get('/api/v1/public-sets/watawat-at-lupang-hinirang');
   expect(summary.ok()).toBe(true);
   const { shareCode, setKey } = (await summary.json()) as PublicSet;
   const trialChunks: string[] = [];
@@ -96,7 +99,7 @@ test('leaving a reviewer cancels a trial that is still opening', async ({ page }
     await route.continue();
   });
   try {
-    await page.goto('/sets/philippine-history', { waitUntil: 'commit' });
+    await page.goto('/sets/watawat-at-lupang-hinirang', { waitUntil: 'commit' });
     await page.getByRole('link', { name: 'Try 5 cards', exact: true }).click();
     await page.getByRole('link', { name: 'Opening trial…', exact: true }).waitFor();
     await page.getByRole('link', { name: 'All reviewers', exact: true }).click();
@@ -124,7 +127,7 @@ test('a direct trial downloads its card styles before the shared app finishes lo
   const styles = page.waitForResponse('**/assets/FlashCard-*.css', { timeout: 5_000 });
   try {
     const [, response] = await Promise.all([
-      page.goto('/sets/philippine-history/try', { waitUntil: 'commit' }),
+      page.goto('/sets/watawat-at-lupang-hinirang/try', { waitUntil: 'commit' }),
       styles,
     ]);
     expect(response.ok()).toBe(true);
@@ -562,14 +565,14 @@ test('a slow direct trial keeps its exit in place while the first card loads', a
   const pending = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route('**/api/v1/public-sets/philippine-history/demo-cards', async (route) => {
+  await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards', async (route) => {
     await pending;
     await route.fulfill({ json: historyCards });
   });
   const exit = page.getByRole('button', { name: 'Exit trial' });
   const skeleton = page.locator('[data-loading-shape="study"] .loading-card');
   try {
-    await page.goto('/sets/philippine-history/try', { waitUntil: 'commit' });
+    await page.goto('/sets/watawat-at-lupang-hinirang/try', { waitUntil: 'commit' });
     const loadingPage = page.getByText('Loading…', { exact: true });
     await expect(loadingPage).toBeVisible();
     expect(await loadingPage.evaluate((status) => getComputedStyle(status, '::before').backgroundColor)).toBe(
@@ -598,11 +601,11 @@ test('a slow direct trial keeps its exit in place while the first card loads', a
 });
 
 test('a failed trial load offers a blue retry and returns to the first card by keyboard', async ({ page }) => {
-  const cards = '**/api/v1/public-sets/philippine-history/demo-cards';
+  const cards = '**/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards';
   let fail = true;
   await page.route(cards, (route) => route.fulfill(fail ? { status: 500 } : { json: historyCards }));
   await page.clock.install();
-  await page.goto('/sets/philippine-history/try');
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
 
   const retry = page.getByRole('button', { name: 'Try again' });
   await expect
@@ -632,7 +635,7 @@ test('the trial revalidates prefetched cards without downloading the same body t
   network.on('Network.responseReceivedExtraInfo', ({ requestId, statusCode }) => {
     statuses.push({ id: requestId, status: statusCode });
   });
-  await page.goto(`${pilot.origin}/sets/philippine-history`);
+  await page.goto(`${pilot.origin}/sets/watawat-at-lupang-hinirang`);
   await expect
     .poll(() => statuses.filter((response) => trials.has(response.id)).map((response) => response.status))
     .toEqual([200]);
