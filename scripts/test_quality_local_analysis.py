@@ -46,6 +46,61 @@ class MakeEntryPointTests(unittest.TestCase):
             self.assertIn(part, before)
 
 
+class ToolingTestSelectionTests(unittest.TestCase):
+    def git(self, *args):
+        subprocess.run(("git", *args), cwd=self.repository, check=True, capture_output=True)
+
+    def commit(self, message):
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--quiet", "-m", message)
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.repository = Path(directory.name)
+        patcher = patch.object(local, "ROOT", new=self.repository)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.git("init", "--quiet")
+        (self.repository / "README.md").write_text("start\n")
+        self.git("add", "README.md")
+        self.commit("start")
+
+    def test_changed_paths_include_commits_edits_and_new_files_since_main(self):
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        (self.repository / "scripts").mkdir()
+        (self.repository / "scripts/tool.py").write_text("print()\n")
+        self.git("add", "scripts/tool.py")
+        self.commit("tool")
+        (self.repository / "README.md").write_text("edited\n")
+        (self.repository / "notes.txt").write_text("new\n")
+
+        self.assertEqual(local.paths_changed_from_main(), {"scripts/tool.py", "README.md", "notes.txt"})
+
+    def test_a_script_moved_out_of_the_scripts_folder_still_counts_as_a_tooling_change(self):
+        (self.repository / "scripts").mkdir()
+        (self.repository / "scripts/tool.py").write_text("print()\n")
+        self.git("add", "scripts/tool.py")
+        self.commit("tool")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("mv", "scripts/tool.py", "tool.py")
+
+        self.assertIn(local.TOOLING_TEST, local.checks_during_analysis(local.paths_changed_from_main()))
+
+    def test_missing_main_reference_means_the_changes_are_unknown(self):
+        self.assertIsNone(local.paths_changed_from_main())
+
+    def test_tooling_tests_run_only_when_their_inputs_change_or_the_changes_are_unknown(self):
+        cases = ((None, True), (set(), False), ({"frontend/src/App.tsx", "backend/pom.xml"}, False),
+                 ({"frontend/scripts/generate-launcher-icons.mjs"}, False), ({"scripts/run-e2e.py"}, True),
+                 ({"frontend/e2e/fixtures.ts"}, True), ({"backend/config/release/com/revue/tools/Verify.java"}, True),
+                 ({".github/workflows/ci.yml"}, True), ({"Makefile"}, True), ({"frontend/package-lock.json"}, True))
+        for paths, expected in cases:
+            with self.subTest(paths=paths), patch("sys.stdout", new=io.StringIO()):
+                checks = local.checks_during_analysis(paths)
+                self.assertEqual(local.TOOLING_TEST in checks, expected)
+                self.assertIn("frontend-test", checks)
+
+
 class AnalysisTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -66,6 +121,7 @@ class AnalysisTests(unittest.TestCase):
         self.start_server = self.patch(analysis, "start_server")
         self.stop_server = self.patch(analysis, "stop_server")
         self.analyze = self.patch(analysis, "analyze")
+        self.patch(local, "paths_changed_from_main", return_value=None)
         self.ide_check = self.patch(local.subprocess, "run")
         self.use(install=("true",), checks=("true",), checks_during_analysis=("true",), browser=("true",),
                  scan=("true",))
