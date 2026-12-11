@@ -1,6 +1,6 @@
 import { randomUuid } from '../../../shared/randomUuid';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
-import { ChevronRight, ClipboardPaste, Pencil, Trash2 } from 'lucide-react';
+import { ChevronRight, ClipboardPaste, Pencil, Target, Trash2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { showCardDeletionToast } from './CardDeletionNotices';
@@ -31,10 +31,13 @@ import {
   type DeckCard,
   type DeckList,
   type DeckProgress,
+  type PracticeSuggestion,
 } from '../application/decks';
 import { draftOf } from './cardDraft';
 import type { CardActionOpening } from './CardActionsDialog';
 import { DeferredCardActions } from './DeferredCardActions';
+import { DeferredFocusPractice } from './DeferredFocusPractice';
+import { PracticeSuggestionRow, showsPracticeAction, type PracticeEntry } from './PracticeEntry';
 import { CardPreview } from './CardPreview';
 import { CardBrowserPane } from './CardBrowserParts';
 import { CardSelectButton, deckToolGlass } from './CardListTools';
@@ -72,7 +75,7 @@ import { DeckWriteProblem } from './DeckWriteProblem';
 import { matchesCardSearch, latestCachedCard, updateCachedCards, updateDeckPages, useDeckWrite } from './useDecks';
 import { useTwoPanes } from './useTwoPanes';
 import { deckKeys } from '../../../shared/cache/queryKeys';
-import { pasteCardsPath } from '../../../shared/navigation/paths';
+import { deckPath, pasteCardsPath } from '../../../shared/navigation/paths';
 import { useDeckSessionRecovery } from './useDeckSessionRecovery';
 import { routeState } from '../../../shared/navigation/routeState';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
@@ -140,6 +143,7 @@ type DeckContentProps = {
   dueOnly: boolean;
   filter?: DueFilterProps;
   unavailable: boolean;
+  practiceSuggestions: readonly PracticeSuggestion[] | undefined;
   items: DeckCard[] | undefined;
   view: string;
   term: string;
@@ -162,6 +166,7 @@ export function DeckContent({
   dueOnly,
   filter,
   unavailable,
+  practiceSuggestions,
   items,
   view,
   term,
@@ -202,6 +207,17 @@ export function DeckContent({
     matchingOnly: boolean;
   } | null>(null);
   const [sheetCard, setSheetCard] = useState<DeckCard | null>(null);
+  const practice = useDeckPractice({
+    username,
+    deck,
+    view,
+    suggestions: practiceSuggestions,
+    available: deck.cardCount > 0 && !unavailable,
+    // On a landscape tablet the practice row left the card form below the pinned study panel too little room.
+    entryHidden: wide && form !== null,
+    onOpen: () => setCardActions(null),
+    onClose: returnFocusTo,
+  });
   const [lastView, setLastView] = useState(view);
   const [firstCardFormOpensOnEntry] = useState(() => firstCardForm(deck, term, openedRightAfterCreate) !== null);
   const settingsId = useId();
@@ -269,6 +285,7 @@ export function DeckContent({
     setNotice(null);
     setSelectedId(null);
     setSheetCard(null);
+    practice.reset();
   }
   // A phone turned sideways can make room for the side pane; the open card moves there.
   if (wide && sheetCard) {
@@ -486,6 +503,10 @@ export function DeckContent({
   function closeCardActions() {
     const trigger = cardActions?.opening.trigger;
     setCardActions(null);
+    returnFocusTo(trigger);
+  }
+
+  function returnFocusTo(trigger: HTMLElement | null | undefined) {
     cancelCardActionFocus();
     cardActionFocusFrame.current = requestAnimationFrame(() => {
       cardActionFocusFrame.current = undefined;
@@ -672,6 +693,7 @@ export function DeckContent({
     phoneActions,
     showDeckTools,
     showEmptyDeck,
+    practice: practice.entry,
     actions: {
       deck,
       progress,
@@ -742,8 +764,57 @@ export function DeckContent({
         back={screenBack}
       />
       {actionDialog}
+      {practice.dialog}
     </WorkspacePage>
   );
+}
+
+type DeckPracticeOptions = Readonly<{
+  username: string;
+  deck: Deck;
+  view: string;
+  suggestions: readonly PracticeSuggestion[] | undefined;
+  available: boolean;
+  entryHidden: boolean;
+  onOpen: () => void;
+  onClose: (trigger: HTMLElement | null) => void;
+}>;
+
+function useDeckPractice({
+  username,
+  deck,
+  view,
+  suggestions,
+  available,
+  entryHidden,
+  onOpen,
+  onClose,
+}: DeckPracticeOptions) {
+  const [trigger, setTrigger] = useState<HTMLElement | null>(null);
+  const suggested = suggestions?.length ?? null;
+  const entry: PracticeEntry | undefined =
+    available && !entryHidden
+      ? {
+          suggested,
+          onOpen: (opener) => {
+            onOpen();
+            setTrigger(opener);
+          },
+        }
+      : undefined;
+  const dialog = trigger && available && (
+    <DeferredFocusPractice
+      username={username}
+      deck={deck}
+      suggestions={suggestions}
+      returnTo={view ? `${deckPath(deck.id)}?${view}` : deckPath(deck.id)}
+      onClose={() => {
+        setTrigger(null);
+        onClose(trigger);
+      }}
+    />
+  );
+  return { entry, dialog, reset: () => setTrigger(null) };
 }
 
 type DeckToolsOptions = {
@@ -751,6 +822,7 @@ type DeckToolsOptions = {
   phoneActions: boolean;
   showDeckTools: boolean;
   showEmptyDeck: boolean;
+  practice?: PracticeEntry;
   actions: ComponentProps<typeof DeckHeadingActions>;
   list: Pick<
     ComponentProps<typeof DeckToolbar>,
@@ -761,7 +833,15 @@ type DeckToolsOptions = {
   };
 };
 
-function useDeckTools({ wide, phoneActions, showDeckTools, showEmptyDeck, actions, list }: Readonly<DeckToolsOptions>) {
+function useDeckTools({
+  wide,
+  phoneActions,
+  showDeckTools,
+  showEmptyDeck,
+  practice,
+  actions,
+  list,
+}: Readonly<DeckToolsOptions>) {
   const [toolbarBottom, setToolbarBottom] = useState<number | null>(null);
   const heading = useDeckHeading(wide && showDeckTools, !showEmptyDeck);
 
@@ -777,7 +857,7 @@ function useDeckTools({ wide, phoneActions, showDeckTools, showEmptyDeck, action
             : heading.headerProps.headerClassName,
         headingAction: showEmptyDeck && <DeckHeadingActions {...actions} onAdd={undefined} />,
       },
-      studyPanel: !showEmptyDeck && <DeckStudyPanel {...actions} />,
+      studyPanel: !showEmptyDeck && <DeckStudyPanel {...actions} practice={practice} />,
       listTools: !showEmptyDeck && (
         <DeckListTools
           term={list.term}
@@ -798,13 +878,16 @@ function useDeckTools({ wide, phoneActions, showDeckTools, showEmptyDeck, action
         <DeckToolbar
           {...actions}
           {...list}
+          practice={practice}
           phoneActions={phoneActions}
           stickyBottom={toolbarBottom}
           onHeldBottomChange={setToolbarBottom}
         />
+        {practice && <PracticeSuggestionRow entry={practice} className="mb-3" />}
         {!phoneActions && (
-          <div className="mb-3">
+          <div className="mb-3 grid gap-2">
             <PasteCardsLink deckId={actions.deck.id} />
+            {practice && showsPracticeAction(practice) && <PracticeLink entry={practice} />}
           </div>
         )}
       </>
@@ -917,6 +1000,21 @@ function focusElement(target: FocusTarget, elements: FocusElements) {
 function cardAfterDeletion(cards: DeckCard[], cardId: string) {
   const index = cards.findIndex((card) => card.id === cardId);
   return (cards[index + 1] ?? cards[index - 1])?.id ?? null;
+}
+
+function PracticeLink({ entry }: Readonly<{ entry: PracticeEntry }>) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={(event) => entry.onOpen(event.currentTarget)}
+      className={`${deckToolGlass} inline-flex min-h-12 w-full max-w-full items-center gap-2 px-3 ${pillPaddingY} text-label font-semibold`}
+    >
+      <Target aria-hidden="true" className="size-5 shrink-0" />
+      <span className="min-w-0 flex-1 text-start wrap-anywhere">Focus practice</span>
+      <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+    </button>
+  );
 }
 
 function PasteCardsLink({ deckId }: Readonly<{ deckId: string }>) {

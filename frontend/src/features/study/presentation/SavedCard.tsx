@@ -8,20 +8,32 @@ import { useReviewDraftVisibility } from './useReviewDraftVisibility';
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { indigoGlassButton, neutralOutlineButton } from '../../../shared/ui/buttonStyles';
 
+type AttemptMode = RatingRequest['attemptMode'];
+
 type Props = {
   card: StudyCard;
   position: { index: number; total: number };
-  renderControls: (mode: RatingRequest['attemptMode']) => ReactNode;
+  positionLabel?: string;
+  renderControls: (mode: AttemptMode) => ReactNode;
+  measuredControls?: ReactNode;
+  renderRevealActions?: (showAnswer: (mode: AttemptMode) => void) => ReactNode;
 };
 
 type Attempt = { mode: 'ANSWERED'; answer: string } | { mode: 'SHOWN' };
 
-const compactRevealButton = 'min-w-0 grow basis-30 px-2.5! text-label! leading-tight!';
+export const compactRevealButton = 'min-w-0 grow basis-30 px-2.5! text-label! leading-tight!';
 const MAX_LEARNER_ANSWER = 175;
 const DRAFT_COUNT_THRESHOLD = 150;
 
 /** A saved attempt uses the same flip as the trial; rereading never changes its original mode or draft. */
-export function SavedCard({ card, position, renderControls }: Readonly<Props>) {
+export function SavedCard({
+  card,
+  position,
+  positionLabel,
+  renderControls,
+  measuredControls,
+  renderRevealActions,
+}: Readonly<Props>) {
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [draft, setDraft] = useState('');
   const [pasteTooLong, setPasteTooLong] = useState(false);
@@ -47,6 +59,8 @@ export function SavedCard({ card, position, renderControls }: Readonly<Props>) {
       showRecallHint={false}
       savedReview
       position={position}
+      positionLabel={positionLabel}
+      measuredControls={measuredControls}
       learnerAnswer={learnerAnswer}
       questionDetails={
         <details
@@ -99,30 +113,32 @@ export function SavedCard({ card, position, renderControls }: Readonly<Props>) {
           )}
         </details>
       }
-      renderRevealActions={(reveal) => (
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setAttempt({ mode: 'SHOWN' });
-              reveal();
-            }}
-            className={`${neutralOutlineButton} ${compactRevealButton}`}
-          >
-            I don’t know
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setAttempt({ mode: 'ANSWERED', answer: draft.trim() });
-              reveal();
-            }}
-            className={`${indigoGlassButton} ${compactRevealButton}`}
-          >
-            Show answer
-          </button>
-        </div>
-      )}
+      renderRevealActions={(reveal) => {
+        const showAnswer = (mode: AttemptMode) => {
+          setAttempt(mode === 'ANSWERED' ? { mode, answer: draft.trim() } : { mode });
+          reveal();
+        };
+        return (
+          renderRevealActions?.(showAnswer) ?? (
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => showAnswer('SHOWN')}
+                className={`${neutralOutlineButton} ${compactRevealButton}`}
+              >
+                I don’t know
+              </button>
+              <button
+                type="button"
+                onClick={() => showAnswer('ANSWERED')}
+                className={`${indigoGlassButton} ${compactRevealButton}`}
+              >
+                Show answer
+              </button>
+            </div>
+          )
+        );
+      }}
       ratingControls={attempt === null ? null : renderControls(attempt.mode)}
     />
   );

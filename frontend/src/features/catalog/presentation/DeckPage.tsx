@@ -12,7 +12,13 @@ import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpire
 import { DeckFailure, type Deck, type DeckList } from '../application/decks';
 import { useHasUnsavedDeckChanges } from './UnsavedDeckChanges';
 import { MoreCards } from './MoreCards';
-import { useDeckCards, usePendingDeckDeletion, useSearchesLoadedCards, type CardPages } from './useDecks';
+import {
+  useDeckCards,
+  usePendingDeckDeletion,
+  usePracticeSuggestions,
+  useSearchesLoadedCards,
+  type CardPages,
+} from './useDecks';
 import { useDeckSessionRecovery } from './useDeckSessionRecovery';
 import { useUrlSearch } from './useUrlSearch';
 import { usePageCursor } from '../../../shared/navigation/usePageCursor';
@@ -55,6 +61,8 @@ export function DeckPage() {
   const shownParams = term === urlTerm ? params : firstPageWith(params, 'q', term);
   const shownAfter = shownParams.get('after') ?? undefined;
   const cards = useDeckCards(profile.username, deckId, { after: shownAfter, search: term, dueOnly });
+  // Starts with the card read, so the suggestion row is ready when the deck first shows.
+  const practiceSuggestions = usePracticeSuggestions(profile.username, deckId);
   const client = useQueryClient();
   const editor = useDeckContent();
   const navigate = useNavigate();
@@ -109,6 +117,7 @@ export function DeckPage() {
         dueOnly={dueOnly}
         filter={deckDueFilter(deck, page.progress.dueCards, dueOnly, showDue)}
         unavailable={deckIsGone}
+        practiceSuggestions={practiceSuggestions}
         view={shownParams.toString()}
         term={term}
         onSearch={search.onSearch}

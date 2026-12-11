@@ -10,6 +10,7 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  Target,
 } from 'lucide-react';
 import {
   useContext,
@@ -29,6 +30,7 @@ import { DeckActionMenuHeading, DeckActionModal, deckActionMenuRow } from './Dec
 import { cardToolButton, deckToolGlass } from './CardListTools';
 import { DeckMoreMenu, type DeckSettingsControl } from './DeckMoreMenu';
 import { DueFilter, type DueFilterProps } from './DueFilter';
+import { PracticeSuggestionRow, practiceButton, showsPracticeAction, type PracticeEntry } from './PracticeEntry';
 import { typingInStudySide } from './useStudySidePlacement';
 import { LIBRARY_PATH, pasteCardsPath, reviewTopicPath } from '../../../shared/navigation/paths';
 import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
@@ -131,6 +133,7 @@ type DeckToolbarProps = {
   phoneActions?: boolean;
   selectableCards?: number;
   onSelectCards?: (trigger: HTMLButtonElement) => void;
+  practice?: PracticeEntry;
   savedSetBack?: string;
   savedReviewer?: boolean;
   stickyBottom: number | null;
@@ -180,6 +183,7 @@ type DeckStudyPanelProps = Omit<DeckStudyActionProps, 'wide'> & {
   settings: DeckSettingsControl;
   settingsButton: Ref<HTMLButtonElement>;
   about?: DisclosureControl;
+  practice?: PracticeEntry;
 };
 
 const studyPanelAction = `${glassOutlineSurface} pressable rounded-control text-accent inline-flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 px-1 pt-2.5 pb-1.5 text-center text-label font-semibold wrap-anywhere @min-[28.5rem]/study:flex-row @min-[28.5rem]/study:gap-2 @min-[28.5rem]/study:px-4 @min-[28.5rem]/study:pt-[calc(0.5rem-1px)] @min-[28.5rem]/study:pb-[calc(0.5rem+1px)] border`;
@@ -190,11 +194,29 @@ export function DeckStudyPanel({
   about,
   addButton,
   onAdd,
+  practice,
   ...study
 }: Readonly<DeckStudyPanelProps>) {
+  const practiceAction = practice && showsPracticeAction(practice);
   return (
     <div className="deck-study-panel @container/study grid gap-2">
-      <DeckStudyAction {...study} wide />
+      {/* Practice can appear after the first render, when the suggestions read answers. The wrapper keeps Start mounted
+      then, so a learner who already focused or tapped Start keeps it. */}
+      <div className={`grid gap-2 empty:hidden ${practiceAction ? 'grid-cols-[minmax(0,1fr)_auto]' : ''}`}>
+        <DeckStudyAction {...study} wide />
+        {practiceAction && (
+          <button
+            type="button"
+            aria-label="Focus practice"
+            aria-haspopup="dialog"
+            onClick={(event) => practice.onOpen(event.currentTarget)}
+            className={practiceButton}
+          >
+            <Target aria-hidden="true" className="size-5 shrink-0" />
+            Practice
+          </button>
+        )}
+      </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-2">
         {onAdd && (
           <button ref={addButton} type="button" onClick={onAdd} className={studyPanelAction}>
@@ -234,6 +256,7 @@ export function DeckStudyPanel({
           Settings
         </button>
       </div>
+      {practice && <PracticeSuggestionRow entry={practice} />}
     </div>
   );
 }
@@ -408,15 +431,17 @@ function moreActionsMenu({
   filter,
   selectableCards,
   onSelectCards,
+  practice,
   settings,
   settingsButton,
 }: Readonly<DeckToolbarProps>) {
-  const listOptions = Boolean(filter) || Boolean(onSelectCards && deck.cardCount > 0);
+  const listOptions = Boolean(filter) || Boolean(onSelectCards && deck.cardCount > 0) || Boolean(practice);
   if (!settings || !listOptions) return null;
   return (
     <DeckMoreMenu
       filter={filter}
       dueCards={progress?.dueCards ?? 0}
+      onFocusPractice={practice?.onOpen}
       onSelectCards={selectableCards ? onSelectCards : undefined}
       settings={settings}
       settingsButton={settingsButton}

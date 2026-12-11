@@ -1007,6 +1007,13 @@
   scroll-padding-block-start: min(6rem, 42%);
 }
 
+/* With a description and a search field above the list, the usual cap pushed the main action below the sheet on a
+   320 x 568 screen. The list also leaves 25rem for the rest of the sheet, but keeps 10rem on a landscape phone,
+   where the sheet scrolls. */
+.bulk-selection-group.bulk-selection-group-below-tools {
+  max-block-size: max(10rem, min(54dvh, 28rem, 100dvh - 25rem));
+}
+
 .bulk-selection-group .bulk-select-all-row {
   position: sticky;
   inset-block-start: 0;

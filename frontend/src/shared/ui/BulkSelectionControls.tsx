@@ -5,10 +5,12 @@ export type SelectionScope = 'view' | 'page' | 'loaded';
 
 const scopeSuffix = { view: ' in this view', page: ' on this page', loaded: ' currently loaded' };
 
-export type SelectionCountProps = Readonly<{ selectedCount: number; totalCount: number }>;
+/** Without a total, the count reads "2 selected", for a choice that spans more than the cards shown. */
+export type SelectionCountProps = Readonly<{ selectedCount: number; totalCount?: number }>;
 
 export function BulkSelectionCount({ selectedCount, totalCount }: SelectionCountProps) {
-  return <output className={bulkSelectionCount}>{`${selectedCount} of ${totalCount} selected`}</output>;
+  const count = totalCount === undefined ? selectedCount : `${selectedCount} of ${totalCount}`;
+  return <output className={bulkSelectionCount}>{`${count} selected`}</output>;
 }
 
 export function BulkSelectAll({

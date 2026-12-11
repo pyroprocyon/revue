@@ -69,6 +69,12 @@ export function pasteCardsPath(deckId: string): string {
   return fillPathParameter(PASTE_CARDS_ROUTE, 'deckId', deckId);
 }
 
+export const PRACTICE_ROUTE = browserRoutes.focusedPages.practice;
+
+export function practicePath(deckId: string): string {
+  return fillPathParameter(PRACTICE_ROUTE, 'deckId', deckId);
+}
+
 export const TODAY_PATH = browserRoutes.accountPages.today;
 export const REVIEW_PATH = browserRoutes.redirects.review;
 export const REVIEW_TOPIC_ROUTE = browserRoutes.focusedPages.reviewTopic;
