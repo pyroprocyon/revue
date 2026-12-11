@@ -98,6 +98,18 @@
     outline-offset: -4px;
   }
 }
+/* A 133 px label such as “Practice 18 of 20”, the 8 px gap and “Back to question” (159 px, 8 px of it
+   over the padding) need 292 px of strip in Chromium and WebKit. The saved review and practice strip has
+   288 px on a 360 px phone and 296 px from 23rem. */
+@media (width < 23rem) {
+  .review-switch-prefix {
+    display: none;
+  }
+  .review-switch-side {
+    display: inline-block;
+    text-transform: capitalize;
+  }
+}
 .review-reading {
   padding: 0.8rem var(--spacing-compact-gutter);
 }

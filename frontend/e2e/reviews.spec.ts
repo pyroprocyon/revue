@@ -530,6 +530,50 @@ test('saved ratings follow the full multiline answer on iPhone SE @student-journ
   await expect(page.locator('.study-layout > header')).toBeHidden();
 });
 
+test('the card strip keeps a long position and the side switch on one row on phones', async ({ page, pilot }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  pilot.addSaveableSet();
+  await signup(page, pilot.signupUrl);
+  await page.goto('/sets/published-test-set');
+  await page.getByRole('button', { name: 'Save to Library' }).click();
+  await expect(page.getByText('Saved to your Library')).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(await savedSetReviewPath(page));
+  await expect(page.getByRole('heading', { name: 'Test question', exact: true })).toBeFocused();
+  await page.evaluate(() => document.fonts.ready);
+  const questionStrip = page.locator('.review-front .review-strip');
+  const answerStrip = page.locator('.review-back .review-strip');
+  const backToQuestion = page.getByRole('button', { name: 'Back to question', exact: true });
+  const backToAnswer = page.getByRole('button', { name: 'Back to answer', exact: true });
+  const longestPositionLabel = 'Practice 18 of 20';
+  const showLongestPosition = () =>
+    page.locator('.review-side-label').evaluateAll((labels, longest) => {
+      for (const label of labels) if (label.textContent!.includes(' of ')) label.textContent = longest;
+    }, longestPositionLabel);
+  await showLongestPosition();
+  await expect(questionStrip, 'question side with the switch hidden').toHaveCSS('height', '48px');
+  await page.getByText('Write an answer', { exact: false }).click();
+  await page.getByLabel('Your answer (optional)').fill('A written answer shows the position on both sides');
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  await expect(page.getByRole('heading', { name: 'Test answer', exact: true })).toBeFocused();
+  await showLongestPosition();
+  for (const [width, height, answerSwitchText, questionSwitchText] of [
+    [320, 568, 'Answer', 'Question'],
+    [360, 740, 'Answer', 'Question'],
+    [375, 667, 'Back to answer', 'Back to question'],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(answerStrip, `answer side at ${width} px`).toHaveCSS('height', '48px');
+    await expect(backToQuestion).toHaveText(questionSwitchText, { useInnerText: true });
+    await backToQuestion.click();
+    await expect(page.getByRole('heading', { name: 'Test question', exact: true })).toBeFocused();
+    await expect(questionStrip, `question side at ${width} px`).toHaveCSS('height', '48px');
+    await expect(backToAnswer).toHaveText(answerSwitchText, { useInnerText: true });
+    await backToAnswer.click();
+    await expect(page.getByRole('heading', { name: 'Test answer', exact: true })).toBeFocused();
+  }
+});
+
 withVisibleScrollbars('Saved recall stays usable across widths and text sizes', async ({ page, pilot }) => {
   test.setTimeout(60_000);
   let ratings = 0;
