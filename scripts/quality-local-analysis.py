@@ -5,7 +5,8 @@ Only one checkout on the machine runs it at a time; a second one waits for its t
 
 The browser tests build their own app image from the working tree, so they run beside the checks instead of after
 them. The SonarQube scanner and the SonarQube for IDE scan start once lint, the backend tests and the frontend build
-have passed, while the unit and tooling tests still run.
+have passed, while the unit and tooling tests still run. The tooling tests run only when a script, hook, workflow or
+build file differs from main, or when Git cannot tell.
 Set REVUE_LOCAL_E2E_WORKERS to change the number of local browser test workers.
 """
 
@@ -30,7 +31,14 @@ BROWSER_INSTALL = ("bash", "../scripts/with-node.sh", "npx", "--no-install", "pl
 WITHOUT_REINSTALL = ("make", "--old-file=frontend-install")
 # The analyses read the compiled backend, and `build` rewrites files under frontend/ that the server scanner reads.
 CHECKS_BEFORE_ANALYSIS = (*WITHOUT_REINSTALL, "lint", "backend-test", "build")
-CHECKS_DURING_ANALYSIS = (*WITHOUT_REINSTALL, "frontend-test", "tooling-test")
+TOOLING_TEST = "tooling-test"
+CHECKS_DURING_ANALYSIS = (*WITHOUT_REINSTALL, "frontend-test", TOOLING_TEST)
+# Hosted CI runs the tooling tests on every PR. Locally they only repeat main's result unless their inputs changed.
+TOOLING_INPUT_FOLDERS = ("scripts/", ".githooks/", ".github/", "backend/config/release/")
+TOOLING_INPUT_FILES = {"Makefile", "Dockerfile", ".dockerignore", "compose.yaml", "sonar-project.properties",
+                       ".gitguardian.yaml", ".nvmrc", "frontend/package.json", "frontend/package-lock.json",
+                       "frontend/playwright.config.ts", "frontend/e2e/compose.yaml", "frontend/e2e/app-role.sql",
+                       "frontend/e2e/build-test-image.ts", "frontend/e2e/fixtures.ts"}
 IDE_SCAN = ("bash", "scripts/with-node.sh", "bash", "scripts/scan-sonar-ide.sh")
 BROWSER_STOP_SECONDS = 60
 MACHINE_LOCK = CACHE / "quality-gate.lock"
@@ -44,6 +52,34 @@ def load_server_analysis():
 
 
 server_analysis = load_server_analysis()
+
+
+def git_paths(*args):
+    result = subprocess.run(("git", *args), cwd=ROOT, capture_output=True, text=True)
+    return None if result.returncode else set(filter(None, result.stdout.split("\0")))
+
+
+def paths_changed_from_main():
+    base = subprocess.run(("git", "merge-base", "origin/main", "HEAD"), cwd=ROOT, capture_output=True, text=True)
+    if base.returncode:
+        return None
+    listings = (git_paths("diff", "--name-only", "--no-renames", "-z", base.stdout.strip()),
+                git_paths("ls-files", "--others", "--exclude-standard", "-z"))
+    if None in listings:
+        return None
+    return set().union(*listings)
+
+
+def changes_tooling(paths):
+    return paths is None or any(path.startswith(TOOLING_INPUT_FOLDERS) or path in TOOLING_INPUT_FILES
+                                for path in paths)
+
+
+def checks_during_analysis(changed_paths):
+    if changes_tooling(changed_paths):
+        return CHECKS_DURING_ANALYSIS
+    print("Skipping the tooling tests: no script, hook, workflow or build file changed from main.", flush=True)
+    return tuple(target for target in CHECKS_DURING_ANALYSIS if target != TOOLING_TEST)
 
 
 def browser_tests():
@@ -76,7 +112,7 @@ def run_checks_and_analyses(scan_output):
                                                       grace_seconds=BROWSER_STOP_SECONDS))
         with process_group(CHECKS_BEFORE_ANALYSIS, cwd=ROOT) as first_checks:
             succeed_alongside(first_checks, browser)
-        checks = running.enter_context(process_group(CHECKS_DURING_ANALYSIS, cwd=ROOT))
+        checks = running.enter_context(process_group(checks_during_analysis(paths_changed_from_main()), cwd=ROOT))
         output = running.enter_context(scan_output.open("w"))
         scan = running.enter_context(process_group(IDE_SCAN, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT))
         server_analysis.analyze(container)
