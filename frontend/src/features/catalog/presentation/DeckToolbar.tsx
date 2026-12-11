@@ -377,7 +377,7 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
       <div
         ref={bar}
         data-stuck={showBackBar || undefined}
-        className={`deck-toolbar z-10 -mx-1 mb-1 flex flex-wrap items-center gap-2 bg-page px-1 py-2 data-stuck:shadow-[0_1px_0_var(--color-line)] ${stickyBottom === null ? '' : 'sticky'}`}
+        className={`deck-toolbar z-10 -mx-1 mb-1 flex flex-wrap items-center gap-2 px-1 py-2 data-stuck:bg-page data-stuck:shadow-[0_1px_0_var(--color-line)] ${stickyBottom === null ? '' : 'sticky'}`}
       >
         {showBackBar && <DeckBackBar deck={deck} backTo={savedSetBack ?? LIBRARY_PATH} />}
         {tools}
@@ -523,22 +523,23 @@ function DeckAddMenu({
 }
 
 function useHeldAtStickyTop(
-  marker: RefObject<HTMLElement | null>,
+  watched: RefObject<HTMLElement | null>,
   bar: RefObject<HTMLElement | null>,
   stickyBottom: number | null,
 ) {
   const [held, setHeld] = useState(false);
   useEffect(() => {
-    const target = marker.current;
+    const target = watched.current;
     const element = bar.current;
     if (!target || !element || stickyBottom === null) return;
-    const offset = stickyTop(element);
-    const watcher = new IntersectionObserver(() => setHeld(target.getBoundingClientRect().top < offset), {
-      rootMargin: `${-offset}px 0px 0px 0px`,
+    const holdLine = stickyTop(element) + 1;
+    const watcher = new IntersectionObserver(() => setHeld(target.getBoundingClientRect().top < holdLine), {
+      rootMargin: `${-holdLine}px 0px 0px 0px`,
+      threshold: 1,
     });
     watcher.observe(target);
     return () => watcher.disconnect();
-  }, [marker, bar, stickyBottom]);
+  }, [watched, bar, stickyBottom]);
   return stickyBottom !== null && held;
 }
 
@@ -546,12 +547,14 @@ export function useDeckHeading(enabled: boolean, withCardTools: boolean) {
   const headerRef = useRef<HTMLDivElement>(null);
   const [bottom, setBottom] = useState<number | null>(null);
   useReportedHeldBottom(headerRef, setBottom, { enabled, holdWhileTyping: true });
+  const pinned = useHeldAtStickyTop(headerRef, headerRef, bottom);
+  const classNames = ['deck-heading'];
+  if (withCardTools) classNames.push('deck-heading-with-card-tools');
+  if (bottom !== null) classNames.push('sticky');
+  if (pinned) classNames.push('deck-heading-pinned');
   return {
     bottom,
-    headerProps: {
-      headerRef,
-      headerClassName: `deck-heading${withCardTools ? ' deck-heading-with-card-tools' : ''}${bottom === null ? '' : ' sticky'}`,
-    },
+    headerProps: { headerRef, headerClassName: classNames.join(' ') },
   };
 }
 

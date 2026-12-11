@@ -208,11 +208,16 @@
 }
 
 .deck-heading {
+  --deck-heading-top: max(0.5rem, var(--workspace-sticky-inset));
   z-index: 10;
   display: block;
-  top: max(0.5rem, var(--workspace-sticky-inset));
+  top: var(--deck-heading-top);
   padding-block-end: 0.875rem;
+}
+
+.deck-heading-pinned {
   background: var(--color-page);
+  box-shadow: 0 calc(-1 * var(--deck-heading-top)) 0 var(--color-page);
 }
 
 .deck-heading > .workspace-titlebar {
