@@ -1,0 +1,10 @@
+{
+  "cornerRadius": 0.38,
+  "gradientAngle": 145,
+  "gradientStops": [
+    { "offset": 0.35, "color": "#fff" },
+    { "offset": 0.75, "color": "#f2f1ff" },
+    { "offset": 1, "color": "#e8e7fb" }
+  ],
+  "ring": { "color": "#3730a3", "opacity": 0.12 }
+}
