@@ -71,3 +71,34 @@ test('a growing card field fits long text without a scrollbar', async ({ page })
   });
   expect(fit).toEqual({ hiddenText: 0, scrollbar: 0 });
 });
+
+test('an open deck dialog keeps the page behind it still and keeps its scrollbar space', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await openDeck(page, 20);
+  await page.addStyleTag({ content: 'html::-webkit-scrollbar { width: 16px; }' });
+  await expect(page.getByRole('list', { name: 'Cards', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => innerWidth - document.documentElement.clientWidth)).toBeGreaterThan(8);
+  await page.evaluate(() => window.scrollTo(0, 100));
+  // With the scrollbar space kept, the root reports no scrollbar, so measure the page's own width.
+  const pageBehind = () => page.evaluate(() => [window.scrollY, document.body.getBoundingClientRect().width]);
+  const before = await pageBehind();
+
+  await page.getByRole('button', { name: 'Add cards', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const box = (await dialog.boundingBox())!;
+  for (const y of [box.y / 2, box.y + 24]) {
+    await page.mouse.move(box.x + box.width / 2, y);
+    await page.mouse.wheel(0, 300);
+  }
+  await page.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  });
+  expect(await pageBehind()).toEqual(before);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+});

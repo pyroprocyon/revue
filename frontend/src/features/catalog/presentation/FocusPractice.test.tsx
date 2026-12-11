@@ -436,19 +436,23 @@ describe('Focus practice', () => {
     expect(router.state.location.pathname + router.state.location.search).toBe('/library/decks/7?q=what');
   });
 
-  it('shows the updated question with the answer hidden when a card changes before reveal', async () => {
+  it('reveals the answer without reading the card again, and a repeat shows the card as edited', async () => {
     const server = practiceServer();
     renderApp('/library/decks/7');
     await startPractice(await openSuggestions(), 2);
     await screen.findByRole('heading', { name: 'What is osmosis?' });
+    const reads = server.fetcher.mock.calls.length;
 
     server.edit('31');
     fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
-    expect(await screen.findByText('This card was edited, so here’s the updated question.')).toBeDefined();
-    expect(screen.getByRole('heading', { name: 'What is osmosis? (edited)' })).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Next card' })).toBeNull();
-    await revealAnswer();
+    expect(screen.getByRole('button', { name: 'Repeat later' })).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Answer 31' })).toBeDefined();
+    expect(server.fetcher.mock.calls).toHaveLength(reads);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Repeat later' }));
+    expect(await screen.findByRole('heading', { name: 'What does diffusion move?' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(await screen.findByRole('heading', { name: 'What is osmosis? (edited)' })).toBeDefined();
   });
 
   it('skips a card that left the deck and ends practice when the deck is gone', async () => {
@@ -457,14 +461,16 @@ describe('Focus practice', () => {
     await startPractice(await openSuggestions(), 2);
     await screen.findByRole('heading', { name: 'What is osmosis?' });
 
-    server.remove('31');
-    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
+    server.remove('32');
+    await revealAnswer();
+    fireEvent.click(screen.getByRole('button', { name: 'Repeat later' }));
     expect(await screen.findByText('A card you picked is no longer in this deck, so it was skipped.')).toBeDefined();
-    expect(await screen.findByRole('heading', { name: 'What does diffusion move?' })).toBeDefined();
-    expect(screen.getByText('Practice')).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'What is osmosis?' })).toBeDefined();
+    expect(screen.getByText('Practice 2 of 2')).toBeDefined();
 
     server.removeDeck();
-    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
+    await revealAnswer();
+    fireEvent.click(screen.getByRole('button', { name: 'Repeat later' }));
     expect(await screen.findByRole('heading', { name: 'This deck isn’t in your Library' })).toBeDefined();
     fireEvent.click(screen.getByRole('link', { name: 'Back to Library' }));
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Stop practice' })).toBeNull());
@@ -498,27 +504,27 @@ describe('Focus practice', () => {
     await startPractice(await openSuggestions(), 2);
     await screen.findByRole('heading', { name: 'What is osmosis?' });
 
-    const reveal = server.hold(/practice\/cards\/31$/);
-    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
-    await waitFor(() => expect(reveal.started).toBe(true));
+    const next = server.hold(/practice\/cards\/32$/);
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await waitFor(() => expect(next.started).toBe(true));
     fireEvent.click(screen.getByRole('link', { name: 'Stop practice' }));
     await screen.findByRole('region', { name: 'Suggested practice' });
-    await reveal.release();
-    expect(screen.queryByRole('heading', { name: 'Answer 31' })).toBeNull();
+    await next.release();
+    expect(screen.queryByRole('heading', { name: 'What does diffusion move?' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Stop practice' })).toBeNull();
 
     await startPractice(await openSuggestions(), 2);
     await screen.findByRole('heading', { name: 'What is osmosis?' });
-    const lateReveal = server.hold(/practice\/cards\/31$/);
-    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
-    await waitFor(() => expect(lateReveal.started).toBe(true));
+    const lateNext = server.hold(/practice\/cards\/32$/);
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await waitFor(() => expect(lateNext.started).toBe(true));
     server.switchLearner('other_learner');
     fireEvent.blur(window);
     announceSessionChange();
     fireEvent.focus(window);
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Stop practice' })).toBeNull());
-    await lateReveal.release(jsonResponse(200, osmosis));
-    expect(screen.queryByRole('heading', { name: 'Answer 31' })).toBeNull();
+    await lateNext.release(jsonResponse(200, diffusion));
+    expect(screen.queryByRole('heading', { name: 'What does diffusion move?' })).toBeNull();
   });
 
   it('reads the suggestions once when they answer before the card list', async () => {
@@ -582,28 +588,6 @@ describe('Focus practice', () => {
       'checked',
       true,
     );
-  });
-
-  it('keeps the question and tries again when the answer check fails', async () => {
-    const server = practiceServer();
-    renderApp('/library/decks/7');
-    await startPractice(await openSuggestions(), 2);
-    await screen.findByRole('heading', { name: 'What is osmosis?' });
-
-    const reveal = server.hold(/practice\/cards\/31$/);
-    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
-    await waitFor(() => expect(reveal.started).toBe(true));
-    await reveal.release(jsonResponse(503));
-    expect(await screen.findByText('The answer couldn’t load. Check your connection and try again.')).toBeDefined();
-    expect(screen.getByRole('heading', { name: 'What is osmosis?' })).toBeDefined();
-    expect(screen.queryByRole('heading', { name: 'Answer 31' })).toBeNull();
-
-    await revealAnswer();
-    expect(screen.getByRole('heading', { name: 'Answer 31' })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Next card' }));
-    await revealAnswer();
-    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
-    expect(await screen.findByRole('heading', { name: /^2\scards practiced$/ })).toBeDefined();
   });
 
   it('finishes with nothing practiced when every picked card left the deck', async () => {

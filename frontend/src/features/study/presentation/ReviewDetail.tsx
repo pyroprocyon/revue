@@ -1,4 +1,5 @@
 import { NativeDialog } from '../../../shared/ui/NativeDialog';
+import { openModalDialog } from '../../../shared/ui/openModalDialog';
 import { CardDetailContent, cardDetailLabel } from '../../../shared/ui/CardDetailContent';
 import { useCallback, useContext, useId, useLayoutEffect, useRef } from 'react';
 import { BookOpenText, X } from 'lucide-react';
@@ -70,7 +71,7 @@ export function CardDetails({
         ref={trigger}
         type="button"
         aria-haspopup="dialog"
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => openModalDialog(dialog.current)}
         className={detailButton}
       >
         <BookOpenText aria-hidden="true" className="size-4 shrink-0" />

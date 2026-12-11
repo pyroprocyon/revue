@@ -179,7 +179,7 @@ async function readPracticeCard(
   gateway: PracticeGateway,
   plan: PracticePlan,
   cardId: string,
-  signal?: AbortSignal,
+  signal: AbortSignal,
 ): Promise<DeckCard | null> {
   try {
     return await gateway.practiceCard(plan.username, plan.deckId, cardId, signal);
@@ -238,10 +238,6 @@ function PracticeStep({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  const [edited, setEdited] = useState<DeckCard | null>(null);
-  const [reveal, setReveal] = useState<'idle' | 'checking' | 'failed'>('idle');
-  const revealRead = useRef<AbortController | null>(null);
-  useEffect(() => () => revealRead.current?.abort(), []);
   const unavailable = question.data === null;
   const deckGone = isNotFound(question.error);
   const signedOut = isSignedOut(question.error);
@@ -251,7 +247,7 @@ function PracticeStep({
     else if (signedOut) onSignedOut(step);
   }, [unavailable, deckGone, signedOut, step, onUnavailable, onDeckGone, onSignedOut]);
 
-  const card = edited ?? question.data;
+  const card = question.data;
   if (!card) {
     if (!question.isError || deckGone || signedOut) {
       return (
@@ -273,69 +269,33 @@ function PracticeStep({
     );
   }
 
-  async function checkThenReveal(shown: DeckCard, showAnswer: () => void) {
-    if (revealRead.current) return;
-    const read = new AbortController();
-    revealRead.current = read;
-    setReveal('checking');
-    try {
-      const current = await readPracticeCard(gateway, plan, shown.id, read.signal);
-      if (read.signal.aborted || sessionSnapshot() !== plan.session) return;
-      setReveal('idle');
-      if (current === null) onUnavailable(step);
-      else if (current.contentVersion !== shown.contentVersion) setEdited(current);
-      else {
-        onRevealed(current.id);
-        showAnswer();
-      }
-    } catch (error) {
-      if (read.signal.aborted || sessionSnapshot() !== plan.session) return;
-      if (isNotFound(error)) onDeckGone(step);
-      else if (isSignedOut(error)) onSignedOut(step);
-      else setReveal('failed');
-    } finally {
-      if (revealRead.current === read) revealRead.current = null;
-    }
-  }
-
   const studyCard: StudyCard = { ...card, setTitle: plan.deckTitle, publisherName: null, version: 0 };
   const controls = <PracticeControls last={last} onRepeat={onRepeat} onNext={onNext} />;
   return (
-    <>
-      {edited && (
-        <output className="mb-3 block sm:mb-5">
-          <InlineWarning>This card was edited, so here’s the updated question.</InlineWarning>
-        </output>
+    <SavedCard
+      card={studyCard}
+      position={{ index: 0, total: 1 }}
+      positionLabel={label}
+      measuredControls={<PracticeControls last={last} onRepeat={() => undefined} onNext={() => undefined} />}
+      renderRevealActions={(showAnswer) => (
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" onClick={onSkip} className={`${neutralOutlineButton} ${compactRevealButton}`}>
+            Skip
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onRevealed(card.id);
+              showAnswer('ANSWERED');
+            }}
+            className={`${indigoGlassButton} ${compactRevealButton}`}
+          >
+            Show answer
+          </button>
+        </div>
       )}
-      <SavedCard
-        key={`${card.id}:${card.contentVersion}`}
-        card={studyCard}
-        position={{ index: 0, total: 1 }}
-        positionLabel={label}
-        measuredControls={<PracticeControls last={last} onRepeat={() => undefined} onNext={() => undefined} />}
-        renderRevealActions={(showAnswer) => (
-          <div className="grid gap-2">
-            {reveal === 'failed' && (
-              <ReadProblemMessage>The answer couldn’t load. Check your connection and try again.</ReadProblemMessage>
-            )}
-            <div className="flex flex-wrap gap-1.5">
-              <button type="button" onClick={onSkip} className={`${neutralOutlineButton} ${compactRevealButton}`}>
-                Skip
-              </button>
-              <button
-                type="button"
-                aria-busy={reveal === 'checking'}
-                onClick={() => void checkThenReveal(card, () => showAnswer('ANSWERED'))}
-                className={`${indigoGlassButton} ${compactRevealButton}`}
-              >
-                Show answer
-              </button>
-            </div>
-          </div>
-        )}
-        renderControls={() => controls}
-      />
-    </>
+      renderControls={() => controls}
+    />
   );
 }
 

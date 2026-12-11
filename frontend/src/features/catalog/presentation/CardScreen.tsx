@@ -1,4 +1,5 @@
 import { NativeDialog } from '../../../shared/ui/NativeDialog';
+import { openModalDialog } from '../../../shared/ui/openModalDialog';
 import { ChevronLeft } from 'lucide-react';
 import {
   createContext,
@@ -62,14 +63,7 @@ export function CardScreen({
       return;
     }
     if (element.open) return;
-    const showScreen = () => {
-      if (element.open) return;
-      element.toggleAttribute(
-        'data-preserve-scrollbar-gutter',
-        window.innerWidth > document.documentElement.clientWidth,
-      );
-      element.showModal();
-    };
+    const showScreen = () => openModalDialog(element);
     // A turned tablet can move an open form here while a discard prompt is showing. Opening on top would
     // hide that prompt, so the screen waits for it to close.
     const prompt = [...document.querySelectorAll('dialog')].find((other) => other !== element && other.open);
