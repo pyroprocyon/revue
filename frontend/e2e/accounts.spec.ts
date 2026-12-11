@@ -314,15 +314,15 @@ test('public account and policy pages keep one contact route without account coo
 
 test('privacy details and contact remain reachable with a keyboard and enlarged text', async ({ page }) => {
   await page.goto('/privacy');
-  await expect(page.getByText(/We save your reviewers, ratings, study dates, and review schedules/)).toBeVisible();
+  await expect(page.getByText(/We save your reviewers, ratings, study dates and review schedules/)).toBeVisible();
   const details = page.locator('details');
   await expect(details).not.toHaveAttribute('open');
   await details.locator('summary').focus();
   await page.keyboard.press('Enter');
   await expect(details).toHaveAttribute('open', '');
-  await expect(details).toContainText('There’s no automatic deletion.');
-  await expect(details).toContainText('Service providers host the app, store account and Library data');
-  await expect(details).toContainText('Hosting records may include your IP address');
+  await expect(details).toContainText('We keep your data while your account exists.');
+  await expect(details).toContainText('Service providers host Revue, store your data and run our support inbox.');
+  await expect(details).toContainText('They may see your IP address');
   await expect(details).not.toContainText(/Render|Neon|Google/);
   const content = page.getByRole('main');
   expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
