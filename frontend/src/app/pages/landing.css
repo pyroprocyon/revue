@@ -114,8 +114,8 @@
   margin: 0;
   border-radius: var(--radius-control);
   padding: .5rem .75rem;
-  font-size: .9375rem;
-  font-weight: 650;
+  font-size: var(--text-label);
+  font-weight: var(--font-weight-strong);
   color: var(--color-ink);
   overflow-wrap: anywhere;
 }
@@ -207,7 +207,7 @@
 .landing-appearance-title {
   margin: .375rem .75rem .375rem;
   font-size: var(--text-caption);
-  font-weight: 650;
+  font-weight: var(--font-weight-strong);
   color: var(--color-muted);
 }
 
@@ -249,7 +249,7 @@
   max-inline-size: 34ch;
   margin-inline: auto;
   font-size: 1.125rem;
-  font-weight: 650;
+  font-weight: var(--font-weight-strong);
   line-height: 1.35;
   letter-spacing: -.017em;
   text-wrap: balance;
@@ -838,7 +838,7 @@
   }
 
   .landing-sample-rating > p {
-    font-size: 1.0625rem;
+    font-size: var(--text-body);
     padding: .625rem 1rem;
   }
 
@@ -862,7 +862,7 @@
   }
 
   .landing-benefits li {
-    font-size: 1.0625rem;
+    font-size: var(--text-body);
   }
 
   .landing-benefits li > div {

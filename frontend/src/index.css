@@ -1208,6 +1208,7 @@
   --text-title: min(1.75rem, 0.75rem + 7vw);
   --text-title--line-height: 1.2;
   --font-weight-title: 840;
+  --font-weight-strong: 650;
   --tracking-title: -0.039em;
   --text-section: 1.25rem;
   --text-section--line-height: 1.35;
@@ -2287,7 +2288,7 @@
   corner-shape: squircle;
   font-size: var(--text-label);
   line-height: var(--text-label--line-height);
-  font-weight: 650;
+  font-weight: var(--font-weight-strong);
   color: var(--color-muted);
   overflow-wrap: anywhere;
 }
@@ -2584,7 +2585,7 @@
   min-width: var(--spacing-target-fixed);
   min-height: var(--spacing-target-fixed);
   padding-inline: 0.75rem;
-  font-weight: 650;
+  font-weight: var(--font-weight-strong);
   color: var(--color-muted);
 }
 
