@@ -16,8 +16,11 @@ export function SampleCard() {
       >
         Sample card
       </figcaption>
-      <span aria-hidden="true" className="landing-sample-leaf landing-sample-leaf-lavender" />
-      <span aria-hidden="true" className="landing-sample-leaf landing-sample-leaf-blue" />
+      <span
+        aria-hidden="true"
+        className="sample-leaf sample-leaf-lavender landing-sample-leaf landing-sample-leaf-lavender"
+      />
+      <span aria-hidden="true" className="sample-leaf sample-leaf-blue landing-sample-leaf landing-sample-leaf-blue" />
       <p className="landing-sample-question font-extrabold tracking-tight text-balance">
         Why do we see lightning before hearing thunder?
       </p>

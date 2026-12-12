@@ -3,8 +3,9 @@ import { ChevronRight } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { deckCollectionLink, type CollectionItem, type CollectionLinkItem } from './collectionItem';
-import { CollectionMetadata, CollectionTitle } from './CollectionPreviewParts';
+import { CollectionMetadata, CollectionTitle, DueCountBadge } from './CollectionPreviewParts';
 import { useCollectionLayoutVisible } from './useCollectionLayoutVisible';
+import { useDueCount } from '../../../shared/product/dueCounts';
 
 type OpenCollection = (event: MouseEvent<HTMLAnchorElement>) => void;
 const collectionLabels = { subjects: 'Subjects', topics: 'Topics' };
@@ -30,6 +31,7 @@ export function CollectionTiles({
   onRestoreFocus,
   onNearEnd,
   deckActions,
+  alwaysShown = false,
 }: Readonly<{
   items: readonly CollectionLinkItem[];
   onOpen: OpenCollection;
@@ -38,6 +40,7 @@ export function CollectionTiles({
   onRestoreFocus?: (link: HTMLAnchorElement) => void;
   onNearEnd?: () => void;
   deckActions?: (item: CollectionLinkItem) => ReactNode;
+  alwaysShown?: boolean;
 }>) {
   const grid = useRef<HTMLUListElement>(null);
   const toFocus = useRef<HTMLAnchorElement>(null);
@@ -64,7 +67,7 @@ export function CollectionTiles({
     <ul
       ref={grid}
       aria-label={kind && collectionLabels[kind]}
-      className="collection-grid hidden auto-rows-fr grid-cols-2 gap-4 @min-[64rem]/workspace:grid"
+      className={`collection-grid auto-rows-fr gap-4 ${alwaysShown ? 'grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]' : 'hidden grid-cols-2 @min-[40rem]/workspace:grid @min-[80rem]/workspace:grid-cols-3'}`}
     >
       {visible &&
         items.map((item) => (
@@ -95,6 +98,7 @@ function CollectionTile({
   actions?: ReactNode;
 }>) {
   const countId = useId();
+  const due = useDueCount(item.topic);
   return (
     <li className={`min-w-0 ${actions ? 'relative' : ''} ${item.archived ? '' : 'pearl-tile-drop'}`}>
       <Link
@@ -108,14 +112,24 @@ function CollectionTile({
         onClick={onOpen}
         className={`pressable flex h-full min-h-24 min-w-0 flex-col justify-between gap-3 rounded-control px-5 py-4 ${item.archived ? 'bg-subtle text-muted' : 'pearl-tile pearl-card-tinted-wash'}`}
       >
-        {item.icon}
+        <DueBadge due={due}>{item.icon}</DueBadge>
         <CollectionTitle as={kind ? 'h2' : 'h3'} title={item.title} />
         <div className="flex items-center justify-between gap-2">
-          <CollectionMetadata item={item} id={countId} />
+          <CollectionMetadata item={item} id={countId} due={due} />
           <ChevronRight aria-hidden="true" className="collection-arrow size-5 shrink-0 text-accent" />
         </div>
       </Link>
       {actions}
     </li>
+  );
+}
+
+function DueBadge({ due, children }: Readonly<{ due: number; children: ReactNode }>) {
+  if (due === 0) return children;
+  return (
+    <span className="relative self-start">
+      {children}
+      <DueCountBadge due={due} />
+    </span>
   );
 }

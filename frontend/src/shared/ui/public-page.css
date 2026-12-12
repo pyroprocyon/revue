@@ -34,7 +34,6 @@
 .public-page-column {
   --page-gutter: max(var(--public-page-gutter), var(--phone-edge-gutter));
   width: 100%;
-  max-width: calc(84rem + 2 * var(--page-gutter));
   margin-inline: auto;
 }
 
@@ -116,8 +115,12 @@
 }
 
 @media (width >= 80rem) {
+  .public-page-column {
+    max-width: calc(var(--container-content) + 2 * var(--page-gutter));
+  }
+
   .public-page-surface {
-    --public-page-gutter: min(3.5rem, 56px);
+    --public-page-gutter: var(--spacing-wide-gutter);
     --public-page-top: 3rem;
     --public-page-gap: 2rem;
     --public-card-padding: 1.625rem;

@@ -1,28 +1,23 @@
 import { Ellipsis, SlidersHorizontal, SquareCheckBig, Target } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from 'react';
 import { IconButton } from '../../../shared/ui/IconButton';
-import { SegmentedChoice } from '../../../shared/ui/SegmentedChoice';
 import { isTextEntryField } from '../../../shared/ui/textEntryField';
+import { assignRef } from '../../../shared/ui/assignRef';
 import { useCloseWhenOutside } from '../../../shared/ui/useCloseWhenOutside';
 import { visibleViewportEdges } from '../../../shared/ui/useSoftwareKeyboard';
 import { cardToolButton } from './CardListTools';
-import { deckActionMenuDivider, deckActionMenuRow } from './DeckActionModal';
-import { dueChoices, type DueFilterProps } from './DueFilter';
+import { deckActionMenuRow } from './DeckActionModal';
 
 export type DeckSettingsControl = { id: string; open: boolean; onToggle: () => void; label?: string };
 
 const menuItem = `${deckActionMenuRow.addCards} w-full text-ink`;
 
 export function DeckMoreMenu({
-  filter,
-  dueCards,
   onFocusPractice,
   onSelectCards,
   settings,
   settingsButton,
 }: Readonly<{
-  filter?: DueFilterProps;
-  dueCards: number;
   onFocusPractice?: (trigger: HTMLButtonElement) => void;
   onSelectCards?: (trigger: HTMLButtonElement) => void;
   settings: DeckSettingsControl;
@@ -33,7 +28,6 @@ export function DeckMoreMenu({
   const trigger = useRef<HTMLButtonElement | null>(null);
   const menu = useRef<HTMLDivElement>(null);
   const menuId = useId();
-  const showingDueOnly = filter?.dueOnly ?? false;
   useCloseWhenOutside(open, container, setOpen);
   useMenuInsideRow(open, container, menu);
   useOpenMenuInView(open, menu);
@@ -58,7 +52,7 @@ export function DeckMoreMenu({
           trigger.current = button;
           assignRef(settingsButton, button);
         }}
-        label={showingDueOnly ? 'More actions, showing due cards only' : 'More actions'}
+        label="More actions"
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen(!open)}
@@ -66,9 +60,6 @@ export function DeckMoreMenu({
         className={`${cardToolButton} relative`}
       >
         <Ellipsis aria-hidden="true" className="size-5" />
-        {showingDueOnly && (
-          <span aria-hidden="true" className="absolute end-0.5 top-0.5 size-3 rounded-full bg-due ring-2 ring-page" />
-        )}
       </IconButton>
       <div ref={menu} id={menuId} hidden={!open} className="library-actions-menu deck-more-menu">
         {onFocusPractice && (
@@ -86,30 +77,6 @@ export function DeckMoreMenu({
             <Target aria-hidden="true" className="size-4 shrink-0" />
             Focus practice
           </button>
-        )}
-        {filter && (
-          <>
-            <fieldset className="card-scope-options grid">
-              <legend className="px-3 pt-1 pb-0.5 text-support font-semibold text-muted">Show</legend>
-              {dueChoices.map((choice) => (
-                <SegmentedChoice
-                  key={choice.label}
-                  selected={filter.dueOnly === choice.dueOnly}
-                  className={`${menuItem} aria-pressed:bg-accent-soft aria-pressed:text-accent-strong`}
-                  onKeyDown={closeOnEscape}
-                  onClick={() =>
-                    closeThen(() => {
-                      if (filter.dueOnly !== choice.dueOnly) filter.onChange(choice.dueOnly);
-                    })
-                  }
-                >
-                  <span className="flex-1">{choice.label}</span>{' '}
-                  {choice.dueOnly && <span className="text-support font-semibold text-muted">{dueCards}</span>}
-                </SegmentedChoice>
-              ))}
-            </fieldset>
-            <div className={`${deckActionMenuDivider} mb-1`} />
-          </>
         )}
         {onSelectCards && (
           <button
@@ -200,9 +167,4 @@ function keepMenuInsideRow(button: HTMLElement, list: HTMLElement, row: HTMLElem
   const rowEnd = row.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(row).paddingRight);
   const overflow = button.getBoundingClientRect().left + list.offsetWidth - rowEnd;
   list.style.setProperty('--more-menu-start', `${Math.min(0, -overflow)}px`);
-}
-
-function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
-  if (typeof ref === 'function') ref(value);
-  else if (ref) ref.current = value;
 }

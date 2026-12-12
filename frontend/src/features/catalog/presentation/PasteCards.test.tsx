@@ -155,6 +155,39 @@ describe('paste import', () => {
     expect(await screen.findByRole('button', { name: /^What is a strait\?/ })).toBeDefined();
   });
 
+  it('beside the text on a tablet, keeps the cards and the text in step and imports without a preview step', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(min-width: 40rem)',
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const server = fakeDeckServer();
+    renderApp(pastePage);
+    await paste(MIXED_PASTE);
+    const field = screen.getByRole('textbox', { name: 'Questions and answers' }) as HTMLTextAreaElement;
+
+    expect(await screen.findByText(/^3\s+cards found · tap one to edit it$/)).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Preview/ })).toBeNull();
+    fireEvent.click(previewRow(/^Card 2, What is a strait\?/));
+    fireEvent.change(screen.getByLabelText('Answer'), { target: { value: 'A narrow channel of water.' } });
+    expect(field.value).toContain('Q: What is a strait?\nA: A narrow channel of water.');
+
+    fireEvent.change(field, {
+      target: { value: `${field.value}\n\nWhat is a peninsula?\nLand almost surrounded by water.` },
+    });
+    expect(screen.getByText(/^4\s+cards found · tap one to edit it$/)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: `Import ${count(4, 'cards')}` }));
+
+    expect(await screen.findByText('4 cards imported.')).toBeDefined();
+    expect(server.imports[0]?.cards).toEqual([
+      { question: 'What is an archipelago?', answer: 'A group of islands.' },
+      { question: 'What is a strait?', answer: 'A narrow channel of water.' },
+      { question: 'What is an isthmus?', answer: 'A narrow strip of land.' },
+      { question: 'What is a peninsula?', answer: 'Land almost surrounded by water.' },
+    ]);
+  });
+
   it('on a wide screen shows the chosen card beside the list, moved by arrow keys, and opens the card to fix there', async () => {
     wideLayout();
     const server = fakeDeckServer();

@@ -39,6 +39,7 @@ export function SavedCard({
   const [pasteTooLong, setPasteTooLong] = useState(false);
   const draftFeedbackId = useId();
   const editorRef = useRef<HTMLDetailsElement>(null);
+  const [startsOpen] = useState(() => window.matchMedia?.('(width >= 40rem) and (height >= 52rem)').matches ?? false);
   const learnerAnswer = attempt?.mode === 'ANSWERED' ? attempt.answer : '';
   const showDraftCount = !pasteTooLong && draft.length >= DRAFT_COUNT_THRESHOLD;
   useReviewDraftVisibility(editorRef, attempt === null);
@@ -65,6 +66,7 @@ export function SavedCard({
       questionDetails={
         <details
           ref={editorRef}
+          open={startsOpen}
           className="review-draft-panel tonal-control-gradient rounded-control border border-line bg-accent-soft text-left"
         >
           <summary

@@ -69,7 +69,7 @@ export type DeckCardPage = {
   dueCardIds: string[];
   nextCursor: string | null;
 };
-export type DeckCardQuery = { after?: string; search?: string; dueOnly?: boolean };
+export type DeckCardQuery = { after?: string; search?: string };
 
 export const MAX_PRACTICE_CARDS = 5;
 /** A suggested card and its latest scheduled rating on the current text: Missed (AGAIN) or Hard. */

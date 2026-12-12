@@ -145,11 +145,10 @@ public class DeckController {
     @GetMapping("/api/v1/decks/{id}/cards")
     DeckService.CardPage cards(
         @PathVariable long id,
-        @RequestParam(defaultValue = "0") long after,
+        @RequestParam(defaultValue = "") String after,
         @RequestParam(defaultValue = "20") int limit,
-        @RequestParam(name = "q", defaultValue = "") String search,
-        @RequestParam(defaultValue = "false") boolean due) {
-        return decks.cards(id, after, limit, search, due);
+        @RequestParam(name = "q", defaultValue = "") String search) {
+        return decks.cards(id, after, limit, search);
     }
 
     @GetMapping("/api/v1/decks/{id}/practice/suggestions")

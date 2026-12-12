@@ -1,9 +1,6 @@
-import { createContext, useContext, useLayoutEffect, useState, type RefObject } from 'react';
-
-export const CollectionStackContext = createContext(false);
+import { useLayoutEffect, useState, type RefObject } from 'react';
 
 export function useCollectionLayoutVisible(container: RefObject<HTMLElement | null>) {
-  const stack = useContext(CollectionStackContext);
   const [visible, setVisible] = useState(false);
   useLayoutEffect(() => {
     const element = container.current;
@@ -13,6 +10,6 @@ export function useCollectionLayoutVisible(container: RefObject<HTMLElement | nu
     const observer = new ResizeObserver(([entry]) => setVisible(entry.contentRect.width > 0));
     observer.observe(element);
     return () => observer.disconnect();
-  }, [container, stack]);
+  }, [container]);
   return visible;
 }

@@ -55,13 +55,12 @@ final class JdbcCardBrowser {
         left join lateral (
             select c.id, c.question, c.answer, c.explanation, c.memory_hook, c.source, c.content_version, st.due
             from studied st join cards c on c.id = st.id
-            where %s and c.id > :after
+            where %s and (not st.due, st.id) > (not cast(:afterDue as boolean), :after)
                 and (cast(:search as text) = '' or strpos(lower(c.question), lower(:search)) > 0
                     or strpos(lower(c.answer), lower(:search)) > 0)
-                and (not cast(:dueOnly as boolean) or st.due)
-            order by st.id limit :limit
+            order by not st.due, st.id limit :limit
         ) c on true
-        order by c.id
+        order by not c.due, c.id
         """;
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -86,9 +85,9 @@ final class JdbcCardBrowser {
         var parameters = new MapSqlParameterSource().addValue("learner", learner)
             .addValue("id", id)
             .addValue("search", query.search())
+            .addValue("afterDue", query.afterDueCard())
             .addValue("after", query.afterCardId())
             .addValue("limit", query.limit())
-            .addValue("dueOnly", query.dueOnly())
             .addValue("today", query.today())
             .addValue(JdbcReviewStore.NOW_PARAMETER, clock.instant().atOffset(ZoneOffset.UTC))
             .addValue(JdbcReviewStore.DEFAULT_LIMIT_PARAMETER, ReviewStore.DEFAULT_DAILY_NEW_CARD_LIMIT);

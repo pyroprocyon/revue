@@ -2,7 +2,9 @@ import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
 import { EmptyStatePanel } from '../../../shared/ui/EmptyStatePanel';
 import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
-import { useContext, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useDueCounts } from '../../../shared/product/dueCounts';
+import { decksMostDueFirst } from './collectionOrder';
 import { Plus } from 'lucide-react';
 import { Link, useOutletContext } from 'react-router';
 import { DeckFailure, type Deck } from '../application/decks';
@@ -132,7 +134,9 @@ function DeckList({
   const pausedCount = decks.filter((deck) => deck.archived).length;
   const group = pausedCount > 0 ? (returnGroup ?? deckGroup) : 'active';
   const term = search.trim().toLowerCase();
-  const found = term ? decks.filter((deck) => deck.title.toLowerCase().includes(term)) : decks;
+  const { counts } = useDueCounts();
+  const ordered = useMemo(() => decksMostDueFirst(decks, counts), [decks, counts]);
+  const found = term ? ordered.filter((deck) => deck.title.toLowerCase().includes(term)) : ordered;
   const matches = found.filter((deck) => groupOf(deck) === group);
   const otherGroupMatches = found.length - matches.length;
   const startIndex = Math.max(

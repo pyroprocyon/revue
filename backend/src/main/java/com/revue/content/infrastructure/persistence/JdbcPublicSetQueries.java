@@ -1,6 +1,8 @@
 package com.revue.content.infrastructure.persistence;
 
+import com.revue.content.application.LinkTeaser;
 import com.revue.content.application.PublicSetQueries;
+import com.revue.content.application.PublicSetService;
 import com.revue.content.application.TrialCards;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -11,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.SimplePropertyRowMapper;
@@ -34,7 +37,7 @@ class JdbcPublicSetQueries implements PublicSetQueries {
         + " and not s.save_allowed and s.set_key in (:keys) order by s.title, s.id";
     private static final String REVIEWERS = OVERVIEW_FIELDS + """
         , greatest(s.updated_at, (select max(c.updated_at) from cards c where c.set_id = s.id)) as last_modified,
-            first_cards.question as sample_question, first_cards.content_key, first_cards.question,
+            cast(null as text) as sample_question, first_cards.content_key, first_cards.question,
             first_cards.answer, first_cards.explanation, first_cards.source
         from sets s
         left join lateral (
@@ -130,7 +133,26 @@ class JdbcPublicSetQueries implements PublicSetQueries {
 
         Reviewer reviewer() {
             var trial = new TrialCards(overview.title(), overview.publisherName(), firstCards);
-            return new Reviewer(overview, trial, lastModified);
+            return new Reviewer(withSampleQuestion(), trial, lastModified);
+        }
+
+        private Overview withSampleQuestion() {
+            if (firstCards.size() < PublicSetService.TRIAL_CARD_COUNT) {
+                return overview;
+            }
+            int teaser = LinkTeaser.cardIndex(overview.id());
+            int pick = ThreadLocalRandom.current().nextInt(1, firstCards.size() - 1);
+            var sample = firstCards.get(pick < teaser ? pick : pick + 1);
+            return new Overview(
+                overview.id(),
+                overview.setKey(),
+                overview.title(),
+                overview.description(),
+                overview.publisherName(),
+                overview.subject(),
+                overview.cardCount(),
+                overview.saveAllowed(),
+                sample.question());
         }
     }
 }

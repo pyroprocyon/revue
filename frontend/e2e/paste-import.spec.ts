@@ -160,15 +160,18 @@ test.describe('on a touch screen', () => {
     expect(await deckCardCount(page)).toEqual([3]);
   });
 
-  test('the first tablet paste preview field clears the keyboard in both viewport modes', async ({ page, pilot }) => {
+  test('a card opened beside the tablet paste text stays above the keyboard in both viewport modes', async ({
+    page,
+    pilot,
+  }) => {
     const tablet = { width: 768, height: 1024 };
     await page.setViewportSize(tablet);
     await signup(page, pilot.signupUrl);
     await createDeckAndOpenPaste(page, 'Tablet preview');
+    await page.getByLabel('Questions and answers').fill('What is an archipelago?\nA group of islands.');
+    await page.getByRole('button', { name: /^Card 1, What is an archipelago\?/ }).tap();
+    const answer = page.getByRole('textbox', { name: 'Answer', exact: true });
     for (const visualOnly of [true, false]) {
-      await previewPaste(page, 'What is an archipelago?\nA group of islands.');
-      const pane = page.getByRole('region', { name: 'Selected card' });
-      const answer = pane.getByRole('textbox', { name: 'Answer', exact: true });
       await answer.tap();
       if (visualOnly) {
         await page.evaluate(() => {
@@ -183,28 +186,24 @@ test.describe('on a touch screen', () => {
         .poll(() =>
           answer.evaluate((input) => {
             const viewport = window.visualViewport!;
-            const pane = input.closest('section')!.getBoundingClientRect();
             const label = (input as HTMLTextAreaElement).labels![0].getBoundingClientRect();
             return (
-              label.top >= Math.max(viewport.offsetTop, pane.top) &&
-              input.getBoundingClientRect().bottom <= Math.min(viewport.offsetTop + viewport.height, pane.bottom)
+              label.top >= viewport.offsetTop &&
+              input.getBoundingClientRect().bottom <= viewport.offsetTop + viewport.height
             );
           }),
         )
         .toBe(true);
       await expect(answer).toBeFocused();
-      await answer.fill('A group of islands surrounded by water.');
       await page.evaluate(() => {
         Reflect.deleteProperty(window.visualViewport!, 'height');
         window.visualViewport!.dispatchEvent(new Event('resize'));
       });
       await page.setViewportSize(tablet);
-      if (visualOnly) await page.getByRole('button', { name: 'Edit text', exact: true }).click();
-      else {
-        await page.getByRole('button', { name: 'Import 1 card', exact: true }).click();
-        await expect(page.getByText('1 card imported.', { exact: true })).toBeVisible();
-      }
     }
+    await answer.fill('A group of islands surrounded by water.');
+    await page.getByRole('button', { name: 'Import 1 card', exact: true }).click();
+    await expect(page.getByText('1 card imported.', { exact: true })).toBeVisible();
   });
 
   test('the inline paste preview adjusts when the primary pointer changes', async ({ page, pilot }) => {
@@ -711,69 +710,58 @@ test('a long answer keeps its correction guidance visible in a short enlarged vi
   await expect(page.getByText(/^1\scard imported\.$/)).toBeVisible();
 });
 
-test('on a tablet the preview shows the chosen card beside the list and keeps the primary action in reach', async ({
+test('on a tablet the example waits beside the empty text, then the found cards replace it, open in place to fix, and keep the text in step', async ({
   page,
   pilot,
 }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await signup(page, pilot.signupUrl);
   await createDeckAndOpenPaste(page, 'Tablet preview');
-  await previewPaste(page, MIXED_PASTE);
-
-  const selectedCard = page.getByRole('region', { name: 'Selected card' });
-  await expect(selectedCard.getByRole('heading', { name: 'Card 2 of 3' })).toBeVisible();
-  const openedCard = page.getByRole('button', { name: /^Card 3, What is an isthmus/ });
-  await openedCard.click();
-  await expect(selectedCard.getByRole('heading', { name: 'Card 3 of 3' })).toBeVisible();
-  const activeRail = await openedCard.evaluate((row) => {
-    const rail = getComputedStyle(row, '::before');
-    return { width: rail.inlineSize, opacity: rail.opacity };
-  });
-  expect(activeRail).toEqual({ width: '2px', opacity: '1' });
-  const fix = page.getByRole('button', { name: /^Fix 1\scard$/ });
-  await expect(fix).toBeInViewport({ ratio: 1 });
-  const editor = (await selectedCard.boundingBox())!;
-  const action = (await fix.boundingBox())!;
-  expect(action.y - (editor.y + editor.height)).toBeCloseTo(24, 0);
-  expect(action.x + action.width).toBeCloseTo(editor.x + editor.width, 0);
+  const text = page.getByLabel('Questions and answers');
+  const waiting = page.getByRole('region', { name: 'Your cards show up here' });
+  await expect(waiting).toBeVisible();
+  await expect(waiting.getByText(/^What is an archipelago\?/)).toBeVisible();
+  await expect(page.getByText('Example and other formats', { exact: true })).toHaveCount(0);
+  const [emptyText, pane] = await Promise.all([text.boundingBox(), waiting.boundingBox()]);
+  expect(pane!.x).toBeGreaterThan(emptyText!.x + emptyText!.width);
+  await text.fill(MIXED_PASTE);
+  await expect(waiting).toHaveCount(0);
+  await expect(page.getByText(/^3\scards found · tap one to edit it$/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Preview / })).toHaveCount(0);
+  const strait = page.getByRole('button', { name: /^Card 2, What is a strait\?/ });
+  const [textBox, row] = await Promise.all([text.boundingBox(), strait.boundingBox()]);
+  expect(row!.x).toBeGreaterThan(textBox!.x + textBox!.width);
+  await strait.click();
+  await page
+    .getByRole('textbox', { name: 'Answer', exact: true })
+    .fill('A narrow channel connecting two bodies of water.');
+  await expect(text).toHaveValue(/Q: What is a strait\?\nA: A narrow channel connecting two bodies of water\./);
+  const importCards = page.getByRole('button', { name: 'Import 3 cards', exact: true });
+  await expect(importCards).toBeInViewport({ ratio: 1 });
   expect(await hasSidewaysScroll(page)).toBe(false);
-
-  await fix.click();
-  const answer = selectedCard.getByRole('textbox', { name: 'Answer', exact: true });
-  await expect(answer).toBeFocused();
-  await answer.fill('A narrow channel connecting two bodies of water.');
-  await page.getByRole('button', { name: 'Import 3 cards', exact: true }).click();
+  await importCards.click();
   await expect(page.getByText('3 cards imported.', { exact: true })).toBeVisible();
 });
 
-test('paste entry and empty preview center their tablet panels below the workspace heading', async ({
-  page,
-  pilot,
-}) => {
+test('paste text keeps its place on a tablet when the found cards appear beside it', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 952, height: 1024 });
   await signup(page, pilot.signupUrl);
   await createDeckAndOpenPaste(page, 'Tablet paste');
   const form = page.locator('form').filter({ has: page.getByLabel('Questions and answers') });
-  const main = (await page.getByRole('main').boundingBox())!;
-  const [gutter, entry, entryHeading] = await Promise.all([
+  const [gutter, before, heading] = await Promise.all([
     page.locator('.workspace-page').boundingBox(),
     form.boundingBox(),
     page.getByRole('heading', { name: 'Paste cards', level: 1 }).boundingBox(),
   ]);
-  expect(entry!.x + entry!.width / 2).toBeCloseTo(main.x + main.width / 2, 0);
-  expect(entryHeading!.x).toBeCloseTo(gutter!.x, 0);
-  await previewPaste(page, 'What is a strait?\nA narrow sea channel.');
-  await page.getByRole('button', { name: 'Remove', exact: true }).click();
-  const panel = page.getByRole('listitem').filter({ hasText: 'No cards left to import' });
-  await expect(panel.getByRole('button', { name: 'Edit text' })).toBeVisible();
-  const [empty, previewHeading] = await Promise.all([
-    panel.boundingBox(),
-    page.getByRole('heading', { name: 'Preview cards', level: 1 }).boundingBox(),
-  ]);
-  expect(empty!.x + empty!.width / 2).toBeCloseTo(main.x + main.width / 2, 0);
-  expect(previewHeading!.x).toBeCloseTo(gutter!.x, 0);
-  await panel.getByRole('button', { name: 'Undo' }).click();
-  await expect(page.getByRole('button', { name: 'Import 1 card' })).toBeEnabled();
+  expect(heading!.x).toBeCloseTo(gutter!.x, 0);
+  expect(before!.x).toBeCloseTo(gutter!.x, 0);
+  await page.getByLabel('Questions and answers').fill('What is a strait?\nA narrow sea channel.');
+  const found = page.getByRole('button', { name: /^Card 1, What is a strait\?/ });
+  await expect(found).toBeVisible();
+  const [after, row] = await Promise.all([form.boundingBox(), found.boundingBox()]);
+  expect(after).toEqual(before);
+  expect(row!.x).toBeGreaterThan(after!.x + after!.width);
+  expect(await hasSidewaysScroll(page)).toBe(false);
 });
 
 test('pasted HTML images never trigger a browser request during import', async ({ page, pilot }) => {

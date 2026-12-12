@@ -20,14 +20,12 @@ export function LoadingPlaceholder({
   kind,
   className = '',
   blue = false,
-  stack = false,
   showField = true,
 }: Readonly<{
   children: ReactNode;
   kind: PlaceholderKind;
   className?: string;
   blue?: boolean;
-  stack?: boolean;
   showField?: boolean;
 }>) {
   return (
@@ -35,7 +33,6 @@ export function LoadingPlaceholder({
       className={`loading-placeholder loading-reveal ${className}`}
       data-loading-shape={kind}
       data-loading-blue={blue || undefined}
-      data-loading-stack={stack || undefined}
     >
       {showField && (kind === 'collection' || kind === 'deck') && <div className="loading-field" aria-hidden="true" />}
       {kind === 'today' && (

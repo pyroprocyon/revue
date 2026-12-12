@@ -29,7 +29,7 @@ async function mockReviewers(page: Page, reviewers: (PublicSet & { subject: stri
 }
 
 test('a reviewer link names its own drawn image with a teaser after the sample question', async ({ page, pilot }) => {
-  const { setKey, sampleQuestion } = (await (
+  const { setKey } = (await (
     await page.request.get(`${pilot.origin}/api/v1/public-sets/tag-ulan-na`)
   ).json()) as PublicSet;
   const html = await (await page.request.get(`/sets/${setKey}`)).text();
@@ -39,7 +39,6 @@ test('a reviewer link names its own drawn image with a teaser after the sample q
   const alt = /<meta property="og:image:alt" content="([^"]+)" \/>/.exec(html);
   expect(image, html).not.toBeNull();
   expect(alt?.[1]).toBeTruthy();
-  expect(alt?.[1]).not.toBe(sampleQuestion);
 
   const response = await page.request.get(image![1]!);
   expect(response.status()).toBe(200);
@@ -51,9 +50,13 @@ test('a reviewer link names its own drawn image with a teaser after the sample q
 });
 
 test('a fresh reviewer link uses its published summary once', async ({ page, pilot }) => {
-  const { setKey, shareCode, title, description, sampleQuestion } = (await (
+  const { setKey, shareCode, title, description } = (await (
     await page.request.get(`${pilot.origin}/api/v1/public-sets/watawat-at-lupang-hinirang`)
   ).json()) as PublicSet;
+  const { cards } = (await (
+    await page.request.get(`${pilot.origin}/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards`)
+  ).json()) as { cards: { question: string }[] };
+  const laterQuestions = cards.slice(1).map((card) => card.question);
   const summaryReads: string[] = [];
   const summaryPaths = [`/api/v1/public-sets/${setKey}`, `/api/v1/public-sets/share/${shareCode}/summary`];
   page.on('request', (request) => {
@@ -77,7 +80,9 @@ test('a fresh reviewer link uses its published summary once', async ({ page, pil
     } else {
       await expect(canonical).toHaveAttribute('href', `https://revuetayo.com/sets/${setKey}`);
     }
-    await expect(page.getByRole('region', { name: 'Sample question' })).toHaveText(sampleQuestion!);
+    const sample = page.getByRole('region', { name: 'Sample question' });
+    await expect(sample).toHaveText(/\S/);
+    expect(laterQuestions).toContain((await sample.textContent())?.trim());
     await expect(page.locator('meta[name="revue:reviewer"]')).toHaveCount(0);
     expect(summaryReads).toEqual([]);
   }
@@ -340,7 +345,11 @@ for (const returnOldCards of ['before the summary', 'after opening the trial']) 
     const oldCards = holdResponse();
     const firstReadStarted = holdResponse();
     const question = 'The updated first question?';
-    const updatedCards = [{ ...historyCards.cards[0]!, question }, ...historyCards.cards.slice(1)];
+    const updatedCards = [
+      { ...historyCards.cards[0]!, question: 'The updated trial opener?' },
+      { ...historyCards.cards[1]!, question },
+      ...historyCards.cards.slice(2),
+    ];
     let reads = 0;
     await page.route('**/api/v1/public-sets/catalog/onboarding', (route) => route.fulfill({ json: [historySet] }));
     await page.route(path, async (route) => {
@@ -364,7 +373,7 @@ for (const returnOldCards of ['before the summary', 'after opening the trial']) 
       await firstReadStarted.ready;
       if (returnOldCards === 'before the summary') {
         oldCards.release();
-        await expect(page.getByText(historyCards.cards[0]!.question)).toBeVisible();
+        await expect(page.getByText(historyCards.cards[1]!.question)).toBeVisible();
       }
       summary.release();
       const tryLink = page.getByRole('link', { name: 'Try 5 cards' });
@@ -372,7 +381,7 @@ for (const returnOldCards of ['before the summary', 'after opening the trial']) 
       await tryLink.click();
       await expect(page).toHaveURL(/\/try$/);
       oldCards.release();
-      await expect(page.getByRole('heading', { name: question })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'The updated trial opener?' })).toBeVisible();
     } finally {
       summary.release();
       oldCards.release();
@@ -387,7 +396,7 @@ for (const oldStatus of [404, 500]) {
     const oldWithdrawal = holdResponse();
     const restoredCards = holdResponse();
     let reads = 0;
-    const question = historyCards.cards[0]!.question;
+    const question = historyCards.cards[1]!.question;
     await page.route('**/api/v1/public-sets/catalog/onboarding', (route) => route.fulfill({ json: [historySet] }));
     await page.route(path, async (route) => {
       await summary.ready;
@@ -422,7 +431,7 @@ for (const oldStatus of [404, 500]) {
       restoredCards.release();
       await expect(page.getByText(question, { exact: true })).toBeVisible();
       await page.getByRole('link', { name: 'Try 5 cards' }).click();
-      await expect(page.getByRole('heading', { name: question })).toBeVisible();
+      await expect(page.getByRole('heading', { name: historyCards.cards[0]!.question })).toBeVisible();
     } finally {
       summary.release();
       oldWithdrawal.release();
@@ -562,7 +571,7 @@ test('a slow preview keeps its sample label and study actions in place', async (
   const membershipResponse = new Promise<void>((resolve) => {
     showMembership = resolve;
   });
-  const question = historyCards.cards[0]!.question;
+  const question = historyCards.cards[1]!.question;
   await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang', (route) =>
     route.fulfill({ json: { ...historySet, saveAllowed: true } }),
   );
@@ -633,7 +642,10 @@ test('a long preview sample fits its card and keeps Copy link in place when the 
   await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards', async (route) => {
     await trial.ready;
     await route.fulfill({
-      json: { ...historyCards, cards: [{ ...historyCards.cards[0]!, question }, ...historyCards.cards.slice(1)] },
+      json: {
+        ...historyCards,
+        cards: [historyCards.cards[0]!, { ...historyCards.cards[1]!, question }, ...historyCards.cards.slice(2)],
+      },
     });
   });
 
@@ -673,7 +685,10 @@ for (const viewport of [
     await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards', async (route) => {
       await trial.ready;
       await route.fulfill({
-        json: { ...historyCards, cards: [{ ...historyCards.cards[0]!, question }, ...historyCards.cards.slice(1)] },
+        json: {
+          ...historyCards,
+          cards: [historyCards.cards[0]!, { ...historyCards.cards[1]!, question }, ...historyCards.cards.slice(2)],
+        },
       });
     });
     try {
@@ -722,7 +737,7 @@ test('the public list shows exactly the three onboarding reviewers across previe
   await expect(page.getByRole('heading', { name: 'Published test set', exact: true })).toBeVisible();
 });
 
-for (const layout of ['grid', 'stack'] as const) {
+for (const layout of ['stack'] as const) {
   test(`returning to a topic ${layout} restores selection and scroll before the first rendered frame`, async ({
     page,
   }) => {
@@ -732,7 +747,7 @@ for (const layout of ['grid', 'stack'] as const) {
       title: `Biology reviewer ${index}`,
       subject: 'Biology',
     }));
-    await page.setViewportSize(layout === 'grid' ? { width: 1280, height: 800 } : { width: 390, height: 844 });
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
     await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'catalog_learner' } }));
     await mockReviewers(page, reviewers);
@@ -740,24 +755,15 @@ for (const layout of ['grid', 'stack'] as const) {
     await page.goto('/published?subject=Biology');
     await expect(page.getByRole('heading', { level: 1, name: 'Biology' })).toBeVisible();
     const topic = page.getByRole('link', { name: 'Open Biology reviewer 17', exact: true });
-    if (layout === 'stack') {
-      const first = page.getByRole('link', { name: 'Open Biology reviewer 0', exact: true });
-      await expect(first).toBeVisible();
-      await first.focus();
-      for (let index = 1; index <= 17; index++) {
-        await page.keyboard.press('ArrowDown');
-        await expect(page.getByRole('link', { name: `Open Biology reviewer ${index}`, exact: true })).toBeFocused();
-      }
-    } else {
-      await topic.scrollIntoViewIfNeeded();
+    const first = page.getByRole('link', { name: 'Open Biology reviewer 0', exact: true });
+    await expect(first).toBeVisible();
+    await first.focus();
+    for (let index = 1; index <= 17; index++) {
+      await page.keyboard.press('ArrowDown');
+      await expect(page.getByRole('link', { name: `Open Biology reviewer ${index}`, exact: true })).toBeFocused();
     }
     const position = await page.evaluate(() => scrollY);
-    if (layout === 'grid') {
-      expect(position).toBeGreaterThan(200);
-      await topic.click();
-    } else {
-      await page.keyboard.press('Enter');
-    }
+    await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Biology reviewer 17' })).toBeVisible();
 
     const firstCatalogFrame = page.evaluate(
@@ -785,9 +791,6 @@ for (const layout of ['grid', 'stack'] as const) {
 }
 
 for (const [layout, moveFocus] of [
-  ['desktop grid', false],
-  ['desktop grid', true],
-  ['desktop stack', false],
   ['phone stack', false],
   ['phone stack', true],
 ] as const) {
@@ -799,7 +802,7 @@ for (const [layout, moveFocus] of [
       finishRefresh = resolve;
     });
     let requests = 0;
-    await page.setViewportSize({ width: layout === 'phone stack' ? 390 : 1280, height: 844 });
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
     await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'catalog_learner' } }));
     await mockReviewers(page, [retired, remaining]);
@@ -811,9 +814,8 @@ for (const [layout, moveFocus] of [
     await page.route('**/api/v1/public-sets/retired-topic', (route) => route.fulfill({ json: retired }));
     const start = Date.now();
     await page.clock.setFixedTime(start);
-    const view = layout === 'desktop stack' ? '&view=stack' : '';
-    await page.goto(`/published?subject=Biology${view}`);
-    const topics = page.getByRole(layout === 'desktop grid' ? 'list' : 'region', { name: 'Topics' });
+    await page.goto('/published?subject=Biology');
+    const topics = page.getByRole('region', { name: 'Topics' });
     const retiredLink = topics.getByRole('link', { name: 'Open Retired topic' });
     await retiredLink.click();
     await expect(page.getByRole('heading', { name: 'Retired topic', exact: true })).toBeVisible();
@@ -833,7 +835,6 @@ for (const [layout, moveFocus] of [
 }
 
 for (const [layout, focus] of [
-  ['desktop stack', 'opened topic'],
   ['phone stack', 'Search'],
   ['phone stack', 'next topic'],
 ] as const) {
@@ -849,7 +850,7 @@ for (const [layout, focus] of [
       finishRefresh = resolve;
     });
     let requests = 0;
-    await page.setViewportSize({ width: layout === 'phone stack' ? 390 : 1280, height: 844 });
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
     await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'catalog_learner' } }));
     await mockReviewers(page, reviewers);
@@ -861,8 +862,7 @@ for (const [layout, focus] of [
     await page.route('**/api/v1/public-sets/botany', (route) => route.fulfill({ json: reviewers[1] }));
     const start = Date.now();
     await page.clock.setFixedTime(start);
-    const view = layout === 'desktop stack' ? '&view=stack' : '';
-    await page.goto(`/published?subject=Biology${view}`);
+    await page.goto('/published?subject=Biology');
     const topics = page.getByRole('region', { name: 'Topics' });
     const botany = topics.getByRole('link', { name: 'Open Botany', exact: true });
     const cells = topics.getByRole('link', { name: 'Open Cells', exact: true });
@@ -981,7 +981,7 @@ test('the subject stack shows topic counts and reaches every subject', async ({ 
   await expect(stack.getByRole('link', { name: 'Open Subject 01' })).toBeVisible();
 });
 
-for (const layout of ['grid', 'stack'] as const) {
+for (const layout of ['stack'] as const) {
   test(`the topic ${layout} fetches more near the end and searches the whole subject`, async ({ page }) => {
     const biology = { ...historySet, subject: 'Biology', title: 'Cell Biology' };
     const anatomy = { ...natureSet, subject: 'Biology', title: 'Human Anatomy' };
@@ -993,7 +993,7 @@ for (const layout of ['grid', 'stack'] as const) {
         setKey: `practice-topic-${index + 1}`,
       })),
     ];
-    await page.setViewportSize(layout === 'grid' ? { width: 1280, height: 800 } : { width: 390, height: 844 });
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
     await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'catalog_learner' } }));
     await page.route('**/api/v1/decks', (route) => route.fulfill({ json: { items: [] } }));
@@ -1060,14 +1060,10 @@ for (const layout of ['grid', 'stack'] as const) {
       await expect(first).toBeVisible();
 
       const nearEnd = page.getByRole('link', { name: 'Open Practice topic 14', exact: true });
-      if (layout === 'grid') {
-        await nearEnd.scrollIntoViewIfNeeded();
-      } else {
-        await first.focus();
-        for (let index = 1; index <= 14; index++) {
-          await page.keyboard.press('ArrowDown');
-          await expect(page.getByRole('link', { name: `Open Practice topic ${index}`, exact: true })).toBeFocused();
-        }
+      await first.focus();
+      for (let index = 1; index <= 14; index++) {
+        await page.keyboard.press('ArrowDown');
+        await expect(page.getByRole('link', { name: `Open Practice topic ${index}`, exact: true })).toBeFocused();
       }
       await expect.poll(() => nextPageReads).toBe(1);
       await expect(nearEnd).toBeVisible();
@@ -1076,13 +1072,11 @@ for (const layout of ['grid', 'stack'] as const) {
       await expect(nearEnd).toBeVisible();
       await page.getByRole('button', { name: 'Try again' }).click();
       await expect(page.getByRole('alert')).toHaveCount(0);
-      if (layout === 'stack') {
-        await nearEnd.focus();
-        await page.keyboard.press('ArrowDown');
-        await expect(page.getByRole('link', { name: 'Open Practice topic 15', exact: true })).toBeFocused();
-        await page.keyboard.press('ArrowDown');
-        await expect(last).toBeFocused();
-      }
+      await nearEnd.focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(page.getByRole('link', { name: 'Open Practice topic 15', exact: true })).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(last).toBeFocused();
       await expect(last).toBeVisible();
       expect(nextPageReads).toBe(2);
     } finally {
@@ -1091,7 +1085,7 @@ for (const layout of ['grid', 'stack'] as const) {
   });
 }
 
-test('desktop Reviewers use Library’s layout switch and preserve the selected view', async ({ page }) => {
+test('wide Reviewers list subjects beside the selected subject’s reviewers', async ({ page }) => {
   const biology = { ...historySet, title: 'Cell Biology Basics', subject: 'Biology' };
   const computing = { ...natureSet, title: 'Data structures', subject: 'Computing' };
   const algorithms = { ...computing, setKey: 'algorithms', title: 'Algorithms' };
@@ -1099,64 +1093,58 @@ test('desktop Reviewers use Library’s layout switch and preserve the selected 
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'catalog_learner' } }));
   await mockReviewers(page, [biology, computing, algorithms]);
-  let keyReads = 0;
-  await page.route('**/api/v1/me/saved-sets/keys', (route) => {
-    keyReads++;
-    return route.fulfill({ json: [algorithms.setKey] });
-  });
+  await page.route('**/api/v1/me/saved-sets/keys', (route) => route.fulfill({ json: [algorithms.setKey] }));
   await page.goto('/published');
 
-  const grid = page.getByRole('button', { name: 'Grid' });
-  const stackMode = page.getByRole('button', { name: 'Stack' });
-  const biologyCard = page.getByRole('link', { name: 'Open Biology' });
-  const computingCard = page.getByRole('link', { name: 'Open Computing' });
-  const stack = page.getByRole('region', { name: 'Subjects' });
-  await expect(grid).toHaveAttribute('aria-pressed', 'true');
-  await expect(biologyCard).toHaveAccessibleDescription('1 topic');
-  await expect(computingCard).toHaveAccessibleDescription('2 topics');
-  expect(keyReads).toBe(0);
-  await computingCard.click();
-  await expect(page.getByRole('heading', { name: 'Computing', level: 1 })).toBeFocused();
+  const subjects = page.getByRole('list', { name: 'Subjects' });
+  const biologyRow = subjects.getByRole('button', { name: /^Biology/ });
+  const computingRow = subjects.getByRole('button', { name: /^Computing/ });
+  await expect(page.getByRole('searchbox', { name: 'Search subjects' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Collection layout' })).toHaveCount(0);
+  await expect(biologyRow).toHaveAttribute('aria-pressed', 'true');
+  await expect(biologyRow).toContainText('1 topic');
+  await expect(computingRow).toContainText('2 topics');
+  await expect(page.getByRole('region', { name: 'Biology', exact: true })).toBeVisible();
+
+  const subjectSearch = page.getByRole('searchbox', { name: 'Search subjects' });
+  await subjectSearch.fill('comp');
+  await expect(biologyRow).toHaveCount(0);
+  await computingRow.click();
+  await expect(page).toHaveURL(/subject=Computing/);
+  await expect(page).toHaveURL(/subjectSearch=comp/);
+  await expect(page).not.toHaveURL(/[?&]q=/);
+  await expect(subjectSearch).toHaveValue('comp');
+  await subjectSearch.clear();
+  await expect(biologyRow).toBeVisible();
+  await expect(computingRow).toHaveAttribute('aria-pressed', 'true');
   const topics = page.getByRole('list', { name: 'Topics' });
   const dataStructures = topics.getByRole('link', { name: /Data structures/ });
   const algorithmsLink = topics.getByRole('link', { name: /Algorithms/ });
-  await expect(topics).toHaveCSS('display', 'grid');
   await expect(algorithmsLink.getByText('Saved', { exact: true })).toBeVisible();
   await expect(dataStructures.getByText('Saved', { exact: true })).toHaveCount(0);
-  expect(keyReads).toBe(1);
-  const left = await dataStructures.boundingBox();
-  const right = await algorithmsLink.boundingBox();
-  expect(left?.y).toBe(right?.y);
-  expect(left?.x).toBeLessThan(right?.x ?? 0);
 
-  const topicStack = page.getByRole('region', { name: 'Topics' });
-  const nextTopic = topicStack.getByRole('button', { name: 'Next topic: Algorithms' });
-  await stackMode.click();
-  await expect(page).toHaveURL(/subject=Computing&view=stack$/);
-  await expect(topicStack.getByRole('link', { name: 'Open Data structures' })).toBeVisible();
-  await grid.click();
+  await dataStructures.click();
+  await expect(page.getByRole('heading', { name: 'Data structures', level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(computingRow).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
+});
 
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await expect(topics).toBeHidden();
-  await expect(nextTopic).toBeVisible();
-  await nextTopic.click();
-  await expect(
-    topicStack.getByRole('link', { name: 'Open Algorithms' }).getByText('Saved', { exact: true }),
-  ).toBeVisible();
-  await expect(topicStack.getByText(/of 2/)).toHaveCount(0);
+test('wide Reviewers keep the subject list when a link carries a phone topic search', async ({ page }) => {
+  const biology = { ...historySet, title: 'Cell Biology Basics', subject: 'Biology' };
+  const computing = { ...natureSet, title: 'Data structures', subject: 'Computing' };
+  await page.setViewportSize({ width: 744, height: 1089 });
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'catalog_learner' } }));
+  await mockReviewers(page, [biology, computing]);
+  await page.goto('/published?subject=Biology&q=cell');
 
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByRole('link', { name: 'Reviewers', exact: true }).click();
-  await expect(computingCard).toBeFocused();
+  const subjects = page.getByRole('list', { name: 'Subjects' });
+  await expect(page.getByRole('searchbox', { name: 'Search subjects' })).toHaveValue('');
+  await expect(subjects.getByRole('button', { name: /^Biology/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(subjects.getByRole('button', { name: /^Computing/ })).toBeVisible();
+  await expect(page.getByText('No matching subjects.')).toHaveCount(0);
 
-  await stackMode.click();
-  await expect(stackMode).toHaveAttribute('aria-pressed', 'true');
-  await expect(stack.getByRole('link', { name: /^Open / })).toHaveAccessibleDescription('2 topics');
-  await stack.getByRole('link', { name: /^Open / }).click();
-  await page.getByRole('link', { name: 'Reviewers', exact: true }).click();
-  await expect(stackMode).toHaveAttribute('aria-pressed', 'true');
-  await grid.click();
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await expect(grid).toBeHidden();
-  await expect(stack.getByRole('link', { name: /^Open / })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 763 });
+  await expect(page.getByRole('searchbox', { name: 'Search topics' })).toHaveValue('cell');
 });

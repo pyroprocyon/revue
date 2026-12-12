@@ -3,21 +3,26 @@ package com.revue.content.presentation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.oneOf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.revue.TestcontainersConfiguration;
 import com.revue.content.application.ContentLoader;
+import com.revue.content.application.PublicSetService;
 import com.revue.content.domain.CardDefinition;
 import com.revue.content.domain.SetDefinition;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
 import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
@@ -210,7 +215,9 @@ class PublicSetEndpointsTests {
             .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
             .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
             .andExpect(jsonPath("$.setKey").value("share-history"))
-            .andExpect(jsonPath("$.sampleQuestion").value("Question share-a?"));
+            .andExpect(
+                jsonPath("$.sampleQuestion")
+                    .value(oneOf("Question share-b?", "Question share-c?", "Question share-d?", "Question share-e?")));
         loader.load(
             List.of(
                 set("share-history", "Updated history", cards("share-a", "share-b", "share-c", "share-d", "share-e"))));
@@ -287,10 +294,29 @@ class PublicSetEndpointsTests {
             .andExpect(jsonPath("$.*", hasSize(10)))
             .andExpect(jsonPath("$.setKey").value("history"))
             .andExpect(jsonPath("$.title").value("History"))
-            .andExpect(jsonPath("$.sampleQuestion").value("Question h-a?"))
+            .andExpect(
+                jsonPath("$.sampleQuestion")
+                    .value(oneOf("Question h-b?", "Question h-c?", "Question h-d?", "Question h-e?")))
             .andExpect(jsonPath("$.cardCount").value(6))
             .andExpect(jsonPath("$.saveAllowed").value(false))
             .andExpect(jsonPath("$.trialAvailable").value(true));
+    }
+
+    @Test
+    void theSampleQuestionNeverRepeatsTheTrialsFirstCardOrTheLinkImageQuestion() throws Exception {
+        loader.load(List.of(set("history", "History", cards("h-a", "h-b", "h-c", "h-d", "h-e", "h-f"))));
+
+        var samples = new HashSet<String>();
+        for (int visit = 0; visit < 40; visit++) {
+            String body = mvc.perform(get(PUBLIC_SETS + "/history"))
+                .andExpect(jsonPath("$.sampleQuestion").value(not("Question h-a?")))
+                .andExpect(jsonPath("$.sampleQuestion").value(not("Question h-f?")))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+            samples.add(JsonPath.read(body, "$.sampleQuestion"));
+        }
+        assertThat(samples).hasSizeLessThanOrEqualTo(PublicSetService.TRIAL_CARD_COUNT - 2);
     }
 
     @Test
@@ -318,7 +344,9 @@ class PublicSetEndpointsTests {
             .andExpect(jsonPath("$.cards[0].source").value("Source g."))
             // The flashcard shows no memory hook, so the trial doesn't receive it.
             .andExpect(jsonPath("$.cards[0].memoryHook").doesNotExist());
-        mvc.perform(get(PUBLIC_SETS + "/history")).andExpect(jsonPath("$.sampleQuestion").value("Question g?"));
+        mvc.perform(get(PUBLIC_SETS + "/history"))
+            .andExpect(
+                jsonPath("$.sampleQuestion").value(oneOf("Question a?", "Question c?", "Question d?", "Question e?")));
         mvc.perform(get(PUBLIC_SETS)).andExpect(jsonPath("$[*].sampleQuestion").doesNotExist());
     }
 

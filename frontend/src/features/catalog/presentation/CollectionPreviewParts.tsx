@@ -22,10 +22,17 @@ export function CollectionMetadata({
   item,
   id,
   stack = false,
-}: Readonly<{ item: Pick<CollectionLinkItem, 'countLabel' | 'archived' | 'inLibrary'>; id: string; stack?: boolean }>) {
+  due = 0,
+}: Readonly<{
+  item: Pick<CollectionLinkItem, 'countLabel' | 'archived' | 'inLibrary'>;
+  id: string;
+  stack?: boolean;
+  due?: number;
+}>) {
   const count = (
     <>
       {item.countLabel}
+      {due > 0 && <span className="sr-only">, {due} due</span>}
       {item.archived && <span className="sr-only">, paused</span>}
     </>
   );
@@ -62,6 +69,17 @@ export function LinkedRowText({
       >
         {description}
       </span>
+    </span>
+  );
+}
+
+const MOST_DUE_SHOWN = 99;
+
+export function DueCountBadge({ due }: Readonly<{ due: number }>) {
+  if (due === 0) return null;
+  return (
+    <span aria-hidden="true" className="collection-due-badge">
+      {due > MOST_DUE_SHOWN ? `${MOST_DUE_SHOWN}+` : due}
     </span>
   );
 }

@@ -31,8 +31,11 @@ public interface DeckStore {
         int contentVersion) {
     }
 
-    /** Which cards a page reads: those after a card that match the search, optionally only the due ones. */
-    record CardQuery(long afterCardId, int limit, String search, boolean dueOnly, LocalDate today) {
+    /**
+     * Which cards a page reads: those that match the search and come after the given card, with due cards before the
+     * others. The cursor names its group, because a card's due state can change between pages.
+     */
+    record CardQuery(boolean afterDueCard, long afterCardId, int limit, String search, LocalDate today) {
     }
 
     /**

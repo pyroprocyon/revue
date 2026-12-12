@@ -1,5 +1,5 @@
-import { useId, type ReactNode, type Ref } from 'react';
-import type { DeckCard } from '../application/decks';
+import { Fragment, useId, type ReactNode, type Ref } from 'react';
+import type { Deck, DeckCard, DeckProgress } from '../application/decks';
 import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
 import { CardActionButton, selectCardsButton } from './CardActionButton';
 import { CardListRow, cardListQuestion } from './CardListRow';
@@ -7,9 +7,18 @@ import { useActionLongPress } from './useActionLongPress';
 import { cardExtras } from './CardPreview';
 import { ROW_SELECTION_HINT, moveRowSelection } from './rowSelection';
 
+/** Counts are left out while searching, because they cover the whole deck. */
+export type CardGroups = { due: number; other: number; counted: boolean };
+
+export function cardGroups(deck: Deck, progress: DeckProgress | undefined, search: string): CardGroups | undefined {
+  if (deck.archived || !progress?.dueCards) return undefined;
+  return { due: progress.dueCards, other: deck.cardCount - progress.dueCards, counted: !search };
+}
+
 type DeckCardListProps = {
   cards: DeckCard[];
   dueIds: ReadonlySet<string>;
+  groups?: CardGroups;
   emptyState: ReactNode;
   /** Wide screens select a card for the side pane; phones open it full screen. */
   wide: boolean;
@@ -29,7 +38,7 @@ export function DeckCardsHeader({
   // The study panel's buttons sit inside its inset and 1px border, so the rows beside it start that far down.
   return (
     <fieldset
-      className={`col-span-full min-w-0 ${besideStudyPanel ? 'pt-[calc(var(--action-frame-inset)_+_1px)]' : ''}`}
+      className={`deck-cards-header col-span-full min-w-0 ${besideStudyPanel ? 'pt-[calc(var(--action-frame-inset)_+_1px)]' : ''}`}
     >
       <legend className="sr-only">Cards header</legend>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -43,24 +52,28 @@ export function DeckCardsHeader({
 export function CardListEmptyState({
   search,
   paginated,
-  dueOnly,
   emptyMessage,
-}: Readonly<{ search: string; paginated: boolean; dueOnly: boolean; emptyMessage?: string }>) {
-  if (!paginated && search) {
-    return (
-      <SearchResultStatus>
-        {dueOnly ? 'No due cards match your search.' : 'No cards match your search.'}
-      </SearchResultStatus>
-    );
-  }
-  const emptyListMessage = dueOnly ? 'No cards are due.' : emptyMessage;
-  const message = paginated ? 'There are no cards on this page.' : emptyListMessage;
+}: Readonly<{ search: string; paginated: boolean; emptyMessage?: string }>) {
+  if (!paginated && search) return <SearchResultStatus>No cards match your search.</SearchResultStatus>;
+  const message = paginated ? 'There are no cards on this page.' : emptyMessage;
   return message ? <output className="block text-body text-muted">{message}</output> : null;
+}
+
+function CardGroupLabel({ due, groups }: Readonly<{ due: boolean; groups: CardGroups }>) {
+  return (
+    <li className="deck-card-group-label" data-due={due || undefined}>
+      <h2>
+        {due ? 'Due now' : 'Other cards'}
+        {groups.counted && <span className="deck-card-group-count"> · {due ? groups.due : groups.other}</span>}
+      </h2>
+    </li>
+  );
 }
 
 export function DeckCardList({
   cards,
   dueIds,
+  groups,
   emptyState,
   wide,
   phoneActions = false,
@@ -102,27 +115,34 @@ export function DeckCardList({
           data-phone-actions={phoneActions || undefined}
           className="deck-card-list loading-reveal @container/cards grid rounded-card pearl-tile pearl-card-tinted-wash pearl-tile-drop-behind p-1"
         >
-          {cards.map((card) => (
-            <li key={card.id} className="grid min-w-0">
-              <div className="flex min-w-0 items-center">
-                <CardRow
-                  card={card}
-                  due={dueIds.has(card.id)}
-                  dotColumn={dotColumn}
-                  wide={wide}
-                  phoneActions={phoneActions}
-                  selected={wide && card.id === selectedId}
-                  tabStop={card.id === tabStopId}
-                  keysHintId={keysHintId}
-                  onOpen={onOpen}
-                  canHold={Boolean(listActions)}
-                />
-                {listActions && (!wide || card.id === tabStopId) && (
-                  <CardActionButton question={card.question} onOpen={(trigger) => listActions(card.id, trigger)} />
-                )}
-              </div>
-            </li>
-          ))}
+          {cards.map((card, index) => {
+            const due = dueIds.has(card.id);
+            const startsGroup = groups && (index === 0 || due !== dueIds.has(cards[index - 1].id));
+            return (
+              <Fragment key={card.id}>
+                {startsGroup && <CardGroupLabel due={due} groups={groups} />}
+                <li className="grid min-w-0">
+                  <div className="flex min-w-0 items-center">
+                    <CardRow
+                      card={card}
+                      due={due}
+                      dotColumn={dotColumn}
+                      wide={wide}
+                      phoneActions={phoneActions}
+                      selected={wide && card.id === selectedId}
+                      tabStop={card.id === tabStopId}
+                      keysHintId={keysHintId}
+                      onOpen={onOpen}
+                      canHold={Boolean(listActions)}
+                    />
+                    {listActions && (!wide || card.id === tabStopId) && (
+                      <CardActionButton question={card.question} onOpen={(trigger) => listActions(card.id, trigger)} />
+                    )}
+                  </div>
+                </li>
+              </Fragment>
+            );
+          })}
         </ul>
       )}
       {wide && (
@@ -172,7 +192,7 @@ function CardRow({
       aria-haspopup={wide ? undefined : 'dialog'}
       onClick={() => onOpen(card)}
       onKeyDown={wide ? moveRowSelection : undefined}
-      className={`my-0.5 min-h-target-fixed flex-1 scroll-mt-[calc(var(--deck-toolbar-bottom,0px)_+_0.5rem)] py-3 ${phoneActions ? '' : '@max-[20rem]/cards:grid-cols-1'} ${wide ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]'}`}
+      className={`my-0.5 min-h-target-fixed flex-1 scroll-mt-[calc(var(--deck-toolbar-bottom,0px)_+_var(--deck-cards-header-pinned,0px)_+_0.5rem)] py-3 ${phoneActions ? '' : '@max-[20rem]/cards:grid-cols-1'} ${wide ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]'}`}
     >
       <span
         className={`grid min-w-0 gap-x-(--card-due-size) ${dotColumn ? 'grid-cols-[var(--card-due-size)_minmax(0,1fr)]' : 'grid-cols-1'}`}

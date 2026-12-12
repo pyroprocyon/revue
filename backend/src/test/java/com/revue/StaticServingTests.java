@@ -121,7 +121,8 @@ class StaticServingTests {
                 "Music & Math",
                 "₱70 for \"A<B>\"?",
                 id);
-            jdbc.update("update cards set question = ? where set_id = ? and position = 1", "Public sample <one>", id);
+            jdbc.update("update cards set question = ? where set_id = ? and position > 1", "Public sample <one>", id);
+            jdbc.update("update cards set question = ? where set_id = ? and position = 1", "Trial start sentinel", id);
             for (String path : List.of(shortPath, fullPath)) {
                 var response = send("GET", path);
                 assertThat(response.statusCode()).isEqualTo(200);
@@ -134,7 +135,7 @@ class StaticServingTests {
                     .containsOnlyOnce("property=\"og:image\"")
                     .contains(
                         "<title>Music &amp; Math · Revue</title>",
-                        "<meta property=\"og:image:alt\" content=\"Other question sentinel\" />",
+                        "<meta property=\"og:image:alt\" content=\"Public sample &lt;one&gt;\" />",
                         "content=\"Music &amp; Math\"",
                         "content=\"₱70 for &quot;A&lt;B&gt;&quot;?\"",
                         "&quot;sampleQuestion&quot;:&quot;Public sample &lt;one&gt;&quot;",
@@ -142,7 +143,11 @@ class StaticServingTests {
                         "id=\"root\"",
                         "<h1>Music &amp; Math</h1>",
                         "<h2>Sample question</h2>\n<p>Public sample &lt;one&gt;</p>")
-                    .doesNotContain("Test app description", "Answer sentinel", "revue-share.png");
+                    .doesNotContain(
+                        "Test app description",
+                        "Answer sentinel",
+                        "revue-share.png",
+                        "Trial start sentinel");
                 if (path.equals(fullPath)) {
                     assertThat(response.body())
                         .contains("<link rel=\"canonical\" href=\"https://revuetayo.com" + fullPath + "\" />");

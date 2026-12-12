@@ -12,6 +12,7 @@ export type RouteState = {
   savedCardCursors?: (string | undefined)[];
   createdDeck?: boolean;
   importedCards?: number;
+  pastedText?: string;
 };
 
 export const OPENED_FROM_LIBRARY: RouteState = { fromLibrary: true };

@@ -8,8 +8,6 @@ export type LibraryBrowsing = AccountProfile & {
   search: string;
   deckGroup: DeckGroup;
   openedDeckId: string | null;
-  libraryStack: boolean;
-  setLibraryStack: (stack: boolean) => void;
   searchDecks: (search: string) => void;
   showDeckGroup: (group: DeckGroup) => void;
   rememberOpenedDeck: (id: string) => void;
@@ -20,15 +18,12 @@ export function LibraryBrowsingLayout() {
   const [search, setSearch] = useState('');
   const [deckGroup, setDeckGroup] = useState<DeckGroup>('active');
   const [openedDeckId, setOpenedDeckId] = useState<string | null>(null);
-  const [libraryStack, setLibraryStack] = useState(false);
 
   const browsing: LibraryBrowsing = {
     ...profile,
     search,
     deckGroup,
     openedDeckId,
-    libraryStack,
-    setLibraryStack,
     searchDecks(value) {
       setSearch(value);
       setOpenedDeckId(null);

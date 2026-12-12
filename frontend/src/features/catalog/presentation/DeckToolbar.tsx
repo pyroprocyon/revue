@@ -29,10 +29,9 @@ import { DeckSearch } from './DeckSearch';
 import { DeckActionMenuHeading, DeckActionModal, deckActionMenuRow } from './DeckActionModal';
 import { cardToolButton, deckToolGlass } from './CardListTools';
 import { DeckMoreMenu, type DeckSettingsControl } from './DeckMoreMenu';
-import { DueFilter, type DueFilterProps } from './DueFilter';
 import { PracticeSuggestionRow, practiceButton, showsPracticeAction, type PracticeEntry } from './PracticeEntry';
 import { typingInStudySide } from './useStudySidePlacement';
-import { LIBRARY_PATH, pasteCardsPath, reviewTopicPath } from '../../../shared/navigation/paths';
+import { LIBRARY_PATH, pasteCardsPath, reviewTopic, reviewTopicPath } from '../../../shared/navigation/paths';
 import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
 import {
   blueAccentButton,
@@ -128,7 +127,6 @@ type DeckToolbarProps = {
   onResume?: () => void;
   settings?: DeckSettingsControl;
   collectionAction?: ReactNode;
-  filter?: DueFilterProps;
   settingsButton?: Ref<HTMLButtonElement>;
   phoneActions?: boolean;
   selectableCards?: number;
@@ -266,31 +264,30 @@ export function DeckListTools({
   onSearch,
   onClearSearch,
   searchesLoadedCards,
-  filter,
+  pager,
   children,
 }: Readonly<
-  Pick<DeckToolbarProps, 'term' | 'onSearch' | 'onClearSearch' | 'searchesLoadedCards' | 'filter'> & {
+  Pick<DeckToolbarProps, 'term' | 'onSearch' | 'onClearSearch' | 'searchesLoadedCards'> & {
+    pager?: ReactNode;
     children?: ReactNode;
   }
 >) {
-  const search = (
-    <DeckSearch term={term} onSearch={onSearch} onClear={onClearSearch} searchesLoadedCards={searchesLoadedCards} />
+  const field = (
+    <DeckSearch
+      term={term}
+      onSearch={onSearch}
+      onClear={onClearSearch}
+      searchesLoadedCards={searchesLoadedCards}
+      placeholder={pager ? 'Search' : undefined}
+    />
   );
-  if (!filter) {
-    return (
-      <div className="flex min-w-0 flex-1 basis-full items-start gap-2">
-        {search}
-        {children}
-      </div>
-    );
-  }
   return (
-    <div className="grid min-w-0 flex-1 basis-full gap-2">
-      {search}
-      <div className="flex flex-wrap items-center gap-2">
-        <DueFilter {...filter} />
-        {children && <div className="ms-auto">{children}</div>}
+    <div className="@container/deck-tools flex min-w-0 flex-1 basis-full items-start gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        {field}
+        {pager}
       </div>
+      {children}
     </div>
   );
 }
@@ -311,7 +308,6 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
     collectionAction,
     phoneActions,
     onAdd,
-    filter,
     stickyBottom,
     onHeldBottomChange,
   } = props;
@@ -404,11 +400,6 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
       >
         {showBackBar && <DeckBackBar deck={deck} backTo={savedSetBack ?? LIBRARY_PATH} />}
         {tools}
-        {filter && !oneRow && (
-          <div className="mb-3 min-w-0 basis-full">
-            <DueFilter {...filter} />
-          </div>
-        )}
       </div>
     </>
   );
@@ -427,20 +418,16 @@ type OneRowActionsProps = Pick<
 
 function moreActionsMenu({
   deck,
-  progress,
-  filter,
   selectableCards,
   onSelectCards,
   practice,
   settings,
   settingsButton,
 }: Readonly<DeckToolbarProps>) {
-  const listOptions = Boolean(filter) || Boolean(onSelectCards && deck.cardCount > 0) || Boolean(practice);
+  const listOptions = Boolean(onSelectCards && deck.cardCount > 0) || Boolean(practice);
   if (!settings || !listOptions) return null;
   return (
     <DeckMoreMenu
-      filter={filter}
-      dueCards={progress?.dueCards ?? 0}
       onFocusPractice={practice?.onOpen}
       onSelectCards={selectableCards ? onSelectCards : undefined}
       settings={settings}
@@ -558,12 +545,14 @@ function useHeldAtStickyTop(
     const element = bar.current;
     if (!target || !element || stickyBottom === null) return;
     const holdLine = stickyTop(element) + 1;
-    const watcher = new IntersectionObserver(() => setHeld(target.getBoundingClientRect().top < holdLine), {
-      rootMargin: `${-holdLine}px 0px 0px 0px`,
-      threshold: 1,
-    });
+    const update = () => setHeld(window.scrollY > 0 && target.getBoundingClientRect().top < holdLine);
+    const watcher = new IntersectionObserver(update, { rootMargin: `${-holdLine}px 0px 0px 0px`, threshold: 1 });
     watcher.observe(target);
-    return () => watcher.disconnect();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => {
+      watcher.disconnect();
+      window.removeEventListener('scroll', update);
+    };
   }, [watched, bar, stickyBottom]);
   return stickyBottom !== null && held;
 }
@@ -663,7 +652,7 @@ export function DeckStudyAction({
   const fill = toolbarFill;
   const startLabel = 'Start';
   const kind = studyKind(deck, progress);
-  const topic = `${savedReviewer ? 'set' : 'deck'}-${deck.id}`;
+  const topic = reviewTopic(savedReviewer ? 'set' : 'deck', deck.id);
   const reviewButton = savedReviewer
     ? `${blueAccentButton} max-w-full wrap-anywhere ${toolbarFill}`
     : `${indigoGlassButton} ${fill}`;

@@ -133,18 +133,16 @@ function api({
       }
       if (path.split('?')[0] === '/api/v1/decks/7/cards' && deckTitle !== null) {
         const dueIds = archived ? [] : due.filter((id) => stored.some((card) => card.id === id));
-        const dueOnly = new URLSearchParams(path.split('?')[1]).get('due') === 'true';
         const progress = {
           dueCards: dueIds.length,
           newCards: archived || caughtUpUntil ? 0 : stored.length - dueIds.length,
           newCardsLeftToday: allowanceUnknown ? undefined : leftToday,
           nextReviewDate: caughtUpUntil,
         };
-        const items = dueOnly ? stored.filter((card) => dueIds.includes(card.id)) : stored;
-        if (oldCardPages) return jsonResponse(200, { deck, items, nextCursor: null });
+        if (oldCardPages) return jsonResponse(200, { deck, items: stored, nextCursor: null });
         return failRefresh && writes.length
           ? jsonResponse(503)
-          : jsonResponse(200, { deck, progress, items, dueCardIds: dueIds, nextCursor: cursor });
+          : jsonResponse(200, { deck, progress, items: stored, dueCardIds: dueIds, nextCursor: cursor });
       }
       return deckNotFound();
     }
@@ -346,6 +344,16 @@ describe('personal decks', () => {
     expect(await screen.findByRole('searchbox', { name: 'Search decks' })).toHaveProperty('value', 'Biology');
   });
 
+  it('on a tablet, switches between Active and Paused decks in one tap', async () => {
+    api({ pausedDeck: true });
+    renderApp('/library');
+    const status = await screen.findByRole('group', { name: 'Review status' });
+    expect(within(status).getByRole('button', { name: 'Active 1' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(status).getByRole('button', { name: 'Paused 1' }));
+    expect((await screen.findAllByRole('link', { name: 'Open Physics past exam' })).length).toBeGreaterThan(0);
+    expect(within(status).getByRole('button', { name: 'Paused 1' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('keeps paused decks under Paused and points a search to them', async () => {
     api({ pausedDeck: true });
     renderApp('/library');
@@ -374,36 +382,37 @@ describe('personal decks', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Start review' })));
   });
 
-  it('reviews due cards from the deck and filters the list to them', async () => {
+  it('lists due cards under Due now, before the other cards', async () => {
     const photosynthesis = {
       ...osmosis,
       id: '32',
       question: 'What is photosynthesis?',
       answer: 'Making sugar from light.',
     };
-    const { fetcher } = api({ cards: [osmosis, photosynthesis], due: ['32'] });
+    api({ cards: [photosynthesis, osmosis], due: ['32'] });
     renderApp(deckPage);
 
     const review = await screen.findByRole('link', { name: 'Review 1 due' });
     expect(review.getAttribute('href')).toBe('/review/deck-7');
+    const list = screen.getByRole('list', { name: 'Cards' });
+    const order = [...list.querySelectorAll('h2, [data-card-row]')].map((element) =>
+      element.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(order.slice(0, 4)).toEqual([
+      'Due now · 1',
+      expect.stringContaining('What is photosynthesis?'),
+      'Other cards · 1',
+      expect.stringContaining('What is osmosis?'),
+    ]);
     expect(screen.getByRole('button', { name: /What is photosynthesis\?.*Due today/ })).toBeDefined();
-    expect(screen.queryByRole('button', { name: /^What is osmosis\?.*Due today/ })).toBeNull();
-
-    const dueOnly = within(screen.getByRole('group', { name: 'Show cards' })).getByRole('button', { name: 'Due only' });
-    fireEvent.click(dueOnly);
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^What is osmosis\?/ })).toBeNull());
-    expect(screen.getByRole('button', { name: /What is photosynthesis\?.*Due today/ })).toBeDefined();
-    expect(fetcher.mock.calls.some(([path]) => String(path).includes('due=true'))).toBe(false);
-    expect(dueOnly.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('group', { name: 'Show cards' })).toBeNull();
   });
 
-  it('can show all cards when a saved Due link opens a paused deck', async () => {
+  it('leaves out the group labels when a paused deck has nothing due, even from an old Due only link', async () => {
     api({ paused: true, cards: [osmosis] });
     renderApp(`${deckPage}?due=1`);
-    expect(await screen.findByText('No cards are due.')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'All cards' }));
     expect(await screen.findByRole('button', { name: /^What is osmosis/ })).toBeDefined();
-    expect(screen.queryByRole('group', { name: 'Show cards' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Due now|Other cards/ })).toBeNull();
   });
 
   it('focuses Add card after resuming a caught-up deck', async () => {

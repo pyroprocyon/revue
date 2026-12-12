@@ -312,7 +312,7 @@ describe('saved shared sets', () => {
     renderApp('/library?shelf=saved');
     await screen.findByRole('link', { name: `Open ${historySet.title}` });
     const myDecks = await screen.findByRole('button', { name: /^My decks\s*2$/ });
-    expect(screen.getByRole('group', { name: 'Collection layout' })).toBeDefined();
+    expect(screen.queryByRole('group', { name: 'Collection layout' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Create a deck' })).toBeNull();
     expect(screen.getByRole('searchbox', { name: 'Search reviewers' }).getAttribute('placeholder')).toBe('Search');
     fireEvent.click(myDecks);
@@ -601,7 +601,9 @@ describe('saved shared sets', () => {
     renderApp('/library?shelf=saved');
     expect(await screen.findByRole('navigation', { name: 'Library pages' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Review status: Active' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Paused/ }));
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Show saved reviewers' })).getByRole('button', { name: /^Paused/ }),
+    );
 
     await screen.findByRole('link', { name: 'Open Paused reviewer' });
     expect(screen.queryByRole('navigation', { name: 'Library pages' })).toBeNull();
@@ -625,17 +627,23 @@ describe('saved shared sets', () => {
     const { router } = renderApp('/library?shelf=saved');
     expect(await screen.findByRole('link', { name: `Open ${savedSet.title}` })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Review status: Active' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Paused/ }));
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Show saved reviewers' })).getByRole('button', { name: /^Paused/ }),
+    );
     await screen.findByRole('alert');
     expect(router.state.location.search).toBe('?shelf=saved&setStatus=paused');
     expect(screen.getByRole('button', { name: /^Saved/, pressed: true })).toBeDefined();
     expect(screen.queryByText('No paused saved reviewers.')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Review status: Paused' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Active/ }));
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Show saved reviewers' })).getByRole('button', { name: /^Active/ }),
+    );
     await screen.findByRole('link', { name: `Open ${savedSet.title}` });
     fireEvent.click(screen.getByRole('button', { name: 'Review status: Active' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Paused/ }));
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Show saved reviewers' })).getByRole('button', { name: /^Paused/ }),
+    );
     fireEvent.click(await screen.findByRole('button', { name: 'Retry saved reviewers' }));
     expect(await screen.findByRole('link', { name: 'Open Paused reviewer' })).toBeDefined();
   });

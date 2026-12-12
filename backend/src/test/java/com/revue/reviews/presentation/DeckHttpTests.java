@@ -1093,11 +1093,11 @@ class DeckHttpTests {
     }
 
     @Test
-    void deckPagesReportDueCardsAndFilterToThemUntilTheDeckIsPaused() throws Exception {
+    void deckPagesListDueCardsFirstUntilTheDeckIsPaused() throws Exception {
         var owner = new Browser();
         String path = owner.createDeck("Exam notes");
-        long rated = owner.addRatedCard(path, "Capital city");
         owner.send(post(path + "/cards"), card("Unstarted question", "Answer"));
+        long rated = owner.addRatedCard(path, "Capital city");
         LocalDate nextReview = jdbc
             .queryForObject("select next_review_date from schedules where card_id = ?", LocalDate.class, rated);
 
@@ -1106,7 +1106,7 @@ class DeckHttpTests {
         assertThat(beforeDue.get("progress").get("newCards").asInt()).isEqualTo(1);
         assertThat(beforeDue.get("progress").get("nextReviewDate").asString()).isEqualTo(nextReview.toString());
         assertThat(beforeDue.get("dueCardIds").isEmpty()).isTrue();
-        assertThat(body(owner.send(get(path + "/cards?due=true"))).get("items").isEmpty()).isTrue();
+        assertThat(beforeDue.get("items").get(0).get("question").asString()).isEqualTo("Unstarted question");
 
         now.set(nextReview.atStartOfDay(java.time.ZoneId.of("Asia/Manila")).toInstant());
         var onDueDate = body(owner.send(get(path + "/cards")));
@@ -1114,9 +1114,16 @@ class DeckHttpTests {
         assertThat(onDueDate.get("progress").get("nextReviewDate").isNull()).isTrue();
         assertThat(onDueDate.get("items").size()).isEqualTo(2);
         assertThat(onDueDate.get("dueCardIds").get(0).asString()).isEqualTo(Long.toString(rated));
-        var dueOnly = body(owner.send(get(path + "/cards?due=true&q=capital")));
-        assertThat(dueOnly.get("items").size()).isEqualTo(1);
-        assertThat(dueOnly.get("items").get(0).get("question").asString()).isEqualTo("Capital city");
+        assertThat(onDueDate.get("items").get(0).get("question").asString()).isEqualTo("Capital city");
+        var dueFirstPage = body(owner.send(get(path + "/cards?limit=1")));
+        assertThat(dueFirstPage.get("nextCursor").asString()).isEqualTo("d" + rated);
+        var restPage = body(owner.send(get(path + "/cards?limit=1&after=d" + rated)));
+        assertThat(restPage.get("items").get(0).get("question").asString()).isEqualTo("Unstarted question");
+        assertThat(restPage.get("nextCursor").isNull()).isTrue();
+        for (String cursor : List.of("dx", "d", "0", "d0", "+5", "d٥", "99999999999999999999")) {
+            assertThat(owner.send(get(path + "/cards?after=" + cursor)).getResponse().getStatus()).as(cursor)
+                .isEqualTo(400);
+        }
 
         assertThat(owner.send(put(path + "/archive")).getResponse().getStatus()).isEqualTo(204);
         var paused = body(owner.send(get(path + "/cards")));
@@ -1124,7 +1131,7 @@ class DeckHttpTests {
         assertThat(paused.get("progress").get("newCards").asInt()).isZero();
         assertThat(paused.get("progress").get("nextReviewDate").isNull()).isTrue();
         assertThat(paused.get("dueCardIds").isEmpty()).isTrue();
-        assertThat(body(owner.send(get(path + "/cards?due=true"))).get("items").isEmpty()).isTrue();
+        assertThat(paused.get("items").get(0).get("question").asString()).isEqualTo("Unstarted question");
     }
 
     @Test

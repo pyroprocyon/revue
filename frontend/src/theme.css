@@ -68,6 +68,7 @@
     --color-highlight-soft: #3a1f48;
     --color-highlight-strong: #ffa8a8;
     --color-due: #ff8a8a;
+    --color-due-text: #ff8a8a;
     --color-destructive: #ff8f8f;
     --color-destructive-edge: #e05a5a;
     --color-success: #6fdcbc;
@@ -116,6 +117,9 @@
   --color-highlight-soft: var(--oc-red-1);
   --color-highlight-strong: var(--oc-red-9);
   --color-due: var(--revue-coral);
+  --color-badge: #c24e4e;
+  --color-due-text: var(--color-badge);
+  --color-on-badge: var(--oc-white);
   --color-destructive: var(--oc-red-9);
   --color-destructive-edge: var(--oc-red-6);
   --color-success: var(--oc-teal-9);

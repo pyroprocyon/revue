@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect, openSignup, moveClockPastSessionReuse, revealAndCheckTapsOnMissed } from './fixtures';
+import {
+  test,
+  expect,
+  openSignup,
+  moveClockPastSessionReuse,
+  openAnswerField,
+  revealAndCheckTapsOnMissed,
+} from './fixtures';
 
 async function signup(page: import('@playwright/test').Page, signupUrl: string) {
   await openSignup(page, signupUrl);
@@ -198,7 +205,7 @@ test('a short desktop review keeps Show answer and the ratings in view', async (
 
   await page.setViewportSize(tall);
   await expect(frame).toHaveCSS('min-height', '480px');
-  await page.getByText('Write an answer', { exact: false }).click();
+  await openAnswerField(page);
   await page.getByLabel('Your answer (optional)').fill('My answer before resizing.');
   await showAnswer.click();
   await expect(page.getByText('Your response', { exact: true })).toBeVisible();
@@ -389,6 +396,7 @@ test('Study rhythm sits above the review topics at every width', async ({ page, 
     [1440, 900],
   ] as const) {
     await page.setViewportSize({ width, height });
+    await page.reload();
     await page.evaluate(() => document.fonts.ready);
     const topicBox = (await next.boundingBox())!;
     nextSizes.set(width, { width: topicBox.width, height: topicBox.height });
@@ -402,14 +410,14 @@ test('Study rhythm sits above the review topics at every width', async ({ page, 
       const upNextLabel = (await next.getByRole('heading', { name: 'Up next' }).boundingBox())!;
       const otherTopicsLabel = (await otherTopics.getByText('Other topics', { exact: true }).boundingBox())!;
       expect(otherTopicsLabel.x).toBeCloseTo(upNextLabel.x, 0);
-      await otherTopics.press('Enter');
       await expect(choices.getByRole('button')).toHaveCount(2);
       await expect(choices.getByRole('button', { name: 'Science quick review' })).toHaveCount(0);
       const firstRow = (await choices.getByRole('button', { name: title }).boundingBox())!;
       const secondRow = (await choices.getByRole('button', { name: 'History' }).boundingBox())!;
       expect(firstRow.height).toBeGreaterThanOrEqual(48);
       expect(secondRow.y).toBeGreaterThanOrEqual(firstRow.y + firstRow.height);
-      await otherTopics.press('Enter');
+    } else {
+      await expect(choices).toBeHidden();
     }
     await page.screenshot({ path: info.outputPath(`study-rhythm-${width}.png`), fullPage: true });
   }
@@ -434,6 +442,7 @@ test('Study rhythm sits above the review topics at every width', async ({ page, 
   }
 
   await page.setViewportSize({ width: 320, height: 568 });
+  await page.reload();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%';
@@ -454,6 +463,30 @@ test('Study rhythm sits above the review topics at every width', async ({ page, 
 });
 
 const withVisibleScrollbars = test.extend({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+
+test('the optional answer starts open on tablets and closed on phones', async ({ page, pilot }) => {
+  pilot.addSaveableSet();
+  await signup(page, pilot.signupUrl);
+  await page.goto('/sets/published-test-set');
+  await page.getByRole('button', { name: 'Save to Library' }).click();
+  await expect(page.getByText('Saved to your Library')).toBeVisible();
+  const reviewPath = await savedSetReviewPath(page);
+  const draft = page.getByRole('textbox', { name: 'Your answer (optional)' });
+  const toggle = page.locator('summary').filter({ hasText: 'Write an answer' });
+
+  await page.setViewportSize({ width: 744, height: 1089 });
+  await page.goto(reviewPath);
+  await expect(draft).toBeVisible();
+  await toggle.click();
+  await expect(draft).toBeHidden();
+  await toggle.click();
+  await expect(draft).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.goto(reviewPath);
+  await expect(toggle).toBeVisible();
+  await expect(draft).toBeHidden();
+});
 
 test('saved ratings follow the full multiline answer on iPhone SE @student-journey', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 375, height: 667 });
@@ -622,7 +655,7 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     await expect(page.getByRole('link', { name: 'Revue', exact: true })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Published test set', exact: true })).toBeVisible();
     const frame = await observeReviewFrame(page, textSize === '100%');
-    await page.getByText('Write an answer', { exact: false }).click();
+    await openAnswerField(page);
     const draft = page.getByLabel('Your answer (optional)');
     const reveal = page.getByRole('button', { name: 'Show answer' });
     const missed = page.getByRole('button', { name: 'I don’t know', exact: true });

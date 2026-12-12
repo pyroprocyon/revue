@@ -3,12 +3,12 @@ import { Info } from 'lucide-react';
 import { lazy, Suspense, useContext, useId, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import type { DeckCard, DeckCardQuery } from '../application/decks';
+import type { DeckCard } from '../application/decks';
 import { LibraryFailure, type SavedSet } from '../application/library';
 import { CardPreview } from './CardPreview';
 import { CardBrowserPane } from './CardBrowserParts';
 import { CardScreen } from './CardScreen';
-import { CardListEmptyState, DeckCardList, DeckCardsHeader } from './DeckCardList';
+import { CardListEmptyState, DeckCardList, DeckCardsHeader, cardGroups } from './DeckCardList';
 import { cardToolButton } from './CardListTools';
 import { DeckListTools, DeckStatus, DeckStudyPanel, DeckToolbar, useDeckHeading } from './DeckToolbar';
 import { useRemoveSetAction } from './RemoveSetAction';
@@ -29,7 +29,7 @@ import {
 import { useMeasuredHeight } from './useMeasuredHeight';
 import { studySideMarker, useStudySidePlacement } from './useStudySidePlacement';
 import type { useSavedSetCards, CardPages } from './useDecks';
-import { savedReviewerCardQuery, useSavedCardFilter } from './useSavedSets';
+import { savedReviewerCardQuery } from './useSavedSets';
 import type { useUrlSearch } from './useUrlSearch';
 import { useTwoPanes } from './useTwoPanes';
 import { libraryKeys } from '../../../shared/cache/queryKeys';
@@ -57,16 +57,10 @@ type Props = {
 
 export function SavedSetBrowser({ set, cards, search, showLoading, username, backTo, onRemoved }: Readonly<Props>) {
   const location = useLocation();
-  const { dueOnly, after, view, onDue, pageTo, cursors } = useSavedCardFilters();
-  const { items, dueIds, deck, progress, unavailable, signedOut, nextCursor } = useSavedCardPage(
-    set,
-    username,
-    { search: search.term, dueOnly, after },
-    cards,
-  );
+  const { after, view, pageTo, cursors } = useSavedCardFilters();
+  const { items, dueIds, deck, progress, unavailable, signedOut, nextCursor } = useSavedCardPage(set, username, cards);
   const [panes, wide] = useTwoPanes();
   const [compactToolbarBottom, setCompactToolbarBottom] = useState<number | null>(null);
-  const filter = dueOnly || (progress?.dueCards ?? 0) > 0 ? { dueOnly, onChange: onDue } : undefined;
   const heading = useDeckHeading(wide, true);
   const toolbarBottom = wide ? heading.bottom : compactToolbarBottom;
   const settings = useSetSettings();
@@ -117,6 +111,7 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
       aboveTitle={<SavedSetBack to={backTo} reviewerId={set.id} />}
       subtitle={<DeckStatus deck={deck} progress={progress ?? { dueCards: 0, newCards: 0, nextReviewDate: null }} />}
       {...(wide ? heading.headerProps : undefined)}
+      pinnedHeader
     >
       {!wide && (
         <DeckToolbar
@@ -126,7 +121,6 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
           savedSetBack={backTo}
           stickyBottom={compactToolbarBottom}
           onHeldBottomChange={setCompactToolbarBottom}
-          filter={filter}
         />
       )}
       {!settings.control.open && pause.error && (
@@ -141,7 +135,7 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
         showLoading={showLoading}
         unavailable={unavailable}
         search={search.term}
-        filtered={dueOnly || Boolean(after)}
+        filtered={Boolean(after)}
       />
       <div ref={panes} className={wide ? twoPanes : onePane} style={belowToolbar(toolbarBottom)}>
         {wide && (
@@ -155,20 +149,20 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
         )}
         <div className={wide ? cardListBesidePanes : cardListColumn}>
           <DeckCardsHeader
-            tools={wide && <DeckListTools {...search} filter={filter} />}
+            tools={wide && <DeckListTools {...search} />}
             pagination={wide && pagination}
             besideStudyPanel={wide}
           />
           <DeckCardList
             cards={items}
             dueIds={dueIds}
+            groups={cardGroups(deck, progress, search.term)}
             emptyState={
               cards.isSuccess &&
               items.length === 0 && (
                 <CardListEmptyState
                   search={search.term}
                   paginated={Boolean(after)}
-                  dueOnly={dueOnly}
                   emptyMessage="There are no cards here."
                 />
               )
@@ -293,9 +287,8 @@ function useSetSettings() {
 function useSavedCardFilters() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
-  const { dueOnly, after } = savedReviewerCardQuery(params);
+  const { after } = savedReviewerCardQuery(params);
   const cursors = routeState(location).savedCardCursors ?? [];
-  const changeFilter = useSavedCardFilter();
 
   function pageTo(cursor: string | undefined, earlier: (string | undefined)[]) {
     const updated = new URLSearchParams(params);
@@ -305,21 +298,14 @@ function useSavedCardFilters() {
   }
 
   return {
-    dueOnly,
     after,
     view: params.toString(),
-    onDue: (value: boolean) => changeFilter('cardDue', value ? '1' : ''),
     pageTo,
     cursors,
   };
 }
 
-function useSavedCardPage(
-  set: SavedSet,
-  username: string,
-  query: DeckCardQuery,
-  cards: ReturnType<typeof useSavedSetCards>,
-) {
+function useSavedCardPage(set: SavedSet, username: string, cards: ReturnType<typeof useSavedSetCards>) {
   const client = useQueryClient();
   const failure = cards.error instanceof LibraryFailure ? cards.error.reason : undefined;
   const unavailable = failure === 'unavailable';
@@ -339,7 +325,7 @@ function useSavedCardPage(
     cards,
     unavailable,
     signedOut: failure === 'signed-out',
-    items: deck.archived && query.dueOnly ? [] : (pages?.flatMap((batch) => batch.items) ?? []),
+    items: pages?.flatMap((batch) => batch.items) ?? [],
     dueIds: new Set(deck.archived ? [] : pages?.flatMap((batch) => batch.dueCardIds)),
     deck,
     progress: unavailable ? undefined : page?.progress,

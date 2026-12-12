@@ -114,6 +114,7 @@ export function RecentlyDeletedPage() {
       headingId={headingId}
       aboveTitle={<LibraryBackLink />}
       subtitle="Restore deleted decks and cards within 24 hours."
+      pinnedHeader
     >
       <div className="mx-auto grid w-full max-w-page gap-3">
         {loading && <LoadingPlaceholder kind="rows">Loading Recently deleted…</LoadingPlaceholder>}

@@ -10,12 +10,14 @@ export function DeckSearch({
   onClear,
   searchesLoadedCards = false,
   focusOnMount = false,
+  placeholder,
 }: Readonly<{
   term: string;
   onSearch: (value: string) => void;
   onClear: () => void;
   searchesLoadedCards?: boolean;
   focusOnMount?: boolean;
+  placeholder?: string;
 }>) {
   const [input, setInput] = useState({ term, value: term, requestedTerm: null as string | null });
   const [composing, setComposing] = useState(false);
@@ -80,6 +82,7 @@ export function DeckSearch({
         onCompositionStart={() => setComposing(true)}
         onCompositionEnd={() => setComposing(false)}
         onClear={clear}
+        placeholder={placeholder}
       />
       {hasDrafts && value !== term && (
         <output className="basis-full text-support text-muted">Finish editing to update results.</output>

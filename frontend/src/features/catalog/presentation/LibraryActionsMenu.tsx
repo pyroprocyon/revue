@@ -33,7 +33,7 @@ export function LibraryActionsMenu() {
         <Ellipsis aria-hidden="true" className="size-5" />
       </IconButton>
       <div id={id} hidden={!open} className="library-actions-menu">
-        <LibraryRecoveryLink inMenu onKeyDown={closeOnEscape} />
+        <LibraryRecoveryLink onKeyDown={closeOnEscape} />
       </div>
     </div>
   );

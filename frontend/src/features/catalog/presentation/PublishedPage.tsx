@@ -14,20 +14,78 @@ import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 import { CollectionSearch } from './CollectionSearch';
 import { CollectionTiles } from './CollectionGrid';
-import { CollectionLayoutSwitch } from './CollectionLayoutSwitch';
+import { useWideLibrary } from '../../../shared/ui/useWideLibrary';
 import type { CollectionLinkItem } from './collectionItem';
-import { CollectionStackContext } from './useCollectionLayoutVisible';
 import { CollectionCarousel } from './DeckCarousel';
 import { ReviewerSubjectIcon } from './ReviewerSubjectIcon';
 import { usePublicContentQueries } from './PublicContentProvider';
 import { useSavedReviewerKeys } from './useSavedSets';
 import { SERVER_SEARCH_DELAY_MS, useUrlSearch } from './useUrlSearch';
-import type { PublicSetPage } from '../application/publicContent';
+import type { PublicSetPage, ReviewerSubject } from '../application/publicContent';
+import { BrowseSubjectPanes } from './BrowseSubjectPanes';
 
 const REVIEWERS_HEADING_ID = 'reviewers-heading';
 const positionKey = ['published-position'] as const;
 
 type CatalogPosition = { locationKey: string; scrollY: number; setKey: string; pageCount: number };
+
+function browsedSubjects(
+  wide: boolean,
+  state: Readonly<{
+    paneSubject: ReviewerSubject | undefined;
+    pending: boolean;
+    hasCatalog: boolean;
+    requested: string | undefined;
+    inView: string | undefined;
+    searchTerm: string;
+  }>,
+) {
+  if (wide) return wideSubjects(state.paneSubject);
+  return stackedSubjects(state.pending, state.hasCatalog, state.requested, state.inView, state.searchTerm);
+}
+
+function wideSubjects(paneSubject: ReviewerSubject | undefined) {
+  return { subjectHeading: undefined, paneSubject, subjectForAccent: paneSubject?.subject, topicSearchTerm: '' };
+}
+
+function stackedSubjects(
+  pending: boolean,
+  hasCatalog: boolean,
+  requested: string | undefined,
+  inView: string | undefined,
+  topicSearchTerm: string,
+) {
+  return {
+    subjectHeading: pending ? requested : inView,
+    paneSubject: undefined,
+    subjectForAccent: hasCatalog ? inView : requested,
+    topicSearchTerm,
+  };
+}
+
+function browseView({
+  wide,
+  subjectCount,
+  matchCount,
+  showSubjects,
+  selected,
+}: Readonly<{
+  wide: boolean;
+  subjectCount: number;
+  matchCount: number;
+  showSubjects: boolean;
+  selected: ReviewerSubject | undefined;
+}>) {
+  const panes = wide && subjectCount > 0;
+  const stacked = !panes;
+  return {
+    panes,
+    stackedSearch: stacked,
+    stackedSubjects: stacked && showSubjects,
+    stackedTopics: stacked && Boolean(selected),
+    noStackedMatch: stacked && !selected && subjectCount > 0 && matchCount === 0,
+  };
+}
 
 export function PublishedPage() {
   const { publishedSubjectsQuery } = usePublicContentQueries();
@@ -39,10 +97,10 @@ export function PublishedPage() {
   const requestFocus = useContext(FocusRequestContext);
   const [params, setParams] = useSearchParams();
   const requestedSubject = params.get('subject') || undefined;
-  const { typing, ...search } = useBrowseSearch(requestedSubject ?? '');
+  const wide = useWideLibrary();
+  const { typing, ...search } = useBrowseSearch(requestedSubject ?? '', subjectSearchKey(wide, requestedSubject));
   const searchTerm = search.term.trim();
   const term = searchTerm.toLocaleLowerCase();
-  const stack = params.get('view') === 'stack';
   const [lastOpenedSubject, setLastOpenedSubject] = useState(requestedSubject);
   const restoredTopic = useRef<{ position: CatalogPosition; link: HTMLAnchorElement } | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -60,9 +118,15 @@ export function PublishedPage() {
   const restoreSubject = showSubjects && Boolean(lastOpenedSubject) && navigationType !== 'REPLACE' && !typing;
   const subjectFocusId = restoreSubject ? lastOpenedSubject : undefined;
   const subjectInView = selected?.subject;
-  const subjectHeading = catalog.isPending ? requestedSubject : subjectInView;
-  const subjectForAccent = hasCatalog ? subjectInView : requestedSubject;
-  const topicSearch = useSubjectTopics(subjectForAccent, searchTerm);
+  const { subjectHeading, paneSubject, subjectForAccent, topicSearchTerm } = browsedSubjects(wide, {
+    paneSubject: selected ?? matches[0],
+    pending: catalog.isPending,
+    hasCatalog,
+    requested: requestedSubject,
+    inView: subjectInView,
+    searchTerm,
+  });
+  const topicSearch = useSubjectTopics(subjectForAccent, topicSearchTerm);
   const { topics } = topicSearch;
 
   const restoreTopic = useCallback(
@@ -90,18 +154,6 @@ export function PublishedPage() {
     }
   }, [subjectInView, interactionsPaused, returning]);
 
-  function changeLayout(showStack: boolean) {
-    if (stack === showStack) return;
-    setParams(
-      (current) => {
-        if (showStack) current.set('view', 'stack');
-        else current.delete('view');
-        return current;
-      },
-      { replace: true },
-    );
-  }
-
   function rememberSubject(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     setLastOpenedSubject(event.currentTarget.dataset.libraryDeck ?? '');
@@ -122,13 +174,11 @@ export function PublishedPage() {
   const collectionParams = new URLSearchParams();
   const subjectSearch = params.get('subjectSearch');
   if (subjectSearch) collectionParams.set('q', subjectSearch);
-  if (stack) collectionParams.set('view', 'stack');
   const collectionPath = collectionParams.size ? `${PUBLISHED_PATH}?${collectionParams}` : PUBLISHED_PATH;
 
   const items = matches.map(({ subject, topicCount }) => {
     const subjectParams = new URLSearchParams({ subject });
     if (search.term) subjectParams.set('subjectSearch', search.term);
-    if (stack) subjectParams.set('view', 'stack');
     return {
       id: subject,
       title: subject,
@@ -138,10 +188,35 @@ export function PublishedPage() {
       saved: true,
     };
   });
-  const layoutCount = selected?.topicCount ?? (showSubjects ? subjects.length : 0);
+  const view = browseView({ wide, subjectCount: subjects.length, matchCount: matches.length, showSubjects, selected });
+  const canSearch = catalog.isPending || subjects.length > 0;
   const searchTarget = subjectHeading ? 'topic' : 'subject';
+  const subjectSearchField = canSearch && (
+    <CollectionSearch
+      label="Search subjects"
+      placeholder="Search subjects"
+      clearLabel="Clear subject search"
+      value={search.term}
+      onChange={search.onSearch}
+      onClear={search.onClearSearch}
+      inputRef={searchInput}
+    />
+  );
+  function chooseSubject(subject: string) {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('q');
+        if (search.term) next.set('subjectSearch', search.term);
+        else next.delete('subjectSearch');
+        next.set('subject', subject);
+        return next;
+      },
+      { replace: true },
+    );
+  }
   const searchLabel = `Search ${searchTarget}s`;
-  const headerControls = (catalog.isPending || subjects.length > 0) && (
+  const headerControls = view.stackedSearch && canSearch && (
     <CollectionSearch
       label={searchLabel}
       placeholder={searchLabel}
@@ -156,7 +231,7 @@ export function PublishedPage() {
   return (
     <WorkspacePage
       title={subjectHeading ?? 'Reviewers'}
-      className={subjectForAccent && 'reviewer-topics'}
+      className={wide ? undefined : subjectForAccent && 'reviewer-topics'}
       headingId={REVIEWERS_HEADING_ID}
       headingIcon={subjectHeading && <ReviewerSubjectIcon subject={subjectHeading} />}
       aboveTitle={
@@ -172,12 +247,12 @@ export function PublishedPage() {
         )
       }
       focusHeading={!returning && !restoreSubject && navigationType !== 'REPLACE' && !typing}
-      headingAction={layoutCount > 1 && <CollectionLayoutSwitch stack={stack} onChange={changeLayout} />}
       headerControls={headerControls}
+      pinnedHeader
     >
       {catalog.isPending && (
         <WhenSlow>
-          <LoadingPlaceholder kind="collection" blue stack={stack} showField={false}>
+          <LoadingPlaceholder kind="collection" blue showField={false}>
             {requestedSubject ? 'Loading topics…' : 'Loading reviewers…'}
           </LoadingPlaceholder>
         </WhenSlow>
@@ -190,64 +265,81 @@ export function PublishedPage() {
           No reviewers are available yet. Create a deck in Library to study your own cards.
         </p>
       )}
-      {showSubjects && (
-        <CollectionStackContext value={stack}>
-          <div className="reviewer-collections loading-reveal" data-stack={stack || undefined}>
-            <CollectionCarousel
-              kind="subjects"
-              fillsScreen
-              items={items}
-              restartKey={term}
-              startIndex={
-                restoreSubject
-                  ? Math.max(
-                      0,
-                      matches.findIndex(({ subject }) => subject === lastOpenedSubject),
-                    )
-                  : 0
-              }
-              focusId={subjectFocusId}
-              onOpen={rememberSubject}
-            />
-            <CollectionTiles items={items} kind="subjects" focusId={subjectFocusId} onOpen={rememberSubject} />
-          </div>
-        </CollectionStackContext>
+      {view.panes && (
+        <BrowseSubjectPanes
+          subjects={matches}
+          selected={paneSubject?.subject}
+          searchField={subjectSearchField}
+          onChoose={chooseSubject}
+        >
+          <SubjectTopics
+            key={paneSubject?.subject}
+            topics={topics}
+            search=""
+            searchPending={false}
+            tilesOnly
+            onOpen={rememberTopic}
+            onRestoreFocus={restoreTopic}
+          />
+        </BrowseSubjectPanes>
       )}
-      {selected && (
+      {view.stackedSubjects && (
+        <div className="reviewer-collections loading-reveal">
+          <CollectionCarousel
+            kind="subjects"
+            fillsScreen
+            items={items}
+            restartKey={term}
+            startIndex={
+              restoreSubject
+                ? Math.max(
+                    0,
+                    matches.findIndex(({ subject }) => subject === lastOpenedSubject),
+                  )
+                : 0
+            }
+            focusId={subjectFocusId}
+            onOpen={rememberSubject}
+          />
+          <CollectionTiles items={items} kind="subjects" focusId={subjectFocusId} onOpen={rememberSubject} />
+        </div>
+      )}
+      {view.stackedTopics && (
         <SubjectTopics
-          key={selected.subject}
+          key={requestedSubject}
           topics={topics}
           search={topicSearch.search}
           searchPending={topicSearch.searchPending}
-          stack={stack}
           returnTo={returning ? catalogPosition : undefined}
           onOpen={rememberTopic}
           onRestoreFocus={restoreTopic}
         />
       )}
-      {!selected && subjects.length > 0 && matches.length === 0 && (
-        <SearchResultStatus>No matching subjects.</SearchResultStatus>
-      )}
+      {view.noStackedMatch && <SearchResultStatus>No matching subjects.</SearchResultStatus>}
     </WorkspacePage>
   );
 }
 
-function useBrowseSearch(scope: string) {
+function subjectSearchKey(wide: boolean, subject: string | undefined) {
+  return wide && subject ? 'subjectSearch' : 'q';
+}
+
+function useBrowseSearch(scope: string, key: string) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const writeQuery = useCallback(
     (value: string) =>
       setParams(
         (current) => {
-          if (value) current.set('q', value);
-          else current.delete('q');
+          if (value) current.set(key, value);
+          else current.delete(key);
           return current;
         },
         { replace: true },
       ),
-    [setParams],
+    [key, setParams],
   );
-  const search = useUrlSearch({ scope, urlTerm: params.get('q') ?? '', filtersInBrowser: true, writeUrl: writeQuery });
+  const search = useUrlSearch({ scope, urlTerm: params.get(key) ?? '', filtersInBrowser: true, writeUrl: writeQuery });
   const [typedOn, setTypedOn] = useState<string>();
   if (typedOn !== undefined && typedOn !== location.key) setTypedOn(undefined);
   const { onSearch } = search;
@@ -312,7 +404,7 @@ function SubjectTopics({
   topics,
   search,
   searchPending,
-  stack,
+  tilesOnly = false,
   returnTo,
   onOpen,
   onRestoreFocus,
@@ -320,7 +412,7 @@ function SubjectTopics({
   topics: ReturnType<typeof usePublishedTopics>;
   search: string;
   searchPending: boolean;
-  stack: boolean;
+  tilesOnly?: boolean;
   returnTo?: CatalogPosition;
   onOpen: (event: MouseEvent<HTMLAnchorElement>) => void;
   onRestoreFocus: (link: HTMLAnchorElement) => void;
@@ -358,7 +450,7 @@ function SubjectTopics({
   if (searchPending || topics.isPending || restoringTopic) {
     return (
       <WhenSlow>
-        <LoadingPlaceholder kind="collection" blue stack={stack} showField={false}>
+        <LoadingPlaceholder kind="collection" blue showField={false}>
           Loading topics…
         </LoadingPlaceholder>
       </WhenSlow>
@@ -367,10 +459,10 @@ function SubjectTopics({
 
   const focusId = returnTo ? items[Math.max(0, restoredIndex)]?.id : undefined;
   return (
-    <CollectionStackContext value={stack}>
-      <div className="reviewer-collections loading-reveal" data-stack={stack || undefined}>
-        {items.length > 0 && (
-          <>
+    <div className="reviewer-collections loading-reveal">
+      {items.length > 0 && (
+        <>
+          {!tilesOnly && (
             <CollectionCarousel
               kind="topics"
               fillsScreen
@@ -382,33 +474,34 @@ function SubjectTopics({
               onOpen={onOpen}
               onNearEnd={canLoadMore ? loadMore : undefined}
             />
-            <CollectionTiles
-              kind="topics"
-              items={items}
-              focusId={focusId}
-              onRestoreFocus={onRestoreFocus}
-              onOpen={onOpen}
-              onNearEnd={canLoadMore ? loadMore : undefined}
-            />
-          </>
-        )}
-        {topics.isFetchingNextPage && <LoadMoreStatus className="mt-3">Loading more topics…</LoadMoreStatus>}
-        {items.length === 0 &&
-          !topics.isError &&
-          (search ? (
-            <SearchResultStatus>No matching topics.</SearchResultStatus>
-          ) : (
-            <output className="block text-muted">No matching topics.</output>
-          ))}
-        {topics.isError && (
-          <InlineRetryPanel
-            className="mt-3"
-            message="Topics couldn’t load."
-            onRetry={() => void (topics.isFetchNextPageError ? topics.fetchNextPage() : topics.refetch())}
-            disabled={topics.isFetching}
+          )}
+          <CollectionTiles
+            alwaysShown={tilesOnly}
+            kind="topics"
+            items={items}
+            focusId={focusId}
+            onRestoreFocus={onRestoreFocus}
+            onOpen={onOpen}
+            onNearEnd={canLoadMore ? loadMore : undefined}
           />
-        )}
-      </div>
-    </CollectionStackContext>
+        </>
+      )}
+      {topics.isFetchingNextPage && <LoadMoreStatus className="mt-3">Loading more topics…</LoadMoreStatus>}
+      {items.length === 0 &&
+        !topics.isError &&
+        (search ? (
+          <SearchResultStatus>No matching topics.</SearchResultStatus>
+        ) : (
+          <output className="block text-muted">No matching topics.</output>
+        ))}
+      {topics.isError && (
+        <InlineRetryPanel
+          className="mt-3"
+          message="Topics couldn’t load."
+          onRetry={() => void (topics.isFetchNextPageError ? topics.fetchNextPage() : topics.refetch())}
+          disabled={topics.isFetching}
+        />
+      )}
+    </div>
   );
 }

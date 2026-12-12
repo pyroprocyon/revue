@@ -12,6 +12,7 @@ import {
   SET_ROUTE,
   START_TOPIC_ROUTE,
   TODAY_PATH,
+  isCardPageCursor,
   isPositiveLongId,
   isReviewTopic,
 } from './paths';
@@ -28,9 +29,14 @@ const PRIVATE_RETURN_PATHS: ReadonlySet<string> = new Set([
 const MAX_RETURN_PATH_LENGTH = 128;
 const MAX_WORKSPACE_RETURN_PATH_LENGTH = 2_048;
 
-const browseQueryKeys = new Set(['subject', 'subjectSearch', 'q', 'view']);
-const savedCardQueryKeys = new Set(['cardQuery', 'cardDue', 'cardAfter']);
+const browseQueryKeys = new Set(['subject', 'subjectSearch', 'q']);
+const savedCardQueryKeys = new Set(['cardQuery', 'cardAfter']);
 const libraryQueryKeys = new Set(['shelf', 'set', 'setStatus', 'q', 'after', ...savedCardQueryKeys]);
+
+function validCursorOrId(key: string, value: string): boolean {
+  if (key === 'set' || key === 'after') return isPositiveLongId(value);
+  return key !== 'cardAfter' || isCardPageCursor(value);
+}
 
 function validWorkspaceQuery(base: string, params: URLSearchParams): boolean {
   const allowedKeys = base === LIBRARY_PATH ? libraryQueryKeys : browseQueryKeys;
@@ -38,15 +44,13 @@ function validWorkspaceQuery(base: string, params: URLSearchParams): boolean {
   const set = params.get('set');
   for (const [key, value] of params) {
     if (!allowedKeys.has(key) || params.getAll(key).length > 1 || !value || /\p{Cc}/u.test(value)) return false;
-    if (savedCardQueryKeys.has(key) && !set) return false;
-    if ((key === 'set' || key === 'after' || key === 'cardAfter') && !isPositiveLongId(value)) return false;
+    if ((savedCardQueryKeys.has(key) && !set) || !validCursorOrId(key, value)) return false;
   }
-  if (base === PUBLISHED_PATH) return !params.has('view') || params.get('view') === 'stack';
   return (
-    (shelf === null || shelf === 'mine' || shelf === 'saved') &&
-    (!set || shelf === 'saved') &&
-    (!params.has('setStatus') || params.get('setStatus') === 'paused') &&
-    (!params.has('cardDue') || params.get('cardDue') === '1')
+    base === PUBLISHED_PATH ||
+    ((shelf === null || shelf === 'mine' || shelf === 'saved') &&
+      (!set || shelf === 'saved') &&
+      (!params.has('setStatus') || params.get('setStatus') === 'paused'))
   );
 }
 

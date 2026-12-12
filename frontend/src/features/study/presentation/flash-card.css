@@ -321,7 +321,7 @@
   }
 
   .review-card-content:has(> .review-card-controls:not(:empty)) + .review-dock {
-    margin-block-start: 0.5rem;
+    margin-block-start: 1rem;
   }
 
   .review-flow .review-card-controls {

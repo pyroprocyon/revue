@@ -539,6 +539,40 @@ test('a desktop resize while typing still unpins the right column on a short win
   await expect(question).toBeFocused();
 });
 
+test('on tall tablets and wider, the deck page keeps everything above the card list still while the cards scroll', async ({
+  page,
+  pilot,
+}) => {
+  const id = await seedTwentyCardDeck(page, pilot.origin, 'Philippine geography');
+  const box = async (locator: Locator) => (await locator.boundingBox())!;
+  for (const [width, height] of [
+    [744, 1089],
+    [1376, 988],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/library/decks/${id}`);
+    const cardsHeader = page.getByRole('group', { name: 'Cards header', exact: true });
+    await expect(cardsHeader.getByRole('searchbox')).toBeVisible();
+    const parts = [
+      page.getByRole('link', { name: 'Revue', exact: true }),
+      page.getByRole('navigation', { name: 'Your workspace' }).getByRole('link', { name: 'Library', exact: true }),
+      page.getByRole('heading', { name: 'Philippine geography', level: 1 }),
+      cardsHeader.getByRole('searchbox'),
+      page.getByRole('button', { name: 'Add card', exact: true }),
+    ];
+    const firstCard = page.locator('.deck-cards-header + *').getByRole('button').first();
+    const read = async () => ({ parts: await Promise.all(parts.map(box)), card: await box(firstCard) });
+    const atTop = await read();
+    await page.evaluate(() => window.scrollTo({ top: 300, behavior: 'instant' }));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(300);
+    const scrolled = await read();
+    expect(scrolled.card.y).toBeCloseTo(atTop.card.y - 300, 0);
+    for (const [index, part] of scrolled.parts.entries()) {
+      expect(part.y, `${width}x${height} part ${index}`).toBeCloseTo(atTop.parts[index].y, 0);
+    }
+  }
+});
+
 test.describe('phone deck rename', () => {
   test.use({
     isMobile: true,
@@ -2555,7 +2589,6 @@ test.describe('My decks touch actions', () => {
   for (const viewport of [
     { width: 320, height: 568 },
     { width: 390, height: 763 },
-    { width: 768, height: 1024 },
   ]) {
     test(`opens the menu without selecting text on a stationary long press at ${viewport.width}px and still follows a tap`, async ({
       page,
@@ -3597,13 +3630,13 @@ test('a deck toolbar that does not pin stays above the cards on short screens', 
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.goto(`/library/decks/${id}`);
-    const dueOnly = page.getByRole('button', { name: 'Due only', exact: true });
-    await expect(dueOnly).toBeVisible();
-    const [filter, paste] = await Promise.all([
-      dueOnly.boundingBox(),
-      page.getByRole('link', { name: 'Paste cards', exact: true }).boundingBox(),
+    const dueGroup = page.getByRole('heading', { name: 'Due now · 1', exact: true });
+    await expect(dueGroup).toBeVisible();
+    const [toolbar, list] = await Promise.all([
+      page.getByRole('link', { name: 'Review 1 due', exact: true }).boundingBox(),
+      dueGroup.boundingBox(),
     ]);
-    expect(filter!.y + filter!.height, `toolbar at ${width}x${height}`).toBeLessThanOrEqual(paste!.y);
+    expect(toolbar!.y + toolbar!.height, `toolbar at ${width}x${height}`).toBeLessThanOrEqual(list!.y);
   }
 });
 
@@ -3774,7 +3807,7 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
           page.getByRole('button', { name: wide ? 'Deck settings' : 'More actions', exact: true }),
         ).toBeFocused();
       }
-      if (screen === 'library' && width < 1024) {
+      if (screen === 'library' && width < 640) {
         const title = page.locator('[data-slot="front"] h3');
         await expect(title).toBeVisible();
         expect(await title.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
@@ -3815,17 +3848,18 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
         } else {
           await expect(logo.locator('svg')).toBeVisible();
           await expect(help.getByText('Help', { exact: true })).toBeVisible();
-          const helpBox = (await help.boundingBox())!;
-          if (label === 'desktop') {
-            const nav = (await page.getByRole('navigation', { name: 'Your workspace' }).boundingBox())!;
-            expect(helpBox.y).toBeGreaterThan(nav.y + nav.height);
-          } else {
-            expect(helpBox.y).toBeCloseTo((await logo.boundingBox())!.y);
-          }
+          const [helpBox, logoBox] = [(await help.boundingBox())!, (await logo.boundingBox())!];
+          expect(helpBox.y + helpBox.height / 2).toBeCloseTo(logoBox.y + logoBox.height / 2, 0);
         }
         if (label === 'tablet') {
-          const form = (await page.locator('.new-deck-form').boundingBox())!;
-          expect(form.x + form.width / 2).toBeCloseTo(width / 2);
+          const name = (await page.getByLabel('Name', { exact: true }).boundingBox())!;
+          const cards = (await page.getByLabel('Questions and answers', { exact: true }).boundingBox())!;
+          expect(cards.x).toBeGreaterThan(name.x + name.width);
+          const current = page.getByRole('list', { name: 'Steps' }).locator('[aria-current="step"]');
+          await page.getByLabel('Questions and answers', { exact: true }).focus();
+          await expect(current).toHaveText('2Add cards');
+          await page.getByLabel('Name', { exact: true }).focus();
+          await expect(current).toHaveText('1Name it');
         }
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
@@ -4234,75 +4268,24 @@ test('Library decks follow the finger on phones and tablets and filter the same 
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '100%';
   });
-  await expect(carousel).toBeVisible();
-  await expect(decks.getByRole('listitem')).toHaveCount(0);
-  const tabletCard = (await activeDeck.boundingBox())!;
-  const tabletSearch = (await search.boundingBox())!;
-  expect(tabletCard.y - (tabletSearch.y + tabletSearch.height)).toBeLessThanOrEqual(48);
-  const lastDeckStrip = carousel.getByRole('button', { name: 'Go to deck: Biology final' });
-  await expect(lastDeckStrip).toBeVisible();
-  const position = activeDeck.locator('.deck-carousel-position');
-  const positionBefore = (await position.boundingBox())!;
-  const badgeRight = tabletCard.x + tabletCard.width - positionBefore.x - positionBefore.width;
-  const badgeBottom = tabletCard.y + tabletCard.height - positionBefore.y - positionBefore.height;
-  expect(badgeRight).toBeCloseTo(badgeBottom, 0);
-  expect(badgeBottom).toBeGreaterThan(0);
-  expect(positionBefore.x).toBeGreaterThan(tabletCard.x + tabletCard.width / 2);
-  expect(positionBefore.y).toBeGreaterThan(tabletCard.y + tabletCard.height / 2);
-  const moreButton = carousel.locator('[data-slot="front"] .deck-more-actions');
-  const moreBounds = await moreButton.evaluate((button) => {
-    const bounds = button.getBoundingClientRect();
-    const inset = parseFloat(getComputedStyle(button, '::before').top);
-    return { visibleSize: bounds.width - 2 * inset, targetSize: bounds.width, center: bounds.x + bounds.width / 2 };
-  });
-  expect(moreBounds.visibleSize).toBeCloseTo(28, 0);
-  expect(moreBounds.targetSize).toBeGreaterThanOrEqual(48);
-  expect(tabletCard.x + tabletCard.width - moreBounds.center).toBeCloseTo(badgeRight + positionBefore.height / 2, 0);
-  const pageScrollRoom = await page.evaluate(
-    () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
-  );
-  expect(pageScrollRoom).toBe(0);
-  await lastDeckStrip.click();
-  await expect(activeDeck).toHaveAccessibleName('Open Biology final');
-  await expect(activeDeck).toBeFocused();
-  await expect(position).toHaveText('3 of 3');
-  await expect(carousel.getByRole('status')).toContainText('3 of 3');
-  // The active deck changes before the native scroll animation finishes.
-  await expect(async () => {
-    const insets = await position.evaluate((badge) => {
-      const card = badge.parentElement!.getBoundingClientRect();
-      const bounds = badge.getBoundingClientRect();
-      return { bottom: card.bottom - bounds.bottom, right: card.right - bounds.right };
-    });
-    expect(insets.bottom).toBeCloseTo(badgeBottom, 0);
-    expect(insets.right).toBeCloseTo(badgeRight, 0);
-  }).toPass({ timeout: 5000 });
-  await previous.click();
-  await expect(activeDeck).toHaveAccessibleName('Open History review');
-  await page.setViewportSize({ width: 1440, height: 900 });
   await expect(carousel).toBeHidden();
+  const deckTiles = decks.getByRole('listitem');
+  await expect(deckTiles).toHaveCount(3);
+  expect((await deckTiles.nth(1).boundingBox())!.y).toBeCloseTo((await deckTiles.first().boundingBox())!.y, 0);
+  expect((await deckTiles.nth(2).boundingBox())!.y).toBeGreaterThan((await deckTiles.first().boundingBox())!.y);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await expect(carousel.locator('.deck-carousel-stage')).toHaveCount(0);
-  await expect(decks.getByRole('listitem')).toHaveCount(3);
+  await expect(deckTiles).toHaveCount(3);
   await search.fill('biology');
-  await expect(decks.getByRole('listitem')).toHaveCount(2);
+  await expect(deckTiles).toHaveCount(2);
   expect(reads.sort()).toEqual(['/api/v1/decks', '/api/v1/me/saved-sets']);
+  await expect(page.getByRole('group', { name: 'Collection layout' })).toHaveCount(0);
 
-  const [layout, create] = await Promise.all([
-    page.getByRole('group', { name: 'Collection layout' }).boundingBox(),
-    page.getByRole('link', { name: 'Create a deck', exact: true }).boundingBox(),
-  ]);
-  expect(create!.x - (layout!.x + layout!.width)).toBeCloseTo(12, 0);
-  expect(create!.y + create!.height / 2).toBeCloseTo(layout!.y + layout!.height / 2, 0);
-
-  await page.getByRole('button', { name: 'Stack', exact: true }).click();
-  await expect(activeDeck).toHaveAccessibleName('Open Biology quiz');
-  await carousel.getByRole('button', { name: 'Next deck: Biology final' }).click();
-  await expect(activeDeck).toHaveAccessibleName('Open Biology final');
-  await activeDeck.click();
+  const finalTile = decks.getByRole('link', { name: 'Open Biology final', exact: true });
+  await finalTile.click();
   await expect(page.getByRole('heading', { name: 'Biology final', level: 1 })).toBeVisible();
   await page.getByRole('link', { name: 'Library', exact: true }).click();
-  await expect(activeDeck).toBeVisible();
-  await expect(activeDeck).toHaveAccessibleName('Open Biology final');
+  await expect(finalTile).toBeFocused();
   await search.fill('bio');
   await search.fill('biology');
   await page.setViewportSize({ width: 375, height: 667 });
@@ -4593,7 +4576,10 @@ test('deck lists append cards on phones and page by keyboard on wide screens', a
       const header = page.getByRole('group', { name: 'Cards header' });
       await expect(header.getByRole('navigation', { name: 'Deck pages' })).toBeVisible();
       const headerBox = (await header.boundingBox())!;
-      expect(bar.x + bar.width).toBeCloseTo(headerBox.x + headerBox.width, 0);
+      const search = (await header.getByRole('searchbox', { name: 'Search cards' }).boundingBox())!;
+      expect(bar.x).toBeGreaterThan(search.x + search.width);
+      expect(bar.y + bar.height / 2).toBeCloseTo(search.y + search.height / 2, 0);
+      expect(bar.x + bar.width).toBeLessThanOrEqual(headerBox.x + headerBox.width);
     } else {
       await expect(more).toBeVisible();
       await expect(pager).toHaveCount(0);
@@ -4967,19 +4953,23 @@ test('Library keeps paused decks under Paused at every width and returns a resum
     const active = decks.getByRole('button', { name: 'Active 2' });
     const paused = decks.getByRole('button', { name: 'Paused 2' });
     const filter = decks.getByRole('button', { name: 'Review status: Active' });
-    await expect(filter).toBeInViewport();
-    await expect(filter).toHaveCSS('color', 'rgb(47, 42, 138)');
-    await filter.press('Enter');
-    await expect(active).toHaveAttribute('aria-pressed', 'true');
-    await expect(paused).toBeInViewport();
-    if (width === 1440) {
+    if (width >= 640) {
+      await expect(filter).toBeHidden();
+      await expect(decks.getByRole('group', { name: 'Review status' })).toBeInViewport();
+      await expect(active).toHaveAttribute('aria-pressed', 'true');
+      await expect(paused).toBeInViewport();
       await expect(decks.getByRole('heading', { level: 3 })).toHaveText([history, biology]);
       await paused.click();
       await expect(decks.getByRole('heading', { level: 3 })).toHaveText([pastBiology, pastPhysics]);
-      await page.screenshot({ path: info.outputPath('paused-grid.png') });
+      await page.screenshot({ path: info.outputPath('paused-grid-' + width + '.png') });
       await decks.getByRole('searchbox').fill('biology');
       await expect(decks.getByRole('heading', { level: 3 })).toHaveText([pastBiology]);
     } else {
+      await expect(filter).toBeInViewport();
+      await expect(filter).toHaveCSS('color', 'rgb(47, 42, 138)');
+      await filter.press('Enter');
+      await expect(active).toHaveAttribute('aria-pressed', 'true');
+      await expect(paused).toBeInViewport();
       await filter.press('Escape');
       await expect(filter).toBeFocused();
       const carousel = decks.getByRole('region', { name: 'Decks', exact: true });
@@ -5004,9 +4994,7 @@ test('Library keeps paused decks under Paused at every width and returns a resum
   await expect(page.getByText('Deck resumed.', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   const decks = page.getByRole('region', { name: 'My decks' });
-  await decks.getByRole('button', { name: 'Review status: Active' }).click();
   await expect(decks.getByRole('button', { name: 'Active 3' })).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.press('Escape');
   await expect(decks.getByRole('heading', { level: 3 })).toHaveText([pastBiology, biology]);
 });
 

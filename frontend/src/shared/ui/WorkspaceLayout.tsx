@@ -42,7 +42,6 @@ function compactHeader(onEveryScreen: boolean, onPhonesOnly: boolean) {
   return onPhonesOnly ? 'phone' : undefined;
 }
 
-/** One set of destinations adapts from a phone tab bar to a desktop sidebar. */
 export function WorkspaceLayout({
   children,
   navigationDisabled = false,
@@ -93,7 +92,7 @@ export function WorkspaceLayout({
         data-heading-help={Boolean(today || published) || undefined}
         data-help-page={Boolean(help) || undefined}
       >
-        <div className="workspace-panel pearl-card rounded-card">
+        <div className="workspace-panel">
           <header className="workspace-chrome page-gutters">
             <div
               className={hasPhoneLibraryBack ? 'workspace-brand workspace-brand-replaced-by-back' : 'workspace-brand'}
@@ -127,7 +126,7 @@ export function WorkspaceLayout({
           </header>
         </div>
         <main id="main-content" tabIndex={-1} className="workspace-content page-gutters @container outline-none">
-          <div className="mx-auto w-full @min-[64rem]/workspace:max-w-wide @min-[64rem]/workspace:pt-6">{children}</div>
+          <div className="mx-auto w-full">{children}</div>
         </main>
       </div>
     </div>

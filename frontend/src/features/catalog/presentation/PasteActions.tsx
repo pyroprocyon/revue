@@ -3,7 +3,7 @@ import { useActionFrame } from '../../../shared/ui/useActionFrame';
 
 type PasteActionsProps = {
   ref?: RefObject<HTMLDivElement | null>;
-  placement: 'form' | 'list' | 'pane';
+  placement: 'form' | 'list' | 'pane' | 'beside';
   dockOnPhone: boolean;
   children: ReactNode;
 };

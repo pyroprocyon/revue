@@ -5,10 +5,11 @@ export const cardListQuestion = 'line-clamp-2 text-label font-semibold whitespac
 
 type CardListRowProps = Omit<ComponentPropsWithoutRef<'button'>, 'type'> & {
   indicator?: 'open' | 'expand';
+  highlighted?: boolean;
 };
 
-export function CardListRow({ indicator, children, className, ...button }: Readonly<CardListRowProps>) {
-  const selected = button['aria-pressed'] === true;
+export function CardListRow({ indicator, highlighted, children, className, ...button }: Readonly<CardListRowProps>) {
+  const selected = button['aria-pressed'] === true || highlighted === true;
   const direction = selected ? 'selected' : indicator;
   const Chevron = direction === 'expand' ? ChevronDown : ChevronRight;
 

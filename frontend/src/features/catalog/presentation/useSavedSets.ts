@@ -15,7 +15,7 @@ export function useSavedCardFilter() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   return useCallback(
-    (key: 'cardQuery' | 'cardDue', value: string) => {
+    (key: 'cardQuery', value: string) => {
       const updated = new URLSearchParams(params);
       if (value) updated.set(key, value);
       else updated.delete(key);

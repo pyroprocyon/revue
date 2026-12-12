@@ -53,7 +53,8 @@ export function trialConflictsWithPreview(
   if (!preview?.trialAvailable) return trial.value !== null;
   return (
     trial.value === null ||
-    (preview.sampleQuestion !== undefined && trial.value.cards[0]?.question !== preview.sampleQuestion)
+    (preview.sampleQuestion !== undefined &&
+      !trial.value.cards.slice(1).some((card) => card.question === preview.sampleQuestion))
   );
 }
 

@@ -6,7 +6,10 @@ import org.jspecify.annotations.Nullable;
 
 /** Read port: projections avoid loading entire publication aggregates for public browsing. */
 public interface PublicSetQueries {
-    /** Public set metadata with its active card count and the first question on detailed previews. */
+    /**
+     * Public set metadata with its active card count and, on detailed previews, a sample question from cards 2 to 5
+     * other than the link image's.
+     */
     record Overview(
         long id,
         String setKey,

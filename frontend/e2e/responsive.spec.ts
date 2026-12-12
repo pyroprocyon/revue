@@ -1,9 +1,9 @@
-import type { Locator, Request } from '@playwright/test';
+import type { Locator, Page, Request } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { test, expect, lowercaseOffsetBelowMiddle, openSignup, revealAndCheckTapsOnMissed } from './fixtures';
 import { historyCards, historySet } from '../src/test/fixtures';
 
-test('practice preview stacks the sample above actions on tablet and docks them on phones', async ({ page }) => {
+test('practice preview arranges the sample and actions for phone, tablet and desktop', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'share', { value: async () => {} });
   });
@@ -35,7 +35,8 @@ test('practice preview stacks the sample above actions on tablet and docks them 
   expect(sampleCard.x).toBe(introCard.x);
   expect(sampleCard.width).toBe(introCard.width);
   expect(tabletSample.y).toBeGreaterThan(tabletDescription.y + tabletDescription.height);
-  expect(tabletTrial.y - (sampleCard.y + sampleCard.height)).toBeCloseTo(24, 0);
+  expect(tabletTrial.y - (sampleCard.y + sampleCard.height)).toBeCloseTo(34, 0);
+  await expectSampleStackOnCard(page);
   const tabletShare = (await share.boundingBox())!;
   const tabletCopy = (await copy.boundingBox())!;
   expect(tabletTrial.y + tabletTrial.height / 2).toBeCloseTo(tabletCopy.y + tabletCopy.height / 2);
@@ -59,9 +60,44 @@ test('practice preview stacks the sample above actions on tablet and docks them 
     await page.keyboard.press('Tab');
     await expect(control).toBeFocused();
   }
-  expect((await copy.boundingBox())!.y).toBeLessThan((await trial.boundingBox())!.y);
+  const sampleStack = page.locator('.set-detail-sample-stack');
+  await expect(sampleStack).toBeVisible();
+  const wideIntro = (await page.locator('.set-detail-header').boundingBox())!;
+  const wideSample = (await page.locator('.set-detail-sample').boundingBox())!;
+  const wideCopy = (await copy.boundingBox())!;
+  const wideTrial = (await trial.boundingBox())!;
+  expect(wideTrial.x).toBe((await share.boundingBox())!.x);
+  expect(wideTrial.y).toBeGreaterThan(wideCopy.y + wideCopy.height);
+  expect(wideSample.x).toBeGreaterThan(wideIntro.x + wideIntro.width);
+  expect(wideSample.width).toBeCloseTo(608, 0);
+  const contentTop = await page.getByRole('main').evaluate((main) => {
+    return main.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(main).paddingTop);
+  });
+  expect(wideIntro.y).toBeCloseTo(contentTop + 8, 0);
+  expect(wideSample.y).toBeCloseTo(wideIntro.y, 0);
+  await expectSampleStackOnCard(page);
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  const doubledSample = (await page.locator('.set-detail-sample').boundingBox())!;
+  expect(doubledSample.x).toBeGreaterThan((await copy.boundingBox())!.x + (await copy.boundingBox())!.width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '300%';
+  });
+  const enlargedSample = (await page.locator('.set-detail-sample').boundingBox())!;
+  expect((await copy.boundingBox())!.y).toBeGreaterThan(enlargedSample.y + enlargedSample.height);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '';
+  });
+
+  await page.setViewportSize({ width: 1279, height: 1000 });
+  await expect(sampleStack).toBeVisible();
 
   await page.setViewportSize({ width: 375, height: 667 });
+  await expect(sampleStack).toBeVisible();
   await expect(dock).toHaveCSS('backdrop-filter', /^blur\(/);
   await expect(dock).toHaveCSS('border-top-width', '1px');
   await expect(trial).toBeInViewport({ ratio: 1 });
@@ -96,6 +132,12 @@ test('practice preview stacks the sample above actions on tablet and docks them 
   await copy.scrollIntoViewIfNeeded();
   await expect(copy).toBeInViewport({ ratio: 1 });
 });
+
+async function expectSampleStackOnCard(page: Page) {
+  const card = (await page.locator('.set-detail-sample').boundingBox())!;
+  const stack = (await page.locator('.set-detail-sample-stack').boundingBox())!;
+  expect(stack).toEqual(card);
+}
 
 test('Privacy and Terms scroll independently of their backdrop', async ({ page }) => {
   for (const path of ['/privacy', '/terms']) {
@@ -539,7 +581,7 @@ test('trial sources appear only in Card details and links offer a 48-pixel targe
   const citationTrigger = details.or(page.getByRole('button', { name: 'Source', exact: true }));
   const source = page.getByRole('link', { name: 'Republic Act No. 4166 (1964)' });
   await page.goto('/sets/watawat-at-lupang-hinirang');
-  await expect(page.getByText('June 12 ang Independence Day ngayon. Kailan ba dati?')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Sample question' })).toHaveText(/\S/);
   await expect(citationTrigger).toHaveCount(0);
   await expect(source).toHaveCount(0);
   await page.getByRole('link', { name: 'Try 5 cards' }).click();
@@ -1155,10 +1197,9 @@ test('forced colors marks the selected workspace destination on phones, tablets 
   }
 
   await page.getByRole('link', { name: 'Help', exact: true }).click();
-  const help = page.getByRole('link', { name: 'Help', exact: true });
-  await expect(help).toHaveAttribute('aria-current', 'page');
-  await expect(help).toHaveCSS('background-color', selectedFill);
-  await expect(help).toHaveCSS('background-image', 'none');
+  await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Help', exact: true })).toHaveCount(0);
+  await expect(navigation.locator('[aria-current="page"]')).toHaveCount(0);
 });
 
 test('compact account controls remain reachable at supported widths', async ({ page, pilot }) => {
@@ -1278,7 +1319,7 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
       expect(await heading.evaluate((element) => getComputedStyle(element, '::after').content)).toBe(
         destination === 'Help' ? 'none' : '""',
       );
-      if (destination === 'Help' && width < 1024) await expect(link).toHaveCount(0);
+      if (destination === 'Help') await expect(link).toHaveCount(0);
       else await expect(link).toHaveAttribute('aria-current', 'page');
       await expect(navigation).toHaveCount(1);
       await expect(page.getByRole('link', { name: 'Browse reviewers', exact: true })).toHaveCount(0);
@@ -1371,6 +1412,139 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
   expect(outerRadius).toBeCloseTo(innerRadius + inset);
 });
 
+test('on tall tablets and wider, the logo, tabs and Library controls stay while only the decks scroll', async ({
+  page,
+}) => {
+  const decks = Array.from({ length: 30 }, (_, index) => ({
+    id: String(index + 1),
+    title: `Deck ${index + 1}`,
+    cardCount: 20,
+    archived: false,
+  }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'pinned_learner' } }));
+  await page.route('**/api/v1/decks', (route) =>
+    route.fulfill({ json: { items: decks, undoableDeletions: [], serverTime: new Date().toISOString() } }),
+  );
+  await page.route('**/api/v1/me/saved-sets?**', (route) =>
+    route.fulfill({ json: { items: [], nextCursor: null, counts: { active: 0, paused: 0 } } }),
+  );
+  const box = async (locator: Locator) => (await locator.boundingBox())!;
+  for (const [width, height, pinned] of [
+    [744, 1089, true],
+    [1376, 988, true],
+    [1133, 700, false],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/library');
+    const heading = page.getByRole('heading', { name: 'Library', exact: true });
+    await expect(heading).toBeVisible();
+    const search = page.getByRole('searchbox', { name: 'Search decks' });
+    const parts = [
+      page.getByRole('link', { name: 'Revue', exact: true }),
+      page.getByRole('navigation', { name: 'Your workspace' }).getByRole('link', { name: 'Today', exact: true }),
+      heading,
+      search,
+    ];
+    const firstDeck = page.locator('.collection-grid > li').first();
+    const scrollTo = async (top: number) => {
+      await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), top);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(top);
+      return { parts: await Promise.all(parts.map(box)), deck: await box(firstDeck) };
+    };
+    await expect(firstDeck).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight))
+      .toBeGreaterThanOrEqual(600);
+    const before = await scrollTo(0);
+    const after = await scrollTo(300);
+    expect(after.deck.y).toBeCloseTo(before.deck.y - 300, 0);
+    for (const [index, part] of after.parts.entries()) {
+      if (!pinned && index === 1 && width >= 1024) {
+        expect(part.y, `${width}x${height} rail stays on screen`).toBeGreaterThanOrEqual(0);
+        continue;
+      }
+      const expected = pinned ? before.parts[index].y : before.parts[index].y - 300;
+      expect(part.y, `${width}x${height} part ${index}`).toBeCloseTo(expected, 0);
+    }
+    const searchBottom = after.parts[3].y + after.parts[3].height;
+    const padding = await page.evaluate(
+      () => Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockStart) || 0,
+    );
+    expect(padding).toBeGreaterThanOrEqual(pinned ? searchBottom - 1 : 0);
+  }
+});
+
+test('desktop workspace keeps the tabs in a rail on the left, level with the page heading', async ({ page }) => {
+  const decks = Array.from({ length: 12 }, (_, index) => ({
+    id: String(index + 1),
+    title: `Deck ${index + 1}`,
+    cardCount: 20,
+    archived: false,
+  }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'wide_learner' } }));
+  await page.route('**/api/v1/decks', (route) =>
+    route.fulfill({ json: { items: decks, undoableDeletions: [], serverTime: new Date().toISOString() } }),
+  );
+  await page.route('**/api/v1/me/saved-sets?**', (route) =>
+    route.fulfill({ json: { items: [], nextCursor: null, counts: { active: 0, paused: 0 } } }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/library');
+  const heading = page.getByRole('heading', { name: 'Library', exact: true });
+  await expect(heading).toBeVisible();
+  const navigation = page.getByRole('navigation', { name: 'Your workspace' });
+  const box = async (locator: Locator) => (await locator.boundingBox())!;
+  const [mark, today, account, help, nav, title] = await Promise.all([
+    box(page.getByRole('link', { name: 'Revue', exact: true }).locator('svg')),
+    box(navigation.getByRole('link', { name: 'Today', exact: true })),
+    box(navigation.getByRole('link', { name: 'Account', exact: true })),
+    box(page.getByRole('link', { name: 'Help', exact: true })),
+    box(navigation),
+    box(heading),
+  ]);
+  expect(mark.width).toBeCloseTo(48, 0);
+  expect(nav.x).toBeCloseTo(32, 0);
+  expect(title.x).toBeCloseTo(nav.x + nav.width + 24, 0);
+  expect(nav.y - title.y).toBeCloseTo(6, 0);
+  expect(today.x).toBeCloseTo(account.x, 0);
+  expect(account.y).toBeGreaterThan(today.y + today.height);
+  expect(help.y + help.height / 2).toBeCloseTo(mark.y + mark.height / 2, 0);
+  expect(help.x + help.width).toBeCloseTo(1408, 0);
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(400);
+  expect((await box(navigation)).y).toBeCloseTo(24, 0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.locator('.collection-count').first()).toHaveCSS('font-size', '14px');
+  const deckTiles = page.locator('.collection-grid > li');
+  expect((await box(deckTiles.nth(2))).y).toBeCloseTo((await box(deckTiles.first())).y, 0);
+  expect((await box(deckTiles.nth(3))).y).toBeGreaterThan((await box(deckTiles.first())).y);
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const [narrowMark, narrowHelp, narrowNav] = await Promise.all([
+    box(page.getByRole('link', { name: 'Revue', exact: true }).locator('svg')),
+    box(page.getByRole('link', { name: 'Help', exact: true })),
+    box(navigation),
+  ]);
+  expect(narrowNav.x).toBeCloseTo(32, 0);
+  expect(narrowMark.x).toBeLessThanOrEqual(narrowNav.x);
+  expect(narrowHelp.x + narrowHelp.width).toBeCloseTo(992, 0);
+  expect((await box(heading)).x).toBeCloseTo(narrowNav.x + narrowNav.width + 24, 0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024);
+
+  const todayLabel = navigation.getByRole('link', { name: 'Today', exact: true }).getByText('Today', { exact: true });
+  await expect(todayLabel).toHaveCSS('font-size', '13px');
+  await page.setViewportSize({ width: 1000, height: 768 });
+  await expect(todayLabel).toHaveCSS('font-size', '15px');
+  const [tabletMark, tabletNav] = await Promise.all([
+    box(page.getByRole('link', { name: 'Revue', exact: true }).locator('svg')),
+    box(navigation),
+  ]);
+  expect(tabletNav.x).toBeCloseTo(32, 0);
+  expect(tabletNav.y).toBeGreaterThan(tabletMark.y + tabletMark.height);
+});
+
 test('only Android phones get the larger workspace navigation inset', async ({ browser, pilot }, info) => {
   const devices = [
     ['Android phone', 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36', 20],
@@ -1421,8 +1595,10 @@ test('public header and content share gutters at narrow and wide sizes', async (
   for (const [width, height, gutter] of [
     [320, 568, 16],
     [820, 1180, 32],
-    [1440, 1000, 56],
-    [2560, 1269, 608],
+    [1279, 800, 32],
+    [1280, 800, 64],
+    [1440, 1000, 144],
+    [2560, 1269, 704],
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto('/sets');
@@ -1571,6 +1747,25 @@ test('Android phone page edges line up across public, study, and workspace scree
     await expect(page.getByRole('link', { name: 'Create a deck', exact: true })).toBeInViewport();
   } finally {
     await context.close();
+  }
+});
+
+test('public pages do not bounce when dragged on phone and tablet touch screens', async ({ browser }) => {
+  for (const viewport of [
+    { width: 390, height: 763 },
+    { width: 744, height: 1089 },
+  ]) {
+    const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true });
+    try {
+      const page = await context.newPage();
+      for (const path of ['/', '/how-it-works', '/sign-in', '/help', '/privacy']) {
+        await page.goto(path);
+        await expect(page.locator('main')).toBeVisible();
+        await expect(page.locator('html'), `${path} at ${viewport.width}px`).toHaveCSS('overscroll-behavior-y', 'none');
+      }
+    } finally {
+      await context.close();
+    }
   }
 });
 
