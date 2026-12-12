@@ -141,7 +141,7 @@
   min-width: 0;
 }
 .toast-title {
-  font-weight: 650;
+  font-weight: var(--font-weight-strong);
 }
 .toast-detail {
   color: var(--color-muted);
@@ -160,7 +160,7 @@
   border-radius: 999px;
   color: var(--toast-tone);
   font-size: 0.875rem;
-  font-weight: 650;
+  font-weight: var(--font-weight-strong);
   pointer-events: auto;
 }
 
