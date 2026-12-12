@@ -1,7 +1,8 @@
 import { test as base, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { assertPrebuiltTestImageAllowed, leaseTestImage } from './build-test-image';
@@ -52,6 +53,7 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
         REVUE_E2E_OWNER: appImage.owner,
         REVUE_E2E_PILOT_INVITE_CODE: PILOT_INVITE_CODE,
         REVUE_E2E_DB_PASSWORD: randomBytes(32).toString('base64url'),
+        REVUE_E2E_APP_PORT: String(await freeAppPort()),
       };
       mkdirSync(worker.project.outputDir, { recursive: true });
       const log = join(worker.project.outputDir, `${project}.log`);
@@ -81,20 +83,17 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
         const address = compose(['port', 'app', '8080']).trim();
         if (!/^127\.0\.0\.1:\d+$/.test(address)) throw new Error('E2E app must bind only to loopback');
         const origin = `http://${address}`;
-        await expect
-          .poll(
-            async () => {
-              try {
-                const response = await fetch(`${origin}/api/v1/public-sets`, { signal: AbortSignal.timeout(2000) });
-                const sets: unknown = await response.json();
-                return response.ok && Array.isArray(sets) && sets.length > 0;
-              } catch {
-                return false;
-              }
-            },
-            { timeout: 60_000, message: 'The production app and starter catalog become ready' },
-          )
-          .toBe(true);
+        appendFileSync(log, `\n${new Date().toISOString()} waiting for the starter catalog at ${origin}\n`);
+        const readiness = await waitForStarterCatalog(origin);
+        appendFileSync(log, `${new Date().toISOString()} ${readiness.ready ? 'ready' : 'not ready'}\n`);
+        appendFileSync(log, `${readiness.history.join('\n')}\n`);
+        if (!readiness.ready) {
+          appendFileSync(log, stackState(address));
+          throw new Error(
+            `The app at ${origin} did not serve the starter catalog within ${READINESS_TIMEOUT_MS / 1000} s. ` +
+              `Probe results: ${readiness.history.join('; ')}. Stack state and logs: ${log}`,
+          );
+        }
 
         const addedSets = new Set<string>();
 
@@ -150,6 +149,16 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
           compose(['down', '--volumes', '--remove-orphans']);
         }
       }
+
+      function stackState(address: string) {
+        const port = address.split(':')[1];
+        return [
+          commandOutputOrError(() => compose(['ps', '--all'])),
+          commandOutputOrError(() =>
+            execFileSync('ss', ['-tanp', `sport = :${port}`], { encoding: 'utf8', timeout: 10_000 }),
+          ),
+        ].join('\n');
+      }
     },
     { scope: 'worker', timeout: 600_000 },
   ],
@@ -157,6 +166,97 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
     await provide(pilot.origin);
   },
 });
+
+/**
+ * On December 12, 2026, Docker Desktop published container ports on 51327 to 64830, which overlaps the 32768 to 60999
+ * range Linux gives outgoing connections in WSL. When its port was already in use in WSL, Docker Desktop logged "failed
+ * to expose port" and still reported the port, so nothing answered there. Outgoing connections take ports only from
+ * that range, so they never hold a port below 32768.
+ */
+const APP_PORTS = { first: 20_000, last: 32_767 };
+const APP_PORT_TRIES = 20;
+
+async function freeAppPort() {
+  for (let attempt = 0; attempt < APP_PORT_TRIES; attempt++) {
+    const port = randomInt(APP_PORTS.first, APP_PORTS.last + 1);
+    if (await isFreeOnLoopback(port)) return port;
+  }
+  throw new Error(`No free loopback port from ${APP_PORTS.first} to ${APP_PORTS.last} after ${APP_PORT_TRIES} tries`);
+}
+
+function isFreeOnLoopback(port: number) {
+  return new Promise<boolean>((resolve) => {
+    const server = createServer();
+    server.once('error', () => resolve(false));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+  });
+}
+
+const READINESS_TIMEOUT_MS = 60_000;
+const READINESS_INTERVAL_MS = 500;
+const PROBE_TIMEOUT_MS = 2_000;
+
+async function waitForStarterCatalog(origin: string) {
+  const startedAt = Date.now();
+  const probes: { secondsIn: number; result: string }[] = [];
+  while (Date.now() - startedAt < READINESS_TIMEOUT_MS) {
+    const probe = await probeStarterCatalog(origin);
+    probes.push({ secondsIn: (Date.now() - startedAt) / 1000, result: probe.result });
+    if (probe.ready) return { ready: true, history: summarizeProbes(probes) };
+    await new Promise((resolve) => setTimeout(resolve, READINESS_INTERVAL_MS));
+  }
+  return { ready: false, history: summarizeProbes(probes) };
+}
+
+async function probeStarterCatalog(origin: string) {
+  try {
+    const response = await fetch(`${origin}/api/v1/public-sets`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+    const body = await response.text();
+    const setCount = response.ok ? countSets(body) : undefined;
+    const sets = setCount === undefined ? '' : `, ${setCount} sets`;
+    return { ready: (setCount ?? 0) > 0, result: `HTTP ${response.status}, ${body.length} characters${sets}` };
+  } catch (error) {
+    return { ready: false, result: describeRequestError(error) };
+  }
+}
+
+function countSets(body: string) {
+  try {
+    const sets: unknown = JSON.parse(body);
+    return Array.isArray(sets) ? sets.length : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function describeRequestError(error: unknown) {
+  if (!(error instanceof Error)) return String(error);
+  const { cause } = error;
+  if (cause instanceof Error && 'code' in cause) return `${String(cause.code)}: ${cause.message}`;
+  return `${error.name}: ${error.message}`;
+}
+
+function summarizeProbes(probes: { secondsIn: number; result: string }[]) {
+  const runs: { result: string; count: number; from: number; to: number }[] = [];
+  for (const { secondsIn, result } of probes) {
+    const last = runs.at(-1);
+    if (last?.result === result) {
+      last.count += 1;
+      last.to = secondsIn;
+    } else {
+      runs.push({ result, count: 1, from: secondsIn, to: secondsIn });
+    }
+  }
+  return runs.map(({ result, count, from, to }) => `${from.toFixed(1)}-${to.toFixed(1)} s: ${result} (${count}x)`);
+}
+
+function commandOutputOrError(run: () => string) {
+  try {
+    return run();
+  } catch (error) {
+    return `Diagnostic command failed: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
 
 export async function registrationHeaders(request: APIRequestContext, origin = '') {
   const csrf = await request.get(`${origin}/api/v1/auth/csrf`);
