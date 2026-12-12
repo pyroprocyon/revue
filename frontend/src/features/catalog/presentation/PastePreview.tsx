@@ -103,6 +103,8 @@ type PastePreviewProps = {
   /** Receives the cards when the learner changed them here, so the text can keep those changes. */
   onEditText: (editedCards: PastedCard[] | null) => void;
   onImported: () => void;
+  /** Set when the cards show beside the pasted text, which follows every change made here. */
+  onCardsChange?: (cards: PastedCard[]) => void;
 };
 
 export function PastePreview({
@@ -114,6 +116,7 @@ export function PastePreview({
   write,
   onEditText,
   onImported,
+  onCardsChange,
 }: Readonly<PastePreviewProps>) {
   const gateway = useDeckGateway();
   const client = useQueryClient();
@@ -122,14 +125,17 @@ export function PastePreview({
   const requestFocus = useContext(FocusRequestContext);
   const stillMounted = useStillMounted();
   const [rows, setRows] = useState<PreviewRow[]>(() => cards.map((card, key) => ({ ...card, key })));
-  const [openKey, setOpenKey] = useState<number | null>(() => firstKeyNeedingFix(rows));
+  const besideText = onCardsChange !== undefined;
+  const [openKey, setOpenKey] = useState<number | null>(() => initialOpenKey(rows, onCardsChange));
+  const [highlightedKey, setHighlightedKey] = useState(() => firstRowKey(rows));
   const [search, setSearch] = useState('');
   const [edited, setEdited] = useState(false);
   const [removed, setRemoved] = useState<RemovedRow[] | null>(null);
   const [cardActions, setCardActions] = useState<CardActionOpening | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
-  const [panes, wide] = useTwoPanes();
+  const [panes, measuredWide] = useTwoPanes();
+  const wide = splitsIntoPanes(measuredWide, besideText);
   const cardArea = useRef<HTMLFieldSetElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   const dock = useRef<HTMLDivElement>(null);
@@ -163,12 +169,18 @@ export function PastePreview({
     return focusPreviewTarget(target, dock, requestFocus);
   }, [focusTarget, requestFocus]);
 
+  function showRows(next: PreviewRow[]) {
+    setRows(next);
+    reportCards(onCardsChange, next);
+  }
+
   function updateRow(key: number, change: Partial<PastedCard>) {
-    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...change } : row)));
+    showRows(rows.map((row) => (row.key === key ? { ...row, ...change } : row)));
     setEdited(true);
   }
 
   function toggle(key: number) {
+    setHighlightedKey(key);
     setOpenKey(openKey === key ? null : key);
     setFocusTarget({ part: 'header', key });
   }
@@ -190,7 +202,7 @@ export function PastePreview({
     if (!batch.length) return;
     setCardActions(null);
     setRemoved(batch);
-    setRows(rows.filter((item) => !keys.has(item.key)));
+    showRows(rows.filter((item) => !keys.has(item.key)));
     if (openKey !== null && keys.has(openKey)) setOpenKey(null);
     setEdited(true);
     const removingAll = batch.length === rows.length;
@@ -204,7 +216,7 @@ export function PastePreview({
     for (const { row, index } of batch) restored.splice(index, 0, row);
     const key = batch[0].row.key;
     if (!matchesSearch(batch[0].row, term)) setSearch('');
-    setRows(restored);
+    showRows(restored);
     setRemoved(null);
     setOpenKey(key);
     setAnnouncement(batch.length === 1 ? 'Card restored.' : `${cardCountLabel(batch.length)} restored.`);
@@ -287,6 +299,8 @@ export function PastePreview({
         selection={
           wide ? { selected: item.row.key === paneRow?.key, tabStop: item.row.key === tabStop, keysHintId } : undefined
         }
+        besideText={besideText}
+        highlighted={item.row.key === highlightedKey}
         onOpen={() => openCard(item.row.key)}
       />
     );
@@ -298,92 +312,134 @@ export function PastePreview({
       For <span className="font-semibold text-ink">{destination.title}</span>
     </>
   );
+  const previewContent = (
+    <fieldset {...hold} ref={cardArea} disabled={write.saving} aria-busy={write.saving} className="grid min-w-0 gap-3">
+      <output className="sr-only">{announcement}</output>
+      {rows.length === 0 && removed === null && (
+        <p className="text-body text-muted">No cards left to import. Edit your text to add cards.</p>
+      )}
+      <div ref={panes} className={split ? twoPanes : 'paste-preview-content grid'}>
+        <div className="grid min-w-0 content-start gap-3">
+          <PreviewListTop
+            besideText={besideText}
+            cardCount={rows.length}
+            search={search}
+            onSearch={updateSearch}
+            selectDisabled={matching.length === 0}
+            onSelect={(trigger) => setCardActions({ id: null, trigger })}
+          />
+          {items.length === 0 && rows.length > 0 && (
+            <SearchResultStatus>No cards match your search.</SearchResultStatus>
+          )}
+          {items.length > 0 && (
+            <ol
+              aria-label="Cards to import"
+              data-wide={wide || undefined}
+              data-phone-actions={!wide || undefined}
+              className={`paste-preview-list @container/preview grid ${rows.length > 0 ? 'deck-card-list rounded-card pearl-card-finish p-1' : ''}`}
+            >
+              {items.map(renderItem)}
+            </ol>
+          )}
+        </div>
+        <div ref={previewPane} className={split ? 'paste-preview-pane' : 'contents'}>
+          {paneRow && (
+            <PaneCardEditor
+              key={paneRow.key}
+              previewPane={previewPane}
+              row={paneRow}
+              number={rows.indexOf(paneRow) + 1}
+              cardCount={rows.length}
+              onChange={(change) => updateRow(paneRow.key, change)}
+              onRemove={() => removeCards([String(paneRow.key)])}
+            />
+          )}
+          <ImportActions
+            dock={dock}
+            split={split}
+            besideText={besideText}
+            destination={destination}
+            write={write}
+            deckId={deckId}
+            cardCount={rows.length}
+            signIn={() => redirectAfterExpiration(pasteCardsPath(deckId))}
+            onImport={canEditBatch ? editText : confirmImport}
+            label={actionLabel}
+          />
+        </div>
+      </div>
+      {wide && (
+        <p id={keysHintId} hidden>
+          {ROW_SELECTION_HINT}
+        </p>
+      )}
+      {cardActions && (
+        <DeferredCardActions
+          cards={matching.map(({ key, question }) => ({ id: String(key), question }))}
+          opening={cardActions}
+          preview
+          matchingOnly={Boolean(term)}
+          onClose={closeCardActions}
+          onEdit={editFromActions}
+          onRemove={removeCards}
+        />
+      )}
+    </fieldset>
+  );
   return (
-    <WorkspacePage
-      className="paste-preview-page"
-      title="Preview cards"
+    <PreviewFrame
+      besideText={besideText}
       aboveTitle={<EditTextButton onClick={editText} disabled={write.saving} />}
       subtitle={destinationTitle}
       status={canEditBatch && <CapacityStatus available={availableCards} cards={rows.length} onRetry={confirmImport} />}
     >
-      <fieldset
-        {...hold}
-        ref={cardArea}
-        disabled={write.saving}
-        aria-busy={write.saving}
-        className="grid min-w-0 gap-3"
-      >
-        <output className="sr-only">{announcement}</output>
-        {rows.length === 0 && removed === null && (
-          <p className="text-body text-muted">No cards left to import. Edit your text to add cards.</p>
-        )}
-        <div ref={panes} className={split ? twoPanes : 'paste-preview-content grid'}>
-          <div className="grid min-w-0 content-start gap-3">
-            {rows.length > 0 && (
-              <div className={cardListTools}>
-                <PreviewCardSearch value={search} onChange={updateSearch} />
-                <CardSelectButton
-                  disabled={matching.length === 0}
-                  onSelect={(trigger) => setCardActions({ id: null, trigger })}
-                />
-              </div>
-            )}
-            {items.length === 0 && rows.length > 0 && (
-              <SearchResultStatus>No cards match your search.</SearchResultStatus>
-            )}
-            {items.length > 0 && (
-              <ol
-                aria-label="Cards to import"
-                data-wide={wide || undefined}
-                data-phone-actions={!wide || undefined}
-                className={`paste-preview-list @container/preview grid ${rows.length > 0 ? 'deck-card-list rounded-card pearl-card-finish p-1' : ''}`}
-              >
-                {items.map(renderItem)}
-              </ol>
-            )}
-          </div>
-          <div ref={previewPane} className={split ? 'paste-preview-pane' : 'contents'}>
-            {paneRow && (
-              <PaneCardEditor
-                key={paneRow.key}
-                previewPane={previewPane}
-                row={paneRow}
-                number={rows.indexOf(paneRow) + 1}
-                cardCount={rows.length}
-                onChange={(change) => updateRow(paneRow.key, change)}
-                onRemove={() => removeCards([String(paneRow.key)])}
-              />
-            )}
-            <ImportActions
-              dock={dock}
-              split={split}
-              destination={destination}
-              write={write}
-              deckId={deckId}
-              cardCount={rows.length}
-              signIn={() => redirectAfterExpiration(pasteCardsPath(deckId))}
-              onImport={canEditBatch ? editText : confirmImport}
-              label={actionLabel}
-            />
-          </div>
-        </div>
-        {wide && (
-          <p id={keysHintId} hidden>
-            {ROW_SELECTION_HINT}
-          </p>
-        )}
-        {cardActions && (
-          <DeferredCardActions
-            cards={matching.map(({ key, question }) => ({ id: String(key), question }))}
-            opening={cardActions}
-            preview
-            matchingOnly={Boolean(term)}
-            onClose={closeCardActions}
-            onEdit={editFromActions}
-            onRemove={removeCards}
-          />
-        )}
-      </fieldset>
+      {previewContent}
+    </PreviewFrame>
+  );
+}
+
+function splitsIntoPanes(measuredWide: boolean, besideText: boolean) {
+  return measuredWide && !besideText;
+}
+
+function reportCards(onCardsChange: PastePreviewProps['onCardsChange'], rows: PreviewRow[]) {
+  onCardsChange?.(rows);
+}
+
+function firstRowKey(rows: readonly PreviewRow[]): number | undefined {
+  return rows[0]?.key;
+}
+
+function PreviewFrame({
+  besideText,
+  aboveTitle,
+  subtitle,
+  status,
+  children,
+}: Readonly<{
+  besideText: boolean;
+  aboveTitle: ReactNode;
+  subtitle: ReactNode;
+  status: ReactNode;
+  children: ReactNode;
+}>) {
+  if (besideText) {
+    return (
+      <div className="grid min-w-0 content-start gap-3">
+        {status}
+        {children}
+      </div>
+    );
+  }
+  return (
+    <WorkspacePage
+      className="paste-preview-page"
+      title="Preview cards"
+      aboveTitle={aboveTitle}
+      subtitle={subtitle}
+      status={status}
+    >
+      {children}
     </WorkspacePage>
   );
 }
@@ -391,6 +447,7 @@ export function PastePreview({
 function ImportActions({
   dock,
   split,
+  besideText,
   destination,
   write,
   deckId,
@@ -401,6 +458,7 @@ function ImportActions({
 }: Readonly<{
   dock: RefObject<HTMLDivElement | null>;
   split: boolean;
+  besideText: boolean;
   destination: ImportDestination;
   write: ReturnType<typeof useDeckWrite>;
   deckId: string;
@@ -410,7 +468,7 @@ function ImportActions({
   label: string;
 }>) {
   if (cardCount === 0) return null;
-  const placement = split ? 'pane' : 'list';
+  const placement = actionPlacement(split, besideText);
   const expiredWrite = write.state.status === 'failed' && write.state.reason === 'signed-out';
   if (destination.status === 'signed-out' || expiredWrite) {
     return (
@@ -434,6 +492,44 @@ function ImportActions({
       </button>
     </PasteActions>
   );
+}
+
+function PreviewListTop({
+  besideText,
+  cardCount,
+  search,
+  onSearch,
+  selectDisabled,
+  onSelect,
+}: Readonly<{
+  besideText: boolean;
+  cardCount: number;
+  search: string;
+  onSearch: (value: string) => void;
+  selectDisabled: boolean;
+  onSelect: (trigger: HTMLElement) => void;
+}>) {
+  if (cardCount === 0) return null;
+  if (besideText) {
+    return (
+      <p className="text-support font-semibold text-muted">{cardCountLabel(cardCount)} found · tap one to edit it</p>
+    );
+  }
+  return (
+    <div className={cardListTools}>
+      <PreviewCardSearch value={search} onChange={onSearch} />
+      <CardSelectButton disabled={selectDisabled} onSelect={onSelect} />
+    </div>
+  );
+}
+
+function initialOpenKey(rows: PreviewRow[], onCardsChange: PastePreviewProps['onCardsChange']) {
+  return onCardsChange ? null : firstKeyNeedingFix(rows);
+}
+
+function actionPlacement(split: boolean, besideText: boolean) {
+  if (besideText) return 'beside';
+  return split ? 'pane' : 'list';
 }
 
 function previewActionLabel(cardsToFix: number, cards: number, editBatch: boolean, retry: boolean) {
@@ -696,9 +792,16 @@ function removedMediaText(media: RemovedMedia[]) {
 }
 
 type RowSelection = { selected: boolean; tabStop: boolean; keysHintId: string };
-type CardRowProps = { row: PreviewRow; number: number; selection?: RowSelection; onOpen: () => void };
+type CardRowProps = {
+  row: PreviewRow;
+  number: number;
+  selection?: RowSelection;
+  besideText: boolean;
+  highlighted: boolean;
+  onOpen: () => void;
+};
 
-function CardRow({ row, number, selection, onOpen }: Readonly<CardRowProps>) {
+function CardRow({ row, number, selection, besideText, highlighted, onOpen }: Readonly<CardRowProps>) {
   const numberId = useId();
   const questionId = useId();
   const problemId = useId();
@@ -709,7 +812,8 @@ function CardRow({ row, number, selection, onOpen }: Readonly<CardRowProps>) {
   return (
     <li data-preview-card={row.key} className="grid min-w-0">
       <CardListRow
-        indicator={selectsForPane ? undefined : 'expand'}
+        indicator={selectsForPane || besideText ? undefined : 'expand'}
+        highlighted={besideText && highlighted}
         data-card-row={selectsForPane || undefined}
         data-card-hold={row.key}
         aria-expanded={selectsForPane ? undefined : false}

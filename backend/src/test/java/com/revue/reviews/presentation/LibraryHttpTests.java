@@ -154,9 +154,11 @@ class LibraryHttpTests {
         assertThat(first.get("items").size()).isEqualTo(1);
         assertThat(first.get("dueCardIds").size()).isEqualTo(1);
         assertThat(first.get("progress").get("dueCards").asLong()).isEqualTo(1);
+        assertThat(first.get("nextCursor").asString()).isEqualTo("d" + first.get("dueCardIds").get(0).asString());
         var next = body(owner.send(get(cards + "?after=" + first.get("nextCursor").asString())));
         assertThat(next.get("items").size()).isEqualTo(1);
-        assertThat(body(owner.send(get(cards + "?due=true&q=aNsWeR"))).get("items").size()).isEqualTo(1);
+        assertThat(next.get("dueCardIds").isEmpty()).isTrue();
+        assertThat(body(owner.send(get(cards + "?q=aNsWeR"))).get("items").size()).isEqualTo(2);
         assertThat(body(owner.send(get(cards + "?q=missing"))).get("items").isEmpty()).isTrue();
         assertThat(jdbc.queryForList("select * from schedules where user_id = ? order by card_id", owner.id))
             .isEqualTo(before);
@@ -254,7 +256,7 @@ class LibraryHttpTests {
         assertThat(body(learner.send(get(savedSets))).get("items").get(0).get("reviewsPaused").asBoolean()).isTrue();
         String cards = savedSets + "/" + set + "/cards";
         assertThat(body(learner.send(get(cards))).get("items").size()).isEqualTo(2);
-        assertThat(body(learner.send(get(cards + "?due=true"))).get("items").isEmpty()).isTrue();
+        assertThat(body(learner.send(get(cards))).get("dueCardIds").isEmpty()).isTrue();
         var hidden = body(learner.send(get(today)));
         assertThat(hidden.get("topics").isEmpty()).isTrue();
         assertThat(hidden.get("continuation").get("dueCards").asInt()).isZero();

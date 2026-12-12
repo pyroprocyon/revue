@@ -14,7 +14,8 @@ import {
 } from 'react';
 import { Link } from 'react-router';
 import { deckCollectionLink, type CollectionItem, type CollectionLinkItem } from './collectionItem';
-import { CollectionMetadata, CollectionTitle } from './CollectionPreviewParts';
+import { CollectionMetadata, CollectionTitle, DueCountBadge } from './CollectionPreviewParts';
+import { useDueCount } from '../../../shared/product/dueCounts';
 import { useCollectionLayoutVisible } from './useCollectionLayoutVisible';
 
 const PREVIOUS_DECKS_DRAWN = 2;
@@ -195,7 +196,7 @@ export function CollectionCarousel({
       aria-label={labels.region}
       data-saved={kind !== 'decks' ? '' : undefined}
       aria-roledescription="carousel"
-      className="deck-carousel @min-[64rem]/workspace:hidden"
+      className="deck-carousel @min-[40rem]/workspace:hidden"
       data-single-deck={items.length === 1 ? '' : undefined}
       style={stackSize}
     >
@@ -411,14 +412,28 @@ function DeckPreview({ deck, adjacent, above, label, scroller, nativeScroll, onC
   );
 }
 
+function StackIcon({ deck, due }: Readonly<{ deck: CollectionLinkItem; due: number }>) {
+  if (!deck.topic) return deck.icon;
+  return (
+    <span className="deck-carousel-due-icon">
+      {deck.icon}
+      <DueCountBadge due={due} />
+    </span>
+  );
+}
+
 function StackPreviewDetails({ deck, detailsId }: Readonly<{ deck: CollectionLinkItem; detailsId?: string }>) {
+  const due = useDueCount(deck.topic);
   return (
     <>
-      {deck.icon}
+      <StackIcon deck={deck} due={due} />
       <span className="deck-carousel-preview-copy min-w-0 flex-1">
         <span className="deck-carousel-title block wrap-anywhere">{deck.title}</span>
         <span className="deck-carousel-preview-meta" id={detailsId}>
-          <span>{deck.countLabel}</span>
+          <span>
+            {deck.countLabel}
+            {due > 0 && <span className="sr-only">, {due} due</span>}
+          </span>
           {deck.inLibrary && <span className="collection-saved-badge">Saved</span>}
         </span>
       </span>
@@ -471,12 +486,13 @@ function DeckSummary({
   countId,
   showChevron,
 }: Readonly<{ deck: CollectionLinkItem; countId: string; showChevron: boolean }>) {
+  const due = useDueCount(deck.topic);
   return (
     <div className="deck-carousel-summary flex size-full items-center gap-3 p-compact-gutter @max-[24rem]:gap-2 @max-[22rem]:px-3">
-      {deck.icon}
+      <StackIcon deck={deck} due={due} />
       <div className="relative min-w-0 flex-1">
         <CollectionTitle title={deck.title} stack />
-        <CollectionMetadata item={deck} id={countId} stack />
+        <CollectionMetadata item={deck} id={countId} stack due={due} />
       </div>
       {showChevron && <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-accent @max-[17rem]:hidden" />}
     </div>

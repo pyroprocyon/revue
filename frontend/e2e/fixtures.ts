@@ -207,6 +207,13 @@ async function labelOffsetsBelowMiddle(control: Locator) {
   });
 }
 
+export async function openAnswerField(page: Page, press = (toggle: Locator) => toggle.click()) {
+  const panel = page.locator('.review-draft-panel');
+  if (!(await panel.evaluate((details) => (details as HTMLDetailsElement).open))) {
+    await press(panel.locator('summary'));
+  }
+}
+
 export async function lowercaseOffsetBelowMiddle(control: Locator) {
   return (await labelOffsetsBelowMiddle(control)).lowercase;
 }
@@ -218,7 +225,7 @@ export async function iconAndLabelOffsetBelowMiddle(control: Locator) {
 }
 
 export async function chooseFromMoreActions(page: Page, action: string) {
-  await page.getByRole('button', { name: /^More actions(, showing due cards only)?$/ }).click();
+  await page.getByRole('button', { name: 'More actions', exact: true }).click();
   await page.getByRole('button', { name: action, exact: true }).click();
 }
 

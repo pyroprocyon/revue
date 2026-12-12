@@ -142,17 +142,9 @@ public class LibraryService {
         return store.savedKeys(learners.current());
     }
 
-    public DeckService.CardPage cards(long setId, long after, int limit, String search, boolean dueOnly) {
-        String term = search.strip();
-        if (!DeckService.validCardPage(after, limit, term)) {
-            throw new LibraryProblem(LibraryProblem.Kind.INVALID_PAGE);
-        }
-        var query = new DeckStore.CardQuery(
-            after,
-            limit + 1,
-            term,
-            dueOnly,
-            DailyReviewScheduler.studyDate(clock.instant()));
+    public DeckService.CardPage cards(long setId, String after, int limit, String search) {
+        var query = DeckService.cardQuery(after, limit, search, clock.instant())
+            .orElseThrow(() -> new LibraryProblem(LibraryProblem.Kind.INVALID_PAGE));
         var batch = store.cardBatch(learners.current(), setId, query)
             .orElseThrow(() -> new LibraryProblem(LibraryProblem.Kind.UNAVAILABLE));
         return DeckService.cardPage(batch, limit);

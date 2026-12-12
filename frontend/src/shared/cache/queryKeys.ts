@@ -14,8 +14,8 @@ export const libraryKeys = {
   detail: (username: string, id: string) => ['library', 'detail', username, id] as const,
   cardPagesOf: savedSetCardsOf,
   cardPages: savedSetCards,
-  cardPage: (username: string, setId: string, query: { after?: string; search?: string; dueOnly?: boolean }) =>
-    [...savedSetCards(username, setId), query.search, query.dueOnly ?? false, query.after] as const,
+  cardPage: (username: string, setId: string, query: { after?: string; search?: string }) =>
+    [...savedSetCards(username, setId), query.search, query.after] as const,
   membership: (setId: string) => ['library', 'membership', setId] as const,
 };
 
@@ -28,8 +28,8 @@ export const deckKeys = {
   recentlyDeleted: (username: string) => ['decks', username, 'recently-deleted'] as const,
   allCardPages: allDeckCardPages,
   cardPages: deckCardPages,
-  cardPage: (username: string, deckId: string, query: { after?: string; search?: string; dueOnly?: boolean }) =>
-    [...deckCardPages(username, deckId), query.search, query.dueOnly ?? false, query.after] as const,
+  cardPage: (username: string, deckId: string, query: { after?: string; search?: string }) =>
+    [...deckCardPages(username, deckId), query.search, query.after] as const,
   allPracticeSuggestions: (username: string) => ['decks', username, 'practice'] as const,
   practiceSuggestions: (username: string, deckId: string) => ['decks', username, 'practice', deckId] as const,
   /** Each shown question reads its card again, so the step keeps a late answer from an earlier step out. */

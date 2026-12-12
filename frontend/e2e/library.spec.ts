@@ -23,15 +23,16 @@ async function signIn(page: Page, username: string) {
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
 
-async function expectSavedHeadingHoldsOnlyLayout(page: Page) {
+async function expectSavedHeadingHoldsOnlyRecovery(page: Page) {
   await expect(page.getByRole('link', { name: 'Create a deck', exact: true })).toHaveCount(0);
-  const [layout, titlebar, heading] = await Promise.all([
-    page.getByRole('group', { name: 'Collection layout' }).boundingBox(),
+  await expect(page.getByRole('group', { name: 'Collection layout' })).toHaveCount(0);
+  const [recovery, titlebar, heading] = await Promise.all([
+    page.getByRole('link', { name: 'Recently deleted', exact: true }).boundingBox(),
     page.locator('.library-page .workspace-titlebar').boundingBox(),
     page.getByRole('heading', { name: 'Library', level: 1 }).boundingBox(),
   ]);
-  expect(layout!.x + layout!.width).toBeCloseTo(titlebar!.x + titlebar!.width, 0);
-  expect(layout!.y + layout!.height / 2).toBeCloseTo(heading!.y + heading!.height / 2, 0);
+  expect(recovery!.x + recovery!.width).toBeCloseTo(titlebar!.x + titlebar!.width, 0);
+  expect(recovery!.y + recovery!.height / 2).toBeCloseTo(heading!.y + heading!.height / 2, 0);
 }
 
 test.describe('Saved reviewer actions', () => {
@@ -282,8 +283,8 @@ test.describe('Saved reviewer actions', () => {
       .getByRole('button', { name: 'Resume 2 reviewers' })
       .click();
     await expect(page.getByText('Resumed 2 reviewers.', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Review status: Paused' }).click();
-    await page.getByRole('button', { name: 'Active 2' }).click();
+    await expect(page.getByRole('button', { name: 'Review status: Paused' })).toBeHidden();
+    await page.getByRole('group', { name: 'Review status' }).getByRole('button', { name: 'Active 2' }).click();
     await more.click();
     await menu.getByRole('button', { name: 'Select more' }).click();
     await select.getByRole('checkbox', { name: 'Select Second test reviewer' }).check();
@@ -511,24 +512,24 @@ test('wide saved reviewer search retains composing text when due cards finish lo
       await pending;
       const response = await route.fetch();
       const data = await response.json();
-      await route.fulfill({ response, json: { ...data, progress: { ...data.progress, dueCards: 1 } } });
+      await route.fulfill({
+        response,
+        json: { ...data, progress: { ...data.progress, dueCards: 1 }, dueCardIds: [data.items[0].id] },
+      });
     },
     { times: 1 },
   );
   try {
     await page.goto((await link.getAttribute('href'))!);
     const search = page.getByRole('searchbox', { name: 'Search cards' });
-    const filter = page.getByRole('group', { name: 'Show cards', exact: true });
+    const dueGroup = page.getByRole('list', { name: 'Cards' }).getByRole('heading', { name: /^Due now/ });
     await expect(search).toBeVisible();
-    await expect(filter).toHaveCount(0);
+    await expect(dueGroup).toHaveCount(0);
     await search.focus();
     await search.dispatchEvent('compositionstart');
     await search.fill('Test question');
     release();
-    await expect(filter.getByRole('button', { name: 'Due only', exact: true })).toBeVisible();
-    expect(
-      Math.abs(await lowercaseOffsetBelowMiddle(filter.getByRole('button', { name: 'Due only', exact: true }))),
-    ).toBeLessThanOrEqual(0.5);
+    await expect(dueGroup).toBeVisible();
     await expect(search).toBeFocused();
     await expect(search).toHaveValue('Test question');
     await search.dispatchEvent('compositionend');
@@ -1035,7 +1036,7 @@ test('the collection switch opens Saved by keyboard and keeps its count beside t
   }
 });
 
-test('Saved keeps Search and the desktop layout switch as it grows from one reviewer to two', async ({
+test('Saved keeps Search, the stack on phones and the grid from tablets as it grows to two reviewers', async ({
   page,
   pilot,
 }) => {
@@ -1049,33 +1050,26 @@ test('Saved keeps Search and the desktop layout switch as it grows from one revi
   await page.goto('/library?shelf=saved');
 
   const search = page.getByRole('searchbox', { name: 'Search reviewers', exact: true });
-  const layout = page.getByRole('group', { name: 'Collection layout' });
   const reviewer = page.getByRole('link', { name: 'Open Published test set', exact: true });
+  const inStack = page.locator('.deck-carousel-stage').getByRole('link', { name: 'Open Published test set' });
+  const inGrid = page.locator('.collection-grid').getByRole('link', { name: 'Open Published test set' });
   await expect(reviewer).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 763 });
+  await expect(search).toBeVisible();
+  await expect(inStack).toBeVisible();
   for (const viewport of [
-    { width: 390, height: 763 },
     { width: 768, height: 1024 },
+    { width: 1366, height: 673 },
   ]) {
     await page.setViewportSize(viewport);
     await expect(search).toBeVisible();
-    await expect(layout).toBeHidden();
+    await expect(inGrid).toBeVisible();
+    await expect(page.locator('.deck-carousel-stage')).toHaveCount(0);
   }
-  await page.setViewportSize({ width: 1366, height: 673 });
-  await expect(search).toBeVisible();
-  await expect(layout).toBeVisible();
-  expect(
-    Math.abs(await lowercaseOffsetBelowMiddle(layout.getByRole('button', { name: 'Grid', exact: true }))),
-  ).toBeLessThanOrEqual(0.5);
-  await expectSavedHeadingHoldsOnlyLayout(page);
+  await expectSavedHeadingHoldsOnlyRecovery(page);
   await search.fill('missing');
   await expect(page.getByText('No saved reviewers match your search.')).toBeVisible();
   await search.clear();
-  await layout.getByRole('button', { name: 'Stack', exact: true }).click();
-  await expect(
-    page.locator('.deck-carousel-stage').getByRole('link', { name: 'Open Published test set' }),
-  ).toBeVisible();
-  await layout.getByRole('button', { name: 'Grid', exact: true }).click();
-  await expect(page.locator('.collection-grid').getByRole('link', { name: 'Open Published test set' })).toBeVisible();
 
   await page.goto('/sets/second-test-set');
   await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
@@ -1083,7 +1077,7 @@ test('Saved keeps Search and the desktop layout switch as it grows from one revi
   await page.goto('/library?shelf=saved');
   await expect(page.getByRole('link', { name: 'Open Second test reviewer', exact: true })).toBeVisible();
   await expect(search).toBeVisible();
-  await expect(layout.getByRole('button', { name: 'Grid', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.collection-grid').getByRole('link')).toHaveCount(2);
 });
 
 test('Library lists refresh at 30 seconds or after a browser return', async ({ page, pilot }) => {
@@ -1305,9 +1299,8 @@ test('Saved reviewers keep their place, preview return and blue identity in the 
   await expect(recovery).toBeVisible();
   await expect(page.getByRole('button', { name: 'Library actions' })).toHaveCount(0);
   const [recoveryBounds, searchBounds] = await Promise.all([recovery.boundingBox(), search.boundingBox()]);
-  expect(recoveryBounds!.x).toBeGreaterThanOrEqual(searchBounds!.x + searchBounds!.width);
-  expect(recoveryBounds!.y + recoveryBounds!.height / 2).toBeCloseTo(searchBounds!.y + searchBounds!.height / 2, 0);
-  await expectSavedHeadingHoldsOnlyLayout(page);
+  expect(recoveryBounds!.y + recoveryBounds!.height).toBeLessThanOrEqual(searchBounds!.y);
+  await expectSavedHeadingHoldsOnlyRecovery(page);
   await expect(selected.locator('.saved-set-icon')).toHaveCSS('color', 'rgb(24, 100, 171)');
   const more = page.getByRole('button', { name: 'More actions for Totoo Ba Yan?', exact: true });
   const tileBounds = (await selected.boundingBox())!;
@@ -1321,7 +1314,7 @@ test('Saved reviewers keep their place, preview return and blue identity in the 
   expect((pressedMore.x - pressedTile.x) / (moreBounds.x - tileBounds.x)).toBeCloseTo(0.97, 2);
   await page.mouse.move(0, 0);
   await page.mouse.up();
-  await page.getByRole('button', { name: 'Stack', exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 763 });
   const nextReviewer = page.getByRole('button', { name: 'Next reviewer: Study set 3' });
   const nextCard = page.locator('.deck-carousel-card').filter({ has: nextReviewer });
   await nextReviewer.hover();
@@ -1346,8 +1339,111 @@ test('Saved reviewers keep their place, preview return and blue identity in the 
   await page.mouse.up();
   const thirdSet = page.getByRole('link', { name: 'Open Study set 3', exact: true });
   await expect(thirdSet).toBeFocused();
-  await page.getByRole('button', { name: 'Grid', exact: true }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator('.deck-carousel-stage')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Stack', exact: true }).click();
-  await expect(page.locator('.deck-carousel-stage').getByRole('link', { name: 'Open Study set 3' })).toBeVisible();
+  await expect(page.locator('.collection-grid').getByRole('link', { name: 'Open Study set 3' })).toBeVisible();
+});
+
+test('deck and reviewer icons show due counts on tablet tiles and the phone stack', async ({ page, pilot }) => {
+  pilot.addSaveableSet();
+  await register(page, pilot.signupUrl);
+  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json();
+  for (const title of ['Biology', 'Chemistry']) {
+    await page.request.post('/api/v1/decks', { data: { title }, headers: { [csrf.headerName]: csrf.token } });
+  }
+  await page.goto('/sets/published-test-set');
+  await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Open Library' })).toBeVisible();
+  const decks = (await (await page.request.get('/api/v1/decks')).json()).items as { id: string; title: string }[];
+  const saved = (await (await page.request.get('/api/v1/me/saved-sets?limit=50&paused=false')).json()).items as {
+    id: string;
+  }[];
+  const biologyId = decks.find((deck) => deck.title === 'Biology')!.id;
+  await page.route(
+    (url) => url.pathname === '/api/v1/cards/due',
+    async (route) => {
+      const response = await route.fetch();
+      const queue = await response.json();
+      queue.topics = [
+        { id: `deck-${biologyId}`, title: 'Biology', dueCards: 7 },
+        { id: `set-${saved[0].id}`, title: 'Published test set', dueCards: 120 },
+      ];
+      await route.fulfill({ response, json: queue });
+    },
+  );
+
+  await page.setViewportSize({ width: 744, height: 1089 });
+  await page.goto('/library');
+  const biology = page.getByRole('link', { name: 'Open Biology', exact: true });
+  const badge = biology.locator('.collection-due-badge');
+  await expect(badge).toHaveText('7');
+  await expect(biology).toHaveAccessibleDescription(/, 7 due$/);
+  await expect(
+    page.getByRole('link', { name: 'Open Chemistry', exact: true }).locator('.collection-due-badge'),
+  ).toHaveCount(0);
+  const [icon, mark] = await Promise.all([biology.locator('.collection-icon').boundingBox(), badge.boundingBox()]);
+  expect(mark!.x).toBeGreaterThan(icon!.x + icon!.width / 2);
+  expect(mark!.y).toBeLessThan(icon!.y);
+
+  await page.getByRole('button', { name: /^Saved/ }).click();
+  const reviewer = page.getByRole('link', { name: 'Open Published test set', exact: true });
+  await expect(reviewer.locator('.collection-due-badge')).toHaveText('99+');
+  await expect(reviewer).toHaveAccessibleDescription(/, 120 due/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(744);
+
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.getByRole('button', { name: /^My decks/ }).click();
+  const front = page.getByRole('link', { name: 'Open Biology', exact: true });
+  await expect(front.locator('.collection-due-badge')).toHaveText('7');
+  await expect(front).toHaveAccessibleDescription(/, 7 due$/);
+  const next = page.getByRole('button', { name: 'Next deck: Chemistry' });
+  await expect(next).toBeVisible();
+  await expect(page.locator('.deck-carousel-preview-art .collection-due-badge').filter({ visible: true })).toHaveCount(
+    0,
+  );
+  const [stackTitle, stackBadge] = await Promise.all([
+    front.locator('.deck-carousel-title').boundingBox(),
+    front.locator('.collection-due-badge').boundingBox(),
+  ]);
+  expect(stackBadge!.x + stackBadge!.width).toBeLessThanOrEqual(stackTitle!.x);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('My decks lists the decks with the most cards due first, then the decks made earliest', async ({
+  page,
+  pilot,
+}) => {
+  await register(page, pilot.signupUrl);
+  const csrf = await (await page.request.get('/api/v1/auth/csrf')).json();
+  for (const title of ['Alpha', 'Beta', 'Gamma', 'Delta']) {
+    await page.request.post('/api/v1/decks', { data: { title }, headers: { [csrf.headerName]: csrf.token } });
+  }
+  const decks = (await (await page.request.get('/api/v1/decks')).json()).items as { id: string; title: string }[];
+  const idOf = (title: string) => decks.find((deck) => deck.title === title)!.id;
+  await page.route(
+    (url) => url.pathname === '/api/v1/cards/due',
+    async (route) => {
+      const response = await route.fetch();
+      const queue = await response.json();
+      queue.topics = [
+        { id: `deck-${idOf('Delta')}`, title: 'Delta', dueCards: 2 },
+        { id: `deck-${idOf('Gamma')}`, title: 'Gamma', dueCards: 9 },
+        { id: `deck-${idOf('Beta')}`, title: 'Beta', dueCards: 2 },
+      ];
+      await route.fulfill({ response, json: queue });
+    },
+  );
+  const expected = ['Gamma', 'Beta', 'Delta', 'Alpha'].map(idOf);
+
+  await page.setViewportSize({ width: 744, height: 1089 });
+  await page.goto('/library');
+  const tiles = page.locator('.collection-grid [data-library-deck]');
+  await expect(tiles).toHaveCount(4);
+  expect(await tiles.evaluateAll((links) => links.map((link) => (link as HTMLElement).dataset.libraryDeck))).toEqual(
+    expected,
+  );
+
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.goto('/library');
+  await expect(page.getByRole('link', { name: 'Open Gamma', exact: true }).filter({ visible: true })).toBeVisible();
 });

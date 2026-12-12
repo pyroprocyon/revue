@@ -1,5 +1,7 @@
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
-import { useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useDueCounts } from '../../../shared/product/dueCounts';
+import { reviewersMostDueFirst } from './collectionOrder';
 import { useLocation, useSearchParams } from 'react-router';
 import type { ReviewCounts, ReviewGroup, SavedSet } from '../application/library';
 import { DeckCarousel } from './DeckCarousel';
@@ -91,7 +93,15 @@ export function SavedSets({
   if (term) shownParams.set('q', term);
   else shownParams.delete('q');
   const view = `${group}:${params.get('after') ?? ''}:${term}`;
-  const groupSets = (sets ?? []).filter((set) => Boolean(set.reviewsPaused) === (group === 'paused'));
+  const { counts: dueCounts } = useDueCounts();
+  const groupSets = useMemo(
+    () =>
+      reviewersMostDueFirst(
+        (sets ?? []).filter((set) => Boolean(set.reviewsPaused) === (group === 'paused')),
+        dueCounts,
+      ),
+    [sets, group, dueCounts],
+  );
   const matches = loading ? [] : groupSets.filter((set) => set.title.toLowerCase().includes(term.trim().toLowerCase()));
   const showStatus = group === 'paused' || !counts || counts.paused > 0;
   const showing = detail?.id ?? null;

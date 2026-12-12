@@ -44,7 +44,7 @@ import { CardSelectButton, deckToolGlass } from './CardListTools';
 import type { SelectionScope } from '../../../shared/ui/BulkSelectionControls';
 import { CardScreen, CardScreenBar, type CardControls } from './CardScreen';
 import { InlineCardDelete } from './InlineCardDelete';
-import { CardListEmptyState, DeckCardList, DeckCardsHeader } from './DeckCardList';
+import { CardListEmptyState, DeckCardList, DeckCardsHeader, cardGroups, type CardGroups } from './DeckCardList';
 import {
   studySideOffsets,
   belowToolbar,
@@ -61,7 +61,6 @@ import {
 } from './cardBrowserLayout';
 import { useMeasuredHeight } from './useMeasuredHeight';
 import { studySideMarker, useHeightBeforeTyping, useStudySidePlacement } from './useStudySidePlacement';
-import { DueFilter, type DueFilterProps } from './DueFilter';
 import { useDeckGateway } from './DeckProvider';
 import {
   DeckHeadingActions,
@@ -140,8 +139,6 @@ type DeckContentProps = {
   progress: DeckProgress;
   dueCardIds: string[];
   refreshing: boolean;
-  dueOnly: boolean;
-  filter?: DueFilterProps;
   unavailable: boolean;
   practiceSuggestions: readonly PracticeSuggestion[] | undefined;
   items: DeckCard[] | undefined;
@@ -163,8 +160,6 @@ export function DeckContent({
   progress,
   dueCardIds,
   refreshing,
-  dueOnly,
-  filter,
   unavailable,
   practiceSuggestions,
   items,
@@ -256,7 +251,7 @@ export function DeckContent({
     phoneViewport,
   });
   const showEmptyDeck =
-    wide && showDeckTools && !form && deck.cardCount === 0 && items?.length === 0 && !term && !dueOnly && !pagination;
+    wide && showDeckTools && !form && deck.cardCount === 0 && items?.length === 0 && !term && !pagination;
   useDeckNotice(notice);
 
   useLayoutEffect(() => {
@@ -474,7 +469,6 @@ export function DeckContent({
       if (detailCard) gateway.prepareWrite();
       let scope: SelectionScope | undefined;
       if (pagination) scope = 'loaded';
-      else if (dueOnly) scope = 'view';
       setCardActions({
         opening: { id, trigger, confirmDelete: Boolean(detailCard) },
         cards: targets,
@@ -712,13 +706,13 @@ export function DeckContent({
       searchesLoadedCards,
       onSelectCards: (trigger) => openCardActions(null, trigger),
       selectableCards: listed.length,
-      filter,
+      pagination,
     },
   });
   const heading = deckHeading(deck, progress, { firstCard, wide, openedRightAfterCreate, unavailable });
 
   return (
-    <WorkspacePage {...heading.header} focusHeading={!firstCardFormOpensOnEntry} {...tools.header}>
+    <WorkspacePage {...heading.header} focusHeading={!firstCardFormOpensOnEntry} {...tools.header} pinnedHeader>
       {heading.steps}
       {tools.toolbar}
       {!settingsOpen && <DeckWriteProblem state={archiveWrite.state} />}
@@ -744,14 +738,12 @@ export function DeckContent({
         list={{
           cards,
           dueIds: new Set(dueCardIds),
-          emptyState: items?.length === 0 && (
-            <CardListEmptyState search={term} paginated={Boolean(pagination)} dueOnly={dueOnly} />
-          ),
+          groups: cardGroups(deck, progress, term),
+          emptyState: items?.length === 0 && <CardListEmptyState search={term} paginated={Boolean(pagination)} />,
           onOpen: openCard,
           onActions: openCardActions,
           tools: tools.listTools,
           results,
-          filter,
           pagination,
         }}
         moreCards={wide || unavailable ? null : moreCards}
@@ -824,12 +816,10 @@ type DeckToolsOptions = {
   showEmptyDeck: boolean;
   practice?: PracticeEntry;
   actions: ComponentProps<typeof DeckHeadingActions>;
-  list: Pick<
-    ComponentProps<typeof DeckToolbar>,
-    'term' | 'onSearch' | 'onClearSearch' | 'searchesLoadedCards' | 'filter'
-  > & {
+  list: Pick<ComponentProps<typeof DeckToolbar>, 'term' | 'onSearch' | 'onClearSearch' | 'searchesLoadedCards'> & {
     selectableCards: number;
     onSelectCards: (trigger: HTMLButtonElement) => void;
+    pagination: ReactNode;
   };
 };
 
@@ -864,7 +854,7 @@ function useDeckTools({
           onSearch={list.onSearch}
           onClearSearch={list.onClearSearch}
           searchesLoadedCards={list.searchesLoadedCards}
-          filter={list.filter}
+          pager={list.pagination}
         >
           {list.selectableCards > 0 && <CardSelectButton onSelect={list.onSelectCards} compact />}
         </DeckListTools>
@@ -1091,12 +1081,12 @@ type DeckCardsProps = {
   list: {
     cards: DeckCard[];
     dueIds: ReadonlySet<string>;
+    groups?: CardGroups;
     emptyState: ReactNode;
     onOpen: (card: DeckCard) => void;
     onActions?: (id: string | null, trigger: HTMLElement) => void;
     tools: ReactNode;
     results: Ref<HTMLElement>;
-    filter?: DueFilterProps;
     pagination: ReactNode;
   };
   selected: DeckCard | null;
@@ -1156,7 +1146,6 @@ function DeckCards({
       </EmptyDeckCards>
     );
   }
-  const headerTools = list.tools ?? (!showDeckTools && list.filter && <DueFilter {...list.filter} />);
   const side = studyPanel
     ? { className: cardSideBesideStudyPanel(studySide.placement), pinned: studySidePinned }
     : { className: cardSideWithoutStudyPanel, pinned: false };
@@ -1174,13 +1163,14 @@ function DeckCards({
         )}
         <div className={wide ? cardListBesidePanes : cardListColumn}>
           <DeckCardsHeader
-            tools={headerTools}
-            pagination={wide && showDeckTools && list.pagination}
+            tools={list.tools}
+            pagination={wide && showDeckTools && !list.tools && list.pagination}
             besideStudyPanel={wide && Boolean(studyPanel)}
           />
           <DeckCardList
             cards={list.cards}
             dueIds={list.dueIds}
+            groups={list.groups}
             emptyState={list.emptyState}
             wide={wide}
             phoneActions={phoneActions}

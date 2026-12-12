@@ -79,7 +79,7 @@ describe('Set preview', () => {
     expect(fetchMock).not.toHaveBeenCalledWith(`${SET_API}/demo-cards`, expect.anything());
   });
 
-  it('shows the first trial question and groups the trial and Library actions', async () => {
+  it('shows the second trial question and groups the trial and Library actions', async () => {
     const fetchMock = vi.fn(async (path: string) => {
       if (path === `${SET_API}/demo-cards`) return jsonResponse(200, historyCards);
       if (path === '/api/v1/sets/1/save') return jsonResponse(200, { saved: false });
@@ -88,15 +88,32 @@ describe('Set preview', () => {
     vi.stubGlobal('fetch', fetchMock);
     renderApp(SET_PAGE);
 
-    expect(await screen.findByText(historyCards.cards[0]!.question)).toBeDefined();
+    expect(await screen.findByText(historyCards.cards[1]!.question)).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Sample question' })).toBeDefined();
-    expect(screen.queryByText(historyCards.cards[0]!.answer)).toBeNull();
-    expect(screen.queryByText(historyCards.cards[1]!.question)).toBeNull();
+    expect(screen.queryByText(historyCards.cards[1]!.answer)).toBeNull();
+    expect(screen.queryByText(historyCards.cards[0]!.question)).toBeNull();
     expect(screen.getByRole('link', { name: 'Try 5 cards' }).getAttribute('href')).toBe(`${SET_PAGE}/try`);
     const actions = within(screen.getByRole('group', { name: 'Reviewer actions' }));
     expect(await actions.findByRole('button', { name: 'Save to Library' })).toBeDefined();
     expect(screen.queryByText('Trial progress and ratings aren’t saved.')).toBeNull();
     expect(actions.getByRole('link', { name: 'Try 5 cards' }).hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('shows the sample question the summary picked from the later trial cards', async () => {
+    const picked = historyCards.cards[3]!;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) =>
+        path === `${SET_API}/demo-cards`
+          ? jsonResponse(200, historyCards)
+          : jsonResponse(200, { ...historySet, sampleQuestion: picked.question }),
+      ),
+    );
+    renderApp(SET_PAGE);
+
+    expect(await screen.findByText(picked.question)).toBeDefined();
+    expect(screen.queryByText(historyCards.cards[0]!.question)).toBeNull();
+    expect(screen.queryByText(historyCards.cards[1]!.question)).toBeNull();
   });
 
   it.each(['updated', 'unavailable'] as const)('reconciles the summary when the trial is %s', async (state) => {
@@ -118,7 +135,7 @@ describe('Set preview', () => {
     expect(await screen.findByText(summaryQuestion)).toBeDefined();
     finishTrial(state === 'updated' ? jsonResponse(200, historyCards) : jsonResponse(404));
     if (state === 'updated') {
-      expect(await screen.findByText(historyCards.cards[0]!.question)).toBeDefined();
+      expect(await screen.findByText(historyCards.cards[1]!.question)).toBeDefined();
     } else {
       const tryButton = await screen.findByRole('button', { name: 'Try 5 cards' });
       expect((tryButton as HTMLButtonElement).disabled).toBe(true);
@@ -175,7 +192,7 @@ describe('Set preview', () => {
     );
     renderApp(SET_PAGE);
 
-    expect(await screen.findByText(historyCards.cards[0]!.question)).toBeDefined();
+    expect(await screen.findByText(historyCards.cards[1]!.question)).toBeDefined();
     expect(attempts).toBe(2);
   });
 

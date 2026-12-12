@@ -1,6 +1,7 @@
 import { UnsavedDeckChanges } from '../features/catalog/presentation/UnsavedDeckChanges';
 import { PendingLoginReads } from './PendingLoginReads';
 import { ReviewProvider } from '../features/study/presentation/ReviewProvider';
+import { LibraryDueCounts } from '../features/study/presentation/LibraryDueCounts';
 import { ReviewHeading, StudySessionHeading } from '../features/study/presentation/ReviewHeading';
 import { loadTodayOverview, TodayPage } from '../features/study/presentation/TodayPage';
 import { httpReviews } from '../features/study/infrastructure/httpReviews';
@@ -143,7 +144,11 @@ export function App() {
                     <Route element={<LibraryBrowsingLayout />}>
                       <Route element={<UnsavedDeckChanges />}>
                         {mountBrowserPages(browserRoutes.libraryPages, {
-                          library: <LibraryRoute />,
+                          library: (
+                            <LibraryDueCounts>
+                              <LibraryRoute />
+                            </LibraryDueCounts>
+                          ),
                           recentlyDeleted: (
                             <DeferredWorkspacePage title="Recently deleted">
                               <RecentlyDeletedPage />

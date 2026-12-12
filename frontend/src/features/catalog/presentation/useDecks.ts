@@ -52,7 +52,7 @@ export function usePendingDeckDeletion(username: string, deckId: string) {
   );
 }
 
-const EVERY_CARD: DeckCardQuery = { search: '', dueOnly: false };
+const EVERY_CARD: DeckCardQuery = { search: '' };
 
 type CardPageKey = (username: string, id: string, query: DeckCardQuery) => readonly unknown[];
 
@@ -71,7 +71,7 @@ function useCardPageOptions(
 ) {
   const searchesLoadedCards = useSearchesLoadedCards(pageKey, username, id);
   const everyCardKey = pageKey(username, id, EVERY_CARD);
-  const filtersLoadedCards = !query.after && Boolean(query.search || query.dueOnly) && searchesLoadedCards;
+  const filtersLoadedCards = !query.after && Boolean(query.search) && searchesLoadedCards;
   if (!filtersLoadedCards) return cardPageOptions(pageKey(username, id, query), username, id, query, read);
   return {
     ...cardPageOptions(everyCardKey, username, id, EVERY_CARD, read),
@@ -169,11 +169,9 @@ function holdsEveryCard(cards: CardPages | undefined): cards is CardPages {
   return cards?.pages.at(-1)?.nextCursor === null;
 }
 
-function onlyMatchingCards(cards: CardPages, { search = '', dueOnly = false }: DeckCardQuery): CardPages {
+function onlyMatchingCards(cards: CardPages, { search = '' }: DeckCardQuery): CardPages {
   const due = new Set(cards.pages.flatMap((page) => page.dueCardIds));
-  const items = cards.pages
-    .flatMap((page) => page.items)
-    .filter((card) => matchesCardSearch(card, search) && (!dueOnly || due.has(card.id)));
+  const items = cards.pages.flatMap((page) => page.items).filter((card) => matchesCardSearch(card, search));
   const dueCardIds = items.filter((card) => due.has(card.id)).map((card) => card.id);
   const [first] = cards.pages;
   return { pages: [{ ...first, items, dueCardIds, nextCursor: null, search }], pageParams: [undefined] };

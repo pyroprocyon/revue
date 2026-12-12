@@ -139,9 +139,13 @@ function SetDetails({
     !previewIsNewer &&
     trialRead !== undefined &&
     trialConflictsWithPreview(trialRead, previewFinished, publicSet);
-  const cachedQuestion = trialRead?.value?.cards?.[0]?.question;
+  const laterCards = trialRead?.value?.cards?.slice(1);
+  const cachedQuestion = laterCards?.[0]?.question;
+  const trialAnswersPreview = laterCards?.some((card) => card.question === sampleQuestion);
   const question =
-    previewIsNewer || conflictingRead || trialRead === undefined ? (sampleQuestion ?? cachedQuestion) : cachedQuestion;
+    previewIsNewer || conflictingRead || trialRead === undefined || trialAnswersPreview
+      ? (sampleQuestion ?? cachedQuestion)
+      : cachedQuestion;
   const trialAvailable = publicSet.trialAvailable && (previewIsNewer || trialRead?.value !== null);
   useEffect(() => {
     if (trialAvailable) void preloadTrialPage().catch(() => undefined);
@@ -174,27 +178,36 @@ function SetDetails({
         {publicSet.description && <p className="mt-3 max-w-[54ch] text-body text-muted">{publicSet.description}</p>}
       </header>
       {showSample && (
-        <section className="set-detail-sample pearl-card rounded-card">
-          <h2 id={sampleHeadingId} className="flex items-center gap-2 text-support font-semibold text-saved-set">
-            <Layers2 aria-hidden="true" className="size-4 shrink-0" />
-            Sample question
-          </h2>
-          {question ? (
-            <section
-              aria-labelledby={sampleHeadingId}
-              className="set-detail-question loading-reveal text-section font-bold"
+        <div className="set-detail-sample-frame">
+          <div aria-hidden="true" className="set-detail-sample-stack">
+            <span className="sample-leaf sample-leaf-blue" />
+            <span className="sample-leaf sample-leaf-lavender" />
+          </div>
+          <section className="set-detail-sample pearl-card rounded-card">
+            <h2
+              id={sampleHeadingId}
+              className="set-detail-sample-label flex items-center gap-2 text-support font-semibold text-saved-set"
             >
-              <p className="whitespace-pre-wrap wrap-anywhere">{question}</p>
-            </section>
-          ) : (
-            <div data-loading-slot="sample" className="set-detail-question flex min-h-[1lh] items-center">
-              <WhenSlow>
-                <span className="loading-bar" data-loading-indicator aria-hidden="true" />
-                <output className="sr-only">Loading the sample question…</output>
-              </WhenSlow>
-            </div>
-          )}
-        </section>
+              <Layers2 aria-hidden="true" className="size-4 shrink-0" />
+              Sample question
+            </h2>
+            {question ? (
+              <section
+                aria-labelledby={sampleHeadingId}
+                className="set-detail-question loading-reveal text-section font-bold"
+              >
+                <p className="whitespace-pre-wrap wrap-anywhere">{question}</p>
+              </section>
+            ) : (
+              <div data-loading-slot="sample" className="set-detail-question flex min-h-[1lh] items-center">
+                <WhenSlow>
+                  <span className="loading-bar" data-loading-indicator aria-hidden="true" />
+                  <output className="sr-only">Loading the sample question…</output>
+                </WhenSlow>
+              </div>
+            )}
+          </section>
+        </div>
       )}
       <div className={`set-detail-actions ${waitingForSample ? 'invisible' : ''}`} inert={waitingForSample}>
         {!trialAvailable && (

@@ -10,8 +10,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.ToLongFunction;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -85,6 +88,9 @@ public class DeckService {
         List<String> dueCardIds,
         @Nullable String nextCursor) {
     }
+
+    static final String DUE_CARD_CURSOR = "d";
+    private static final Pattern CARD_PAGE_CURSOR = Pattern.compile("(" + DUE_CARD_CURSOR + ")?([1-9]\\d*)");
 
     public DeckStore.Deck createDeck(DeckDraft draft, @Nullable UUID requestId) {
         DeckTitle title = checkedTitle(draft.title());
@@ -240,30 +246,50 @@ public class DeckService {
         return targets;
     }
 
-    /** Reads the deck and the cards that follow the given card, in the order they were added. */
+    /** Reads the deck and the cards after the cursor: due cards first, then the rest, each in the order added. */
     @Transactional(propagation = Propagation.SUPPORTS)
-    public CardPage cards(long deckId, long afterCardId, int limit, String search, boolean dueOnly) {
-        String term = search.strip();
-        if (!validCardPage(afterCardId, limit, term)) {
-            throw new DeckProblem(DeckProblem.Kind.INVALID_PAGE);
-        }
+    public CardPage cards(long deckId, String after, int limit, String search) {
+        var query = cardQuery(after, limit, search, clock.instant())
+            .orElseThrow(() -> new DeckProblem(DeckProblem.Kind.INVALID_PAGE));
         UUID learner = learners.current();
-        var query = new DeckStore.CardQuery(
-            afterCardId,
-            limit + 1,
-            term,
-            dueOnly,
-            DailyReviewScheduler.studyDate(clock.instant()));
         DeckStore.CardBatch batch = store.cardBatch(learner, deckId, query).orElseThrow(DeckService::notFound);
         return cardPage(batch, limit);
     }
 
-    static boolean validCardPage(long after, int limit, String term) {
-        return after >= 0
-            && limit >= 1
+    static Optional<DeckStore.CardQuery> cardQuery(String after, int limit, String search, Instant now) {
+        String term = search.strip();
+        boolean valid = limit >= 1
             && limit <= MAX_PAGE_SIZE
             && term.length() <= MAX_SEARCH_LENGTH
             && term.indexOf('\0') < 0;
+        if (!valid) {
+            return Optional.empty();
+        }
+        return pageStart(after).map(
+            start -> new DeckStore.CardQuery(
+                start.afterDueCard(),
+                start.afterCardId(),
+                limit + 1,
+                term,
+                DailyReviewScheduler.studyDate(now)));
+    }
+
+    private record PageStart(boolean afterDueCard, long afterCardId) {
+    }
+
+    private static Optional<PageStart> pageStart(String after) {
+        if (after.isEmpty()) {
+            return Optional.of(new PageStart(true, 0));
+        }
+        Matcher cursor = CARD_PAGE_CURSOR.matcher(after);
+        if (!cursor.matches()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(new PageStart(cursor.group(1) != null, Long.parseLong(cursor.group(2))));
+        } catch (NumberFormatException _) {
+            return Optional.empty();
+        }
     }
 
     static CardPage cardPage(DeckStore.CardBatch batch, int limit) {
@@ -271,7 +297,16 @@ public class DeckService {
         boolean hasNextPage = found.size() > limit;
         List<DeckStore.Card> items = List.copyOf(found.subList(0, Math.min(found.size(), limit)));
         List<String> due = items.stream().map(DeckStore.Card::id).filter(batch.dueCardIds()::contains).toList();
-        return new CardPage(batch.deck(), batch.progress(), items, due, hasNextPage ? items.getLast().id() : null);
+        return new CardPage(
+            batch.deck(),
+            batch.progress(),
+            items,
+            due,
+            hasNextPage ? cursorAfter(items.getLast(), due) : null);
+    }
+
+    private static String cursorAfter(DeckStore.Card last, List<String> due) {
+        return due.contains(last.id()) ? DUE_CARD_CURSOR + last.id() : last.id();
     }
 
     public DeckStore.Card addCard(long deckId, CardDraft draft, @Nullable UUID requestId) {

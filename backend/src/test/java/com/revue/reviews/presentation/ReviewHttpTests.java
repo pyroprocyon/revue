@@ -272,7 +272,7 @@ class ReviewHttpTests {
     }
 
     @Test
-    void studyRhythmShowsSevenManilaDatesFromTheLearnersConfirmedRatings() throws Exception {
+    void studyRhythmShowsThirtyManilaDatesFromTheLearnersConfirmedRatings() throws Exception {
         var learner = new Browser();
         var other = new Browser();
         long set = publication(4);
@@ -291,20 +291,22 @@ class ReviewHttpTests {
         assertThat(other.rate(cards.get(0), rating("GOOD", 0)).getResponse().getStatus()).isEqualTo(200);
 
         var days = body(learner.send(get("/api/v1/cards/due"))).path("studyDays");
-        assertThat(days.valueStream().map(day -> day.get("date").asString()).toList()).containsExactly(
-            "2026-11-08",
-            "2026-11-09",
-            "2026-11-10",
-            "2026-11-11",
-            "2026-11-12",
-            "2026-11-13",
-            "2026-11-14");
+        assertThat(days.valueStream().map(day -> day.get("date").asString()).toList()).hasSize(30)
+            .startsWith("2026-10-16")
+            .endsWith("2026-11-14");
         assertThat(
             days.valueStream()
                 .filter(day -> day.get("studied").asBoolean())
                 .map(day -> day.get("date").asString())
                 .toList())
-            .containsExactly("2026-11-08", "2026-11-13");
+            .containsExactly("2026-11-07", "2026-11-08", "2026-11-13");
+
+        now.set(Instant.parse("2026-12-20T04:00:00Z"));
+        var month = body(learner.send(get("/api/v1/cards/due"))).path("studyDays");
+        assertThat(month.valueStream().map(day -> day.get("date").asString()).toList()).hasSize(30)
+            .startsWith("2026-11-21")
+            .endsWith("2026-12-20");
+        assertThat(month.valueStream().noneMatch(day -> day.get("studied").asBoolean())).isTrue();
         assertThat(body(learner.send(get("/api/v1/cards/due?topic=set-" + set))).get("studyDays").isEmpty()).isTrue();
     }
 

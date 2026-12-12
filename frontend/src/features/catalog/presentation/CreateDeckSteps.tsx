@@ -2,12 +2,12 @@ import { Check } from 'lucide-react';
 
 const STEPS = ['Name it', 'Add cards'];
 
-export function CreateDeckSteps({ current }: Readonly<{ current: 1 | 2 }>) {
+export function CreateDeckSteps({ current, finished = current - 1 }: Readonly<{ current: 1 | 2; finished?: number }>) {
   return (
     <ol aria-label="Steps" className="create-deck-steps mb-3 sm:mb-4">
       {STEPS.map((label, index) => {
         const step = index + 1;
-        const done = step < current;
+        const done = step < current && step <= finished;
         return (
           <li
             key={label}

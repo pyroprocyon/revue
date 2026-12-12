@@ -1,9 +1,9 @@
 package com.revue.content.application;
 
 /**
- * The question a reviewer's link image shows. It comes from cards 2 to 5, because the first card is already the set
- * page's sample question and the trial's first card, and the trial answers the teaser. The set's ID picks the card,
- * so a link keeps the same image until those cards change. A set too small for a trial shows its title instead.
+ * The question a reviewer's link image shows. It comes from cards 2 to 5, because the trial starts on the first card
+ * and the trial answers the teaser. The set's ID picks the card, so a link keeps the same image until those cards
+ * change, and the set page's sample question uses the other three. A set too small for a trial shows its title instead.
  */
 public record LinkTeaser(String setKey, String question) {
 
@@ -13,8 +13,11 @@ public record LinkTeaser(String setKey, String question) {
         if (cards.size() < PublicSetService.TRIAL_CARD_COUNT) {
             return new LinkTeaser(set.setKey(), set.title());
         }
-        var candidates = cards.subList(1, PublicSetService.TRIAL_CARD_COUNT);
-        var picked = candidates.get(Math.floorMod(set.id(), candidates.size()));
-        return new LinkTeaser(set.setKey(), picked.question());
+        return new LinkTeaser(set.setKey(), cards.get(cardIndex(set.id())).question());
+    }
+
+    /** The position, counted from 0, of the card the link image shows for a set with enough cards for a trial. */
+    public static int cardIndex(long setId) {
+        return 1 + Math.floorMod(setId, PublicSetService.TRIAL_CARD_COUNT - 1);
     }
 }

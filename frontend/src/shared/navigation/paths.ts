@@ -80,6 +80,10 @@ export const REVIEW_PATH = browserRoutes.redirects.review;
 export const REVIEW_TOPIC_ROUTE = browserRoutes.focusedPages.reviewTopic;
 export const START_TOPIC_ROUTE = browserRoutes.focusedPages.startTopic;
 
+export function reviewTopic(collection: 'deck' | 'set', id: string) {
+  return `${collection}-${id}`;
+}
+
 export function isReviewTopic(topic: string | undefined): topic is string {
   return topic !== undefined && /^(deck|set)-[1-9]\d{0,18}$/.test(topic);
 }
@@ -92,11 +96,15 @@ export function isPositiveLongId(id: string): boolean {
   return /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9_223_372_036_854_775_807n;
 }
 
+/** The server marks a cursor that stopped among the due cards with a leading "d". */
+export function isCardPageCursor(cursor: string): boolean {
+  return isPositiveLongId(cursor.startsWith('d') ? cursor.slice(1) : cursor);
+}
+
 export function savedSetListParams(params: URLSearchParams) {
   const updated = new URLSearchParams(params);
   updated.delete('set');
   updated.delete('cardQuery');
-  updated.delete('cardDue');
   updated.delete('cardAfter');
   return updated;
 }

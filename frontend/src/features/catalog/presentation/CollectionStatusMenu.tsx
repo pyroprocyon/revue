@@ -1,10 +1,13 @@
 import { Check, ChevronDown } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ReviewCounts, ReviewGroup } from '../application/library';
-import { pillPaddingY } from '../../../shared/ui/buttonStyles';
+import { compactSegmentPaddingY, pillPaddingY } from '../../../shared/ui/buttonStyles';
+import { SegmentedChoice, segmentedControl } from '../../../shared/ui/SegmentedChoice';
 import { useCloseWhenOutside } from '../../../shared/ui/useCloseWhenOutside';
 
 const labels: Record<ReviewGroup, string> = { active: 'Active', paused: 'Paused' };
+const groups = ['active', 'paused'] as const;
+const switchChoice = `pressable flex min-h-target min-w-0 items-center justify-center gap-1.5 px-3 ${compactSegmentPaddingY} text-label font-bold whitespace-nowrap text-muted`;
 
 type Props = {
   group: ReviewGroup;
@@ -51,7 +54,10 @@ export function CollectionStatusMenu({
   return (
     <div className="flex flex-wrap items-start gap-x-2">
       {children && <div className="min-w-0 flex-1 basis-[min(10rem,100%)]">{children}</div>}
-      <div ref={container} className={`relative mb-3 max-w-full ${children ? 'ms-auto' : ''}`}>
+      <div
+        ref={container}
+        className={`relative mb-3 max-w-full @min-[40rem]/workspace:hidden ${children ? 'ms-auto' : ''}`}
+      >
         <button
           ref={trigger}
           type="button"
@@ -74,7 +80,7 @@ export function CollectionStatusMenu({
           className={`collection-status-menu absolute top-full z-30 mt-1 min-w-[min(9rem,calc(100vw_-_2rem))] rounded-control border border-line bg-surface p-1 ${menuAlign === 'end' ? 'end-0' : 'start-0'}`}
         >
           <legend className="sr-only">{saved ? 'Show saved reviewers' : 'Show decks'}</legend>
-          {(['active', 'paused'] as const).map((option) => (
+          {groups.map((option) => (
             <button
               key={option}
               type="button"
@@ -94,6 +100,24 @@ export function CollectionStatusMenu({
           ))}
         </fieldset>
       </div>
+      <fieldset
+        data-saved={saved || undefined}
+        className={`collection-status-switch ${segmentedControl} mb-3 hidden shrink-0 grid-cols-2 @min-[40rem]/workspace:grid ${children ? 'ms-auto' : ''}`}
+      >
+        <legend className="sr-only">Review status</legend>
+        {groups.map((option) => (
+          <SegmentedChoice
+            key={option}
+            selected={group === option}
+            aria-label={counts && `${labels[option]} ${counts[option]}`}
+            onClick={() => onChoose(option)}
+            className={switchChoice}
+          >
+            {labels[option]}
+            {counts && <span className="collection-count">{counts[option]}</span>}
+          </SegmentedChoice>
+        ))}
+      </fieldset>
     </div>
   );
 }

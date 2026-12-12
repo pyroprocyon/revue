@@ -1,4 +1,4 @@
-import { test, expect, moveClockPastSessionReuse } from './fixtures';
+import { test, expect, moveClockPastSessionReuse, openAnswerField } from './fixtures';
 import type { Locator } from '@playwright/test';
 import type { StudyCard } from '../src/features/study/application/reviews';
 
@@ -327,7 +327,7 @@ test.describe('tablet answer keyboard', () => {
     );
     for (const topic of ['deck-1', 'set-1']) {
       await page.goto(`/review/${topic}`);
-      await page.locator('.review-draft-toggle').tap();
+      await openAnswerField(page, (toggle) => toggle.tap());
       const draft = page.getByRole('textbox', { name: 'Your answer (optional)' });
       await expect(draft).toBeInViewport({ ratio: 1 });
       await expect(draft).not.toBeFocused();
@@ -622,7 +622,7 @@ test('tablet and desktop share a card size and center the answer pair on the car
       await expect(reveal).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       expect(await frame.boundingBox()).toMatchObject(expectedSize);
-      await page.locator('.review-draft-toggle').click();
+      await openAnswerField(page);
       await page.getByRole('textbox', { name: 'Your answer (optional)' }).fill(example.response);
       await reveal.click();
       await expectCenteredOnAnswerFace(face, comparison);

@@ -179,8 +179,8 @@ public class JdbcReviewStore implements ReviewStore {
         """ + COUNTS_AS_STUDY
         + """
                 )) order by day) from (
-                    select cast(:today as date) - n as day from generate_series(0, 6) as offsets(n)
-                ) week
+                    select cast(:today as date) - n as day from generate_series(0, :studyWindowDays - 1) as offsets(n)
+                ) recent
             ) else '[]'::jsonb end as study_days, case when cast(:pausedTopic as text) is not null then (
                 select jsonb_build_object('topicTitle', min(collection_title),
                     'dueCards', count(*) filter (where version > 0 and next_review_date <= :today),
@@ -212,6 +212,7 @@ public class JdbcReviewStore implements ReviewStore {
             from totals left join batch on true left join cards c on c.id = batch.id
             order by batch.next_review_date nulls last, batch.collection_created, batch.position, batch.id
             """;
+    private static final int STUDY_WINDOW_DAYS = 30;
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
     private final JsonMapper json;
@@ -284,7 +285,8 @@ public class JdbcReviewStore implements ReviewStore {
             .addValue("topic", topic, java.sql.Types.VARCHAR)
             .addValue("pausedTopic", pausedTopic, java.sql.Types.VARCHAR)
             .addValue("includeNew", includeNew)
-            .addValue(DEFAULT_LIMIT_PARAMETER, DEFAULT_DAILY_NEW_CARD_LIMIT);
+            .addValue(DEFAULT_LIMIT_PARAMETER, DEFAULT_DAILY_NEW_CARD_LIMIT)
+            .addValue("studyWindowDays", STUDY_WINDOW_DAYS);
         return named.query(QUEUE, parameters, rows -> {
             rows.next();
             boolean missingSchedules = rows.getBoolean("missing_schedules");

@@ -1,6 +1,6 @@
 import { DisclosureChevron, disclosureRow, disclosureWithoutMarker } from '../../../shared/ui/Disclosure';
-import { useContext, useId, useLayoutEffect, useRef, useState } from 'react';
-import { CalendarCheck, CalendarDays, Check, Layers, Minus, PartyPopper } from 'lucide-react';
+import { useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { CalendarCheck, Check, Layers, PartyPopper } from 'lucide-react';
 import { Link } from 'react-router';
 import { ContinueReview } from './ContinueReview';
 import { TodayReviewCard } from './TodayReviewCard';
@@ -32,9 +32,9 @@ export function TodayOverview({
   const { studyDays = [], topics = [] } = overview;
   const otherTopics = topics.filter((topic) => topic.id !== pausedTopic);
   return (
-    <div className="loading-reveal space-y-4">
+    <div className="today-overview loading-reveal space-y-4">
       <StudyRhythm days={studyDays} />
-      <div className="min-w-0 space-y-4">
+      <div className="today-plan min-w-0 space-y-4">
         {pausedTopic && !finished ? (
           <ContinueReview
             query={query}
@@ -111,39 +111,49 @@ function TodayCelebration({
   );
 }
 
+const STUDY_WINDOW_DAYS = 30;
+const WEEK_LENGTH = 7;
+
 function StudyRhythm({ days }: Readonly<{ days: readonly StudyDay[] }>) {
   const studiedCount = days.filter((day) => day.studied).length;
   if (studiedCount === 0) return null;
+  const studiedShare = studiedCount / STUDY_WINDOW_DAYS;
   const dayLabel = studiedCount === 1 ? 'day' : 'days';
+  const week = days.slice(-WEEK_LENGTH);
   return (
     <section
       aria-label="Study rhythm"
       className="study-rhythm rounded-card border border-line bg-accent-soft p-compact-gutter sm:p-6"
     >
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <p className="text-support font-semibold text-muted">Past 7 days</p>
-          <h2 className="text-section font-extrabold tracking-tight">
-            {studiedCount} {dayLabel} studied
-          </h2>
-        </div>
-        <CalendarDays aria-hidden="true" className="icon-tile bg-surface/70 p-2 text-accent-strong" />
+      <span
+        aria-hidden="true"
+        className={ringClass(studiedShare)}
+        style={{ '--study-ring-share': studiedShare } as CSSProperties}
+      >
+        <span className="study-ring-fill" />
+        <b className="study-ring-count">{studiedCount}</b>
+      </span>
+      <div className="study-rhythm-text">
+        <h2 aria-label={`${studiedCount} ${dayLabel} studied`}>{dayLabel} studied</h2>
+        <p>in the past {STUDY_WINDOW_DAYS} days</p>
       </div>
-      <ol aria-label="Recent study days" className="study-week mt-4">
-        {days.map((day, index) => {
-          const isToday = index === days.length - 1;
+      <ol aria-label="Recent study days" className="study-week">
+        {week.map((day, index) => {
+          const isToday = index === week.length - 1;
           const dayName = weekday.format(new Date(`${day.date}T00:00:00${REVIEW_TIME_ZONE_OFFSET}`));
-          const Icon = day.studied ? Check : Minus;
           return (
             <li
               key={day.date}
               aria-current={isToday ? 'date' : undefined}
               aria-label={`${nextReviewText(day.date)}, ${day.studied ? 'studied' : 'no reviews'}`}
             >
-              <span aria-hidden="true" className="grid justify-items-center gap-1 text-xs font-semibold text-muted">
+              <span
+                aria-hidden="true"
+                className="study-day grid justify-items-center gap-1 text-xs font-semibold text-muted"
+              >
                 {isToday ? 'Today' : dayName.slice(0, 2)}
-                <span className={`study-marker ${day.studied ? 'study-marker-complete' : 'bg-surface text-muted'}`}>
-                  <Icon size={15} strokeWidth={day.studied ? 2.75 : 2} />
+                <span className={day.studied ? 'study-marker study-marker-complete' : 'study-marker'}>
+                  {day.studied && <Check size={15} strokeWidth={2.75} />}
                 </span>
               </span>
             </li>
@@ -154,11 +164,17 @@ function StudyRhythm({ days }: Readonly<{ days: readonly StudyDay[] }>) {
   );
 }
 
+function ringClass(studiedShare: number) {
+  if (studiedShare < 1 / 3) return 'study-ring study-ring-few';
+  return studiedShare < 2 / 3 ? 'study-ring study-ring-some' : 'study-ring';
+}
+
 function NextTopic({ topics }: Readonly<{ topics: readonly ReviewTopic[] }>) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const pickerId = useId();
   const startLink = useRef<HTMLAnchorElement>(null);
   const requestFocus = useContext(FocusRequestContext);
+  const [startOpen] = useState(() => window.matchMedia?.('(min-width: 40rem)').matches ?? false);
   const currentTopic = topics.find((topic) => topic.id === selectedId) ?? topics[0];
   const alternatives = topics.filter((topic) => topic.id !== currentTopic.id);
 
@@ -176,7 +192,7 @@ function NextTopic({ topics }: Readonly<{ topics: readonly ReviewTopic[] }>) {
       linkRef={startLink}
     >
       {alternatives.length > 0 && (
-        <details className="group/picker mt-3 @min-[34rem]:ml-12">
+        <details open={startOpen} className="group/picker mt-3 @min-[34rem]:ml-12">
           <summary
             className={`pressable ${disclosureRow} ${disclosureWithoutMarker} justify-between gap-2 rounded-control px-2 py-2 text-label font-semibold text-saved-set @min-[34rem]:px-0`}
           >

@@ -1,3 +1,4 @@
+import { useDueCounts } from '../../../shared/product/dueCounts';
 import './collection-layout.css';
 import { SegmentedChoice } from '../../../shared/ui/SegmentedChoice';
 import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
@@ -14,11 +15,9 @@ import { usePageCursor } from '../../../shared/navigation/usePageCursor';
 import { compactSegmentPaddingY, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
-import { CollectionStackContext } from './useCollectionLayoutVisible';
-import { CollectionLayoutSwitch } from './CollectionLayoutSwitch';
 import { LibraryActionsMenu } from './LibraryActionsMenu';
 import { SavedSetLoadFeedback } from './SavedReviewerContent';
-import { LibrarySearchRow } from './LibraryRecoveryLink';
+import { LibraryRecoveryButton, LibrarySearchRow } from './LibraryRecoveryLink';
 
 export function LibraryPage({
   data,
@@ -32,6 +31,7 @@ export function LibraryPage({
   onRemoved: (title: string, restoreFocus: boolean) => void;
 }>) {
   const profile = useOutletContext<LibraryBrowsing>();
+  const dueCounts = useDueCounts();
   const [focusHeading] = useState(() => !removed);
   const { cursor: after, previousPage, nextPage } = usePageCursor();
   const [params, setParams] = useSearchParams();
@@ -39,7 +39,6 @@ export function LibraryPage({
   const firstPage = after === undefined;
   const shelf = params.get('shelf');
   const savedShelfButton = useRef<HTMLButtonElement>(null);
-  const { libraryStack: stack, setLibraryStack: setStack } = profile;
   const [managingMyDecks, setManagingMyDecks] = useState(false);
   const [managingSaved, setManagingSaved] = useState(false);
   const nextCursor = library.data?.nextCursor;
@@ -51,9 +50,11 @@ export function LibraryPage({
   const defaultToSaved = managingSaved || (deckCount === 0 && !managingMyDecks);
   const saved = browsingSet || isSavedShelf(shelf, firstPage, showCollections, defaultToSaved);
   const showCreate = !saved && Boolean(deckCount);
-  const showLayout = saved ? Boolean(library.data?.items.length) : Boolean(deckCount);
   const loadingShelf =
-    !browsingSet && firstPage && !removed && isLoadingLibraryShelf(shelf, saved, defaultToSaved, decks, library);
+    !browsingSet &&
+    firstPage &&
+    !removed &&
+    (!dueCounts.settled || isLoadingLibraryShelf(shelf, saved, defaultToSaved, decks, library));
   const showSavedSets = saved && Boolean(library.data || browsingSet || library.isError);
   const showLinkedSetNotice = showLoading && linkedSet.loadingDetail;
   const pageTurns = !browsingSet && libraryPageTurns(library, after, previousPage, nextPage);
@@ -69,12 +70,13 @@ export function LibraryPage({
       title={browsingSet ? undefined : 'Library'}
       focusHeading={focusHeading}
       className="library-page"
+      pinnedHeader={!browsingSet}
       headingAction={
         !browsingSet && (
           <div className="library-title-actions flex min-w-0 flex-wrap items-center justify-end gap-3">
-            {showLayout && <CollectionLayoutSwitch stack={stack} onChange={setStack} />}
-            {showCreate && <CreateDeckLink />}
             <LibraryActionsMenu />
+            <LibraryRecoveryButton />
+            {showCreate && <CreateDeckLink />}
           </div>
         )
       }
@@ -93,65 +95,62 @@ export function LibraryPage({
     >
       {!browsingSet && (loadingShelf || (saved && !showSavedSets)) && <LibrarySearchRow />}
       {loadingShelf && showLoading && (
-        <LoadingPlaceholder kind="collection" blue={shelf === 'saved'} stack={stack}>
+        <LoadingPlaceholder kind="collection" blue={shelf === 'saved'}>
           Loading your Library…
         </LoadingPlaceholder>
       )}
       {!loadingShelf && (
-        <CollectionStackContext value={stack}>
-          <div
-            className="library-collections loading-reveal"
-            data-stack={stack || undefined}
-            data-loading-slot={!browsingSet && library.isPending ? 'saved-reviewers' : undefined}
-          >
-            {!saved && (
-              <MyDecks
-                decks={decks}
-                fillsScreen={nothingFollowsDecks || showCollections}
-                onManage={() => setManagingMyDecks(true)}
-              />
-            )}
-            {showSavedSets && (
-              <>
-                <SavedSets
-                  sets={library.data?.items}
-                  linkedSet={linkedSet}
-                  showLoading={showLoading}
-                  detailFeedback={
-                    browsingSet && (
-                      <SavedSetLoadFeedback
-                        selectedSet={linkedSet.selected}
-                        unavailable={linkedSet.unavailable}
-                        showNotice={showLinkedSetNotice}
-                      />
-                    )
-                  }
-                  loading={library.isPlaceholderData}
-                  group={group}
-                  counts={counts}
-                  username={profile.username}
-                  paginated={Boolean(after || nextCursor)}
-                  pager={pageTurns && <PageControls label="Library pages" {...pageTurns} />}
-                  readNeedsCheck={library.isError || library.isPaused}
-                  onManage={() => setManagingSaved(true)}
-                  onRemoved={onRemoved}
-                />
-                {pageTurns && (
-                  <div className="mt-5 hidden justify-end @min-[64rem]/workspace:flex">
-                    <PageControls label="Pages below the list" {...pageTurns} />
-                  </div>
-                )}
-              </>
-            )}
-            {!browsingSet && (
-              <LibraryLoadFeedback
-                library={library}
+        <div
+          className="library-collections loading-reveal"
+          data-loading-slot={!browsingSet && library.isPending ? 'saved-reviewers' : undefined}
+        >
+          {!saved && (
+            <MyDecks
+              decks={decks}
+              fillsScreen={nothingFollowsDecks || showCollections}
+              onManage={() => setManagingMyDecks(true)}
+            />
+          )}
+          {showSavedSets && (
+            <>
+              <SavedSets
+                sets={library.data?.items}
+                linkedSet={linkedSet}
                 showLoading={showLoading}
-                onPrevious={after === undefined ? undefined : previousPage}
+                detailFeedback={
+                  browsingSet && (
+                    <SavedSetLoadFeedback
+                      selectedSet={linkedSet.selected}
+                      unavailable={linkedSet.unavailable}
+                      showNotice={showLinkedSetNotice}
+                    />
+                  )
+                }
+                loading={library.isPlaceholderData}
+                group={group}
+                counts={counts}
+                username={profile.username}
+                paginated={Boolean(after || nextCursor)}
+                pager={pageTurns && <PageControls label="Library pages" {...pageTurns} />}
+                readNeedsCheck={library.isError || library.isPaused}
+                onManage={() => setManagingSaved(true)}
+                onRemoved={onRemoved}
               />
-            )}
-          </div>
-        </CollectionStackContext>
+              {pageTurns && (
+                <div className="mt-5 hidden justify-end @min-[40rem]/workspace:flex">
+                  <PageControls label="Pages below the list" {...pageTurns} />
+                </div>
+              )}
+            </>
+          )}
+          {!browsingSet && (
+            <LibraryLoadFeedback
+              library={library}
+              showLoading={showLoading}
+              onPrevious={after === undefined ? undefined : previousPage}
+            />
+          )}
+        </div>
       )}
     </WorkspacePage>
   );
@@ -213,7 +212,7 @@ function CollectionControls({
   savedCount,
 }: Readonly<CollectionControlsProps>) {
   return (
-    <div className="mb-3 @min-[64rem]/workspace:border-b @min-[64rem]/workspace:border-line">
+    <div className="mb-3">
       <fieldset className="collection-switch">
         <legend className="sr-only">Library collections</legend>
         <SegmentedChoice className={shelfChoice} selected={!saved} onClick={() => onShelfChange('mine')}>

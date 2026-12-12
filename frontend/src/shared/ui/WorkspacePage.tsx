@@ -1,6 +1,7 @@
 import { pageTitle } from './LayoutParts';
-import type { ReactNode, Ref } from 'react';
+import { useCallback, type ReactNode, type Ref } from 'react';
 import { useFocusOnMount } from './useFocusOnMount';
+import { assignRef } from './assignRef';
 
 type WorkspacePageProps = {
   title?: string;
@@ -14,6 +15,7 @@ type WorkspacePageProps = {
   headerClassName?: string;
   headerRef?: Ref<HTMLDivElement>;
   headerControls?: ReactNode;
+  pinnedHeader?: boolean;
   focusHeading?: boolean;
   children: ReactNode;
 };
@@ -31,10 +33,12 @@ export function WorkspacePage({
   headerClassName,
   headerRef,
   headerControls,
+  pinnedHeader = false,
   focusHeading = true,
   children,
 }: Readonly<WorkspacePageProps>) {
   const headingFocus = useFocusOnMount<HTMLHeadingElement>(focusHeading);
+  const header = usePinnedHeader(pinnedHeader, headerRef);
   const heading = (
     <h1
       {...headingFocus}
@@ -46,10 +50,10 @@ export function WorkspacePage({
     </h1>
   );
   return (
-    <section className={`workspace-page ${className}`}>
+    <section className={`workspace-page ${pinnedHeader ? 'workspace-page-pinned' : ''} ${className}`}>
       {(title !== undefined || aboveTitle || headerControls) && (
         <div
-          ref={headerRef}
+          ref={header}
           className={headerClassName ? `workspace-page-header ${headerClassName}` : 'workspace-page-header'}
         >
           {aboveTitle}
@@ -74,5 +78,48 @@ export function WorkspacePage({
       )}
       {children}
     </section>
+  );
+}
+
+const PINNED_BELOW_HEADER = '.library-search-row, .browse-subject-heading';
+
+function usePinnedHeader(pinned: boolean, headerRef: Ref<HTMLDivElement> | undefined) {
+  return useCallback(
+    (header: HTMLDivElement | null) => {
+      assignRef(headerRef, header);
+      const page = header?.parentElement;
+      if (!pinned || !header || !page) return () => assignRef(headerRef, null);
+      const root = document.documentElement;
+      const rowsSetTheirOwnMargin = header.classList.contains('deck-heading');
+      const measure = () => {
+        page.style.setProperty('--workspace-page-header-height', `${header.offsetHeight}px`);
+        const cardsHeader = page.querySelector<HTMLElement>('.deck-cards-header');
+        if (cardsHeader) page.style.setProperty('--deck-cards-header-height', `${cardsHeader.offsetHeight}px`);
+        if (!rowsSetTheirOwnMargin)
+          root.style.scrollPaddingBlockStart = `${pinnedBottom([header, ...page.querySelectorAll<HTMLElement>(PINNED_BELOW_HEADER)])}px`;
+      };
+      measure();
+      const resize = new ResizeObserver(measure);
+      resize.observe(header);
+      resize.observe(page);
+      return () => {
+        resize.disconnect();
+        page.style.removeProperty('--workspace-page-header-height');
+        page.style.removeProperty('--deck-cards-header-height');
+        root.style.removeProperty('scroll-padding-block-start');
+        assignRef(headerRef, null);
+      };
+    },
+    [pinned, headerRef],
+  );
+}
+
+function pinnedBottom(elements: readonly HTMLElement[]) {
+  return Math.max(
+    0,
+    ...elements.map((element) => {
+      const style = getComputedStyle(element);
+      return style.position === 'sticky' ? Number.parseFloat(style.top) + element.offsetHeight : 0;
+    }),
   );
 }

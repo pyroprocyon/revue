@@ -28,7 +28,6 @@ import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { DECKS_UNAVAILABLE_TEXT, decksUnavailable } from './decksUnavailable';
-import type { DueFilterProps } from './DueFilter';
 
 const { usePageModule: useDeckContent, preload: preloadDeckContent } = pageModule(() =>
   import('./DeckContent').then(({ DeckContent }) => DeckContent),
@@ -43,7 +42,6 @@ export function DeckPage() {
   const [params, setParams] = useSearchParams();
   const { previousPage, nextPage } = usePageCursor();
   const urlTerm = params.get('q')?.trim() ?? '';
-  const dueOnly = params.get('due') === '1';
   const writeTerm = useCallback(
     (value: string, cleared: boolean) => {
       if (value !== urlTerm) setParams(firstPageWith(params, 'q', value), { replace: !cleared && Boolean(urlTerm) });
@@ -60,7 +58,7 @@ export function DeckPage() {
   const { term } = search;
   const shownParams = term === urlTerm ? params : firstPageWith(params, 'q', term);
   const shownAfter = shownParams.get('after') ?? undefined;
-  const cards = useDeckCards(profile.username, deckId, { after: shownAfter, search: term, dueOnly });
+  const cards = useDeckCards(profile.username, deckId, { after: shownAfter, search: term });
   // Starts with the card read, so the suggestion row is ready when the deck first shows.
   const practiceSuggestions = usePracticeSuggestions(profile.username, deckId);
   const client = useQueryClient();
@@ -76,7 +74,6 @@ export function DeckPage() {
   const hidden = usePendingDeckDeletion(profile.username, deckId);
   const { returnTo, redirect } = useDeckSessionRecovery();
   const signedOut = hasDeckReadFailure(cards.error, 'signed-out');
-  const showDue = (value: boolean) => setParams(firstPageWith(params, 'due', value ? '1' : ''));
   if (signedOut && !hasDrafts) {
     return <SessionExpiredRedirect returnTo={returnTo} />;
   }
@@ -114,8 +111,6 @@ export function DeckPage() {
         progress={page.progress}
         {...loadedCards(deck, cards.data?.pages)}
         refreshing={cards.isFetching}
-        dueOnly={dueOnly}
-        filter={deckDueFilter(deck, page.progress.dueCards, dueOnly, showDue)}
         unavailable={deckIsGone}
         practiceSuggestions={practiceSuggestions}
         view={shownParams.toString()}
@@ -151,10 +146,6 @@ function importedCardsNotice(importedCards: number | undefined) {
   return importedCards === undefined ? null : `${cardCountLabel(importedCards)} imported.`;
 }
 
-function deckDueFilter(deck: Deck, dueCards: number, dueOnly: boolean, onChange: DueFilterProps['onChange']) {
-  if (dueOnly || (!deck.archived && dueCards > 0)) return { dueOnly, onChange };
-}
-
 function loadedCards(deck: Deck, pages: CardPages['pages'] | undefined) {
   return {
     items: pages?.flatMap((batch) => batch.items),
@@ -171,6 +162,7 @@ function deckPagination(
   return (
     <PageControls
       label="Deck pages"
+      labelClassName="max-sm:sr-only @max-[26rem]/deck-tools:sr-only"
       onPrevious={onPrevious}
       onNext={nextCursor ? () => nextPage(nextCursor) : undefined}
     />

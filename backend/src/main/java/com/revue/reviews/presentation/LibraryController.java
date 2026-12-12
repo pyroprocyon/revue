@@ -92,13 +92,12 @@ public class LibraryController {
     @GetMapping("/api/v1/me/saved-sets/{id}/cards")
     ResponseEntity<DeckService.CardPage> cards(
         @PathVariable long id,
-        @RequestParam(defaultValue = "0") long after,
+        @RequestParam(defaultValue = "") String after,
         @RequestParam(defaultValue = "20") int limit,
-        @RequestParam(name = "q", defaultValue = "") String search,
-        @RequestParam(defaultValue = "false") boolean due) {
+        @RequestParam(name = "q", defaultValue = "") String search) {
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore().cachePrivate())
-            .body(library.cards(id, after, limit, search, due));
+            .body(library.cards(id, after, limit, search));
     }
 
     record Membership(boolean saved) {

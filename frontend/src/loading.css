@@ -136,12 +136,12 @@
 
 [data-loading-shape='study'] .loading-card::after { content: ''; }
 
-@container workspace (width >= 64rem) {
-  [data-loading-shape='collection']:not([data-loading-stack]) {
+@container workspace (width >= 40rem) {
+  [data-loading-shape='collection'] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  [data-loading-shape='collection']:not([data-loading-stack]) .loading-companion { display: grid; }
+  [data-loading-shape='collection'] .loading-companion { display: grid; }
 }
 
 @media (width >= 40rem) {

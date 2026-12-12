@@ -60,15 +60,19 @@ describe('account return destination', () => {
   });
 });
 
-it.each(['/library?shelf=saved&set=42&cardDue=1', '/published?subject=Earth+Science&q=weather&view=stack'])(
-  'accepts the scoped workspace destination %s',
-  (path) => {
-    expect(safeAccountReturnPath(path)).toBe(path);
-  },
-);
+it.each([
+  '/library?shelf=saved&set=42&cardAfter=d17',
+  '/library?shelf=saved&set=42&cardAfter=17',
+  '/published?subject=Earth+Science&q=weather',
+  '/published?subject=Earth+Science&subjectSearch=earth',
+])('accepts the scoped workspace destination %s', (path) => {
+  expect(safeAccountReturnPath(path)).toBe(path);
+});
 
 it.each([
   '/library?shelf=saved&set=42&set=43',
+  '/library?shelf=saved&set=42&cardAfter=dx',
+  '/library?shelf=saved&set=42&cardDue=1',
   '/library?shelf=mine&set=42',
   '/library?shelf=saved&set=9223372036854775808',
   '/published?view=list',

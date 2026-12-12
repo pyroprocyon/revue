@@ -327,6 +327,18 @@ describe('saved daily study', () => {
     expect(screen.getAllByRole('listitem', { name: /, studied$/ })).toHaveLength(2);
   });
 
+  it('counts study days over the past 30 days and shows the last seven', async () => {
+    const studyDays = Array.from({ length: 30 }, (_, index) => ({
+      date: `2026-11-${String(index + 1).padStart(2, '0')}`,
+      studied: index % 2 === 0,
+    }));
+    api({ ...done, studyDays });
+    renderApp('/today');
+    await screen.findByRole('heading', { name: '15 days studied' });
+    expect(screen.getByText('in the past 30 days')).toBeDefined();
+    expect(screen.getAllByRole('listitem', { name: /, studied$/ })).toHaveLength(3);
+  });
+
   it.each(['2026-11-14', null])('celebrates completed reviews with next date %s', async (nextReviewDate) => {
     api({ ...done, nextReviewDate, studyDays: [{ date: '2026-11-13', studied: true }] });
     renderApp('/today');
