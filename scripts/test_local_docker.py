@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -334,6 +335,45 @@ class PreviewStartTests(unittest.TestCase):
         with patch.object(local_docker, "docker", fake), redirect_stdout(io.StringIO()):
             self.assertEqual(preview.stop("demo"), 1)
         self.assertEqual(fake.removals(), [])
+
+
+class PreviewPortTests(unittest.TestCase):
+    def desktop_port(self, running_address, choices=()):
+        with patch.object(preview, "published_address", return_value=running_address), \
+                patch.object(preview.secrets, "choice", side_effect=choices) as choice:
+            return preview.desktop_port("revue-preview-demo", Path("unused")), choice.call_count
+
+    def held_and_free_ports(self):
+        held = socket.socket()
+        self.addCleanup(held.close)
+        for port in preview.DESKTOP_PORTS:
+            try:
+                held.bind(("127.0.0.1", port))
+                break
+            except OSError:
+                continue
+        held_port = held.getsockname()[1]
+        free = next(port for port in preview.DESKTOP_PORTS if port != held_port and preview.port_is_free(port))
+        return held_port, free
+
+    def test_a_requested_port_is_used_as_given(self):
+        with patch.object(preview, "published_address") as running:
+            self.assertEqual(preview.desktop_port("revue-preview-demo", Path("unused"), 4180), 4180)
+        running.assert_not_called()
+
+    def test_a_refresh_keeps_the_running_preview_port(self):
+        self.assertEqual(self.desktop_port("127.0.0.1:23456"), (23456, 0))
+
+    def test_a_port_docker_chose_is_replaced_by_a_free_one(self):
+        _, free = self.held_and_free_ports()
+        for running_address in ("127.0.0.1:63100", ""):
+            with self.subTest(running_address=running_address):
+                self.assertEqual(self.desktop_port(running_address, [free]), (free, 1))
+
+    def test_a_port_already_held_on_loopback_is_skipped(self):
+        held, free = self.held_and_free_ports()
+        self.assertFalse(preview.port_is_free(held))
+        self.assertEqual(self.desktop_port("", [held, free]), (free, 2))
 
 
 class PreviewOverlayTests(unittest.TestCase):

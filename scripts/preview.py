@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import secrets
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -32,6 +33,11 @@ READY_TIMEOUT = 120
 STACK_LABELS = "    labels: *stack-labels"
 CLEANUP_HELPER = Path.home() / ".local/lib/revue-e2e"
 CLEANUP_HELPER_FILES = ("run-e2e.py", "local_docker.py", "process_control.py")
+# Docker Desktop picks published ports in a range that overlaps the one WSL gives outgoing connections, and it reports
+# a port even when that port was already taken in WSL, so nothing answers there (frontend/e2e/fixtures.ts records the
+# ports seen). Outgoing connections never take a port below 32768.
+DESKTOP_PORTS = range(20000, 32768)
+FREE_PORT_TRIES = 20
 
 
 def preview_name(value):
@@ -159,6 +165,29 @@ def published_address(project, state, service, port):
     return found.stdout.strip() if found.returncode == 0 else ""
 
 
+def port_is_free(port):
+    with socket.socket() as probe:
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
+
+
+def desktop_port(project, state, requested=None):
+    if requested:
+        return requested
+    running = published_address(project, state, "app", 8080).rpartition(":")[2]
+    if running.isdigit() and int(running) in DESKTOP_PORTS:
+        return int(running)
+    for _ in range(FREE_PORT_TRIES):
+        port = secrets.choice(DESKTOP_PORTS)
+        if port_is_free(port):
+            return port
+    raise SystemExit(f"No free loopback port from {DESKTOP_PORTS.start} to {DESKTOP_PORTS.stop - 1}. "
+                     "Pass one with --port.")
+
+
 def phone_port_holders(project, phone):
     bindings = (f"{phone}:{PHONE_PORT}->", f"0.0.0.0:{PHONE_PORT}->", f"[::]:{PHONE_PORT}->", f":::{PHONE_PORT}->")
     rows = docker_output("ps", "--format", f'{{{{.Label "{COMPOSE_PROJECT_LABEL}"}}}}\t{{{{.Names}}}}\t{{{{.Ports}}}}')
@@ -189,6 +218,7 @@ def launch(name, project, owner, port, phone):
     state = STACK_STATE / project
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     settings = read_settings(state / ".env")
+    port = desktop_port(project, state, port)
     if phone:
         write_private(state / "Caddyfile", caddyfile(phone))
         if docker("volume", "inspect", PHONE_CA_VOLUME, capture_output=True, timeout=30).returncode != 0:
