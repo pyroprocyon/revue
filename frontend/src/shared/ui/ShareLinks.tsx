@@ -2,7 +2,7 @@ import { Check, Link2, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { indigoGlassOutlineSurface, pillPaddingY, savedSetGlassOutlineSurface } from './buttonStyles';
 
-const shareButton = `pressable inline-flex min-h-12 min-w-0 max-w-full flex-[1_1_7rem] items-center justify-center gap-2 rounded-full border px-3 ${pillPaddingY} text-center text-support font-semibold wrap-anywhere`;
+const shareButton = `pressable inline-flex min-h-target min-w-0 max-w-full flex-[1_1_7rem] items-center justify-center gap-2 rounded-full border px-3 ${pillPaddingY} text-center text-support font-semibold wrap-anywhere`;
 const copiedStyle = `${savedSetGlassOutlineSurface} [--glass-outline-strength:82%] focus-visible:outline-saved-set`;
 const CONFIRMATION_MS = 2000;
 

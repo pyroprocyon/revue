@@ -48,7 +48,7 @@ import { visibleViewportEdges } from '../../../shared/ui/useSoftwareKeyboard';
 
 let reviewDay: Intl.DateTimeFormat | undefined;
 
-const addCardButton = `${deckToolGlass} inline-flex min-h-12 items-center justify-center gap-2 px-5 ${pillPaddingY} text-center text-label font-semibold`;
+const addCardButton = `${deckToolGlass} inline-flex min-h-target items-center justify-center gap-2 px-5 ${pillPaddingY} text-center text-label font-semibold`;
 
 const deckStatusPill = 'status-pill-compact inline-flex items-center gap-1.5 font-semibold';
 
@@ -186,7 +186,7 @@ type DeckStudyPanelProps = Omit<DeckStudyActionProps, 'wide'> & {
   practice?: PracticeEntry;
 };
 
-const studyPanelAction = `${glassOutlineSurface} pressable rounded-control text-accent inline-flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 px-1 pt-2.5 pb-1.5 text-center text-label font-semibold wrap-anywhere @min-[28.5rem]/study:flex-row @min-[28.5rem]/study:gap-2 @min-[28.5rem]/study:px-4 @min-[28.5rem]/study:pt-[calc(0.5rem-1px)] @min-[28.5rem]/study:pb-[calc(0.5rem+1px)] border`;
+const studyPanelAction = `${glassOutlineSurface} pressable rounded-control text-accent inline-flex min-h-target min-w-0 flex-col items-center justify-center gap-1 px-1 pt-2.5 pb-1.5 text-center text-label font-semibold wrap-anywhere @min-[28.5rem]/study:flex-row @min-[28.5rem]/study:gap-2 @min-[28.5rem]/study:px-4 @min-[28.5rem]/study:pt-[calc(0.5rem-1px)] @min-[28.5rem]/study:pb-[calc(0.5rem+1px)] border`;
 
 export function DeckStudyPanel({
   settings,
@@ -361,7 +361,7 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
         <button
           type="button"
           onClick={closeSearch}
-          className="pressable min-h-12 shrink-0 rounded-full px-2 text-label font-semibold text-accent"
+          className="pressable min-h-target shrink-0 rounded-full px-2 text-label font-semibold text-accent"
         >
           Cancel
         </button>
@@ -476,7 +476,7 @@ function OneRowActions({
   );
 }
 
-const addMenuButton = `${deckToolGlass} inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1.5 px-3 ${pillPaddingY} text-center text-label font-semibold wrap-anywhere`;
+const addMenuButton = `${deckToolGlass} inline-flex min-h-target min-w-0 flex-1 items-center justify-center gap-1.5 px-3 ${pillPaddingY} text-center text-label font-semibold wrap-anywhere`;
 
 function DeckAddMenu({
   deckId,
@@ -630,7 +630,7 @@ function DeckBackBar({ deck, backTo }: Readonly<{ deck: Deck; backTo: string }>)
       <Link
         to={backTo}
         aria-label="Back to Library"
-        className="pressable header-link -ml-1 w-12 shrink-0 justify-center"
+        className="pressable header-link -ml-1 w-target shrink-0 justify-center"
       >
         <ChevronLeft aria-hidden="true" />
       </Link>

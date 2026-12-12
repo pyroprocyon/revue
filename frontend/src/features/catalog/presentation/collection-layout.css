@@ -98,7 +98,7 @@
 .deck-carousel-card > .deck-more-actions {
   --deck-more-size: 1.75rem;
   --glass-outline-strength: 40%;
-  --deck-more-target-size: max(48px, calc(var(--deck-more-size) + 16px));
+  --deck-more-target-size: max(var(--spacing-target-fixed), calc(var(--deck-more-size) + 16px));
   --more-hit-inset: calc((var(--deck-more-target-size) - var(--deck-more-size)) / 2);
   --deck-more-inset: calc(var(--deck-corner-center) - var(--deck-corner-shift) - var(--deck-more-target-size) / 2);
   inset-block-start: var(--deck-more-inset);
@@ -173,7 +173,7 @@
 
 .deck-carousel-peek {
   width: 100%;
-  min-height: 48px;
+  min-height: var(--spacing-target-fixed);
   padding: 0.5rem var(--spacing-compact-gutter);
   color: var(--deck-strip-ink, var(--color-accent-strong));
   font-size: var(--text-body);

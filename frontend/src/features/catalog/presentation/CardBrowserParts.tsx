@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import type { ComponentProps, Ref } from 'react';
+import { iconButtonSize } from '../../../shared/ui/buttonStyles';
 import { IconButton, roundIconButton } from '../../../shared/ui/IconButton';
 import { cardPaneGutters } from './cardBrowserLayout';
 
@@ -48,7 +49,7 @@ export function SettingsPaneHeading({
         <IconButton
           label={closeLabel}
           onClick={onClose}
-          className={`${roundIconButton} -mt-1 -mr-2 size-12 shrink-0 text-muted`}
+          className={`${roundIconButton} -mt-1 -mr-2 ${iconButtonSize} text-muted`}
         >
           <X aria-hidden="true" className="size-5" />
         </IconButton>

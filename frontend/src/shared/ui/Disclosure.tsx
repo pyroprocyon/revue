@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react';
 
-export const disclosureTarget = 'min-h-12 cursor-pointer';
+export const disclosureTarget = 'min-h-target cursor-pointer';
 export const disclosureRow = `flex items-center ${disclosureTarget}`;
 export const disclosureWithoutMarker = 'list-none [&::-webkit-details-marker]:hidden';
 

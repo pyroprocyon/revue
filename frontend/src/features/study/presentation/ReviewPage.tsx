@@ -245,7 +245,7 @@ function ReviewBatch({ cards, finishing, onFinish, onConfirmed }: Readonly<{ car
         renderControls={(mode) => {
           if (status === 'saving')
             return (
-              <LoadingStatus className="min-h-12">
+              <LoadingStatus className="min-h-target">
                 {finishing ? 'Finishing your review…' : 'Saving your rating…'}
               </LoadingStatus>
             );

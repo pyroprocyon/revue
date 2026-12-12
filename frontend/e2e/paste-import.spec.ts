@@ -306,6 +306,17 @@ test.describe('on a touch screen', () => {
     const start = page.getByRole('link', { name: 'Start review', exact: true });
     await expect(confirmation.getByRole('button')).toHaveCount(1);
     await expect(confirmation.getByRole('button', { name: 'Dismiss notification' })).toBeVisible();
+    await expect
+      .poll(() =>
+        confirmation.evaluate((toast) => {
+          const icon = toast.querySelector('.toast-icon')!.getBoundingClientRect().height;
+          const frame = getComputedStyle(toast);
+          const insets = ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'] as const;
+          const chrome = insets.reduce((sum, inset) => sum + Number.parseFloat(frame[inset]), 0);
+          return toast.getBoundingClientRect().height - chrome - icon;
+        }),
+      )
+      .toBeLessThanOrEqual(0.5);
     await expect(start).toBeInViewport({ ratio: 1 });
     await expect(start).toHaveText('Start');
     await expect(page.getByRole('heading', { name: 'Philippine geography', level: 1 })).toBeVisible();

@@ -77,7 +77,7 @@ export function SearchWithControls({ search, controls, searchLabel, expandable, 
           onPointerDown={(event) => event.preventDefault()}
           onClick={cancel}
           onBlur={leave}
-          className="search-with-controls-cancel pressable min-h-12 shrink-0 items-center rounded-full px-2 text-label font-semibold text-accent"
+          className="search-with-controls-cancel pressable min-h-target shrink-0 items-center rounded-full px-2 text-label font-semibold text-accent"
         >
           Cancel
         </button>

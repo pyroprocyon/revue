@@ -1093,6 +1093,24 @@ test('Recently deleted restores a deck after the eight-second Undo toast closes'
       return Math.abs(actionCenter - dismissCenter);
     })
     .toBeLessThanOrEqual(1);
+  for (const target of [undo, dismiss]) {
+    await expect
+      .poll(async () => {
+        const bounds = await target.boundingBox();
+        return bounds ? Math.min(bounds.width, bounds.height) : 0;
+      })
+      .toBeGreaterThanOrEqual(48);
+  }
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 763 });
+    await expect
+      .poll(async () => {
+        const [undoBounds, dismissBounds] = await Promise.all([undo.boundingBox(), dismiss.boundingBox()]);
+        return undoBounds && dismissBounds ? dismissBounds.x - (undoBounds.x + undoBounds.width) : 0;
+      })
+      .toBeGreaterThanOrEqual(8);
+  }
+  await page.setViewportSize({ width: 390, height: 763 });
   const title = toast.getByText('Deck deleted.', { exact: true });
   const detail = toast.getByText('Geology', { exact: true });
   await expect

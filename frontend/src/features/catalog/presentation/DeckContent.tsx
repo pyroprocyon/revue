@@ -1008,7 +1008,7 @@ function PracticeLink({ entry }: Readonly<{ entry: PracticeEntry }>) {
       type="button"
       aria-haspopup="dialog"
       onClick={(event) => entry.onOpen(event.currentTarget)}
-      className={`${deckToolGlass} inline-flex min-h-12 w-full max-w-full items-center gap-2 px-3 ${pillPaddingY} text-label font-semibold`}
+      className={`${deckToolGlass} inline-flex min-h-target w-full max-w-full items-center gap-2 px-3 ${pillPaddingY} text-label font-semibold`}
     >
       <Target aria-hidden="true" className="size-5 shrink-0" />
       <span className="min-w-0 flex-1 text-start wrap-anywhere">Focus practice</span>
@@ -1021,7 +1021,7 @@ function PasteCardsLink({ deckId }: Readonly<{ deckId: string }>) {
   return (
     <Link
       to={pasteCardsPath(deckId)}
-      className={`${deckToolGlass} inline-flex min-h-12 w-full max-w-full items-center gap-2 px-3 ${pillPaddingY} text-label font-semibold`}
+      className={`${deckToolGlass} inline-flex min-h-target w-full max-w-full items-center gap-2 px-3 ${pillPaddingY} text-label font-semibold`}
     >
       <ClipboardPaste aria-hidden="true" className="size-5 shrink-0" />
       <span className="min-w-0 flex-1 wrap-anywhere">Paste cards</span>
@@ -1383,7 +1383,7 @@ function CardEditorPane({ scrolls = false, children }: Readonly<{ scrolls?: bool
 
 const editButtonStyle: Record<ControlPlace, string> = {
   pane: `${secondaryButton} max-w-full text-label wrap-anywhere`,
-  screen: `pressable ${neutralGlassSurface} inline-flex min-h-12 items-center gap-1.5 rounded-full px-4 ${pillPaddingY} text-label font-bold text-ink`,
+  screen: `pressable ${neutralGlassSurface} inline-flex min-h-target items-center gap-1.5 rounded-full px-4 ${pillPaddingY} text-label font-bold text-ink`,
   card: `${secondaryButton} min-w-0 text-label wrap-anywhere max-sm:px-3`,
 };
 

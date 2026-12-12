@@ -37,13 +37,17 @@
   --toast-tone: var(--color-muted);
   --toast-tint: var(--color-subtle);
   --toast-padding: 12px;
+  --toast-column: 30px;
+  --toast-gap: 10px;
+  --toast-target-gap: 8px;
+  --toast-dismiss-overhang: calc((var(--spacing-target-fixed) - var(--toast-column)) / 2);
   --frame-radius: var(--radius-control);
   --inset-padding: var(--toast-padding);
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) 30px;
+  grid-template-columns: var(--toast-column) minmax(0, 1fr) var(--toast-column);
   grid-template-areas: 'icon copy dismiss';
   align-items: center;
-  column-gap: 10px;
+  column-gap: var(--toast-gap);
   padding: var(--toast-padding);
   color: var(--color-ink);
   border: 1px solid color-mix(in srgb, var(--toast-tone) 23%, var(--color-line));
@@ -56,7 +60,7 @@
 }
 
 .revue-toast:has(.toast-action) {
-  grid-template-columns: 30px minmax(0, 1fr) auto 30px;
+  grid-template-columns: var(--toast-column) minmax(0, 1fr) auto var(--toast-column);
   grid-template-areas: 'icon copy action dismiss';
 }
 
@@ -116,7 +120,7 @@
 }
 
 .toast-icon {
-  --icon-tile-size: 30px;
+  --icon-tile-size: var(--toast-column);
   --icon-tile-radius: var(--inset-radius);
   grid-area: icon;
   display: grid;
@@ -147,10 +151,11 @@
 
 .toast-action {
   grid-area: action;
+  margin-inline-end: calc(var(--toast-target-gap) + var(--toast-dismiss-overhang) - var(--toast-gap));
   display: inline-grid;
   place-items: center;
-  min-height: 44px;
-  min-width: 44px;
+  min-height: var(--spacing-target-fixed);
+  min-width: var(--spacing-target-fixed);
   max-width: 100%;
   border-radius: 999px;
   color: var(--toast-tone);
@@ -178,9 +183,9 @@
 .toast-dismiss {
   grid-area: dismiss;
   justify-self: center;
-  width: 44px;
-  height: 44px;
-  margin-block: -7px;
+  width: var(--spacing-target-fixed);
+  height: var(--spacing-target-fixed);
+  margin-block: calc(-1 * var(--toast-dismiss-overhang));
   color: var(--color-muted);
   pointer-events: auto;
 }
@@ -203,7 +208,7 @@
 
 @container (width <= 19rem) {
   .revue-toast:has(.toast-action) {
-    grid-template-columns: 30px minmax(0, 1fr) 30px;
+    grid-template-columns: var(--toast-column) minmax(0, 1fr) var(--toast-column);
     grid-template-areas:
       'icon copy dismiss'
       '. action .';

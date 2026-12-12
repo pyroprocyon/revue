@@ -141,9 +141,9 @@ function SaveSetMembership({ id, setKey, session }: Readonly<{ id: string; setKe
   const hasConfirmedSavedStatus = sessionRevision() !== undefined && typeof membership.data === 'boolean';
   if (membership.isPending || (membership.isFetching && !membership.isFetchedAfterMount && !hasConfirmedSavedStatus))
     return (
-      <div data-loading-slot="save" className="min-h-12">
+      <div data-loading-slot="save" className="min-h-target">
         <WhenSlow>
-          <div className="grid min-h-12 place-items-center rounded-control border border-line px-2">
+          <div className="grid min-h-target place-items-center rounded-control border border-line px-2">
             <span className="loading-bar" data-loading-indicator aria-hidden="true" />
             <output className="sr-only">Checking saved status…</output>
           </div>

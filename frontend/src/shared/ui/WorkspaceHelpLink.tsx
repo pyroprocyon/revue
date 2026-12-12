@@ -9,7 +9,7 @@ export function WorkspaceHelpLink({
   showLabelOnPhone = false,
 }: Readonly<{ phoneHeader?: boolean; showLabelOnPhone?: boolean }>) {
   const placement = phoneHeader
-    ? 'w-12 shrink-0 justify-center @min-[40rem]/workspace:hidden'
+    ? 'w-target shrink-0 justify-center @min-[40rem]/workspace:hidden'
     : 'workspace-help aria-[current=page]:bg-accent-soft';
   const hideOnPhone = showLabelOnPhone ? undefined : '@max-[40rem]/workspace:hidden';
   return (

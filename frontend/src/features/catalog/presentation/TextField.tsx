@@ -19,7 +19,7 @@ type TextFieldProps = {
   errorPlacement?: 'above' | 'below';
 };
 
-const fieldStyle = 'text-entry-field block min-h-12 py-2 placeholder:text-muted sm:py-3';
+const fieldStyle = 'text-entry-field block min-h-target py-2 placeholder:text-muted sm:py-3';
 const fieldSpacing = 'mt-1 sm:mt-2';
 export const textFieldStyle = `${fieldStyle} ${fieldSpacing} px-3`;
 const invalidFieldStyle = 'border-missed bg-highlight-soft/40';

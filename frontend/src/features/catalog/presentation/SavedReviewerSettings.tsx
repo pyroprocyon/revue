@@ -50,7 +50,7 @@ export default function SavedReviewerSettings({
       <div className="@container/settings mt-6">
         {!set.retired && (
           <Link
-            className="pressable grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-[min(0.625rem,10px)] rounded-control border border-saved-set/20 bg-saved-set-soft/60 px-[min(0.75rem,12px)] py-3 text-saved-set @min-[14rem]/settings:grid-cols-[auto_minmax(0,1fr)_auto]"
+            className="pressable grid min-h-target grid-cols-[minmax(0,1fr)_auto] items-center gap-[min(0.625rem,10px)] rounded-control border border-saved-set/20 bg-saved-set-soft/60 px-[min(0.75rem,12px)] py-3 text-saved-set @min-[14rem]/settings:grid-cols-[auto_minmax(0,1fr)_auto]"
             to={setPath(set.setKey)}
             state={OPENED_FROM_LIBRARY}
             aria-label={`Public preview: ${set.title}`}

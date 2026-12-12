@@ -216,7 +216,7 @@ function SetDetails({
           preloadTrialPage={preloadTrialPage}
         />
         {publicSet.saveAllowed && (
-          <div className="min-h-12">
+          <div className="min-h-target">
             <SaveSetAction key={publicSet.setKey} shareCode={publicSet.shareCode} setKey={publicSet.setKey} />
           </div>
         )}
