@@ -29,7 +29,7 @@ export function CreateDeckLink() {
   return (
     <Link
       to={NEW_DECK_PATH}
-      className={`create-deck-link pressable inline-flex min-h-12 max-w-full items-center justify-center gap-1.5 rounded-full border border-transparent px-4 ${pillPaddingY} text-center text-body font-semibold @max-[20rem]:min-h-[48px] @max-[20rem]:px-2 @max-[20rem]:text-label ${indigoGlassFill}`}
+      className={`create-deck-link pressable inline-flex min-h-target max-w-full items-center justify-center gap-1.5 rounded-full border border-transparent px-4 ${pillPaddingY} text-center text-body font-semibold @max-[20rem]:min-h-target-fixed @max-[20rem]:px-2 @max-[20rem]:text-label ${indigoGlassFill}`}
     >
       <Plus aria-hidden="true" className="size-4 shrink-0" />
       <span className="min-w-0 wrap-anywhere">Create a deck</span>

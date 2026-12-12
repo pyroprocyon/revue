@@ -296,7 +296,7 @@ export function FlashCard({
   const beforeReveal = recallHintDescription ? (
     <p
       id={recallHintDescription}
-      className="flex min-h-12 items-center gap-2 rounded-control border border-line bg-saved-set-soft px-3 py-2 text-label font-semibold text-saved-set"
+      className="flex min-h-target items-center gap-2 rounded-control border border-line bg-saved-set-soft px-3 py-2 text-label font-semibold text-saved-set"
     >
       <Lightbulb aria-hidden="true" className="size-7 shrink-0 rounded-inset bg-surface p-1.5" />
       Say the answer to yourself.

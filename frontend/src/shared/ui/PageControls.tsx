@@ -9,7 +9,7 @@ type PageControlsProps = {
 };
 
 const pageButton =
-  'pressable inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 px-2 text-support font-semibold text-accent sm:px-3 disabled:cursor-default disabled:opacity-40';
+  'pressable inline-flex min-h-target min-w-target items-center justify-center gap-1.5 px-2 text-support font-semibold text-accent sm:px-3 disabled:cursor-default disabled:opacity-40';
 
 export function PageControls({ label, className = '', onPrevious, onNext }: Readonly<PageControlsProps>) {
   return (

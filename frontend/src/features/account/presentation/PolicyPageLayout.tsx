@@ -57,7 +57,7 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
     <PageLayout top={<HomeLink />}>
       <article className="w-full max-w-(--public-reading-width)">
         <header>
-          <div className="mb-1 min-h-12">
+          <div className="mb-1 min-h-target">
             {helpDepth > 0 ? (
               <button
                 type="button"

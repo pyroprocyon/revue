@@ -6,15 +6,14 @@ import { Check, LoaderCircle } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { deckKeys, libraryKeys, reviewKeys } from '../../../shared/cache/queryKeys';
 import { DAILY_NEW_CARD_LIMITS, type DailyNewCardLimit } from '../../../shared/product/studyRules';
-import { secondaryButton } from '../../../shared/ui/buttonStyles';
+import { iconButtonSize, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { useFirstLoadNotice } from '../../../shared/ui/useFirstLoadNotice';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { useAccountGateway } from './AccountProvider';
 
-const saveCircle =
-  'daily-new-cards-save pressable tonal-control-gradient inline-flex size-12 flex-none items-center justify-center rounded-full bg-accent-fill text-on-accent aria-disabled:bg-subtle aria-disabled:text-muted';
+const saveCircle = `daily-new-cards-save pressable tonal-control-gradient inline-flex ${iconButtonSize} items-center justify-center rounded-full bg-accent-fill text-on-accent aria-disabled:bg-subtle aria-disabled:text-muted`;
 
 export function DailyNewCardSettings({ username }: Readonly<{ username: string }>) {
   const gateway = useAccountGateway();

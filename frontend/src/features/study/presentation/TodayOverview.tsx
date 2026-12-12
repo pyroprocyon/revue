@@ -198,7 +198,7 @@ function NextTopic({ topics }: Readonly<{ topics: readonly ReviewTopic[] }>) {
                   type="button"
                   aria-labelledby={`${pickerId}-${topic.id}-title`}
                   aria-describedby={`${pickerId}-${topic.id}-due`}
-                  className="pressable flex min-h-12 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-control py-2 ps-1.5 pe-2 text-left text-label font-semibold wrap-anywhere @min-[34rem]:pe-0"
+                  className="pressable flex min-h-target w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-control py-2 ps-1.5 pe-2 text-left text-label font-semibold wrap-anywhere @min-[34rem]:pe-0"
                   onClick={() => setSelectedId(topic.id)}
                 >
                   <span id={`${pickerId}-${topic.id}-title`} className="min-w-0">

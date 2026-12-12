@@ -210,7 +210,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
           <div className="relative mt-2">
             <input
               id={passwordId}
-              className="text-entry-field-large block pr-[56px]"
+              className="text-entry-field-large block pr-[calc(var(--spacing-target-fixed)+8px)]"
               name="password"
               type={showPassword ? 'text' : 'password'}
               required
@@ -241,7 +241,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
             <div className="relative mt-2">
               <input
                 id="confirm-password"
-                className="text-entry-field-large block pr-[56px]"
+                className="text-entry-field-large block pr-[calc(var(--spacing-target-fixed)+8px)]"
                 name="passwordConfirmation"
                 type={showConfirmation ? 'text' : 'password'}
                 autoComplete="new-password"
@@ -306,7 +306,7 @@ function PasswordVisibilityToggle({
       aria-label={`${action} ${label}`}
       aria-controls={fieldId}
       onClick={onToggle}
-      className="group/visibility-toggle absolute inset-y-0 right-0 inline-flex min-h-12 w-[48px] items-center justify-center text-muted focus-visible:outline-none"
+      className="group/visibility-toggle absolute inset-y-0 right-0 inline-flex min-h-target w-target-fixed items-center justify-center text-muted focus-visible:outline-none"
     >
       <span
         aria-hidden="true"

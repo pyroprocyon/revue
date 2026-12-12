@@ -23,11 +23,13 @@ import {
   blueAccentButton,
   blueAccountOutlinedButton,
   blueGlassOutlineButton,
+  iconButtonSize,
   indigoGlassButton,
   quietGlassOutline,
 } from '../../shared/ui/buttonStyles';
 import { AppearanceChoice } from '../../shared/ui/AppearanceChoice';
 import { AccountHeaderLink, HomeLink } from '../../shared/ui/HeaderLinks';
+import { roundIconButton } from '../../shared/ui/IconButton';
 import { SessionCheckScreen } from '../../shared/ui/MessageScreen';
 import { LandingLayout } from './LandingLayout';
 
@@ -130,7 +132,7 @@ function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: bo
           type="button"
           aria-label="Menu"
           popoverTarget={menuId}
-          className="pressable grid size-12 place-items-center rounded-full"
+          className={`${roundIconButton} ${iconButtonSize}`}
         >
           <Menu aria-hidden="true" size={24} />
         </button>
@@ -162,7 +164,7 @@ function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: bo
           type="button"
           aria-label="Appearance"
           popoverTarget={appearancePanelId}
-          className="pressable grid size-12 place-items-center rounded-full"
+          className={`${roundIconButton} ${iconButtonSize}`}
         >
           <SunMoon aria-hidden="true" size={22} />
         </button>

@@ -3,7 +3,7 @@
 .review-face {
   --review-face-ink: var(--color-ink);
   --review-face-inset: min(1.25rem, 6vw);
-  --review-strip-height: 3rem;
+  --review-strip-height: var(--spacing-target);
   position: relative;
   grid-area: 1 / 1;
   display: grid;
@@ -82,7 +82,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  min-width: 3rem;
+  min-width: var(--spacing-target);
   min-height: var(--review-strip-height);
   inset-block-start: calc(var(--review-face-inset) + 0.25rem + (1lh - var(--review-strip-height)) / 2);
   margin-inline-end: -0.5rem;
@@ -125,7 +125,7 @@
 }
 .review-credit > button {
   flex: none;
-  min-width: 3rem;
+  min-width: var(--spacing-target);
   margin-inline-start: auto;
   padding-block: 0 var(--review-face-inset);
   padding-inline: 0;

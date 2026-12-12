@@ -555,7 +555,7 @@ function EditTextButton({ onClick, disabled }: Readonly<{ onClick: () => void; d
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="pressable -ml-2 inline-flex min-h-12 items-center gap-1.5 rounded-full px-2 font-semibold text-accent active:text-accent-strong"
+      className="pressable -ml-2 inline-flex min-h-target items-center gap-1.5 rounded-full px-2 font-semibold text-accent active:text-accent-strong"
     >
       <ChevronLeft aria-hidden="true" className="size-[1em] shrink-0" />
       Edit text
@@ -657,7 +657,7 @@ function DestinationProblem({ destination }: Readonly<{ destination: Unconfirmed
         type="button"
         onClick={destination.onRetry}
         disabled={destination.retrying}
-        className="pressable mt-1 -ml-2 inline-flex min-h-12 items-center rounded-full px-2 font-semibold text-accent active:text-accent-strong disabled:text-muted"
+        className="pressable mt-1 -ml-2 inline-flex min-h-target items-center rounded-full px-2 font-semibold text-accent active:text-accent-strong disabled:text-muted"
       >
         {destination.retrying ? 'Retrying…' : 'Try again'}
       </button>
@@ -719,7 +719,7 @@ function CardRow({ row, number, selection, onOpen }: Readonly<CardRowProps>) {
         aria-labelledby={nameParts.join(' ')}
         onClick={onOpen}
         onKeyDown={selectsForPane ? moveRowSelection : undefined}
-        className="min-h-12 w-full grid-cols-[minmax(0,1fr)_auto] py-4 @max-[16rem]/preview:grid-cols-1"
+        className="min-h-target w-full grid-cols-[minmax(0,1fr)_auto] py-4 @max-[16rem]/preview:grid-cols-1"
       >
         <span className="min-w-0">
           <span id={numberId} className="sr-only">
@@ -928,7 +928,7 @@ function RemovedPlaceholder({ removed, undoRef, onUndo, onEditText }: Readonly<R
             ref={undoRef}
             type="button"
             onClick={onUndo}
-            className={`pressable inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-4 ${pillPaddingY} font-semibold text-accent-strong focus-visible:outline-current`}
+            className={`pressable inline-flex min-h-target shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-4 ${pillPaddingY} font-semibold text-accent-strong focus-visible:outline-current`}
           >
             <Undo2 aria-hidden="true" className="size-[1.125em] shrink-0" />
             Undo
@@ -936,7 +936,7 @@ function RemovedPlaceholder({ removed, undoRef, onUndo, onEditText }: Readonly<R
           <button
             type="button"
             onClick={onEditText}
-            className="pressable min-h-12 rounded-full px-4 text-support font-semibold text-accent-strong"
+            className="pressable min-h-target rounded-full px-4 text-support font-semibold text-accent-strong"
           >
             Edit text
           </button>

@@ -15,7 +15,7 @@ const menuHeadingStyle = {
   addCards: 'flex items-center justify-between gap-2 pb-2 pl-2',
 };
 
-const menuRow = 'pressable flex min-h-12 items-center px-3';
+const menuRow = 'pressable flex min-h-target items-center px-3';
 const compactMenuRow = `${menuRow} gap-2 text-start text-label font-semibold`;
 
 export const deckActionMenuRow = {
@@ -166,7 +166,7 @@ export function DeckActionCloseButton({
       label={label}
       data-deck-dialog-focus=""
       onClick={onClose}
-      className={`${roundIconButton} size-[48px] shrink-0 ${style}`}
+      className={`${roundIconButton} size-target-fixed shrink-0 ${style}`}
     >
       {quiet ? (
         <span className={`${glassOutlineSurface} grid size-[34px] place-items-center rounded-full border`}>{icon}</span>

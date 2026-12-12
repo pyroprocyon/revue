@@ -3,7 +3,7 @@ import { Target } from 'lucide-react';
 import { pillPaddingY } from '../../../shared/ui/buttonStyles';
 import { deckToolGlass } from './CardListTools';
 
-export const practiceButton = `${deckToolGlass} inline-flex min-h-12 items-center justify-center gap-1.5 px-4 ${pillPaddingY} text-center text-label font-semibold`;
+export const practiceButton = `${deckToolGlass} inline-flex min-h-target items-center justify-center gap-1.5 px-4 ${pillPaddingY} text-center text-label font-semibold`;
 
 /** `suggested` is null until the suggestions read answers. */
 export type PracticeEntry = Readonly<{ suggested: number | null; onOpen: (trigger: HTMLElement) => void }>;

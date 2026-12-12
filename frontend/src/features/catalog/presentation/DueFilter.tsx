@@ -8,7 +8,7 @@ export const dueChoices = [
   { label: 'Due only', dueOnly: true },
 ] as const;
 
-const choiceStyle = `pressable flex min-h-12 min-w-0 items-center justify-center px-2 ${compactSegmentPaddingY} text-center text-label font-bold wrap-anywhere`;
+const choiceStyle = `pressable flex min-h-target min-w-0 items-center justify-center px-2 ${compactSegmentPaddingY} text-center text-label font-bold wrap-anywhere`;
 
 export function DueFilter({ dueOnly, onChange }: DueFilterProps) {
   return (

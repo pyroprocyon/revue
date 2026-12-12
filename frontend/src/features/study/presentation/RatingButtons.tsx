@@ -20,7 +20,7 @@ export function RatingButtons({ onRate }: Readonly<{ onRate: (rating: Rating) =>
             onClick={() => onRate(rating)}
             // A direct name, so screen readers don't run the label into the meaning.
             aria-label={`${RATINGS[rating].label}: ${RATINGS[rating].meaning}`}
-            className={`review-rating-tile pressable flex min-h-12 min-w-0 flex-col items-start gap-1 rounded-control p-3 text-left ${RATINGS[rating].paletteClass}`}
+            className={`review-rating-tile pressable flex min-h-target min-w-0 flex-col items-start gap-1 rounded-control p-3 text-left ${RATINGS[rating].paletteClass}`}
           >
             <span className="review-rating-heading flex w-full items-center justify-between gap-2">
               <span className="min-w-0 text-body font-bold wrap-anywhere">{RATINGS[rating].label}</span>

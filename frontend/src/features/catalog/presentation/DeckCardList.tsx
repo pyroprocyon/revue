@@ -172,7 +172,7 @@ function CardRow({
       aria-haspopup={wide ? undefined : 'dialog'}
       onClick={() => onOpen(card)}
       onKeyDown={wide ? moveRowSelection : undefined}
-      className={`my-0.5 min-h-[48px] flex-1 scroll-mt-[calc(var(--deck-toolbar-bottom,0px)_+_0.5rem)] py-3 ${phoneActions ? '' : '@max-[20rem]/cards:grid-cols-1'} ${wide ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]'}`}
+      className={`my-0.5 min-h-target-fixed flex-1 scroll-mt-[calc(var(--deck-toolbar-bottom,0px)_+_0.5rem)] py-3 ${phoneActions ? '' : '@max-[20rem]/cards:grid-cols-1'} ${wide ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]'}`}
     >
       <span
         className={`grid min-w-0 gap-x-(--card-due-size) ${dotColumn ? 'grid-cols-[var(--card-due-size)_minmax(0,1fr)]' : 'grid-cols-1'}`}

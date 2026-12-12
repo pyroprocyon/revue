@@ -21,7 +21,7 @@ export function TermsPage() {
       </PolicySection>
       <PolicySection id="help-and-corrections" title="Help and corrections">
         <p>Email us about a card mistake, account help or removal.</p>
-        <SupportLink className="inline-flex min-h-12 max-w-full items-center wrap-anywhere" />
+        <SupportLink className="inline-flex min-h-target max-w-full items-center wrap-anywhere" />
       </PolicySection>
     </PolicyPageLayout>
   );

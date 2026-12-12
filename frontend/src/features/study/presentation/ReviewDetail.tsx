@@ -8,7 +8,7 @@ import { CardSource } from '../../../shared/ui/CardSource';
 import { FocusRequestContext, InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import { IconButton } from '../../../shared/ui/IconButton';
 
-const detailButton = `pressable inline-flex min-h-12 items-center gap-1.5 rounded-full border border-accent/30 bg-surface px-2.5 ${pillPaddingY} text-left text-label font-semibold text-accent`;
+const detailButton = `pressable inline-flex min-h-target items-center gap-1.5 rounded-full border border-accent/30 bg-surface px-2.5 ${pillPaddingY} text-left text-label font-semibold text-accent`;
 
 const detailCloseButton = `${blueGlassOutlineButton} focus-visible:after:opacity-0!`;
 

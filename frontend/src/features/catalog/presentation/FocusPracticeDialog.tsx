@@ -128,7 +128,7 @@ export default function FocusPracticeDialog({
             <button
               type="button"
               onClick={() => setChoosing(true)}
-              className="pressable mt-2 inline-flex min-h-12 items-center gap-1.5 rounded-full px-2 text-label font-semibold text-accent"
+              className="pressable mt-2 inline-flex min-h-target items-center gap-1.5 rounded-full px-2 text-label font-semibold text-accent"
             >
               <ListChecks aria-hidden="true" className="size-5 shrink-0" />
               Choose other cards
@@ -342,7 +342,7 @@ function MoreCardsButton({
         onClick={() => {
           if (!loading) onLoad();
         }}
-        className="pressable flex min-h-12 w-full items-center justify-center rounded-full text-label font-semibold text-accent aria-disabled:text-muted"
+        className="pressable flex min-h-target w-full items-center justify-center rounded-full text-label font-semibold text-accent aria-disabled:text-muted"
       >
         {loading ? 'Loading more cards…' : 'Show more cards'}
       </button>

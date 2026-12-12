@@ -5,7 +5,7 @@ export const pillPaddingY = 'pt-[calc(0.5rem-1px)] pb-[calc(0.5rem+1px)]';
 export const segmentPaddingY = 'pt-[calc(0.375rem-1px)] pb-[calc(0.375rem+1px)]';
 export const compactSegmentPaddingY = 'pt-[calc(0.25rem-1px)] pb-[calc(0.25rem+1px)]';
 
-const buttonBase = `pressable inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-5 ${pillPaddingY} text-center text-body font-semibold disabled:cursor-not-allowed`;
+const buttonBase = `pressable inline-flex min-h-target items-center justify-center gap-2 rounded-full px-5 ${pillPaddingY} text-center text-body font-semibold disabled:cursor-not-allowed`;
 
 const indigoFill = 'bg-accent-fill text-on-accent disabled:bg-subtle disabled:text-muted';
 export const indigoGlassFill = `${indigoFill} glass-accent-control [--glass-accent-color:var(--color-accent-fill)]`;
@@ -18,9 +18,9 @@ export const topicAccentButton = `${reviewerButton} glass-accent-control bg-topi
 
 export const neutralGlassSurface = 'neutral-glass-control';
 export const secondaryButton = `${buttonBase} ${neutralGlassSurface} text-ink`;
-export const iconButtonSize = 'size-12 min-w-12 shrink-0 p-0!';
+export const iconButtonSize = 'size-target min-w-target shrink-0 p-0!';
 
-const outlineButton = `pressable inline-flex min-h-12 max-w-full items-center justify-center gap-2 rounded-full border px-4 ${pillPaddingY} text-center text-label wrap-anywhere`;
+const outlineButton = `pressable inline-flex min-h-target max-w-full items-center justify-center gap-2 rounded-full border px-4 ${pillPaddingY} text-center text-label wrap-anywhere`;
 export const glassOutlineSurface = 'glass-outline-control';
 export const quietGlassOutline = '[--glass-outline-elevation:0_0_0_transparent]';
 const accentOutlineSurface = `${glassOutlineSurface} [--glass-edge-color:var(--color-accent)] [--glass-outline-soft:var(--color-accent-soft)]`;
@@ -36,7 +36,7 @@ export const destructiveOutlineButton = `${destructiveGlassOutlineButton} ${quie
 
 export const inlineConfirmationButton = 'min-w-0 flex-[1_1_7rem] max-sm:px-3';
 
-const accountControl = `pressable inline-flex min-h-12 min-w-12 items-center justify-center rounded-full ${pillPaddingY} text-center font-semibold`;
+const accountControl = `pressable inline-flex min-h-target min-w-target items-center justify-center rounded-full ${pillPaddingY} text-center font-semibold`;
 
 export const accountLink = `${accountControl} px-3 text-label text-accent`;
 
@@ -49,4 +49,4 @@ export const textLink =
   'rounded-inset font-semibold text-link underline decoration-1 decoration-link/50 underline-offset-[0.24em] visited:text-link hover:decoration-link focus-visible:decoration-link focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link';
 
 export const textLinkTarget =
-  'inline-grid min-h-12 min-w-12 max-w-full place-items-center px-2 align-middle wrap-anywhere';
+  'inline-grid min-h-target min-w-target max-w-full place-items-center px-2 align-middle wrap-anywhere';
