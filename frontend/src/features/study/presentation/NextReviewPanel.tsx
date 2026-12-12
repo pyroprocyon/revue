@@ -9,9 +9,9 @@ export function NextReviewPanel({ label, when, note }: Readonly<NextReviewPanelP
   return (
     <div className="landing-sample-schedule flex flex-wrap items-center justify-between gap-2 rounded-control bg-highlight-soft">
       <div className="min-w-0 flex-[1_1_8ch]">
-        <p className="text-[0.8125rem] leading-tight font-bold">{label}</p>
+        <p className="text-caption leading-tight font-bold">{label}</p>
         <p className="landing-sample-interval leading-tight font-extrabold tracking-tight">{when}</p>
-        <p className="text-[0.8125rem] leading-tight text-muted">{note}</p>
+        <p className="text-caption leading-tight text-muted">{note}</p>
       </div>
       <CalendarArt />
     </div>

@@ -752,7 +752,7 @@ function RemovedMediaChip({ id, media }: Readonly<{ id: string; media: RemovedMe
   return (
     <span
       id={id}
-      className="mt-1.5 flex w-fit max-w-full items-start gap-1 rounded-full bg-subtle py-0.5 pr-2.5 pl-1.5 text-[0.8125rem] font-semibold text-muted"
+      className="mt-1.5 flex w-fit max-w-full items-start gap-1 rounded-full bg-subtle py-0.5 pr-2.5 pl-1.5 text-caption font-semibold text-muted"
     >
       <RemovedMediaIcon media={media} />
       {removedMediaText(media).chip}

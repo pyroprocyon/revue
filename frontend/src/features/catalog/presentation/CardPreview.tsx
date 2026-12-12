@@ -61,7 +61,7 @@ export function CardPreview({
       </h2>
       <div className={`mt-4 rounded-control px-4 pt-3.5 pb-4 ${savedSet ? 'bg-saved-set-soft' : 'bg-accent-soft'}`}>
         <span
-          className={`status-pill-compact inline-flex bg-surface text-[0.8125rem] font-bold ${savedSet ? 'text-saved-set' : 'text-accent'}`}
+          className={`status-pill-compact inline-flex bg-surface text-caption font-bold ${savedSet ? 'text-saved-set' : 'text-accent'}`}
         >
           Answer
         </span>

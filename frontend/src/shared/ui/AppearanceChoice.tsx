@@ -25,7 +25,7 @@ const segmentOption =
 
 const OPTION_CLASSES: Record<AppearanceLayout, string> = {
   segmented: `${segmentOption} text-label`,
-  stacked: `${segmentOption} text-[.8125rem]`,
+  stacked: `${segmentOption} text-caption`,
   list: 'segmented-radio-option pressable flex min-h-target min-w-0 cursor-pointer items-center gap-2.5 rounded-control px-3 py-2 text-start text-label font-semibold has-checked:bg-accent-soft',
 };
 

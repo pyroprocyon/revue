@@ -206,7 +206,7 @@
 
 .landing-appearance-title {
   margin: .375rem .75rem .375rem;
-  font-size: .8125rem;
+  font-size: var(--text-caption);
   font-weight: 650;
   color: var(--color-muted);
 }
@@ -402,7 +402,7 @@
   border-radius: 999px;
   corner-shape: round;
   background-color: color-mix(in srgb, var(--color-hard-soft) 65%, var(--color-surface));
-  font-size: .8125rem;
+  font-size: var(--text-caption);
   line-height: 1.25;
 
   @variant dark {

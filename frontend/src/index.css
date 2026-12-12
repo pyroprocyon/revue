@@ -583,7 +583,7 @@
     border-radius: 999px;
     corner-shape: round;
     padding: 0.25rem 0.625rem;
-    font-size: 0.8125rem;
+    font-size: var(--text-caption);
     line-height: 1.2;
   }
 
@@ -1217,6 +1217,7 @@
   --text-label--line-height: 1.4;
   --text-support: 0.9375rem;
   --text-support--line-height: 1.45;
+  --text-caption: 0.8125rem;
 
   --container-page: 37.5rem;
   --container-study: 44rem;
@@ -2454,7 +2455,7 @@
 
 .library-recovery-hint {
   @apply font-normal text-muted;
-  font-size: 0.8125rem;
+  font-size: var(--text-caption);
 }
 
 .library-search-row {

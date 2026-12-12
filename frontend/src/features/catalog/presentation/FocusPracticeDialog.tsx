@@ -445,7 +445,7 @@ const PracticeCardRow = memo(function PracticeCardRow({
         </span>
         {tag && (
           <span
-            className={`status-pill-compact text-[0.8125rem] leading-[1.35] font-bold [--status-pill-inline-padding:9px] ${tag.className}`}
+            className={`status-pill-compact text-caption leading-[1.35] font-bold [--status-pill-inline-padding:9px] ${tag.className}`}
           >
             {tag.label}
           </span>
