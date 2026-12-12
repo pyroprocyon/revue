@@ -456,7 +456,7 @@ function FrontDeckLink({
       {position && (
         <span
           aria-hidden="true"
-          className="deck-carousel-position text-[0.8125rem] font-medium tabular-nums sm:text-support"
+          className="deck-carousel-position text-caption font-medium tabular-nums sm:text-support"
         >
           {position}
         </span>
