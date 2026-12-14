@@ -1,3 +1,4 @@
+import { LAST_LEARNER_KEY } from '../../../shared/navigation/signedInHint';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -112,6 +113,13 @@ describe('signed-in layout', () => {
     } finally {
       act(() => feedback.dismiss());
     }
+  });
+
+  it('remembers the confirmed learner so the next page load can start their paused review read', async () => {
+    setup();
+    await screen.findByRole('heading', { name: 'Your account' });
+
+    expect(localStorage.getItem(LAST_LEARNER_KEY)).toBe('first_student');
   });
 
   it('shows an initial failure and retries without mounting private content early', async () => {

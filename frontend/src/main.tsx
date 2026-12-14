@@ -1,5 +1,5 @@
 import '@fontsource-variable/inter/opsz.css';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App, preloadWorkspacePage } from './app/App';
@@ -10,6 +10,7 @@ import { watchKeyboardDismissal } from './app/keyboardDismissal';
 import { watchTouchFocus } from './app/touchFocus';
 import { watchPagePreloadErrors } from './shared/navigation/pageLoads';
 import { watchForAppUpdates } from './shared/navigation/appUpdate';
+import { createQueryClient } from './shared/cache/queryClient';
 import './index.css';
 
 const rootElement = document.getElementById('root');
@@ -23,7 +24,7 @@ watchTouchFocus();
 watchKeyboardDismissal();
 watchPagePreloadErrors();
 preloadWorkspacePage(window.location);
-const queryClient = new QueryClient();
+const queryClient = createQueryClient();
 const history = createBrowserHistory();
 watchForAppUpdates(history);
 

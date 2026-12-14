@@ -919,6 +919,7 @@ test('Today resumes a fresh review after Finish for now and a reload @student-jo
 
 test('Today refreshes study history when a deletion recovery window expires', async ({ page, pilot }) => {
   await signup(page, pilot.signupUrl);
+  const { username } = await (await page.request.get('/api/v1/me')).json();
   await page.clock.install({ time: new Date('2026-12-04T04:00:00Z') });
   let requests = 0;
   let release!: () => void;
@@ -929,6 +930,7 @@ test('Today refreshes study history when a deletion recovery window expires', as
     const expired = ++requests > 1;
     if (!expired) await delayed;
     await route.fulfill({
+      headers: { 'X-Revue-Learner': username },
       json: {
         totalCards: 1,
         availableCards: 1,

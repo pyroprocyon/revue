@@ -6,6 +6,7 @@ import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnP
 import type { AccountProfile } from '../application/account';
 import { useAccountGateway } from './AccountProvider';
 import { onSessionChange, sessionRevision } from '../../../shared/navigation/sessionChanges';
+import { rememberLastLearner } from '../../../shared/navigation/signedInHint';
 import {
   invalidateConfirmation,
   lastConfirmedProfile,
@@ -169,7 +170,10 @@ export function AccountLayout({
           queryClient.clear();
         }
         lastUsername.current = profile?.username;
-        if (profile !== null) rememberConfirmedProfile(queryClient, profile, revision);
+        if (profile !== null) {
+          rememberConfirmedProfile(queryClient, profile, revision);
+          rememberLastLearner(profile.username);
+        }
         setSession(profile === null ? { status: 'signed-out', revision } : { status: 'ready', profile });
       } catch {
         if (pendingRequest === request) {

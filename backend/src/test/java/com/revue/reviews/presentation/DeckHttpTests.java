@@ -714,6 +714,16 @@ class DeckHttpTests {
     }
 
     @Test
+    void privateAnswersNameTheSignedInLearnerSoAnEarlyReadCanBeMatched() throws Exception {
+        var learner = new Browser();
+
+        var answer = learner.send(get("/api/v1/decks")).getResponse();
+
+        assertThat(answer.getStatus()).isEqualTo(200);
+        assertThat(answer.getHeader("X-Revue-Learner")).isEqualTo(learner.username);
+    }
+
+    @Test
     void decksAreCreatedRenamedAndListedOnlyForTheirOwner(CapturedOutput output) throws Exception {
         var owner = new Browser();
         var other = new Browser();

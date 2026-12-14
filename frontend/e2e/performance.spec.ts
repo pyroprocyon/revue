@@ -1,7 +1,7 @@
 import { test, expect, openSignup, registrationHeaders, chooseFromMoreActions } from './fixtures';
 import { historyCards } from '../src/test/fixtures';
 import type { PublicSet } from '../src/features/catalog/application/publicContent';
-import { SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
+import { LAST_LEARNER_KEY, SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
 import { pausedReviewKey } from '../src/features/study/presentation/pausedReviewKey';
 
 test('a public reviewer starts downloading before the shared app finishes loading', async ({ page }) => {
@@ -179,11 +179,12 @@ for (const { address, queueRead, heading } of [
 ]) {
   test(`${address} reads its study queue before the shared app finishes loading`, async ({ page }) => {
     await page.addInitScript(
-      ({ hint, paused }) => {
+      ({ hint, lastLearner, paused }) => {
         localStorage.setItem(hint, 'true');
+        localStorage.setItem(lastLearner, 'startup_learner');
         localStorage.setItem(paused, 'deck-7');
       },
-      { hint: SIGNED_IN_HINT_KEY, paused: pausedReviewKey('startup_learner') },
+      { hint: SIGNED_IN_HINT_KEY, lastLearner: LAST_LEARNER_KEY, paused: pausedReviewKey('startup_learner') },
     );
     let profileReads = 0;
     await page.route('**/api/v1/me', (route) => {
@@ -194,7 +195,10 @@ for (const { address, queueRead, heading } of [
     await page.route('**/api/v1/cards/due?*', (route) => {
       const { pathname, search } = new URL(route.request().url());
       queueReads.push(`${pathname}${search} for ${route.request().headers()['x-revue-learner']}`);
-      return route.fulfill({ json: { totalCards: 0, availableCards: 0, dueCards: 0, newCards: 0, cards: [] } });
+      return route.fulfill({
+        headers: { 'X-Revue-Learner': 'startup_learner' },
+        json: { totalCards: 0, availableCards: 0, dueCards: 0, newCards: 0, cards: [] },
+      });
     });
     let releaseShell!: () => void;
     const shell = new Promise<void>((resolve) => {
@@ -206,7 +210,7 @@ for (const { address, queueRead, heading } of [
     });
     try {
       await page.goto(address, { waitUntil: 'commit' });
-      await expect.poll(() => queueReads).toEqual([`${queueRead} for startup_learner`]);
+      await expect.poll(() => queueReads).toEqual([`${queueRead} for undefined`]);
     } finally {
       releaseShell();
     }
@@ -265,12 +269,24 @@ test('Library reads the selected shelf while its view code is still loading', as
     if (path === '/api/v1/me' || path === '/api/v1/decks') requests.push(path);
     if (/\/assets\/LibraryPage-.*\.js$/.test(path)) requests.push('view');
   });
+  const learner = { 'X-Revue-Learner': 'startup_learner' };
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'startup_learner' } }));
-  await page.route('**/api/v1/me/saved-sets?*', (route) => route.fulfill({ json: { items: [], nextCursor: null } }));
+  await page.route('**/api/v1/me/saved-sets?*', (route) =>
+    route.fulfill({ headers: learner, json: { items: [], nextCursor: null } }),
+  );
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      headers: learner,
+      json: { totalCards: 0, availableCards: 0, dueCards: 0, newCards: 0, cards: [] },
+    }),
+  );
   let deckReads = 0;
   await page.route('**/api/v1/decks', (route) => {
     deckReads++;
-    return route.fulfill({ json: { items: [{ id: '7', title: 'Cell Biology', cardCount: 1, archived: false }] } });
+    return route.fulfill({
+      headers: learner,
+      json: { items: [{ id: '7', title: 'Cell Biology', cardCount: 1, archived: false }] },
+    });
   });
   let release!: () => void;
   const view = new Promise<void>((resolve) => {

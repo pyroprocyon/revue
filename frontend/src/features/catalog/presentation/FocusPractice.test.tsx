@@ -575,11 +575,13 @@ describe('Focus practice', () => {
     const readsBefore = suggestionReads();
 
     server.edit('31');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31_000);
     try {
       act(() => focusManager.setFocused(false));
       act(() => focusManager.setFocused(true));
       await waitFor(() => expect(suggestionReads()).toBe(readsBefore + 1));
     } finally {
+      clock.mockRestore();
       focusManager.setFocused(undefined);
     }
     expect(await screen.findByText('1 card to practice')).toBeDefined();

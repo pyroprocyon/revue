@@ -12,6 +12,7 @@ type StartupReads = (path: string, username?: string) => StartupRead | undefined
 type StartupConfig = {
   signedInHint: string;
   revisionKey: string;
+  lastLearnerKey: string;
   profilePath: string;
   learnerHeader: string;
   deckPattern: string;
@@ -54,6 +55,7 @@ export function startCollectionReads(
   {
     signedInHint,
     revisionKey,
+    lastLearnerKey,
     profilePath,
     learnerHeader,
     deckPattern,
@@ -80,11 +82,10 @@ export function startCollectionReads(
   const id = deck ?? saved;
   const libraryShelf = pathname === libraryPath && saved === null;
   const collectionReads = libraryShelf || (!!id && paths.validId(id));
-  const queuePathFor = studyQueueFor();
-  if ((!collectionReads && !queuePathFor) || document.visibilityState !== 'visible') return;
+  const queuePath = studyQueuePath();
+  if ((!collectionReads && !queuePath) || document.visibilityState !== 'visible') return;
 
   const href = location.href;
-  const studyQueueKey = 'study-queue';
   const requests = new Map<string, StartupRead>();
   const requestTimes = new WeakMap<Response, number>();
   window.revueStartupRequestTimes = requestTimes;
@@ -131,41 +132,37 @@ export function startCollectionReads(
     return location.href === href && matchingSession();
   }
 
-  function track(path: string, start: (signal: AbortSignal) => Promise<Response | undefined>) {
+  function read(path: string) {
     const controller = new AbortController();
-    const request = { controller, response: start(controller.signal) };
+    const requestedAt = Date.now();
+    const response = fetch(path, { cache: 'no-store', credentials: 'same-origin', signal: controller.signal })
+      .then((answer) => {
+        requestTimes.set(answer, requestedAt);
+        return answer;
+      })
+      .catch(() => undefined);
+    const request = { controller, response };
     requests.set(path, request);
     return request;
   }
 
-  function read(path: string, signal: AbortSignal, headers?: Record<string, string>) {
-    const requestedAt = Date.now();
-    return fetch(path, { cache: 'no-store', credentials: 'same-origin', headers, signal })
-      .then((response) => {
-        requestTimes.set(response, requestedAt);
-        return response;
-      })
-      .catch(() => undefined);
-  }
-
-  function studyQueueFor(): ((username: string) => string) | undefined {
-    if (pathname === todayPath) {
-      return (username) => paths.studyQueue(undefined, true, pausedTopic(username) ?? undefined);
-    }
+  function studyQueuePath() {
+    if (pathname === todayPath) return paths.studyQueue(undefined, true, lastLearnerPausedTopic());
+    if (pathname === libraryPath) return paths.studyQueue(undefined, true);
     const route = location.pathname.replace(/\/$/, '');
     const start = new RegExp(startPattern, 'i').exec(route);
     const topic = (start ?? new RegExp(reviewPattern, 'i').exec(route))?.[1];
     if (topic === undefined || !paths.validTopic(topic)) return undefined;
-    const path = paths.studyQueue({ topic, includeNew: start !== null }, false);
-    return () => path;
+    return paths.studyQueue({ topic, includeNew: start !== null }, false);
   }
 
-  function pausedTopic(username: string) {
+  function lastLearnerPausedTopic() {
     try {
-      const topic = localStorage.getItem(paths.pausedKey(username));
-      return topic !== null && paths.validTopic(topic) ? topic : null;
+      const learner = localStorage.getItem(lastLearnerKey);
+      const topic = learner === null ? null : localStorage.getItem(paths.pausedKey(learner));
+      return topic !== null && paths.validTopic(topic) ? topic : undefined;
     } catch {
-      return null;
+      return undefined;
     }
   }
 
@@ -181,31 +178,15 @@ export function startCollectionReads(
     return deck ? [cardsPath] : [detailPath, cardsPath];
   }
 
-  const learner = track(profilePath, (signal) => read(profilePath, signal))
+  const learner = read(profilePath)
     .response.then(async (response) => {
       if (!response?.ok) return undefined;
       const body = (await response.clone().json()) as { username?: unknown } | null;
       return typeof body?.username === 'string' ? body.username : undefined;
     })
     .catch(() => undefined);
-  for (const path of collectionReads ? learnerReadPaths() : []) {
-    track(path, (signal) =>
-      learner.then((username) =>
-        username && matchingVisit() ? read(path, signal, { [learnerHeader]: username }) : undefined,
-      ),
-    );
-  }
-  if (queuePathFor) {
-    const request = track(studyQueueKey, (signal) =>
-      learner.then((username) => {
-        if (!username || !matchingVisit() || signal.aborted) return undefined;
-        const path = queuePathFor(username);
-        requests.delete(studyQueueKey);
-        requests.set(path, request);
-        return read(path, signal, { [learnerHeader]: username });
-      }),
-    );
-  }
+  for (const path of collectionReads ? learnerReadPaths() : []) read(path);
+  if (queuePath) read(queuePath);
 
   let handedOffLearner: string | undefined;
   window.revueCollectionStartup = (path, username) => {
@@ -222,9 +203,11 @@ export function startCollectionReads(
     return {
       controller: request.controller,
       response: request.response.then(async (response) => {
-        if (profileRead) handedOffLearner = await learner;
-        const stillCurrent = profileRead ? matchingSession() : matchingVisit();
-        return stillCurrent ? response : undefined;
+        if (!profileRead) {
+          return matchingVisit() && response?.headers.get(learnerHeader) === username ? response : undefined;
+        }
+        handedOffLearner = await learner;
+        return matchingSession() ? response : undefined;
       }),
     };
   };

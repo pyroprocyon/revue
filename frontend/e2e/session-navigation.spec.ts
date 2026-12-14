@@ -79,6 +79,7 @@ test('a review that finishes loading waits for the new learner to be confirmed',
     reviewReads.push({ learner: reader, confirmed });
     const shown = reader === 'learner_b' ? question : previousQuestion;
     return route.fulfill({
+      headers: { 'X-Revue-Learner': reader ?? learner },
       json: {
         totalCards: 1,
         availableCards: 1,
@@ -113,7 +114,7 @@ test('a review that finishes loading waits for the new learner to be confirmed',
       await new Promise(requestAnimationFrame);
       await new Promise(requestAnimationFrame);
     }, moduleUrl);
-    expect(reviewReads).toEqual([{ learner: 'learner_a', confirmed: false }]);
+    expect(reviewReads).toEqual([{ learner: undefined, confirmed: false }]);
     await expect(page.getByText(previousQuestion)).toHaveCount(0);
     confirmLearner();
     await expect(page.getByRole('heading', { name: question })).toBeVisible();
@@ -123,7 +124,7 @@ test('a review that finishes loading waits for the new learner to be confirmed',
     await expect.poll(() => pausedReview('learner_b')).toBe('set-1');
     expect(await pausedReview('learner_a')).toBeNull();
     expect(reviewReads).toEqual([
-      { learner: 'learner_a', confirmed: false },
+      { learner: undefined, confirmed: false },
       { learner: 'learner_b', confirmed: true },
     ]);
   } finally {

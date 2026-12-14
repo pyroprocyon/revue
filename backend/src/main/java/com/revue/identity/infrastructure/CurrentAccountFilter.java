@@ -13,7 +13,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * Current account facts, rather than a cached session authority, decide private access. A request that names its
  * learner in {@value #LEARNER_HEADER} is refused unless that learner is the one signed in, so a write from a page
- * opened for one learner never lands in an account that signed in since.
+ * opened for one learner never lands in an account that signed in since. Every private answer names its learner in
+ * the same header, so a page can read before it knows who is signed in and keep only answers for the learner it
+ * confirms.
  */
 final class CurrentAccountFilter extends OncePerRequestFilter {
     static final String LEARNER_HEADER = "X-Revue-Learner";
@@ -49,6 +51,7 @@ final class CurrentAccountFilter extends OncePerRequestFilter {
             return;
         }
         request.setAttribute(AccountService.EligibleAccount.REQUEST_ATTRIBUTE, account);
+        response.setHeader(LEARNER_HEADER, account.profile().username());
         chain.doFilter(request, response);
     }
 }

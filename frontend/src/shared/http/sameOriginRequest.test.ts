@@ -18,6 +18,7 @@ import {
   noteServerBuild,
   onDifferentServerBuild,
 } from './appBuild';
+import { lastWriteTime } from './lastWrite';
 
 const tokenAnswer = (token: string) => Response.json({ token, headerName: 'X-XSRF-TOKEN' });
 const tokenRequests = (fetcher: ReturnType<typeof vi.fn>) =>
@@ -82,11 +83,14 @@ describe('same-origin requests', () => {
 
     const write = sameOriginWrite('/api/v1/example', { method: 'POST' }, null);
     expect(writesPending()).toBe(true);
+    expect(lastWriteTime()).toBeGreaterThan(0);
     await vi.waitFor(() => expect(answer).toBeDefined());
+    localStorage.clear();
     answer(new Response());
     await write;
 
     expect(writesPending()).toBe(false);
+    expect(lastWriteTime()).toBeGreaterThan(0);
   });
 
   it.each([

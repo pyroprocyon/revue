@@ -152,6 +152,38 @@ describe('saved daily study', () => {
     }
   });
 
+  it('shows the summary the finished review just read when Back to Today opens Today', async () => {
+    const { fetcher } = api(ready);
+    renderApp('/review/set-1');
+    await rateTheOnlyCard();
+    const summaryReads = () =>
+      fetcher.mock.calls.filter(([path]) => path === '/api/v1/cards/due?summaryOnly=true').length;
+    await waitFor(() => expect(summaryReads()).toBe(1));
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Back to Today' }));
+
+    expect(await screen.findByRole('heading', { name: 'All caught up' })).toBeDefined();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(summaryReads()).toBe(1);
+  });
+
+  it('reads Today again when the browser goes back to the Today a finished review opened', async () => {
+    const { fetcher } = api(ready);
+    const { router } = renderApp('/review/set-1');
+    await rateTheOnlyCard();
+    const summaryReads = () =>
+      fetcher.mock.calls.filter(([path]) => path === '/api/v1/cards/due?summaryOnly=true').length;
+    fireEvent.click(await screen.findByRole('link', { name: 'Back to Today' }));
+    await screen.findByRole('heading', { name: 'All caught up' });
+    await waitFor(() => expect(summaryReads()).toBe(1));
+
+    await act(() => router.navigate('/help'));
+    await act(() => router.navigate(-1));
+
+    await screen.findByRole('heading', { name: 'All caught up' });
+    await waitFor(() => expect(summaryReads()).toBe(2));
+  });
+
   it('keeps one backdrop on screen when a review hands back to Today', async () => {
     api(ready);
     renderApp('/review/set-1/start');

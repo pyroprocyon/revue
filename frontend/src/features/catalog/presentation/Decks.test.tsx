@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { loadPage, reloadPage } from '../../../shared/navigation/pageLoads';
@@ -358,6 +359,44 @@ describe('personal decks', () => {
 
     fireEvent.click(screen.getAllByRole('link', { name: 'Today' })[0]);
     await waitFor(() => expect(todayReads()).toBe(2));
+  });
+
+  it('reads the Library again on a return to the app once its lists are 30 seconds old or another tab saved a change', async () => {
+    const { fetcher } = api();
+    renderApp('/library');
+    await screen.findByRole('heading', { name: 'Library', level: 1 });
+    await waitFor(() => expect(fetcher.mock.calls.some(([path]) => path === '/api/v1/decks')).toBe(true));
+    const listReads = () =>
+      fetcher.mock.calls.filter(([path]) => path === '/api/v1/decks' || path.startsWith('/api/v1/me/saved-sets?'))
+        .length;
+    const readsBefore = listReads();
+    async function returnToTheApp() {
+      await act(async () => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    }
+
+    try {
+      await returnToTheApp();
+      expect(listReads()).toBe(readsBefore);
+
+      await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+      localStorage.setItem('revue.last-write', String(Date.now()));
+      await returnToTheApp();
+      expect(listReads()).toBe(readsBefore + 2);
+
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31_000);
+      try {
+        await returnToTheApp();
+      } finally {
+        clock.mockRestore();
+      }
+      expect(listReads()).toBe(readsBefore + 4);
+    } finally {
+      focusManager.setFocused(undefined);
+    }
   });
 
   it('on a tablet, switches between Active and Paused decks in one tap', async () => {

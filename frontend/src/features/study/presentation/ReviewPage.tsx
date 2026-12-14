@@ -31,6 +31,7 @@ import { cardNoun } from '../../../shared/ui/cardCount';
 import { accountLink, indigoGlassButton, neutralGlassSurface, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { TODAY_PATH, isReviewTopic, reviewTopicPath } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
+import { TODAY_JUST_READ } from '../../../shared/navigation/routeState';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
@@ -503,7 +504,7 @@ function CompletionActions({
           <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
         </button>
       )}
-      <Link ref={backRef} to={TODAY_PATH} className={back}>
+      <Link ref={backRef} to={TODAY_PATH} state={TODAY_JUST_READ} className={back}>
         {hasNextTopic && <ChevronLeft aria-hidden="true" className="size-5 shrink-0" />}
         <span className="min-w-0 wrap-anywhere">Back to Today</span>
         {celebrated && !hasNextTopic && <ArrowRight aria-hidden="true" className="size-5 shrink-0" />}

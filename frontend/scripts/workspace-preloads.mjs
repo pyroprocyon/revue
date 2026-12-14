@@ -26,7 +26,7 @@ import {
   isPositiveLongId,
   isReviewTopic,
 } from '../src/shared/navigation/paths.ts';
-import { SESSION_REVISION_KEY, SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint.ts';
+import { LAST_LEARNER_KEY, SESSION_REVISION_KEY, SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint.ts';
 import {
   ACCOUNT_PROFILE_PATH,
   DECK_LIST_PATH,
@@ -150,6 +150,7 @@ export async function writeRoutePreloader(dist, manifest) {
   const deckPattern = `^${DECK_ROUTE.replace(':deckId', '([1-9][0-9]{0,18})')}$`;
   const startupConfig = {
     signedInHint: SIGNED_IN_HINT_KEY,
+    lastLearnerKey: LAST_LEARNER_KEY,
     revisionKey: SESSION_REVISION_KEY,
     profilePath: ACCOUNT_PROFILE_PATH,
     learnerHeader: LEARNER_HEADER,

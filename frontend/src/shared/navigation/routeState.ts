@@ -13,6 +13,7 @@ export type RouteState = {
   createdDeck?: boolean;
   importedCards?: number;
   pastedText?: string;
+  todayJustRead?: boolean;
 };
 
 export const OPENED_FROM_LIBRARY: RouteState = { fromLibrary: true };
@@ -20,6 +21,7 @@ export const OPENED_FROM_PUBLISHED: RouteState = { fromPublished: true };
 export const OPENED_FROM_HELP: RouteState = { fromHelp: true };
 export const CREATED_DECK: RouteState = { createdDeck: true };
 export const OPENED_FROM_WORKSPACE: RouteState = { fromWorkspace: true };
+export const TODAY_JUST_READ: RouteState = { todayJustRead: true };
 
 export function previousCursorsState(previousCursors: (string | undefined)[]): RouteState {
   return { previousCursors };
