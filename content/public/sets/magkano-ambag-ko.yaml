@@ -6,7 +6,7 @@ subject: "Practical Math"
 cards:
   - key: "ambag-abono"
     question: "Tatlo kayong nag hati. Naglabas si Bea ng ₱240, ikaw ₱60. Hindi pa bayad si Jo. Magkano pa kulang mo kay Bea?"
-    answer: "₱40. Tig-₱100 kayo, eh nakapaglabas ka na ng ₱60."
+    answer: "₱40. Tig-₱100 kayo, eh naglabas ka na ng ₱60."
     source: "Original scenario by Revue. Sample amounts for this round."
   - key: "ambag-meal"
     question: "₱80 yung order mo, ₱140 yung kay Kai. Hati kayo sa delivery na ₱40. Sabi ni Kai, “Tig-₱130 tayo?”"
