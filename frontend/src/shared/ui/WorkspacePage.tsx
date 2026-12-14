@@ -2,6 +2,7 @@ import { pageTitle } from './LayoutParts';
 import { useCallback, type ReactNode, type Ref } from 'react';
 import { useFocusOnMount } from './useFocusOnMount';
 import { assignRef } from './assignRef';
+import { PinnedFill } from './PinnedFill';
 
 type WorkspacePageProps = {
   title?: string;
@@ -74,6 +75,7 @@ export function WorkspacePage({
             </div>
           )}
           {headerControls}
+          <PinnedFill />
         </div>
       )}
       {children}

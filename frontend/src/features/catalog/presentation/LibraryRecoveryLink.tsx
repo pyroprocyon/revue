@@ -3,6 +3,7 @@ import { useId, type KeyboardEventHandler, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { RECENTLY_DELETED_PATH } from '../../../shared/navigation/paths';
 import { neutralGlassSurface } from '../../../shared/ui/buttonStyles';
+import { PinnedFill } from '../../../shared/ui/PinnedFill';
 
 export function LibraryRecoveryLink({ onKeyDown }: Readonly<{ onKeyDown?: KeyboardEventHandler<HTMLAnchorElement> }>) {
   const labelId = useId();
@@ -42,6 +43,9 @@ export function LibraryRecoveryButton() {
 
 export function LibrarySearchRow({ children }: Readonly<{ children?: ReactNode }>) {
   return (
-    <div className="library-search-row">{children && <div className="library-search-controls">{children}</div>}</div>
+    <div className="library-search-row">
+      {children && <div className="library-search-controls">{children}</div>}
+      <PinnedFill />
+    </div>
   );
 }

@@ -6,6 +6,7 @@ import { CardListRow, cardListQuestion } from './CardListRow';
 import { useActionLongPress } from './useActionLongPress';
 import { cardExtras } from './CardPreview';
 import { ROW_SELECTION_HINT, moveRowSelection } from './rowSelection';
+import { PinnedFill } from '../../../shared/ui/PinnedFill';
 
 /** Counts are left out while searching, because they cover the whole deck. */
 export type CardGroups = { due: number; other: number; counted: boolean };
@@ -45,6 +46,7 @@ export function DeckCardsHeader({
         {tools}
         {pagination && <div className="ml-auto">{pagination}</div>}
       </div>
+      <PinnedFill />
     </fieldset>
   );
 }

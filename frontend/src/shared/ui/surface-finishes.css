@@ -8,7 +8,7 @@ html:has(.page-framing) {
   isolation: isolate;
 }
 
-.page-framing {
+:is(.page-framing, .pinned-backdrop) {
   position: fixed;
   inset: 0;
   z-index: -1;
@@ -68,6 +68,18 @@ html:has(.page-framing) {
       content: none;
     }
   }
+}
+
+/* Pinned bars show a screen-fixed copy of the backdrop, because the dark backdrop's glow reaches behind them and a
+   flat fill shows as a dark box. iPadOS Safari ignores background-attachment: fixed, so the copy is a clipped
+   fixed element. */
+.pinned-fill {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: inset(0);
+  pointer-events: none;
 }
 
 @custom-variant plain-surfaces {

@@ -17,6 +17,7 @@ import { routeState } from '../navigation/routeState';
 import { HomeLink } from './HeaderLinks';
 import { SkipToContent } from './LayoutParts';
 import { NavigationLink } from './NavigationLink';
+import { PinnedFill } from './PinnedFill';
 import { WorkspaceHelpLink } from './WorkspaceHelpLink';
 
 type WorkspaceLayoutProps = {
@@ -98,6 +99,7 @@ export function WorkspaceLayout({
               className={hasPhoneLibraryBack ? 'workspace-brand workspace-brand-replaced-by-back' : 'workspace-brand'}
             >
               <HomeLink to={TODAY_PATH} compact />
+              <PinnedFill />
             </div>
             {hasPhoneLibraryBack && (
               <NavigationLink
@@ -123,6 +125,7 @@ export function WorkspaceLayout({
               ))}
             </nav>
             <WorkspaceHelpLink showLabelOnPhone={account !== null} />
+            <PinnedFill />
           </header>
         </div>
         <main id="main-content" tabIndex={-1} className="workspace-content page-gutters @container outline-none">

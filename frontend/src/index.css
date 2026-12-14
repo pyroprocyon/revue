@@ -163,11 +163,18 @@
       position: sticky;
       inset-block-start: max(var(--standalone-top-clearance), min(var(--page-top-gutter), var(--phone-edge-gutter)));
       z-index: 15;
-      background: var(--color-page);
+    }
+
+    .phone-page-header > .pinned-fill {
+      display: block;
     }
 
     :has(> .phone-page-header):has(:is(input, textarea):focus) > .phone-page-header {
       position: static;
+
+      > .pinned-fill {
+        display: none;
+      }
     }
   }
 
@@ -177,7 +184,11 @@
       inset-block-start: var(--workspace-sticky-inset);
       display: flow-root;
       z-index: 10;
-      background: var(--color-page);
+    }
+
+    :is([data-main-tab], [data-help-page]) .workspace-page-header > .pinned-fill,
+    .workspace-layout[data-heading-help] .workspace-chrome .workspace-help > .pinned-fill {
+      display: block;
     }
 
     .workspace-layout[data-heading-help] .workspace-chrome .workspace-help {
@@ -188,11 +199,18 @@
       inset-block-start: var(--workspace-sticky-inset);
       inset-inline-end: auto;
       z-index: 11;
-      background-color: var(--color-page);
+
+      &:active {
+        transform: none;
+      }
     }
 
     .workspace-content:has(:is(input, textarea):focus) .workspace-page-header {
       position: static;
+
+      > .pinned-fill {
+        display: none;
+      }
     }
   }
 }
@@ -215,9 +233,21 @@
   padding-block-end: 0.875rem;
 }
 
-.deck-heading-pinned {
-  background: var(--color-page);
-  box-shadow: 0 calc(-1 * var(--deck-heading-top)) 0 var(--color-page);
+.deck-heading-pinned > .pinned-fill {
+  display: block;
+  top: calc(-1 * var(--deck-heading-top));
+}
+
+.deck-toolbar[data-stuck] > .pinned-fill,
+.deck-back-bar > .pinned-fill {
+  display: block;
+}
+
+/* Measured December 14, 2026: when this fill switched display while the viewport resized, Chromium left the Cards
+   header's fieldset content without layout, so the fill switches visibility instead. */
+.deck-cards-header > .pinned-fill {
+  display: block;
+  visibility: hidden;
 }
 
 .deck-heading > .workspace-titlebar {
@@ -822,34 +852,43 @@
     }
     .workspace-page-pinned > .workspace-page-header:not(.deck-heading),
     .workspace-page-pinned .library-search-row {
-      border-image: linear-gradient(var(--color-page), var(--color-page)) fill 0 / 0 / 0
-        var(--workspace-pinned-bleed-end) 0 var(--workspace-pinned-bleed-start);
+      > .pinned-fill {
+        display: block;
+        inset-inline: calc(-1 * var(--workspace-pinned-bleed-start)) calc(-1 * var(--workspace-pinned-bleed-end));
+      }
     }
-    .workspace-page-pinned > .deck-heading-pinned {
-      border-image: linear-gradient(var(--color-page), var(--color-page)) fill 0 / 0 / var(--workspace-content-top)
-        var(--workspace-pinned-bleed-end) 0 var(--workspace-pinned-bleed-start);
+    .workspace-page-pinned > .deck-heading-pinned > .pinned-fill {
+      inset-inline: calc(-1 * var(--workspace-pinned-bleed-start)) calc(-1 * var(--workspace-pinned-bleed-end));
     }
     .workspace-page-pinned .deck-cards-header {
       --deck-cards-header-pinned: calc(0.5rem + var(--deck-cards-header-height, 0px));
       position: sticky;
       top: calc(var(--deck-toolbar-bottom) + 0.5rem);
       z-index: 12;
-      background-color: var(--color-page);
-      border-image: linear-gradient(var(--color-page), var(--color-page)) fill 0 / 0 / 0.5rem 0 0
-        var(--workspace-pinned-bleed-start);
+
+      > .pinned-fill {
+        visibility: visible;
+        inset: -0.5rem 0 0 calc(-1 * var(--workspace-pinned-bleed-start));
+      }
     }
     .workspace-page-pinned .browse-subject-heading {
       margin-block-end: -0.75rem;
       padding-block-end: 0.75rem;
-      border-image: linear-gradient(var(--color-page), var(--color-page)) fill 0 / 0 / 0.5rem
-        var(--workspace-pinned-bleed-end) 0 0;
+
+      > .pinned-fill {
+        display: block;
+        inset: -0.5rem calc(-1 * var(--workspace-pinned-bleed-end)) 0 0;
+      }
     }
     .workspace-layout:has(.workspace-page-pinned) .workspace-chrome {
       position: sticky;
       top: var(--page-top-gutter);
       z-index: 20;
-      background-color: var(--color-page);
-      border-image: linear-gradient(var(--color-page), var(--color-page)) fill 0 / 0 / var(--page-top-gutter) 0 0;
+
+      > .pinned-fill {
+        display: block;
+        top: calc(-1 * var(--page-top-gutter));
+      }
     }
     .workspace-page-pinned > .workspace-page-header:not(.deck-heading) {
       position: sticky;
@@ -858,7 +897,6 @@
       display: flow-root;
       margin-block-start: calc(-1 * var(--workspace-content-top));
       padding-block-start: var(--workspace-content-top);
-      background-color: var(--color-page);
     }
     .workspace-page-pinned :is(.library-search-row, .browse-subject-pane, .browse-subject-heading) {
       position: sticky;
@@ -867,9 +905,6 @@
     }
     .workspace-page-pinned :is(.browse-subject-pane, .browse-subject-heading) {
       top: calc(var(--workspace-pinned-header-top) + var(--workspace-page-header-height, 0px) + 0.5rem);
-    }
-    .workspace-page-pinned :is(.library-search-row, .browse-subject-heading) {
-      background-color: var(--color-page);
     }
     .workspace-page-pinned .browse-subject-pane {
       align-self: start;
@@ -899,9 +934,14 @@
     }
     .workspace-layout:has(.workspace-page-pinned) .workspace-brand {
       top: var(--page-top-gutter);
-      background-color: var(--color-page);
-      border-image: linear-gradient(var(--color-page), var(--color-page)) fill 0 / 0 / var(--page-top-gutter)
-        var(--workspace-pinned-bleed-end) 0;
+
+      > .pinned-fill {
+        display: block;
+        inset: calc(-1 * var(--page-top-gutter)) calc(-1 * var(--workspace-pinned-bleed-end)) 0;
+      }
+    }
+    .workspace-layout:has(.workspace-page-pinned) .workspace-chrome > .pinned-fill {
+      display: none;
     }
     .workspace-layout:has(.workspace-page-pinned) .workspace-help {
       top: calc(

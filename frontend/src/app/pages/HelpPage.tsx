@@ -10,6 +10,7 @@ import { PageLayout } from '../../shared/ui/PageLayout';
 import { SupportLink } from '../../shared/ui/SupportLink';
 import { WorkspaceLayout } from '../../shared/ui/WorkspaceLayout';
 import { ArrowUpRight, ChevronRight, FileText, Mail, ShieldCheck } from 'lucide-react';
+import { PinnedFill } from '../../shared/ui/PinnedFill';
 
 const helpLink = 'help-directory-row pressable';
 const helpIcon = 'icon-tile shrink-0 bg-accent-soft p-2 text-accent @max-[16rem]/help:hidden';
@@ -72,6 +73,7 @@ function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sec
             Help
           </h1>
         </div>
+        {signedIn && <PinnedFill />}
       </div>
       <nav aria-label="Help and policies" className={`@container/help mt-4 ${signedIn ? 'sm:mt-0' : ''}`}>
         <div className="help-directory-links rounded-card pearl-card p-1.5">
