@@ -14,7 +14,7 @@ cards:
     source: "Original scenario by Revue. Sample amounts for this round."
   - key: "ambag-shirt"
     question: "Nag-down ka na ng ₱150 sa ₱450 na class shirt. Wala nang refund. May nakita kang ₱350 sa iba. Mas tipid pa bang lumipat?"
-    answer: "Ituloy mo na yung una. ₱300 na lang babayaran mo. Pag lumipat ka, ₱350 pa."
+    answer: "Hindi. Ituloy mo na yung una: ₱300 na lang babayaran mo, ₱350 pa pag lumipat ka."
     source: "Original scenario by Revue. Sample amounts for this round."
   - key: "ambag-court"
     question: "Tig-₱60 kayong apat sa court. May humabol na isa. Lima na kayong maghahati. Magkano balik sayo?"
