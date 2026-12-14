@@ -126,9 +126,10 @@
 .review-credit > button {
   flex: none;
   min-width: var(--spacing-target);
-  margin-inline-start: auto;
-  padding-block: 0 var(--review-face-inset);
-  padding-inline: 0;
+  margin-block: calc(var(--review-face-inset) / -2) calc(var(--review-face-inset) / 2);
+  margin-inline: auto -0.5rem;
+  padding-block: 0;
+  padding-inline: 0.5rem;
   border: 0;
   background: transparent;
   color: inherit;
@@ -137,6 +138,12 @@
   @variant focus-visible {
     outline-color: currentColor;
     outline-offset: -4px;
+  }
+
+  @media (pointer: coarse) {
+    &:active {
+      transform: none;
+    }
   }
 }
 .review-front .review-strip button,
