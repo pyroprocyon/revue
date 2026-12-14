@@ -170,12 +170,13 @@ class SessionAndPoolSettingsTests {
     }
 
     @Test
-    void theConnectionPoolStaysSmallAndClosesIdleConnections() throws Exception {
+    void theConnectionPoolStaysSmallAndClosesIdleConnectionsBeforeTheDatabasePauses() throws Exception {
         HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
 
         assertThat(pool.getMaximumPoolSize()).isEqualTo(5);
         assertThat(pool.getMinimumIdle()).isZero();
-        assertThat(pool.getIdleTimeout()).isEqualTo(Duration.ofMinutes(1).toMillis());
+        assertThat(pool.getIdleTimeout()).isEqualTo(Duration.ofMinutes(4).toMillis());
+        assertThat(pool.getKeepaliveTime()).isZero();
     }
 
     private static <S extends Session> String savedSession(SessionRepository<S> sessions) {

@@ -33,8 +33,6 @@ class JdbcPublicSetQueries implements PublicSetQueries {
         + " and (cast(:subject as text) is null or " + SUBJECT + " = :subject)"
         + " and (:search = '' or strpos(lower(s.title), lower(:search)) > 0)";
     private static final String PAGE_ORDER = " order by s.title, s.id limit :limit";
-    private static final String ONBOARDING_SCOPE = ACTIVE_SETS
-        + " and not s.save_allowed and s.set_key in (:keys) order by s.title, s.id";
     private static final String REVIEWERS = OVERVIEW_FIELDS + """
         , greatest(s.updated_at, (select max(c.updated_at) from cards c where c.set_id = s.id)) as last_modified,
             cast(null as text) as sample_question, first_cards.content_key, first_cards.question,
@@ -81,11 +79,6 @@ class JdbcPublicSetQueries implements PublicSetQueries {
         String sql = "select " + SUBJECT + " as subject, count(*) as topic_count from " + ACTIVE_SETS
             + " and s.save_allowed group by 1 order by 1";
         return jdbc.sql(sql).query(Subject.class).list();
-    }
-
-    @Override
-    public List<Overview> onboarding(List<String> keys) {
-        return jdbc.sql(OVERVIEW + ONBOARDING_SCOPE).param("keys", keys).query(Overview.class).list();
     }
 
     @Override

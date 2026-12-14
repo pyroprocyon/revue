@@ -9,21 +9,28 @@ import com.revue.content.application.PublicSetQueries.IndexedSet;
 import com.revue.content.application.PublicSetQueries.Overview;
 import com.revue.content.application.PublicSetQueries.Reviewer;
 import com.revue.content.application.TrialCards;
+import java.io.Serial;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 
-/** The copy reads the database once per lifetime, and only when a visitor asks for a reviewer. */
+/**
+ * The copy reads the database once per lifetime, and only when a visitor asks for a reviewer. Once a copy exists, no
+ * visitor waits for that read.
+ */
 class PublicReviewerCopyTests {
 
     private static final Instant START = Instant.parse("2026-12-09T05:00:00Z");
@@ -32,7 +39,9 @@ class PublicReviewerCopyTests {
 
     private final CountingQueries database = new CountingQueries();
 
-    private final PublicReviewerCopy copy = new PublicReviewerCopy(database, clock, Duration.ofHours(1));
+    private final QueuedTasks background = new QueuedTasks();
+
+    private final PublicReviewerCopy copy = new PublicReviewerCopy(database, clock, Duration.ofHours(1), background);
 
     @Test
     void visitsWithinTheLifetimeIncludingUnknownLinksReadTheDatabaseOnce() {
@@ -50,16 +59,23 @@ class PublicReviewerCopyTests {
     }
 
     @Test
-    void theFirstVisitAfterTheLifetimeSeesEditsAndRetirements() {
+    void visitsAfterTheLifetimeGetTheOldCopyAtOnceAndLaterVisitsSeeEditsAndRetirements() {
         database.serve(reviewer(1, "history"), reviewer(2, "nature"));
         copy.reviewer("history");
         database.serve(reviewer(1, "history", "Edited title"));
-
         clock.advance(Duration.ofHours(1));
+
+        assertThat(copy.reviewer("history")).map(found -> found.overview().title()).contains("Title history");
+        assertThat(copy.reviewer("nature")).isPresent();
+        assertThat(database.reads).isEqualTo(1);
+        assertThat(background.waiting()).isEqualTo(1);
+
+        background.runAll();
 
         assertThat(copy.reviewer("history")).map(found -> found.overview().title()).contains("Edited title");
         assertThat(copy.reviewer("nature")).isEmpty();
         assertThat(database.reads).isEqualTo(2);
+        assertThat(background.waiting()).isZero();
     }
 
     @Test
@@ -70,15 +86,132 @@ class PublicReviewerCopyTests {
         database.failing = true;
 
         assertThat(copy.reviewer("history")).isPresent();
+        background.runAll();
         assertThat(copy.reviewer("history")).isPresent();
+        assertThat(background.waiting()).isZero();
         assertThat(database.reads).isEqualTo(2);
 
         database.failing = false;
         database.serve(reviewer(1, "history", "Edited title"));
         clock.advance(Duration.ofMinutes(1));
 
+        assertThat(copy.reviewer("history")).map(found -> found.overview().title()).contains("Title history");
+        background.runAll();
         assertThat(copy.reviewer("history")).map(found -> found.overview().title()).contains("Edited title");
         assertThat(database.reads).isEqualTo(3);
+    }
+
+    @Test
+    void anUnexpectedRefreshFailureKeepsTheOldCopyInsteadOfRetryingOnEveryVisit() {
+        database.serve(reviewer(1, "history"));
+        copy.reviewer("history");
+        clock.advance(Duration.ofHours(1));
+        database.unexpectedFailure = true;
+
+        copy.reviewer("history");
+        background.runAll();
+        assertThat(copy.reviewer("history")).isPresent();
+        assertThat(copy.reviewer("history")).isPresent();
+
+        assertThat(background.waiting()).isZero();
+        assertThat(database.reads).isEqualTo(2);
+    }
+
+    @Test
+    void visitsDuringTheRefreshStartNoSecondRead() {
+        database.serve(reviewer(1, "history"));
+        copy.reviewer("history");
+        clock.advance(Duration.ofHours(1));
+
+        copy.reviewer("history");
+        copy.indexedSets();
+        copy.reviewer(1);
+
+        assertThat(background.waiting()).isEqualTo(1);
+        background.runAll();
+        assertThat(database.reads).isEqualTo(2);
+    }
+
+    @Test
+    void stalledRefreshStopsBlockingAfterFiveMinutesAndCannotReplaceTheNewerCopy() {
+        database.serve(reviewer(1, "history"));
+        copy.reviewer("history");
+        clock.advance(Duration.ofHours(1));
+        copy.reviewer("history");
+        clock.advance(Duration.ofMinutes(4));
+        copy.reviewer("history");
+        assertThat(background.waiting()).isEqualTo(1);
+
+        clock.advance(Duration.ofMinutes(1));
+        copy.reviewer("history");
+        assertThat(background.waiting()).isEqualTo(2);
+        database.serve(reviewer(1, "history", "Newer title"));
+        background.runNewest();
+        database.serve(reviewer(1, "history", "Stalled title"));
+        background.runAll();
+
+        assertThat(copy.reviewer("history")).map(found -> found.overview().title()).contains("Newer title");
+        assertThat(database.reads).isEqualTo(2);
+    }
+
+    @Test
+    void stalledRefreshThatFinishesFirstLeavesTheCopyToTheRefreshThatReplacedIt() {
+        database.serve(reviewer(1, "history"));
+        copy.reviewer("history");
+        clock.advance(Duration.ofHours(1));
+        copy.reviewer("history");
+        clock.advance(Duration.ofMinutes(5));
+        copy.reviewer("history");
+        database.serve(reviewer(1, "history", "Stalled title"));
+
+        background.runOldest();
+
+        assertThat(copy.reviewer("history")).map(found -> found.overview().title()).contains("Title history");
+        assertThat(background.waiting()).isEqualTo(1);
+        database.serve(reviewer(1, "history", "Newer title"));
+        background.runAll();
+        assertThat(copy.reviewer("history")).map(found -> found.overview().title()).contains("Newer title");
+        assertThat(database.reads).isEqualTo(3);
+    }
+
+    @Test
+    void refreshThatCannotStartLetsTheNextVisitTryAgain() {
+        var unreliable = new UnreliableTasks(background);
+        var copied = new PublicReviewerCopy(database, clock, Duration.ofHours(1), unreliable);
+        database.serve(reviewer(1, "history"));
+        copied.reviewer("history");
+        clock.advance(Duration.ofHours(1));
+        unreliable.rejectNext = true;
+
+        assertThatThrownBy(() -> copied.reviewer("history")).isInstanceOf(ThreadStartFailure.class);
+        copied.reviewer("history");
+
+        assertThat(background.waiting()).isEqualTo(1);
+    }
+
+    @Test
+    void retryMinuteStartsWhenTheRefreshFails() {
+        database.serve(reviewer(1, "history"));
+        copy.reviewer("history");
+        clock.advance(Duration.ofHours(1));
+        database.failing = true;
+        database.duringRead = () -> clock.advance(Duration.ofMinutes(2));
+
+        copy.reviewer("history");
+        background.runAll();
+        clock.advance(Duration.ofSeconds(59));
+        copy.reviewer("history");
+
+        assertThat(background.waiting()).isZero();
+        assertThat(database.reads).isEqualTo(2);
+    }
+
+    @Test
+    void reviewersKeepTheCatalogOrder() {
+        database.serve(reviewer(2, "nature", "A nature title"), reviewer(1, "history", "B history title"));
+
+        assertThat(copy.reviewers()).extracting(found -> found.overview().setKey())
+            .containsExactly("nature", "history");
     }
 
     @Test
@@ -95,18 +228,19 @@ class PublicReviewerCopyTests {
 
     @Test
     void zeroLifetimeReadsTheDatabaseOnEveryVisit() {
-        var uncopied = new PublicReviewerCopy(database, clock, Duration.ZERO);
+        var uncopied = new PublicReviewerCopy(database, clock, Duration.ZERO, background);
         database.serve(reviewer(1, "history"));
 
         uncopied.reviewer("history");
         uncopied.reviewer("history");
 
         assertThat(database.reads).isEqualTo(2);
+        assertThat(background.waiting()).isZero();
     }
 
     @Test
     void zeroLifetimeNeverServesTheOldCopyWhenReadsFail() {
-        var uncopied = new PublicReviewerCopy(database, clock, Duration.ZERO);
+        var uncopied = new PublicReviewerCopy(database, clock, Duration.ZERO, background);
         database.serve(reviewer(1, "history"));
         uncopied.reviewer("history");
         database.failing = true;
@@ -145,7 +279,7 @@ class PublicReviewerCopyTests {
     void negativeLifetimeIsRejected() {
         Duration negative = Duration.ofSeconds(-1);
 
-        assertThatThrownBy(() -> new PublicReviewerCopy(database, clock, negative))
+        assertThatThrownBy(() -> new PublicReviewerCopy(database, clock, negative, background))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("copy-lifetime");
     }
@@ -169,6 +303,9 @@ class PublicReviewerCopyTests {
         private List<Reviewer> reviewers = List.of();
         private int reads;
         private boolean failing;
+        private boolean unexpectedFailure;
+        private Runnable duringRead = () -> {
+        };
 
         void serve(Reviewer... served) {
             reviewers = List.of(served);
@@ -189,10 +326,14 @@ class PublicReviewerCopyTests {
         @Override
         public List<Reviewer> reviewers(int firstCardCount) {
             reads++;
+            duringRead.run();
             readStarted.countDown();
             awaitRelease();
             if (failing) {
                 throw new DataAccessResourceFailureException("Database asleep");
+            }
+            if (unexpectedFailure) {
+                throw new IllegalStateException("Unreadable reviewer row");
             }
             return reviewers;
         }
@@ -224,9 +365,59 @@ class PublicReviewerCopyTests {
             throw new UnsupportedOperationException();
         }
 
+    }
+
+    private static final class QueuedTasks implements Executor {
+        private final Deque<Runnable> tasks = new ArrayDeque<>();
+
         @Override
-        public List<Overview> onboarding(List<String> keys) {
-            throw new UnsupportedOperationException();
+        public void execute(Runnable task) {
+            tasks.add(task);
+        }
+
+        int waiting() {
+            return tasks.size();
+        }
+
+        void runAll() {
+            for (Runnable task = tasks.poll(); task != null; task = tasks.poll()) {
+                task.run();
+            }
+        }
+
+        void runNewest() {
+            tasks.removeLast().run();
+        }
+
+        void runOldest() {
+            tasks.removeFirst().run();
+        }
+    }
+
+    private static final class ThreadStartFailure extends Error {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        ThreadStartFailure() {
+            super("No thread could start");
+        }
+    }
+
+    private static final class UnreliableTasks implements Executor {
+        private final Executor tasks;
+        private boolean rejectNext;
+
+        UnreliableTasks(Executor tasks) {
+            this.tasks = tasks;
+        }
+
+        @Override
+        public void execute(Runnable task) {
+            if (rejectNext) {
+                rejectNext = false;
+                throw new ThreadStartFailure();
+            }
+            tasks.execute(task);
         }
     }
 
