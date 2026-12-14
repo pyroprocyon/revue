@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { headerRow, publicPageColumn, readingColumn, readingHeader, SkipToContent } from './LayoutParts';
 import { PublicPageSurface, useSoftPageFraming } from './PublicPageSurface';
+import { PinnedFill } from './PinnedFill';
 
 /** Focused practice fills a phone when content fits, and grows with long or enlarged text. */
 export function StudyLayout({
@@ -16,6 +17,7 @@ export function StudyLayout({
       <SkipToContent />
       <header className={`${header} phone-page-header pt-[max(0.75rem,var(--reading-header-inset))] sm:pb-4`}>
         {top}
+        <PinnedFill />
       </header>
       <main
         id="main-content"

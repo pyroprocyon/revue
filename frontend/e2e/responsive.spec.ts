@@ -184,7 +184,7 @@ test('Privacy and Terms scroll independently of their backdrop', async ({ page }
   }
 });
 
-test('the sticky phone header paints the backdrop’s top color in both themes', async ({ page }) => {
+test('the sticky phone header shows the backdrop behind it in both themes', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
@@ -192,18 +192,49 @@ test('the sticky phone header paints the backdrop’s top color in both themes',
       await page.goto(path);
       const header = page.locator('.phone-page-header');
       await expect(header).toHaveCSS('position', 'sticky');
-      const [headerColor, backdropTop] = await header.evaluate((bar) => {
-        const probe = document.createElement('div');
-        probe.style.background = 'var(--page-framing-top)';
-        document.body.append(probe);
-        const top = getComputedStyle(probe).backgroundColor;
-        probe.remove();
-        return [getComputedStyle(bar).backgroundColor, top];
-      });
-      expect(headerColor, `${path} in ${colorScheme}`).toBe(backdropTop);
+      await expectBarShowsBackdrop(header, `${path} in ${colorScheme}`);
     }
   }
 });
+
+async function expectBarShowsBackdrop(bar: Locator, context: string) {
+  const fill = bar.locator('> .pinned-fill');
+  await expect(fill, context).toBeVisible();
+  const [barBox, fillBox] = [await bar.boundingBox(), await fill.boundingBox()];
+  expect(fillBox, context).toEqual(barBox);
+  const copy = await fill.locator('.pinned-backdrop').evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    const backdrop = document.querySelector('.page-framing')!;
+    return {
+      x,
+      y,
+      width,
+      height,
+      viewport: [document.documentElement.clientWidth, window.innerHeight],
+      background: getComputedStyle(element).backgroundImage,
+      backdropBackground: getComputedStyle(backdrop).backgroundImage,
+    };
+  });
+  expect([copy.x, copy.y, copy.width, copy.height], context).toEqual([0, 0, ...copy.viewport]);
+  expect(copy.background, context).not.toBe('none');
+  expect(copy.background, context).toBe(copy.backdropBackground);
+}
+
+async function colorStepAtBottomEdge(page: Page, bar: Locator) {
+  const bottom = await bar.evaluate((element) => Math.round(element.getBoundingClientRect().bottom));
+  const gutterX = (page.viewportSize()?.width ?? 0) - 6;
+  const column = await page.screenshot({ clip: { x: gutterX, y: bottom - 3, width: 1, height: 6 } });
+  return page.evaluate(async (png) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const canvas = new OffscreenCanvas(1, 6);
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, 1, 6).data;
+    return Math.max(...[0, 1, 2].map((channel) => Math.abs(pixels[channel] - pixels[20 + channel])));
+  }, column.toString('base64'));
+}
 
 test('tablet trial keeps recall and rating controls close to the card', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
@@ -1429,6 +1460,7 @@ test('on tall tablets and wider, the logo, tabs and Library controls stay while 
     route.fulfill({ json: { items: [], nextCursor: null, counts: { active: 0, paused: 0 } } }),
   );
   const box = async (locator: Locator) => (await locator.boundingBox())!;
+  await page.emulateMedia({ colorScheme: 'dark' });
   for (const [width, height, pinned] of [
     [744, 1089, true],
     [1376, 988, true],
@@ -1471,6 +1503,13 @@ test('on tall tablets and wider, the logo, tabs and Library controls stay while 
       () => Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockStart) || 0,
     );
     expect(padding).toBeGreaterThanOrEqual(pinned ? searchBottom - 1 : 0);
+    if (pinned) {
+      const searchRow = page.locator('.library-search-row');
+      expect(
+        await colorStepAtBottomEdge(page, searchRow),
+        `${width}x${height} seam below the pinned bars`,
+      ).toBeLessThanOrEqual(3);
+    }
   }
 });
 

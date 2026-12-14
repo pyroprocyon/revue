@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { headerRow, publicPageColumn, SkipToContent } from './LayoutParts';
 import { PublicPageSurface } from './PublicPageSurface';
+import { PinnedFill } from './PinnedFill';
 
 type PageLayoutProps = {
   top: ReactNode;
@@ -13,7 +14,10 @@ export function PageLayout({ top, actions, children }: Readonly<PageLayoutProps>
   return (
     <PublicPageSurface className="@container">
       <SkipToContent />
-      <header className={`${publicPageColumn} ${headerRow} public-page-header phone-page-header gap-y-2`}>{top}</header>
+      <header className={`${publicPageColumn} ${headerRow} public-page-header phone-page-header gap-y-2`}>
+        {top}
+        <PinnedFill />
+      </header>
       <main
         id="main-content"
         tabIndex={-1}

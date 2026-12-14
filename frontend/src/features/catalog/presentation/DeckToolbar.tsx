@@ -44,6 +44,7 @@ import { FlashcardsIcon } from '../../../shared/ui/FlashcardsIcon';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { isTextEntryField } from '../../../shared/ui/textEntryField';
 import { visibleViewportEdges } from '../../../shared/ui/useSoftwareKeyboard';
+import { PinnedFill } from '../../../shared/ui/PinnedFill';
 
 let reviewDay: Intl.DateTimeFormat | undefined;
 
@@ -396,10 +397,11 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
       <div
         ref={bar}
         data-stuck={showBackBar || undefined}
-        className={`deck-toolbar z-10 -mx-1 mb-1 flex flex-wrap items-center gap-2 px-1 py-2 data-stuck:bg-page data-stuck:shadow-[0_1px_0_var(--color-line)] ${stickyBottom === null ? '' : 'sticky'}`}
+        className={`deck-toolbar z-10 -mx-1 mb-1 flex flex-wrap items-center gap-2 px-1 py-2 data-stuck:shadow-[0_1px_0_var(--color-line)] ${stickyBottom === null ? '' : 'sticky'}`}
       >
         {showBackBar && <DeckBackBar deck={deck} backTo={savedSetBack ?? LIBRARY_PATH} />}
         {tools}
+        <PinnedFill />
       </div>
     </>
   );
@@ -615,7 +617,7 @@ function stickyTop(element: HTMLElement) {
 
 function DeckBackBar({ deck, backTo }: Readonly<{ deck: Deck; backTo: string }>) {
   return (
-    <div className="absolute inset-x-0 bottom-full hidden h-14 items-center gap-1 bg-page px-1 @min-[20rem]/workspace:flex">
+    <div className="deck-back-bar absolute inset-x-0 bottom-full hidden h-14 items-center gap-1 px-1 @min-[20rem]/workspace:flex">
       <Link
         to={backTo}
         aria-label="Back to Library"
@@ -627,6 +629,7 @@ function DeckBackBar({ deck, backTo }: Readonly<{ deck: Deck; backTo: string }>)
         <p className="truncate text-label font-extrabold tracking-tight">{deck.title}</p>
         <p className="text-support text-muted">{cardCountLabel(deck.cardCount)}</p>
       </div>
+      <PinnedFill />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { NavLink } from 'react-router';
 import { HELP_PATH } from '../navigation/paths';
 import { OPENED_FROM_WORKSPACE } from '../navigation/routeState';
 import { BrandMark } from './BrandMark';
+import { PinnedFill } from './PinnedFill';
 
 export function WorkspaceHelpLink({
   phoneHeader = false,
@@ -29,6 +30,7 @@ export function WorkspaceHelpLink({
         <>
           <CircleHelp aria-hidden="true" className={hideOnPhone} />
           <span className={hideOnPhone}>Help</span>
+          <PinnedFill />
         </>
       )}
     </NavLink>

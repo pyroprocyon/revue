@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
 import type { ReviewerSubject } from '../application/publicContent';
 import { twoPanes } from './cardBrowserLayout';
+import { PinnedFill } from '../../../shared/ui/PinnedFill';
 
 const SUBJECT_HEADING_ID = 'browse-subject-heading';
 
@@ -43,6 +44,7 @@ export function BrowseSubjectPanes({
         <section aria-labelledby={SUBJECT_HEADING_ID} className="grid min-w-0 content-start gap-3">
           <h2 id={SUBJECT_HEADING_ID} className="browse-subject-heading text-section font-extrabold tracking-tight">
             {selected}
+            <PinnedFill />
           </h2>
           {children}
         </section>
