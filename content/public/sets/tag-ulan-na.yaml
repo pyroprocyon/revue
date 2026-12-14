@@ -11,7 +11,7 @@
 #
 set_key: "tag-ulan-na"
 title: "Tag-ulan Na"
-description: "Signal No. 1 hanggang 5, habagat, local names. Ano talaga ibig sabihin ng PAGASA?"
+description: "Signal No. 1 hanggang 5, habagat, local names. Ano talaga ang sinasabi ng PAGASA?"
 publisher: "Revue"
 subject: "Earth Science"
 cards:
@@ -29,7 +29,7 @@ cards:
     source: "PAGASA: https://www.pagasa.dost.gov.ph/learning-tools/tropical-cyclone-wind-signal"
   - key: "yolanda-haiyan-names"
     question: "Haiyan sa international news, Yolanda sa PAGASA. Bakit dalawa yung pangalan?"
-    answer: "Pag pumasok sa PAR ang bagyo, PAGASA ang nagbibigay ng local name. International name naman ang Haiyan."
+    answer: "Pag pumasok yung bagyo sa PAR, ibig sabihin sa area na binabantayan ng PAGASA, sila na ang nagbibigay ng local name. Haiyan ang international name."
     source: "PAGASA: https://pagasa.dost.gov.ph/learning-tools/northwest-pacific-basin-names and https://pagasa.dost.gov.ph/press-release/108"
   - key: "habagat-ulan-july"
     question: "July, walang bagyo, pero ilang araw nang malakas ang ulan sa Manila. Ano malamang ang dahilan?"
