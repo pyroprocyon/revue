@@ -94,12 +94,14 @@ test('a trial the learner started keeps its place when they return to the app af
   await answerWithBuild(page, () => serverBuild);
   const pageLoads = countPageLoads(page);
   const showAnswer = page.getByRole('button', { name: 'Show answer', exact: true });
+  await page.clock.install();
   await page.goto('/sets/watawat-at-lupang-hinirang/try');
   await showAnswer.click();
   await expect(showAnswer).toHaveCount(0);
 
   serverBuild = NEW_BUILD;
   const revealed = newBuildAnswer(page);
+  await page.clock.fastForward(31_000);
   await leaveAndReturn(page);
   await revealed;
 

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { useOutletContext } from 'react-router';
+import { useLocation, useNavigationType, useOutletContext } from 'react-router';
 import { useTodayOverview } from './ReviewProvider';
 import { pausedReview } from './pausedReview';
 import { statusPanel } from './reviewPresentation';
 import { pageModule } from '../../../shared/navigation/usePageModule';
 import { TODAY_PATH } from '../../../shared/navigation/paths';
+import { routeState } from '../../../shared/navigation/routeState';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
@@ -20,8 +21,11 @@ export { loadTodayOverview };
 
 export function TodayPage() {
   const { username } = useOutletContext<{ username: string }>();
+  const location = useLocation();
+  const navigationType = useNavigationType();
   const [pausedTopic] = useState(() => pausedReview(username));
-  const { query, overview, loading, signedOut } = useTodayOverview(pausedTopic);
+  const [justRead] = useState(() => navigationType === 'PUSH' && routeState(location).todayJustRead === true);
+  const { query, overview, loading, signedOut } = useTodayOverview(pausedTopic, justRead);
   const view = useTodayOverviewModule();
   const waiting = overview ? view === undefined : loading;
   const showLoading = useFirstLoadNotice(waiting);

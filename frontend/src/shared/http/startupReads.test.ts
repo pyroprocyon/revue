@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isPositiveLongId, isReviewTopic } from '../navigation/paths';
 import { pausedReviewKey } from '../../features/study/presentation/pausedReviewKey';
-import { SESSION_REVISION_KEY, SIGNED_IN_HINT_KEY } from '../navigation/signedInHint';
+import { LAST_LEARNER_KEY, SESSION_REVISION_KEY, SIGNED_IN_HINT_KEY } from '../navigation/signedInHint';
 import {
   ACCOUNT_PROFILE_PATH,
   DECK_LIST_PATH,
@@ -20,6 +20,10 @@ import { sameOriginLearnerRead, sameOriginPublicRead } from './sameOriginRequest
 
 const SAVED_SETS_PATH = savedSetsReadPath(50, undefined, 'active');
 
+function answerFor(learner: string, body: unknown) {
+  return Response.json(body, { headers: { [LEARNER_HEADER]: learner } });
+}
+
 function stubFetch(answer: (path: string) => Promise<Response> = () => new Promise(() => {})) {
   const signals = new Map<string, AbortSignal>();
   const fetcher = vi.fn((path: string, init: RequestInit) => {
@@ -35,6 +39,7 @@ function startAccountReads() {
     {
       signedInHint: SIGNED_IN_HINT_KEY,
       revisionKey: SESSION_REVISION_KEY,
+      lastLearnerKey: LAST_LEARNER_KEY,
       profilePath: ACCOUNT_PROFILE_PATH,
       learnerHeader: LEARNER_HEADER,
       deckPattern: '^/decks/([1-9][0-9]{0,18})$',
@@ -133,7 +138,7 @@ describe('startup reads', () => {
     await vi.waitFor(() => expect(signals.has(SAVED_SETS_PATH)).toBe(true));
     const taken = takeCollectionStartup(SAVED_SETS_PATH, 'ana');
     document.dispatchEvent(new Event('visibilitychange'));
-    const answer = Response.json({ items: [], nextCursor: null });
+    const answer = answerFor('ana', { items: [], nextCursor: null });
     answerShelf(answer);
 
     expect(await taken?.response).toBe(answer);
@@ -148,8 +153,9 @@ describe('startup reads', () => {
   ])('reads Today early for the learner when storage %s and hands it only to that learner', async (_, stored, path) => {
     history.replaceState(null, '', '/today');
     localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+    localStorage.setItem(LAST_LEARNER_KEY, 'ana');
     localStorage.setItem(pausedReviewKey('ana'), stored);
-    const summary = Response.json({ totalCards: 0 });
+    const summary = answerFor('ana', { totalCards: 0 });
     const { fetcher } = answerLearner('ana', { [path]: summary });
     startAccountReads();
 
@@ -157,30 +163,72 @@ describe('startup reads', () => {
     expect(takeCollectionStartup(path, 'ben')).toBeUndefined();
 
     expect(await sameOriginLearnerRead(path, 'ana')).toBe(summary);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([ACCOUNT_PROFILE_PATH, path]);
+  });
+
+  it.each([
+    ['ana', studyQueuePath(undefined, true, 'deck-7')],
+    ['cora', studyQueuePath(undefined, true)],
+    [null, studyQueuePath(undefined, true)],
+  ])('reads Today early with only the paused topic of the last learner, %s', (lastLearner, path) => {
+    history.replaceState(null, '', '/today');
+    localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+    if (lastLearner) localStorage.setItem(LAST_LEARNER_KEY, lastLearner);
+    localStorage.setItem(pausedReviewKey('ana'), 'deck-7');
+    localStorage.setItem(pausedReviewKey('ben'), 'set-2');
+    const { fetcher } = stubFetch();
+    startAccountReads();
+
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([ACCOUNT_PROFILE_PATH, path]);
+  });
+
+  it.each([
+    ['/library', [DECK_LIST_PATH, SAVED_SETS_PATH]],
+    ['/library?shelf=saved&set=4', ['/api/v1/me/saved-sets/4', '/api/v1/me/saved-sets/4/cards']],
+  ])('sends the reads for %s and its due counts read before the account answers', (address, collectionReads) => {
+    history.replaceState(null, '', address);
+    localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+    const { fetcher } = stubFetch();
+    startAccountReads();
+
+    expect(fetcher.mock.calls.map(([url, init]) => [url, init.headers])).toEqual(
+      [ACCOUNT_PROFILE_PATH, ...collectionReads, studyQueuePath(undefined, true)].map((url) => [url, undefined]),
+    );
+  });
+
+  it.each([
+    ['names another learner', answerFor('ben', { totalCards: 0 })],
+    ['names no learner, as an older server answers', Response.json({ totalCards: 0 })],
+  ])('reads again when an early answer %s', async (_, earlyAnswer) => {
+    history.replaceState(null, '', '/today');
+    localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+    const path = studyQueuePath(undefined, true);
+    const ownAnswer = answerFor('ana', { totalCards: 1 });
+    const answers = [earlyAnswer, ownAnswer];
+    const { fetcher } = stubFetch((url) =>
+      Promise.resolve(url === ACCOUNT_PROFILE_PATH ? Response.json({ username: 'ana' }) : answers.shift()!),
+    );
+    startAccountReads();
+
+    await takeCollectionStartup(ACCOUNT_PROFILE_PATH)?.response;
+
+    expect(await sameOriginLearnerRead(path, 'ana')).toBe(ownAnswer);
     expect(fetcher.mock.calls.map(([url, init]) => [url, init.headers])).toEqual([
       [ACCOUNT_PROFILE_PATH, undefined],
+      [path, undefined],
       [path, { [LEARNER_HEADER]: 'ana' }],
     ]);
   });
 
-  it('sends no Today read when the page is left before the account answers', async () => {
+  it('stops the early reads when the page is left before the account answers', () => {
     history.replaceState(null, '', '/today');
     localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
-    let answerProfile!: (response: Response) => void;
-    const { fetcher } = stubFetch((path) =>
-      path === ACCOUNT_PROFILE_PATH
-        ? new Promise((resolve) => {
-            answerProfile = resolve;
-          })
-        : new Promise(() => {}),
-    );
+    const { signals } = stubFetch();
     startAccountReads();
 
     window.dispatchEvent(new Event('pagehide'));
-    answerProfile(Response.json({ username: 'ana' }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(fetcher.mock.calls.map(([path]) => path)).toEqual([ACCOUNT_PROFILE_PATH]);
+    expect(signals.get(studyQueuePath(undefined, true))?.aborted).toBe(true);
     expect(window.revueCollectionStartup).toBeUndefined();
   });
 
@@ -197,7 +245,7 @@ describe('startup reads', () => {
     await takeCollectionStartup(ACCOUNT_PROFILE_PATH)?.response;
 
     expect(await sameOriginLearnerRead(path, 'ana')).toBe(appAnswer);
-    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([ACCOUNT_PROFILE_PATH, path]);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([ACCOUNT_PROFILE_PATH, path, path]);
   });
 
   it.each([
@@ -206,7 +254,7 @@ describe('startup reads', () => {
   ])('reads the review batch for %s early', async (address, selection) => {
     history.replaceState(null, '', address);
     localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
-    const batch = Response.json({ cards: [] });
+    const batch = answerFor('ana', { cards: [] });
     const path = studyQueuePath(selection, false);
     const { fetcher } = answerLearner('ana', { [path]: batch });
     startAccountReads();

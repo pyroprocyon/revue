@@ -73,10 +73,12 @@ function sessionExpired(error: Error | null) {
   return error instanceof ReviewFailure && error.kind === 'signed-out';
 }
 
-export function useTodayOverview(pausedTopic: string | null) {
-  const query = useTodayQueue(undefined, true, pausedTopic ?? undefined);
+export function useTodayOverview(pausedTopic: string | null, justRead: boolean) {
+  const { username } = useOutletContext<{ username: string }>();
+  const refetchOnMount = justRead ? true : 'always';
+  const query = useTodayRead(username, { enabled: true, pausedTopic: pausedTopic ?? undefined, refetchOnMount });
   const needsFallback = pausedTopic !== null && query.isError && !sessionExpired(query.error);
-  const fallback = useTodayQueue(undefined, needsFallback);
+  const fallback = useTodayRead(username, { enabled: needsFallback, refetchOnMount });
   return {
     query,
     overview: query.data ?? (pausedTopic !== null ? fallback.data : undefined),

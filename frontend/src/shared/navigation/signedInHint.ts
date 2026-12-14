@@ -1,5 +1,6 @@
 export const SIGNED_IN_HINT_KEY = 'revue.signed-in-hint';
 export const SESSION_REVISION_KEY = 'revue.session-revision';
+export const LAST_LEARNER_KEY = 'revue.last-learner';
 
 /**
  * Remembers in this browser whether the last confirmed session was signed in. The hint can choose
@@ -7,10 +8,23 @@ export const SESSION_REVISION_KEY = 'revue.session-revision';
  */
 export function saveSignedInHint(signedIn: boolean) {
   try {
-    if (signedIn) localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
-    else localStorage.removeItem(SIGNED_IN_HINT_KEY);
+    if (signedIn) {
+      localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+    } else {
+      localStorage.removeItem(SIGNED_IN_HINT_KEY);
+      localStorage.removeItem(LAST_LEARNER_KEY);
+    }
   } catch {
     // Storage is optional; the server still determines the session.
+  }
+}
+
+/** Lets the next page load start the learner's own paused review read before the account check answers. */
+export function rememberLastLearner(username: string) {
+  try {
+    localStorage.setItem(LAST_LEARNER_KEY, username);
+  } catch {
+    // Storage is optional; the early read then leaves the paused review out.
   }
 }
 

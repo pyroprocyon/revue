@@ -1,6 +1,7 @@
 import { sessionSnapshot } from '../navigation/sessionChanges';
 import { noteServerBuild } from './appBuild';
 import { LEARNER_HEADER } from './collectionReadPaths';
+import { noteWrite } from './lastWrite';
 import { type StartupRead, takeCollectionStartup } from './collectionStartup';
 import { takePublicStartup } from './publicStartup';
 
@@ -190,10 +191,12 @@ export function writesPending(): boolean {
 
 async function whileWriting<T>(write: () => Promise<T>): Promise<T> {
   writesInFlight++;
+  noteWrite();
   try {
     return await write();
   } finally {
     writesInFlight--;
+    noteWrite();
   }
 }
 

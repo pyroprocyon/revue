@@ -295,6 +295,7 @@ describe('session-dependent navigation', () => {
           })
         : respond(path),
     );
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31_000);
     try {
       await act(async () => {
         focusManager.setFocused(false);
@@ -312,6 +313,7 @@ describe('session-dependent navigation', () => {
       expect(await screen.findByRole('link', { name: 'Sign in' })).toBeDefined();
       expect(screen.queryByRole('link', { name: 'Account' })).toBeNull();
     } finally {
+      clock.mockRestore();
       focusManager.setFocused(undefined);
     }
   });

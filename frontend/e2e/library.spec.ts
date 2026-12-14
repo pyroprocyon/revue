@@ -833,6 +833,7 @@ test('explicit save survives sign-in return, duplicate save, reload and another 
   expect(await openLibrary.boundingBox()).toEqual(saveSlot);
   await expect(openLibrary).toHaveAccessibleDescription('Saved to your Library');
   await expect(openLibrary.getByText('Saved', { exact: true })).toBeVisible();
+  await page.clock.install();
   await page.reload();
   await expect(openLibrary.getByText('Saved', { exact: true })).toBeVisible();
   const membershipUrl = '**/api/v1/sets/*/save';
@@ -851,6 +852,7 @@ test('explicit save survives sign-in return, duplicate save, reload and another 
   const refreshedMembership = page.waitForResponse(membershipUrl);
   try {
     await openLibrary.focus();
+    await page.clock.fastForward(31_000);
     await Promise.all([
       page.waitForRequest(membershipUrl),
       page.evaluate(() => window.dispatchEvent(new Event('visibilitychange'))),

@@ -3076,6 +3076,7 @@ for (const change of ['removes the next card', 'appends a new card'] as const) {
     const removesNext = change === 'removes the next card';
     const target = removesNext ? 'Second question' : 'Fourth question';
     const next = removesNext ? 'Fourth question' : 'Fifth question';
+    await page.clock.install();
     await page.goto(path);
     const rows = page.locator('[data-card-row]');
     await expect(rows).toHaveText([/^First question/, /^Second question/, /^Third question/, /^Fourth question/]);
@@ -3107,6 +3108,7 @@ for (const change of ['removes the next card', 'appends a new card'] as const) {
       await other.close();
     }
     await page.bringToFront();
+    await page.clock.fastForward(31_000);
     await page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
       document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));

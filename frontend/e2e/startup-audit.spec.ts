@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import type { Browser, BrowserContext } from '@playwright/test';
+import type { Browser, BrowserContext, Request } from '@playwright/test';
 import { historyCards, historySet } from '../src/test/fixtures';
 import { expect, test, openSignup } from './fixtures';
 
@@ -183,16 +183,26 @@ test('cold Library starts its shelf reads and page code while the app bundle dow
     await app.pending;
     await route.continue();
   });
+  const learner = { 'X-Revue-Learner': 'startup_learner' };
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'startup_learner' } }));
   await page.route('**/api/v1/decks', (route) => {
     shelfReads.push(`decks for ${route.request().headers()['x-revue-learner']}`);
-    return route.fulfill({ json: { items: [{ id: '7', title: 'Biology notes', cardCount: 1, archived: false }] } });
+    return route.fulfill({
+      headers: learner,
+      json: { items: [{ id: '7', title: 'Biology notes', cardCount: 1, archived: false }] },
+    });
   });
   await page.route('**/api/v1/me/saved-sets?*', (route) => {
     const { search } = new URL(route.request().url());
     shelfReads.push(`saved ${search} for ${route.request().headers()['x-revue-learner']}`);
-    return route.fulfill({ json: { items: [], nextCursor: null } });
+    return route.fulfill({ headers: learner, json: { items: [], nextCursor: null } });
   });
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      headers: learner,
+      json: { totalCards: 1, availableCards: 0, dueCards: 0, newCards: 0, cards: [] },
+    }),
+  );
   try {
     await page.goto('/library', { waitUntil: 'commit' });
     await expect.poll(() => shelfReads.length).toBe(2);
@@ -202,10 +212,7 @@ test('cold Library starts its shelf reads and page code while the app bundle dow
   }
   await expect(page.getByRole('link', { name: 'Open Biology notes' })).toBeVisible();
   await page.waitForLoadState('networkidle');
-  expect(shelfReads.toSorted()).toEqual([
-    'decks for startup_learner',
-    'saved ?limit=50&paused=false for startup_learner',
-  ]);
+  expect(shelfReads.toSorted()).toEqual(['decks for undefined', 'saved ?limit=50&paused=false for undefined']);
 });
 
 test('a rejected startup saved shelf read rechecks the signed-in learner', async ({ page }) => {
@@ -226,6 +233,7 @@ test('a rejected startup saved shelf read rechecks the signed-in learner', async
     shelfLearners.push(learner);
     if (learner === 'previous_learner') return route.fulfill({ status: 403 });
     return route.fulfill({
+      headers: { 'X-Revue-Learner': 'current_learner' },
       json: {
         items: [
           {
@@ -250,7 +258,7 @@ test('a rejected startup saved shelf read rechecks the signed-in learner', async
     app.release();
     await expect(page.getByRole('link', { name: 'Open Current learner reviewer' })).toBeVisible();
     await expect(page.getByText('Unbound reviewer', { exact: true })).toHaveCount(0);
-    expect(shelfLearners).toEqual(['previous_learner', 'current_learner']);
+    expect(shelfLearners).toEqual([undefined, 'previous_learner', 'current_learner']);
     expect(profileReads).toBe(2);
   } finally {
     app.release();
@@ -487,13 +495,20 @@ for (const scenario of ['deck', 'saved reviewer', 'deck after session change'] a
       const username = changesLearner && profileReads > 1 ? 'current_learner' : 'startup_learner';
       return route.fulfill({ json: { username } });
     });
+    const echo = (request: Request) => ({
+      'X-Revue-Learner': request.headers()['x-revue-learner'] ?? 'startup_learner',
+    });
     await page.route('**/api/v1/me/saved-sets/1', (route) =>
-      route.fulfill({ json: { ...historySet, id: '1', retired: false, saveAllowed: true } }),
+      route.fulfill({
+        headers: echo(route.request()),
+        json: { ...historySet, id: '1', retired: false, saveAllowed: true },
+      }),
     );
     await page.route(`**${cards}`, (route) => {
       cardReads += 1;
       const cardQuestion = changesLearner && cardReads === 1 ? previousQuestion : question;
       return route.fulfill({
+        headers: echo(route.request()),
         json: {
           deck: { id: '1', title: 'Startup practice', cardCount: 1, archived: false },
           progress: { dueCards: 0, newCards: 1, nextReviewDate: null },
@@ -507,7 +522,7 @@ for (const scenario of ['deck', 'saved reviewer', 'deck after session change'] a
       const earlyRead = page.waitForResponse(`**${cards}`, { timeout: 5_000 });
       await page.goto(path, { waitUntil: 'commit' });
       const response = await earlyRead;
-      expect(response.request().headers()['x-revue-learner']).toBe('startup_learner');
+      expect(response.request().headers()['x-revue-learner']).toBeUndefined();
       if (changesLearner) {
         await page.evaluate(() => localStorage.setItem('revue.session-revision', 'updated-session'));
       }
@@ -538,15 +553,17 @@ for (const saved of [false, true]) {
       route.fulfill({ json: { username: ++profileReads === 1 ? 'previous_learner' : 'current_learner' } }),
     );
     await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+    const signedIn = { 'X-Revue-Learner': 'current_learner' };
     await page.route(`**${collection}`, (route) => {
       detailLearners.push(route.request().headers()['x-revue-learner']);
-      return route.fulfill({ json: { ...historySet, id: '1', retired: false, saveAllowed: true } });
+      return route.fulfill({ headers: signedIn, json: { ...historySet, id: '1', retired: false, saveAllowed: true } });
     });
     await page.route(`**${collection}/cards`, (route) => {
       const learner = route.request().headers()['x-revue-learner'];
       cardLearners.push(learner);
       if (learner === 'previous_learner') return route.fulfill({ status: 403 });
       return route.fulfill({
+        headers: signedIn,
         json: {
           deck: { id: '1', title: 'Startup practice', cardCount: 1, archived: false },
           progress: { dueCards: 0, newCards: 1, nextReviewDate: null },
@@ -567,8 +584,8 @@ for (const saved of [false, true]) {
     await page.goto(path);
     await expect(page.getByText(question, { exact: true }).first()).toBeVisible();
     await expect(page.getByText(unboundQuestion, { exact: true })).toHaveCount(0);
-    expect(cardLearners).toEqual(['previous_learner', 'current_learner']);
-    if (saved) expect(detailLearners).toEqual(['previous_learner', 'current_learner']);
+    expect(cardLearners).toEqual([undefined, 'previous_learner', 'current_learner']);
+    if (saved) expect(detailLearners).toEqual([undefined, 'previous_learner', 'current_learner']);
   });
 }
 

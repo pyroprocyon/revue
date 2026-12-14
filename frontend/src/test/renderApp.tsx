@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { createMemoryHistory, parsePath } from 'history';
 import { vi } from 'vitest';
 import { App } from '../app/App';
+import { createQueryClient } from '../shared/cache/queryClient';
 import { WorkspaceRouter } from '../shared/navigation/WorkspaceRouter';
 
 /**
@@ -11,7 +12,7 @@ import { WorkspaceRouter } from '../shared/navigation/WorkspaceRouter';
  */
 export function renderApp(paths: string | string[]) {
   const history = typeof paths === 'string' ? [paths] : paths;
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = createQueryClient({ retry: false });
   const initialEntries = history.map((path, index) => (index === 0 ? { ...parsePath(path), key: 'default' } : path));
   const navigation = createMemoryHistory({ initialEntries });
   const router = {
