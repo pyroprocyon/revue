@@ -1,7 +1,9 @@
 package com.revue.content.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -46,7 +48,8 @@ import tools.jackson.databind.node.BooleanNode;
 /**
  * A signed-out student who opens a shared reviewer link reaches the trial's last card without a database read, so the
  * visit can't wake Neon. The database refuses every connection the visit's own requests ask for, while the app's
- * background jobs keep theirs.
+ * background jobs keep theirs. Once the copy is an hour old, a visit still gets the old copy at once and the refresh
+ * runs on its own thread.
  */
 @SpringBootTest(properties = {"revue.content.publish=false", "revue.public-reviewers.copy-lifetime=PT1H"})
 @AutoConfigureMockMvc
@@ -59,6 +62,8 @@ class SignedOutReviewerVisitsTests {
     private static final String TITLE = "Philippine History";
 
     private static final String TRIAL = "/api/v1/public-sets/" + KEY + "/demo-cards";
+
+    private static final String ONBOARDING = "/api/v1/public-sets/catalog/onboarding";
 
     private static final String REFRESH_EVENT = "catalog.copy_refresh";
 
@@ -78,7 +83,8 @@ class SignedOutReviewerVisitsTests {
     private AdjustableClock clock;
 
     @Test
-    void theReviewerPageTrialAndSitemapNeedNoDatabaseUntilTheCopyIsAnHourOld(CapturedOutput output) throws Exception {
+    void reviewerPagesTrialsAndTheOnboardingListNeverWaitForTheDatabaseOnceCopied(CapturedOutput output)
+        throws Exception {
         loader.load(List.of(reviewer()));
         long id = jdbc.queryForObject("select id from sets where set_key = ?", Long.class, KEY);
         String shareCode = Long.toString(id, 36);
@@ -116,11 +122,25 @@ class SignedOutReviewerVisitsTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.signedIn").value(false));
             mvc.perform(get("/s/zzzzzz")).andExpect(status().isNotFound());
+            mvc.perform(get(ONBOARDING)).andExpect(status().isOk());
             assertThat(database.refusedConnections()).isZero();
+        } finally {
+            database.acceptAllConnections();
+        }
 
-            clock.advance(Duration.ofHours(1));
+        anHourLaterVisitsGetTheOldCopyWhileItRefreshes(output, sharedLink, id);
+    }
+
+    private void anHourLaterVisitsGetTheOldCopyWhileItRefreshes(CapturedOutput output, String sharedLink, long id)
+        throws Exception {
+        var database = (RefusingDataSource) dataSource;
+        clock.advance(Duration.ofHours(1));
+        database.refuseEveryConnection();
+        try {
             mvc.perform(get(sharedLink)).andExpect(status().isOk()).andExpect(content().string(containsString(TITLE)));
             mvc.perform(get(TRIAL)).andExpect(status().isOk());
+            mvc.perform(get(ONBOARDING)).andExpect(status().isOk());
+            await().atMost(Duration.ofSeconds(10)).until(() -> refreshes(output) == 3);
             assertThat(database.refusedConnections()).isEqualTo(1);
         } finally {
             database.acceptAllConnections();
@@ -135,10 +155,18 @@ class SignedOutReviewerVisitsTests {
         jdbc.update("update sets set title = 'Philippine History, revised' where id = ?", id);
         clock.advance(Duration.ofMinutes(1));
 
-        mvc.perform(get(sharedLink)).andExpect(content().string(containsString("Philippine History, revised")));
+        mvc.perform(get(sharedLink)).andExpect(content().string(not(containsString("revised"))));
+        await().atMost(Duration.ofSeconds(10))
+            .untilAsserted(
+                () -> mvc.perform(get(sharedLink))
+                    .andExpect(content().string(containsString("Philippine History, revised"))));
         assertThat(StructuredEvents.named(output, REFRESH_EVENT))
             .extracting(event -> event.at("/event/outcome").asString())
             .containsExactly("failure", "success", "failure", "success");
+    }
+
+    private static int refreshes(CapturedOutput output) {
+        return StructuredEvents.named(output, REFRESH_EVENT).size();
     }
 
     private static SetDefinition reviewer() {
@@ -183,6 +211,8 @@ class SignedOutReviewerVisitsTests {
 
         private volatile @Nullable Thread refusedThread;
 
+        private volatile boolean refusingEveryConnection;
+
         RefusingDataSource(DataSource target) {
             super(target);
         }
@@ -192,8 +222,14 @@ class SignedOutReviewerVisitsTests {
             refusedThread = thread;
         }
 
+        void refuseEveryConnection() {
+            refused.set(0);
+            refusingEveryConnection = true;
+        }
+
         void acceptAllConnections() {
             refusedThread = null;
+            refusingEveryConnection = false;
         }
 
         int refusedConnections() {
@@ -213,7 +249,7 @@ class SignedOutReviewerVisitsTests {
         }
 
         private void refuseFromTheTestThread() throws SQLException {
-            if (Thread.currentThread() == refusedThread) {
+            if (refusingEveryConnection || Thread.currentThread() == refusedThread) {
                 refused.incrementAndGet();
                 throw new SQLException("The test refuses this connection", "08001");
             }

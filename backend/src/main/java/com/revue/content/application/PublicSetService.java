@@ -52,8 +52,14 @@ public class PublicSetService {
         return reviewers.indexedSets();
     }
 
+    /** Lists the practice reviewers new visitors start with from the reviewer copy, as their pages are. */
     public List<PublicSetSummary> onboarding() {
-        return queries.onboarding(ONBOARDING_KEYS).stream().map(PublicSetService::summaryOf).toList();
+        return reviewers.reviewers()
+            .stream()
+            .map(PublicSetQueries.Reviewer::overview)
+            .filter(overview -> !overview.saveAllowed() && ONBOARDING_KEYS.contains(overview.setKey()))
+            .map(PublicSetService::summaryOf)
+            .toList();
     }
 
     public Optional<PublicSetSummary.Preview> summary(String setKey) {

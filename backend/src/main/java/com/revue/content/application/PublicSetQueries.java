@@ -48,8 +48,6 @@ public interface PublicSetQueries {
 
     List<Subject> subjects();
 
-    List<Overview> onboarding(List<String> keys);
-
     /** Every active set with at most the requested number of its first active cards, ordered by title. */
     List<Reviewer> reviewers(int firstCardCount);
 }

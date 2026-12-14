@@ -22,13 +22,34 @@ function todayKey(username: string, selection?: ReviewSelection, pausedTopic?: s
   return pausedTopic ? [...today, 'paused', pausedTopic] : today;
 }
 
+// Every change the learner makes in this tab invalidates Today, so only a change from another tab or device, or a
+// card coming due, can wait this long.
+const RECENT_TODAY_MS = 30_000;
+
 /** Today's summary stays cached per learner. A return visit shows it at once and refreshes it. */
 export function useTodayQueue(selection?: ReviewSelection, enabled = true, pausedTopic?: string) {
   const { username } = useOutletContext<{ username: string }>();
   return useTodayQueueFor(username, selection, enabled, pausedTopic);
 }
 
+export function useRecentTodayQueue() {
+  const { username } = useOutletContext<{ username: string }>();
+  return useTodayRead(username, { enabled: true, refetchOnMount: true });
+}
+
 export function useTodayQueueFor(username: string, selection?: ReviewSelection, enabled = true, pausedTopic?: string) {
+  return useTodayRead(username, { selection, enabled, pausedTopic, refetchOnMount: 'always' });
+}
+
+function useTodayRead(
+  username: string,
+  {
+    selection,
+    enabled,
+    pausedTopic,
+    refetchOnMount,
+  }: Readonly<{ selection?: ReviewSelection; enabled: boolean; pausedTopic?: string; refetchOnMount: true | 'always' }>,
+) {
   const gateway = useReviewGateway();
   const client = useQueryClient();
   return useQuery({
@@ -37,7 +58,8 @@ export function useTodayQueueFor(username: string, selection?: ReviewSelection, 
     enabled,
     retry: false,
     networkMode: 'always',
-    refetchOnMount: client.getQueryData(pendingLoginKey) === username ? false : 'always',
+    staleTime: RECENT_TODAY_MS,
+    refetchOnMount: client.getQueryData(pendingLoginKey) === username ? false : refetchOnMount,
     refetchInterval: ({ state }) => {
       const studyDay = untilNextStudyDay();
       const expiry = state.data?.recoveryRefreshAfterMs;

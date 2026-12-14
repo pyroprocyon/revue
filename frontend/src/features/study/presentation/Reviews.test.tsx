@@ -97,19 +97,30 @@ function finishTopic(topicAfter: StudyQueue, todayAfter: TodayAnswer | (() => To
   };
 }
 
-async function refetchTodayOnFocus() {
-  const todayReads = () =>
-    vi
-      .mocked(fetch)
-      .mock.calls.filter(
-        ([path]) => typeof path === 'string' && path.startsWith('/api/v1/cards/due') && !path.includes('topic='),
-      ).length;
-  const readsBefore = todayReads();
+const todayReads = () =>
+  vi
+    .mocked(fetch)
+    .mock.calls.filter(
+      ([path]) => typeof path === 'string' && path.startsWith('/api/v1/cards/due') && !path.includes('topic='),
+    ).length;
+
+async function returnToTheTab(secondsAway: number) {
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now + secondsAway * 1_000);
   try {
     await act(async () => {
       focusManager.setFocused(false);
       focusManager.setFocused(true);
     });
+  } finally {
+    clock.mockRestore();
+  }
+}
+
+async function refetchTodayOnFocus() {
+  const readsBefore = todayReads();
+  try {
+    await returnToTheTab(31);
     await waitFor(() => expect(todayReads()).toBe(readsBefore + 1));
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
   } finally {
@@ -911,6 +922,23 @@ describe('saved daily study', () => {
     expect(screen.queryByText(/due in other topics/)).toBeNull();
     expect(screen.queryByRole('region', { name: 'Up next' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Back to Today' }).getAttribute('href')).toBe('/today');
+  });
+
+  it('reads the Today summary again on a return to the tab only after 30 seconds', async () => {
+    finishTopic(done, () => ({ ...done, dueCards: 2, topics: [{ id: 'set-2', title: 'Weather', dueCards: 2 }] }));
+    await rateTheOnlyCard();
+    expect(await screen.findByText('2 cards are due in other topics.')).toBeDefined();
+    const readsBefore = todayReads();
+
+    try {
+      await returnToTheTab(29);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(todayReads()).toBe(readsBefore);
+    } finally {
+      focusManager.setFocused(undefined);
+    }
+    await refetchTodayOnFocus();
+    expect(todayReads()).toBe(readsBefore + 1);
   });
 
   it('keeps the confirmed count and Back to Today when a refresh returns the previous server’s summary', async () => {

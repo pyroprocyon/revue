@@ -15,4 +15,7 @@ public interface PublicReviewers {
 
     /** Every active reviewer, ordered by title like the catalog. */
     List<IndexedSet> indexedSets();
+
+    /** Every active reviewer with its preview and trial, ordered by title like the catalog. */
+    List<Reviewer> reviewers();
 }

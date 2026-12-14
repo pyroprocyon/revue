@@ -175,7 +175,15 @@ class PublicSetEndpointsTests {
 
         mvc.perform(get(PUBLIC_SETS + "/catalog/onboarding"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[*].setKey", contains("tag-ulan-na", "totoo-ba-yan", "watawat-at-lupang-hinirang")));
+            .andExpect(jsonPath("$[*].setKey", contains("tag-ulan-na", "totoo-ba-yan", "watawat-at-lupang-hinirang")))
+            .andExpect(jsonPath("$[0].title").value("Tag-ulan Na"))
+            .andExpect(jsonPath("$[0].cardCount").value(1));
+
+        jdbc.update("update sets set save_allowed = true where set_key = 'totoo-ba-yan'");
+        jdbc.update("update sets set retired_at = now() where set_key = 'tag-ulan-na'");
+        mvc.perform(get(PUBLIC_SETS + "/catalog/onboarding"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[*].setKey", contains("watawat-at-lupang-hinirang")));
     }
 
     @Test

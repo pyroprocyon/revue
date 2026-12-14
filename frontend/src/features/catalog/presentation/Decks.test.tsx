@@ -344,6 +344,22 @@ describe('personal decks', () => {
     expect(await screen.findByRole('searchbox', { name: 'Search decks' })).toHaveProperty('value', 'Biology');
   });
 
+  it('reuses a Today read from the last 30 seconds for Library due counts, while Today reads again', async () => {
+    const { fetcher } = api();
+    const todayReads = () =>
+      fetcher.mock.calls.filter(([path]) => typeof path === 'string' && path.startsWith('/api/v1/cards/due')).length;
+    renderApp('/today');
+    await waitFor(() => expect(todayReads()).toBe(1));
+
+    fireEvent.click(screen.getAllByRole('link', { name: 'Library' })[0]);
+    await screen.findByRole('heading', { name: 'Library', level: 1 });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(todayReads()).toBe(1);
+
+    fireEvent.click(screen.getAllByRole('link', { name: 'Today' })[0]);
+    await waitFor(() => expect(todayReads()).toBe(2));
+  });
+
   it('on a tablet, switches between Active and Paused decks in one tap', async () => {
     api({ pausedDeck: true });
     renderApp('/library');

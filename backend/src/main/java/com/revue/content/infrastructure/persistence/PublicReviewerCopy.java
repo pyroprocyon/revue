@@ -11,25 +11,29 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DataAccessException;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.stereotype.Component;
 
 /**
  * Keeps every active public reviewer's preview and first trial cards in memory, so signed-out visits to a reviewer's
- * page, its trial and the sitemap don't wake the database. A new process starts without a copy, so a publication that
- * commits before the deploy shows once the deploy finishes.
+ * page, its trial, the sitemap and the practice list for new visitors read the database at most once per copy
+ * lifetime. A new process starts without a copy, so a publication that commits before the deploy shows once the
+ * deploy finishes.
  *
- * <p>The copy refreshes on the first visit after it is older than its lifetime, with no background job, so nothing
- * reads the database without a visitor. Until then, a reviewer published, edited, retired or made saveable while the
- * process runs keeps its old page and trial, although the reviewer list, which reads the database, already shows the
- * change.
+ * <p>The first visit after the copy is older than its lifetime starts a refresh, with no scheduled job, so nothing
+ * reads the database without a visitor. That visit and any during the refresh get the old copy, so none of them waits
+ * for a paused database to wake. Until the refresh finishes, a reviewer published, edited, retired or made saveable
+ * while the process runs keeps its old page and trial, although the reviewer list, which reads the database, already
+ * shows the change. Without a copy, or with a zero lifetime, the visit itself reads the database.
  */
 @Component
 class PublicReviewerCopy implements PublicReviewers {
@@ -38,11 +42,17 @@ class PublicReviewerCopy implements PublicReviewers {
 
     private static final Duration RETRY_AFTER_FAILURE = Duration.ofMinutes(1);
 
+    // The JDBC driver sets no read timeout, so a connection that stalls mid-read could otherwise block every later
+    // refresh until a restart.
+    private static final Duration STALLED_REFRESH = Duration.ofMinutes(5);
+
     private static final String EVENT_NAME = "event.name";
 
     private static final String EVENT_OUTCOME = "event.outcome";
 
     private static final String EVENT_DURATION_NANOS = "event.duration";
+
+    private static final String EVENT_REASON = "event.reason";
 
     private static final String REFRESH_EVENT = "catalog.copy_refresh";
 
@@ -52,20 +62,30 @@ class PublicReviewerCopy implements PublicReviewers {
 
     private final Duration lifetime;
 
+    private final Executor background;
+
     private final Object refreshing = new Object();
+
+    private final AtomicReference<@Nullable BackgroundRefresh> backgroundRefresh = new AtomicReference<>();
 
     private final AtomicReference<@Nullable Copy> copy = new AtomicReference<>();
 
+    @Autowired
     PublicReviewerCopy(
         PublicSetQueries queries,
         Clock clock,
         @Value("${revue.public-reviewers.copy-lifetime}") Duration lifetime) {
+        this(queries, clock, lifetime, task -> Thread.ofVirtual().name("reviewer-copy-refresh").start(task));
+    }
+
+    PublicReviewerCopy(PublicSetQueries queries, Clock clock, Duration lifetime, Executor background) {
         if (lifetime.isNegative()) {
             throw new IllegalArgumentException("revue.public-reviewers.copy-lifetime must not be negative");
         }
         this.queries = queries;
         this.clock = clock;
         this.lifetime = lifetime;
+        this.background = background;
     }
 
     @Override
@@ -83,9 +103,18 @@ class PublicReviewerCopy implements PublicReviewers {
         return current().indexedSets();
     }
 
+    @Override
+    public List<Reviewer> reviewers() {
+        return current().reviewers();
+    }
+
     private Copy current() {
         Copy current = copy.get();
         if (current != null && current.servesAt(clock.instant())) {
+            return current;
+        }
+        if (current != null && !lifetime.isZero()) {
+            refreshInBackground(clock.instant());
             return current;
         }
         synchronized (refreshing) {
@@ -96,6 +125,58 @@ class PublicReviewerCopy implements PublicReviewers {
                 copy.set(current);
             }
             return current;
+        }
+    }
+
+    private void refreshInBackground(Instant now) {
+        BackgroundRefresh running = backgroundRefresh.get();
+        if (running != null && now.isBefore(running.startedAt().plus(STALLED_REFRESH))) {
+            return;
+        }
+        var refresh = new BackgroundRefresh(now);
+        if (!backgroundRefresh.compareAndSet(running, refresh)) {
+            return;
+        }
+        if (running != null) {
+            LOG.atWarn()
+                .addKeyValue(EVENT_NAME, REFRESH_EVENT)
+                .addKeyValue(EVENT_OUTCOME, "failure")
+                .addKeyValue(EVENT_DURATION_NANOS, Duration.between(running.startedAt(), now).toNanos())
+                .addKeyValue(EVENT_REASON, "stalled")
+                .addKeyValue("catalog.old_copy_served", true)
+                .log("Public reviewer copy refresh stalled, so another one starts");
+        }
+        boolean started = false;
+        try {
+            background.execute(() -> refreshInBackground(refresh));
+            started = true;
+        } finally {
+            if (!started) {
+                backgroundRefresh.compareAndSet(refresh, null);
+            }
+        }
+    }
+
+    private void refreshInBackground(BackgroundRefresh refresh) {
+        try {
+            Copy current = copy.get();
+            if (current != null && current.servesAt(clock.instant())) {
+                return;
+            }
+            Copy refreshed = refreshed(current, clock.instant());
+            synchronized (refreshing) {
+                if (backgroundRefresh.get() == refresh) {
+                    copy.set(refreshed);
+                    return;
+                }
+            }
+            LOG.atInfo()
+                .addKeyValue(EVENT_NAME, REFRESH_EVENT)
+                .addKeyValue(EVENT_OUTCOME, "unknown")
+                .addKeyValue(EVENT_REASON, "replaced")
+                .log("A stalled reviewer copy refresh finished after another replaced it, so its copy is unused");
+        } finally {
+            backgroundRefresh.compareAndSet(refresh, null);
         }
     }
 
@@ -111,24 +192,33 @@ class PublicReviewerCopy implements PublicReviewers {
                 .addKeyValue("catalog.reviewers", reviewers.size())
                 .log("Public reviewer copy refreshed");
             return fresh;
-        } catch (DataAccessException failure) {
+        } catch (RuntimeException failure) {
+            Instant failedAt = clock.instant();
             Copy kept = lifetime.isZero() ? null : previous;
             LOG.atWarn()
                 .addKeyValue(EVENT_NAME, REFRESH_EVENT)
                 .addKeyValue(EVENT_OUTCOME, "failure")
                 .addKeyValue(EVENT_DURATION_NANOS, System.nanoTime() - started)
-                .addKeyValue("event.reason", failure.getClass().getSimpleName())
-                .addKeyValue("error.cause_type", failure.getMostSpecificCause().getClass().getSimpleName())
+                .addKeyValue(EVENT_REASON, failure.getClass().getSimpleName())
+                .addKeyValue("error.cause_type", causeType(failure))
                 .addKeyValue("catalog.old_copy_served", kept != null)
                 .log("Public reviewer copy refresh failed");
             if (kept == null) {
                 throw failure;
             }
-            return kept.servingUntil(now.plus(RETRY_AFTER_FAILURE));
+            return kept.servingUntil(failedAt.plus(RETRY_AFTER_FAILURE));
         }
     }
 
+    private static String causeType(RuntimeException failure) {
+        return NestedExceptionUtils.getMostSpecificCause(failure).getClass().getSimpleName();
+    }
+
+    private record BackgroundRefresh(Instant startedAt) {
+    }
+
     private record Copy(
+        List<Reviewer> reviewers,
         Map<String, Reviewer> byKey,
         Map<Long, Reviewer> byId,
         List<IndexedSet> indexedSets,
@@ -136,6 +226,7 @@ class PublicReviewerCopy implements PublicReviewers {
 
         static Copy of(List<Reviewer> reviewers, Instant refreshAt) {
             return new Copy(
+                List.copyOf(reviewers),
                 reviewers.stream()
                     .collect(
                         Collectors.toUnmodifiableMap(reviewer -> reviewer.overview().setKey(), Function.identity())),
@@ -150,7 +241,7 @@ class PublicReviewerCopy implements PublicReviewers {
         }
 
         Copy servingUntil(Instant time) {
-            return new Copy(byKey, byId, indexedSets, time);
+            return new Copy(reviewers, byKey, byId, indexedSets, time);
         }
     }
 }
