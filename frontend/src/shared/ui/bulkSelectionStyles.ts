@@ -8,3 +8,7 @@ const rowLayout =
 
 export const bulkSelectionRow = `bulk-selection-row ${rowLayout}`;
 export const bulkSelectAllRow = `bulk-select-all-row ${rowLayout} border-b border-line bg-accent-soft/65 py-2.5 text-support font-semibold text-accent-strong`;
+
+/** Rows skip layout off screen, and reading a scroll position inside one forces it. Closing a phone sheet with 200 rows
+    at 4x CPU took 1,359 ms when it read them and 292 ms without (December 15, 2026). */
+export const outsideBulkSelectionRows = ':not(.bulk-selection-row, .bulk-selection-row *)';

@@ -128,6 +128,16 @@ async function rateShownCard(page: Page, answer: string) {
   await page.getByRole('button', { name: /^Good:/ }).click();
 }
 
+async function waitForSheetToSettle(sheet: Locator) {
+  await sheet.evaluate((dialog) => Promise.all(dialog.getAnimations().map((animation) => animation.finished)));
+}
+
+async function openDeckSelection(page: Page) {
+  await page.getByRole('button', { name: 'Library actions', exact: true }).click();
+  await page.getByRole('button', { name: 'Select decks', exact: true }).click();
+  return page.getByRole('dialog', { name: 'Select decks', exact: true });
+}
+
 async function seedActionDecks(page: Page, origin: string) {
   await registerDeckLearner(page, origin);
   const csrf = await (await page.request.get('/api/v1/auth/csrf')).json();
@@ -612,6 +622,160 @@ test.describe('phone deck rename', () => {
       .toBe(true);
     await expect(rename.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
   });
+
+  test('deck actions sit on the bottom edge and close with a swipe down or a tap above, but not after a name is typed', async ({
+    page,
+    pilot,
+    browserName,
+  }) => {
+    await seedActionDecks(page, pilot.origin);
+    const more = page.getByRole('button', { name: 'More actions for Philippine geography' });
+    const actions = page.getByRole('dialog', { name: 'Philippine geography' });
+    const openActions = async () => {
+      await more.tap();
+      await expect(actions).toBeVisible();
+      await waitForSheetToSettle(actions);
+    };
+    const drag = async (sheet: Locator, distance: number, steps: number) => {
+      const box = (await sheet.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + 12);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2, box.y + 12 + distance, { steps });
+      await page.mouse.up();
+    };
+
+    await openActions();
+    const resting = (await actions.boundingBox())!;
+    expect(resting.x).toBe(0);
+    expect(resting.width).toBe(390);
+    expect(resting.y + resting.height).toBeCloseTo(763, 0);
+
+    await drag(actions, 40, 8);
+    await expect(actions).toBeVisible();
+    await expect.poll(async () => (await actions.boundingBox())!.y).toBeCloseTo(resting.y, 0);
+
+    await drag(actions, 220, 4);
+    await expect(actions).toBeHidden();
+    await expect(more).toBeFocused();
+    await expect(page.locator('.action-sheet-leaving')).toHaveCount(0);
+
+    if (browserName === 'chromium') {
+      await openActions();
+      const touch = await page.context().newCDPSession(page);
+      const heading = (await actions.getByRole('heading').boundingBox())!;
+      const finger = (y: number) => [{ x: heading.x + 20, y }];
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: finger(heading.y + 8) });
+      for (let step = 1; step <= 6; step++) {
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: finger(heading.y + 8 + step * 40),
+        });
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect(actions).toBeHidden();
+    }
+
+    await openActions();
+    const leavingBackdrop = page.evaluate(
+      () =>
+        new Promise<string>((resolve) => {
+          new MutationObserver((_, observer) => {
+            const copy = document.querySelector('.action-sheet-leaving');
+            if (!copy) return;
+            observer.disconnect();
+            resolve(getComputedStyle(copy, '::backdrop').display);
+          }).observe(document.body, { childList: true });
+        }),
+    );
+    await page.mouse.click(195, resting.y / 2);
+    await expect(actions).toBeHidden();
+    expect(await leavingBackdrop).toBe('none');
+
+    await openActions();
+    await actions.getByRole('button', { name: 'Rename', exact: true }).tap();
+    const rename = page.getByRole('dialog', { name: 'Rename deck' });
+    await waitForSheetToSettle(rename);
+    await drag(rename, 220, 4);
+    await expect(rename).toBeHidden();
+
+    await openActions();
+    await actions.getByRole('button', { name: 'Rename', exact: true }).tap();
+    await rename.getByRole('textbox', { name: 'Name', exact: true }).fill('Philippine landmarks');
+    await drag(rename, 220, 4);
+    await page.mouse.click(195, 40);
+    await expect(rename).toBeVisible();
+    await expect(rename.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Philippine landmarks');
+  });
+
+  test('a name typed before the dialog becomes a sheet survives a tap above it', async ({ page, pilot }) => {
+    await seedActionDecks(page, pilot.origin);
+    await page.setViewportSize({ width: 800, height: 390 });
+    await page.getByRole('button', { name: 'More actions for Philippine geography' }).tap();
+    await page.getByRole('button', { name: 'Rename', exact: true }).tap();
+    const rename = page.getByRole('dialog', { name: 'Rename deck' });
+    const name = rename.getByRole('textbox', { name: 'Name', exact: true });
+    await name.fill('Philippine landmarks');
+    await page.setViewportSize({ width: 390, height: 763 });
+    await expect.poll(async () => (await rename.boundingBox())!.width).toBe(390);
+    await page.mouse.click(195, 40);
+    await expect(name).toHaveValue('Philippine landmarks');
+  });
+
+  test('tall Deck settings scroll by touch, and Reviews saves without losing a typed name or closing', async ({
+    page,
+    pilot,
+    browserName,
+  }) => {
+    await seedActionDecks(page, pilot.origin);
+    await page.getByRole('link', { name: 'Open Philippine geography', exact: true }).tap();
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.getByRole('button', { name: 'Deck settings', exact: true }).click();
+    const settings = page.getByRole('dialog', { name: 'Deck settings' });
+    const reviews = settings.getByRole('switch', { name: 'Reviews' });
+    await expect(reviews).toBeVisible();
+    await waitForSheetToSettle(settings);
+    await expect(settings).not.toHaveAttribute('data-sheet-drag');
+    if (browserName === 'chromium') {
+      const touch = await page.context().newCDPSession(page);
+      const finger = (y: number) => [{ x: 284, y }];
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: finger(280) });
+      for (const y of [260, 220, 180, 140]) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: finger(y) });
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect.poll(() => settings.evaluate((sheet) => sheet.scrollTop)).toBeGreaterThan(40);
+    }
+
+    await page.setViewportSize({ width: 390, height: 763 });
+    const name = settings.getByRole('textbox', { name: 'Name', exact: true });
+    async function switchReviews(saved: 'true' | 'false') {
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(
+        '**/api/v1/decks/*/archive',
+        async (route) => {
+          await held;
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      await reviews.press('Space');
+      await expect(reviews).toHaveAttribute('aria-disabled', 'true');
+      await expect(reviews).toBeFocused();
+      await page.mouse.click(195, 20);
+      await expect(page.getByRole('dialog', { name: 'Discard your changes?' })).toHaveCount(0);
+      await expect(settings).toBeVisible();
+      release();
+      await expect(reviews).not.toHaveAttribute('aria-disabled');
+      await expect(reviews).toHaveAttribute('aria-checked', saved);
+    }
+    await switchReviews('false');
+    await name.fill('Philippine landmarks');
+    await switchReviews('true');
+    await expect(name).toHaveValue('Philippine landmarks');
+  });
 });
 
 test.describe('phone card screen scroll containment', () => {
@@ -753,14 +917,16 @@ test('My decks confirms single actions and returns focus to the deck or Library'
   const deletion = page.getByRole('dialog', { name: 'Delete deck?' });
   await expect(deletion).toHaveAccessibleDescription(/You can restore this from Recently deleted for 24 hours\./);
   const keep = deletion.getByRole('button', { name: 'Keep', exact: true });
-  const deleteDeck = deletion.getByRole('button', { name: 'Delete deck', exact: true });
+  const deleteDeck = deletion.getByRole('button', { name: 'Delete', exact: true });
   await expect(keep).toBeFocused();
-  await expect(keep).toHaveCSS('background-color', 'rgb(246, 248, 252)');
+  const [keepBox, deleteBox] = await Promise.all([keep.boundingBox(), deleteDeck.boundingBox()]);
+  expect(keepBox!.width).toBeCloseTo(deleteBox!.width, 0);
+  expect(keepBox!.height).toBeCloseTo(deleteBox!.height, 0);
   await keep.press('Tab');
   await expect(deleteDeck).toBeFocused();
   await expect(deleteDeck).toHaveCSS('outline-color', 'rgb(102, 120, 149)');
   await page.emulateMedia({ contrast: 'more' });
-  await expect(keep).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(keep).toHaveCSS('box-shadow', 'none');
   await expect(deleteDeck).toHaveCSS('box-shadow', 'none');
   await expect(deleteDeck).toHaveCSS('outline-style', 'solid');
   await expect(deleteDeck).not.toHaveCSS('outline-color', 'rgb(102, 120, 149)');
@@ -801,12 +967,12 @@ test.describe('touch and keyboard focus', () => {
 test('My decks keeps the selection through a cancelled or unconfirmed bulk action', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await seedActionDecks(page, pilot.origin);
-  await page.getByRole('button', { name: 'More actions for Philippine geography' }).click();
-  await page.getByRole('button', { name: 'Select more', exact: true }).click();
-  const selection = page.getByRole('dialog', { name: 'Select decks' });
+  const selection = await openDeckSelection(page);
   const geography = selection.getByRole('checkbox', { name: /Philippine geography/ });
   const statistics = selection.getByRole('checkbox', { name: /Statistics basics/ });
-  await expect(geography).toBeChecked();
+  await expect(selection.getByText('0 of 3 selected', { exact: true })).toBeVisible();
+  await expect(selection.getByRole('button', { name: 'Pause', exact: true })).toBeDisabled();
+  await geography.check();
   const all = selection.getByRole('checkbox', { name: 'Select all 3 decks in this view' });
   await expect(all).toHaveJSProperty('indeterminate', true);
   await all.check();
@@ -852,6 +1018,36 @@ test('My decks keeps the selection through a cancelled or unconfirmed bulk actio
   await expect(page.getByRole('link', { name: 'Open Philippine geography', exact: true })).toHaveCount(0);
 });
 
+test('the Library menu drops over the search row with no row looking pressed', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await seedActionDecks(page, pilot.origin);
+  const libraryActions = page.getByRole('button', { name: 'Library actions', exact: true });
+  await libraryActions.click();
+  await expect(libraryActions).toHaveAttribute('aria-expanded', 'true');
+  const select = page.getByRole('button', { name: 'Select decks', exact: true });
+  const recovery = page.getByRole('link', { name: 'Recently deleted', exact: true });
+  await expect(select).toHaveAccessibleDescription('Pause or delete several');
+  await page.mouse.move(0, 0);
+  for (const row of [select, recovery]) {
+    await expect(row).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    const onTop = await row.evaluate((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return [top + 4, (top + bottom) / 2, bottom - 4].every((y) =>
+        element.contains(document.elementFromPoint((left + right) / 2, y)),
+      );
+    });
+    expect(onTop).toBe(true);
+  }
+  await recovery.focus();
+  await page.keyboard.press('Escape');
+  await expect(recovery).toBeHidden();
+  await expect(libraryActions).toBeFocused();
+
+  await page.getByRole('button', { name: 'More actions for Philippine geography' }).click();
+  const menu = page.getByRole('dialog', { name: 'Philippine geography', exact: true });
+  await expect(menu.getByRole('group').getByRole('button')).toHaveText(['Rename', 'Pause', 'Delete']);
+});
+
 test('a long deck confirmation list can be read with the keyboard', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   await registerDeckLearner(page, pilot.origin);
@@ -865,12 +1061,11 @@ test('a long deck confirmation list can be read with the keyboard', async ({ pag
     ).toBeOK();
   }
   await page.goto('/library');
-  await page.getByRole('button', { name: 'More actions for Study deck 1' }).click();
-  await page.getByRole('button', { name: 'Select more', exact: true }).click();
-  const selection = page.getByRole('dialog', { name: 'Select decks' });
+  const selection = await openDeckSelection(page);
   const selectAll = selection.getByRole('checkbox', { name: 'Select all 8 decks in this view' });
   await selectAll.press('Space');
   await expect(selection.getByText('8 of 8 selected', { exact: true })).toBeVisible();
+  await waitForSheetToSettle(selection);
   const firstPosition = (await selectAll.boundingBox())!;
   const checkboxes = selection.getByRole('checkbox');
   for (const checkbox of (await checkboxes.all()).slice(1)) {
@@ -987,9 +1182,8 @@ test('My decks reconciles a lost bulk delete response when the retry is refused'
   await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
   await expect(page.getByRole('link', { name: /Open Library/ })).toBeVisible();
   await page.goto('/library');
-  await page.getByRole('button', { name: 'More actions for Philippine geography' }).click();
-  await page.getByRole('button', { name: 'Select more', exact: true }).click();
-  const selection = page.getByRole('dialog', { name: 'Select decks' });
+  const selection = await openDeckSelection(page);
+  await selection.getByRole('checkbox', { name: /Philippine geography/ }).check();
   await selection.getByRole('checkbox', { name: /Statistics basics/ }).check();
   await selection.getByRole('checkbox', { name: /Cell structure and transport/ }).check();
   await selection.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -1010,14 +1204,15 @@ test('My decks reconciles a lost bulk delete response when the retry is refused'
     }
   });
   const confirmation = page.getByRole('dialog', { name: 'Delete 3 decks?' });
-  await expect(confirmation).toHaveAccessibleDescription(/You can restore this from Recently deleted for 24 hours\./);
-  const submit = confirmation.getByRole('button', { name: 'Delete 3 decks', exact: true });
+  await expect(confirmation).toHaveAccessibleDescription(/You can restore these from Recently deleted for 24 hours\./);
+  const submit = confirmation.getByRole('button', { name: 'Delete', exact: true });
   await submit.click();
   try {
     await expect(confirmation.getByRole('button', { name: 'Deleting…', exact: true })).toBeDisabled();
     const keep = confirmation.getByRole('button', { name: 'Keep', exact: true });
     await expect(keep).toBeDisabled();
-    await expect(keep).toHaveCSS('box-shadow', 'rgb(222, 226, 230) 0px 0px 0px 1px inset');
+    await expect(keep).toHaveCSS('border-top-width', '1px');
+    await expect(keep).toHaveCSS('border-top-style', 'solid');
   } finally {
     releaseFirstDeletion();
   }
@@ -1048,12 +1243,14 @@ test('My decks reconciles a lost bulk delete response when the retry is refused'
 test('bulk Undo reports the decks still restored when it retries a lost response', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await seedActionDecks(page, pilot.origin);
-  await page.getByRole('button', { name: 'More actions for Philippine geography' }).click();
-  await page.getByRole('button', { name: 'Select more', exact: true }).click();
-  const selection = page.getByRole('dialog', { name: 'Select decks' });
+  const selection = await openDeckSelection(page);
+  await selection.getByRole('checkbox', { name: /Philippine geography/ }).check();
   await selection.getByRole('checkbox', { name: /Statistics basics/ }).check();
   await selection.getByRole('button', { name: 'Delete', exact: true }).click();
-  await page.getByRole('button', { name: 'Delete 2 decks', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Delete 2 decks?' })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
 
   const { headerName, token, username } = await (await page.request.get('/api/v1/auth/csrf')).json();
   let waitForRestoreNotice = false;
@@ -1112,7 +1309,7 @@ test('Recently deleted restores a deck after the eight-second Undo toast closes'
   const deleteResponse = page.waitForResponse(
     (response) => response.url().endsWith('/api/v1/decks/deletions') && response.request().method() === 'POST',
   );
-  await page.getByRole('dialog', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete deck' }).click();
+  await page.getByRole('dialog', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
   const deadline = (await (await deleteResponse).json()).deletion.undoUntil;
   const undo = page.getByRole('button', { name: 'Undo', exact: true });
   await expect(undo).toBeVisible();
@@ -1157,6 +1354,9 @@ test('Recently deleted restores a deck after the eight-second Undo toast closes'
   await expect(undo).toHaveCount(0);
   await libraryActions.focus();
   await page.keyboard.press('Enter');
+  const sheet = page.getByRole('dialog', { name: 'Library', exact: true });
+  await expect(sheet.getByRole('button', { name: 'Close Library actions' })).toBeFocused();
+  await expect(sheet.getByRole('button', { name: 'Select decks' })).toHaveCount(0);
   await page.keyboard.press('Tab');
   const recovery = page.getByRole('link', { name: 'Recently deleted', exact: true });
   await expect(recovery).toBeFocused();
@@ -1165,8 +1365,8 @@ test('Recently deleted restores a deck after the eight-second Undo toast closes'
   await expect(libraryActions).toBeFocused();
   await expect(recovery).toHaveCount(0);
   await page.setViewportSize({ width: 768, height: 1024 });
-  await expect(libraryActions).toHaveCount(0);
   await expect(page.getByRole('searchbox')).toHaveCount(0);
+  await libraryActions.press('Enter');
   await expect(recovery).toBeVisible();
   await recovery.press('Enter');
 
@@ -1409,15 +1609,18 @@ test('Recently deleted partial deck restore updates the remaining Undo notice', 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.clock.setFixedTime(new Date());
   await seedActionDecks(page, pilot.origin);
-  await page.getByRole('button', { name: 'More actions for Philippine geography' }).click();
-  await page.getByRole('button', { name: 'Select more', exact: true }).click();
-  const selection = page.getByRole('dialog', { name: 'Select decks' });
+  const selection = await openDeckSelection(page);
+  await selection.getByRole('checkbox', { name: /Philippine geography/ }).check();
   await selection.getByRole('checkbox', { name: /Statistics basics/ }).check();
   await selection.getByRole('button', { name: 'Delete', exact: true }).click();
-  await page.getByRole('button', { name: 'Delete 2 decks', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Delete 2 decks?' })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
   const toast = page.locator('.revue-toast');
   await expect(toast.filter({ hasText: '2 decks deleted.' })).toContainText('Philippine geography and 1 more');
 
+  await page.getByRole('button', { name: 'Library actions' }).click();
   await page.getByRole('link', { name: 'Recently deleted', exact: true }).click();
   await page.getByRole('button', { name: 'Restore 2 decks', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Philippine geography' }).check();
@@ -1462,10 +1665,7 @@ test('Recently deleted restores an individual card after the Undo toast is dismi
   const row = page.locator('[data-card-row]').filter({ hasText: question });
   await row.click();
   await page.getByRole('dialog', { name: question }).getByRole('button', { name: 'Delete', exact: true }).click();
-  await page
-    .getByRole('dialog', { name: 'Delete card?' })
-    .getByRole('button', { name: 'Delete card', exact: true })
-    .click();
+  await page.getByRole('region', { name: 'Delete card?' }).getByRole('button', { name: 'Delete', exact: true }).click();
   const notice = page.locator('[data-toast-viewport]').filter({ hasText: 'Card deleted.' });
   await expect(notice.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
   await notice.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
@@ -1512,7 +1712,7 @@ test('card Undo reports only the pending cards after a lost bulk delete response
   );
   await page
     .getByRole('dialog', { name: 'Delete 2 cards?' })
-    .getByRole('button', { name: 'Delete 2 cards', exact: true })
+    .getByRole('button', { name: 'Delete', exact: true })
     .click();
   await expect(page.getByText('Card deleted.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -1528,7 +1728,7 @@ test('a restored card returns to Deck cards when both Undo responses are lost', 
   const row = page.locator('[data-card-row]').filter({ hasText: question });
   await row.click();
   await page.getByRole('dialog', { name: question }).getByRole('button', { name: 'Delete', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Delete card?' }).getByRole('button', { name: 'Delete card' }).click();
+  await page.getByRole('region', { name: 'Delete card?' }).getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(row).toHaveCount(0);
 
   let replies = 0;
@@ -1828,8 +2028,8 @@ for (const width of [390, 1440]) {
     } else {
       await page.getByRole('button', { name: 'Delete', exact: true }).click();
     }
-    const confirm = page.getByRole(width === 390 ? 'dialog' : 'region', { name: 'Delete card?' });
-    await confirm.getByRole('button', { name: 'Delete card', exact: true }).click();
+    const confirm = page.getByRole('region', { name: 'Delete card?' });
+    await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect.poll(() => replies).toBe(2);
     await expect(confirm).toBeHidden();
     await expect(row).toHaveCount(1);
@@ -1853,10 +2053,7 @@ test('the wide Deck cards pane shows Undo after both delete responses are lost',
     { times: 2 },
   );
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  await page
-    .getByRole('region', { name: 'Delete card?' })
-    .getByRole('button', { name: 'Delete card', exact: true })
-    .click();
+  await page.getByRole('region', { name: 'Delete card?' }).getByRole('button', { name: 'Delete', exact: true }).click();
   const notice = page.locator('.revue-toast').filter({ hasText: 'Card deleted.' });
   await expect(notice.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
   expect(replies).toBe(2);
@@ -2530,9 +2727,8 @@ test('a deck delete retry cannot use a replacement session', async ({ page, cont
     });
     expect(created.status()).toBe(201);
 
-    await page.getByRole('button', { name: 'More actions for Philippine geography' }).click();
-    await page.getByRole('button', { name: 'Select more', exact: true }).click();
-    const selection = page.getByRole('dialog', { name: 'Select decks' });
+    const selection = await openDeckSelection(page);
+    await selection.getByRole('checkbox', { name: /Philippine geography/ }).check();
     await selection.getByRole('checkbox', { name: /Statistics basics/ }).check();
     await selection.getByRole('button', { name: 'Delete', exact: true }).click();
     let originalRequestId: string | null = null;
@@ -2551,7 +2747,10 @@ test('a deck delete retry cannot use a replacement session', async ({ page, cont
         response.request().method() === 'POST' &&
         response.status() === 403,
     );
-    await page.getByRole('button', { name: 'Delete 2 decks', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Delete 2 decks?' })
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
     const refused = await denied;
     expect(originalRequestId).toBeTruthy();
     expect(await refused.request().headerValue('Idempotency-Key')).toBe(originalRequestId);
@@ -2953,20 +3152,23 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
   await expect(secondRow).toBeFocused();
   await page.keyboard.press('Enter');
   const remove = sheet.getByRole('button', { name: 'Delete', exact: true });
-  const confirm = page.getByRole('dialog', { name: 'Delete card?' });
+  const confirm = page.getByRole('region', { name: 'Delete card?' });
   await remove.press('Enter');
-  await expect(
-    confirm.getByText('You can restore this card and its review progress from Recently deleted for 24 hours.'),
-  ).toBeVisible();
-  const keep = confirm.getByRole('button', { name: 'Keep card', exact: true });
-  const deleteCard = confirm.getByRole('button', { name: 'Delete card', exact: true });
+  await expect(confirm.getByText('This removes the card and its review progress.')).toBeVisible();
+  await expect(confirm.getByText('You can restore this from Recently deleted for 24 hours.')).toBeVisible();
+  const keep = confirm.getByRole('button', { name: 'Keep', exact: true });
+  const deleteCard = confirm.getByRole('button', { name: 'Delete', exact: true });
   const deleteFontSize = await deleteCard.evaluate((button) => getComputedStyle(button).fontSize);
   await expect(keep).toHaveCSS('font-size', deleteFontSize);
+  const [keepBox, deleteBox] = await Promise.all([keep.boundingBox(), deleteCard.boundingBox()]);
+  expect(keepBox!.width).toBeCloseTo(deleteBox!.width, 0);
+  expect(keepBox!.height).toBeCloseTo(deleteBox!.height, 0);
   await expect(sheet).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(confirm).toBeHidden();
   await expect(remove).toBeFocused();
   await remove.press('Enter');
-  await expect(confirm.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
+  await expect(keep).toBeFocused();
   await page.clock.install();
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
   try {
@@ -2993,7 +3195,7 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
     await page.clock.resume();
   }
   await page.keyboard.press('Tab');
-  await expect(confirm.getByRole('button', { name: 'Delete card', exact: true })).toBeFocused();
+  await expect(deleteCard).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByText('Card deleted.', { exact: true })).toBeVisible();
   await expect(sheet).toBeHidden();
@@ -3012,7 +3214,7 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
     .getByRole('dialog', { name: 'Fourth question' })
     .getByRole('button', { name: 'Delete', exact: true })
     .press('Enter');
-  await confirm.getByRole('button', { name: 'Delete card', exact: true }).press('Enter');
+  await confirm.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
   await expect(fourthRow).toHaveCount(0);
   await expect(thirdRow).toBeFocused();
 
@@ -3027,7 +3229,7 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
   await search.fill('Wrong handout');
   await page.getByRole('link', { name: 'Open Wrong handout', exact: true }).click();
   await chooseFromMoreActions(page, 'Deck settings');
-  const deleteDeck = page.getByRole('button', { name: 'Delete', exact: true });
+  const deleteDeck = page.getByRole('button', { name: 'Delete deck', exact: true });
   await deleteDeck.click();
   const confirmation = page.getByRole('region', { name: 'Delete deck?' });
   const keepDeck = confirmation.getByRole('button', { name: 'Keep', exact: true });
@@ -3086,8 +3288,8 @@ for (const change of ['removes the next card', 'appends a new card'] as const) {
       .getByRole('dialog', { name: target })
       .getByRole('button', { name: 'Delete', exact: true })
       .press('Enter');
-    const confirmation = page.getByRole('dialog', { name: 'Delete card?' });
-    await expect(confirmation.getByRole('button', { name: 'Keep card' })).toBeFocused();
+    const confirmation = page.getByRole('region', { name: 'Delete card?' });
+    await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
 
     const other = await page.context().newPage();
     try {
@@ -3122,22 +3324,8 @@ for (const change of ['removes the next card', 'appends a new card'] as const) {
         : [/^First question/, /^Second question/, /^Third question/, /^Fourth question/, /^Fifth question/],
     );
 
-    if (!removesNext) {
-      await page.route(
-        '**/cards/deletions',
-        async (route) => {
-          const committed = await route.fetch();
-          expect(committed.ok()).toBe(true);
-          await route.abort('failed');
-        },
-        { times: 2 },
-      );
-      await page.route('**/cards/deletions/*', (route) => route.fulfill({ status: 503 }), { times: 1 });
-      await page.route('**/cards/bulk-delete/check', (route) => route.fulfill({ status: 503 }), { times: 1 });
-    }
-    await confirmation.getByRole('button', { name: 'Delete card', exact: true }).press('Enter');
+    await confirmation.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
     await expect(targetRow).toHaveCount(0);
-    if (!removesNext) await confirmation.getByRole('button', { name: 'Check again', exact: true }).click();
     await expect(rows.filter({ hasText: next })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog', { name: next }).getByRole('heading', { name: next })).toBeFocused();
@@ -3158,7 +3346,7 @@ test('a failed card deletion keeps its confirmation, and Escape returns focus', 
   await page.locator('[data-card-row]').filter({ hasText: 'Why does a plant bend' }).click();
   const card = page.getByRole('dialog', { name: 'Why does a plant bend toward a window?' });
   const remove = card.getByRole('button', { name: 'Delete', exact: true });
-  const confirmation = page.getByRole('dialog', { name: 'Delete card?' });
+  const confirmation = card.getByRole('region', { name: 'Delete card?' });
   let rejectDelete = () => {};
   const allowReply = new Promise<void>((resolve) => {
     rejectDelete = resolve;
@@ -3172,56 +3360,59 @@ test('a failed card deletion keeps its confirmation, and Escape returns focus', 
 
   try {
     await remove.click();
-    await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
+    const keep = confirmation.getByRole('button', { name: 'Keep', exact: true });
+    await expect(keep).toBeFocused();
+    await expect(card.getByRole('button', { name: 'Edit card', exact: true })).toBeHidden();
     expect(deleteRequests).toBe(0);
-    await confirmation.getByRole('button', { name: 'Delete card', exact: true }).click();
-    await expect(confirmation.getByRole('button', { name: 'Deleting…' })).toBeDisabled();
+    await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(confirmation.getByRole('button', { name: 'Deleting…' })).toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Escape');
     await expect(confirmation).toBeVisible();
     rejectDelete();
-    const unchanged = 'The cards are still here. You can try deleting them again.';
-    await expect(confirmation.getByRole('status').filter({ hasText: unchanged })).toHaveText(unchanged);
-    await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeEnabled();
+    await expect(confirmation.getByRole('alert')).toContainText('We couldn’t confirm the change.');
+    await expect(keep).not.toHaveAttribute('aria-disabled', 'true');
     expect(await confirmation.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(
       await confirmation.evaluate((element) => element.clientWidth),
     );
     expect(deleteRequests).toBe(2);
-    await page.keyboard.press('Escape');
+    await keep.press('Escape');
     await expect(confirmation).toBeHidden();
     await expect(remove).toBeFocused();
-    await expect(
-      page
-        .getByRole('dialog', { name: 'Why does a plant bend toward a window?' })
-        .getByText('It grows toward the light.'),
-    ).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Edit card', exact: true })).toBeVisible();
+    await expect(card.getByText('It grows toward the light.')).toBeVisible();
   } finally {
     rejectDelete();
   }
 });
 
 for (const status of [401, 405]) {
-  test(`an unknown deletion with a ${status} check gives the card dialog a recovery action`, async ({
+  test(`an unknown deletion with a ${status} check gives the selected-cards dialog a recovery action`, async ({
     page,
     pilot,
     context,
   }) => {
     await page.setViewportSize({ width: 390, height: 763 });
     await registerDeckLearner(page, pilot.origin);
-    await createDeckWithCard(page, 'Recovery', 'What does a root grow toward?', 'Water');
-    await page.locator('[data-card-row]').filter({ hasText: 'What does a root' }).click();
-    await page.getByRole('button', { name: 'Delete', exact: true }).click();
-    const confirmation = page.getByRole('dialog', { name: 'Delete card?' });
+    const id = await seedDeckCards(page, pilot.origin, 'Recovery', [
+      { question: 'What does a root grow toward?', answer: 'Water' },
+      { question: 'What does a leaf turn toward?', answer: 'The light' },
+    ]);
+    await page.goto(`/library/decks/${id}`);
+    await chooseFromMoreActions(page, 'Select cards');
+    await page.getByRole('checkbox', { name: /Select all 2 cards/ }).check();
+    await page.getByRole('button', { name: 'Delete 2 cards', exact: true }).click();
+    const confirmation = page.getByRole('dialog', { name: 'Delete 2 cards?' });
     await page.route('**/cards/deletions', (route) => route.fulfill({ status: 503 }));
     await page.route('**/cards/bulk-delete/check', async (route) => {
       if (status === 401) await context.clearCookies();
       await route.fulfill({ status });
     });
-    await confirmation.getByRole('button', { name: 'Delete card', exact: true }).click();
+    await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
     if (status === 401) {
       await expect(page).toHaveURL(/\/sign-in\?/);
     } else {
       await expect(confirmation.getByRole('button', { name: 'Go to Today' })).toBeVisible();
-      await expect(confirmation.getByRole('button', { name: 'Delete card' })).toBeDisabled();
+      await expect(confirmation.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
       await expect(confirmation.getByRole('button', { name: 'Check again' })).toHaveCount(0);
     }
   });
@@ -3273,18 +3464,18 @@ test('a session check on a phone hides the delete confirmation, then brings back
   await createDeckWithCard(page, 'Session checks', 'What does a leaf turn toward?', 'The light');
   const sessionChecks = await holdSessionChecks(page);
   const cardScreen = page.getByRole('dialog', { name: 'What does a leaf turn toward?' });
-  const confirmation = page.getByRole('dialog', { name: 'Delete card?' });
+  const confirmation = page.getByRole('region', { name: 'Delete card?' });
   try {
     await page.locator('[data-card-row]').filter({ hasText: 'What does a leaf' }).click();
     const remove = cardScreen.getByRole('button', { name: 'Delete', exact: true });
     await remove.click();
-    await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
+    await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
     await sessionChecks.start();
     await expect(confirmation).toBeHidden();
     await expect(cardScreen).toBeHidden();
     sessionChecks.finish();
-    await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
-    await confirmation.getByRole('button', { name: 'Keep card', exact: true }).click();
+    await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
+    await confirmation.getByRole('button', { name: 'Keep', exact: true }).click();
     await expect(remove).toBeFocused();
     await expect(cardScreen.getByText('The light', { exact: true })).toBeVisible();
     await cardScreen.getByRole('button', { name: 'Back to cards' }).click();
@@ -3309,12 +3500,12 @@ test('a session check beside the side pane hides the delete confirmation and the
     await page.locator('[data-card-row]').filter({ hasText: 'What does a root' }).click();
     const remove = pane.getByRole('button', { name: 'Delete', exact: true });
     await remove.click();
-    await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
+    await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
     await sessionChecks.start();
     await expect(confirmation).toBeHidden();
     sessionChecks.finish();
-    await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
-    await confirmation.getByRole('button', { name: 'Keep card', exact: true }).click();
+    await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
+    await confirmation.getByRole('button', { name: 'Keep', exact: true }).click();
     await expect(remove).toBeFocused();
 
     await pane.getByRole('button', { name: 'Edit card', exact: true }).click();
@@ -3332,6 +3523,50 @@ test('a session check beside the side pane hides the delete confirmation and the
   }
 });
 
+test('the discard prompt stays on top of phone Deck settings after a session check and a turned phone', async ({
+  page,
+  pilot,
+}) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await registerDeckLearner(page, pilot.origin);
+  await createDeckWithCard(page, 'Session checks', 'What does a root grow toward?', 'Water');
+  await page.getByRole('link', { name: 'Back to Library', exact: true }).click();
+  await page.getByRole('link', { name: 'Open Session checks', exact: true }).click();
+  const sessionChecks = await holdSessionChecks(page);
+  const settings = page.getByRole('dialog', { name: 'Deck settings' });
+  const prompt = page.getByRole('dialog', { name: 'Discard your changes?' });
+  const keepEditing = prompt.getByRole('button', { name: 'Keep editing' });
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  try {
+    await chooseFromMoreActions(page, 'Deck settings');
+    await name.fill('Botany finals');
+    await settings.getByRole('button', { name: 'Close deck settings' }).click();
+    await expect(keepEditing).toBeFocused();
+    await sessionChecks.start();
+    await expect(prompt).toBeHidden();
+    sessionChecks.finish();
+    await expect(keepEditing).toBeFocused();
+    await page.goBack();
+    await expect(keepEditing).toBeFocused();
+    await keepEditing.click();
+    await expect(prompt).toBeHidden();
+    await expect(settings).toBeVisible();
+    await expect(name).toHaveValue('Botany finals');
+  } finally {
+    sessionChecks.finish();
+  }
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(settings).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close deck settings' }).click();
+  await expect(keepEditing).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 763 });
+  await keepEditing.click();
+  await expect(prompt).toBeHidden();
+  await expect(settings).toBeVisible();
+  await expect(name).toHaveValue('Botany finals');
+});
+
 test('a desktop delete confirmation cannot delete a newer card revision', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await registerDeckLearner(page, pilot.origin);
@@ -3342,7 +3577,7 @@ test('a desktop delete confirmation cannot delete a newer card revision', async 
   const pane = page.getByRole('region', { name: 'Selected card' });
   await pane.getByRole('button', { name: 'Delete', exact: true }).click();
   const confirmation = page.getByRole('region', { name: 'Delete card?' });
-  await expect(confirmation.getByRole('button', { name: 'Keep card' })).toBeFocused();
+  await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
 
   const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
   const edited = await page.request.patch(`/api/v1/cards/${originalCard.id}`, {
@@ -3350,13 +3585,13 @@ test('a desktop delete confirmation cannot delete a newer card revision', async 
     data: { question: originalCard.question, answer: 'Moist soil' },
   });
   await expect(edited).toBeOK();
-  await confirmation.getByRole('button', { name: 'Delete card', exact: true }).click();
+  await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
 
   await expect(confirmation.getByRole('alert')).toContainText('This card changed in another tab.');
   expect((await (await page.request.get(path)).json()).items).toMatchObject([
     { id: originalCard.id, answer: 'Moist soil', contentVersion: originalCard.contentVersion + 1 },
   ]);
-  await confirmation.getByRole('button', { name: 'Keep card' }).click();
+  await confirmation.getByRole('button', { name: 'Keep', exact: true }).click();
   await expect(pane.getByText('Moist soil', { exact: true })).toBeVisible();
 });
 
@@ -3386,7 +3621,7 @@ test('deck settings protect a name and a delete confirmation from a newer rename
   await settings.click();
   await page.getByRole('region', { name: 'Delete deck', exact: true }).getByRole('button', { name: 'Delete' }).click();
   const confirmation = page.getByRole('region', { name: 'Delete deck?' });
-  await expect(confirmation.getByText('This removes “Biology”, its cards, and review history.')).toBeVisible();
+  await expect(confirmation.getByText('This removes the deck, its cards, and review history.')).toBeVisible();
   await rename('Life science');
   await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
 
@@ -3420,14 +3655,16 @@ test('wide empty deck settings sit beside the first-card actions', async ({ page
     paste.boundingBox(),
     pane.boundingBox(),
     settings.boundingBox(),
-    pane.getByRole('button', { name: 'Delete', exact: true }).boundingBox(),
+    pane.getByRole('button', { name: 'Delete deck', exact: true }).boundingBox(),
   ]);
   expect(addBounds!.x + addBounds!.width).toBeLessThan(paneBounds!.x);
   expect(addBounds!.y).toBeCloseTo(paneBounds!.y, 0);
   expect(pasteBounds!.x).toBeCloseTo(addBounds!.x, 0);
   expect(pasteBounds!.y).toBeGreaterThan(addBounds!.y);
   expect(settingsBounds!.x + settingsBounds!.width).toBeCloseTo(paneBounds!.x + paneBounds!.width, 0);
-  expect(deleteBounds!.width).toBeLessThan(paneBounds!.width / 2);
+  expect(deleteBounds!.x).toBeGreaterThan(paneBounds!.x);
+  expect(deleteBounds!.x + deleteBounds!.width).toBeLessThan(paneBounds!.x + paneBounds!.width);
+  expect(deleteBounds!.width).toBeGreaterThan(paneBounds!.width / 2);
 
   await pane.getByRole('button', { name: 'Close deck settings' }).click();
   await expect(settings).toBeFocused();
@@ -3769,7 +4006,7 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
           }
           await remove.press('Enter');
           await expect(
-            page.getByRole('dialog', { name: 'Delete card?' }).getByRole('button', { name: 'Keep card' }),
+            page.getByRole('region', { name: 'Delete card?' }).getByRole('button', { name: 'Keep', exact: true }),
           ).toBeFocused();
           await page.keyboard.press('Escape');
           await expect(remove).toBeFocused();
@@ -3781,7 +4018,7 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
           await remove.focus();
           await remove.press('Enter');
           const confirmation = page.getByRole('region', { name: 'Delete card?' });
-          await expect(confirmation.getByRole('button', { name: 'Keep card', exact: true })).toBeFocused();
+          await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
           const visibleAnswer = (await answer.boundingBox())!;
           expect((await confirmation.boundingBox())!.y).toBeGreaterThanOrEqual(visibleAnswer.y + visibleAnswer.height);
           await page.keyboard.press('Escape');
@@ -3791,19 +4028,16 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
         if (!wide) await page.getByRole('button', { name: 'More actions', exact: true }).click();
         await page.getByRole('button', { name: 'Deck settings', exact: true }).click();
         await expect(page.getByRole('heading', { name: 'Deck settings' })).toBeFocused();
-        const sheet = page.getByRole('dialog', { name: 'Deck settings' });
-        if (await sheet.count()) {
-          const [bar, body] = await sheet
-            .locator(':scope > div')
-            .evaluateAll((regions) => regions.map((region) => getComputedStyle(region).paddingLeft));
-          expect(bar).toBe(body);
-        }
         await expect(page.getByRole('button', { name: 'Save name', exact: true })).toHaveCount(0);
-        const deleteButton = await page.getByRole('button', { name: 'Delete', exact: true }).boundingBox();
-        expect(deleteButton!.height, `Delete height at ${label}`).toBeGreaterThanOrEqual(48);
+        for (const name of ['Delete deck', 'Reviews']) {
+          const row = await page
+            .getByRole(name === 'Reviews' ? 'switch' : 'button', { name, exact: true })
+            .boundingBox();
+          expect(row!.height, `${name} height at ${label}`).toBeGreaterThanOrEqual(48);
+        }
         await page
           .getByRole(wide ? 'region' : 'dialog', { name: 'Deck settings' })
-          .getByRole('button', { name: wide ? 'Close deck settings' : 'Back to cards', exact: true })
+          .getByRole('button', { name: 'Close deck settings', exact: true })
           .click();
         await expect(
           page.getByRole('button', { name: wide ? 'Deck settings' : 'More actions', exact: true }),
@@ -3813,16 +4047,30 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
         const title = page.locator('[data-slot="front"] h3');
         await expect(title).toBeVisible();
         expect(await title.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+        const titleRunsUnderMore = await title.evaluate((element) => {
+          const more = element.closest('article')!.querySelector('.deck-more-actions')!.getBoundingClientRect();
+          const text = document.createRange();
+          text.selectNodeContents(element);
+          return [...text.getClientRects()].some(
+            (line) =>
+              line.right > more.left &&
+              line.left < more.right &&
+              line.bottom > more.top + 2 &&
+              line.top < more.bottom - 2,
+          );
+        });
+        expect(titleRunsUnderMore, `title under More at ${label}`).toBe(false);
         if (label === 'enlarged') {
           const more = page.getByRole('button', { name: `More actions for ${deckTitle}`, exact: true });
           await more.press('Enter');
           const closeMenu = page.getByRole('button', { name: 'Close deck actions', exact: true });
           await expect(closeMenu).toBeFocused();
           await expect(closeMenu).toHaveCSS('width', '48px');
-          await page.getByRole('button', { name: 'Select more', exact: true }).click();
-          const selection = page.getByRole('dialog', { name: 'Select decks', exact: true });
+          await page.keyboard.press('Escape');
+          await expect(more).toBeFocused();
+          const selection = await openDeckSelection(page);
           await expect(selection.getByRole('button', { name: 'Close deck selection' })).toHaveCSS('width', '48px');
-          const count = selection.getByText('1 of 1 selected', { exact: true });
+          const count = selection.getByText('0 of 1 selected', { exact: true });
           expect(
             await count.evaluate((element) => {
               const text = document.createRange();
@@ -3831,7 +4079,7 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
             }),
           ).toBe(1);
           await page.keyboard.press('Escape');
-          await expect(more).toBeFocused();
+          await expect(page.getByRole('button', { name: 'Library actions', exact: true })).toBeFocused();
         }
       }
       if (screen === 'new-deck') {
@@ -4826,10 +5074,11 @@ test('a deck with paused reviews stays in Library and its reviews come back afte
   await expect(page.getByRole('link', { name: 'Continue', exact: true })).toBeVisible();
   await page.goto(url);
   await chooseFromMoreActions(page, 'Deck settings');
-  await page.getByRole('button', { name: 'Pause reviews' }).click();
-  await expect(page.getByText('Deck paused.', { exact: true })).toBeVisible();
+  const reviews = page.getByRole('switch', { name: 'Reviews' });
+  await reviews.click();
+  await expect(reviews).toHaveAttribute('aria-checked', 'false');
+  await expect(reviews).toHaveAccessibleDescription('Paused. Your cards and study progress are kept.');
   await expect(page.getByRole('link', { name: 'Start review' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Resume reviews' })).toHaveText('Resume');
   await page.goto('/today');
   await expect(page.getByRole('heading', { name: 'No cards to review yet' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Continue', exact: true })).toHaveCount(0);
@@ -4849,17 +5098,19 @@ test('a deck with paused reviews stays in Library and its reviews come back afte
     }, scale);
     if (width < 640) await page.getByRole('button', { name: 'More actions', exact: true }).click();
     await page.getByRole('button', { name: 'Deck settings' }).click();
-    const restore = page.getByRole('group', { name: 'Deck settings' }).getByRole('button', { name: 'Resume reviews' });
+    const restore = page.getByRole('group', { name: 'Deck settings' }).getByRole('switch', { name: 'Reviews' });
     await restore.focus();
     await expect(restore).toBeFocused();
     await restore.scrollIntoViewIfNeeded();
     await expect(restore).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({ path: info.outputPath('archive-settings-' + width + '.png') });
-    if (width === 1280) await page.getByRole('button', { name: 'Close deck settings' }).click();
-    else await page.keyboard.press('Enter');
+    if (width < 640) {
+      await page.keyboard.press('Enter');
+      await expect(restore).toHaveAttribute('aria-checked', 'true');
+    }
+    await page.getByRole('button', { name: 'Close deck settings' }).click();
   }
-  await expect(page.getByText('Deck resumed.', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Start review' }).click();
   await expect(page.getByRole('heading', { name: 'Second question' })).toBeVisible();
 });
@@ -4877,9 +5128,7 @@ test('pausing and resuming reviews protect settings while pending and survive a 
   const review = page.getByRole('link', { name: 'Start review', exact: true });
   await chooseFromMoreActions(page, 'Deck settings');
   for (const archived of [true, false]) {
-    const action = page
-      .getByRole('group', { name: 'Deck settings' })
-      .getByRole('button', { name: archived ? 'Pause reviews' : 'Resume reviews', exact: true });
+    const action = page.getByRole('group', { name: 'Deck settings' }).getByRole('switch', { name: 'Reviews' });
     let release!: () => void;
     const confirmation = new Promise<void>((resolve) => {
       release = resolve;
@@ -4903,19 +5152,15 @@ test('pausing and resuming reviews protect settings while pending and survive a 
       await action.click();
       expect(await committed).toBe(204);
       await expect(page.getByLabel('Name', { exact: true })).toBeDisabled();
-      await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
+      await expect(action).toHaveAttribute('aria-checked', String(!archived));
+      await expect(page.getByRole('button', { name: 'Delete deck', exact: true })).toBeDisabled();
     } finally {
       release();
     }
-    await expect(page.getByText(archived ? 'Deck paused.' : 'Deck resumed.', { exact: true })).toBeVisible();
     await expect(page.getByRole('alert')).toContainText('Couldn’t refresh');
     await expect(review).toHaveCount(archived ? 0 : 1);
-    await chooseFromMoreActions(page, 'Deck settings');
-    await expect(
-      page
-        .getByRole('group', { name: 'Deck settings' })
-        .getByRole('button', { name: archived ? 'Resume reviews' : 'Pause reviews' }),
-    ).toBeVisible();
+    await expect(action).toHaveAttribute('aria-checked', String(!archived));
+    await expect(action).toBeEnabled();
     await page.unroute('**/api/v1/decks/*/cards*');
   }
 });
@@ -4992,8 +5237,10 @@ test('Library keeps paused decks under Paused at every width and returns a resum
   }
   await page.getByRole('link', { name: 'Open ' + pastBiology }).click();
   await page.getByRole('button', { name: 'Deck settings' }).click();
-  await page.getByRole('group', { name: 'Deck settings' }).getByRole('button', { name: 'Resume reviews' }).click();
-  await expect(page.getByText('Deck resumed.', { exact: true })).toBeVisible();
+  const reviews = page.getByRole('group', { name: 'Deck settings' }).getByRole('switch', { name: 'Reviews' });
+  await reviews.click();
+  await expect(reviews).toHaveAttribute('aria-checked', 'true');
+  await expect(reviews).toBeEnabled();
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   const decks = page.getByRole('region', { name: 'My decks' });
   await expect(decks.getByRole('button', { name: 'Active 3' })).toHaveAttribute('aria-pressed', 'true');
@@ -5012,7 +5259,7 @@ test('a browser without randomUUID can delete and restore a deck', async ({ page
   await page.getByRole('dialog', { name: 'Philippine geography' }).getByRole('button', { name: 'Delete' }).click();
   const confirmation = page.getByRole('dialog', { name: 'Delete deck?' });
   await expect(confirmation).toBeVisible();
-  await confirmation.getByRole('button', { name: 'Delete deck', exact: true }).click();
+  await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
   const notice = page.locator('.revue-toast').filter({ hasText: 'Deck deleted.' });
   await notice.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByText('Deck restored.', { exact: true })).toBeVisible();

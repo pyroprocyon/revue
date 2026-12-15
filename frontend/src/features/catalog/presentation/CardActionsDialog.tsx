@@ -8,20 +8,26 @@ import { deckKeys } from '../../../shared/cache/queryKeys';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { randomUuid } from '../../../shared/randomUuid';
 import { useStillMounted } from '../../../shared/ui/useStillMounted';
-import { destructiveGlassOutlineButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import {
+  destructiveChoiceButton,
+  destructiveGlassOutlineButton,
+  secondaryButton,
+} from '../../../shared/ui/buttonStyles';
+import { DeckUndoWindow } from './DeckUndoWindow';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { bulkSelectionRow, bulkSelectionRows } from '../../../shared/ui/bulkSelectionStyles';
 import { ConfirmationDialogContent } from '../../../shared/ui/ConfirmationDialogContent';
 import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
 import { BulkSelectAll, type SelectionScope } from '../../../shared/ui/BulkSelectionControls';
 import { BulkSelectionLayout } from './BulkSelectionParts';
-import { DeckActionMenuHeading, DeckActionModal, deckActionMenuDivider, deckActionMenuRow } from './DeckActionModal';
+import { ActionGroup, ActionRow } from './ActionRows';
+import { DeckActionCloseButton, DeckActionModal } from './DeckActionModal';
 import { DeckWriteProblem } from './DeckWriteProblem';
 import { useDeckGateway } from './DeckProvider';
 import { removeCachedCards, useDeckWrite, type DeckWriteState } from './useDecks';
 
 export type CardActionItem = { id: string; question: string };
-export type CardActionOpening = { id: string | null; trigger: HTMLElement; confirmDelete?: boolean };
+export type CardActionOpening = { id: string | null; trigger: HTMLElement };
 
 type BaseActions = Readonly<{
   opening: CardActionOpening;
@@ -186,10 +192,12 @@ function CardActionsDialog({
 }: DialogProps) {
   const titleId = useId();
   const descriptionId = useId();
-  const listView = opening.id === null ? 'select' : 'menu';
-  const [view, setView] = useState<'menu' | 'select' | 'confirm'>(opening.confirmDelete ? 'confirm' : listView);
+  const undoWindowId = useId();
+  const startView = opening.id === null ? 'select' : 'menu';
+  const [view, setView] = useState<'menu' | 'select' | 'confirm'>(startView);
+  const [from, setFrom] = useState<'menu' | 'select'>(startView);
   const [selected, setSelected] = useState(() => new Set(opening.id === null ? [] : [opening.id]));
-  const [from, setFrom] = useState<'menu' | 'select'>('select');
+  const restoreNoteId = preview ? '' : ` ${undoWindowId}`;
   const menuCard = cards.find((card) => card.id === opening.id);
   const targets = cards.filter((card) => selected.has(card.id));
   const saving = writeState?.status === 'saving';
@@ -199,11 +207,12 @@ function CardActionsDialog({
   const actionLabel = `${action} ${cardCountLabel(targets.length)}`;
   const single = targets.length === 1;
   const confirmationLabel = single ? `${action} card` : actionLabel;
-
-  const keepLabel = single ? 'Keep card' : 'Keep cards';
+  // A paste preview leaves cards out of an import, which isn't a deletion, so it keeps its own labels.
+  const previewKeepLabel = single ? 'Keep card' : 'Keep cards';
+  const keepLabel = preview ? previewKeepLabel : 'Keep';
   const deleteDescription = single
-    ? 'You can restore this card and its review progress from Recently deleted for 24 hours.'
-    : 'You can restore these cards and their review progress from Recently deleted for 24 hours.';
+    ? 'This removes the card and its review progress.'
+    : 'This removes the selected cards and their review progress.';
   const removeDescription = single
     ? 'This card will be left out of this import. You can undo this.'
     : 'These cards will be left out of this import. You can undo this.';
@@ -216,7 +225,7 @@ function CardActionsDialog({
 
   function back() {
     if (saving || checking) return;
-    if (view === 'confirm' && !blocked && !opening.confirmDelete) setView(from);
+    if (view === 'confirm' && !blocked) setView(from);
     else onClose();
   }
 
@@ -232,37 +241,36 @@ function CardActionsDialog({
   return (
     <DeckActionModal
       headingId={titleId}
-      descriptionId={view === 'confirm' ? descriptionId : undefined}
+      descriptionId={view === 'confirm' ? `${descriptionId}${restoreNoteId}` : undefined}
       view={view}
       onBack={back}
+      onCloseGesture={onClose}
+      saving={saving || checking}
     >
       {view === 'menu' && (
         <>
           <h2 id={titleId} className="sr-only">
             Card actions
           </h2>
-          <DeckActionMenuHeading layout="card" closeLabel="Close card actions" onClose={onClose}>
-            <p className="min-w-0 self-center text-body font-bold wrap-anywhere">{questionOf(menuCard)}</p>
-          </DeckActionMenuHeading>
+          <div className="flex items-center justify-between gap-3 pb-2 pl-2">
+            <p className="min-w-0 text-body font-bold tracking-tight wrap-anywhere">{questionOf(menuCard)}</p>
+            <DeckActionCloseButton label="Close card actions" onClose={onClose} />
+          </div>
           {menuCard && (
-            <div className="mt-2 grid gap-1">
-              <button type="button" onClick={() => onEdit(menuCard.id)} className={deckActionMenuRow.card}>
-                <Pencil aria-hidden="true" className="size-4 shrink-0" /> Edit card
-              </button>
-              <button type="button" onClick={() => setView('select')} className={deckActionMenuRow.card}>
-                <SquareCheck aria-hidden="true" className="size-4 shrink-0" /> Select more
-              </button>
-              <div className={`${deckActionMenuDivider} pt-1`}>
-                <button
-                  type="button"
+            <>
+              <ActionGroup>
+                <ActionRow icon={Pencil} label="Edit card" onClick={() => onEdit(menuCard.id)} />
+                <ActionRow icon={SquareCheck} label="Select more" onClick={() => setView('select')} />
+              </ActionGroup>
+              <ActionGroup>
+                <ActionRow
+                  icon={Trash2}
+                  label={preview ? 'Remove from import' : 'Delete card'}
+                  destructive
                   onClick={() => (preview ? onRemove([menuCard.id]) : confirm('menu'))}
-                  className={`${deckActionMenuRow.card} w-full text-missed`}
-                >
-                  <Trash2 aria-hidden="true" className="size-4 shrink-0" />
-                  {preview ? 'Remove from import' : 'Delete card'}
-                </button>
-              </div>
-            </div>
+                />
+              </ActionGroup>
+            </>
           )}
         </>
       )}
@@ -291,18 +299,24 @@ function CardActionsDialog({
             <li key={card.id}>{questionOf(card)}</li>
           ))}
           density="compact"
-          cancel={{ label: blocked ? 'Close' : keepLabel, disabled: saving || checking, onClick: back }}
+          cancel={{
+            label: blocked ? 'Close' : keepLabel,
+            disabled: saving || checking,
+            onClick: back,
+          }}
           confirmAction={
             <button
               type="button"
               disabled={saving || blocked || targets.length !== selected.size || targets.length === 0}
               onClick={() => onRemove(targets.map(({ id }) => id))}
-              className={destructiveGlassOutlineButton}
+              className={preview ? destructiveGlassOutlineButton : destructiveChoiceButton}
             >
-              {saving ? 'Deleting…' : confirmationLabel}
+              {!preview && <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />}
+              {deleteButtonLabel(saving, Boolean(preview), confirmationLabel)}
             </button>
           }
         >
+          {!preview && <DeckUndoWindow id={undoWindowId} many={!single} />}
           <CardDeletionProblem state={writeState} checkState={checkState} onCheck={onCheck} />
         </ConfirmationDialogContent>
       )}
@@ -434,6 +448,11 @@ function CardDeletionProblem({
     );
   }
   return state && <DeckWriteProblem state={state} />;
+}
+
+function deleteButtonLabel(saving: boolean, preview: boolean, previewLabel: string) {
+  if (saving) return 'Deleting…';
+  return preview ? previewLabel : 'Delete';
 }
 
 function questionOf(card: CardActionItem | undefined) {

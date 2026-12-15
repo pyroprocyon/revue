@@ -11,7 +11,7 @@ export function DeferredSavedReviewerActions(props: SavedReviewerActionsProps) {
   if (actions && 'component' in actions) return <actions.component {...props} />;
   return (
     <DeckActionLoading
-      title={props.reviewer.title}
+      title={props.reviewer?.title ?? 'Select reviewers'}
       message={actions ? 'Reviewer actions couldn’t load. Reload Revue and try again.' : 'Loading reviewer actions…'}
       onClose={props.onClose}
       saved

@@ -1180,12 +1180,227 @@
   max-height: calc(var(--keyboard-viewport-height) - var(--keyboard-dialog-top-gap) - 1rem);
 }
 
-.deck-actions-heading {
+@media (width < 40rem) {
+  .deck-actions-dialog:is(:modal, .action-sheet-leaving) {
+    --sheet-top-room: max(3rem, env(safe-area-inset-top) + 1rem);
+    margin: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - var(--sheet-top-room));
+    border-inline-width: 0;
+    --inset-border: 0px;
+    border-block-end-width: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    padding-block: 1.75rem calc(var(--spacing-compact-gutter) + env(safe-area-inset-bottom));
+    /* Copies of the surface fill the screen edge below the sheet while it is dragged up or settles to a shorter view. */
+    box-shadow:
+      0 2.5rem 0 var(--color-surface),
+      0 12.5rem 0 var(--color-surface),
+      0 22.5rem 0 var(--color-surface),
+      0 32.5rem 0 var(--color-surface),
+      0 42.5rem 0 var(--color-surface),
+      var(--shadow-actions);
+  }
+
+  .deck-actions-dialog:is(:modal, .action-sheet-leaving)::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0.625rem;
+    inset-inline-start: 50%;
+    translate: -50% 0;
+    inline-size: 2.25rem;
+    block-size: 0.3125rem;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-muted) 45%, transparent);
+  }
+
+  .deck-actions-dialog:is(:modal, .action-sheet-leaving)[data-keyboard-open] {
+    inset-block: calc(var(--keyboard-viewport-top) + var(--sheet-top-room))
+      calc(100% - var(--keyboard-viewport-top) - var(--keyboard-viewport-height));
+    max-height: calc(var(--keyboard-viewport-height) - var(--sheet-top-room));
+    padding-block-end: var(--spacing-compact-gutter);
+  }
+
+  .deck-actions-dialog[data-sheet-drag] {
+    touch-action: none;
+    touch-action: pan-x pinch-zoom;
+  }
+
+  .deck-actions-dialog[data-sheet-drag] .bulk-selection-group {
+    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
+  }
+}
+
+.action-sheet-leaving {
+  position: fixed;
+  pointer-events: none;
+}
+
+.action-sheet-leaving::backdrop {
+  display: none;
+}
+
+.action-sheet-leaving-scrim {
+  position: fixed;
+  inset: 0;
+  inline-size: auto;
+  block-size: auto;
+  border: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+.phone-card-actions > button {
+  flex: 1 1 7rem;
+}
+
+.phone-card-actions:has(> section) > button {
+  display: none;
+}
+
+.setting-group,
+.action-group {
   --inset-padding: var(--spacing-compact-gutter);
   @apply inset-radius;
+  margin-block-start: 0.75rem;
+  border: 1px solid var(--color-line);
   border-radius: var(--inset-radius);
-  border-color: color-mix(in srgb, var(--color-accent) 13%, var(--color-surface));
-  background: linear-gradient(150deg, var(--color-surface), var(--color-accent-soft));
+  corner-shape: squircle;
+  background: color-mix(in srgb, var(--color-accent) 3%, var(--color-surface));
+}
+
+.setting-group {
+  padding: 0.875rem 1rem;
+}
+
+.action-group {
+  min-inline-size: 0;
+  overflow: clip;
+
+  > .action-row + .action-row {
+    border-block-start: 1px solid var(--color-line);
+  }
+}
+
+.action-row {
+  position: relative;
+  display: flex;
+  inline-size: 100%;
+  min-block-size: 3.25rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 1rem;
+  text-align: start;
+  font-size: var(--text-body);
+  line-height: 1.4;
+  font-weight: 500;
+
+  &::after {
+    @apply press-overlay;
+  }
+
+  @media (hover: hover) {
+    &:hover:not(:disabled)::after {
+      opacity: 0.06;
+    }
+  }
+
+  &:focus-visible {
+    @apply focus-ring;
+    outline-offset: -2px;
+  }
+
+  &:active:not(:disabled)::after {
+    opacity: 0.1;
+  }
+
+  &:disabled {
+    color: var(--color-muted);
+  }
+}
+
+.setting-switch-row,
+.setting-danger-row {
+  display: flex;
+  inline-size: 100%;
+  min-block-size: var(--spacing-target);
+  text-align: start;
+}
+
+.setting-switch-row {
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.setting-switch-row[aria-disabled='true'] {
+  cursor: wait;
+}
+
+.setting-danger-row {
+  align-items: flex-start;
+  gap: 0.625rem;
+  color: var(--color-destructive);
+  font-weight: 600;
+}
+
+/* iOS switch proportions. */
+.setting-switch {
+  position: relative;
+  flex: none;
+  inline-size: 51px;
+  block-size: 31px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-muted) 60%, var(--color-surface));
+}
+
+.setting-switch::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: 27px;
+  block-size: 27px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.25);
+}
+
+[aria-checked='true'] > .setting-switch {
+  background: var(--color-accent);
+}
+
+[aria-checked='true'] > .setting-switch::after {
+  translate: 20px 0;
+}
+
+[aria-disabled='true'] > .setting-switch {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .setting-switch,
+  .setting-switch::after {
+    transition:
+      background-color 200ms ease,
+      translate 200ms var(--ease-standard);
+  }
+}
+
+@media (forced-colors: active) {
+  .setting-switch {
+    border: 1px solid ButtonText;
+  }
+
+  .setting-switch::after {
+    background: ButtonText;
+  }
+
+  [aria-checked='true'] > .setting-switch {
+    background: Highlight;
+  }
 }
 
 @media (forced-colors: none) {
@@ -1464,9 +1679,12 @@
   --shadow-actions: 0 -4px 20px color-mix(in srgb, var(--color-elevation) 4%, transparent);
   --shadow-field: 0 1px 5px color-mix(in srgb, var(--color-elevation) 9%, transparent);
 
-  /* Material's standard and emphasized-decelerate curves. */
+  /* Material's standard, emphasized-decelerate and emphasized-accelerate curves. */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+  /* Starts fast, so a flicked sheet leaves at about the speed the finger let go. */
+  --ease-fling: cubic-bezier(0.25, 0.6, 0.5, 1);
   /* Traces Apple's smooth spring (0.5 s response, no bounce) over the 600 ms --card-flip to within 3.2°
      without overshooting. Core Animation can't run linear() easing off Safari's main thread.
      The card turns edge-on at 132 ms, which --card-flip-edge-on records. */
@@ -1586,6 +1804,9 @@
     --radius-card: 1.375rem;
     --radius-control: 0.8125rem;
     --radius-inset: 0.375rem;
+    /* The round radii are 0.55 of the squircle ones. Subtracting the full padding from them left inner cards with
+       5 to 6 px corners, so the inset utilities subtract the same share of it. */
+    --inset-gap-share: 0.55;
   }
 }
 
@@ -1867,11 +2088,11 @@
 }
 
 @utility inset-radius {
-  --inset-radius: max(0px, calc(var(--inset-outer-radius, var(--radius-card)) - var(--inset-padding, 0px) - var(--inset-border, 1px)));
+  --inset-radius: max(0px, calc(var(--inset-outer-radius, var(--radius-card)) - (var(--inset-padding, 0px) + var(--inset-border, 1px)) * var(--inset-gap-share, 1)));
 }
 
 @utility concentric-frame {
-  --inset-outer-radius: max(var(--frame-radius, var(--radius-card)), calc(var(--inset-padding, 0px) + var(--inset-border, 1px) + var(--radius-inset)));
+  --inset-outer-radius: max(var(--frame-radius, var(--radius-card)), calc((var(--inset-padding, 0px) + var(--inset-border, 1px)) * var(--inset-gap-share, 1) + var(--radius-inset)));
   @apply inset-radius;
   border-radius: var(--inset-outer-radius);
   corner-shape: squircle;
@@ -2793,12 +3014,31 @@
   --inset-outer-radius: var(--radius-control);
   --inset-padding: 6px;
   @apply absolute end-0 z-30 mt-2 rounded-control border border-line bg-surface shadow-card inset-radius;
-  inline-size: min(16rem, calc(100vw - 2rem));
+  inline-size: min(18rem, calc(100vw - 2rem));
   padding: var(--inset-padding);
+
+  > .action-row {
+    padding-inline: 0.75rem;
+    border-radius: var(--inset-radius);
+    corner-shape: squircle;
+    font-size: var(--text-label);
+    font-weight: 600;
+
+    &::after {
+      border-radius: inherit;
+      corner-shape: inherit;
+    }
+  }
+}
+
+/* The search row sits above the page header, so the header rises while its menu hangs over the search row. */
+.library-page > .workspace-page-header:has(.library-actions-menu:not([hidden])) {
+  z-index: 17;
 }
 
 .deck-more-menu {
   inset-inline: var(--more-menu-start, 0px) auto;
+  inline-size: min(16rem, calc(100vw - 2rem));
   scroll-margin-block-end: var(--workspace-end-space, 0px);
   max-block-size: var(--more-menu-max-height, none);
   overflow-y: auto;
@@ -2809,40 +3049,8 @@
   }
 }
 
-.library-recovery-link {
-  --focus-ring-color: var(--revue-indigo);
-  @apply inline-flex min-h-target min-w-0 max-w-full items-center gap-2 text-start text-label font-semibold;
-  color: var(--revue-indigo-deep);
-}
-
-.library-recovery-icon {
-  @apply grid shrink-0 place-items-center;
-}
-
-.library-recovery-menu-link {
-  @apply w-full px-2.5 py-2;
-  min-block-size: 58px;
-  border-radius: var(--inset-radius);
-  corner-shape: squircle;
-  background: color-mix(in srgb, var(--color-accent-soft) 47%, var(--color-surface));
-}
-
-.library-recovery-menu-link .library-recovery-icon {
-  @apply size-8 rounded-inset bg-accent-soft;
-}
-
-.library-recovery-hint {
-  @apply font-normal text-muted;
-  font-size: var(--text-caption);
-}
-
 .library-search-row {
   display: contents;
-}
-
-.library-recovery-button {
-  display: none;
-  color: var(--color-accent);
 }
 
 .search-with-controls {
@@ -2918,10 +3126,6 @@
   .library-search-controls {
     min-inline-size: 0;
     flex: 1 1 18rem;
-  }
-
-  .library-recovery-button {
-    display: inline-flex;
   }
 }
 

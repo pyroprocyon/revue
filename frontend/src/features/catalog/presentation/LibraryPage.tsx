@@ -4,6 +4,8 @@ import { SegmentedChoice } from '../../../shared/ui/SegmentedChoice';
 import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
 import { useOutletContext, useSearchParams } from 'react-router';
 import { useRef, useState, type RefObject } from 'react';
+import type { Deck } from '../application/decks';
+import type { LibraryPage as SavedPage, ReviewCounts } from '../application/library';
 import type { useSavedSets } from './useSavedSets';
 import type { LibraryRouteData } from './LibraryRoute';
 import type { LibraryBrowsing } from './LibraryBrowsingLayout';
@@ -17,7 +19,7 @@ import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFee
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 import { LibraryActionsMenu } from './LibraryActionsMenu';
 import { SavedSetLoadFeedback } from './SavedReviewerContent';
-import { LibraryRecoveryButton, LibrarySearchRow } from './LibraryRecoveryLink';
+import { LibrarySearchRow } from './LibrarySearchRow';
 
 export function LibraryPage({
   data,
@@ -49,6 +51,7 @@ export function LibraryPage({
   const nothingFollowsDecks = savedCount === 0 && !removed;
   const defaultToSaved = managingSaved || (deckCount === 0 && !managingMyDecks);
   const saved = browsingSet || isSavedShelf(shelf, firstPage, showCollections, defaultToSaved);
+  const { startSelecting: openSelection, ...pageSelection } = usePageSelection(browsingSet, saved);
   const showCreate = !saved && Boolean(deckCount);
   const loadingShelf =
     !browsingSet &&
@@ -58,6 +61,13 @@ export function LibraryPage({
   const showSavedSets = saved && Boolean(library.data || browsingSet || library.isError);
   const showLinkedSetNotice = showLoading && linkedSet.loadingDetail;
   const pageTurns = !browsingSet && libraryPageTurns(library, after, previousPage, nextPage);
+
+  function startSelecting() {
+    if (saved) setManagingSaved(true);
+    else setManagingMyDecks(true);
+    openSelection();
+  }
+
   function chooseShelf(value: string) {
     if (value !== 'saved') setManagingSaved(false);
     const next = new URLSearchParams();
@@ -74,8 +84,10 @@ export function LibraryPage({
       headingAction={
         !browsingSet && (
           <div className="library-title-actions flex min-w-0 flex-wrap items-center justify-end gap-3">
-            <LibraryActionsMenu />
-            <LibraryRecoveryButton />
+            <LibraryActionsMenu
+              trigger={pageSelection.trigger}
+              {...(loadingShelf ? undefined : shelfMenu(saved, decks.data, library.data, startSelecting))}
+            />
             {showCreate && <CreateDeckLink />}
           </div>
         )
@@ -109,6 +121,7 @@ export function LibraryPage({
               decks={decks}
               fillsScreen={nothingFollowsDecks || showCollections}
               onManage={() => setManagingMyDecks(true)}
+              selection={pageSelection}
             />
           )}
           {showSavedSets && (
@@ -134,6 +147,7 @@ export function LibraryPage({
                 pager={pageTurns && <PageControls label="Library pages" {...pageTurns} />}
                 readNeedsCheck={library.isError || library.isPaused}
                 onManage={() => setManagingSaved(true)}
+                selection={pageSelection}
                 onRemoved={onRemoved}
               />
               {pageTurns && (
@@ -154,6 +168,47 @@ export function LibraryPage({
       )}
     </WorkspacePage>
   );
+}
+
+function usePageSelection(browsingSet: boolean, saved: boolean) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const shownShelf = saved ? 'saved' : 'mine';
+  const [selectingShelf, setSelectingShelf] = useState<typeof shownShelf | null>(null);
+  const leftShelf = browsingSet || selectingShelf !== shownShelf;
+  if (selectingShelf && leftShelf) setSelectingShelf(null);
+  return {
+    open: selectingShelf !== null && !leftShelf,
+    trigger,
+    startSelecting: () => setSelectingShelf(shownShelf),
+    onClose: () => setSelectingShelf(null),
+  };
+}
+
+function shelfMenu(
+  saved: boolean,
+  decks: readonly Deck[] | undefined,
+  library: SavedPage | undefined,
+  onSelect: () => void,
+) {
+  if (saved) {
+    if (!library?.items.length) return undefined;
+    return {
+      summary: library.counts && shelfSummary(library.counts, 'reviewer'),
+      selection: { label: 'Select reviewers', hint: 'Pause or remove several', onSelect },
+    };
+  }
+  if (!decks?.length) return undefined;
+  const paused = decks.filter(({ archived }) => archived).length;
+  return {
+    summary: shelfSummary({ active: decks.length - paused, paused }, 'deck'),
+    selection: { label: 'Select decks', hint: 'Pause or delete several', onSelect },
+  };
+}
+
+function shelfSummary({ active, paused }: ReviewCounts, noun: string) {
+  const nouns = (count: number) => (count === 1 ? noun : `${noun}s`);
+  if (paused === 0) return `${active} ${nouns(active)}`;
+  return `${active} active ${nouns(active)} · ${paused} paused`;
 }
 
 function isLoadingLibraryShelf(

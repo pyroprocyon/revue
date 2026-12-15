@@ -4,7 +4,7 @@ import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { BulkSelectAll, type SelectionScope } from '../../../shared/ui/BulkSelectionControls';
 import { BulkSelectionLayout } from './BulkSelectionParts';
-import { DeckActionMenuHeading, deckActionMenuDivider, deckActionMenuRow } from './DeckActionModal';
+import { DeckActionMenuHeading } from './DeckActionModal';
 
 type CollectionItem = Readonly<{ id: string; title: string; cardCount: number }>;
 
@@ -27,42 +27,17 @@ export function CollectionActionMenu({
 }>) {
   return (
     <>
-      <DeckActionMenuHeading layout="collection" closeLabel={closeLabel} onClose={onClose}>
-        <div className="min-w-0">
-          <h2 id={headingId} className="text-body font-bold tracking-tight wrap-anywhere">
-            {item.title}
-          </h2>
-          <p className="text-support text-muted">{cardCountLabel(item.cardCount)}</p>
-        </div>
-      </DeckActionMenuHeading>
-      {!available && <output className="mt-3 block text-support text-muted">{unavailableMessage}</output>}
-      <fieldset disabled={!available} className="mt-2 grid min-w-0 gap-0.5">
-        {children}
-      </fieldset>
+      <DeckActionMenuHeading
+        headingId={headingId}
+        title={item.title}
+        detail={cardCountLabel(item.cardCount)}
+        closeLabel={closeLabel}
+        onClose={onClose}
+      />
+      {!available && <output className="mt-1 block pl-2 text-support text-muted">{unavailableMessage}</output>}
+      {children}
     </>
   );
-}
-
-export function CollectionMenuItem({
-  onClick,
-  destructive = false,
-  children,
-}: Readonly<{ onClick: () => void; destructive?: boolean; children: ReactNode }>) {
-  const button = (
-    <button
-      type="button"
-      className={
-        destructive
-          ? `${deckActionMenuRow.collection} text-destructive hover:bg-highlight-soft`
-          : deckActionMenuRow.collection
-      }
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  );
-
-  return destructive ? <div className={`${deckActionMenuDivider} pt-0.5`}>{button}</div> : button;
 }
 
 export function CollectionSelection({

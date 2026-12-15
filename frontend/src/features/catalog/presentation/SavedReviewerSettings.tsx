@@ -13,23 +13,27 @@ import { reloadPage } from '../../../shared/navigation/pageLoads';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { InlineConfirmationActions, InlineConfirmationHeading } from '../../../shared/ui/InlineConfirmation';
-import { dividedSettingSection, SettingActions, SettingHint, SettingTitle } from '../../../shared/ui/SettingLabel';
+import { SettingActions } from '../../../shared/ui/SettingLabel';
+import { SettingDangerRow, SettingGroup } from '../../../shared/ui/SettingSwitch';
 import {
-  destructiveGlassOutlineButton,
+  destructiveChoiceButton,
   destructiveOutlineButton,
-  inlineConfirmationButton,
-  neutralGlassOutlineButton,
+  keepChoiceButton,
   secondaryButton,
 } from '../../../shared/ui/buttonStyles';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 
 export default function SavedReviewerSettings({
+  headingId,
+  inSheet = false,
   set,
   removal,
   paused,
   pause,
   onClose,
 }: Readonly<{
+  headingId?: string;
+  inSheet?: boolean;
   set: SavedSet;
   removal: ReturnType<typeof useRemoveSetAction>;
   paused: boolean;
@@ -38,16 +42,17 @@ export default function SavedReviewerSettings({
 }>) {
   const heading = useFocusOnMount<HTMLHeadingElement>();
   const previewDescription = useId();
-  const confirmingRemoval = removal.state === 'confirming';
   return (
     <>
       <SettingsPaneHeading
+        id={headingId}
+        inSheet={inSheet}
         headingRef={heading.ref}
         title="Reviewer settings"
         closeLabel="Close reviewer settings"
         onClose={onClose}
       />
-      <div className="@container/settings mt-6">
+      <div className="@container/settings mt-3">
         {!set.retired && (
           <Link
             className="pressable grid min-h-target grid-cols-[minmax(0,1fr)_auto] items-center gap-[min(0.625rem,10px)] rounded-control border border-saved-set/20 bg-saved-set-soft/60 px-[min(0.75rem,12px)] py-3 text-saved-set @min-[14rem]/settings:grid-cols-[auto_minmax(0,1fr)_auto]"
@@ -71,7 +76,8 @@ export default function SavedReviewerSettings({
         <ReviewSettings
           collection="reviewer"
           paused={paused}
-          busy={pause.isPending || removal.state === 'removing'}
+          saving={pause.isPending}
+          locked={removal.state === 'removing'}
           onToggle={() => pause.mutate(!paused)}
         >
           {pause.error && (
@@ -80,21 +86,17 @@ export default function SavedReviewerSettings({
             </p>
           )}
         </ReviewSettings>
-        <fieldset disabled={pause.isPending} className={`min-w-0 ${dividedSettingSection}`}>
-          {!confirmingRemoval && (
-            <>
-              <SettingTitle as="h3">Remove from Library</SettingTitle>
-              <SettingHint>Your review progress stays saved.</SettingHint>
-            </>
-          )}
-          <RemoveSetAction set={set} action={removal} />
-        </fieldset>
+        <SettingGroup>
+          <fieldset disabled={pause.isPending} className="min-w-0">
+            <RemoveSetAction action={removal} />
+          </fieldset>
+        </SettingGroup>
       </div>
     </>
   );
 }
 
-function RemoveSetAction({ set, action }: Readonly<{ set: SavedSet; action: ReturnType<typeof useRemoveSetAction> }>) {
+function RemoveSetAction({ action }: Readonly<{ action: ReturnType<typeof useRemoveSetAction> }>) {
   const { state, confirmedSet, changeConfirmation, titleId, warningId, focusResult, remove } = action;
 
   const { search } = useLocation();
@@ -127,11 +129,11 @@ function RemoveSetAction({ set, action }: Readonly<{ set: SavedSet; action: Retu
             ? 'If you remove it, you won’t be able to save it again.'
             : 'You can save this reviewer again from its page.'}
         </InlineConfirmationHeading>
-        <InlineConfirmationActions className="mt-3">
+        <InlineConfirmationActions className="mt-3" endAligned>
           <button
             type="button"
             ref={(element) => focusResult(element, true)}
-            className={`${neutralGlassOutlineButton} ${inlineConfirmationButton}`}
+            className={keepChoiceButton}
             aria-describedby={warningId}
             onClick={() => changeConfirmation('idle')}
           >
@@ -139,7 +141,7 @@ function RemoveSetAction({ set, action }: Readonly<{ set: SavedSet; action: Retu
           </button>
           <button
             type="button"
-            className={`${destructiveGlassOutlineButton} ${inlineConfirmationButton}`}
+            className={destructiveChoiceButton}
             aria-describedby={warningId}
             onClick={(event) => void remove(event.currentTarget)}
           >
@@ -174,18 +176,13 @@ function RemoveSetAction({ set, action }: Readonly<{ set: SavedSet; action: Retu
     );
   }
   return (
-    <SettingActions>
-      <button
-        type="button"
-        ref={focusResult}
-        className={destructiveOutlineButton}
-        aria-label={`Remove from Library: ${set.title}`}
-        onClick={() => changeConfirmation('confirming')}
-      >
-        <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
-        Remove
-      </button>
-    </SettingActions>
+    <SettingDangerRow
+      ref={focusResult}
+      titleId={titleId}
+      label="Remove from Library"
+      hint="Your review progress stays saved."
+      onClick={() => changeConfirmation('confirming')}
+    />
   );
 }
 

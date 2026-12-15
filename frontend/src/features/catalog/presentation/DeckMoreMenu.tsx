@@ -6,11 +6,11 @@ import { assignRef } from '../../../shared/ui/assignRef';
 import { useCloseWhenOutside } from '../../../shared/ui/useCloseWhenOutside';
 import { visibleViewportEdges } from '../../../shared/ui/useSoftwareKeyboard';
 import { cardToolButton } from './CardListTools';
-import { deckActionMenuRow } from './DeckActionModal';
 
 export type DeckSettingsControl = { id: string; open: boolean; onToggle: () => void; label?: string };
 
-const menuItem = `${deckActionMenuRow.addCards} w-full text-ink`;
+const menuItem =
+  'pressable flex min-h-target w-full items-center gap-2 rounded-inset px-3 text-start text-label font-semibold text-ink';
 
 export function DeckMoreMenu({
   onFocusPractice,

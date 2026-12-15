@@ -25,7 +25,9 @@ import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import type { DeckGroup, LibraryBrowsing } from './LibraryBrowsingLayout';
 import { DECKS_UNAVAILABLE_TEXT, decksUnavailable } from './decksUnavailable';
-import { LibrarySearchRow } from './LibraryRecoveryLink';
+import type { PageSelection } from './LibraryActionsMenu';
+import { LibrarySearchRow } from './LibrarySearchRow';
+import { useListNotice } from './useListNotice';
 
 export function CreateDeckLink() {
   return (
@@ -43,12 +45,14 @@ export function MyDecks({
   decks,
   fillsScreen,
   onManage,
+  selection,
 }: Readonly<{
   decks: ReturnType<typeof useDecks>;
   fillsScreen: boolean;
   onManage: () => void;
+  selection: PageSelection;
 }>) {
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useListNotice(selection.open);
   useToastFeedback('success', notice || null);
   if (decks.error instanceof DeckFailure && decks.error.reason === 'signed-out') {
     return <SessionExpiredRedirect returnTo={LIBRARY_PATH} />;
@@ -74,6 +78,7 @@ export function MyDecks({
               onManage();
             }}
             readNeedsCheck={decks.isError || decks.isPaused}
+            selection={selection}
           />
           {decks.data.length === 0 && (
             <EmptyStatePanel
@@ -112,12 +117,14 @@ function DeckList({
   onChanged,
   onManage,
   readNeedsCheck,
+  selection,
 }: Readonly<{
   decks: readonly Deck[];
   fillsScreen: boolean;
   onChanged: (notice: string) => void;
   onManage: () => void;
   readNeedsCheck: boolean;
+  selection: PageSelection;
 }>) {
   const { username, search, deckGroup, openedDeckId, searchDecks, showDeckGroup, rememberOpenedDeck } =
     useOutletContext<LibraryBrowsing>();
@@ -155,9 +162,10 @@ function DeckList({
   }
 
   function closeActions() {
+    const trigger = selection.open ? selection.trigger.current : actionsTrigger.current;
     setDeckForActions(null);
+    selection.onClose();
     requestAnimationFrame(() => {
-      const trigger = actionsTrigger.current;
       const fallback = searchInput.current ?? list.current?.querySelector<HTMLElement>('[data-deck-more]');
       requestFocus(
         trigger?.getClientRects().length ? trigger : (fallback ?? document.querySelector('.library-page h1')),
@@ -259,11 +267,11 @@ function DeckList({
           <CollectionGrid decks={matches} onOpen={openDeck} deckActions={actionButton} />
         </>
       )}
-      {deckForActions && (
+      {(deckForActions || selection.open) && (
         <DeferredDeckActions
           deck={deckForActions}
-          latestDeck={decks.find(({ id }) => id === deckForActions.id)}
-          choices={matches.filter(({ archived }) => archived === deckForActions.archived)}
+          latestDeck={decks.find(({ id }) => id === deckForActions?.id)}
+          choices={deckForActions ? matches.filter(({ archived }) => archived === deckForActions.archived) : matches}
           matching={Boolean(term)}
           username={username}
           onClose={closeActions}

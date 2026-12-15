@@ -10,6 +10,7 @@ import { useDeckGateway } from './DeckProvider';
 import { DeckTitleForm } from './DeckTitleForm';
 import { DeckWriteProblem } from './DeckWriteProblem';
 import { ReviewSettings } from './ReviewSettings';
+import { SettingGroup } from '../../../shared/ui/SettingSwitch';
 import { useDeckDraftGuard } from './UnsavedDeckChanges';
 import { useDeckWrite, type DeckWriteState } from './useDecks';
 import { LIBRARY_PATH } from '../../../shared/navigation/paths';
@@ -19,6 +20,7 @@ import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { useStillMounted } from '../../../shared/ui/useStillMounted';
 
 type DeckSettingsProps = {
+  headingId: string;
   deck: Deck;
   initialTitle: string;
   titleDraft: string;
@@ -28,9 +30,11 @@ type DeckSettingsProps = {
   onArchiveChange: (archived: boolean) => Promise<void>;
   onChanged: (message: string) => void;
   onClose?: () => void;
+  inSheet?: boolean;
 };
 
 export function DeckSettings({
+  headingId,
   deck,
   initialTitle,
   titleDraft,
@@ -40,6 +44,7 @@ export function DeckSettings({
   onArchiveChange,
   onChanged,
   onClose,
+  inSheet = false,
 }: Readonly<DeckSettingsProps>) {
   const drafts = useDeckDraftGuard();
   const gateway = useDeckGateway();
@@ -81,75 +86,80 @@ export function DeckSettings({
     }
   }
 
-  function changeArchiveStatus() {
-    const save = () => void onArchiveChange(!deck.archived);
-    if (drafts.hasDrafts()) drafts.confirm(save);
-    else save();
-  }
+  const archiving = archiveState.status === 'saving';
+  const otherChangeSaving = renameWrite.saving || deleteWrite.saving;
+  const saving = archiving || otherChangeSaving;
 
   return (
-    <fieldset
-      className="min-w-0"
-      disabled={archiveState.status === 'saving' || renameWrite.saving || deleteWrite.saving}
-      aria-labelledby="deck-settings-title"
-    >
-      <SettingsPaneHeading
-        id="deck-settings-title"
-        headingRef={headingRef}
-        title="Deck settings"
-        closeLabel="Close deck settings"
-        onClose={onClose}
-      />
-      <div className="mt-6">
-        <DeckTitleForm
-          title={titleDraft}
-          onTitleChange={onTitleDraftChange}
-          saveOnlyWhenChanged
-          prepareWrite={gateway.prepareWrite}
-          initialTitle={initialTitle}
-          saveLabel="Save name"
-          saving={renameWrite.saving}
-          problem={<DeckWriteProblem state={renameWrite.state} namingDeck />}
-          onSave={(title) =>
-            void renameWrite.run(
-              () => gateway.rename(deck.id, title, initialTitle),
-              () => onChanged('Deck renamed.'),
-            )
-          }
+    <fieldset className="min-w-0" aria-labelledby={headingId}>
+      <fieldset className="min-w-0" disabled={saving}>
+        <SettingsPaneHeading
+          id={headingId}
+          headingRef={headingRef}
+          title="Deck settings"
+          closeLabel="Close deck settings"
+          onClose={onClose}
+          inSheet={inSheet}
         />
-      </div>
-      <ReviewSettings collection="deck" paused={deck.archived} onToggle={changeArchiveStatus}>
+        <SettingGroup>
+          <DeckTitleForm
+            title={titleDraft}
+            onTitleChange={onTitleDraftChange}
+            saveOnlyWhenChanged
+            prepareWrite={gateway.prepareWrite}
+            initialTitle={initialTitle}
+            saveLabel="Save name"
+            saving={renameWrite.saving}
+            problem={<DeckWriteProblem state={renameWrite.state} namingDeck />}
+            onSave={(title) =>
+              void renameWrite.run(
+                () => gateway.rename(deck.id, title, initialTitle),
+                () => onChanged('Deck renamed.'),
+              )
+            }
+          />
+        </SettingGroup>
+      </fieldset>
+      <ReviewSettings
+        collection="deck"
+        paused={deck.archived}
+        saving={archiving}
+        locked={otherChangeSaving}
+        onToggle={() => void onArchiveChange(!deck.archived)}
+      >
         <DeckWriteProblem state={archiveState} />
       </ReviewSettings>
-      <InlineDeckDelete
-        deck={deck}
-        deleting={deleteWrite.saving}
-        deleteBlocked={
-          deleteWrite.state.status === 'failed' &&
-          ['stale-deck', 'not-found', 'outdated'].includes(deleteWrite.state.reason)
-        }
-        problem={<DeckWriteProblem state={deleteWrite.state} />}
-        onOpen={() => {
-          deletionRequest.current ??= randomUuid();
-          gateway.prepareWrite();
-          deleteWrite.clearProblem();
-        }}
-        onDelete={(target) => {
-          const requestId = (deletionRequest.current ??= randomUuid());
-          const session = sessionSnapshot();
-          void deleteWrite
-            .run(
-              () => {
-                pendingDeletion.current = { key: requestId, session };
-                return requestDeckDeletion(gateway, username, [target], requestId, session);
-              },
-              (deletion) => confirmDeleted(deletion, session),
-            )
-            .finally(() => {
-              pendingDeletion.current = null;
-            });
-        }}
-      />
+      <fieldset className="min-w-0" disabled={saving}>
+        <InlineDeckDelete
+          deck={deck}
+          deleting={deleteWrite.saving}
+          deleteBlocked={
+            deleteWrite.state.status === 'failed' &&
+            ['stale-deck', 'not-found', 'outdated'].includes(deleteWrite.state.reason)
+          }
+          problem={<DeckWriteProblem state={deleteWrite.state} />}
+          onOpen={() => {
+            deletionRequest.current ??= randomUuid();
+            gateway.prepareWrite();
+            deleteWrite.clearProblem();
+          }}
+          onDelete={(target) => {
+            const requestId = (deletionRequest.current ??= randomUuid());
+            const session = sessionSnapshot();
+            void deleteWrite
+              .run(
+                () => {
+                  pendingDeletion.current = { key: requestId, session };
+                  return requestDeckDeletion(gateway, username, [target], requestId, session);
+                },
+                (deletion) => confirmDeleted(deletion, session),
+              )
+              .finally(() => {
+                pendingDeletion.current = null;
+              });
+          }}
+        />
+      </fieldset>
     </fieldset>
   );
 }

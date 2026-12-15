@@ -70,8 +70,7 @@ export function DeckWriteProblem({
     message = `Enter a deck name with ${DECK_TITLE_MAX_LENGTH} characters or fewer.`;
   }
   if (deletingCard && state.reason === 'stale-card') {
-    message =
-      'This card changed in another tab. Choose Keep card, then open Delete again to review the latest version.';
+    message = 'This card changed in another tab. Choose Keep, then open Delete again to review the latest version.';
   }
   return (
     <div>

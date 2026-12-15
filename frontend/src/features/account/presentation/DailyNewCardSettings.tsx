@@ -83,9 +83,7 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
       aria-labelledby="daily-new-cards-label"
     >
       <div>
-        <SettingTitle id="daily-new-cards-label" prominent>
-          Daily new cards
-        </SettingTitle>
+        <SettingTitle id="daily-new-cards-label">Daily new cards</SettingTitle>
         <SettingHint id="daily-new-cards-scope">Shared across your decks and saved reviewers.</SettingHint>
       </div>
       {limit !== undefined ? (

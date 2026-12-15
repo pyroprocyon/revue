@@ -29,9 +29,12 @@ export function InlineConfirmationHeading({
 
 export function InlineConfirmationActions({
   className = '',
-  equalWidth = false,
+  endAligned = false,
   children,
-}: Readonly<{ className?: string; equalWidth?: boolean; children: ReactNode }>) {
-  const layout = equalWidth ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))]' : 'flex flex-wrap';
-  return <div className={`confirmation-actions ${layout} gap-2 ${className}`}>{children}</div>;
+}: Readonly<{ className?: string; endAligned?: boolean; children: ReactNode }>) {
+  return (
+    <div className={`confirmation-actions flex flex-wrap gap-2 ${endAligned ? 'justify-end' : ''} ${className}`}>
+      {children}
+    </div>
+  );
 }

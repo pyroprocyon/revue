@@ -613,7 +613,9 @@ describe('Focus practice', () => {
     expect(await screen.findByText('2 cards to practice')).toBeDefined();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Delete card$/ }));
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Delete card?' })).getByRole('button', { name: 'Delete' }),
+    );
     expect(await screen.findByText('1 card to practice')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Practice' }));
     const dialog = await focusPracticeDialog();

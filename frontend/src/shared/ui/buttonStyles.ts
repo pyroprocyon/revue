@@ -38,6 +38,10 @@ export const destructiveOutlineButton = `${destructiveGlassOutlineButton} ${quie
 
 export const inlineConfirmationButton = 'min-w-0 flex-[1_1_7rem] max-sm:px-3';
 
+export const confirmationChoiceButton = 'min-w-[min(7.5rem,100%)] max-sm:px-3';
+export const keepChoiceButton = `${neutralGlassOutlineButton} ${confirmationChoiceButton}`;
+export const destructiveChoiceButton = `${destructiveGlassOutlineButton} ${confirmationChoiceButton}`;
+
 const accountControl = `pressable inline-flex min-h-target min-w-target items-center justify-center rounded-full ${pillPaddingY} text-center font-semibold`;
 
 export const accountLink = `${accountControl} px-3 text-label text-accent`;

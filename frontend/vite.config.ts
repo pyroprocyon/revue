@@ -29,9 +29,9 @@ const ICON_RUNTIME =
   /[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:createLucideIcon|Icon|context|shared[\\/]src[\\/](?:build|utils)[\\/][^\\/]+)\.mjs$/;
 const DECK_CONTROL_ICONS = /[\\/]icons[\\/](?:circle-pause|clock|ellipsis|pencil|target|trash)\.mjs$/;
 const CARD_LIST_CONTROLS =
-  /[\\/]catalog[\\/]presentation[\\/](?:CardActionButton|CardBrowserParts|CardDeletionNotices|CardListRow|CardListTools|DeckToolbar|DeckSearch|DeckActionModal|DeckMoreMenu|DeckWriteProblem|DeferredCardActions|DeferredFocusPractice|DueFilter|PracticeEntry|cardBrowserLayout|rowSelection)\.tsx?$/;
+  /[\\/]catalog[\\/]presentation[\\/](?:ActionRows|CardActionButton|CardBrowserParts|CardDeletionNotices|CardListRow|CardListTools|DeckToolbar|DeckSearch|DeckActionModal|DeckMoreMenu|DeckWriteProblem|DeferredCardActions|DeferredFocusPractice|DueFilter|PracticeEntry|cardBrowserLayout|rowSelection)\.tsx?$/;
 const CARD_LIST_LAYOUT_HOOKS =
-  /[\\/]catalog[\\/]presentation[\\/]use(?:ActionLongPress|MeasuredHeight|StudySidePlacement|TwoPanes)\.ts$/;
+  /[\\/]catalog[\\/]presentation[\\/]use(?:ActionLongPress|ActionSheet|MeasuredHeight|StudySidePlacement|TwoPanes)\.ts$/;
 const SAVED_REVIEWER_CONTROLS =
   /[\\/]src[\\/](?:features[\\/]catalog[\\/]presentation[\\/](?:RemoveSetAction|useSetReviewPause)|shared[\\/]ui[\\/]useStillMounted)\.tsx?$/;
 const CATALOG_STARTUP =
@@ -39,7 +39,7 @@ const CATALOG_STARTUP =
 const APP_HELPERS =
   /[\\/]src[\\/]shared[\\/](?:randomUuid|navigation[\\/](?:paths|publicSession|sessionChanges|signedInHint)|http[\\/](?:sameOriginRequest|collectionReadPaths|collectionStartup|publicReadPaths|publicStartup|appBuild)|product[\\/]studyRules)\.tsx?$/;
 const SHARED_UI_HELPERS =
-  /[\\/]src[\\/]shared[\\/]ui[\\/](?:BrandMark|buttonStyles|Disclosure|EmptyStatePanel|FocusRequestContext|IconButton|InlineConfirmation|InlineWarning|LayoutParts|SearchField|SearchResultStatus|useActionFrame|useCloseWhenOutside|useFirstLoadNotice|useStillMounted)\.tsx?$/;
+  /[\\/]src[\\/]shared[\\/]ui[\\/](?:BrandMark|buttonStyles|Disclosure|EmptyStatePanel|FocusRequestContext|IconButton|InlineConfirmation|InlineWarning|LayoutParts|openModalDialog|SearchField|SearchResultStatus|useActionFrame|useCloseWhenOutside|useFirstLoadNotice|useStillMounted)\.tsx?$/;
 const SHARED_UI_PATTERNS = /[\\/]src[\\/]shared[\\/]ui[\\/](?:CardDetailContent|NativeDialog|SegmentedChoice)\.tsx?$/;
 const KEYBOARD_UI =
   /[\\/]src[\\/]shared[\\/]ui[\\/](?:observeTouchPointer|textEntryField|useFocusWithoutPageScroll|useSoftwareKeyboard|useTouchFieldVisibility)\.ts$/;
