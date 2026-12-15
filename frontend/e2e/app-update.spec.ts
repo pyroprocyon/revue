@@ -134,6 +134,7 @@ test('discarding an unsaved card edit after a deploy moves on without a browser 
     leaveWarnings.push(dialog.type());
     await dialog.dismiss();
   });
+  await page.clock.install();
   await page.goto(`/library/decks/${id}`);
   await page
     .locator('[data-card-row]')
@@ -144,6 +145,7 @@ test('discarding an unsaved card edit after a deploy moves on without a browser 
 
   serverBuild = NEW_BUILD;
   const revealed = newBuildAnswer(page);
+  await page.clock.fastForward(31_000);
   await leaveAndReturn(page);
   await revealed;
   await page.getByRole('link', { name: 'Today', exact: true }).click();
