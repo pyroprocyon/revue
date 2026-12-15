@@ -1,3 +1,4 @@
+import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { DisclosureChevron, disclosureRow, disclosureWithoutMarker } from '../../../shared/ui/Disclosure';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
@@ -69,6 +70,7 @@ export function CardForm({
   function field(name: keyof CardDraft) {
     return {
       value: draft[name],
+      readOnly: saving,
       maxLength: CARD_FIELD_MAX_LENGTH[name],
       onChange: (value: string) => onDraftChange({ ...draft, [name]: value }),
     };
@@ -115,18 +117,18 @@ export function CardForm({
             >
               {cancelContent}
             </button>
-            <button
+            <FocusKeepingButton
               type="submit"
               aria-label={saving ? undefined : 'Save card'}
               className={`${indigoGlassButton} ${formAction} border-transparent`}
-              disabled={!canSave}
+              unavailable={!canSave}
             >
               {saving ? 'Saving…' : 'Save'}
-            </button>
+            </FocusKeepingButton>
           </div>
         </div>
       )}
-      <fieldset disabled={saving} className={`grid min-w-0 gap-2.5 p-compact-gutter sm:gap-4 ${bar ? 'sm:p-6' : ''}`}>
+      <div className={`grid min-w-0 gap-2.5 p-compact-gutter sm:gap-4 ${bar ? 'sm:p-6' : ''}`}>
         {bar?.slot &&
           createPortal(
             <div className="flex w-full flex-wrap items-center gap-2">
@@ -146,15 +148,15 @@ export function CardForm({
                   {heading}
                 </h2>
               </div>
-              <button
+              <FocusKeepingButton
                 type="submit"
                 form={formId}
                 aria-label={saving ? undefined : 'Save card'}
-                disabled={!canSave}
+                unavailable={!canSave}
                 className={`${indigoGlassButton} ${barButton} border-transparent`}
               >
                 {saving ? 'Saving…' : 'Save'}
-              </button>
+              </FocusKeepingButton>
             </div>,
             bar.slot,
           )}
@@ -193,7 +195,7 @@ export function CardForm({
             <TextField label="Tip to remember" optional {...field('memoryHook')} />
           </div>
         </details>
-      </fieldset>
+      </div>
     </form>
   );
 }

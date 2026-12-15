@@ -1,3 +1,4 @@
+import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { Trash2 } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Deck, DeckActionTarget } from '../application/decks';
@@ -34,6 +35,11 @@ export function InlineDeckDelete({ deck, deleting, deleteBlocked, problem, onOpe
     }
   }, [confirming]);
 
+  // A failed delete adds its error above the buttons, which can push them out of the side pane.
+  useLayoutEffect(() => {
+    if (!deleting) keep.current?.parentElement?.scrollIntoView?.({ block: 'nearest' });
+  }, [deleting]);
+
   function cancel() {
     returnFocus.current = true;
     setTarget(null);
@@ -66,28 +72,27 @@ export function InlineDeckDelete({ deck, deleting, deleteBlocked, problem, onOpe
                 if (!deleting && !deleteBlocked) onDelete(target);
               }}
             >
-              {problem}
-              <InlineConfirmationActions endAligned>
-                <button
+              <div className="mb-3 empty:hidden">{problem}</div>
+              <InlineConfirmationActions className="scroll-mb-4" endAligned>
+                <FocusKeepingButton
                   ref={keep}
-                  type="button"
                   aria-describedby={warningId}
                   className={keepChoiceButton}
-                  disabled={deleting}
+                  unavailable={deleting}
                   onClick={cancel}
                   onKeyDown={cancelOnEscape}
                 >
                   Keep
-                </button>
-                <button
+                </FocusKeepingButton>
+                <FocusKeepingButton
                   type="submit"
                   aria-describedby={warningId}
                   className={destructiveChoiceButton}
-                  disabled={deleting || deleteBlocked}
+                  unavailable={deleting || deleteBlocked}
                 >
                   <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
                   {deleting ? 'Deleting…' : 'Delete'}
-                </button>
+                </FocusKeepingButton>
               </InlineConfirmationActions>
             </form>
           </>

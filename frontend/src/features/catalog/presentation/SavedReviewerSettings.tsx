@@ -1,3 +1,4 @@
+import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { BookOpen, ChevronRight, Trash2 } from 'lucide-react';
 import { useId } from 'react';
 import { Link, useLocation } from 'react-router';
@@ -97,21 +98,30 @@ export default function SavedReviewerSettings({
 }
 
 function RemoveSetAction({ action }: Readonly<{ action: ReturnType<typeof useRemoveSetAction> }>) {
-  const { state, confirmedSet, changeConfirmation, titleId, warningId, focusResult, remove } = action;
+  const { state, confirmedSet, changeConfirmation, titleId, warningId, focusResult, focusWhileRemoving, remove } =
+    action;
 
   const { search } = useLocation();
   if (state === 'signed-out') return <SessionExpiredRedirect returnTo={LIBRARY_PATH + search} />;
+  const title = (
+    <InlineConfirmationHeading titleId={titleId} title="Remove from Library">
+      Your review progress stays saved.
+    </InlineConfirmationHeading>
+  );
   if (state === 'removing')
     return (
-      <SettingActions>
-        <button
-          type="button"
-          className={`${destructiveOutlineButton} disabled:cursor-wait disabled:border-line disabled:text-muted`}
-          disabled
-        >
-          Removing…
-        </button>
-      </SettingActions>
+      <section aria-labelledby={titleId}>
+        {title}
+        <SettingActions>
+          <FocusKeepingButton
+            ref={focusWhileRemoving}
+            className={`${destructiveOutlineButton} aria-disabled:cursor-wait aria-disabled:border-line aria-disabled:text-muted`}
+            unavailable
+          >
+            Removing…
+          </FocusKeepingButton>
+        </SettingActions>
+      </section>
     );
   if (state === 'confirming' && confirmedSet)
     return (
@@ -154,8 +164,9 @@ function RemoveSetAction({ action }: Readonly<{ action: ReturnType<typeof useRem
   if (state !== 'idle') {
     const defaultLabel = state === 'outdated' ? 'Reload Revue' : 'Try removing again';
     return (
-      <div className="basis-full">
-        <p role="alert">
+      <section aria-labelledby={titleId}>
+        {title}
+        <p role="alert" className="mt-2">
           <InlineWarning>{removalError(state)}</InlineWarning>
         </p>
         <SettingActions>
@@ -172,7 +183,7 @@ function RemoveSetAction({ action }: Readonly<{ action: ReturnType<typeof useRem
             {state === 'changed' ? 'Back to reviewer' : defaultLabel}
           </button>
         </SettingActions>
-      </div>
+      </section>
     );
   }
   return (

@@ -1,5 +1,5 @@
 import { Trash2 } from 'lucide-react';
-import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import {
   destructiveChoiceButton,
@@ -54,6 +54,11 @@ export function InlineCardDelete({
       returnFocus.current = false;
     }
   }, [confirming, interactionsPaused]);
+
+  // A failed delete adds its error above the buttons, which can push them out of the side pane.
+  useLayoutEffect(() => {
+    if (!deleting) keep.current?.parentElement?.scrollIntoView?.({ block: 'nearest' });
+  }, [deleting]);
 
   function closeConfirmation() {
     returnFocus.current = true;
@@ -110,8 +115,10 @@ export function InlineCardDelete({
           if (!deleteBlocked) onDelete(event.currentTarget, confirmedVersion, closeConfirmation);
         }}
       >
-        <DeckWriteProblem state={writeState} deletingCard />
-        <InlineConfirmationActions endAligned>
+        <div className="mb-3 empty:hidden">
+          <DeckWriteProblem state={writeState} deletingCard />
+        </div>
+        <InlineConfirmationActions className={scrollMargin} endAligned>
           <button
             ref={keep}
             type="button"

@@ -492,7 +492,9 @@ describe('saved shared sets', () => {
       0,
     );
     fireEvent.click(screen.getByRole('button', { name: /^Remove$/ }));
-    expect(await screen.findByRole('button', { name: 'Removing…' })).toHaveProperty('disabled', true);
+    const removing = await screen.findByRole('button', { name: 'Removing…' });
+    expect(removing.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('heading', { name: 'Remove from Library' })).toBeDefined();
     expect(screen.getByRole('heading', { name: historySet.title })).toBeDefined();
     await waitFor(() => expect(finish).toBeDefined());
     finish(jsonResponse(204));
@@ -524,8 +526,9 @@ describe('saved shared sets', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Remove from Library' }));
     const confirmation = await screen.findByRole('dialog', { name: 'Remove from Library?' });
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Remove' }));
-    expect(await within(confirmation).findByRole('button', { name: 'Removing…' })).toHaveProperty('disabled', true);
-    expect(within(confirmation).getByRole('button', { name: 'Keep' })).toHaveProperty('disabled', true);
+    const removing = await within(confirmation).findByRole('button', { name: 'Removing…' });
+    expect(removing.getAttribute('aria-disabled')).toBe('true');
+    expect(within(confirmation).getByRole('button', { name: 'Keep' }).getAttribute('aria-disabled')).toBe('true');
     await waitFor(() => expect(finish).toBeDefined());
     finish(jsonResponse(204));
     expect(await screen.findByText(/^Removed .* from your Library\. Your progress is kept\.$/)).toBeDefined();
@@ -713,6 +716,7 @@ describe('saved shared sets', () => {
       'textContent',
       'We couldn’t confirm removal. Please try again. Your progress is kept.',
     );
+    expect(screen.getByRole('heading', { name: 'Remove from Library' })).toBeDefined();
     expect(screen.getByRole('heading', { name: historySet.title })).toBeDefined();
     expect(screen.queryByText(/^Removed “/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try removing again' }));

@@ -268,14 +268,13 @@ function firstWriteHeld(answer: () => Response, later: () => Response = answer) 
 }
 
 function isLocked(label: string) {
-  return screen.getByLabelText(label).matches(':disabled');
+  return screen.getByLabelText<HTMLInputElement | HTMLTextAreaElement>(label).readOnly;
 }
 
 /** fireEvent would also change a locked field, which a learner can't type into. */
 function type(label: string, text: string) {
-  const field = screen.getByLabelText(label);
-  expect(field.matches(':disabled'), `${label} is locked`).toBe(false);
-  fireEvent.change(field, { target: { value: text } });
+  expect(isLocked(label), `${label} is locked`).toBe(false);
+  fireEvent.change(screen.getByLabelText(label), { target: { value: text } });
 }
 
 /** The deck API answers a missing deck or card with its own reason, unlike a server that lacks the route. */
@@ -589,11 +588,11 @@ describe('personal decks', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Edit card' }));
     const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save card' });
 
-    expect(save.disabled).toBe(true);
+    expect(save.getAttribute('aria-disabled')).toBe('true');
     type('Source', 'Class notes');
-    expect(save.disabled).toBe(false);
+    expect(save.getAttribute('aria-disabled')).toBe('false');
     type('Source', '');
-    expect(save.disabled).toBe(true);
+    expect(save.getAttribute('aria-disabled')).toBe('true');
     fireEvent.submit(save.form!);
     expect(writes).toEqual([]);
 
@@ -1519,7 +1518,7 @@ describe('personal decks', () => {
 
     server.state = 'current';
     const save = await screen.findByRole('button', { name: 'Save card' });
-    await waitFor(() => expect(save.matches(':disabled')).toBe(false));
+    await waitFor(() => expect(save.getAttribute('aria-disabled')).toBe('false'));
     fireEvent.click(save);
 
     expect(await screen.findByText('Card added.')).toBeDefined();
@@ -1735,7 +1734,7 @@ describe('personal decks', () => {
     expect(screen.getByLabelText('Name')).toHaveProperty('value', legacyTitle);
     expect(screen.queryByRole('button', { name: 'Save name' })).toBeNull();
     type('Name', `${legacyTitle}!`);
-    expect(screen.getByRole('button', { name: 'Save name' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Save name' }).getAttribute('aria-disabled')).toBe('true');
     type('Name', 'Biology finals');
     fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
     await screen.findByRole('heading', { name: 'Biology finals', level: 1 });

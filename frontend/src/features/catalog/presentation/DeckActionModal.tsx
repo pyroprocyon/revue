@@ -102,6 +102,11 @@ export function DeckActionModal({
   );
 }
 
+/** For a button that its own action removes. Focus moves to the dialog's first choice instead of the page. */
+export function focusDialogStart(button: HTMLButtonElement) {
+  button.closest('dialog')?.querySelector<HTMLElement>('[data-deck-dialog-focus]')?.focus({ preventScroll: true });
+}
+
 export function DeckActionLoading({
   title,
   message,

@@ -1,3 +1,4 @@
+import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { InlineStatusNotice } from '../../../shared/ui/InlineRetryPanel';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Pause, Play, Trash2 } from 'lucide-react';
@@ -348,15 +349,19 @@ function ReviewerConfirmationAction({
 }>) {
   if (status === 'needs-check' || status === 'outdated') {
     return (
-      <button type="button" className={secondaryButton} onClick={status === 'needs-check' ? onCheck : reloadPage}>
+      <FocusKeepingButton
+        unavailable={false}
+        className={secondaryButton}
+        onClick={status === 'needs-check' ? onCheck : reloadPage}
+      >
         {status === 'needs-check' ? 'Check Library' : 'Reload Revue'}
-      </button>
+      </FocusKeepingButton>
     );
   }
   return (
-    <button type="button" disabled={busy || status === 'changed'} className={buttonClassName} onClick={onConfirm}>
+    <FocusKeepingButton unavailable={busy || status === 'changed'} className={buttonClassName} onClick={onConfirm}>
       {label}
-    </button>
+    </FocusKeepingButton>
   );
 }
 

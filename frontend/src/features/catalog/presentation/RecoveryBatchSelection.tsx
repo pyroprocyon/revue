@@ -1,3 +1,4 @@
+import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { deckKeys } from '../../../shared/cache/queryKeys';
@@ -105,14 +106,13 @@ export function RecoveryBatchSelection({
           )
         }
         actions={
-          <button
-            type="button"
+          <FocusKeepingButton
             className={`${indigoGlassButton} max-w-full wrap-anywhere`}
-            disabled={disabled || !selectedCount}
+            unavailable={disabled || !selectedCount}
             onClick={() => onRestore([...checked])}
           >
             {saving ? 'Restoring…' : restoreLabel}
-          </button>
+          </FocusKeepingButton>
         }
       >
         <div id={listId} tabIndex={-1} className="min-w-0 outline-none">

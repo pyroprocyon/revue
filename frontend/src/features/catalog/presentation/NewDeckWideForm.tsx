@@ -1,3 +1,4 @@
+import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { ChevronRight } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 import { DECK_TITLE_MAX_LENGTH } from '../application/decks';
@@ -44,12 +45,12 @@ export function NewDeckWideForm({
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!titleTooLong) onSave(guard.saved);
+    if (!saving && !titleTooLong) onSave(guard.saved);
   }
 
   return (
     <form onInput={firstInput} onSubmit={submit} aria-busy={saving} noValidate className={twoPanes}>
-      <fieldset disabled={saving} className="contents">
+      <fieldset className="contents">
         <div onFocus={() => setStep(1)} className="pearl-card rounded-card grid min-w-0 gap-4 p-5">
           <CreateDeckSteps current={step} finished={title.trim() ? 1 : 0} />
           <TextField
@@ -59,6 +60,7 @@ export function NewDeckWideForm({
             value={title}
             onChange={onTitleChange}
             maxLength={DECK_TITLE_MAX_LENGTH}
+            readOnly={saving}
           />
           {titleTooLong && (
             <p className="text-support text-muted">
@@ -76,6 +78,7 @@ export function NewDeckWideForm({
               id={fieldId}
               rows={10}
               value={text}
+              readOnly={saving}
               placeholder="Paste here"
               aria-describedby={helpId}
               onFocus={() => setStep(2)}
@@ -85,14 +88,14 @@ export function NewDeckWideForm({
             <PasteExample />
           </FieldLayout>
           <div ref={actionFrame} className="mt-3 flex">
-            <button
+            <FocusKeepingButton
               type="submit"
-              className={`${indigoGlassButton} border border-transparent disabled:border-line`}
-              disabled={saving || titleTooLong}
+              className={`${indigoGlassButton} border border-transparent aria-disabled:border-line`}
+              unavailable={saving || titleTooLong}
             >
               {createLabel(saving, hasCards)}
               {hasCards && !saving && <ChevronRight aria-hidden="true" className="size-5 shrink-0" />}
-            </button>
+            </FocusKeepingButton>
           </div>
         </div>
       </fieldset>

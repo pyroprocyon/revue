@@ -229,7 +229,10 @@ export function DeckContent({
   const setSettingsHeading = useCallback(
     (element: HTMLHeadingElement | null) => {
       settingsHeading.current = element;
-      if (element && pendingFocus.current === 'settingsHeading') {
+      // Turning a phone or tablet moves open settings between the sheet and the side pane, which removes the control
+      // that had focus.
+      const focusLost = document.activeElement === document.body;
+      if (element && (focusLost || pendingFocus.current === 'settingsHeading')) {
         pendingFocus.current = null;
         requestFocus(element);
       }

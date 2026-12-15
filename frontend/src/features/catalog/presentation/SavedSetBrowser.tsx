@@ -1,6 +1,6 @@
 import { ReadActionButton, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
 import { Info } from 'lucide-react';
-import { lazy, Suspense, useContext, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { DeckCard } from '../application/decks';
@@ -77,6 +77,17 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
   const studySide = useStudySidePlacement(toolbarBottom, studyPanelHeight, studyPanelSlot, cardSide);
   const studySidePinned = studySide.placement !== 'scrollsWithPage';
   const pause = useSetReviewPause(username, set);
+  const startLink = useRef<HTMLAnchorElement>(null);
+  const resumePressed = useRef(false);
+  const requestFocus = useContext(FocusRequestContext);
+
+  // The study link replaces Resume, so it takes the focus that Resume had. The reload shows whether there is anything to study.
+  useLayoutEffect(() => {
+    if (!resumePressed.current || pause.isPending || deck.archived || cards.isFetching) return;
+    resumePressed.current = false;
+    if (document.activeElement === document.body) requestFocus(startLink.current ?? settings.button.current);
+  });
+
   const previewTabIndex = toolbarBottom === null ? undefined : 0;
 
   if (signedOut || (pause.error instanceof LibraryFailure && pause.error.reason === 'signed-out')) {
@@ -93,7 +104,11 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
   const actions = {
     deck,
     progress,
-    onResume: () => pause.mutate(false),
+    startLink,
+    onResume: () => {
+      resumePressed.current = true;
+      pause.mutate(false);
+    },
     resuming: pause.isPending || removal.state === 'removing',
     savedReviewer: true,
     settings: settings.control,
