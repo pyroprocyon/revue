@@ -348,7 +348,10 @@ test('review completion keeps one centered card and a focused exit while the nex
   }
 });
 
-test('Study rhythm sits above the review topics at every width', async ({ page, pilot }, info) => {
+test('Today stacks the study rhythm above the review card on phones and tablets and beside it from 1024 px', async ({
+  page,
+  pilot,
+}, info) => {
   const title = 'Cell transport and membrane transport mechanisms';
   await page.route('**/assets/*.woff2', (route) => route.abort('failed'));
   await signup(page, pilot.signupUrl);
@@ -359,6 +362,7 @@ test('Study rhythm sits above the review topics at every width', async ({ page, 
           { id: 'set-1', title: 'Science quick review', dueCards: 2 },
           { id: 'deck-1', title, dueCards: 7 },
           { id: 'deck-2', title: 'History', dueCards: 1 },
+          { id: 'deck-4', title: 'Geometry', dueCards: 4 },
         ],
         continuation: new URL(route.request().url()).searchParams.has('pausedTopic')
           ? { topicTitle: 'Data structures and the algorithms that use them every day', dueCards: 0, newCards: 6 }
@@ -368,9 +372,9 @@ test('Study rhythm sits above the review topics at every width', async ({ page, 
           studied: [2, 4, 6].includes(index),
         })),
         cards: [],
-        totalCards: 10,
-        availableCards: 10,
-        dueCards: 10,
+        totalCards: 14,
+        availableCards: 14,
+        dueCards: 14,
         newCards: 0,
         nextReviewDate: null,
       },
@@ -380,66 +384,73 @@ test('Study rhythm sits above the review topics at every width', async ({ page, 
   const firstAction = page.getByRole('link', { name: 'Review 2 cards' });
   const studied = page.getByRole('heading', { name: '3 days studied' });
   const days = page.getByRole('list', { name: 'Recent study days' });
-  const firstTopic = page.getByRole('heading', { name: 'Science quick review' });
+  const rhythm = page.getByRole('region', { name: 'Study rhythm' });
+  const next = page.getByRole('region', { name: 'Up next' });
+  const others = next.getByRole('list', { name: 'Other topics' });
   await expect(firstAction).toHaveAttribute('href', '/review/set-1');
   await expect(studied).toBeVisible();
-  const next = page.getByRole('region', { name: 'Up next' });
-  const otherTopics = next.locator('summary').filter({ hasText: 'Other topics' });
-  await expect(otherTopics).toContainText(/8\s+cards due/);
-  const choices = next.getByRole('list', { name: 'Review topics' });
-  const nextSizes = new Map<number, { width: number; height: number }>();
-  for (const [width, height] of [
+  await expect(others.getByRole('link', { name: title })).toHaveAttribute('href', '/review/deck-1');
+  await expect(others.getByRole('link', { name: 'Science quick review' })).toHaveCount(0);
+  const sizes = [
     [320, 568],
     [375, 667],
     [390, 844],
-    [768, 1024],
+    [744, 1133],
+    [1032, 1376],
     [1440, 900],
-  ] as const) {
+  ] as const;
+  for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
     await page.reload();
     await page.evaluate(() => document.fonts.ready);
-    const topicBox = (await next.boundingBox())!;
-    nextSizes.set(width, { width: topicBox.width, height: topicBox.height });
-    const rhythmBox = (await page.getByRole('region', { name: 'Study rhythm' }).boundingBox())!;
-    expect(rhythmBox.y + rhythmBox.height).toBeLessThanOrEqual(topicBox.y);
-    await expect(firstTopic).toBeVisible();
-    await firstAction.scrollIntoViewIfNeeded();
+    const card = (await next.boundingBox())!;
+    const status = (await rhythm.boundingBox())!;
+    if (width >= 1024) {
+      expect(status.x).toBeGreaterThan(card.x + card.width);
+      expect(status.y).toBeCloseTo(card.y, 0);
+      expect(status.width).toBeCloseTo(336, 0);
+    } else {
+      expect(status.y + status.height).toBeLessThanOrEqual(card.y);
+    }
     await expect(firstAction).toBeInViewport({ ratio: 1 });
     await expect(days.locator('li')).toHaveCount(7);
-    if (width >= 768) {
-      const upNextLabel = (await next.getByRole('heading', { name: 'Up next' }).boundingBox())!;
-      const otherTopicsLabel = (await otherTopics.getByText('Other topics', { exact: true }).boundingBox())!;
-      expect(otherTopicsLabel.x).toBeCloseTo(upNextLabel.x, 0);
-      await expect(choices.getByRole('button')).toHaveCount(2);
-      await expect(choices.getByRole('button', { name: 'Science quick review' })).toHaveCount(0);
-      const firstRow = (await choices.getByRole('button', { name: title }).boundingBox())!;
-      const secondRow = (await choices.getByRole('button', { name: 'History' }).boundingBox())!;
-      expect(firstRow.height).toBeGreaterThanOrEqual(48);
-      expect(secondRow.y).toBeGreaterThanOrEqual(firstRow.y + firstRow.height);
-    } else {
-      await expect(choices).toBeHidden();
-    }
-    await page.screenshot({ path: info.outputPath(`study-rhythm-${width}.png`), fullPage: true });
+    await expect(others.getByRole('link')).toHaveCount(3);
+    await expect(next.getByRole('button', { name: /more topics/ })).toHaveCount(0);
+    for (const row of await others.getByRole('link').all())
+      expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await page.screenshot({ path: info.outputPath(`today-${width}.png`), fullPage: true });
   }
+
   const { username } = await (await page.request.get('/api/v1/me')).json();
   await page.evaluate((learner) => localStorage.setItem(`revue.paused-review.${learner}`, 'deck-3'), username);
-  for (const [width, height] of [
-    [390, 844],
-    [768, 1024],
-  ] as const) {
+  const continuation = page.getByRole('region', { name: 'Continue review' });
+  const upNext = continuation.getByRole('list', { name: 'Up next' });
+  const fold = continuation.getByRole('button', { name: 'Show 2 more topics', exact: true });
+  for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
     await page.reload();
-    const continuation = page.getByRole('region', { name: 'Continue review' });
     await expect(continuation).toBeVisible();
-    await expect(next).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
-    const topicBox = (await next.boundingBox())!;
-    expect({ width: topicBox.width, height: topicBox.height }).toEqual(nextSizes.get(width));
-    const resume = (await continuation.getByRole('link', { name: 'Continue', exact: true }).boundingBox())!;
-    const start = (await firstAction.boundingBox())!;
-    expect({ width: start.width, height: start.height }).toEqual({ width: resume.width, height: resume.height });
-    expect(start.height).toBe(48);
+    await expect(next).toHaveCount(0);
+    await expect(firstAction).toHaveCount(0);
+    const resume = continuation.getByRole('link', { name: 'Continue', exact: true });
+    await expect(resume).toBeInViewport({ ratio: 1 });
+    expect((await resume.boundingBox())!.height).toBe(48);
+    if (width >= 1024) {
+      await expect(upNext.getByRole('link')).toHaveCount(4);
+      await expect(fold).toHaveCount(0);
+    } else {
+      await expect(upNext.getByRole('link')).toHaveCount(2);
+      await expect(fold).toBeVisible();
+    }
   }
+  await page.setViewportSize({ width: 744, height: 1133 });
+  await expect(upNext.getByRole('link')).toHaveCount(2);
+  await expect(fold).toBeVisible();
+  await fold.focus();
+  await page.setViewportSize({ width: 1032, height: 1376 });
+  await expect(upNext.getByRole('link')).toHaveCount(4);
+  await expect(fold).toHaveCount(0);
+  await expect(upNext.getByRole('link').last()).toBeFocused();
 
   await page.setViewportSize({ width: 320, height: 568 });
   await page.reload();
@@ -447,19 +458,18 @@ test('Study rhythm sits above the review topics at every width', async ({ page, 
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%';
   });
-  const topic = page.getByRole('button', { name: title });
-  const heading = page.getByRole('heading', { name: title });
-  const start = page.getByRole('link', { name: 'Start with 5' });
-  await expect(topic).toBeHidden();
-  await otherTopics.press('Enter');
-  await topic.press('Enter');
-  await expect(topic).toHaveCount(0);
-  await expect(choices.getByRole('button', { name: 'Science quick review' })).toBeVisible();
-  await expect(heading).toBeVisible();
-  await expect(start).toBeFocused();
-  await expect(start).toHaveAttribute('href', '/review/deck-1');
+  const folded = continuation.getByRole('link', { name: 'History' });
+  await expect(folded).toBeHidden();
+  expect((await fold.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await fold.press('Enter');
+  await expect(folded).toBeVisible();
+  await expect(folded).toHaveAttribute('href', '/review/deck-2');
+  const fewer = continuation.getByRole('button', { name: 'Show fewer topics' });
+  await expect(fewer).toBeFocused();
+  await expect(fewer).toHaveAttribute('aria-expanded', 'true');
+  expect((await fewer.boundingBox())!.y).toBeGreaterThan((await folded.boundingBox())!.y);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  await page.screenshot({ path: info.outputPath('study-rhythm-320-enlarged.png'), fullPage: true });
+  await page.screenshot({ path: info.outputPath('today-320-enlarged.png'), fullPage: true });
 });
 
 const withVisibleScrollbars = test.extend({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });

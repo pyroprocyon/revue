@@ -1,19 +1,19 @@
-import { DisclosureChevron, disclosureRow, disclosureWithoutMarker } from '../../../shared/ui/Disclosure';
-import { useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useId, useState, type CSSProperties } from 'react';
 import { CalendarCheck, Check, Layers, PartyPopper } from 'lucide-react';
 import { Link } from 'react-router';
 import { ContinueReview } from './ContinueReview';
 import { TodayReviewCard } from './TodayReviewCard';
+import { TodayTopicList } from './TodayTopicList';
+import { upNextLabel } from './StudyHandoffParts';
 import { StudyEmptyStateContent } from './StudyEmptyStateContent';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
 import type { ReviewTopic, StudyDay, StudyQueue } from '../application/reviews';
 import type { useTodayOverview } from './ReviewProvider';
 import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
-import { cardCountLabel, cardNoun } from '../../../shared/ui/cardCount';
+import { cardNoun } from '../../../shared/ui/cardCount';
 import { blueAccentButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { LIBRARY_PATH, NEW_DECK_PATH, reviewTopicPath } from '../../../shared/navigation/paths';
-import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
-import { countDueCards, nextReviewText, reviewAction, statusPanel } from './reviewPresentation';
+import { nextReviewText, reviewAction, statusPanel } from './reviewPresentation';
 
 const weekday = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: REVIEW_TIME_ZONE });
 
@@ -31,9 +31,9 @@ export function TodayOverview({
   const [finished, setFinished] = useState(false);
   const { studyDays = [], topics = [] } = overview;
   const otherTopics = topics.filter((topic) => topic.id !== pausedTopic);
+  const showsStudyRhythm = studyDays.some((day) => day.studied);
   return (
-    <div className="today-overview loading-reveal space-y-4">
-      <StudyRhythm days={studyDays} />
+    <div className={`today-overview loading-reveal ${showsStudyRhythm ? 'today-overview-with-status' : ''}`}>
       <div className="today-plan min-w-0 space-y-4">
         {pausedTopic && !finished ? (
           <ContinueReview
@@ -43,11 +43,17 @@ export function TodayOverview({
             topic={pausedTopic}
             fallback={<TodayTopics queue={overview} />}
             otherReviews={otherTopics.length > 0 && <NextTopic topics={otherTopics} />}
+            upNext={otherTopics.length > 0 && <TodayTopicList heading={upNextLabel} topics={otherTopics} />}
           />
         ) : (
           <TodayTopics queue={overview} />
         )}
       </div>
+      {showsStudyRhythm && (
+        <div className="today-status">
+          <StudyRhythm days={studyDays} />
+        </div>
+      )}
     </div>
   );
 }
@@ -116,7 +122,6 @@ const WEEK_LENGTH = 7;
 
 function StudyRhythm({ days }: Readonly<{ days: readonly StudyDay[] }>) {
   const studiedCount = days.filter((day) => day.studied).length;
-  if (studiedCount === 0) return null;
   const studiedShare = studiedCount / STUDY_WINDOW_DAYS;
   const dayLabel = studiedCount === 1 ? 'day' : 'days';
   const week = days.slice(-WEEK_LENGTH);
@@ -170,18 +175,7 @@ function ringClass(studiedShare: number) {
 }
 
 function NextTopic({ topics }: Readonly<{ topics: readonly ReviewTopic[] }>) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const pickerId = useId();
-  const startLink = useRef<HTMLAnchorElement>(null);
-  const requestFocus = useContext(FocusRequestContext);
-  const [startOpen] = useState(() => window.matchMedia?.('(min-width: 40rem)').matches ?? false);
-  const currentTopic = topics.find((topic) => topic.id === selectedId) ?? topics[0];
-  const alternatives = topics.filter((topic) => topic.id !== currentTopic.id);
-
-  useLayoutEffect(() => {
-    if (selectedId !== null) requestFocus(startLink.current);
-  }, [selectedId, requestFocus]);
-
+  const [currentTopic, ...otherTopics] = topics;
   return (
     <TodayReviewCard
       kind="next"
@@ -189,49 +183,8 @@ function NextTopic({ topics }: Readonly<{ topics: readonly ReviewTopic[] }>) {
       detail={`${currentTopic.dueCards} ${cardNoun(currentTopic.dueCards)} due`}
       to={reviewTopicPath(currentTopic.id)}
       action={reviewAction(currentTopic.dueCards)}
-      linkRef={startLink}
     >
-      {alternatives.length > 0 && (
-        <details open={startOpen} className="group/picker mt-3 @min-[34rem]:ml-12">
-          <summary
-            className={`pressable ${disclosureRow} ${disclosureWithoutMarker} justify-between gap-2 rounded-control px-2 py-2 text-label font-semibold text-saved-set @min-[34rem]:px-0`}
-          >
-            <span className="min-w-0 wrap-anywhere">Other topics</span>
-            <span className="ml-auto flex min-w-0 items-center gap-2">
-              <span className="rounded-inset bg-saved-set-soft px-2.5 py-1 text-support font-semibold wrap-anywhere">
-                {cardCountLabel(countDueCards(alternatives))} due
-              </span>
-              <DisclosureChevron group="picker" />
-            </span>
-          </summary>
-          <ul
-            aria-label="Review topics"
-            className="ms-2 mt-0.5 divide-y divide-line border-s-2 border-s-[color:color-mix(in_srgb,var(--color-saved-set)_24%,var(--color-line))] ps-2.5 @min-[34rem]:ms-0"
-          >
-            {alternatives.map((topic) => (
-              <li key={topic.id}>
-                <button
-                  type="button"
-                  aria-labelledby={`${pickerId}-${topic.id}-title`}
-                  aria-describedby={`${pickerId}-${topic.id}-due`}
-                  className="pressable flex min-h-target w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-control py-2 ps-1.5 pe-2 text-left text-label font-semibold wrap-anywhere @min-[34rem]:pe-0"
-                  onClick={() => setSelectedId(topic.id)}
-                >
-                  <span id={`${pickerId}-${topic.id}-title`} className="min-w-0">
-                    {topic.title}
-                  </span>
-                  <span
-                    id={`${pickerId}-${topic.id}-due`}
-                    className="shrink-0 text-support font-medium text-muted tabular-nums"
-                  >
-                    {topic.dueCards} due
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      {otherTopics.length > 0 && <TodayTopicList heading="Other topics" topics={otherTopics} />}
     </TodayReviewCard>
   );
 }

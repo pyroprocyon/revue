@@ -17,7 +17,7 @@ import { inDeckOrder, planPractice } from '../application/practicePlan';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import { practicePath } from '../../../shared/navigation/paths';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
-import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { centeredTextAction, indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { bulkSelectionRow, bulkSelectionRows } from '../../../shared/ui/bulkSelectionStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { ReadActionButton, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
@@ -342,7 +342,7 @@ function MoreCardsButton({
         onClick={() => {
           if (!loading) onLoad();
         }}
-        className="pressable flex min-h-target w-full items-center justify-center rounded-full text-label font-semibold text-accent aria-disabled:text-muted"
+        className={`${centeredTextAction} aria-disabled:text-muted`}
       >
         {loading ? 'Loading more cards…' : 'Show more cards'}
       </button>
