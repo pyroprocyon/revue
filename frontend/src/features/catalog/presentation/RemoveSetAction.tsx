@@ -43,6 +43,10 @@ export function useRemoveSetAction({ set, username, onRemoved }: Readonly<Props>
     if (revealPrompt) element.closest('section')?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
   }
 
+  function focusWhileRemoving(element: HTMLButtonElement | null) {
+    if (restoreFocus.current && document.activeElement === document.body) element?.focus({ preventScroll: true });
+  }
+
   async function remove(button: HTMLButtonElement) {
     if (busy.current || !confirmedSet) return;
     busy.current = true;
@@ -98,5 +102,5 @@ export function useRemoveSetAction({ set, username, onRemoved }: Readonly<Props>
     setConfirmedSet(next === 'confirming' ? set : null);
     setState(next);
   }
-  return { state, confirmedSet, changeConfirmation, titleId, warningId, focusResult, remove };
+  return { state, confirmedSet, changeConfirmation, titleId, warningId, focusResult, focusWhileRemoving, remove };
 }

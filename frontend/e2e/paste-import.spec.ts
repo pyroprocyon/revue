@@ -555,7 +555,17 @@ test.describe('card actions', () => {
     const recovery = page.getByRole('group', { name: 'Cards to restore' });
     await recovery.getByRole('checkbox', { name: 'First question?' }).check();
     await recovery.getByRole('checkbox', { name: 'Second question?' }).check();
-    await page.getByRole('button', { name: 'Restore 2 cards', exact: true }).click();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/cards/deletions/*/restore', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.getByRole('button', { name: 'Restore 2 cards', exact: true }).press('Enter');
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Restoring…', exact: true })).toBeFocused();
+    release();
     await expect(page.getByText('2 cards restored.', { exact: true })).toBeVisible();
     await expect(page.getByText('Nothing to restore', { exact: true })).toBeVisible();
   });

@@ -1,3 +1,4 @@
+import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { randomUuid } from '../../../shared/randomUuid';
 import { InlineStatusNotice } from '../../../shared/ui/InlineRetryPanel';
 import { Pause, Pencil, Play, Trash2 } from 'lucide-react';
@@ -15,7 +16,7 @@ import { useStillMounted } from '../../../shared/ui/useStillMounted';
 import { ConfirmationDialogContent } from '../../../shared/ui/ConfirmationDialogContent';
 import { ActionGroup, ActionRow } from './ActionRows';
 import { CollectionActionMenu, CollectionSelection } from './CollectionActionViews';
-import { DeckActionCloseButton, DeckActionModal } from './DeckActionModal';
+import { DeckActionCloseButton, DeckActionModal, focusDialogStart } from './DeckActionModal';
 import { DeckTitleForm } from './DeckTitleForm';
 import { DeckUndoWindow } from './DeckUndoWindow';
 import { DeckWriteProblem } from './DeckWriteProblem';
@@ -234,7 +235,14 @@ export function DeckActionsDialog({
   const checkProblem = checkRequired && !checking && !outdated && (
     <div className="grid gap-2 rounded-inset bg-subtle p-3 text-support">
       <p>Check your Library before trying again.</p>
-      <button type="button" className={secondaryButton} onClick={recheck}>
+      <button
+        type="button"
+        className={secondaryButton}
+        onClick={(event) => {
+          focusDialogStart(event.currentTarget);
+          recheck();
+        }}
+      >
         Check Library
       </button>
     </div>
@@ -468,15 +476,14 @@ function DeckActionConfirmation({
       cancel={{ label: deleting ? 'Keep' : 'Cancel', disabled: saving, onClick: onBack }}
       busy={saving}
       confirmAction={
-        <button
-          type="button"
-          disabled={saving || selectionChanged || checkRequired}
+        <FocusKeepingButton
+          unavailable={saving || selectionChanged || checkRequired}
           className={`${actions[action].buttonStyle} ${confirmationChoiceButton}`}
           onClick={onConfirm}
         >
           {deleting && !saving && <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />}
           {confirmLabel}
-        </button>
+        </FocusKeepingButton>
       }
     >
       {deleting && <DeckUndoWindow id={undoWindowId} many={!single} />}

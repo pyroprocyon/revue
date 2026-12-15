@@ -324,6 +324,63 @@ test.describe('Saved reviewer actions', () => {
   });
 });
 
+test('keyboard focus stays in a reviewer removal while it saves and after it fails', async ({ page, pilot }) => {
+  pilot.addSaveableSet();
+  await register(page, pilot.signupUrl);
+  await page.goto('/sets/published-test-set');
+  await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Open Library' })).toBeVisible();
+  const remove = page.getByRole('button', { name: 'Remove', exact: true });
+  const removing = page.getByRole('button', { name: 'Removing…', exact: true });
+  async function holdFailedRemoval() {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/api/v1/me/saved-sets/actions**', async (route) => {
+      await held;
+      await route.abort('failed');
+    });
+    return release;
+  }
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/library?shelf=saved');
+  await page.getByRole('button', { name: 'More actions for Published test set' }).filter({ visible: true }).click();
+  await page.getByRole('button', { name: 'Remove from Library', exact: true }).click();
+  let release = await holdFailedRemoval();
+  await remove.press('Enter');
+  await expect(removing).toBeFocused();
+  release();
+  const check = page.getByRole('button', { name: 'Check Library', exact: true });
+  await expect(check).toBeFocused();
+  await page.unroute('**/api/v1/me/saved-sets/actions**');
+  await check.press('Enter');
+  await expect(remove).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('link', { name: 'Open Published test set', exact: true }).click();
+  await page.getByRole('button', { name: 'Reviewer settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove from Library', exact: true }).click();
+  release = await holdFailedRemoval();
+  await remove.press('Enter');
+  await expect(removing).toBeFocused();
+  release();
+  const retry = page.getByRole('button', { name: 'Try removing again', exact: true });
+  await expect(retry).toBeFocused();
+  await page.unroute('**/api/v1/me/saved-sets/actions**');
+
+  release = await holdFailedRemoval();
+  await retry.press('Enter');
+  await expect(removing).toBeFocused();
+  const search = page.getByRole('searchbox', { name: 'Search cards', exact: true });
+  await search.click();
+  await page.keyboard.type('allele', { delay: 60 });
+  await expect(search).toHaveValue('allele');
+  release();
+});
+
 test('Select reviewers stays closed after Back to a reviewer and a return to Library', async ({ page, pilot }) => {
   pilot.addSaveableSet();
   await register(page, pilot.signupUrl);
@@ -622,6 +679,21 @@ test('saved set reviews can pause from Today and resume from Reviewer settings @
   await expect(settings.getByRole('switch', { name: 'Reviews' })).toHaveAttribute('aria-checked', 'true');
   await expect(start).toBeVisible();
   await page.screenshot({ path: info.outputPath('resumed-set-desktop.png') });
+
+  await settings.getByRole('switch', { name: 'Reviews' }).click();
+  const resume = page.getByRole('button', { name: 'Resume reviews', exact: true });
+  await resume.press('Enter');
+  await expect(start).toBeFocused();
+
+  await settings.getByRole('switch', { name: 'Reviews' }).click();
+  await expect(resume).toBeVisible();
+  await page.route('**/api/v1/me/saved-sets/*/cards**', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, progress: { ...body.progress, dueCards: 0, newCards: 0 } } });
+  });
+  await resume.press('Enter');
+  await expect(page.getByRole('button', { name: 'Reviewer settings', exact: true })).toBeFocused();
 });
 
 test('removal refreshes Library, supports resaving, and recovers a lost response @student-journey', async ({

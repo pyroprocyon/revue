@@ -2267,7 +2267,7 @@
   }
 
   @media (hover: hover) {
-    &:hover:not(:disabled)::after {
+    &:hover:not(:disabled, [aria-disabled='true'])::after {
       opacity: 0.08;
     }
   }
@@ -2280,12 +2280,12 @@
     }
   }
 
-  &:active:not(:disabled)::after {
+  &:active:not(:disabled, [aria-disabled='true'])::after {
     opacity: 0.1;
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    &:active:not(:disabled) {
+    &:active:not(:disabled, [aria-disabled='true']) {
       transform: scale(0.97);
     }
   }

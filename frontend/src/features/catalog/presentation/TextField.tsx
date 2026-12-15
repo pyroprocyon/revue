@@ -17,6 +17,7 @@ type TextFieldProps = {
   placeholder?: string;
   error?: string | null;
   errorPlacement?: 'above' | 'below';
+  readOnly?: boolean;
 };
 
 const fieldStyle = 'text-entry-field block min-h-target py-2 placeholder:text-muted sm:py-3';
@@ -39,6 +40,7 @@ export function TextField({
   placeholder,
   error,
   errorPlacement = 'below',
+  readOnly,
 }: Readonly<TextFieldProps>) {
   const fieldId = useId();
   const noteId = useId();
@@ -62,6 +64,7 @@ export function TextField({
     value,
     maxLength,
     required: !optional,
+    readOnly,
     placeholder,
     'aria-invalid': error ? true : undefined,
     'aria-describedby': describedBy || undefined,

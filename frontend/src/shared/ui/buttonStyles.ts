@@ -7,12 +7,13 @@ export const compactSegmentPaddingY = 'pt-[calc(0.25rem-1px)] pb-[calc(0.25rem+1
 
 const buttonBase = `pressable inline-flex min-h-target items-center justify-center gap-2 rounded-full px-5 ${pillPaddingY} text-center text-body font-semibold disabled:cursor-not-allowed`;
 
-const indigoFill = 'bg-accent-fill text-on-accent disabled:bg-subtle disabled:text-muted';
+const unavailableFill = 'disabled:bg-subtle disabled:text-muted aria-disabled:bg-subtle aria-disabled:text-muted';
+const indigoFill = `bg-accent-fill text-on-accent ${unavailableFill}`;
 export const indigoGlassFill = `${indigoFill} glass-accent-control [--glass-accent-color:var(--color-accent-fill)]`;
 export const accentGlassButton = `${buttonBase} ${indigoGlassFill}`;
 export const indigoGlassButton = accentGlassButton;
 
-const reviewerButton = `${buttonBase} text-on-saved-set disabled:bg-subtle disabled:text-muted`;
+const reviewerButton = `${buttonBase} text-on-saved-set ${unavailableFill}`;
 export const blueAccentButton = `${reviewerButton} glass-accent-control bg-saved-set-fill`;
 export const topicAccentButton = `${reviewerButton} glass-accent-control bg-topic-fill [--glass-accent-color:var(--color-topic-fill)]`;
 

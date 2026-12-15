@@ -1,3 +1,4 @@
+import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Layers, ListChecks } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -319,17 +320,16 @@ function RecoveryRow({
             {timeLeft}
           </time>
         </div>
-        <button
+        <FocusKeepingButton
           ref={restoreButton}
-          type="button"
           className={`${secondaryButton} ms-auto text-accent`}
           aria-label={`Restore ${isBatch ? batchLabel : title}`}
           aria-haspopup={isBatch ? 'dialog' : undefined}
-          disabled={disabled}
+          unavailable={disabled}
           onClick={() => (isBatch ? setChoosing(true) : restoreSingle())}
         >
           {saving ? 'Restoring…' : 'Restore'}
-        </button>
+        </FocusKeepingButton>
       </div>
       {isBatch && choosing && (
         <RecoveryBatchSelection

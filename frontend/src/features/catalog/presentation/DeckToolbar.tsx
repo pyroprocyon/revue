@@ -1,3 +1,4 @@
+import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import {
   ArrowRight,
   ChevronLeft,
@@ -652,16 +653,15 @@ export function DeckStudyAction({
     : `${indigoGlassButton} ${fill}`;
   if (kind === 'resume') {
     return (
-      <button
-        type="button"
+      <FocusKeepingButton
         aria-label={resuming ? undefined : 'Resume reviews'}
-        disabled={resuming}
+        unavailable={Boolean(resuming)}
         className={reviewButton}
         onClick={onResume}
       >
         <Play aria-hidden="true" className="size-5 shrink-0" />
         {resuming ? 'Resuming…' : 'Resume'}
-      </button>
+      </FocusKeepingButton>
     );
   }
   if (kind === 'review' || kind === 'start') {

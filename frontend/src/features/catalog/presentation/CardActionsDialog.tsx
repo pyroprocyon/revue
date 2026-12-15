@@ -1,3 +1,4 @@
+import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { Pencil, SquareCheck, Trash2 } from 'lucide-react';
@@ -21,7 +22,7 @@ import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
 import { BulkSelectAll, type SelectionScope } from '../../../shared/ui/BulkSelectionControls';
 import { BulkSelectionLayout } from './BulkSelectionParts';
 import { ActionGroup, ActionRow } from './ActionRows';
-import { DeckActionCloseButton, DeckActionModal } from './DeckActionModal';
+import { DeckActionCloseButton, DeckActionModal, focusDialogStart } from './DeckActionModal';
 import { DeckWriteProblem } from './DeckWriteProblem';
 import { useDeckGateway } from './DeckProvider';
 import { removeCachedCards, useDeckWrite, type DeckWriteState } from './useDecks';
@@ -305,15 +306,14 @@ function CardActionsDialog({
             onClick: back,
           }}
           confirmAction={
-            <button
-              type="button"
-              disabled={saving || blocked || targets.length !== selected.size || targets.length === 0}
+            <FocusKeepingButton
+              unavailable={saving || blocked || targets.length !== selected.size || targets.length === 0}
               onClick={() => onRemove(targets.map(({ id }) => id))}
               className={preview ? destructiveGlassOutlineButton : destructiveChoiceButton}
             >
               {!preview && <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />}
               {deleteButtonLabel(saving, Boolean(preview), confirmationLabel)}
-            </button>
+            </FocusKeepingButton>
           }
         >
           {!preview && <DeckUndoWindow id={undoWindowId} many={!single} />}
@@ -433,7 +433,14 @@ function CardDeletionProblem({
           <InlineWarning>{deletionStatus[checkState]}</InlineWarning>
         </output>
         {checkState === 'unavailable' && (
-          <button type="button" className={`${secondaryButton} mt-2`} onClick={onCheck}>
+          <button
+            type="button"
+            className={`${secondaryButton} mt-2`}
+            onClick={(event) => {
+              focusDialogStart(event.currentTarget);
+              onCheck?.();
+            }}
+          >
             Check again
           </button>
         )}

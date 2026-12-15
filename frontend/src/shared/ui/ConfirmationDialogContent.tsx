@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ConfirmationList } from './ConfirmationList';
+import { FocusKeepingButton } from './FocusKeepingButton';
 import { keepChoiceButton } from './buttonStyles';
 
 type ConfirmationDialogContentProps = Readonly<{
@@ -46,15 +47,14 @@ export function ConfirmationDialogContent({
         data-confirmation-fill-actions={fillActions}
         aria-busy={busy}
       >
-        <button
-          type="button"
+        <FocusKeepingButton
           data-deck-dialog-focus=""
-          disabled={cancel.disabled}
+          unavailable={cancel.disabled}
           className={keepChoiceButton}
           onClick={cancel.onClick}
         >
           {cancel.label}
-        </button>
+        </FocusKeepingButton>
         {confirmAction}
       </div>
     </>

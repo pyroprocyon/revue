@@ -1140,8 +1140,9 @@ test('My decks keeps writes blocked until a failed refresh can be retried', asyn
   const submit = pause.getByRole('button', { name: 'Pause deck', exact: true });
   await submit.click();
   await expect(submit).toBeDisabled();
-  await pause.getByRole('button', { name: 'Check Library', exact: true }).click();
+  await pause.getByRole('button', { name: 'Check Library', exact: true }).press('Enter');
   await expect(submit).toBeEnabled();
+  await expect(pause.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
   await submit.click();
   await expect(page.getByText('Paused “Philippine geography”.', { exact: true })).toBeVisible();
 });
@@ -1449,7 +1450,23 @@ test('Recently deleted restores just the checked deck and card from their batche
   await expect(deckChoice).toBeHidden();
   const remainingDeck = page.getByRole('listitem').filter({ hasText: 'Astronomy' });
   await expect(remainingDeck.locator('time')).toHaveAttribute('datetime', deckDeadline);
-  await page.getByRole('button', { name: 'Restore Astronomy', exact: true }).click();
+  let releaseRestore!: () => void;
+  const restoreHeld = new Promise<void>((resolve) => {
+    releaseRestore = resolve;
+  });
+  await page.route(
+    '**/api/v1/decks/deletions/*/restore',
+    async (route) => {
+      await restoreHeld;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const restoreAstronomy = page.getByRole('button', { name: 'Restore Astronomy', exact: true });
+  await restoreAstronomy.press('Enter');
+  await expect(restoreAstronomy).toHaveText('Restoring…');
+  await expect(restoreAstronomy).toBeFocused();
+  releaseRestore();
   const deckNotice = page.locator('[data-toast-viewport]').filter({ hasText: 'Deck restored.' });
   await expect(deckNotice.getByRole('button', { name: 'Open deck' })).toBeVisible();
   await expect(page.getByText('2 decks restored.', { exact: true })).toHaveCount(0);
@@ -3565,6 +3582,132 @@ test('the discard prompt stays on top of phone Deck settings after a session che
   await expect(prompt).toBeHidden();
   await expect(settings).toBeVisible();
   await expect(name).toHaveValue('Botany finals');
+});
+
+for (const [width, height] of [
+  [390, 763],
+  [1133, 744],
+]) {
+  test(`keyboard focus stays on the pressed button through a failed deck save at ${width}px`, async ({
+    page,
+    pilot,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await seedActionDecks(page, pilot.origin);
+    async function failsWithFocusKept(pressed: Locator, saving: string, whileSaving = async () => {}) {
+      let sent = 0;
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route('**/api/v1/decks/**', async (route) => {
+        if (route.request().method() === 'GET') return route.continue();
+        sent++;
+        await held;
+        await route.fulfill({ status: 503, json: { reason: 'DELETION_UNAVAILABLE' } });
+      });
+      const button = (await pressed.elementHandle())!;
+      await pressed.press('Enter');
+      await expect(page.getByRole('button', { name: saving, exact: true })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await whileSaving();
+      release();
+      await expect(page.getByRole('alert').filter({ visible: true })).toBeVisible();
+      expect(await button.evaluate((element) => element === document.activeElement)).toBe(true);
+      await expect(page.locator(':focus')).toBeInViewport({ ratio: 1 });
+      expect(sent).toBe(1);
+      await page.unroute('**/api/v1/decks/**');
+    }
+
+    await page.getByRole('button', { name: 'More actions for Philippine geography' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    const confirmation = page.getByRole('dialog', { name: 'Delete deck?' });
+    await failsWithFocusKept(confirmation.getByRole('button', { name: 'Delete', exact: true }), 'Deleting…');
+    await confirmation.getByRole('button', { name: 'Keep', exact: true }).press('Enter');
+    await page.getByRole('button', { name: 'Close deck actions', exact: true }).click();
+
+    await page.getByRole('link', { name: 'Open Philippine geography', exact: true }).click();
+    await page.getByRole('button', { name: 'Deck settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Delete deck', exact: true }).click();
+    await failsWithFocusKept(page.getByRole('button', { name: 'Delete', exact: true }), 'Deleting…');
+    await page.getByRole('button', { name: 'Keep', exact: true }).press('Enter');
+    await expect(page.getByRole('button', { name: 'Delete deck', exact: true })).toBeFocused();
+
+    const name = page.getByRole('textbox', { name: 'Name', exact: true });
+    await name.fill('Philippine landmarks');
+    await failsWithFocusKept(page.getByRole('button', { name: 'Save name', exact: true }), 'Saving…', () =>
+      expect(name).not.toBeEditable(),
+    );
+    await expect(name).toHaveValue('Philippine landmarks');
+  });
+}
+
+test('keyboard focus stays in the side pane through a failed card save and delete', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 1133, height: 744 });
+  await registerDeckLearner(page, pilot.origin);
+  await createDeckWithCard(page, 'Botany', 'What does a root grow toward?', 'Water');
+  const save = page.getByRole('button', { name: 'Save card', exact: true });
+  await page.getByRole('button', { name: 'Add card', exact: true }).click();
+  await save.press('Enter');
+  await expect(save).toBeFocused();
+  await page.getByRole('button', { name: 'Close new card editor', exact: true }).click();
+
+  async function holdRefusal(url: string) {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(url, async (route) => {
+      if (route.request().method() === 'GET') return route.continue();
+      await held;
+      await route.fulfill({ status: 503, json: { reason: 'DELETION_UNAVAILABLE' } });
+    });
+    return release;
+  }
+  await page.getByRole('button', { name: 'Edit card', exact: true }).click();
+  await page.getByText('Optional details', { exact: true }).click();
+  const tip = page.getByRole('textbox', { name: 'Tip to remember' });
+  await tip.fill('Roots drink');
+  let release = await holdRefusal('**/api/v1/cards/*');
+  await tip.press('Enter');
+  await expect(page.getByRole('button', { name: 'Saving…', exact: true })).toBeVisible();
+  await expect(tip).toBeFocused();
+  await expect(tip).not.toBeEditable();
+  release();
+  await expect(page.getByRole('alert').filter({ visible: true })).toBeFocused();
+  await expect(tip).toHaveValue('Roots drink');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
+
+  const pane = page.getByRole('region', { name: 'Selected card' });
+  await pane.getByRole('button', { name: 'Delete', exact: true }).click();
+  const confirm = page
+    .getByRole('region', { name: 'Delete card?' })
+    .getByRole('button', { name: 'Delete', exact: true });
+  release = await holdRefusal('**/cards/deletions');
+  await confirm.press('Enter');
+  await expect(page.getByRole('button', { name: 'Deleting…', exact: true })).toBeFocused();
+  release();
+  await expect(page.getByRole('alert').filter({ visible: true })).toBeVisible();
+  await expect(confirm).toBeFocused();
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+});
+
+test('keyboard focus stays in Deck settings when a turned phone moves them to the side pane', async ({
+  page,
+  pilot,
+}) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await registerDeckLearner(page, pilot.origin);
+  await createDeckWithCard(page, 'Philippine geography', 'What does a root grow toward?', 'Water');
+  await chooseFromMoreActions(page, 'Deck settings');
+  const close = page.getByRole('button', { name: 'Close deck settings', exact: true });
+  await expect(page.getByRole('switch', { name: 'Reviews' })).toBeVisible();
+  await close.focus();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.getByRole('heading', { name: 'Deck settings', exact: true })).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 763 });
+  await expect(close).toBeFocused();
 });
 
 test('a desktop delete confirmation cannot delete a newer card revision', async ({ page, pilot }) => {

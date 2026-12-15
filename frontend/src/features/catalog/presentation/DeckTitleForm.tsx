@@ -1,3 +1,4 @@
+import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { useUnsavedDeckForm } from './useUnsavedDeckForm';
 import { useRef, type ReactNode, type SubmitEvent } from 'react';
@@ -55,12 +56,12 @@ export function DeckTitleForm({
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!titleTooLong && !saveDisabled) onSave(title, guard.saved);
+    if (!saving && !titleTooLong && !saveDisabled) onSave(title, guard.saved);
   }
 
   return (
     <form onInput={firstInput} onSubmit={submit} aria-busy={saving} className={className}>
-      <fieldset disabled={saving} className="grid min-w-0 gap-4">
+      <fieldset className="grid min-w-0 gap-4">
         <div className="deck-title-form-fields grid min-w-0 gap-4">
           {intro}
           <TextField
@@ -70,6 +71,7 @@ export function DeckTitleForm({
             value={title}
             onChange={onTitleChange}
             maxLength={DECK_TITLE_MAX_LENGTH}
+            readOnly={saving}
           />
           {titleTooLong && (
             <p className="text-support text-muted">
@@ -80,23 +82,22 @@ export function DeckTitleForm({
         </div>
         <div ref={actionFrame} className="deck-title-form-actions flex flex-wrap gap-3 empty:hidden">
           {onCancel && (
-            <button
-              type="button"
+            <FocusKeepingButton
               className={`${secondaryButton} ${sharedRow}`}
               onClick={() => guard.cancel(onCancel)}
-              disabled={saving}
+              unavailable={saving}
             >
               Cancel
-            </button>
+            </FocusKeepingButton>
           )}
           {(!saveOnlyWhenChanged || title !== initialTitle) && (
-            <button
+            <FocusKeepingButton
               type="submit"
               className={`${submitButtonClass} ${sharedRow}`}
-              disabled={saving || titleTooLong || saveDisabled}
+              unavailable={saving || titleTooLong || saveDisabled}
             >
               {saving ? savingLabel : saveLabel}
-            </button>
+            </FocusKeepingButton>
           )}
         </div>
       </fieldset>

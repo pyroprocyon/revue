@@ -87,12 +87,12 @@ export function DeckSettings({
   }
 
   const archiving = archiveState.status === 'saving';
-  const otherChangeSaving = renameWrite.saving || deleteWrite.saving;
-  const saving = archiving || otherChangeSaving;
+  const renaming = renameWrite.saving;
+  const deleting = deleteWrite.saving;
 
   return (
     <fieldset className="min-w-0" aria-labelledby={headingId}>
-      <fieldset className="min-w-0" disabled={saving}>
+      <fieldset className="min-w-0" disabled={archiving || renaming || deleting}>
         <SettingsPaneHeading
           id={headingId}
           headingRef={headingRef}
@@ -101,6 +101,8 @@ export function DeckSettings({
           onClose={onClose}
           inSheet={inSheet}
         />
+      </fieldset>
+      <fieldset className="min-w-0" disabled={archiving || deleting}>
         <SettingGroup>
           <DeckTitleForm
             title={titleDraft}
@@ -109,7 +111,7 @@ export function DeckSettings({
             prepareWrite={gateway.prepareWrite}
             initialTitle={initialTitle}
             saveLabel="Save name"
-            saving={renameWrite.saving}
+            saving={renaming}
             problem={<DeckWriteProblem state={renameWrite.state} namingDeck />}
             onSave={(title) =>
               void renameWrite.run(
@@ -124,15 +126,15 @@ export function DeckSettings({
         collection="deck"
         paused={deck.archived}
         saving={archiving}
-        locked={otherChangeSaving}
+        locked={renaming || deleting}
         onToggle={() => void onArchiveChange(!deck.archived)}
       >
         <DeckWriteProblem state={archiveState} />
       </ReviewSettings>
-      <fieldset className="min-w-0" disabled={saving}>
+      <fieldset className="min-w-0" disabled={archiving || renaming}>
         <InlineDeckDelete
           deck={deck}
-          deleting={deleteWrite.saving}
+          deleting={deleting}
           deleteBlocked={
             deleteWrite.state.status === 'failed' &&
             ['stale-deck', 'not-found', 'outdated'].includes(deleteWrite.state.reason)
