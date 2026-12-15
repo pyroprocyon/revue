@@ -19,6 +19,8 @@ export const topicAccentButton = `${reviewerButton} glass-accent-control bg-topi
 export const neutralGlassSurface = 'neutral-glass-control';
 export const secondaryButton = `${buttonBase} ${neutralGlassSurface} text-ink`;
 export const iconButtonSize = 'size-target min-w-target shrink-0 p-0!';
+export const centeredTextAction =
+  'pressable flex min-h-target w-full items-center justify-center rounded-full text-label font-semibold text-accent';
 
 const outlineButton = `pressable inline-flex min-h-target max-w-full items-center justify-center gap-2 rounded-full border px-4 ${pillPaddingY} text-center text-label wrap-anywhere`;
 export const glassOutlineSurface = 'glass-outline-control';

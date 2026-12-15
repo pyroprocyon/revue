@@ -6,7 +6,7 @@ import type { useTodayQueue } from './ReviewProvider';
 import { forgetReview } from './pausedReview';
 import { reviewTopicPath, TODAY_PATH } from '../../../shared/navigation/paths';
 import { ReadActionButton, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
-import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
@@ -18,12 +18,14 @@ export function ContinueReview({
   query,
   fallback,
   otherReviews,
+  upNext,
   onFinished,
 }: Readonly<{
   username: string;
   topic: string;
   fallback: ReactNode;
   otherReviews: ReactNode;
+  upNext: ReactNode;
   query: ReturnType<typeof useTodayQueue>;
   onFinished: () => void;
 }>) {
@@ -47,7 +49,7 @@ export function ContinueReview({
         <div className="rounded-card pearl-card p-compact-gutter sm:p-6">
           <ReadProblemMessage>Your unfinished review couldn’t load. Try again.</ReadProblemMessage>
           <ReadActionButton
-            className={`${indigoGlassButton} mt-4`}
+            className={`${otherReviews ? secondaryButton : indigoGlassButton} mt-4`}
             onClick={() => void query.refetch()}
             disabled={query.isFetching}
           />
@@ -70,15 +72,14 @@ export function ContinueReview({
   const nextBatchCount = Math.min(remaining, REVIEW_BATCH_SIZE);
 
   return (
-    <>
-      <TodayReviewCard
-        kind="continue"
-        title={summary?.topicTitle}
-        detail={`Next batch · ${cardCountLabel(nextBatchCount)}`}
-        to={reviewTopicPath(topic, true)}
-        action="Continue"
-      />
-      {otherReviews}
-    </>
+    <TodayReviewCard
+      kind="continue"
+      title={summary?.topicTitle}
+      detail={`Next batch · ${cardCountLabel(nextBatchCount)}`}
+      to={reviewTopicPath(topic, true)}
+      action="Continue"
+    >
+      {upNext}
+    </TodayReviewCard>
   );
 }

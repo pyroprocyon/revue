@@ -1,4 +1,4 @@
-import { useId, type ReactNode, type Ref } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Clock3, Play } from 'lucide-react';
 import { StudyTopicAction, StudyTopicTitle, upNextLabel } from './StudyHandoffParts';
 
@@ -8,11 +8,10 @@ type Props = {
   detail: string;
   to: string;
   action: string;
-  linkRef?: Ref<HTMLAnchorElement>;
   children?: ReactNode;
 };
 
-export function TodayReviewCard({ kind, title, detail, to, action, linkRef, children }: Readonly<Props>) {
+export function TodayReviewCard({ kind, title, detail, to, action, children }: Readonly<Props>) {
   const headingId = useId();
   const topicId = useId();
   const continuing = kind === 'continue';
@@ -38,7 +37,6 @@ export function TodayReviewCard({ kind, title, detail, to, action, linkRef, chil
         </div>
         <StudyTopicAction
           to={to}
-          linkRef={linkRef}
           descriptionId={topicId}
           action={action}
           className="w-full @min-[34rem]:px-4"

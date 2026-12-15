@@ -136,6 +136,16 @@
 
 [data-loading-shape='study'] .loading-card::after { content: ''; }
 
+@media (width >= 64rem) {
+  [data-loading-shape='today'] {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+    align-items: start;
+    gap: 1rem;
+  }
+
+  [data-loading-shape='today'] .loading-week { grid-column: 2; grid-row: 1; }
+}
+
 @container workspace (width >= 40rem) {
   [data-loading-shape='collection'] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
