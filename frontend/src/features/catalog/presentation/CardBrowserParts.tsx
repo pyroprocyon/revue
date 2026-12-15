@@ -1,7 +1,5 @@
-import { X } from 'lucide-react';
 import type { ComponentProps, Ref } from 'react';
-import { iconButtonSize } from '../../../shared/ui/buttonStyles';
-import { IconButton, roundIconButton } from '../../../shared/ui/IconButton';
+import { DeckActionCloseButton } from './DeckActionModal';
 import { cardPaneGutters } from './cardBrowserLayout';
 
 type CardBrowserPaneProps = Pick<ComponentProps<'section'>, 'id' | 'tabIndex' | 'children' | 'className'> & {
@@ -33,27 +31,26 @@ export function SettingsPaneHeading({
   title,
   closeLabel,
   onClose,
+  inSheet = false,
 }: Readonly<{
   id?: string;
-  headingRef: Ref<HTMLHeadingElement>;
+  headingRef?: Ref<HTMLHeadingElement>;
   title: string;
   closeLabel: string;
   onClose?: () => void;
+  inSheet?: boolean;
 }>) {
   return (
-    <div className="flex items-start gap-3">
-      <h2 id={id} ref={headingRef} tabIndex={-1} className="min-w-0 flex-1 text-section font-bold outline-none">
+    <div className={`flex items-center justify-between gap-2 ${inSheet ? 'pb-2 pl-2' : ''}`}>
+      <h2
+        id={id}
+        ref={headingRef}
+        tabIndex={-1}
+        className={`min-w-0 flex-1 font-bold outline-none ${inSheet ? 'text-body' : 'text-section'}`}
+      >
         {title}
       </h2>
-      {onClose && (
-        <IconButton
-          label={closeLabel}
-          onClick={onClose}
-          className={`${roundIconButton} -mt-1 -mr-2 ${iconButtonSize} text-muted`}
-        >
-          <X aria-hidden="true" className="size-5" />
-        </IconButton>
-      )}
+      {onClose && <DeckActionCloseButton label={closeLabel} onClose={onClose} />}
     </div>
   );
 }

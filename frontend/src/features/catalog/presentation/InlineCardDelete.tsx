@@ -1,7 +1,12 @@
 import { Trash2 } from 'lucide-react';
 import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
-import { destructiveGlassOutlineButton, neutralGlassOutlineButton } from '../../../shared/ui/buttonStyles';
+import {
+  destructiveChoiceButton,
+  destructiveGlassOutlineButton,
+  keepChoiceButton,
+} from '../../../shared/ui/buttonStyles';
+import { DeckUndoWindow } from './DeckUndoWindow';
 import { InlineConfirmationActions, InlineConfirmationHeading } from '../../../shared/ui/InlineConfirmation';
 import { DeckWriteProblem } from './DeckWriteProblem';
 import type { DeckWriteState } from './useDecks';
@@ -16,7 +21,7 @@ type Props = {
 };
 
 const scrollMargin = 'scroll-mb-[max(1rem,env(safe-area-inset-bottom))]';
-const confirmationButton = `${scrollMargin} min-w-0 aria-disabled:cursor-wait aria-disabled:opacity-60 max-sm:px-2.5`;
+const confirmationButton = `${scrollMargin} aria-disabled:cursor-wait aria-disabled:opacity-60`;
 
 export function InlineCardDelete({
   questionId,
@@ -93,9 +98,10 @@ export function InlineCardDelete({
       aria-describedby={questionId}
       hidden={interactionsPaused}
     >
-      <InlineConfirmationHeading titleId={titleId} descriptionId={consequenceId} title="Delete card?">
-        You can restore this card and its review progress from Recently deleted for 24 hours.
+      <InlineConfirmationHeading titleId={titleId} title="Delete card?">
+        This removes the card and its review progress.
       </InlineConfirmationHeading>
+      <DeckUndoWindow id={consequenceId} />
       <form
         className="mt-3"
         aria-busy={deleting}
@@ -105,27 +111,27 @@ export function InlineCardDelete({
         }}
       >
         <DeckWriteProblem state={writeState} deletingCard />
-        <InlineConfirmationActions equalWidth>
+        <InlineConfirmationActions endAligned>
           <button
             ref={keep}
             type="button"
             aria-describedby={consequenceId}
             aria-disabled={deleting}
-            className={`${neutralGlassOutlineButton} ${confirmationButton}`}
+            className={`${keepChoiceButton} ${confirmationButton}`}
             onClick={cancel}
             onKeyDown={cancelOnEscape}
           >
-            Keep card
+            Keep
           </button>
           <button
             type="submit"
             aria-describedby={consequenceId}
             aria-disabled={deleteBlocked}
-            className={`${destructiveGlassOutlineButton} ${confirmationButton}`}
+            className={`${destructiveChoiceButton} ${confirmationButton}`}
             onKeyDown={cancelOnEscape}
           >
             <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
-            {deleting ? 'Deleting…' : 'Delete card'}
+            {deleting ? 'Deleting…' : 'Delete'}
           </button>
         </InlineConfirmationActions>
       </form>

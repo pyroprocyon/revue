@@ -1,6 +1,6 @@
 import { randomUuid } from '../../../shared/randomUuid';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
-import { ChevronRight, ClipboardPaste, Pencil, Target, Trash2 } from 'lucide-react';
+import { ChevronRight, ClipboardPaste, Pencil, Target } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { showCardDeletionToast } from './CardDeletionNotices';
@@ -39,10 +39,11 @@ import { DeferredCardActions } from './DeferredCardActions';
 import { DeferredFocusPractice } from './DeferredFocusPractice';
 import { PracticeSuggestionRow, showsPracticeAction, type PracticeEntry } from './PracticeEntry';
 import { CardPreview } from './CardPreview';
-import { CardBrowserPane } from './CardBrowserParts';
+import { CardBrowserPane, SettingsPaneHeading } from './CardBrowserParts';
 import { CardSelectButton, deckToolGlass } from './CardListTools';
 import type { SelectionScope } from '../../../shared/ui/BulkSelectionControls';
 import { CardScreen, CardScreenBar, type CardControls } from './CardScreen';
+import { DeckActionModal } from './DeckActionModal';
 import { InlineCardDelete } from './InlineCardDelete';
 import { CardListEmptyState, DeckCardList, DeckCardsHeader, cardGroups, type CardGroups } from './DeckCardList';
 import {
@@ -78,12 +79,7 @@ import { deckPath, pasteCardsPath } from '../../../shared/navigation/paths';
 import { useDeckSessionRecovery } from './useDeckSessionRecovery';
 import { routeState } from '../../../shared/navigation/routeState';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
-import {
-  destructiveGlassOutlineButton,
-  neutralGlassSurface,
-  pillPaddingY,
-  secondaryButton,
-} from '../../../shared/ui/buttonStyles';
+import { neutralGlassSurface, pillPaddingY, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
@@ -216,6 +212,7 @@ export function DeckContent({
   const [lastView, setLastView] = useState(view);
   const [firstCardFormOpensOnEntry] = useState(() => firstCardForm(deck, term, openedRightAfterCreate) !== null);
   const settingsId = useId();
+  const settingsHeadingId = `${settingsId}-title`;
   const addButton = useRef<HTMLButtonElement>(null);
   const startLink = useRef<HTMLAnchorElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -371,7 +368,7 @@ export function DeckContent({
               items: previous.items?.map((item) => (item.id === deck.id ? { ...item, archived } : item)),
             },
         );
-        settingsChanged(archived ? 'Deck paused.' : 'Deck resumed.', focusAfter);
+        if (focusAfter !== 'settings') settingsChanged(archived ? 'Deck paused.' : 'Deck resumed.', focusAfter);
       },
     );
   }
@@ -460,17 +457,16 @@ export function DeckContent({
     },
   };
 
-  function openCardActions(id: string | null, trigger: HTMLElement, detailCard?: DeckCard) {
-    const targets = detailCard ? [detailCard] : listed;
+  function openCardActions(id: string | null, trigger: HTMLElement) {
+    const targets = listed;
     if (!targets.length || addWrite.saving || editWrite.saving || deleteWrite.saving) return;
     replaceForm(() => {
       cancelCardActionFocus();
       prepareCardDeletion();
-      if (detailCard) gateway.prepareWrite();
       let scope: SelectionScope | undefined;
       if (pagination) scope = 'loaded';
       setCardActions({
-        opening: { id, trigger, confirmDelete: Boolean(detailCard) },
+        opening: { id, trigger },
         cards: targets,
         scope,
         matchingOnly: Boolean(term),
@@ -617,8 +613,22 @@ export function DeckContent({
     </DeferredPanel>
   );
   const settings = settingsTitle !== null && (
-    <DeferredPanel label="Loading deck settings…">
+    <DeferredPanel
+      label="Loading deck settings…"
+      heading={
+        !wide && (
+          <SettingsPaneHeading
+            id={settingsHeadingId}
+            title="Deck settings"
+            closeLabel="Close deck settings"
+            onClose={closeSettings}
+            inSheet
+          />
+        )
+      }
+    >
       <DeckSettings
+        headingId={settingsHeadingId}
         deck={deck}
         initialTitle={settingsTitle}
         titleDraft={titleDraft}
@@ -627,7 +637,8 @@ export function DeckContent({
         archiveState={archiveWrite.state}
         onArchiveChange={(archived) => setArchived(archived)}
         onChanged={settingsChanged}
-        onClose={wide ? closeSettings : undefined}
+        onClose={closeSettings}
+        inSheet={!wide}
       />
     </DeferredPanel>
   );
@@ -641,31 +652,19 @@ export function DeckContent({
         onEdit={() => startEdit(card)}
       />
     ),
-    remove:
-      place === 'card' ? (
-        <button
-          type="button"
-          aria-describedby={questionId}
-          aria-haspopup="dialog"
-          className={`${destructiveGlassOutlineButton} min-w-0 max-sm:px-3`}
-          onClick={(event) => openCardActions(card.id, event.currentTarget, card)}
-        >
-          <Trash2 aria-hidden="true" className="size-4 shrink-0" />
-          Delete
-        </button>
-      ) : (
-        <InlineCardDelete
-          key={card.id}
-          questionId={questionId}
-          contentVersion={card.contentVersion}
-          compact={place === 'pane'}
-          writeState={deleteWrite.state}
-          onOpen={prepareCardDeletion}
-          onDelete={(confirmation, contentVersion, closeConfirmation) =>
-            deleteCard(card.id, contentVersion, confirmation, closeConfirmation)
-          }
-        />
-      ),
+    remove: (
+      <InlineCardDelete
+        key={card.id}
+        questionId={questionId}
+        contentVersion={card.contentVersion}
+        compact={place === 'pane'}
+        writeState={deleteWrite.state}
+        onOpen={prepareCardDeletion}
+        onDelete={(confirmation, contentVersion, closeConfirmation) =>
+          deleteCard(card.id, contentVersion, confirmation, closeConfirmation)
+        }
+      />
+    ),
   });
 
   const actionDialog = cardActions && (
@@ -750,7 +749,8 @@ export function DeckContent({
         selected={selected}
         settings={settings}
         settingsId={settingsId}
-        settingsHeading={settingsHeading}
+        settingsHeadingId={settingsHeadingId}
+        settingsSaving={archiveWrite.saving}
         sheetCard={sheetCard && (listed.find((card) => card.id === sheetCard.id) ?? sheetCard)}
         controls={cardControls}
         back={screenBack}
@@ -895,9 +895,10 @@ function useDeckNotice(notice: string | null) {
 
 function DeferredPanel({
   label,
+  heading,
   children,
   onCancel,
-}: Readonly<{ label: string; children: ReactNode; onCancel?: () => void }>) {
+}: Readonly<{ label: string; heading?: ReactNode; children: ReactNode; onCancel?: () => void }>) {
   const bar = useContext(CardScreenBar);
   const cancel = onCancel && (
     <button type="button" className={secondaryButton} onClick={onCancel}>
@@ -908,6 +909,7 @@ function DeferredPanel({
     <Suspense
       fallback={
         <>
+          {heading}
           {bar?.slot ? createPortal(cancel, bar.slot) : cancel}
           <WhenSlow>
             <LoadingStatus>{label}</LoadingStatus>
@@ -1092,7 +1094,8 @@ type DeckCardsProps = {
   selected: DeckCard | null;
   settings: ReactNode;
   settingsId: string;
-  settingsHeading: RefObject<HTMLHeadingElement | null>;
+  settingsHeadingId: string;
+  settingsSaving: boolean;
   sheetCard: DeckCard | null;
   controls: (card: DeckCard, questionId: string, place: ControlPlace) => CardControls;
   back: ScreenBack;
@@ -1109,7 +1112,8 @@ function DeckCards({
   selected,
   settings,
   settingsId,
-  settingsHeading,
+  settingsHeadingId,
+  settingsSaving,
   sheetCard,
   controls,
   back,
@@ -1198,7 +1202,8 @@ function DeckCards({
           formLabel={addForm ? 'New card' : 'Edit card'}
           settings={settings}
           settingsId={settingsId}
-          settingsHeading={settingsHeading}
+          settingsHeadingId={settingsHeadingId}
+          settingsSaving={settingsSaving}
           card={sheetCard}
           due={sheetCard !== null && list.dueIds.has(sheetCard.id)}
           controls={controls}
@@ -1249,7 +1254,8 @@ type PhoneCardScreenProps = {
   formLabel: string;
   settings: ReactNode;
   settingsId: string;
-  settingsHeading: RefObject<HTMLHeadingElement | null>;
+  settingsHeadingId: string;
+  settingsSaving: boolean;
   card: DeckCard | null;
   due: boolean;
   controls: (card: DeckCard, questionId: string, place: ControlPlace) => CardControls;
@@ -1264,7 +1270,8 @@ function PhoneCardScreen({
   formLabel,
   settings,
   settingsId,
-  settingsHeading,
+  settingsHeadingId,
+  settingsSaving,
   card,
   due,
   controls,
@@ -1275,17 +1282,15 @@ function PhoneCardScreen({
   const question = useRef<HTMLHeadingElement>(null);
   if (settings) {
     return (
-      <CardScreen
-        label="Deck settings"
-        backLabel="Cards"
-        onBack={back.settings}
+      <DeckActionModal
+        headingId={settingsHeadingId}
         view="settings"
-        focusTarget={settingsHeading}
+        onBack={back.settings}
+        onCloseGesture={back.settings}
+        saving={settingsSaving}
       >
-        <div id={settingsId} className="rounded-card pearl-card p-5">
-          {settings}
-        </div>
-      </CardScreen>
+        <div id={settingsId}>{settings}</div>
+      </DeckActionModal>
     );
   }
   if (form) {
@@ -1317,7 +1322,7 @@ function PhoneCardScreen({
         {phoneActions ? (
           <fieldset className="mt-4 min-w-0 border-t border-line pt-4">
             <legend className="sr-only">Card actions</legend>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(7rem,100%),1fr))] gap-3">
+            <div className="phone-card-actions flex flex-wrap gap-3">
               {remove}
               {edit}
             </div>

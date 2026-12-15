@@ -1,14 +1,20 @@
 import { randomUuid } from '../../../shared/randomUuid';
 import { InlineStatusNotice } from '../../../shared/ui/InlineRetryPanel';
-import { Pause, Pencil, Play, SquareCheck, Trash2 } from 'lucide-react';
+import { Pause, Pencil, Play, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { DeckFailure, storedDeckTitle, type BulkDeckAction, type Deck, type DeckList } from '../application/decks';
 import { deckKeys } from '../../../shared/cache/queryKeys';
-import { accentGlassButton, destructiveGlassOutlineButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import {
+  accentGlassButton,
+  confirmationChoiceButton,
+  destructiveGlassOutlineButton,
+  secondaryButton,
+} from '../../../shared/ui/buttonStyles';
 import { useStillMounted } from '../../../shared/ui/useStillMounted';
 import { ConfirmationDialogContent } from '../../../shared/ui/ConfirmationDialogContent';
-import { CollectionActionMenu, CollectionMenuItem, CollectionSelection } from './CollectionActionViews';
+import { ActionGroup, ActionRow } from './ActionRows';
+import { CollectionActionMenu, CollectionSelection } from './CollectionActionViews';
 import { DeckActionCloseButton, DeckActionModal } from './DeckActionModal';
 import { DeckTitleForm } from './DeckTitleForm';
 import { DeckUndoWindow } from './DeckUndoWindow';
@@ -28,10 +34,10 @@ const actions = {
 type View =
   | { kind: 'menu' | 'select' }
   | { kind: 'rename'; originalTitle: string }
-  | { kind: 'confirm'; action: BulkDeckAction; targets: readonly Deck[]; from: 'menu' | 'select'; requestId: string };
+  | { kind: 'confirm'; action: BulkDeckAction; targets: readonly Deck[]; requestId: string };
 
 export type DeckActionsDialogProps = Readonly<{
-  deck: Deck;
+  deck: Deck | null;
   latestDeck?: Deck;
   choices: readonly Deck[];
   matching: boolean;
@@ -51,9 +57,10 @@ export function DeckActionsDialog({
   onChanged,
   readNeedsCheck,
 }: DeckActionsDialogProps) {
-  const [view, setView] = useState<View>({ kind: 'menu' });
-  const [titleDraft, setTitleDraft] = useState(deck.title);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set([deck.id]));
+  const startView = deck ? 'menu' : 'select';
+  const [view, setView] = useState<View>({ kind: startView });
+  const [titleDraft, setTitleDraft] = useState(deck?.title ?? '');
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [reconciliation, setReconciliation] = useState<'ready' | 'checking' | 'failed' | 'signed-out' | 'outdated'>(
     'ready',
   );
@@ -65,9 +72,9 @@ export function DeckActionsDialog({
   const stillMounted = useStillMounted();
   const write = useDeckWrite({ username, reconcileUnknown: reconcileWrite });
   const chosenDecks = choices.filter(({ id }) => selected.has(id));
-  const canActOnDeck = choices.some(({ id }) => id === deck.id);
+  const canActOnDeck = choices.some(({ id }) => id === deck?.id);
   const menuDeck = latestDeck ?? deck;
-  const reviewAction = (choices[0]?.archived ?? menuDeck.archived) ? 'RESUME' : 'PAUSE';
+  const reviewAction = reviewActionFor(choices[0] ?? menuDeck);
   const checking = reconciliation === 'checking';
   const staleDeck = write.state.status === 'failed' && write.state.reason === 'stale-deck';
   const displayedWrite: DeckWriteState =
@@ -101,23 +108,23 @@ export function DeckActionsDialog({
     }
   }
 
-  function setScreen(kind: 'menu' | 'select') {
+  function backToStart() {
     write.clearProblem();
-    setView({ kind });
+    setView({ kind: startView });
   }
 
-  function openConfirmation(action: BulkDeckAction, targets: readonly Deck[], from: 'menu' | 'select') {
+  function openConfirmation(action: BulkDeckAction, targets: readonly Deck[]) {
     write.clearProblem();
     gateway.prepareWrite();
-    setView({ kind: 'confirm', action, targets, from, requestId: randomUuid() });
+    setView({ kind: 'confirm', action, targets, requestId: randomUuid() });
   }
 
   function back() {
     if (write.saving || checking) return;
-    if (view.kind === 'confirm') setScreen(view.from);
+    if (view.kind === 'confirm') backToStart();
     else if (view.kind === 'rename') {
-      if (drafts.hasDrafts()) drafts.confirm(() => setScreen('menu'));
-      else setScreen('menu');
+      if (drafts.hasDrafts()) drafts.confirm(backToStart);
+      else backToStart();
     } else {
       onClose();
     }
@@ -139,7 +146,7 @@ export function DeckActionsDialog({
   }
 
   function rename(title: string, saved: () => void) {
-    if (checking || renameBlocked || view.kind !== 'rename') return;
+    if (!deck || checking || renameBlocked || view.kind !== 'rename') return;
     const { originalTitle } = view;
     void write.run(
       () => gateway.rename(deck.id, title, originalTitle),
@@ -246,8 +253,10 @@ export function DeckActionsDialog({
       descriptionId={view.kind === 'confirm' ? confirmationDescriptions[view.action] : undefined}
       view={nameIsSaved ? 'renamed' : view.kind}
       onBack={back}
+      onCloseGesture={onClose}
+      saving={write.saving || checking}
     >
-      {view.kind === 'menu' && (
+      {view.kind === 'menu' && menuDeck && (
         <CollectionActionMenu
           item={menuDeck}
           headingId={headingId}
@@ -256,33 +265,30 @@ export function DeckActionsDialog({
           available={canActOnDeck}
           unavailableMessage="This deck is no longer in this view."
         >
-          <CollectionMenuItem
-            onClick={() => {
-              write.clearProblem();
-              setTitleDraft(menuDeck.title);
-              setView({ kind: 'rename', originalTitle: menuDeck.title });
-            }}
-          >
-            <Pencil aria-hidden="true" className="size-4 shrink-0" />
-            Rename
-          </CollectionMenuItem>
-          <CollectionMenuItem onClick={() => openConfirmation(reviewAction, [menuDeck], 'menu')}>
-            <ReviewActionIcon action={reviewAction} />
-            {actions[reviewAction].label}
-          </CollectionMenuItem>
-          <CollectionMenuItem
-            onClick={() => {
-              setSelected(new Set([deck.id]));
-              setScreen('select');
-            }}
-          >
-            <SquareCheck aria-hidden="true" className="size-4 shrink-0" />
-            Select more
-          </CollectionMenuItem>
-          <CollectionMenuItem destructive onClick={() => openConfirmation('DELETE', [menuDeck], 'menu')}>
-            <Trash2 aria-hidden="true" className="size-4 shrink-0" />
-            Delete
-          </CollectionMenuItem>
+          <ActionGroup disabled={!canActOnDeck}>
+            <ActionRow
+              icon={Pencil}
+              label="Rename"
+              onClick={() => {
+                write.clearProblem();
+                setTitleDraft(menuDeck.title);
+                setView({ kind: 'rename', originalTitle: menuDeck.title });
+              }}
+            />
+            <ActionRow
+              icon={actions[reviewAction].icon}
+              label={actions[reviewAction].label}
+              onClick={() => openConfirmation(reviewAction, [menuDeck])}
+            />
+          </ActionGroup>
+          <ActionGroup disabled={!canActOnDeck}>
+            <ActionRow
+              icon={Trash2}
+              label="Delete"
+              destructive
+              onClick={() => openConfirmation('DELETE', [menuDeck])}
+            />
+          </ActionGroup>
         </CollectionActionMenu>
       )}
       {view.kind === 'rename' && (
@@ -325,7 +331,7 @@ export function DeckActionsDialog({
                 prepareWrite={gateway.prepareWrite}
                 problem={<DeckWriteProblem state={displayedWrite} namingDeck />}
                 onSave={rename}
-                onCancel={() => setScreen('menu')}
+                onCancel={backToStart}
               />
               {checkProblem}
             </>
@@ -353,7 +359,7 @@ export function DeckActionsDialog({
             type="button"
             className={actions[reviewAction].buttonStyle}
             disabled={chosenDecks.length === 0}
-            onClick={() => openConfirmation(reviewAction, chosenDecks, 'select')}
+            onClick={() => openConfirmation(reviewAction, chosenDecks)}
           >
             <ReviewActionIcon action={reviewAction} /> {actions[reviewAction].label}
           </button>
@@ -361,7 +367,7 @@ export function DeckActionsDialog({
             type="button"
             className={actions.DELETE.buttonStyle}
             disabled={chosenDecks.length === 0}
-            onClick={() => openConfirmation('DELETE', chosenDecks, 'select')}
+            onClick={() => openConfirmation('DELETE', chosenDecks)}
           >
             <Trash2 aria-hidden="true" className="size-4 shrink-0" /> Delete
           </button>
@@ -394,6 +400,10 @@ function deckActionNotice(action: BulkDeckAction, targets: readonly Deck[]) {
   if (targets.length > 1) return `${label} ${targets.length} decks.`;
   const removedCards = action === 'DELETE' ? ' and its cards' : '';
   return `${label} “${targets[0].title}”${removedCards}.`;
+}
+
+function reviewActionFor(deck: Deck | null) {
+  return deck?.archived ? 'RESUME' : 'PAUSE';
 }
 
 function ReviewActionIcon({ action }: Readonly<{ action: 'PAUSE' | 'RESUME' }>) {
@@ -432,6 +442,9 @@ function DeckActionConfirmation({
   const quantity = single ? 'deck' : `${decks.length} decks`;
   const label = `${actions[action].label} ${quantity}`;
   const busyLabel = checking ? 'Checking Library…' : actions[action].busy;
+  const deleting = action === 'DELETE';
+  const idleLabel = deleting ? actions.DELETE.label : label;
+  const confirmLabel = saving ? busyLabel : idleLabel;
   const descriptions = {
     DELETE: single
       ? 'This removes the deck, its cards, and review history.'
@@ -452,20 +465,21 @@ function DeckActionConfirmation({
       items={decks.map(({ id, title }) => (
         <li key={id}>{title}</li>
       ))}
-      cancel={{ label: action === 'DELETE' ? 'Keep' : 'Cancel', disabled: saving, onClick: onBack }}
+      cancel={{ label: deleting ? 'Keep' : 'Cancel', disabled: saving, onClick: onBack }}
       busy={saving}
       confirmAction={
         <button
           type="button"
           disabled={saving || selectionChanged || checkRequired}
-          className={actions[action].buttonStyle}
+          className={`${actions[action].buttonStyle} ${confirmationChoiceButton}`}
           onClick={onConfirm}
         >
-          {saving ? busyLabel : label}
+          {deleting && !saving && <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />}
+          {confirmLabel}
         </button>
       }
     >
-      {action === 'DELETE' && <DeckUndoWindow id={undoWindowId} />}
+      {deleting && <DeckUndoWindow id={undoWindowId} many={!single} />}
       <div className="mt-3 empty:hidden">
         {children}
         {selectionChanged && (

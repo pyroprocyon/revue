@@ -95,12 +95,16 @@
   }
 }
 
-.deck-carousel-card > .deck-more-actions {
+.deck-carousel-card:has(> .deck-more-actions) {
   --deck-more-size: 1.75rem;
-  --glass-outline-strength: 40%;
   --deck-more-target-size: max(var(--spacing-target-fixed), calc(var(--deck-more-size) + 16px));
-  --more-hit-inset: calc((var(--deck-more-target-size) - var(--deck-more-size)) / 2);
   --deck-more-inset: calc(var(--deck-corner-center) - var(--deck-corner-shift) - var(--deck-more-target-size) / 2);
+  --deck-more-footprint: calc(var(--deck-more-inset) + var(--deck-more-target-size));
+}
+
+.deck-carousel-card > .deck-more-actions {
+  --glass-outline-strength: 40%;
+  --more-hit-inset: calc((var(--deck-more-target-size) - var(--deck-more-size)) / 2);
   inset-block-start: var(--deck-more-inset);
   inset-inline-end: var(--deck-more-inset);
   inline-size: var(--deck-more-target-size);
@@ -133,11 +137,25 @@
   color: var(--deck-frost-color);
 }
 
-.deck-carousel-card:has(> .deck-more-actions) .deck-carousel-title {
-  padding-inline-end: 0.75rem;
+/* The card's own end padding is at least 0.75rem. Cards are narrower than 17rem with enlarged text, where
+   reserving room beside the title would break its words, so the text starts below the button there. */
+@container (width >= 17rem) {
+  .deck-carousel-card:has(> .deck-more-actions) .deck-carousel-title {
+    padding-inline-end: max(0px, calc(var(--deck-more-footprint) - 0.75rem));
+  }
+}
 
-  @container (width < 17rem) {
-    padding-inline-end: max(0px, calc(52px - 0.75rem));
+@container (width < 17rem) {
+  .deck-carousel-card:has(> .deck-more-actions) {
+    .deck-carousel-summary:not(.deck-carousel-position + *) {
+      padding-block-start: var(--deck-more-footprint);
+    }
+
+    .deck-carousel-front-link {
+      grid-template-rows:
+        minmax(var(--deck-more-footprint), 1fr) auto
+        minmax(calc(var(--deck-corner-center) + var(--deck-count-size) / 2), 1fr);
+    }
   }
 }
 

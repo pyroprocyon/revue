@@ -9,7 +9,9 @@ import { CollectionGrid } from './CollectionGrid';
 import { CollectionMoreButton } from './CollectionMoreButton';
 import { CollectionSearch } from './CollectionSearch';
 import { CollectionStatusMenu } from './CollectionStatusMenu';
-import { LibrarySearchRow } from './LibraryRecoveryLink';
+import type { PageSelection } from './LibraryActionsMenu';
+import { LibrarySearchRow } from './LibrarySearchRow';
+import { useListNotice } from './useListNotice';
 import { SearchWithControls } from './SearchWithControls';
 import { LIBRARY_PATH, savedSetListParams } from '../../../shared/navigation/paths';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
@@ -37,6 +39,7 @@ type Props = Readonly<{
   pager?: ReactNode;
   readNeedsCheck: boolean;
   onManage: () => void;
+  selection: PageSelection;
   onRemoved: (title: string, focus: boolean) => void;
 }>;
 
@@ -53,6 +56,7 @@ export function SavedSets({
   pager,
   readNeedsCheck,
   onManage,
+  selection,
   onRemoved,
 }: Props) {
   const [params, setParams] = useSearchParams();
@@ -66,7 +70,7 @@ export function SavedSets({
   const searchInput = useRef<HTMLInputElement>(null);
   const actionsTrigger = useRef<HTMLElement | null>(null);
   const [action, setAction] = useState<{ reviewer: SavedSet; view: string } | null>(null);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useListNotice(selection.open);
   useToastFeedback('info', notice || null);
   const urlTerm = params.get('q') ?? '';
   const writeQuery = useCallback(
@@ -152,10 +156,13 @@ export function SavedSets({
     onManage();
   }
 
+  const menuReviewer = action?.view === view ? action.reviewer : null;
+
   function closeActions() {
+    const trigger = selection.open ? selection.trigger.current : actionsTrigger.current;
     setAction(null);
+    selection.onClose();
     requestAnimationFrame(() => {
-      const trigger = actionsTrigger.current;
       const status = list.current?.querySelector<HTMLElement>('[data-collection-status]');
       const searchOpener = list.current?.querySelector<HTMLElement>('.search-with-controls-open');
       const search = [searchInput.current, searchOpener].find((control) => control?.getClientRects().length);
@@ -276,9 +283,9 @@ export function SavedSets({
           )}
         </div>
       )}
-      {action?.view === view && !detailFeedback && (
+      {(selection.open || menuReviewer) && !detailFeedback && (
         <DeferredSavedReviewerActions
-          reviewer={action.reviewer}
+          reviewer={menuReviewer}
           choices={matches}
           matching={Boolean(term.trim())}
           paginated={paginated}

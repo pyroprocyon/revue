@@ -105,7 +105,7 @@ export default function FocusPracticeDialog({
     ),
   };
   return (
-    <DeckActionModal headingId={titleId} view="select" onBack={onClose}>
+    <DeckActionModal headingId={titleId} view="select" onBack={onClose} onCloseGesture={onClose}>
       {choosing ? (
         <ChooseCards
           layout={layout}

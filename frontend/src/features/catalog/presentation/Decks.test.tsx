@@ -1584,16 +1584,17 @@ describe('personal decks', () => {
     renderApp(deckPage);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     const confirmation = within(screen.getByRole('region', { name: 'Delete card?' }));
-    expect(
-      confirmation.getByText('You can restore this card and its review progress from Recently deleted for 24 hours.'),
-    ).toBeDefined();
-    expect(document.activeElement).toBe(confirmation.getByRole('button', { name: /^Keep card$/ }));
-    fireEvent.click(screen.getByRole('button', { name: /^Keep card$/ }));
+    expect(confirmation.getByText('This removes the card and its review progress.')).toBeDefined();
+    expect(confirmation.getByText('You can restore this from Recently deleted for 24 hours.')).toBeDefined();
+    expect(document.activeElement).toBe(confirmation.getByRole('button', { name: 'Keep' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete' }));
     expect(writes).toEqual([]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Delete card$/ }));
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Delete card?' })).getByRole('button', { name: 'Delete' }),
+    );
     expect(await screen.findByText('Card deleted.')).toBeDefined();
     expect(writes).toEqual([
       {
@@ -1612,7 +1613,9 @@ describe('personal decks', () => {
     api({ cards: [osmosis, { ...osmosis, id: '32', question: 'Second question' }] });
     renderApp(deckPage);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Delete card$/ }));
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Delete card?' })).getByRole('button', { name: 'Delete' }),
+    );
     expect(await screen.findByText('Card deleted.')).toBeDefined();
     await waitFor(() =>
       expect(within(screen.getByRole('region', { name: 'Selected card' })).getByText('Second question')).toBeDefined(),
@@ -1651,14 +1654,18 @@ describe('personal decks', () => {
     api({ cards: [osmosis, { ...osmosis, id: '32', question: 'Second question' }] });
     renderApp(deckPage);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete card' }));
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Delete card?' })).getByRole('button', { name: 'Delete' }),
+    );
     const first = await screen.findByText('Card deleted.');
     await within(screen.getByRole('region', { name: 'Selected card' })).findByText('Second question');
     const nextDelete = screen.getByRole('button', { name: 'Delete' });
     await waitFor(() => expect(nextDelete.matches(':disabled')).toBe(false));
     fireEvent.click(nextDelete);
     expect(first.isConnected).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete card' }));
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Delete card?' })).getByRole('button', { name: 'Delete' }),
+    );
     expect(await screen.findByText('Card deleted.')).toBeDefined();
   });
 
@@ -1676,7 +1683,9 @@ describe('personal decks', () => {
     });
     renderApp(deckPage);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Delete card$/ }));
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Delete card?' })).getByRole('button', { name: 'Delete' }),
+    );
     await waitFor(() => expect(writes).toHaveLength(1));
     const thirdRow = screen.getByRole('button', { name: /^Third question/ });
     thirdRow.focus();
@@ -1746,7 +1755,7 @@ describe('personal decks', () => {
     });
     const { router } = renderApp(deckPage);
     fireEvent.click(await screen.findByRole('button', { name: 'Deck settings' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete deck' }));
     const confirmation = screen.getByRole('region', { name: 'Delete deck?' });
     fireEvent.click(within(confirmation).getByRole('button', { name: /^Delete$/ }));
 
@@ -1775,7 +1784,7 @@ describe('personal decks', () => {
     });
     const { router } = renderApp(deckPage);
     fireEvent.click(await screen.findByRole('button', { name: 'Deck settings' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete deck' }));
     const confirmation = screen.getByRole('region', { name: 'Delete deck?' });
     fireEvent.click(within(confirmation).getByRole('button', { name: /^Delete$/ }));
 
@@ -1836,7 +1845,7 @@ describe('personal decks', () => {
       const { router } = renderApp(deckPage);
       await screen.findByRole('heading', { name: 'Biology quiz', level: 1 });
       fireEvent.click(await screen.findByRole('button', { name: 'Deck settings' }));
-      fireEvent.click(await screen.findByRole('button', { name: /^Delete$/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete deck' }));
       const confirmation = screen.getByRole('region', { name: 'Delete deck?' });
       fireEvent.click(within(confirmation).getByRole('button', { name: /^Delete$/ }));
       await screen.findByRole('heading', { name: 'Library', level: 1 });
@@ -1898,7 +1907,7 @@ describe('personal decks', () => {
     renderApp(deckPage);
     await screen.findByRole('heading', { name: 'Biology quiz', level: 1 });
     fireEvent.click(screen.getByRole('button', { name: 'Deck settings' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete deck' }));
     const confirmation = screen.getByRole('region', { name: 'Delete deck?' });
     fireEvent.click(within(confirmation).getByRole('button', { name: /^Delete$/ }));
 
@@ -1923,10 +1932,8 @@ describe('personal decks', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Deck settings' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Deck settings' }));
-    expect(
-      screen.getByText('You can restore this deck, its cards, and review progress from Recently deleted for 24 hours.'),
-    ).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByText('You can restore it from Recently deleted for 24 hours.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete deck' }));
     const confirmation = screen.getByRole('region', { name: 'Delete deck?' });
     expect(within(confirmation).getByText(/removes .*its cards, and review history/i)).toBeDefined();
     expect(within(confirmation).getByText('You can restore this from Recently deleted for 24 hours.')).toBeDefined();

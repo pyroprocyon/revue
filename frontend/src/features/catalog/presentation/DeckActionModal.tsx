@@ -4,41 +4,30 @@ import { glassOutlineSurface, secondaryButton } from '../../../shared/ui/buttonS
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import { IconButton, roundIconButton } from '../../../shared/ui/IconButton';
 import { NativeDialog } from '../../../shared/ui/NativeDialog';
-import { openModalDialog } from '../../../shared/ui/openModalDialog';
+import { openAfterPrompt, openModalDialog } from '../../../shared/ui/openModalDialog';
 import { useFocusWithoutPageScroll } from '../../../shared/ui/useFocusWithoutPageScroll';
 import { useSoftwareKeyboard } from '../../../shared/ui/useSoftwareKeyboard';
-
-const menuHeadingStyle = {
-  collection:
-    'deck-actions-heading flex min-w-0 items-center justify-between gap-2 rounded-control border px-[12px] py-2.5',
-  card: 'deck-actions-heading flex items-start justify-between gap-3 rounded-inset border p-3',
-  addCards: 'flex items-center justify-between gap-2 pb-2 pl-2',
-};
-
-const menuRow = 'pressable flex min-h-target items-center px-3';
-const compactMenuRow = `${menuRow} gap-2 text-start text-label font-semibold`;
-
-export const deckActionMenuRow = {
-  collection: `${menuRow} w-full gap-2.5 rounded-inset py-2 text-left text-body font-medium hover:bg-accent-soft`,
-  card: `${compactMenuRow} rounded-control`,
-  addCards: `${compactMenuRow} rounded-inset`,
-};
-
-export const deckActionMenuDivider = 'mt-1 border-t border-line';
+import { savesInside, useActionSheet } from './useActionSheet';
 
 export function DeckActionModal({
   headingId,
   descriptionId,
   view,
   onBack,
+  onCloseGesture,
+  saving = false,
   saved = false,
+  discardPrompt = false,
   children,
 }: Readonly<{
   headingId: string;
   descriptionId?: string;
   view: string;
   onBack: () => void;
+  onCloseGesture?: () => void;
+  saving?: boolean;
   saved?: boolean;
+  discardPrompt?: boolean;
   children: ReactNode;
 }>) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -53,27 +42,36 @@ export function DeckActionModal({
 
   useLayoutEffect(() => {
     const element = dialog.current;
-    return () => element?.close();
-  }, []);
-
-  useLayoutEffect(() => {
-    const element = dialog.current;
     if (!element) return;
     if (paused) {
       element.close();
       return;
     }
-    openModalDialog(element);
-    const target = element.querySelector<HTMLElement>('[data-deck-dialog-focus]');
-    target?.focus({ preventScroll: true });
-    if (!target || document.activeElement !== element) return;
+    let frame = 0;
+    // The session check closes every dialog, and turning a phone moves settings into a sheet. Either can open this
+    // dialog while a discard prompt is showing.
+    const findPrompt = () =>
+      discardPrompt || element.open
+        ? null
+        : document.querySelector<HTMLDialogElement>('dialog[open][data-discard-prompt]');
+    const stopWaiting = openAfterPrompt(findPrompt, () => {
+      openModalDialog(element);
+      const target = element.querySelector<HTMLElement>('[data-deck-dialog-focus]');
+      target?.focus({ preventScroll: true });
+      if (!target || document.activeElement !== element) return;
 
-    // WebKit can briefly leave focus on the dialog when it opens over a card screen.
-    const frame = requestAnimationFrame(() => {
-      if (element.open && document.activeElement === element) target.focus({ preventScroll: true });
+      // WebKit can briefly leave focus on the dialog when it opens over a card screen.
+      frame = requestAnimationFrame(() => {
+        if (element.open && document.activeElement === element) target.focus({ preventScroll: true });
+      });
     });
-    return () => cancelAnimationFrame(frame);
-  }, [paused, view]);
+    return () => {
+      stopWaiting();
+      cancelAnimationFrame(frame);
+    };
+  }, [paused, view, discardPrompt]);
+
+  useActionSheet(dialog, { view, onCloseGesture: saving ? undefined : onCloseGesture });
 
   return (
     <NativeDialog
@@ -81,6 +79,7 @@ export function DeckActionModal({
       aria-labelledby={headingId}
       aria-describedby={descriptionId}
       tabIndex={-1}
+      data-discard-prompt={discardPrompt || undefined}
       data-saved-reviewers={saved || undefined}
       data-action-view={view}
       data-action-menu={view === 'menu' || view === 'loading' || undefined}
@@ -94,7 +93,7 @@ export function DeckActionModal({
           : undefined
       }
       onDismiss={(event) => {
-        if (event.target === event.currentTarget) onBack();
+        if (event.target === event.currentTarget && !savesInside(event.currentTarget)) onBack();
       }}
       className={`deck-actions-dialog outline-none ${frame}`}
     >
@@ -120,7 +119,7 @@ export function DeckActionLoading({
 }>) {
   const headingId = useId();
   return (
-    <DeckActionModal headingId={headingId} view="loading" onBack={onClose} saved={saved}>
+    <DeckActionModal headingId={headingId} view="loading" onBack={onClose} onCloseGesture={onClose} saved={saved}>
       <h2 id={headingId} className={`text-section font-bold ${wrapTitle ? 'wrap-anywhere' : ''}`}>
         {title}
       </h2>
@@ -134,23 +133,28 @@ export function DeckActionLoading({
 }
 
 export function DeckActionMenuHeading({
-  layout,
+  headingId,
+  title,
+  detail,
   closeLabel,
   onClose,
-  children,
 }: Readonly<{
-  layout: keyof typeof menuHeadingStyle;
+  headingId: string;
+  title: string;
+  detail?: string;
   closeLabel: string;
   onClose: () => void;
-  children: ReactNode;
 }>) {
-  const Heading = layout === 'collection' ? 'header' : 'div';
-
   return (
-    <Heading className={menuHeadingStyle[layout]}>
-      {children}
+    <header className="flex items-center justify-between gap-3 pb-2 pl-2">
+      <div className="min-w-0">
+        <h2 id={headingId} className="text-body font-bold tracking-tight wrap-anywhere">
+          {title}
+        </h2>
+        {detail && <p className="text-support text-muted">{detail}</p>}
+      </div>
       <DeckActionCloseButton label={closeLabel} onClose={onClose} />
-    </Heading>
+    </header>
   );
 }
 

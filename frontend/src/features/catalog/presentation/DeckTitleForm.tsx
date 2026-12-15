@@ -1,5 +1,5 @@
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
-import { useUnsavedDeckForm } from './UnsavedDeckChanges';
+import { useUnsavedDeckForm } from './useUnsavedDeckForm';
 import { useRef, type ReactNode, type SubmitEvent } from 'react';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { DECK_TITLE_MAX_LENGTH } from '../application/decks';

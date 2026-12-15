@@ -8,9 +8,7 @@ export function AppearanceSetting() {
       aria-labelledby="appearance-label"
     >
       <div>
-        <SettingTitle id="appearance-label" prominent>
-          Appearance
-        </SettingTitle>
+        <SettingTitle id="appearance-label">Appearance</SettingTitle>
         <SettingHint id="appearance-hint">Match your device, or always use light or dark.</SettingHint>
       </div>
       <AppearanceChoice

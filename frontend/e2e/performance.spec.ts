@@ -4,6 +4,17 @@ import type { PublicSet } from '../src/features/catalog/application/publicConten
 import { LAST_LEARNER_KEY, SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
 import { pausedReviewKey } from '../src/features/study/presentation/pausedReviewKey';
 
+test('Home starts without downloading the deck controls', async ({ page }) => {
+  const scripts: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('.js')) scripts.push(new URL(request.url()).pathname);
+  });
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  expect(scripts.filter((path) => path.startsWith('/assets/index-'))).toHaveLength(1);
+  expect(scripts.filter((path) => path.startsWith('/assets/deck-controls-'))).toEqual([]);
+});
+
 test('a public reviewer starts downloading before the shared app finishes loading', async ({ page }) => {
   let releaseShell!: () => void;
   const shell = new Promise<void>((resolve) => {
@@ -338,7 +349,7 @@ test('Library loads deck actions only on request and responds while the module a
     await expect(more).toBeFocused();
     release();
     await more.click();
-    await expect(dialog.getByRole('button', { name: 'Select more' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Rename' })).toBeVisible();
     expect(actionRequests).toBe(1);
   } finally {
     release();
@@ -370,7 +381,7 @@ test('a deck shows its cards before loading the editing and settings panels', as
   await chooseFromMoreActions(page, 'Deck settings');
   await expect(page.getByRole('heading', { name: 'Deck settings', exact: true })).toBeFocused();
   expect([...panels]).toEqual(['DeckSettings']);
-  await page.getByRole('button', { name: 'Back to cards' }).click();
+  await page.getByRole('button', { name: 'Close deck settings' }).click();
   let release!: () => void;
   const editor = new Promise<void>((resolve) => {
     release = resolve;

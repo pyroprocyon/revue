@@ -74,7 +74,14 @@ export function RecoveryBatchSelection({
   }
 
   return (
-    <DeckActionModal headingId={headingId} descriptionId={descriptionId} view="select" onBack={onClose}>
+    <DeckActionModal
+      headingId={headingId}
+      descriptionId={descriptionId}
+      view="select"
+      onBack={onClose}
+      onCloseGesture={onClose}
+      saving={saving}
+    >
       <BulkSelectionLayout
         headingId={headingId}
         title={isCardBatch ? 'Restore cards' : 'Restore decks'}

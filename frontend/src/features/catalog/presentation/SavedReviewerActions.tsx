@@ -1,7 +1,7 @@
 import { InlineStatusNotice } from '../../../shared/ui/InlineRetryPanel';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { Pause, Play, SquareCheck, Trash2 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { Pause, Play, Trash2 } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import {
   LibraryFailure,
@@ -17,12 +17,15 @@ import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpire
 import {
   accentGlassButton,
   blueAccentButton,
+  confirmationChoiceButton,
+  destructiveChoiceButton,
   destructiveGlassOutlineButton,
   secondaryButton,
 } from '../../../shared/ui/buttonStyles';
 import { useStillMounted } from '../../../shared/ui/useStillMounted';
 import { ConfirmationDialogContent } from '../../../shared/ui/ConfirmationDialogContent';
-import { CollectionActionMenu, CollectionMenuItem, CollectionSelection } from './CollectionActionViews';
+import { ActionGroup, ActionRow } from './ActionRows';
+import { CollectionActionMenu, CollectionSelection } from './CollectionActionViews';
 import { DeckActionModal } from './DeckActionModal';
 import { useLibraryGateway } from './LibraryProvider';
 
@@ -32,14 +35,13 @@ const reviewActions = {
   REMOVE: { label: 'Remove', busy: 'Removing…', past: 'Removed', icon: Trash2 },
 } as const;
 
-type StartView = 'menu' | 'select';
-type Confirmation = { kind: 'confirm'; action: SavedReviewerAction; reviewers: SavedSet[]; from: StartView };
-type View = { kind: StartView } | Confirmation;
+type Confirmation = { kind: 'confirm'; action: SavedReviewerAction; reviewers: SavedSet[] };
+type View = { kind: 'menu' | 'select' } | Confirmation;
 type WriteStatus = 'idle' | 'saving' | 'checking' | 'changed' | 'retry' | 'expired' | 'outdated' | 'signed-out';
 type Write = { status: WriteStatus } | { status: 'needs-check'; afterWrite: boolean };
 
 export type SavedReviewerActionsProps = Readonly<{
-  reviewer: SavedSet;
+  reviewer: SavedSet | null;
   choices: SavedSet[];
   matching: boolean;
   paginated: boolean;
@@ -67,8 +69,9 @@ export function SavedReviewerActions({
   onClose,
   onChanged,
 }: SavedReviewerActionsProps) {
-  const [view, setView] = useState<View>({ kind: 'menu' });
-  const [selected, setSelected] = useState(() => new Set([reviewer.id]));
+  const startView = reviewer ? 'menu' : 'select';
+  const [view, setView] = useState<View>({ kind: startView });
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [write, setWrite] = useState<Write>({ status: 'idle' });
   const heading = useId();
   const description = useId();
@@ -76,20 +79,21 @@ export function SavedReviewerActions({
   const client = useQueryClient();
   const stillMounted = useStillMounted();
   const location = useLocation();
-  const current = choices.find((item) => item.id === reviewer.id);
+  const current = choices.find((item) => item.id === reviewer?.id);
   const chosen = choices.filter((item) => selected.has(item.id));
-  const pauseAction = reviewer.reviewsPaused ? 'RESUME' : 'PAUSE';
+  const menuReviewer = current ?? reviewer;
+  const pauseAction = (reviewer ?? choices[0])?.reviewsPaused ? 'RESUME' : 'PAUSE';
   const busy = write.status === 'saving' || write.status === 'checking';
 
-  function openConfirmation(action: SavedReviewerAction, reviewers: SavedSet[], from: StartView) {
+  function openConfirmation(action: SavedReviewerAction, reviewers: SavedSet[]) {
     setWrite({ status: readNeedsCheck ? 'needs-check' : 'idle', afterWrite: false });
-    setView({ kind: 'confirm', action, reviewers, from });
+    setView({ kind: 'confirm', action, reviewers });
   }
 
   function back() {
     if (busy) return;
     if (view.kind === 'confirm') {
-      setView({ kind: view.from });
+      setView({ kind: startView });
       setWrite({ status: 'idle' });
     } else onClose();
   }
@@ -168,26 +172,34 @@ export function SavedReviewerActions({
       descriptionId={view.kind === 'confirm' ? description : undefined}
       view={view.kind}
       onBack={back}
+      onCloseGesture={onClose}
+      saving={busy}
       saved
     >
-      {view.kind === 'menu' && (
+      {view.kind === 'menu' && menuReviewer && (
         <CollectionActionMenu
-          item={current ?? reviewer}
+          item={menuReviewer}
           headingId={heading}
           closeLabel="Close reviewer actions"
           onClose={back}
           available={Boolean(current)}
           unavailableMessage="This reviewer is no longer in this view."
         >
-          <CollectionMenuItem onClick={() => current && openConfirmation(pauseAction, [current], 'menu')}>
-            <ActionIcon action={pauseAction} /> {reviewActions[pauseAction].label} reviews
-          </CollectionMenuItem>
-          <CollectionMenuItem onClick={() => setView({ kind: 'select' })}>
-            <SquareCheck aria-hidden="true" className="size-4 shrink-0" /> Select more
-          </CollectionMenuItem>
-          <CollectionMenuItem destructive onClick={() => current && openConfirmation('REMOVE', [current], 'menu')}>
-            <ActionIcon action="REMOVE" /> Remove from Library
-          </CollectionMenuItem>
+          <ActionGroup disabled={!current}>
+            <ActionRow
+              icon={reviewActions[pauseAction].icon}
+              label={`${reviewActions[pauseAction].label} reviews`}
+              onClick={() => current && openConfirmation(pauseAction, [current])}
+            />
+          </ActionGroup>
+          <ActionGroup disabled={!current}>
+            <ActionRow
+              icon={Trash2}
+              label="Remove from Library"
+              destructive
+              onClick={() => current && openConfirmation('REMOVE', [current])}
+            />
+          </ActionGroup>
         </CollectionActionMenu>
       )}
       {view.kind === 'select' && (
@@ -210,7 +222,7 @@ export function SavedReviewerActions({
             type="button"
             className={pauseAction === 'PAUSE' ? accentGlassButton : secondaryButton}
             disabled={!chosen.length}
-            onClick={() => openConfirmation(pauseAction, chosen, 'select')}
+            onClick={() => openConfirmation(pauseAction, chosen)}
           >
             <ActionIcon action={pauseAction} /> {reviewActions[pauseAction].label}
           </button>
@@ -218,7 +230,7 @@ export function SavedReviewerActions({
             type="button"
             className={destructiveGlassOutlineButton}
             disabled={!chosen.length}
-            onClick={() => openConfirmation('REMOVE', chosen, 'select')}
+            onClick={() => openConfirmation('REMOVE', chosen)}
           >
             Remove
           </button>
@@ -273,7 +285,7 @@ function ReviewerConfirmation({
   const copy = {
     PAUSE: `${subject} will leave Today. Your progress stays saved.`,
     RESUME: `${subject} will return to Today when cards are due.`,
-    REMOVE: 'Your review progress stays saved.',
+    REMOVE: removalCopy(reviewers),
   };
   const messages = {
     'needs-check': 'Check your Library before trying again.',
@@ -302,13 +314,13 @@ function ReviewerConfirmation({
       ))}
       cancel={{ label: removing ? 'Keep' : 'Cancel', disabled: busy, onClick: onBack }}
       busy={busy}
-      fillActions
+      fillActions={!removing}
       confirmAction={
         <ReviewerConfirmationAction
           status={status}
-          label={busy ? busyLabel : label}
+          label={busy ? busyLabel : removeOr(removing, label)}
           busy={busy}
-          buttonClassName={removing ? destructiveGlassOutlineButton : reviewButton}
+          buttonClassName={`${removing ? destructiveChoiceButton : reviewButton} ${confirmationChoiceButton}`}
           onCheck={onCheck}
           onConfirm={onConfirm}
         />
@@ -328,7 +340,7 @@ function ReviewerConfirmationAction({
   onConfirm,
 }: Readonly<{
   status: Write['status'];
-  label: string;
+  label: ReactNode;
   busy: boolean;
   buttonClassName: string;
   onCheck: () => void;
@@ -346,6 +358,23 @@ function ReviewerConfirmationAction({
       {label}
     </button>
   );
+}
+
+function removeOr(removing: boolean, label: string): ReactNode {
+  if (!removing) return label;
+  return (
+    <>
+      <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
+      Remove
+    </>
+  );
+}
+
+function removalCopy(reviewers: readonly SavedSet[]) {
+  if (reviewers.length > 1) return 'Your progress is kept.';
+  return savedReviewerTarget(reviewers[0]).canSaveAgain
+    ? 'Your progress is kept. You can save this reviewer again from its page.'
+    : 'Your progress is kept. If you remove it, you won’t be able to save it again.';
 }
 
 function hasEffect(action: SavedReviewerAction, expected: SavedReviewerTarget, current?: SavedReviewerTarget) {

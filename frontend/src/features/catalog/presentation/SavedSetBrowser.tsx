@@ -6,8 +6,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { DeckCard } from '../application/decks';
 import { LibraryFailure, type SavedSet } from '../application/library';
 import { CardPreview } from './CardPreview';
-import { CardBrowserPane } from './CardBrowserParts';
+import { CardBrowserPane, SettingsPaneHeading } from './CardBrowserParts';
 import { CardScreen } from './CardScreen';
+import { DeckActionModal } from './DeckActionModal';
 import { CardListEmptyState, DeckCardList, DeckCardsHeader, cardGroups } from './DeckCardList';
 import { cardToolButton } from './CardListTools';
 import { DeckListTools, DeckStatus, DeckStudyPanel, DeckToolbar, useDeckHeading } from './DeckToolbar';
@@ -68,6 +69,7 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
   const question = useRef<HTMLHeadingElement>(null);
   const questionId = useId();
   const aboutId = useId();
+  const settingsHeadingId = useId();
   const [aboutOpen, setAboutOpen] = useState(false);
   const removal = useRemoveSetAction({ set, username, onRemoved });
   const [measureStudyPanel, studyPanelHeight, studyPanelSlot] = useMeasuredHeight();
@@ -225,13 +227,41 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
         </CardScreen>
       )}
       {!wide && settings.control.open && (
-        <CardScreen label="Reviewer settings" backLabel="Cards" view="settings" onBack={settings.close}>
-          <div id={settings.control.id} className="rounded-card pearl-card p-5">
-            <Suspense fallback={<LoadingStatus>Loading reviewer settings…</LoadingStatus>}>
-              <SavedReviewerSettings set={set} removal={removal} paused={deck.archived} pause={pause} />
+        <DeckActionModal
+          headingId={settingsHeadingId}
+          view="settings"
+          saved
+          onBack={settings.close}
+          onCloseGesture={settings.close}
+          saving={pause.isPending || removal.state === 'removing'}
+        >
+          <div id={settings.control.id}>
+            <Suspense
+              fallback={
+                <>
+                  <SettingsPaneHeading
+                    id={settingsHeadingId}
+                    title="Reviewer settings"
+                    closeLabel="Close reviewer settings"
+                    onClose={settings.close}
+                    inSheet
+                  />
+                  <LoadingStatus>Loading reviewer settings…</LoadingStatus>
+                </>
+              }
+            >
+              <SavedReviewerSettings
+                headingId={settingsHeadingId}
+                set={set}
+                removal={removal}
+                paused={deck.archived}
+                pause={pause}
+                onClose={settings.close}
+                inSheet
+              />
             </Suspense>
           </div>
-        </CardScreen>
+        </DeckActionModal>
       )}
     </WorkspacePage>
   );

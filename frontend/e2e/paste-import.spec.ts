@@ -531,7 +531,7 @@ test.describe('card actions', () => {
     await expect(page.getByText('2 of 2 selected', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Delete 2 cards' }).click();
     const confirm = page.getByRole('dialog', { name: 'Delete 2 cards?' });
-    const deleteButton = confirm.getByRole('button', { name: 'Delete 2 cards', exact: true });
+    const deleteButton = confirm.getByRole('button', { name: 'Delete', exact: true });
     await deleteButton.click();
     const recheck = confirm.getByRole('button', { name: 'Check again', exact: true });
     await expect(recheck).toBeVisible();
@@ -641,9 +641,9 @@ test.describe('card actions', () => {
     await page.getByRole('checkbox', { name: 'Second question?' }).check();
     await page.getByRole('button', { name: 'Delete 2 cards' }).click();
     const confirm = page.getByRole('dialog', { name: 'Delete 2 cards?' });
-    await confirm.getByRole('button', { name: 'Keep cards' }).click();
+    await confirm.getByRole('button', { name: 'Keep', exact: true }).click();
     await page.getByRole('button', { name: 'Delete 2 cards' }).click();
-    await confirm.getByRole('button', { name: 'Delete 2 cards' }).click();
+    await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(page.getByText('2 cards deleted.', { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByRole('button', { name: /^Third question/ })).toBeVisible();

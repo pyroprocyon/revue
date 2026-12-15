@@ -1,8 +1,11 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type ComponentType } from 'react';
+
+export type DiscardPrompt = ComponentType<Readonly<{ onStay: () => void; onDiscard: () => void }>>;
 
 export type DraftGuard = {
   hasDrafts: () => boolean;
-  register: (id: string) => () => void;
+  /** Editors bring the prompt with them, so pages without an editor don't download it and it opens offline. */
+  register: (id: string, prompt: DiscardPrompt) => () => void;
   confirm: (action: () => void) => void;
   clear: () => void;
 };

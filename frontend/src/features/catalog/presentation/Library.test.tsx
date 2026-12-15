@@ -486,7 +486,7 @@ describe('saved shared sets', () => {
     });
     renderApp('/library?shelf=saved&set=1');
     fireEvent.click(await screen.findByRole('button', { name: 'Reviewer settings' }));
-    fireEvent.click(await screen.findByRole('button', { name: `Remove from Library: ${historySet.title}` }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove from Library' }));
     expect(screen.getByText(/Your progress is kept/)).toBeDefined();
     expect(fetcher.mock.calls.filter(([path, init]) => path === actionsPath && init?.method === 'POST')).toHaveLength(
       0,
@@ -523,7 +523,7 @@ describe('saved shared sets', () => {
     fireEvent.click(await screen.findByRole('button', { name: `More actions for ${historySet.title}` }));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove from Library' }));
     const confirmation = await screen.findByRole('dialog', { name: 'Remove from Library?' });
-    fireEvent.click(within(confirmation).getByRole('button', { name: 'Remove reviewer' }));
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Remove' }));
     expect(await within(confirmation).findByRole('button', { name: 'Removing…' })).toHaveProperty('disabled', true);
     expect(within(confirmation).getByRole('button', { name: 'Keep' })).toHaveProperty('disabled', true);
     await waitFor(() => expect(finish).toBeDefined());
@@ -544,7 +544,7 @@ describe('saved shared sets', () => {
     await screen.findByRole('heading', { name: historySet.title });
     queryClient.setQueryData(libraryKeys.savedKeys('learner'), [savedSet.setKey]);
     fireEvent.click(screen.getByRole('button', { name: 'Reviewer settings' }));
-    fireEvent.click(await screen.findByRole('button', { name: `Remove from Library: ${historySet.title}` }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove from Library' }));
     fireEvent.click(screen.getByRole('button', { name: /^Remove$/ }));
     await waitFor(() => expect(finish).toBeDefined());
 
@@ -652,14 +652,14 @@ describe('saved shared sets', () => {
     const fetcher = api({ saved: true, retired: true });
     renderApp('/library?shelf=saved&set=1');
     fireEvent.click(await screen.findByRole('button', { name: 'Reviewer settings' }));
-    fireEvent.click(await screen.findByRole('button', { name: `Remove from Library: ${historySet.title}` }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove from Library' }));
     expect(screen.getByText(/you won’t be able to save it again/)).toBeDefined();
     expect(fetcher.mock.calls.filter(([path, init]) => path === actionsPath && init?.method === 'POST')).toHaveLength(
       0,
     );
     fireEvent.click(screen.getByRole('button', { name: /^Keep$/ }));
     expect(screen.queryByText(/you won’t be able to save it again/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: `Remove from Library: ${historySet.title}` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from Library' }));
     fireEvent.click(screen.getByRole('button', { name: /^Remove$/ }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Saved reviewers' })).toBeNull());
   });
@@ -689,7 +689,7 @@ describe('saved shared sets', () => {
     );
     renderApp('/library?shelf=saved&set=1');
     fireEvent.click(await screen.findByRole('button', { name: 'Reviewer settings' }));
-    fireEvent.click(await screen.findByRole('button', { name: `Remove from Library: ${historySet.title}` }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove from Library' }));
     fireEvent.click(screen.getByRole('button', { name: /^Remove$/ }));
     expect(
       await screen.findByText(`Removed “${historySet.title}” from your Library. Your progress is kept.`),
@@ -707,7 +707,7 @@ describe('saved shared sets', () => {
     api({ saved: true, remove });
     renderApp('/library?shelf=saved&set=1');
     fireEvent.click(await screen.findByRole('button', { name: 'Reviewer settings' }));
-    fireEvent.click(await screen.findByRole('button', { name: `Remove from Library: ${historySet.title}` }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove from Library' }));
     fireEvent.click(screen.getByRole('button', { name: /^Remove$/ }));
     expect(await screen.findByRole('alert')).toHaveProperty(
       'textContent',
@@ -732,7 +732,7 @@ describe('saved shared sets', () => {
     });
     const { router } = renderApp('/library?shelf=saved&set=1');
     fireEvent.click(await screen.findByRole('button', { name: 'Reviewer settings' }));
-    fireEvent.click(await screen.findByRole('button', { name: `Remove from Library: ${historySet.title}` }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove from Library' }));
     fireEvent.click(screen.getByRole('button', { name: /^Remove$/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'));
     expect(screen.queryByText(/^Removed “/)).toBeNull();

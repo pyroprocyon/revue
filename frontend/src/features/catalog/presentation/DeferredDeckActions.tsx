@@ -11,7 +11,7 @@ export function DeferredDeckActions(props: DeckActionsDialogProps) {
   if (actions && 'component' in actions) return <actions.component {...props} />;
   return (
     <DeckActionLoading
-      title={props.deck.title}
+      title={props.deck?.title ?? 'Select decks'}
       message={actions ? 'Deck actions couldn’t load. Reload Revue and try again.' : 'Loading deck actions…'}
       onClose={props.onClose}
     />

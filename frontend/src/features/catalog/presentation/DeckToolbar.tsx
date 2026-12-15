@@ -26,7 +26,8 @@ import {
 import { Link } from 'react-router';
 import type { Deck, DeckProgress } from '../application/decks';
 import { DeckSearch } from './DeckSearch';
-import { DeckActionMenuHeading, DeckActionModal, deckActionMenuRow } from './DeckActionModal';
+import { ActionGroup, ActionRow, ActionRowLink } from './ActionRows';
+import { DeckActionMenuHeading, DeckActionModal } from './DeckActionModal';
 import { cardToolButton, deckToolGlass } from './CardListTools';
 import { DeckMoreMenu, type DeckSettingsControl } from './DeckMoreMenu';
 import { PracticeSuggestionRow, practiceButton, showsPracticeAction, type PracticeEntry } from './PracticeEntry';
@@ -507,29 +508,19 @@ function DeckAddMenu({
         </button>
       </div>
       {menuOpen && (
-        <DeckActionModal headingId={headingId} view="menu" onBack={close}>
-          <DeckActionMenuHeading layout="addCards" closeLabel="Close add cards" onClose={close}>
-            <h2 id={headingId} className="text-body font-bold">
-              Add cards
-            </h2>
-          </DeckActionMenuHeading>
-          <div className="grid gap-1">
-            <button
-              type="button"
-              className={deckActionMenuRow.addCards}
+        <DeckActionModal headingId={headingId} view="menu" onBack={close} onCloseGesture={close}>
+          <DeckActionMenuHeading headingId={headingId} title="Add cards" closeLabel="Close add cards" onClose={close} />
+          <ActionGroup>
+            <ActionRow
+              icon={Plus}
+              label="Add card"
               onClick={() => {
                 setMenuOpen(false);
                 onAdd();
               }}
-            >
-              <Plus aria-hidden="true" className="size-4 shrink-0" />
-              Add card
-            </button>
-            <Link className={deckActionMenuRow.addCards} to={pasteCardsPath(deckId)}>
-              <ClipboardPaste aria-hidden="true" className="size-4 shrink-0" />
-              Paste cards
-            </Link>
-          </div>
+            />
+            <ActionRowLink icon={ClipboardPaste} label="Paste cards" to={pasteCardsPath(deckId)} />
+          </ActionGroup>
         </DeckActionModal>
       )}
     </>

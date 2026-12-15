@@ -1,12 +1,9 @@
-import { NativeDialog } from '../../../shared/ui/NativeDialog';
-import { openModalDialog } from '../../../shared/ui/openModalDialog';
-import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useOutletContext } from 'react-router';
-import { destructiveGlassOutlineButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { useWorkspaceBlocker } from '../../../shared/navigation/WorkspaceRouter';
 import { holdUnsavedWork } from '../../../shared/navigation/unsavedWork';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
-import { DraftContext, HasDraftsContext, type DraftGuard } from './deckDrafts';
+import { DraftContext, HasDraftsContext, type DiscardPrompt, type DraftGuard } from './deckDrafts';
 
 export { useHasUnsavedDeckChanges, useReadDeckDrafts } from './deckDrafts';
 
@@ -14,13 +11,15 @@ export function UnsavedDeckChanges() {
   const account = useOutletContext();
   const drafts = useRef(new Set<string>());
   const [hasDrafts, setHasDrafts] = useState(false);
+  const [Prompt, setPrompt] = useState<DiscardPrompt | null>(null);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
   const guard = useMemo<DraftGuard>(
     () => ({
       hasDrafts: () => drafts.current.size > 0,
-      register(id) {
+      register(id, prompt) {
         drafts.current.add(id);
         setHasDrafts(true);
+        setPrompt(() => prompt);
         return () => {
           drafts.current.delete(id);
           setHasDrafts(drafts.current.size > 0);
@@ -71,7 +70,7 @@ export function UnsavedDeckChanges() {
       <HasDraftsContext value={hasDrafts}>
         <Outlet context={account} />
       </HasDraftsContext>
-      {showPrompt && <DiscardDialog key={promptKey} onStay={stay} onDiscard={discard} />}
+      {showPrompt && Prompt && <Prompt key={promptKey} onStay={stay} onDiscard={discard} />}
     </DraftContext>
   );
 }
@@ -80,70 +79,4 @@ export function useDeckDraftGuard() {
   const guard = useContext(DraftContext);
   if (!guard) throw new Error('Deck editors need UnsavedDeckChanges');
   return guard;
-}
-
-export function useUnsavedDeckForm(dirty: boolean) {
-  const guard = useDeckDraftGuard();
-  const id = useId();
-  const unregister = useRef<(() => void) | undefined>(undefined);
-  const forgetDraft = useCallback(() => {
-    unregister.current?.();
-    unregister.current = undefined;
-  }, []);
-  useEffect(() => {
-    if (dirty) unregister.current = guard.register(id);
-    return forgetDraft;
-  }, [dirty, guard, id, forgetDraft]);
-  function cancel(action: () => void) {
-    if (!unregister.current) {
-      action();
-      return;
-    }
-    guard.confirm(() => {
-      forgetDraft();
-      action();
-    });
-  }
-  return { saved: forgetDraft, cancel };
-}
-
-function DiscardDialog({ onStay, onDiscard }: Readonly<{ onStay: () => void; onDiscard: () => void }>) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const keepEditing = useRef<HTMLButtonElement>(null);
-  const headingId = useId();
-  const descriptionId = useId();
-  useEffect(() => {
-    const element = dialog.current;
-    openModalDialog(element);
-    keepEditing.current?.focus();
-    return () => element?.close();
-  }, []);
-  function stay() {
-    dialog.current?.close();
-    onStay();
-  }
-  return (
-    <NativeDialog
-      ref={dialog}
-      aria-labelledby={headingId}
-      aria-describedby={descriptionId}
-      onDismiss={stay}
-      className="dialog-frame"
-    >
-      <h2 id={headingId} className="text-section font-bold">
-        Discard your changes?
-      </h2>
-      <p id={descriptionId} className="mt-2 text-body text-muted">
-        Your unsaved text will be lost.
-      </p>
-      <div className="dialog-frame-footer grid gap-3 sm:grid-cols-2">
-        <button type="button" className={destructiveGlassOutlineButton} onClick={onDiscard}>
-          Discard changes
-        </button>
-        <button ref={keepEditing} type="button" className={indigoGlassButton} onClick={stay}>
-          Keep editing
-        </button>
-      </div>
-    </NativeDialog>
-  );
 }

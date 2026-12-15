@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ConfirmationList } from './ConfirmationList';
-import { secondaryButton } from './buttonStyles';
+import { keepChoiceButton } from './buttonStyles';
 
 type ConfirmationDialogContentProps = Readonly<{
   title: string;
@@ -50,7 +50,7 @@ export function ConfirmationDialogContent({
           type="button"
           data-deck-dialog-focus=""
           disabled={cancel.disabled}
-          className={secondaryButton}
+          className={keepChoiceButton}
           onClick={cancel.onClick}
         >
           {cancel.label}
