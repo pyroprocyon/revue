@@ -1,13 +1,13 @@
 import { Check, ChevronDown } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ReviewCounts, ReviewGroup } from '../application/library';
-import { compactSegmentPaddingY, pillPaddingY } from '../../../shared/ui/buttonStyles';
-import { SegmentedChoice, segmentedControl } from '../../../shared/ui/SegmentedChoice';
+import { pillPaddingY } from '../../../shared/ui/buttonStyles';
+import { SegmentedChoice, segmentedControl, segmentedOption } from '../../../shared/ui/SegmentedChoice';
 import { useCloseWhenOutside } from '../../../shared/ui/useCloseWhenOutside';
 
 const labels: Record<ReviewGroup, string> = { active: 'Active', paused: 'Paused' };
 const groups = ['active', 'paused'] as const;
-const switchChoice = `pressable flex min-h-target min-w-0 items-center justify-center gap-1.5 px-3 ${compactSegmentPaddingY} text-label font-bold whitespace-nowrap text-muted`;
+const switchChoice = `pressable whitespace-nowrap ${segmentedOption}`;
 
 type Props = {
   group: ReviewGroup;
@@ -67,7 +67,7 @@ export function CollectionStatusMenu({
           aria-controls={menu}
           onClick={() => setOpen(!open)}
           onKeyDown={escape}
-          className={`pressable inline-flex min-h-target max-w-full items-center gap-1.5 rounded-full px-3 ${pillPaddingY} text-label font-bold wrap-anywhere ${accent}`}
+          className={`pressable inline-flex min-h-target max-w-full items-center gap-1.5 rounded-full px-3 ${pillPaddingY} text-label font-semibold wrap-anywhere ${accent}`}
         >
           {labels[group]}
           <ChevronDown aria-hidden="true" className="size-[1em] shrink-0" />
@@ -102,7 +102,7 @@ export function CollectionStatusMenu({
       </div>
       <fieldset
         data-saved={saved || undefined}
-        className={`collection-status-switch ${segmentedControl} mb-3 hidden shrink-0 grid-cols-2 @min-[40rem]/workspace:grid ${children ? 'ms-auto' : ''}`}
+        className={`${segmentedControl} mb-3 hidden shrink-0 grid-cols-2 @min-[40rem]/workspace:grid ${children ? 'ms-auto' : ''}`}
       >
         <legend className="sr-only">Review status</legend>
         {groups.map((option) => (

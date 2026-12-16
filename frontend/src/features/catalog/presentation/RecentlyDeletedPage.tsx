@@ -1,14 +1,16 @@
+import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { Layers, ListChecks } from 'lucide-react';
+import { Layers, ListChecks, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import { deckPath, RECENTLY_DELETED_PATH } from '../../../shared/navigation/paths';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
-import { EmptyStatePanel } from '../../../shared/ui/EmptyStatePanel';
-import { InlineRetryPanel, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
+import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
+import { MessageCard } from '../../../shared/ui/MessageCard';
+import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
 import { PageControls } from '../../../shared/ui/PageControls';
@@ -119,19 +121,26 @@ export function RecentlyDeletedPage() {
     >
       <div className="mx-auto grid w-full max-w-page gap-3">
         {loading && <LoadingPlaceholder kind="rows">Loading Recently deleted…</LoadingPlaceholder>}
-        {deleted.isError && (
+        {deleted.isError && !deleted.data && (
+          <LoadProblemCard
+            title="Recently deleted couldn’t load"
+            onRetry={() => void deleted.refetch()}
+            retrying={deleted.isFetching}
+          />
+        )}
+        {deleted.isError && deleted.data && (
           <InlineRetryPanel
-            message="Recently deleted couldn’t load. Check your connection and try again."
+            message="Recently deleted couldn’t refresh. Check your connection and try again."
             onRetry={() => void deleted.refetch()}
             disabled={deleted.isFetching}
           />
         )}
         {restore.isError && (
-          <ReadProblemMessage>
+          <ProblemMessage>
             {reason === 'undo-expired'
               ? 'The 24-hour recovery window has ended.'
               : 'Revue couldn’t confirm the restore. Check the list and try again.'}
-          </ReadProblemMessage>
+          </ProblemMessage>
         )}
         {deleted.isSuccess &&
           !loading &&
@@ -161,10 +170,9 @@ export function RecentlyDeletedPage() {
               )}
             </>
           ) : (
-            <EmptyStatePanel
-              title="Nothing to restore"
-              description="Recently deleted decks and cards will appear here."
-            />
+            <MessageCard icon={Trash2} title="Nothing to restore">
+              Recently deleted decks and cards will appear here.
+            </MessageCard>
           ))}
       </div>
     </WorkspacePage>
@@ -315,8 +323,8 @@ function RecoveryRow({
         </span>
         <div className="min-w-0 flex-1 basis-[min(7rem,112px)]">
           <p className="text-body font-bold wrap-anywhere">{title}</p>
-          <p className="text-support wrap-anywhere text-muted">{caption}</p>
-          <time className="block text-support text-muted" dateTime={entry.undoUntil}>
+          <p className="text-label wrap-anywhere text-muted">{caption}</p>
+          <time className="block text-label text-muted" dateTime={entry.undoUntil}>
             {timeLeft}
           </time>
         </div>
@@ -326,6 +334,7 @@ function RecoveryRow({
           aria-label={`Restore ${isBatch ? batchLabel : title}`}
           aria-haspopup={isBatch ? 'dialog' : undefined}
           unavailable={disabled}
+          aria-busy={saving}
           onClick={() => (isBatch ? setChoosing(true) : restoreSingle())}
         >
           {saving ? 'Restoring…' : 'Restore'}

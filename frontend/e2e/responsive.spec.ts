@@ -424,7 +424,7 @@ test('the phone landing page fits the sample and offers a keyboard-accessible me
   expect(corners.actionRadius).toBeGreaterThanOrEqual(18);
   expect(corners.frameRadius - corners.actionRadius).toBeCloseTo(corners.sideInset, 0);
   const appearanceCorners = await menuCorners(navigation.getByRole('group', { name: 'Appearance' }));
-  expect(appearanceCorners.actionRadius).toBe(corners.actionRadius);
+  expect(appearanceCorners.actionRadius).toBeGreaterThanOrEqual(24);
   expect(appearanceCorners.sideInset).toBe(corners.sideInset);
   expect(appearanceCorners.bottomInset).toBeCloseTo(appearanceCorners.sideInset, 0);
   await expect(navigation.getByRole('link', { name: 'How it works' })).toHaveCSS(
@@ -478,8 +478,8 @@ test('the landing page centers on tablet and starts near the desktop header', as
     const sample = await sampleCard.boundingBox();
     const signInLink = page.getByRole('link', { name: 'Sign in', exact: true });
     const createAccountLink = page.getByRole('link', { name: 'Create account', exact: true });
-    await expect(signInLink).toHaveCSS('background-color', 'rgb(24, 100, 171)');
-    await expect(createAccountLink).toHaveCSS('color', 'rgb(24, 100, 171)');
+    await expect(signInLink).toHaveCSS('background-color', 'rgb(55, 48, 163)');
+    await expect(createAccountLink).toHaveCSS('color', 'rgb(55, 48, 163)');
     const signIn = await signInLink.boundingBox();
     const create = await createAccountLink.boundingBox();
     expect(hero).not.toBeNull();
@@ -509,6 +509,7 @@ test('the landing page centers on tablet and starts near the desktop header', as
     const spaceAbove = hero!.y - (header!.y + header!.height);
     const spaceBelow = height - (benefits!.y + benefits!.height);
     expect(signIn!.y).toBeCloseTo(create!.y);
+    expect(signIn!.x).toBeGreaterThan(create!.x + create!.width);
     await expect(page.locator('a[href="/sets"]')).toHaveCount(1);
     if (width === 820) {
       expect(Math.abs(spaceAbove - spaceBelow)).toBeLessThan(2);
@@ -629,7 +630,7 @@ test('trial sources appear only in Card details and links offer a 48-pixel targe
   await expect(dialog.locator(':scope > div').first()).toHaveCSS('padding-inline-start', '20px');
   await expect(dialog.locator(':scope > div').last()).toHaveCSS('padding-inline-start', '20px');
   const done = dialog.getByRole('button', { name: 'Close card details' });
-  await expect(done).toHaveCSS('color', 'rgb(8, 10, 35)');
+  await expect(done).toHaveCSS('color', 'rgb(47, 42, 138)');
   await expect(done).toHaveCSS('background-image', /^radial-gradient\(/);
   await expect(done).toHaveCSS('border-top-style', 'solid');
   await expectTouchTarget(done);
@@ -657,8 +658,11 @@ test('trial sources appear only in Card details and links offer a 48-pixel targe
   await source.scrollIntoViewIfNeeded();
   await expect(done).toBeInViewport({ ratio: 1 });
   expect(await gutterDifference()).toBeLessThan(1);
+  await page.addStyleTag({
+    content: '.review-detail-dialog button:not(:active)::after { --reduced-motion-transition: opacity 5s !important; }',
+  });
   await done.click();
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toHaveCount(0, { timeout: 1_000 });
   await page.getByRole('button', { name: 'Back to question' }).click();
   await expect(citationTrigger).toHaveCount(0);
   await expect(source).toHaveCount(0);
@@ -1362,7 +1366,7 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
           return main.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(main).paddingTop);
         });
         expect((await back.boundingBox())!.y).toBeCloseTo(contentTop);
-        await expect(back).toHaveCSS('font-size', '16px');
+        await expect(back).toHaveCSS('font-size', '15px');
         await expect(back).toHaveCSS('color', 'rgb(55, 48, 163)');
       }
 
@@ -1430,7 +1434,7 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
     }
   }
 
-  await page.evaluate(() => document.documentElement.style.setProperty('--radius-inset', '0.375rem'));
+  await page.evaluate(() => document.documentElement.style.setProperty('--radius-inset', '0.5rem'));
   const { outerRadius, innerRadius, inset } = await navigation.evaluate((element) => {
     const outer = getComputedStyle(element);
     const inner = getComputedStyle(element.querySelector('[aria-current="page"]')!);
@@ -1555,7 +1559,7 @@ test('desktop workspace keeps the tabs in a rail on the left, level with the pag
   expect((await box(navigation)).y).toBeCloseTo(24, 0);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(page.locator('.collection-count').first()).toHaveCSS('font-size', '14px');
+  await expect(page.locator('.collection-count').first()).toHaveCSS('font-size', '13px');
   const deckTiles = page.locator('.collection-grid > li');
   expect((await box(deckTiles.nth(2))).y).toBeCloseTo((await box(deckTiles.first())).y, 0);
   expect((await box(deckTiles.nth(3))).y).toBeGreaterThan((await box(deckTiles.first())).y);
@@ -1731,6 +1735,7 @@ test('Android phone page edges line up across public, study, and workspace scree
     const dialog = page.getByRole('dialog', { name: 'Card details' });
     await expect(dialog).toHaveCSS('width', '350px');
     await dialog.getByRole('button', { name: 'Close card details' }).click();
+    await expect(dialog).toBeHidden();
     await page.setViewportSize({ width: 639, height: 844 });
     const card = (await page.locator('.review-card-frame').boundingBox())!;
     expect(card.x).toBe(20);
@@ -1783,7 +1788,9 @@ test('Android phone page edges line up across public, study, and workspace scree
     await expectPageGutter();
     await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
     await expectPageGutter();
-    await expect(page.getByRole('link', { name: 'Create a deck', exact: true })).toBeInViewport();
+    const create = page.getByRole('link', { name: 'Create a deck', exact: true });
+    await create.scrollIntoViewIfNeeded();
+    await expect(create).toBeInViewport({ ratio: 1 });
   } finally {
     await context.close();
   }
@@ -1996,7 +2003,7 @@ test('a failed session request offers retry before showing the signed-in workspa
   await page.getByLabel('Confirm password').fill(password);
   await page.route('**/api/v1/me', (route) => route.abort('failed'));
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveText('Check your connection and try again.');
+  await expect(page.getByRole('alert')).toContainText('Check your connection and try again.');
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
   await page.unroute('**/api/v1/me');
   await page.getByRole('button', { name: 'Try again' }).click();

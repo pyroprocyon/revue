@@ -16,7 +16,6 @@ import { libraryKeys, reviewKeys } from '../../../shared/cache/queryKeys';
 import { reloadPage } from '../../../shared/navigation/pageLoads';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import {
-  accentGlassButton,
   blueAccentButton,
   confirmationChoiceButton,
   destructiveChoiceButton,
@@ -221,19 +220,19 @@ export function SavedReviewerActions({
         >
           <button
             type="button"
-            className={pauseAction === 'PAUSE' ? accentGlassButton : secondaryButton}
-            disabled={!chosen.length}
-            onClick={() => openConfirmation(pauseAction, chosen)}
-          >
-            <ActionIcon action={pauseAction} /> {reviewActions[pauseAction].label}
-          </button>
-          <button
-            type="button"
             className={destructiveGlassOutlineButton}
             disabled={!chosen.length}
             onClick={() => openConfirmation('REMOVE', chosen)}
           >
             Remove
+          </button>
+          <button
+            type="button"
+            className={pauseAction === 'PAUSE' ? blueAccentButton : secondaryButton}
+            disabled={!chosen.length}
+            onClick={() => openConfirmation(pauseAction, chosen)}
+          >
+            <ActionIcon action={pauseAction} /> {reviewActions[pauseAction].label}
           </button>
         </CollectionSelection>
       )}
@@ -298,7 +297,6 @@ function ReviewerConfirmation({
   const status = write.status;
   const message = status in messages ? messages[status as keyof typeof messages] : undefined;
   const busyLabel = status === 'checking' ? 'Checking Library…' : reviewActions[action].busy;
-  const reviewButton = action === 'PAUSE' ? accentGlassButton : blueAccentButton;
   return (
     <ConfirmationDialogContent
       title={single && removing ? 'Remove from Library?' : `${label}?`}
@@ -309,7 +307,7 @@ function ReviewerConfirmation({
         <li key={row.id}>
           {row.title}
           {removing && !savedReviewerTarget(row).canSaveAgain && (
-            <span className="mt-1 block text-support font-semibold text-highlight-strong">Can’t be saved again</span>
+            <span className="mt-1 block text-label font-semibold text-highlight-strong">Can’t be saved again</span>
           )}
         </li>
       ))}
@@ -321,7 +319,7 @@ function ReviewerConfirmation({
           status={status}
           label={busy ? busyLabel : removeOr(removing, label)}
           busy={busy}
-          buttonClassName={`${removing ? destructiveChoiceButton : reviewButton} ${confirmationChoiceButton}`}
+          buttonClassName={`${removing ? destructiveChoiceButton : blueAccentButton} ${confirmationChoiceButton}`}
           onCheck={onCheck}
           onConfirm={onConfirm}
         />

@@ -163,7 +163,7 @@ test('sign-in shows invalid focus after a native validation error and clears it 
   await expect(field).toBeFocused();
   await expect(field).not.toHaveCSS('border-top-color', pristineBorder);
   await page.emulateMedia({ contrast: 'more' });
-  await expect(field).toHaveCSS('outline-color', 'rgb(201, 42, 42)');
+  await expect(field).toHaveCSS('outline-color', 'rgb(157, 3, 17)');
 
   await page.emulateMedia({ contrast: null });
   await field.fill(username());
@@ -700,7 +700,7 @@ test('a signed-in learner can visit public pages and complete an unsaved trial',
     [preview, 'Watawat at Lupang Hinirang'],
     [`/s/${history.shareCode}`, 'Watawat at Lupang Hinirang'],
     ['/how-it-works', 'How spaced repetition works'],
-    ['/missing-page', 'Page not found.'],
+    ['/missing-page', 'Page not found'],
   ]) {
     await page.goto(route);
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();

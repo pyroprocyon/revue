@@ -63,9 +63,7 @@ export function NewDeckWideForm({
             readOnly={saving}
           />
           {titleTooLong && (
-            <p className="text-support text-muted">
-              Shorten the name to {DECK_TITLE_MAX_LENGTH} characters to save it.
-            </p>
+            <p className="text-label text-muted">Shorten the name to {DECK_TITLE_MAX_LENGTH} characters to save it.</p>
           )}
           {problem}
         </div>
@@ -87,12 +85,8 @@ export function NewDeckWideForm({
             />
             <PasteExample />
           </FieldLayout>
-          <div ref={actionFrame} className="mt-3 flex">
-            <FocusKeepingButton
-              type="submit"
-              className={`${indigoGlassButton} border border-transparent aria-disabled:border-line`}
-              unavailable={saving || titleTooLong}
-            >
+          <div ref={actionFrame} className="mt-3 flex justify-end">
+            <FocusKeepingButton type="submit" className={indigoGlassButton} unavailable={saving || titleTooLong}>
               {createLabel(saving, hasCards)}
               {hasCards && !saving && <ChevronRight aria-hidden="true" className="size-5 shrink-0" />}
             </FocusKeepingButton>

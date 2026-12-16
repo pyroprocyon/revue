@@ -25,7 +25,7 @@ import { useDecks, useDeckWrite } from './useDecks';
 import { useSoftwareKeyboard } from '../../../shared/ui/useSoftwareKeyboard';
 import { LIBRARY_PATH, deckPath } from '../../../shared/navigation/paths';
 import { FieldHint, FieldLayout } from '../../../shared/ui/FieldLayout';
-import { FieldWarning } from '../../../shared/ui/InlineWarning';
+import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { NavigationLink } from '../../../shared/ui/NavigationLink';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
@@ -215,13 +215,13 @@ function PasteStep({
         onSubmit={preview}
         onInput={firstInput}
         noValidate
-        className="paste-text-form tablet-centered-column touch-field-form w-full max-w-2xl rounded-card pearl-card-finish p-compact-gutter py-5 sm:p-6"
+        className="paste-text-form tablet-centered-column touch-field-form w-full max-w-study rounded-card pearl-card-finish p-compact-gutter py-5 sm:p-6"
       >
         <FieldLayout className="paste-text-fields" htmlFor={fieldId} label="Questions and answers">
           {problem ? (
-            <FieldWarning id={problemId} role="alert" className="mt-2">
+            <ProblemMessage id={problemId} className="mt-2">
               {problem}
-            </FieldWarning>
+            </ProblemMessage>
           ) : (
             <FieldHint id={helpId} className="mt-1.5">
               Question on one line, answer on the next. Leave a blank line between cards.
@@ -239,16 +239,12 @@ function PasteStep({
               setTriedEmpty(false);
               onTextChange(event.target.value);
             }}
-            className={`${textFieldStyle} mt-3 min-h-40 resize-none sm:min-h-72 ${problem ? 'border-missed' : ''}`}
+            className={`${textFieldStyle} mt-3 min-h-40 resize-none sm:min-h-72 ${problem ? 'border-destructive' : ''}`}
           />
           <PasteExample />
         </FieldLayout>
         <PasteActions placement="form" dockOnPhone={dockPreview}>
-          <button
-            type="submit"
-            className={`${indigoGlassButton} w-full border border-transparent disabled:border-line sm:w-auto`}
-            disabled={!canPreview}
-          >
+          <button type="submit" className={`${indigoGlassButton} w-full sm:w-auto`} disabled={!canPreview}>
             {showPreviewCount ? `Preview ${cardCountLabel(cards.length)}` : 'Preview cards'}
             <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
           </button>
@@ -321,9 +317,9 @@ function PasteBesideText({
         >
           <FieldLayout htmlFor={fieldId} label="Questions and answers">
             {problem ? (
-              <FieldWarning id={problemId} role="alert" className="mt-2">
+              <ProblemMessage id={problemId} className="mt-2">
                 {problem}
-              </FieldWarning>
+              </ProblemMessage>
             ) : (
               <FieldHint id={helpId} className="mt-1.5">
                 Question on one line, answer on the next. Leave a blank line between cards.
@@ -341,7 +337,7 @@ function PasteBesideText({
                 onTextChange(event.target.value);
                 setTypedRevision((revision) => revision + 1);
               }}
-              className={`${textFieldStyle} mt-3 min-h-72 resize-none ${problem ? 'border-missed' : ''}`}
+              className={`${textFieldStyle} mt-3 min-h-72 resize-none ${problem ? 'border-destructive' : ''}`}
             />
           </FieldLayout>
         </form>

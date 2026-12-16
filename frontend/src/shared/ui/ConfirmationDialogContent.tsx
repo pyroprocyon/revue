@@ -37,13 +37,13 @@ export function ConfirmationDialogContent({
       <h2 id={titleId} className={compact ? 'text-body font-bold' : 'text-section font-bold tracking-tight'}>
         {title}
       </h2>
-      <p id={descriptionId} className={`${compact ? 'mt-1 text-support' : 'mt-2 text-body'} text-muted`}>
+      <p id={descriptionId} className={`${compact ? 'mt-1 text-label' : 'mt-2 text-body'} text-muted`}>
         {description}
       </p>
       <ConfirmationList variant={compact ? 'card' : 'collection'}>{items}</ConfirmationList>
       {children}
       <div
-        className="confirmation-actions dialog-frame-footer bulk-action-footer flex flex-wrap justify-end gap-2"
+        className="confirmation-actions dialog-frame-footer flex flex-wrap justify-end gap-2"
         data-confirmation-fill-actions={fillActions}
         aria-busy={busy}
       >

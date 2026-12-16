@@ -1,4 +1,6 @@
+import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
+import { ButtonRow } from '../../../shared/ui/LayoutParts';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { deckKeys } from '../../../shared/cache/queryKeys';
@@ -7,7 +9,7 @@ import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpire
 import { bulkSelectionRow, bulkSelectionRows } from '../../../shared/ui/bulkSelectionStyles';
 import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
-import { ReadActionButton, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
+import { ReadActionButton } from '../../../shared/ui/InlineRetryPanel';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { PageControls } from '../../../shared/ui/PageControls';
 import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
@@ -91,7 +93,7 @@ export function RecoveryBatchSelection({
         closeLabel="Close restore selection"
         onClose={onClose}
         description={
-          <p id={descriptionId} className="mb-3 text-support text-muted wrap-anywhere">
+          <p id={descriptionId} className="mb-3 text-label text-muted wrap-anywhere">
             {batchLabel} · {timeLeft}
           </p>
         }
@@ -109,6 +111,7 @@ export function RecoveryBatchSelection({
           <FocusKeepingButton
             className={`${indigoGlassButton} max-w-full wrap-anywhere`}
             unavailable={disabled || !selectedCount}
+            aria-busy={saving}
             onClick={() => onRestore([...checked])}
           >
             {saving ? 'Restoring…' : restoreLabel}
@@ -149,18 +152,20 @@ function RecoveryBatchItems({
   if (members.isError) {
     return (
       <div className="p-compact-gutter">
-        <ReadProblemMessage className="mb-3">Couldn’t load the items in this batch.</ReadProblemMessage>
-        <ReadActionButton
-          className={`${secondaryButton} max-w-full wrap-anywhere`}
-          onClick={() => void members.refetch()}
-          disabled={members.isFetching}
-        />
+        <ProblemMessage className="mb-3">Couldn’t load the items in this batch.</ProblemMessage>
+        <ButtonRow>
+          <ReadActionButton
+            className={`${secondaryButton} max-w-full wrap-anywhere`}
+            onClick={() => void members.refetch()}
+            disabled={members.isFetching}
+          />
+        </ButtonRow>
       </div>
     );
   }
   const { items } = members.data;
   if (items.length === 0) {
-    return <p className="p-3 text-support text-muted">There are no items left to restore in this batch.</p>;
+    return <p className="p-3 text-label text-muted">There are no items left to restore in this batch.</p>;
   }
   return (
     <>
@@ -175,11 +180,14 @@ function RecoveryBatchItems({
       <fieldset disabled={disabled} className={`min-w-0 ${bulkSelectionRows}`}>
         <legend className="sr-only">{noun === 'card' ? 'Cards to restore' : 'Decks to restore'}</legend>
         {items.map((item) => (
-          <label key={item.id} className={`${bulkSelectionRow} py-2`}>
+          <label
+            key={item.id}
+            className={`${bulkSelectionRow} ${item.cardCount == null ? '' : 'list-row-two-line'} py-2`}
+          >
             <span className="min-w-0 flex-1">
-              <span className="block text-body font-semibold wrap-anywhere">{item.name}</span>
+              <span className="block wrap-anywhere">{item.name}</span>
               {item.cardCount != null && (
-                <span className="block text-label text-muted">{cardCountLabel(item.cardCount)}</span>
+                <span className="block text-label font-normal text-muted">{cardCountLabel(item.cardCount)}</span>
               )}
             </span>
             <SelectionCheckbox

@@ -40,7 +40,7 @@ function CalendarArt() {
           width="12"
           height="9"
           rx="2"
-          className={day.isReviewDay ? 'fill-highlight stroke-ink' : 'fill-line'}
+          className={day.isReviewDay ? 'fill-due stroke-ink' : 'fill-line'}
           strokeWidth={day.isReviewDay ? 1.5 : 0}
         />
       ))}

@@ -12,7 +12,7 @@ import { LIBRARY_PATH, setPath } from '../../../shared/navigation/paths';
 import { OPENED_FROM_LIBRARY } from '../../../shared/navigation/routeState';
 import { reloadPage } from '../../../shared/navigation/pageLoads';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
-import { InlineWarning } from '../../../shared/ui/InlineWarning';
+import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { InlineConfirmationActions, InlineConfirmationHeading } from '../../../shared/ui/InlineConfirmation';
 import { SettingActions } from '../../../shared/ui/SettingLabel';
 import { SettingDangerRow, SettingGroup } from '../../../shared/ui/SettingSwitch';
@@ -79,13 +79,9 @@ export default function SavedReviewerSettings({
           paused={paused}
           saving={pause.isPending}
           locked={removal.state === 'removing'}
-          onToggle={() => pause.mutate(!paused)}
+          onToggle={() => pause.mutateAsync(!paused).catch(() => undefined)}
         >
-          {pause.error && (
-            <p role="alert" className="mt-2">
-              <InlineWarning>{setReviewPauseProblem(pause.error)}</InlineWarning>
-            </p>
-          )}
+          {pause.error && <ProblemMessage className="mt-2">{setReviewPauseProblem(pause.error)}</ProblemMessage>}
         </ReviewSettings>
         <SettingGroup>
           <fieldset disabled={pause.isPending} className="min-w-0">
@@ -105,7 +101,7 @@ function RemoveSetAction({ action }: Readonly<{ action: ReturnType<typeof useRem
   if (state === 'signed-out') return <SessionExpiredRedirect returnTo={LIBRARY_PATH + search} />;
   const title = (
     <InlineConfirmationHeading titleId={titleId} title="Remove from Library">
-      Your review progress stays saved.
+      Your study progress stays saved.
     </InlineConfirmationHeading>
   );
   if (state === 'removing')
@@ -113,11 +109,7 @@ function RemoveSetAction({ action }: Readonly<{ action: ReturnType<typeof useRem
       <section aria-labelledby={titleId}>
         {title}
         <SettingActions>
-          <FocusKeepingButton
-            ref={focusWhileRemoving}
-            className={`${destructiveOutlineButton} aria-disabled:cursor-wait aria-disabled:border-line aria-disabled:text-muted`}
-            unavailable
-          >
+          <FocusKeepingButton ref={focusWhileRemoving} className={destructiveOutlineButton} unavailable aria-busy>
             Removing…
           </FocusKeepingButton>
         </SettingActions>
@@ -130,7 +122,7 @@ function RemoveSetAction({ action }: Readonly<{ action: ReturnType<typeof useRem
           titleId={titleId}
           descriptionId={warningId}
           title="Remove from Library?"
-          descriptionClassName="mt-1 max-w-[46ch] text-support"
+          descriptionClassName="mt-1 max-w-[46ch] text-label"
         >
           {confirmedSet.retired && 'This reviewer is no longer offered. '}
           {!confirmedSet.retired && !confirmedSet.saveAllowed && 'This reviewer is for practice only. '}
@@ -166,9 +158,7 @@ function RemoveSetAction({ action }: Readonly<{ action: ReturnType<typeof useRem
     return (
       <section aria-labelledby={titleId}>
         {title}
-        <p role="alert" className="mt-2">
-          <InlineWarning>{removalError(state)}</InlineWarning>
-        </p>
+        <ProblemMessage className="mt-2">{removalError(state)}</ProblemMessage>
         <SettingActions>
           <button
             type="button"
@@ -191,7 +181,7 @@ function RemoveSetAction({ action }: Readonly<{ action: ReturnType<typeof useRem
       ref={focusResult}
       titleId={titleId}
       label="Remove from Library"
-      hint="Your review progress stays saved."
+      hint="Your study progress stays saved."
       onClick={() => changeConfirmation('confirming')}
     />
   );

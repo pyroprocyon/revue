@@ -429,14 +429,15 @@ function StackPreviewDetails({ deck, detailsId }: Readonly<{ deck: CollectionLin
       <StackIcon deck={deck} due={due} />
       <span className="deck-carousel-preview-copy min-w-0 flex-1">
         <span className="deck-carousel-title block wrap-anywhere">{deck.title}</span>
-        <span className="deck-carousel-preview-meta" id={detailsId}>
-          <span>
+        {detailsId && (
+          <span className="sr-only" id={detailsId}>
             {deck.countLabel}
-            {due > 0 && <span className="sr-only">, {due} due</span>}
+            {due > 0 && `, ${due} due`}
+            {deck.inLibrary && ', Saved'}
           </span>
-          {deck.inLibrary && <span className="collection-saved-badge">Saved</span>}
-        </span>
+        )}
       </span>
+      {deck.inLibrary && <span className="collection-saved-badge shrink-0">Saved</span>}
     </>
   );
 }
@@ -469,10 +470,7 @@ function FrontDeckLink({
       className={`surface-press-target size-full ${position ? 'deck-carousel-front-link' : 'block'}`}
     >
       {position && (
-        <span
-          aria-hidden="true"
-          className="deck-carousel-position text-caption font-medium tabular-nums sm:text-support"
-        >
+        <span aria-hidden="true" className="deck-carousel-position text-caption font-medium tabular-nums sm:text-label">
           {position}
         </span>
       )}

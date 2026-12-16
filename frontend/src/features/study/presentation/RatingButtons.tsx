@@ -26,10 +26,8 @@ export function RatingButtons({ onRate }: Readonly<{ onRate: (rating: Rating) =>
               <span className="min-w-0 text-body font-bold wrap-anywhere">{RATINGS[rating].label}</span>
               <RecallMeter rating={rating} />
             </span>
-            <span className="review-rating-meaning text-[0.875rem] leading-tight text-muted">
-              {RATINGS[rating].meaning}
-            </span>
-            <span aria-hidden="true" className="review-rating-compact text-xs leading-tight text-muted">
+            <span className="review-rating-meaning text-caption text-muted">{RATINGS[rating].meaning}</span>
+            <span aria-hidden="true" className="review-rating-compact text-micro text-muted">
               {compactMeanings[rating]}
             </span>
           </button>

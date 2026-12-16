@@ -110,7 +110,7 @@ test('reviewer search uses a frosted edge and keeps a stronger ring in high cont
     await field.evaluate((element) => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius)),
   ).toBeGreaterThan(24);
   await page.emulateMedia({ contrast: 'more' });
-  await expect(field).toHaveCSS('border-top-color', 'rgb(134, 142, 150)');
+  await expect(field).toHaveCSS('border-top-color', 'rgb(112, 115, 119)');
   await page.emulateMedia({ contrast: null });
   await field.tap();
   await expect(field).toBeFocused();

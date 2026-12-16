@@ -26,7 +26,7 @@ export function ActionRow({
       type="button"
       {...ids.name}
       aria-haspopup={opensDialog ? 'dialog' : undefined}
-      className={`action-row ${destructive ? 'text-destructive' : ''}`}
+      className={`${rowClass(text.hint)} ${destructive ? 'text-destructive' : ''}`}
       onClick={onClick}
       onKeyDown={onKeyDown}
     >
@@ -38,12 +38,14 @@ export function ActionRow({
 export function ActionRowLink({ to, onKeyDown, ...text }: RowText & RowKeys & Readonly<{ to: string }>) {
   const ids = useRowIds(text.hint);
   return (
-    <Link to={to} {...ids.name} className="action-row" onKeyDown={onKeyDown}>
+    <Link to={to} {...ids.name} className={rowClass(text.hint)} onKeyDown={onKeyDown}>
       <RowContent {...text} {...ids} />
-      <ChevronRight aria-hidden="true" className="ms-auto size-5 shrink-0 text-muted" />
+      <ChevronRight aria-hidden="true" className="ms-auto size-[min(1.25rem,20px)] shrink-0 text-muted" />
     </Link>
   );
 }
+
+const rowClass = (hint?: string) => (hint ? 'action-row list-row-two-line' : 'action-row');
 
 function useRowIds(hint?: string) {
   const labelId = useId();
@@ -60,11 +62,11 @@ function RowContent({
 }: RowText & Readonly<{ labelId: string; hintId: string }>) {
   return (
     <>
-      <Icon aria-hidden="true" className="size-[1.125rem] shrink-0" />
+      <Icon aria-hidden="true" className="size-[min(1.5rem,24px)] shrink-0" />
       <span className="grid min-w-0 gap-0.5 wrap-anywhere">
         <span id={labelId}>{label}</span>
         {hint && (
-          <span id={hintId} className="text-support font-normal text-muted">
+          <span id={hintId} className="text-label font-normal text-muted">
             {hint}
           </span>
         )}

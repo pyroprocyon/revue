@@ -126,13 +126,13 @@ export function CardSource({ source, citation = false }: Readonly<{ source: stri
   if (citation) {
     return (
       <section className="border-t border-line pt-3">
-        <h3 className="text-support font-semibold text-muted">{cardDetailLabel.source}</h3>
-        <p className="text-support text-muted">{value}</p>
+        <h3 className="text-label font-semibold text-muted">{cardDetailLabel.source}</h3>
+        <p className="text-label text-muted">{value}</p>
       </section>
     );
   }
   return (
-    <p className="mt-3 text-support text-muted">
+    <p className="mt-3 text-label text-muted">
       {cardDetailLabel.source}: {value}
     </p>
   );

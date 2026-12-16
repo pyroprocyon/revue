@@ -1,11 +1,12 @@
 import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
-import { EmptyStatePanel } from '../../../shared/ui/EmptyStatePanel';
+import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
+import { MessageCard } from '../../../shared/ui/MessageCard';
 import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useDueCounts } from '../../../shared/product/dueCounts';
 import { decksMostDueFirst } from './collectionOrder';
-import { Plus } from 'lucide-react';
+import { Plus, CirclePause, Layers } from 'lucide-react';
 import { Link, useOutletContext } from 'react-router';
 import { DeckFailure, type Deck } from '../application/decks';
 import type { useDecks } from './useDecks';
@@ -19,12 +20,12 @@ import { useActionLongPress } from './useActionLongPress';
 import type { CollectionLinkItem } from './collectionItem';
 import { LIBRARY_PATH, NEW_DECK_PATH } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
-import { indigoGlassFill, pillPaddingY, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { secondaryButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import type { DeckGroup, LibraryBrowsing } from './LibraryBrowsingLayout';
-import { DECKS_UNAVAILABLE_TEXT, decksUnavailable } from './decksUnavailable';
+import { decksUnavailable, decksUnavailableCard } from './decksUnavailable';
 import type { PageSelection } from './LibraryActionsMenu';
 import { LibrarySearchRow } from './LibrarySearchRow';
 import { useListNotice } from './useListNotice';
@@ -33,7 +34,7 @@ export function CreateDeckLink() {
   return (
     <Link
       to={NEW_DECK_PATH}
-      className={`create-deck-link pressable inline-flex min-h-target max-w-full items-center justify-center gap-1.5 rounded-full border border-transparent px-4 ${pillPaddingY} text-center text-body font-semibold @max-[20rem]:min-h-target-fixed @max-[20rem]:px-2 @max-[20rem]:text-label ${indigoGlassFill}`}
+      className={`create-deck-link ${indigoGlassButton} max-w-full border border-transparent @max-[20rem]:min-h-target-fixed @max-[20rem]:px-2`}
     >
       <Plus aria-hidden="true" className="size-4 shrink-0" />
       <span className="min-w-0 wrap-anywhere">Create a deck</span>
@@ -58,9 +59,6 @@ export function MyDecks({
     return <SessionExpiredRedirect returnTo={LIBRARY_PATH} />;
   }
   const unavailable = decksUnavailable(decks.error);
-  const loadMessage = unavailable
-    ? DECKS_UNAVAILABLE_TEXT
-    : 'Your decks couldn’t load. Check your connection and try again.';
   return (
     <section aria-labelledby="my-decks-heading" className={fillsScreen ? undefined : 'mb-10'}>
       <h2 id="my-decks-heading" className="sr-only">
@@ -81,24 +79,30 @@ export function MyDecks({
             selection={selection}
           />
           {decks.data.length === 0 && (
-            <EmptyStatePanel
-              className="library-empty-state"
-              description="Make private flashcards for a class or exam."
-              actions={<CreateDeckLink />}
-            />
+            <MessageCard icon={Layers} title="No decks yet" actions={<CreateDeckLink />}>
+              Make private flashcards for a class or exam.
+            </MessageCard>
           )}
         </>
       )}
-      {decks.isError && (
+      {decks.isError && decks.data && (
         <InlineRetryPanel
-          className={decks.data ? 'mt-4' : undefined}
-          message={decks.data ? 'Your decks couldn’t refresh. Check your connection and try again.' : loadMessage}
+          className="mt-4"
+          message="Your decks couldn’t refresh. Check your connection and try again."
           onRetry={() => void decks.refetch()}
           retryLabel={decks.isFetching ? 'Retrying…' : 'Retry decks'}
           disabled={decks.isFetching}
-        >
-          {!decks.data && !unavailable && <CreateDeckLink />}
-        </InlineRetryPanel>
+        />
+      )}
+      {decks.isError && !decks.data && (
+        <LoadProblemCard
+          title="Your decks couldn’t load"
+          {...(unavailable && decksUnavailableCard)}
+          onRetry={() => void decks.refetch()}
+          retrying={decks.isFetching}
+          retryLabel="Retry decks"
+          mainAction={!unavailable && <CreateDeckLink />}
+        />
       )}
       {decks.isPending && (
         <WhenSlow>
@@ -238,21 +242,27 @@ function DeckList({
         )}
       </LibrarySearchRow>
       {term && (
-        <SearchResultStatus hasMatches={matches.length > 0}>
+        <SearchResultStatus
+          hasMatches={matches.length > 0}
+          actions={
+            otherGroupMatches > 0 && (
+              <button
+                type="button"
+                className={secondaryButton}
+                onClick={() => chooseGroup(group === 'paused' ? 'active' : 'paused')}
+              >
+                Show {group === 'paused' ? 'active' : 'paused'} decks
+              </button>
+            )
+          }
+        >
           {searchResult(matches.length, decks.length, group, otherGroupMatches)}
         </SearchResultStatus>
       )}
-      {matches.length === 0 && term && otherGroupMatches > 0 && (
-        <button
-          type="button"
-          className={`${secondaryButton} mt-2`}
-          onClick={() => chooseGroup(group === 'paused' ? 'active' : 'paused')}
-        >
-          Show {group === 'paused' ? 'active' : 'paused'} decks
-        </button>
-      )}
       {decks.length > 0 && matches.length === 0 && !term && (
-        <p className="py-2 text-body text-muted">No active decks. Resume one from Paused, or create a deck.</p>
+        <MessageCard icon={CirclePause} title="No active decks">
+          Resume one from Paused, or create a deck.
+        </MessageCard>
       )}
       {matches.length > 0 && (
         <>

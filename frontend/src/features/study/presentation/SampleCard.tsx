@@ -10,10 +10,7 @@ export function SampleCard() {
       aria-labelledby={captionId}
       className="pearl-card-finish pearl-card-elevated landing-sample-card relative min-w-0 rounded-card"
     >
-      <figcaption
-        id={captionId}
-        className="status-pill-compact flex w-fit bg-accent-soft text-support font-bold text-accent-strong"
-      >
+      <figcaption id={captionId} className="status-label flex w-fit bg-accent-soft text-accent-strong">
         Sample card
       </figcaption>
       <span
@@ -25,7 +22,7 @@ export function SampleCard() {
         Why do we see lightning before hearing thunder?
       </p>
       <div className="landing-sample-answer border-t border-accent/14">
-        <p className="text-support text-muted">Answer</p>
+        <p className="text-label text-muted">Answer</p>
         <p className="landing-sample-answer-text font-bold tracking-tight text-pretty">
           Light travels much faster than sound.
         </p>

@@ -127,7 +127,7 @@ export function DeckSettings({
         paused={deck.archived}
         saving={archiving}
         locked={renaming || deleting}
-        onToggle={() => void onArchiveChange(!deck.archived)}
+        onToggle={() => onArchiveChange(!deck.archived)}
       >
         <DeckWriteProblem state={archiveState} />
       </ReviewSettings>

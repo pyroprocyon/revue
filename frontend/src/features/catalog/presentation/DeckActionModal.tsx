@@ -1,8 +1,8 @@
-import { X } from 'lucide-react';
+import { CloseButton } from '../../../shared/ui/CloseButton';
 import { useContext, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
-import { glassOutlineSurface, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { secondaryButton } from '../../../shared/ui/buttonStyles';
+import { ButtonRow } from '../../../shared/ui/LayoutParts';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
-import { IconButton, roundIconButton } from '../../../shared/ui/IconButton';
 import { NativeDialog } from '../../../shared/ui/NativeDialog';
 import { openAfterPrompt, openModalDialog } from '../../../shared/ui/openModalDialog';
 import { useFocusWithoutPageScroll } from '../../../shared/ui/useFocusWithoutPageScroll';
@@ -38,7 +38,7 @@ export function DeckActionModal({
   const frame =
     view === 'confirm'
       ? 'dialog-frame'
-      : `m-auto overflow-auto overscroll-contain rounded-card border border-line bg-surface p-compact-gutter text-ink shadow-card backdrop:bg-scrim/25 ${menuWidth}`;
+      : `m-auto overflow-auto overscroll-contain rounded-card border border-line bg-surface p-compact-gutter text-ink shadow-floating backdrop:bg-scrim/25 ${menuWidth}`;
 
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -129,10 +129,12 @@ export function DeckActionLoading({
         {title}
       </h2>
       <output className="mt-2 block text-body text-muted">{message}</output>
-      {help && <p className="mt-1 text-support text-muted">{help}</p>}
-      <button type="button" className={`${secondaryButton} mt-4`} data-deck-dialog-focus="" onClick={onClose}>
-        Close
-      </button>
+      {help && <p className="mt-1 text-label text-muted">{help}</p>}
+      <ButtonRow className="mt-4">
+        <button type="button" className={secondaryButton} data-deck-dialog-focus="" onClick={onClose}>
+          Close
+        </button>
+      </ButtonRow>
     </DeckActionModal>
   );
 }
@@ -156,32 +158,13 @@ export function DeckActionMenuHeading({
         <h2 id={headingId} className="text-body font-bold tracking-tight wrap-anywhere">
           {title}
         </h2>
-        {detail && <p className="text-support text-muted">{detail}</p>}
+        {detail && <p className="text-label text-muted">{detail}</p>}
       </div>
       <DeckActionCloseButton label={closeLabel} onClose={onClose} />
     </header>
   );
 }
 
-export function DeckActionCloseButton({
-  label,
-  onClose,
-  quiet,
-}: Readonly<{ label: string; onClose: () => void; quiet?: boolean }>) {
-  const style = quiet ? '-m-[2px] text-ink' : `${glassOutlineSurface} border text-accent-strong`;
-  const icon = <X aria-hidden="true" className="size-[min(1rem,24px)]" />;
-  return (
-    <IconButton
-      label={label}
-      data-deck-dialog-focus=""
-      onClick={onClose}
-      className={`${roundIconButton} size-target-fixed shrink-0 ${style}`}
-    >
-      {quiet ? (
-        <span className={`${glassOutlineSurface} grid size-[34px] place-items-center rounded-full border`}>{icon}</span>
-      ) : (
-        icon
-      )}
-    </IconButton>
-  );
+export function DeckActionCloseButton({ label, onClose }: Readonly<{ label: string; onClose: () => void }>) {
+  return <CloseButton label={label} data-deck-dialog-focus="" onClick={onClose} />;
 }

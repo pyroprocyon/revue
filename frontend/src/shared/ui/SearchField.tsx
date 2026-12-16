@@ -1,7 +1,7 @@
 import { Search, X } from 'lucide-react';
 import type { ComponentPropsWithRef } from 'react';
 import { iconButtonSize } from './buttonStyles';
-import { IconButton, roundIconButton } from './IconButton';
+import { IconButton } from './IconButton';
 
 type SearchFieldProps = Omit<ComponentPropsWithRef<'input'>, 'type' | 'className' | 'aria-label'> & {
   label: string;
@@ -33,7 +33,7 @@ export function SearchField({
         <IconButton
           label={clearLabel}
           onClick={onClear}
-          className={`${roundIconButton} absolute top-0 right-0 ${iconButtonSize} text-muted`}
+          className={`absolute top-0 right-0 ${iconButtonSize} text-muted`}
         >
           <X aria-hidden="true" className="size-5" />
         </IconButton>

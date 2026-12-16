@@ -1,3 +1,4 @@
+import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { useEffect, type ReactNode } from 'react';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { ReviewFailure } from '../application/reviews';
@@ -5,8 +6,7 @@ import { TodayReviewCard } from './TodayReviewCard';
 import type { useTodayQueue } from './ReviewProvider';
 import { forgetReview } from './pausedReview';
 import { reviewTopicPath, TODAY_PATH } from '../../../shared/navigation/paths';
-import { ReadActionButton, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
-import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { secondaryButton } from '../../../shared/ui/buttonStyles';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
@@ -46,14 +46,12 @@ export function ContinueReview({
   if (query.isError && remaining === 0) {
     return (
       <>
-        <div className="rounded-card pearl-card p-compact-gutter sm:p-6">
-          <ReadProblemMessage>Your unfinished review couldn’t load. Try again.</ReadProblemMessage>
-          <ReadActionButton
-            className={`${otherReviews ? secondaryButton : indigoGlassButton} mt-4`}
-            onClick={() => void query.refetch()}
-            disabled={query.isFetching}
-          />
-        </div>
+        <LoadProblemCard
+          title="Your unfinished review couldn’t load"
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
+          retryButtonClassName={otherReviews ? secondaryButton : undefined}
+        />
         {otherReviews}
       </>
     );

@@ -21,7 +21,7 @@
 
 .paste-preview-list > [data-inline-editor]::before {
   position: absolute;
-  inset: 0 var(--card-row-inset) auto;
+  inset: 0 var(--row-inset) auto;
   margin-inline: 0;
 }
 
@@ -33,11 +33,11 @@
 }
 
 .paste-preview-list [data-keyboard-edit] {
-  @apply rounded-card bg-surface shadow-card phone-insets;
+  @apply rounded-card bg-surface shadow-floating phone-insets;
   position: fixed;
   z-index: 30;
   margin: 0 auto;
-  max-inline-size: 40rem;
+  max-inline-size: var(--container-study);
   align-content: start;
   overflow-y: auto;
   overscroll-behavior-y: contain;
@@ -58,7 +58,7 @@
   min-inline-size: 0;
   @apply rounded-card;
   background: var(--color-surface);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-floating);
 }
 
 .paste-preview-fields {
@@ -73,9 +73,6 @@
   background: var(--solid-control-fill, var(--color-surface));
 }
 
-.paste-actions {
-  --paste-dock-shadow: 0 0.5rem 1rem -0.5rem color-mix(in srgb, var(--color-elevation) 15%, transparent);
-}
 .paste-actions[data-placement='form'] {
   @apply mt-1 flex justify-end border-t border-line pt-3;
 }
@@ -83,17 +80,17 @@
   @apply paste-dock-surface;
   position: relative;
   min-inline-size: 0;
-  gap: var(--spacing-action-gap);
+  gap: 0.5rem;
   border-radius: 0 0 var(--radius-card) var(--radius-card);
   corner-shape: squircle;
 }
 .paste-actions[data-placement='list'] {
-  box-shadow: var(--paste-dock-shadow);
+  box-shadow: var(--shadow-floating);
 }
 .paste-actions[data-placement='beside'] {
   display: grid;
   justify-items: end;
-  gap: var(--spacing-action-gap);
+  gap: 0.5rem;
 }
 .paste-actions[data-placement='pane'] {
   justify-items: end;
@@ -139,7 +136,7 @@
     .paste-actions[data-placement='form'][data-dock-on-phone] {
       @apply paste-dock-surface;
       justify-content: stretch;
-      box-shadow: var(--paste-dock-shadow);
+      box-shadow: var(--shadow-floating);
     }
 
     .workspace-content:has(.paste-actions[data-dock-on-phone]) :is(textarea, button) {
@@ -202,7 +199,7 @@
 
   .paste-preview-content,
   .paste-preview-pane {
-    row-gap: var(--spacing-card-action);
+    row-gap: 1.5rem;
   }
 
   .paste-preview-pane {

@@ -1,6 +1,6 @@
 import { LinkedRowText } from './CollectionPreviewParts';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, BookOpen } from 'lucide-react';
 import { Link } from 'react-router';
 import type { PublicSet } from '../application/publicContent';
 import { usePublicContentQueries } from './PublicContentProvider';
@@ -33,12 +33,10 @@ export function SetsPage() {
   }
   if (publicSets.data?.length === 0) {
     return (
-      <MessageScreen title="No reviewers are available right now.">
-        <p>
-          {session === 'signed-in'
-            ? 'Create a deck in Library to study your own cards.'
-            : 'Sign in to create your own deck in Library.'}
-        </p>
+      <MessageScreen title="No reviewers are available right now" icon={BookOpen}>
+        {session === 'signed-in'
+          ? 'Create a deck in Library to study your own cards.'
+          : 'Sign in to create your own deck in Library.'}
       </MessageScreen>
     );
   }
@@ -78,7 +76,7 @@ function SetChoice({ publicSet }: Readonly<{ publicSet: PublicSet }>) {
     >
       <ReviewerSubjectIcon subject={publicSet.subject} setKey={publicSet.setKey} />
       <LinkedRowText title={publicSet.title} description={publicSet.description} />
-      <ChevronRight aria-hidden="true" size={20} className="shrink-0 self-center text-accent" />
+      <ChevronRight aria-hidden="true" size={20} className="shrink-0 self-center text-saved-set" />
     </Link>
   );
 }

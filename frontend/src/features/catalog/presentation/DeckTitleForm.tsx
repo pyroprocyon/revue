@@ -74,13 +74,11 @@ export function DeckTitleForm({
             readOnly={saving}
           />
           {titleTooLong && (
-            <p className="text-support text-muted">
-              Shorten the name to {DECK_TITLE_MAX_LENGTH} characters to save it.
-            </p>
+            <p className="text-label text-muted">Shorten the name to {DECK_TITLE_MAX_LENGTH} characters to save it.</p>
           )}
           {problem}
         </div>
-        <div ref={actionFrame} className="deck-title-form-actions flex flex-wrap gap-3 empty:hidden">
+        <div ref={actionFrame} className="deck-title-form-actions flex flex-wrap justify-end gap-3 empty:hidden">
           {onCancel && (
             <FocusKeepingButton
               className={`${secondaryButton} ${sharedRow}`}

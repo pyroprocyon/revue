@@ -14,7 +14,6 @@ type Hold = {
 export function useActionLongPress(
   openActions: (id: string, trigger: HTMLElement) => void,
   target: 'library' | 'card' = 'library',
-  enabled = true,
 ) {
   const pending = useRef<Hold | null>(null);
   const opened = useRef<HTMLElement | null>(null);
@@ -25,13 +24,12 @@ export function useActionLongPress(
   }
 
   useEffect(() => {
-    if (!enabled) return;
     window.addEventListener('blur', cancelHold);
     return () => {
       window.removeEventListener('blur', cancelHold);
       cancelHold();
     };
-  }, [enabled]);
+  }, []);
 
   function onPointerDown(event: PointerEvent<HTMLElement>) {
     cancelHold();

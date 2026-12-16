@@ -1,7 +1,7 @@
+import { CircleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { indigoGlassButton } from './buttonStyles';
 import { MessageScreen } from './MessageScreen';
-import { ActionRow } from './LayoutParts';
 
 type LoadFailedProps = {
   onRetry: () => void;
@@ -16,17 +16,27 @@ export function LoadFailed({
   recoveryAction,
   retryButtonClassName = indigoGlassButton,
 }: Readonly<LoadFailedProps>) {
-  const retryButton = (
-    <ActionRow>
-      {recoveryAction}
-      <button type="button" onClick={onRetry} disabled={retrying} className={retryButtonClassName}>
-        {retrying ? 'Retrying…' : 'Try again'}
-      </button>
-    </ActionRow>
-  );
   return (
-    <MessageScreen title="We couldn't load this page." action={retryButton}>
-      <p>Check your connection.</p>
+    <MessageScreen
+      title="We couldn’t load this page"
+      icon={CircleAlert}
+      tone="problem"
+      action={
+        <>
+          {recoveryAction}
+          <button
+            type="button"
+            onClick={onRetry}
+            disabled={retrying}
+            aria-busy={retrying}
+            className={retryButtonClassName}
+          >
+            {retrying ? 'Retrying…' : 'Try again'}
+          </button>
+        </>
+      }
+    >
+      Check your connection and try again.
     </MessageScreen>
   );
 }

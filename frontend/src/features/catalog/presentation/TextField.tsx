@@ -20,10 +20,10 @@ type TextFieldProps = {
   readOnly?: boolean;
 };
 
-const fieldStyle = 'text-entry-field block min-h-target py-2 placeholder:text-muted sm:py-3';
+const fieldStyle = 'text-entry-field block py-2 placeholder:text-muted sm:py-3';
 const fieldSpacing = 'mt-1 sm:mt-2';
-export const textFieldStyle = `${fieldStyle} ${fieldSpacing} px-3`;
-const invalidFieldStyle = 'border-missed bg-highlight-soft/40';
+export const textFieldStyle = `${fieldStyle} ${fieldSpacing}`;
+const invalidFieldStyle = 'border-destructive bg-highlight-soft/40';
 const NEAR_LIMIT_SHARE = 0.9;
 
 export function TextField({
@@ -48,8 +48,8 @@ export function TextField({
   const limitId = useId();
   const errorId = useId();
   const showsErrorAbove = errorPlacement === 'above';
-  const topSpacing = error && showsErrorAbove ? 'mt-field-warning' : fieldSpacing;
-  const controlStyle = `${fieldStyle} ${topSpacing} ${growWithText ? 'px-[min(0.75rem,12px)]' : 'px-3'} ${error ? invalidFieldStyle : ''}`;
+  const topSpacing = error && showsErrorAbove ? 'mt-3' : fieldSpacing;
+  const controlStyle = `${fieldStyle} ${topSpacing} ${error ? invalidFieldStyle : ''}`;
   const nearLimit = value.length >= maxLength * NEAR_LIMIT_SHARE;
   const describedBy = [error && errorId, note && noteId, description && descriptionId, nearLimit && limitId]
     .filter(Boolean)

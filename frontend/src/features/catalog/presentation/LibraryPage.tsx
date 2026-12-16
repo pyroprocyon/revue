@@ -1,6 +1,7 @@
+import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { useDueCounts } from '../../../shared/product/dueCounts';
 import './collection-layout.css';
-import { SegmentedChoice } from '../../../shared/ui/SegmentedChoice';
+import { SegmentedChoice, segmentedControl, segmentedOption } from '../../../shared/ui/SegmentedChoice';
 import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
 import { useOutletContext, useSearchParams } from 'react-router';
 import { useRef, useState, type RefObject } from 'react';
@@ -14,7 +15,8 @@ import type { useDecks } from './useDecks';
 import { SavedSets } from './SavedSets';
 import { PageControls } from '../../../shared/ui/PageControls';
 import { usePageCursor } from '../../../shared/navigation/usePageCursor';
-import { compactSegmentPaddingY, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { secondaryButton } from '../../../shared/ui/buttonStyles';
+import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 import { LibraryActionsMenu } from './LibraryActionsMenu';
@@ -249,7 +251,7 @@ function isSavedShelf(shelf: string | null, firstPage: boolean, showCollections:
   return shelf ? shelf === 'saved' : defaultToSaved;
 }
 
-const shelfChoice = `pressable ${compactSegmentPaddingY}`;
+const shelfChoice = `pressable flex-wrap ${segmentedOption}`;
 
 type CollectionControlsProps = {
   saved: boolean;
@@ -266,9 +268,14 @@ function CollectionControls({
   deckCount,
   savedCount,
 }: Readonly<CollectionControlsProps>) {
+  const frame = useRef<HTMLFieldSetElement>(null);
+  useActionFrame(frame);
   return (
     <div className="mb-3">
-      <fieldset className="collection-switch">
+      <fieldset
+        ref={frame}
+        className={`${segmentedControl} grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))]`}
+      >
         <legend className="sr-only">Library collections</legend>
         <SegmentedChoice className={shelfChoice} selected={!saved} onClick={() => onShelfChange('mine')}>
           <span>My decks</span>
@@ -294,27 +301,32 @@ function LibraryLoadFeedback({
   showLoading,
   onPrevious,
 }: Readonly<{ library: ReturnType<typeof useSavedSets>; showLoading: boolean; onPrevious?: () => void }>) {
+  const previousPage = onPrevious && (
+    <button type="button" className={secondaryButton} onClick={onPrevious}>
+      Previous
+    </button>
+  );
   return (
     <>
       {library.isPending && showLoading && <LoadingStatus>Loading saved reviewers…</LoadingStatus>}
-      {library.isError && (
+      {library.isError && library.data && (
         <InlineRetryPanel
-          className={library.data ? 'mt-4' : undefined}
-          message={
-            library.data
-              ? 'Your saved reviewers couldn’t refresh. Check your connection and try again.'
-              : 'Your saved reviewers couldn’t load. Check your connection and try again.'
-          }
+          className="mt-4"
+          message="Your saved reviewers couldn’t refresh. Check your connection and try again."
           onRetry={() => void library.refetch()}
           retryLabel={library.isFetching ? 'Retrying…' : 'Retry saved reviewers'}
           disabled={library.isFetching}
-        >
-          {onPrevious && (
-            <button type="button" className={secondaryButton} onClick={onPrevious}>
-              Previous
-            </button>
-          )}
-        </InlineRetryPanel>
+          secondaryAction={previousPage}
+        />
+      )}
+      {library.isError && !library.data && (
+        <LoadProblemCard
+          title="Your saved reviewers couldn’t load"
+          onRetry={() => void library.refetch()}
+          retrying={library.isFetching}
+          retryLabel="Retry saved reviewers"
+          secondaryAction={previousPage}
+        />
       )}
     </>
   );

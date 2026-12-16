@@ -25,7 +25,7 @@ function OtherFormats({ className = '' }: Readonly<{ className?: string }>) {
 
 export function PasteExample() {
   return (
-    <details className="mt-2.5 text-support text-muted">
+    <details className="mt-2.5 text-label text-muted">
       <summary
         className={`pressable ${disclosureTarget} content-center rounded-control font-semibold text-accent-strong`}
       >
@@ -47,14 +47,14 @@ export function PasteWaitingPane() {
       <h2 id={headingId} className="text-label font-semibold text-ink">
         Your cards show up here
       </h2>
-      <p className="text-support">
+      <p className="text-label">
         Paste on the left. Each card appears here as Revue finds it, and you can tap one to fix it before you import.
       </p>
       <div className="grid gap-2">
-        <h3 className="text-support font-semibold text-ink">Example</h3>
+        <h3 className="text-label font-semibold text-ink">Example</h3>
         <ExampleCards />
       </div>
-      <OtherFormats className="text-support" />
+      <OtherFormats className="text-label" />
     </section>
   );
 }

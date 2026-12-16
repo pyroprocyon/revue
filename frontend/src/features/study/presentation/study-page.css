@@ -113,7 +113,7 @@ details[open] > .review-draft-toggle > .draft-icon::before {
   width: 100%;
   padding: 0.55rem 0.75rem;
   border: 1px solid var(--color-field-edge);
-  font-size: 1rem;
+  @apply text-body;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -201,9 +201,7 @@ details[open] > .review-draft-toggle > .draft-icon::before {
 }
 .trial-result-actions :is(a, button) {
   min-inline-size: 0;
-  padding-inline: clamp(0.5rem, 2vw, 1rem);
-  font-size: var(--text-label);
-  line-height: var(--text-label--line-height);
+  padding-inline: 12px;
   overflow-wrap: anywhere;
 }
 

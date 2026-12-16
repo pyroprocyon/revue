@@ -4,7 +4,7 @@ import { pathWithReturnTo, REGISTER_PATH, SETS_PATH, signInPath } from '../../..
 import { indigoGlassButton, secondaryButton, textLink, textLinkTarget } from '../../../shared/ui/buttonStyles';
 import { HomeLink } from '../../../shared/ui/HeaderLinks';
 import { FieldLayout } from '../../../shared/ui/FieldLayout';
-import { FieldWarning } from '../../../shared/ui/InlineWarning';
+import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { FormLayout } from '../../../shared/ui/FormLayout';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 import { InviteCodeError } from '../application/account';
@@ -59,7 +59,7 @@ export function JoinPage() {
         <FieldLayout htmlFor="invite-code" label="Invite code">
           <input
             ref={field}
-            className="text-entry-field-large mt-2 block"
+            className="text-entry-field mt-2 block"
             id="invite-code"
             autoComplete="off"
             autoCapitalize="none"
@@ -73,24 +73,24 @@ export function JoinPage() {
             onInput={() => setError(null)}
           />
           {error && (
-            <FieldWarning id="invite-error" role="alert">
+            <ProblemMessage id="invite-error" className="mt-3">
               {error.message}
-            </FieldWarning>
+            </ProblemMessage>
           )}
         </FieldLayout>
-        <button className={`${indigoGlassButton} mt-4 min-h-14 w-full`} type="submit" disabled={busy}>
+        <button className={`${indigoGlassButton} mt-4 w-full`} type="submit" disabled={busy}>
           {busy ? 'Checking…' : 'Continue'}
         </button>
       </form>
       <section className="mt-5 grid gap-2 rounded-control border border-line bg-surface/70 p-compact-gutter">
-        <h2 className="text-body font-[750]">Practice without an account</h2>
-        <p className="text-support text-muted">Try a few cards and see how review works.</p>
-        <Link to={SETS_PATH} className={`${secondaryButton} mt-0.5 w-full min-w-0 px-[min(1.25rem,4vw)]`}>
+        <h2 className="text-body font-bold">Practice without an account</h2>
+        <p className="text-label text-muted">Try a few cards and see how review works.</p>
+        <Link to={SETS_PATH} className={`${secondaryButton} mt-0.5 w-full min-w-0`}>
           Browse reviewers
         </Link>
       </section>
       <div className="mt-2 text-center">
-        <Link to={signInPath(returnTo)} className={`${textLink} ${textLinkTarget} text-support`}>
+        <Link to={signInPath(returnTo)} className={`${textLink} ${textLinkTarget} text-label`}>
           Sign in
         </Link>
       </div>

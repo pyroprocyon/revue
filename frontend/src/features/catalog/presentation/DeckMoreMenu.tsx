@@ -1,170 +1,94 @@
 import { Ellipsis, SlidersHorizontal, SquareCheckBig, Target } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from 'react';
+import { useId, useRef, useState, type Ref } from 'react';
 import { IconButton } from '../../../shared/ui/IconButton';
-import { isTextEntryField } from '../../../shared/ui/textEntryField';
 import { assignRef } from '../../../shared/ui/assignRef';
-import { useCloseWhenOutside } from '../../../shared/ui/useCloseWhenOutside';
-import { visibleViewportEdges } from '../../../shared/ui/useSoftwareKeyboard';
+import { ActionGroup, ActionRow } from './ActionRows';
 import { cardToolButton } from './CardListTools';
+import { DeckActionMenuHeading, DeckActionModal } from './DeckActionModal';
 
 export type DeckSettingsControl = { id: string; open: boolean; onToggle: () => void; label?: string };
 
-const menuItem =
-  'pressable flex min-h-target w-full items-center gap-2 rounded-inset px-3 text-start text-label font-semibold text-ink';
-
 export function DeckMoreMenu({
+  title,
+  detail,
   onFocusPractice,
   onSelectCards,
-  settings,
+  onOpenSettings,
   settingsButton,
 }: Readonly<{
+  title: string;
+  detail: string;
   onFocusPractice?: (trigger: HTMLButtonElement) => void;
   onSelectCards?: (trigger: HTMLButtonElement) => void;
-  settings: DeckSettingsControl;
+  onOpenSettings: () => void;
   settingsButton?: Ref<HTMLButtonElement>;
 }>) {
   const [open, setOpen] = useState(false);
-  const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const menuId = useId();
-  useCloseWhenOutside(open, container, setOpen);
-  useMenuInsideRow(open, container, menu);
-  useOpenMenuInView(open, menu);
+  const headingId = useId();
 
-  function closeThen(action: () => void) {
+  function close() {
     setOpen(false);
-    trigger.current?.focus({ preventScroll: true });
-    action();
+    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   }
 
-  function closeOnEscape(event: KeyboardEvent) {
-    if (!open || event.key !== 'Escape') return;
-    event.preventDefault();
-    event.stopPropagation();
-    closeThen(() => undefined);
+  function closeThen(action: (trigger: HTMLButtonElement) => void) {
+    setOpen(false);
+    if (trigger.current) action(trigger.current);
   }
 
   return (
-    <div ref={container} className="relative shrink-0">
+    <>
       <IconButton
         ref={(button) => {
           trigger.current = button;
           assignRef(settingsButton, button);
         }}
         label="More actions"
-        aria-expanded={open}
-        aria-controls={menuId}
-        onClick={() => setOpen(!open)}
-        onKeyDown={closeOnEscape}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
         className={`${cardToolButton} relative`}
       >
         <Ellipsis aria-hidden="true" className="size-5" />
       </IconButton>
-      <div ref={menu} id={menuId} hidden={!open} className="library-actions-menu deck-more-menu">
-        {onFocusPractice && (
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            className={menuItem}
-            onKeyDown={closeOnEscape}
-            onClick={() =>
-              closeThen(() => {
-                if (trigger.current) onFocusPractice(trigger.current);
-              })
-            }
-          >
-            <Target aria-hidden="true" className="size-4 shrink-0" />
-            Focus practice
-          </button>
-        )}
-        {onSelectCards && (
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            className={menuItem}
-            onKeyDown={closeOnEscape}
-            onClick={() =>
-              closeThen(() => {
-                if (trigger.current) onSelectCards(trigger.current);
-              })
-            }
-          >
-            <SquareCheckBig aria-hidden="true" className="size-4 shrink-0" />
-            Select cards
-          </button>
-        )}
-        <button
-          type="button"
-          aria-expanded={settings.open}
-          aria-controls={settings.id}
-          className={menuItem}
-          onKeyDown={closeOnEscape}
-          onClick={() => closeThen(settings.onToggle)}
-        >
-          <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" />
-          {settings.label ?? 'Deck settings'}
-        </button>
-      </div>
-    </div>
+      {open && (
+        <DeckActionModal headingId={headingId} view="menu" onBack={close} onCloseGesture={close}>
+          <DeckActionMenuHeading
+            headingId={headingId}
+            title={title}
+            detail={detail}
+            closeLabel="Close more actions"
+            onClose={close}
+          />
+          <ActionGroup>
+            {onFocusPractice && (
+              <ActionRow
+                icon={Target}
+                label="Focus practice"
+                hint="Practice only. Your schedule won’t change."
+                opensDialog
+                onClick={() => closeThen(onFocusPractice)}
+              />
+            )}
+            {onSelectCards && (
+              <ActionRow
+                icon={SquareCheckBig}
+                label="Select cards"
+                hint="Delete several at once"
+                opensDialog
+                onClick={() => closeThen(onSelectCards)}
+              />
+            )}
+            <ActionRow
+              icon={SlidersHorizontal}
+              label="Deck settings"
+              hint="Name, reviews and delete"
+              opensDialog
+              onClick={() => closeThen(onOpenSettings)}
+            />
+          </ActionGroup>
+        </DeckActionModal>
+      )}
+    </>
   );
-}
-
-function useMenuInsideRow(open: boolean, anchor: RefObject<HTMLElement | null>, menu: RefObject<HTMLElement | null>) {
-  useLayoutEffect(() => {
-    const button = anchor.current;
-    const list = menu.current;
-    const row = button?.parentElement;
-    if (!open || !button || !list || !row) return;
-    const place = () => keepMenuInsideRow(button, list, row);
-    place();
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
-  }, [open, anchor, menu]);
-}
-
-function useOpenMenuInView(open: boolean, menu: RefObject<HTMLElement | null>) {
-  useLayoutEffect(() => {
-    const list = menu.current;
-    if (!open || !list) return;
-    scrollMenuIntoView(list);
-    const fit = () => keepMenuAboveTabBar(list);
-    fit();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, [open, menu]);
-}
-
-function scrollMenuIntoView(list: HTMLElement) {
-  list.style.removeProperty('--more-menu-max-height');
-  list.scrollTop = 0;
-  const menuTop = list.getBoundingClientRect().top;
-  const pageScroll = window.scrollY;
-  list.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-  const menuMoved = list.getBoundingClientRect().top !== menuTop;
-  if (!menuMoved && window.scrollY !== pageScroll) window.scrollTo({ top: pageScroll, behavior: 'instant' });
-}
-
-function keepMenuAboveTabBar(list: HTMLElement) {
-  const tabBarSpace = Number.parseFloat(getComputedStyle(list).scrollMarginBlockEnd) || 0;
-  const menuTop = list.getBoundingClientRect().top;
-  const visible = visibleViewportEdges(isTextEntryField(document.activeElement));
-  const room = Math.min(window.innerHeight - tabBarSpace, visible.bottom) - menuTop;
-  if (list.scrollHeight <= room) {
-    list.style.removeProperty('--more-menu-max-height');
-    return;
-  }
-  const contentTop = menuTop - list.scrollTop;
-  const rowMiddles = [...list.querySelectorAll('button')].map((row) => {
-    const bounds = row.getBoundingClientRect();
-    return (bounds.top + bounds.bottom) / 2 - contentTop;
-  });
-  const halfShownRow = rowMiddles.findLast((middle) => middle <= room) ?? room;
-  list.style.setProperty('--more-menu-max-height', `${halfShownRow}px`);
-}
-
-function keepMenuInsideRow(button: HTMLElement, list: HTMLElement, row: HTMLElement) {
-  const rowEnd = row.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(row).paddingRight);
-  const overflow = button.getBoundingClientRect().left + list.offsetWidth - rowEnd;
-  list.style.setProperty('--more-menu-start', `${Math.min(0, -overflow)}px`);
 }

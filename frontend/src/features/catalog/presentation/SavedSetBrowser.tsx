@@ -1,4 +1,4 @@
-import { ReadActionButton, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
+import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { Info } from 'lucide-react';
 import { lazy, Suspense, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
@@ -37,7 +37,8 @@ import { libraryKeys } from '../../../shared/cache/queryKeys';
 import { LIBRARY_PATH } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { routeState } from '../../../shared/navigation/routeState';
-import { InlineWarning } from '../../../shared/ui/InlineWarning';
+import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
+import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
@@ -116,7 +117,7 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
   };
   const about = { id: aboutId, open: aboutOpen, onToggle: () => setAboutOpen(!aboutOpen) };
   const aboutCard = (placement: string) => (
-    <div id={aboutId} hidden={!aboutOpen} className={`${placement} rounded-card pearl-card p-4 text-support`}>
+    <div id={aboutId} hidden={!aboutOpen} className={`${placement} rounded-card pearl-card p-4 text-label`}>
       <p className="font-semibold text-saved-set">By {set.publisherName}</p>
       <p className="mt-1 text-muted wrap-anywhere">{set.description}</p>
     </div>
@@ -141,12 +142,10 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
         />
       )}
       {!settings.control.open && pause.error && (
-        <p role="alert" className="my-3">
-          <InlineWarning>{setReviewPauseProblem(pause.error)}</InlineWarning>
-        </p>
+        <ProblemMessage className="my-3">{setReviewPauseProblem(pause.error)}</ProblemMessage>
       )}
       {!wide && aboutCard('my-3')}
-      {set.retired && <p className="my-2 text-support font-semibold">No longer offered · Still in your Library</p>}
+      {set.retired && <p className="my-2 text-label font-semibold">No longer offered · Still in your Library</p>}
       <SavedCardsFeedback
         cards={cards}
         showLoading={showLoading}
@@ -177,11 +176,7 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
             emptyState={
               cards.isSuccess &&
               items.length === 0 && (
-                <CardListEmptyState
-                  search={search.term}
-                  paginated={Boolean(after)}
-                  emptyMessage="There are no cards here."
-                />
+                <CardListEmptyState search={search.term} paginated={Boolean(after)} emptyMessage="No cards here" />
               )
             }
             wide={wide}
@@ -428,15 +423,25 @@ function SavedCardsFeedback({
     );
   }
   if (!unavailable && (!cards.isError || cards.isFetchNextPageError)) return null;
+  if (unavailable) return <ProblemMessage className="mb-4">This reviewer isn’t in your Library.</ProblemMessage>;
+  if (cards.data) {
+    return (
+      <InlineRetryPanel
+        className="mb-4"
+        message="Couldn’t refresh this reviewer. The cards below may be out of date."
+        onRetry={() => void cards.refetch()}
+        retryLabel={cards.isFetching ? 'Retrying…' : 'Try again'}
+        disabled={cards.isFetching}
+      />
+    );
+  }
   return (
-    <div className="mb-4">
-      <ReadProblemMessage className="mb-2">
-        {unavailable
-          ? 'This reviewer isn’t in your Library.'
-          : 'Couldn’t load these cards. Check your connection and try again.'}
-      </ReadProblemMessage>
-      {!unavailable && <ReadActionButton onClick={() => void cards.refetch()} disabled={cards.isFetching} />}
-    </div>
+    <LoadProblemCard
+      className="mb-4"
+      title="These cards couldn’t load"
+      onRetry={() => void cards.refetch()}
+      retrying={cards.isFetching}
+    />
   );
 }
 

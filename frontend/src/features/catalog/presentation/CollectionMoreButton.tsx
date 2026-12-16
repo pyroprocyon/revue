@@ -1,5 +1,5 @@
 import { Ellipsis } from 'lucide-react';
-import { IconButton, roundIconButton } from '../../../shared/ui/IconButton';
+import { IconButton } from '../../../shared/ui/IconButton';
 
 export function CollectionMoreButton({
   title,
@@ -13,7 +13,7 @@ export function CollectionMoreButton({
       label={`More actions for ${title}`}
       aria-haspopup="dialog"
       data-deck-more=""
-      className={`deck-more-actions ${roundIconButton} absolute text-accent-strong`}
+      className="deck-more-actions absolute text-accent-strong"
       onClick={(event) => onOpen(event.currentTarget)}
     >
       <Ellipsis aria-hidden="true" />

@@ -31,7 +31,7 @@ describe('Set preview', () => {
   it('shows unavailable for an unknown short share code', async () => {
     stubFetch(404);
     renderApp('/s/unknown');
-    expect(await screen.findByRole('heading', { name: "This reviewer isn't available right now." })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'This reviewer isn’t available right now' })).toBeDefined();
   });
 
   it('shows the set, its publisher and checking status, and the way into its trial', async () => {
@@ -173,7 +173,7 @@ describe('Set preview', () => {
       fireEvent.click(tryLink);
       expect(await screen.findByRole('button', { name: 'Exit trial' })).toBeDefined();
       expect(screen.queryByRole('button', { name: 'Show answer' })).toBeNull();
-      expect(screen.queryByText(/trial isn't available right now/)).toBeNull();
+      expect(screen.queryByText(/trial isn’t available right now/)).toBeNull();
 
       const cards = [{ ...historyCards.cards[0]!, question }, ...historyCards.cards.slice(1)];
       completeTrial(jsonResponse(200, { ...historyCards, cards }));
@@ -214,7 +214,7 @@ describe('Set preview', () => {
 
     renderApp(SET_PAGE);
 
-    expect(await screen.findByRole('heading', { name: "This reviewer isn't available right now." })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'This reviewer isn’t available right now' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'See all reviewers' }).getAttribute('href')).toBe('/sets');
     expect(screen.queryByText('Try 5 cards')).toBeNull();
   });
@@ -268,7 +268,7 @@ describe('Set preview', () => {
     renderApp(SET_PAGE);
     fireEvent.click(await screen.findByRole('button', { name: 'Copy link' }));
 
-    expect(await screen.findByText(`Couldn't copy the link. Here it is: ${window.location.origin}/s/1`)).toBeDefined();
+    expect(await screen.findByText(`Couldn’t copy the link. Here it is: ${window.location.origin}/s/1`)).toBeDefined();
   });
 
   it('offers the share sheet only where the browser has one', async () => {

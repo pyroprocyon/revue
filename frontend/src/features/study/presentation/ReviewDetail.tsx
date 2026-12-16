@@ -1,16 +1,12 @@
+import { textButton } from '../../../shared/ui/buttonStyles';
+import { CloseButton } from '../../../shared/ui/CloseButton';
 import { NativeDialog } from '../../../shared/ui/NativeDialog';
 import { openModalDialog } from '../../../shared/ui/openModalDialog';
 import { CardDetailContent, cardDetailLabel } from '../../../shared/ui/CardDetailContent';
 import { useCallback, useContext, useId, useLayoutEffect, useRef } from 'react';
-import { BookOpenText, X } from 'lucide-react';
-import { blueGlassOutlineButton, iconButtonSize, pillPaddingY, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { BookOpenText } from 'lucide-react';
 import { CardSource } from '../../../shared/ui/CardSource';
 import { FocusRequestContext, InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
-import { IconButton } from '../../../shared/ui/IconButton';
-
-const detailButton = `pressable inline-flex min-h-target items-center gap-1.5 rounded-full border border-accent/30 bg-surface px-2.5 ${pillPaddingY} text-left text-label font-semibold text-accent`;
-
-const detailCloseButton = `${blueGlassOutlineButton} focus-visible:after:opacity-0!`;
 
 export function CardDetails({
   source,
@@ -48,7 +44,9 @@ export function CardDetails({
 
     element.dataset.closing = '';
     // Keep the native modal and backdrop in the top layer until the fade finishes.
-    const fades = element.getAnimations?.({ subtree: true }) ?? [];
+    const fades = (element.getAnimations?.({ subtree: true }) ?? []).filter(
+      ({ effect }) => effect instanceof KeyframeEffect && effect.target === element,
+    );
     if (fades.length === 0) {
       closeImmediately();
       return;
@@ -72,7 +70,7 @@ export function CardDetails({
         type="button"
         aria-haspopup="dialog"
         onClick={() => openModalDialog(dialog.current)}
-        className={detailButton}
+        className={textButton}
       >
         <BookOpenText aria-hidden="true" className="size-4 shrink-0" />
         {label}
@@ -92,21 +90,13 @@ export function CardDetails({
           </span>
           <h2
             id={titleId}
-            className={`min-w-0 flex-1 font-bold wrap-break-word ${hasNotes ? 'text-section leading-tight @max-[12rem]:min-w-min @max-[12rem]:text-label' : 'text-label @min-[20rem]:text-section'}`}
+            className={`min-w-0 flex-1 font-bold wrap-break-word ${hasNotes ? 'text-section @max-[12rem]:min-w-min @max-[12rem]:text-label' : 'text-label @min-[20rem]:text-section'}`}
           >
             {label}
           </h2>
-          <IconButton
-            label="Close card details"
-            className={`ms-auto self-start ${iconButtonSize} ${hasNotes ? detailCloseButton : secondaryButton}`}
-            onClick={close}
-          >
-            <X aria-hidden="true" className="size-5" />
-          </IconButton>
+          <CloseButton label="Close card details" className="ms-auto self-start" onClick={close} />
         </div>
-        <div
-          className={`dialog-frame-body text-body wrap-anywhere ${hasNotes ? 'grid gap-3 leading-[1.45]' : 'space-y-4'}`}
-        >
+        <div className={`dialog-frame-body text-body wrap-anywhere ${hasNotes ? 'grid gap-3' : 'space-y-4'}`}>
           {explanation && (
             <section>
               <CardDetailContent title={cardDetailLabel.explanation} reading>

@@ -10,16 +10,16 @@ import { useAccountGateway } from './AccountProvider';
 import {
   accountLink,
   destructiveGlassOutlineButton,
-  inlineConfirmationButton,
+  pairedButton,
   neutralGlassOutlineButton,
 } from '../../../shared/ui/buttonStyles';
 import { SIGN_IN_PATH } from '../../../shared/navigation/paths';
-import { InlineWarning } from '../../../shared/ui/InlineWarning';
+import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { InlineConfirmationActions, InlineConfirmationHeading } from '../../../shared/ui/InlineConfirmation';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 
 const signOutScrollMargin = 'scroll-mb-24 sm:scroll-mb-4';
-const confirmationButton = `${signOutScrollMargin} ${inlineConfirmationButton} aria-disabled:cursor-wait aria-disabled:opacity-60`;
+const confirmationButton = `${signOutScrollMargin} ${pairedButton}`;
 
 export function AccountPage() {
   const gateway = useAccountGateway();
@@ -81,10 +81,8 @@ export function AccountPage() {
               <UserRound aria-hidden="true" className="size-6" />
             </span>
             <dl className="min-w-0 flex-1 basis-24">
-              <dt className="text-support text-muted">Username</dt>
-              <dd className="text-[1.375rem] leading-tight font-bold tracking-tight wrap-anywhere">
-                {profile.username}
-              </dd>
+              <dt className="text-label text-muted">Username</dt>
+              <dd className="text-section font-bold tracking-tight wrap-anywhere">{profile.username}</dd>
             </dl>
           </div>
         </div>
@@ -106,11 +104,7 @@ export function AccountPage() {
             >
               You’ll need to sign in again to continue studying with this account.
             </InlineConfirmationHeading>
-            {error && (
-              <p role="alert" className="mt-3">
-                <InlineWarning>{error}</InlineWarning>
-              </p>
-            )}
+            {error && <ProblemMessage className="mt-3">{error}</ProblemMessage>}
             <InlineConfirmationActions className="mt-4">
               <button
                 ref={stay}

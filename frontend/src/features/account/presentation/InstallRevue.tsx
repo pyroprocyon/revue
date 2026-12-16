@@ -1,9 +1,9 @@
 import './install.css';
-import { SegmentedChoice } from '../../../shared/ui/SegmentedChoice';
+import { SegmentedChoice, segmentedControl, segmentedOption } from '../../../shared/ui/SegmentedChoice';
 import { ChevronDown, Download, Share } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
-import { neutralGlassSurface, pillPaddingY } from '../../../shared/ui/buttonStyles';
+import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { installRevue, useInstallOffer } from './homeScreenInstall';
 
 type Phone = 'iPhone' | 'Android';
@@ -13,7 +13,7 @@ function phoneFromAgent(agent: string): Phone | undefined {
   if (/Android/.test(agent)) return 'Android';
 }
 
-const steps = 'max-w-[51ch] list-decimal space-y-2 ps-5 marker:font-semibold marker:text-saved-set';
+const steps = 'max-w-[51ch] list-decimal space-y-2 ps-5 marker:font-semibold marker:text-accent';
 
 function PhoneInstructions({ phone }: Readonly<{ phone: Phone }>) {
   if (phone === 'iPhone') {
@@ -64,6 +64,8 @@ export function InstallRevue() {
   const standalone =
     window.matchMedia?.('(display-mode: standalone)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone;
+  const phoneChoice = useRef<HTMLFieldSetElement>(null);
+  useActionFrame(phoneChoice, open && !offer && !detectedPhone);
   if (offer === 'installed' || standalone) return null;
 
   async function openSetup() {
@@ -83,7 +85,7 @@ export function InstallRevue() {
 
   return (
     <div
-      className={`help-install-card @container/help mt-3 rounded-control border text-saved-set ${!offer && !error ? 'lg:pointer-fine:hidden' : ''}`}
+      className={`help-install-card @container/help mt-3 rounded-control border text-accent ${!offer && !error ? 'lg:pointer-fine:hidden' : ''}`}
     >
       <button
         type="button"
@@ -94,13 +96,13 @@ export function InstallRevue() {
       >
         <Download
           aria-hidden="true"
-          className="size-9 shrink-0 rounded-inset bg-saved-set-soft p-2 @max-[16rem]/help:hidden"
+          className="size-9 shrink-0 rounded-inset bg-accent-soft p-2 @max-[16rem]/help:hidden"
         />
         <span className="flex-1">Install Revue</span>
         {!offer && <ChevronDown aria-hidden="true" className={`size-4 shrink-0 ${open ? 'rotate-180' : ''}`} />}
       </button>
       {open && !offer && (
-        <div className="help-install-steps mt-1.5 space-y-3 rounded-control border bg-surface p-3 text-support text-ink @max-[16rem]/help:p-2">
+        <div className="help-install-steps mt-1.5 space-y-3 rounded-control border bg-surface p-3 text-label text-ink @max-[16rem]/help:p-2">
           {error && (
             <output className="block">
               <InlineWarning>The installer couldn’t open. You can use the browser menu instead.</InlineWarning>
@@ -109,13 +111,17 @@ export function InstallRevue() {
           {!detectedPhone && (
             <>
               <p>Choose your phone for setup instructions.</p>
-              <fieldset className="flex flex-wrap gap-2" aria-label="Phone instructions">
+              <fieldset
+                ref={phoneChoice}
+                className={`${segmentedControl} grid max-w-80 grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))]`}
+                aria-label="Phone instructions"
+              >
                 {(['iPhone', 'Android'] as const).map((option) => (
                   <SegmentedChoice
                     key={option}
                     selected={option === phone}
                     onClick={() => setSelectedPhone(option)}
-                    className={`pressable min-h-target rounded-full border border-line px-4 ${pillPaddingY} font-semibold ${option === phone ? 'bg-accent-soft text-accent-strong' : neutralGlassSurface}`}
+                    className={`pressable ${segmentedOption}`}
                   >
                     {option}
                   </SegmentedChoice>

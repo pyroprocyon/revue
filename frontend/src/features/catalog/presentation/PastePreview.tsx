@@ -1,8 +1,8 @@
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
-import { EmptyStatePanel } from '../../../shared/ui/EmptyStatePanel';
+import { MessageCard } from '../../../shared/ui/MessageCard';
 import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
-import { Check, ChevronLeft, ImageOff, Undo2, VolumeX } from 'lucide-react';
+import { Check, ChevronLeft, ImageOff, Undo2, VolumeX, Layers } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useContext,
@@ -25,11 +25,11 @@ import {
   type RemovedMedia,
 } from '../application/pastedCards';
 import type { CardActionOpening } from './CardActionsDialog';
-import { CardListRow, cardListQuestion } from './CardListRow';
+import { ContentListRow } from '../../../shared/ui/ContentListRow';
 import { CardSearchField } from './DeckSearch';
 import { DeferredCardActions } from './DeferredCardActions';
 import { useActionLongPress } from './useActionLongPress';
-import { CardSelectButton, cardListTools } from './CardListTools';
+import { CardSelectButton, cardListTools, cardListQuestion } from './CardListTools';
 import { twoPanes } from './cardBrowserLayout';
 import { useDeckGateway } from './DeckProvider';
 import { DeckWriteProblem, reservedCapacityMessage } from './DeckWriteProblem';
@@ -53,9 +53,10 @@ import {
   destructiveGlassOutlineButton,
   iconButtonSize,
   indigoGlassButton,
-  inlineConfirmationButton,
-  pillPaddingY,
+  pairedButton,
   secondaryButton,
+  textButton,
+  accentSecondaryButton,
 } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel, cardNoun } from '../../../shared/ui/cardCount';
 import { useStillMounted } from '../../../shared/ui/useStillMounted';
@@ -316,7 +317,9 @@ export function PastePreview({
     <fieldset {...hold} ref={cardArea} disabled={write.saving} aria-busy={write.saving} className="grid min-w-0 gap-3">
       <output className="sr-only">{announcement}</output>
       {rows.length === 0 && removed === null && (
-        <p className="text-body text-muted">No cards left to import. Edit your text to add cards.</p>
+        <MessageCard icon={Layers} title="No cards left to import">
+          Edit your text to add cards.
+        </MessageCard>
       )}
       <div ref={panes} className={split ? twoPanes : 'paste-preview-content grid'}>
         <div className="grid min-w-0 content-start gap-3">
@@ -335,8 +338,7 @@ export function PastePreview({
             <ol
               aria-label="Cards to import"
               data-wide={wide || undefined}
-              data-phone-actions={!wide || undefined}
-              className={`paste-preview-list @container/preview grid ${rows.length > 0 ? 'deck-card-list rounded-card pearl-card-finish p-1' : ''}`}
+              className={`paste-preview-list @container/preview grid ${rows.length > 0 ? 'content-list rounded-card pearl-card-finish p-1' : ''}`}
             >
               {items.map(renderItem)}
             </ol>
@@ -512,7 +514,7 @@ function PreviewListTop({
   if (cardCount === 0) return null;
   if (besideText) {
     return (
-      <p className="text-support font-semibold text-muted">{cardCountLabel(cardCount)} found · tap one to edit it</p>
+      <p className="text-label font-semibold text-muted">{cardCountLabel(cardCount)} found · tap one to edit it</p>
     );
   }
   return (
@@ -682,7 +684,7 @@ function useImportFeedback({
   });
 }
 
-const dockMessage = 'rounded-card border border-line bg-surface px-4 py-3 text-support shadow-control';
+const dockMessage = 'rounded-card border border-line bg-surface px-4 py-3 text-label shadow-raised';
 
 function CapacityStatus({
   available,
@@ -753,7 +755,7 @@ function DestinationProblem({ destination }: Readonly<{ destination: Unconfirmed
         type="button"
         onClick={destination.onRetry}
         disabled={destination.retrying}
-        className="pressable mt-1 -ml-2 inline-flex min-h-target items-center rounded-full px-2 font-semibold text-accent active:text-accent-strong disabled:text-muted"
+        className={`${textButton} mt-1 -ml-2`}
       >
         {destination.retrying ? 'Retrying…' : 'Try again'}
       </button>
@@ -811,7 +813,7 @@ function CardRow({ row, number, selection, besideText, highlighted, onOpen }: Re
   const selectsForPane = selection !== undefined;
   return (
     <li data-preview-card={row.key} className="grid min-w-0">
-      <CardListRow
+      <ContentListRow
         indicator={selectsForPane || besideText ? undefined : 'expand'}
         highlighted={besideText && highlighted}
         data-card-row={selectsForPane || undefined}
@@ -823,7 +825,7 @@ function CardRow({ row, number, selection, besideText, highlighted, onOpen }: Re
         aria-labelledby={nameParts.join(' ')}
         onClick={onOpen}
         onKeyDown={selectsForPane ? moveRowSelection : undefined}
-        className="min-h-target w-full grid-cols-[minmax(0,1fr)_auto] py-4 @max-[16rem]/preview:grid-cols-1"
+        className="list-row w-full grid-cols-[minmax(0,1fr)_auto] py-2.5 @max-[16rem]/preview:grid-cols-1"
       >
         <span className="min-w-0">
           <span id={numberId} className="sr-only">
@@ -842,7 +844,7 @@ function CardRow({ row, number, selection, besideText, highlighted, onOpen }: Re
           )}
           {row.removedMedia && <RemovedMediaChip id={mediaId} media={row.removedMedia} />}
         </span>
-      </CardListRow>
+      </ContentListRow>
     </li>
   );
 }
@@ -919,7 +921,7 @@ function InlineCardEditor({ dock, ...props }: CardEditorProps & { dock: RefObjec
       data-preview-card={props.row.key}
       data-inline-editor=""
       data-keyboard-edit={keyboard ? '' : undefined}
-      className="card-row-highlight min-w-0 px-3.5 py-4 [--card-selection-rail-center:1.625rem]"
+      className="content-row-selected min-w-0 px-3.5 py-4 [--row-rail-center:1.625rem]"
       style={keyboard ? { top: keyboard.top + CLEARANCE, maxHeight: keyboard.height - 2 * CLEARANCE } : undefined}
       onFocus={keyboard ? (event) => scrollWithinEditor(event.currentTarget, event.target) : undefined}
     >
@@ -935,12 +937,12 @@ function CardEditor({ row, number, cardCount, onClose, onChange, onRemove }: Rea
   const position = `Card ${number} of ${cardCount}`;
   return (
     <>
-      <h2 data-preview-heading="" tabIndex={-1} className="mb-4 text-support font-bold text-muted">
+      <h2 data-preview-heading="" tabIndex={-1} className="mb-4 text-label font-bold text-muted">
         {position}
       </h2>
       <div className="grid gap-3.5">
         {row.removedMedia && (
-          <p className="flex items-start gap-2 rounded-inset bg-subtle px-3 py-2.5 text-support text-ink">
+          <p className="flex items-start gap-2 rounded-inset bg-subtle px-3 py-2.5 text-label text-ink">
             <RemovedMediaIcon media={row.removedMedia} />
             {removedMediaText(row.removedMedia).note} Check that the card still makes sense.
           </p>
@@ -987,7 +989,7 @@ function CardEditor({ row, number, cardCount, onClose, onChange, onRemove }: Rea
         <button
           type="button"
           onClick={onRemove}
-          className={`${destructiveGlassOutlineButton} ${onClose ? inlineConfirmationButton : ''}`}
+          className={`${destructiveGlassOutlineButton} ${onClose ? pairedButton : ''}`}
         >
           Remove
         </button>
@@ -1021,31 +1023,23 @@ type RemovedPlaceholderProps = {
 
 function RemovedPlaceholder({ removed, undoRef, onUndo, onEditText }: Readonly<RemovedPlaceholderProps>) {
   return (
-    <EmptyStatePanel
+    <MessageCard
       as="li"
-      className="tablet-centered-column"
+      icon={Layers}
       title="No cards left to import"
-      description={removalTitle(removed)}
       actions={
         <>
-          <button
-            ref={undoRef}
-            type="button"
-            onClick={onUndo}
-            className={`pressable inline-flex min-h-target shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-4 ${pillPaddingY} font-semibold text-accent-strong focus-visible:outline-current`}
-          >
+          <button type="button" onClick={onEditText} className={textButton}>
+            Edit text
+          </button>
+          <button ref={undoRef} type="button" onClick={onUndo} className={accentSecondaryButton}>
             <Undo2 aria-hidden="true" className="size-[1.125em] shrink-0" />
             Undo
           </button>
-          <button
-            type="button"
-            onClick={onEditText}
-            className="pressable min-h-target rounded-full px-4 text-support font-semibold text-accent-strong"
-          >
-            Edit text
-          </button>
         </>
       }
-    />
+    >
+      {removalTitle(removed)}
+    </MessageCard>
   );
 }

@@ -19,9 +19,8 @@ const FRAME_CLASSES: Record<AppearanceLayout, string> = {
   list: 'grid gap-0.5',
 };
 
-// An icon centered above a label sits about 2 px high, because the label's line box extends below its baseline (measured December 8, 2026), so the pair sits 2 px lower.
 const segmentOption =
-  'segmented-radio-option relative flex min-h-target min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-2 pt-1.5 pb-0.5 text-center leading-tight font-semibold';
+  'segmented-radio-option relative flex min-h-target min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-2 py-1 text-center font-semibold';
 
 const OPTION_CLASSES: Record<AppearanceLayout, string> = {
   segmented: `${segmentOption} text-label`,

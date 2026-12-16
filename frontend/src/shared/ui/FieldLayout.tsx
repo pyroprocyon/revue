@@ -47,7 +47,7 @@ type FieldHintProps = {
 
 export function FieldHint({ as: Element = 'p', id, className = '', children }: Readonly<FieldHintProps>) {
   return (
-    <Element id={id} className={`text-support text-muted ${className}`}>
+    <Element id={id} className={`text-label text-muted ${className}`}>
       {children}
     </Element>
   );

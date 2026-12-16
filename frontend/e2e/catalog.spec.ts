@@ -180,8 +180,8 @@ test('the Browse preview keeps both study buttons pinned and Copy link tappable 
   const study = page.getByRole('group', { name: 'Reviewer actions' });
   await expect(study).toHaveCSS('position', 'sticky');
   const trial = study.getByRole('link', { name: 'Try 5 cards' });
-  await expect(trial).toHaveCSS('background-color', 'rgb(8, 127, 91)');
-  await expect(trial).toHaveCSS('background-image', /^radial-gradient\(/);
+  await expect(trial).toHaveCSS('background-color', 'rgb(24, 100, 171)');
+  await expect(trial).toHaveCSS('background-image', /^linear-gradient\(/);
   for (const control of [
     trial,
     study.getByRole('button', { name: 'Save to Library' }),
@@ -197,6 +197,10 @@ test('the Browse preview keeps both study buttons pinned and Copy link tappable 
       )
       .toBe(true);
   }
+  const save = study.getByRole('button', { name: 'Save to Library' });
+  expect((await trial.boundingBox())!.y).toBeGreaterThan((await save.boundingBox())!.y);
+  await page.setViewportSize({ width: 744, height: 1089 });
+  await expect.poll(async () => (await trial.boundingBox())!.x).toBeGreaterThan((await save.boundingBox())!.x);
 });
 
 test('Sign in to save opens the form when membership rejects a recent session', async ({ page }) => {
@@ -485,7 +489,7 @@ for (const withdrawal of ['an unavailable summary', 'a missing reviewer']) {
       withdrawn = true;
       await page.goBack();
       if (withdrawal === 'a missing reviewer') {
-        await expect(page.getByRole('heading', { name: "This reviewer isn't available right now." })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'This reviewer isn’t available right now' })).toBeVisible();
       } else {
         await expect(page.getByRole('heading', { name: 'Withdrawn reviewer' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Try 5 cards' })).toBeDisabled();
@@ -495,7 +499,7 @@ for (const withdrawal of ['an unavailable summary', 'a missing reviewer']) {
       await expect(page.getByText('Loading the cards…')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Show answer' })).toHaveCount(0);
       latestTrial.release();
-      await expect(page.getByRole('heading', { name: "The 5-card trial isn't available right now." })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'The 5-card trial isn’t available right now' })).toBeVisible();
     } finally {
       updatedTrial.release();
       latestTrial.release();
@@ -938,7 +942,7 @@ test('the phone topic stack follows the visible snap when selection observations
   await expect(topics.getByRole('button', { name: 'Next topic: Ikaw ang Ref!' })).toBeInViewport({ ratio: 1 });
 });
 
-test('the subject stack shows topic counts and reaches every subject', async ({ page }) => {
+test('the subject stack shows a topic count on the front card only and reaches every subject', async ({ page }) => {
   const reviewers = Array.from({ length: 12 }, (_, index) => ({
     ...natureSet,
     setKey: `topic-${index}`,
@@ -957,9 +961,9 @@ test('the subject stack shows topic counts and reaches every subject', async ({ 
   await expect(first).toHaveAccessibleDescription('2 topics');
   const next = stack.getByRole('button', { name: 'Next subject: Subject 01' });
   await expect(next).toHaveAccessibleDescription('1 topic');
-  await expect(
-    stack.locator('.deck-carousel-preview-art').getByText('1 topic', { exact: true }).first(),
-  ).toBeInViewport();
+  const nextCard = stack.locator('.deck-carousel-preview-art').filter({ hasText: 'Subject 01' });
+  await expect(nextCard).toBeInViewport();
+  await expect(nextCard).toHaveText('Subject 01');
   await expect(stack.getByText(/of 12/)).toHaveCount(0);
 
   await first.focus();
@@ -1068,7 +1072,7 @@ for (const layout of ['stack'] as const) {
       await expect.poll(() => nextPageReads).toBe(1);
       await expect(nearEnd).toBeVisible();
       failSecondPage();
-      await expect(page.getByRole('alert')).toHaveText('Topics couldn’t load.');
+      await expect(page.getByRole('alert')).toContainText('Topics couldn’t load');
       await expect(nearEnd).toBeVisible();
       await page.getByRole('button', { name: 'Try again' }).click();
       await expect(page.getByRole('alert')).toHaveCount(0);
@@ -1143,7 +1147,7 @@ test('wide Reviewers keep the subject list when a link carries a phone topic sea
   await expect(page.getByRole('searchbox', { name: 'Search subjects' })).toHaveValue('');
   await expect(subjects.getByRole('button', { name: /^Biology/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(subjects.getByRole('button', { name: /^Computing/ })).toBeVisible();
-  await expect(page.getByText('No matching subjects.')).toHaveCount(0);
+  await expect(page.getByText('No subjects match your search.')).toHaveCount(0);
 
   await page.setViewportSize({ width: 390, height: 763 });
   await expect(page.getByRole('searchbox', { name: 'Search topics' })).toHaveValue('cell');

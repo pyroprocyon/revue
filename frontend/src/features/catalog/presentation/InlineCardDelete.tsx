@@ -21,7 +21,6 @@ type Props = {
 };
 
 const scrollMargin = 'scroll-mb-[max(1rem,env(safe-area-inset-bottom))]';
-const confirmationButton = `${scrollMargin} aria-disabled:cursor-wait aria-disabled:opacity-60`;
 
 export function InlineCardDelete({
   questionId,
@@ -83,8 +82,9 @@ export function InlineCardDelete({
         ref={trigger}
         type="button"
         aria-describedby={questionId}
-        className={`${destructiveGlassOutlineButton} ${compact ? '' : 'w-full'} disabled:cursor-wait disabled:opacity-60`}
+        className={`${destructiveGlassOutlineButton} ${compact ? '' : 'w-full'}`}
         disabled={deleting}
+        aria-busy={deleting}
         onClick={() => {
           onOpen();
           setConfirmedVersion(contentVersion);
@@ -104,7 +104,7 @@ export function InlineCardDelete({
       hidden={interactionsPaused}
     >
       <InlineConfirmationHeading titleId={titleId} title="Delete card?">
-        This removes the card and its review progress.
+        This removes the card and its study progress.
       </InlineConfirmationHeading>
       <DeckUndoWindow id={consequenceId} />
       <form
@@ -124,7 +124,7 @@ export function InlineCardDelete({
             type="button"
             aria-describedby={consequenceId}
             aria-disabled={deleting}
-            className={`${keepChoiceButton} ${confirmationButton}`}
+            className={`${keepChoiceButton} ${scrollMargin}`}
             onClick={cancel}
             onKeyDown={cancelOnEscape}
           >
@@ -134,7 +134,7 @@ export function InlineCardDelete({
             type="submit"
             aria-describedby={consequenceId}
             aria-disabled={deleteBlocked}
-            className={`${destructiveChoiceButton} ${confirmationButton}`}
+            className={`${destructiveChoiceButton} ${scrollMargin}`}
             onKeyDown={cancelOnEscape}
           >
             <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />

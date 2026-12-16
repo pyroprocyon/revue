@@ -3,20 +3,14 @@
 /* Open Color 1.9.1 (MIT): https://github.com/yeun/open-color/tree/v1.9.1 */
 :root {
   --oc-white: #ffffff;
-  --oc-gray-0: #f8f9fa;
   --oc-gray-1: #f1f3f5;
   --oc-gray-3: #dee2e6;
   --oc-gray-6: #868e96;
   --oc-gray-9: #212529;
   --oc-violet-0: #f3f0ff;
-  --oc-violet-1: #e5dbff;
-  --oc-violet-9: #5f3dc4;
-  --oc-indigo-2: #bac8ff;
   --oc-blue-0: #e7f5ff;
-  --oc-blue-2: #a5d8ff;
   --oc-blue-9: #1864ab;
   --oc-red-1: #ffe3e3;
-  --oc-red-6: #fa5252;
   --oc-red-9: #c92a2a;
   --oc-orange-2: #ffd8a8;
   --oc-orange-9: #d9480f;
@@ -55,24 +49,17 @@
     --color-elevation: #000;
 
     --color-accent-fill: #4743c4;
-    --color-link: #8cc4ff;
     --color-saved-set: #8cc4ff;
     --color-saved-set-soft: #142650;
     --color-saved-set-fill: #1854ad;
-    --color-topic: #6fdcbc;
-    --color-topic-soft: #103038;
-    --color-topic-fill: #0b6e55;
-    --color-personal-deck: #c3b4ff;
-    --color-personal-deck-soft: #262158;
-    --color-highlight: #ff8a8a;
     --color-highlight-soft: #3a1f48;
     --color-highlight-strong: #ffa8a8;
     --color-due: #ff8a8a;
-    --color-due-text: #ff8a8a;
     --color-destructive: #ff8f8f;
-    --color-destructive-edge: #e05a5a;
     --color-success: #6fdcbc;
     --color-success-soft: #103038;
+    --color-warning: #ffa94d;
+    --color-warning-soft: #33262c;
     --color-study-day-complete: #2f9e55;
 
     --color-missed: #ff8f8f;
@@ -103,27 +90,21 @@
   --color-accent-soft: var(--oc-violet-0);
   --color-accent-fill: var(--color-accent);
   --color-on-accent: var(--oc-white);
-  --color-link: var(--oc-blue-9);
+  --color-link: var(--revue-indigo);
   --color-saved-set: var(--oc-blue-9);
   --color-saved-set-soft: var(--oc-blue-0);
   --color-saved-set-fill: var(--color-saved-set);
   --color-on-saved-set: var(--oc-white);
-  --color-topic: var(--oc-teal-9);
-  --color-topic-soft: var(--oc-teal-0);
-  --color-topic-fill: var(--color-topic);
-  --color-personal-deck: var(--oc-violet-9);
-  --color-personal-deck-soft: var(--oc-violet-1);
-  --color-highlight: var(--revue-coral);
   --color-highlight-soft: var(--oc-red-1);
   --color-highlight-strong: var(--oc-red-9);
   --color-due: var(--revue-coral);
   --color-badge: #c24e4e;
-  --color-due-text: var(--color-badge);
   --color-on-badge: var(--oc-white);
   --color-destructive: var(--oc-red-9);
-  --color-destructive-edge: var(--oc-red-6);
   --color-success: var(--oc-teal-9);
   --color-success-soft: var(--oc-teal-0);
+  --color-warning: #884702;
+  --color-warning-soft: #fff1d8;
   --color-study-day-complete: var(--oc-green-9);
   --color-on-study-day-complete: var(--oc-white);
 
@@ -135,4 +116,30 @@
   --color-good-soft: var(--oc-lime-2);
   --color-easy: var(--oc-teal-9);
   --color-easy-soft: var(--oc-teal-1);
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-theme='dark']) {
+    --color-line: #898d91;
+    --color-field-edge: #707377;
+    --color-saved-set: #005399;
+    --color-highlight-strong: #9d0311;
+    --color-due: #c24e4e;
+    --color-badge: #9d2b30;
+    --color-destructive: #9d0311;
+    --color-success: #006144;
+    --color-missed: #9d0311;
+    --color-hard: #b53400;
+    --color-good: #477600;
+  }
+
+  :root {
+    @variant dark {
+      --color-muted: #b2badf;
+      --color-line: #5f6aa2;
+      --color-field-edge: var(--oc-gray-6);
+      --color-destructive: #fe9a99;
+      --color-missed: #fe9a99;
+    }
+  }
 }

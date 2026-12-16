@@ -50,6 +50,7 @@ export function MoreCards({
           ref={button}
           label={cards.isFetchNextPageError ? 'Try again' : 'Show more cards'}
           aria-disabled={cards.isFetching}
+          aria-busy={cards.isFetching}
           onClick={(event) => {
             if (cards.isFetching || !pages) return;
             pending.current = { index: pages.length, scrollTop: event.detail === 0 ? null : window.scrollY };

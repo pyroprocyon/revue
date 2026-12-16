@@ -1,9 +1,8 @@
 import { Check, Link2, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { indigoGlassOutlineSurface, pillPaddingY, savedSetGlassOutlineSurface } from './buttonStyles';
+import { blueGlassOutlineButton, indigoGlassOutlineButton, pairedButton } from './buttonStyles';
 
-const shareButton = `pressable inline-flex min-h-target min-w-0 max-w-full flex-[1_1_7rem] items-center justify-center gap-2 rounded-full border px-3 ${pillPaddingY} text-center text-support font-semibold wrap-anywhere`;
-const copiedStyle = `${savedSetGlassOutlineSurface} [--glass-outline-strength:82%] focus-visible:outline-saved-set`;
+const copiedStyle = `${blueGlassOutlineButton} [--glass-outline-strength:82%] focus-visible:outline-saved-set`;
 const CONFIRMATION_MS = 2000;
 
 type ShareLinksProps = {
@@ -59,7 +58,7 @@ export function ShareLinks({ title, path }: Readonly<ShareLinksProps>) {
     <div className="min-w-0" data-native-share={canShare || undefined}>
       <div className="companion-action-group flex flex-wrap gap-2">
         {canShare && (
-          <button type="button" onClick={() => void share()} className={`${shareButton} ${indigoGlassOutlineSurface}`}>
+          <button type="button" onClick={() => void share()} className={`${pairedButton} ${indigoGlassOutlineButton}`}>
             <Share2 aria-hidden="true" size={20} strokeWidth={2} className="shrink-0" />
             Share
           </button>
@@ -69,13 +68,13 @@ export function ShareLinks({ title, path }: Readonly<ShareLinksProps>) {
           onClick={() => void copyLink()}
           aria-label={copied ? 'Copied. Copy link again' : undefined}
           data-copy-feedback={copied || undefined}
-          className={`${shareButton} ${copied ? copiedStyle : indigoGlassOutlineSurface}`}
+          className={`${pairedButton} ${copied ? copiedStyle : indigoGlassOutlineButton}`}
         >
           <CopyIcon aria-hidden="true" size={20} strokeWidth={2} className="shrink-0" />
           {copied ? 'Copied' : 'Copy link'}
         </button>
       </div>
-      <output className={failed ? 'mt-2 block wrap-anywhere text-support text-muted' : 'sr-only'}>
+      <output className={failed ? 'mt-2 block wrap-anywhere text-label text-muted' : 'sr-only'}>
         {copyMessage(copyResult, link)}
       </output>
     </div>
@@ -85,5 +84,5 @@ export function ShareLinks({ title, path }: Readonly<ShareLinksProps>) {
 function copyMessage(result: CopyResult | undefined, link: string): string {
   if (!result) return '';
   if (result.copied) return 'Link copied.';
-  return `Couldn't copy the link. Here it is: ${link}`;
+  return `Couldn’t copy the link. Here it is: ${link}`;
 }

@@ -12,7 +12,7 @@ export function CreateDeckSteps({ current, finished = current - 1 }: Readonly<{ 
           <li
             key={label}
             aria-current={step === current ? 'step' : undefined}
-            className="text-support font-bold text-muted aria-[current=step]:text-accent-strong"
+            className="text-label font-bold text-muted aria-[current=step]:text-accent-strong"
           >
             <span aria-hidden="true" className="create-deck-step-marker">
               {done ? <Check className="size-4" /> : step}

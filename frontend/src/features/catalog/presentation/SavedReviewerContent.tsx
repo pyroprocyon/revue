@@ -1,9 +1,9 @@
+import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import type { SavedSet } from '../application/library';
 import type { LibraryRouteData } from './LibraryRoute';
 import type { useSavedSet } from './useSavedSets';
-import { InlineWarning } from '../../../shared/ui/InlineWarning';
+import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
-import { secondaryButton } from '../../../shared/ui/buttonStyles';
 
 export function SavedSetDetails({
   set,
@@ -52,12 +52,7 @@ export function SavedSetLoadFeedback({
   unavailable: boolean;
   showNotice: boolean;
 }>) {
-  if (unavailable)
-    return (
-      <p role="alert">
-        <InlineWarning>This reviewer is no longer in your Library.</InlineWarning>
-      </p>
-    );
+  if (unavailable) return <ProblemMessage>This reviewer is no longer in your Library.</ProblemMessage>;
   if (showNotice)
     return (
       <LoadingPlaceholder kind="rows" blue>
@@ -66,18 +61,11 @@ export function SavedSetLoadFeedback({
     );
   if (!selectedSet.isError) return null;
   return (
-    <>
-      <p role="alert" className="mb-4">
-        <InlineWarning>This saved reviewer couldn’t load. Check your connection and try again.</InlineWarning>
-      </p>
-      <button
-        type="button"
-        className={secondaryButton}
-        onClick={() => void selectedSet.refetch()}
-        disabled={selectedSet.isFetching}
-      >
-        {selectedSet.isFetching ? 'Retrying…' : 'Retry saved reviewer'}
-      </button>
-    </>
+    <LoadProblemCard
+      title="This saved reviewer couldn’t load"
+      onRetry={() => void selectedSet.refetch()}
+      retrying={selectedSet.isFetching}
+      retryLabel="Retry saved reviewer"
+    />
   );
 }

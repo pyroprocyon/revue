@@ -59,9 +59,9 @@ export function InlineDeckDelete({ deck, deleting, deleteBlocked, problem, onOpe
             <InlineConfirmationHeading
               titleId={titleId}
               title="Delete deck?"
-              descriptionClassName="mt-1 text-support wrap-anywhere"
+              descriptionClassName="mt-1 text-label wrap-anywhere"
             >
-              This removes the deck, its cards, and review history.
+              This removes the deck, its cards, and study progress.
             </InlineConfirmationHeading>
             <DeckUndoWindow id={warningId} />
             <form

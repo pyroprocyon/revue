@@ -85,7 +85,7 @@ export function DeckSearch({
         placeholder={placeholder}
       />
       {hasDrafts && value !== term && (
-        <output className="basis-full text-support text-muted">Finish editing to update results.</output>
+        <output className="basis-full text-label text-muted">Finish editing to update results.</output>
       )}
     </form>
   );

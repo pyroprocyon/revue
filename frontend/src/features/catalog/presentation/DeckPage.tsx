@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import { routeState } from '../../../shared/navigation/routeState';
+import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
-import { InlineWarning } from '../../../shared/ui/InlineWarning';
+import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 import { useCallback, useEffect, useState } from 'react';
@@ -27,7 +28,7 @@ import { PageControls } from '../../../shared/ui/PageControls';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
-import { DECKS_UNAVAILABLE_TEXT, decksUnavailable } from './decksUnavailable';
+import { DECKS_UNAVAILABLE_TEXT, decksUnavailable, decksUnavailableCard } from './decksUnavailable';
 
 const { usePageModule: useDeckContent, preload: preloadDeckContent } = pageModule(() =>
   import('./DeckContent').then(({ DeckContent }) => DeckContent),
@@ -218,20 +219,29 @@ function DeckLoadFeedback({
   if (deckIsGone) {
     return (
       <div className="mb-4">
-        <p role="alert" className="mb-4">
-          <InlineWarning>This deck isn’t in your Library.</InlineWarning>
-        </p>
+        <ProblemMessage className="mb-4">This deck isn’t in your Library.</ProblemMessage>
       </div>
     );
   }
-  let message = 'Your deck couldn’t load. Check your connection and try again.';
-  if (decksUnavailable(cards.error)) message = DECKS_UNAVAILABLE_TEXT;
-  else if (cards.data) message = 'Couldn’t refresh this deck. The cards below may be out of date.';
-  else if (term) message = 'Search couldn’t load. Check your connection and try again.';
+  if (!cards.data) {
+    return (
+      <LoadProblemCard
+        className="mb-4"
+        title={term ? 'Search couldn’t load' : 'Your deck couldn’t load'}
+        {...(decksUnavailable(cards.error) && decksUnavailableCard)}
+        onRetry={() => void cards.refetch()}
+        retrying={cards.isFetching}
+      />
+    );
+  }
   return (
     <InlineRetryPanel
       className="mb-4"
-      message={message}
+      message={
+        decksUnavailable(cards.error)
+          ? DECKS_UNAVAILABLE_TEXT
+          : 'Couldn’t refresh this deck. The cards below may be out of date.'
+      }
       onRetry={() => void cards.refetch()}
       retryLabel={cards.isFetching ? 'Retrying…' : 'Try again'}
       disabled={cards.isFetching}

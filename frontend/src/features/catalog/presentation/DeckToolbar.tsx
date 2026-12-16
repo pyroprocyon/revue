@@ -29,9 +29,9 @@ import type { Deck, DeckProgress } from '../application/decks';
 import { DeckSearch } from './DeckSearch';
 import { ActionGroup, ActionRow, ActionRowLink } from './ActionRows';
 import { DeckActionMenuHeading, DeckActionModal } from './DeckActionModal';
-import { cardToolButton, deckToolGlass } from './CardListTools';
+import { cardToolButton } from './CardListTools';
 import { DeckMoreMenu, type DeckSettingsControl } from './DeckMoreMenu';
-import { PracticeSuggestionRow, practiceButton, showsPracticeAction, type PracticeEntry } from './PracticeEntry';
+import { PracticeSuggestionRow, showsPracticeAction, type PracticeEntry } from './PracticeEntry';
 import { typingInStudySide } from './useStudySidePlacement';
 import { LIBRARY_PATH, pasteCardsPath, reviewTopic, reviewTopicPath } from '../../../shared/navigation/paths';
 import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
@@ -39,7 +39,8 @@ import {
   blueAccentButton,
   glassOutlineSurface,
   indigoGlassButton,
-  pillPaddingY,
+  textButton,
+  accentSecondaryButton,
 } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { FlashcardsIcon } from '../../../shared/ui/FlashcardsIcon';
@@ -50,9 +51,7 @@ import { PinnedFill } from '../../../shared/ui/PinnedFill';
 
 let reviewDay: Intl.DateTimeFormat | undefined;
 
-const addCardButton = `${deckToolGlass} inline-flex min-h-target items-center justify-center gap-2 px-5 ${pillPaddingY} text-center text-label font-semibold`;
-
-const deckStatusPill = 'status-pill-compact inline-flex items-center gap-1.5 font-semibold';
+const deckStatusPill = 'status-label inline-flex items-center gap-1.5';
 
 type StudyKind = 'resume' | 'review' | 'start' | 'add';
 
@@ -67,8 +66,8 @@ export function DeckStatus({ deck, progress }: Readonly<{ deck: Deck; progress: 
   if (deck.archived) {
     return (
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={`${deckStatusPill} bg-subtle pl-1.5`}>
-          <CirclePause aria-hidden="true" className="size-4 shrink-0" />
+        <span className={`${deckStatusPill} bg-subtle`}>
+          <CirclePause aria-hidden="true" className="size-3 shrink-0" />
           Paused
         </span>
         {cardCountLabel(deck.cardCount)}
@@ -93,8 +92,8 @@ export function DeckStatus({ deck, progress }: Readonly<{ deck: Deck; progress: 
     return (
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {cardCountLabel(deck.cardCount)}
-        <span className={`${deckStatusPill} min-w-0 bg-success-soft pl-2 text-success`}>
-          <PartyPopper aria-hidden="true" className="size-4 shrink-0" />
+        <span className={`${deckStatusPill} min-w-0 bg-success-soft text-success`}>
+          <PartyPopper aria-hidden="true" className="size-3 shrink-0" />
           Next review {next}
         </span>
       </span>
@@ -108,9 +107,9 @@ function NewCardsToday({ left }: Readonly<{ left: number }>) {
   const unit = left === 1 ? 'card' : 'cards';
   return (
     <span
-      className={`${deckStatusPill} min-w-0 pl-2 ${left > 0 ? 'bg-accent-soft text-accent-strong' : 'bg-subtle text-muted'}`}
+      className={`${deckStatusPill} min-w-0 ${left > 0 ? 'bg-accent-soft text-accent-strong' : 'bg-subtle text-muted'}`}
     >
-      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      <Icon aria-hidden="true" className="size-3 shrink-0" />
       {left > 0 ? `${left} new ${unit} left today` : 'New cards tomorrow'}
     </span>
   );
@@ -131,7 +130,6 @@ type DeckToolbarProps = {
   settings?: DeckSettingsControl;
   collectionAction?: ReactNode;
   settingsButton?: Ref<HTMLButtonElement>;
-  phoneActions?: boolean;
   selectableCards?: number;
   onSelectCards?: (trigger: HTMLButtonElement) => void;
   practice?: PracticeEntry;
@@ -203,20 +201,22 @@ export function DeckStudyPanel({
     <div className="deck-study-panel @container/study grid gap-2">
       {/* Practice can appear after the first render, when the suggestions read answers. The wrapper keeps Start mounted
       then, so a learner who already focused or tapped Start keeps it. */}
-      <div className={`grid gap-2 empty:hidden ${practiceAction ? 'grid-cols-[minmax(0,1fr)_auto]' : ''}`}>
-        <DeckStudyAction {...study} wide />
+      <div
+        className={`grid gap-2 empty:hidden ${practiceAction ? 'grid-cols-[auto_minmax(0,1fr)] [&>:only-child]:col-span-full' : ''}`}
+      >
         {practiceAction && (
           <button
             type="button"
             aria-label="Focus practice"
             aria-haspopup="dialog"
             onClick={(event) => practice.onOpen(event.currentTarget)}
-            className={practiceButton}
+            className={accentSecondaryButton}
           >
             <Target aria-hidden="true" className="size-5 shrink-0" />
             Practice
           </button>
         )}
+        <DeckStudyAction {...study} wide />
       </div>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-2">
         {onAdd && (
@@ -303,14 +303,9 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
     onSearch,
     onClearSearch,
     searchesLoadedCards,
-    addButton,
     settings,
     settingsButton: settingsRef,
     savedSetBack,
-    savedReviewer,
-    collectionAction,
-    phoneActions,
-    onAdd,
     stickyBottom,
     onHeldBottomChange,
   } = props;
@@ -322,9 +317,7 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
   const showBackBar = useHeldAtStickyTop(titleMarker, bar, stickyBottom);
   useReportedHeldBottom(bar, onHeldBottomChange);
   const addIsStudyAction = progress !== undefined && studyKind(deck, progress) === 'add';
-  const phoneAdd = phoneActions ? onAdd : undefined;
-  const oneRow = Boolean(savedReviewer || phoneAdd);
-  const moreMenu = oneRow ? moreActionsMenu(props) : null;
+  const moreMenu = moreActionsMenu(props);
   const studyAction = <DeckStudyAction {...props} wide={false} />;
   const settingsButton = settings && <DeckSettingsButton settings={settings} buttonRef={settingsRef} />;
   const searchToggle = (
@@ -357,40 +350,21 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
           focusOnMount={searching}
         />
         {moreMenu}
-        <button
-          type="button"
-          onClick={closeSearch}
-          className="pressable min-h-target shrink-0 rounded-full px-2 text-label font-semibold text-accent"
-        >
+        <button type="button" onClick={closeSearch} className={textButton}>
           Cancel
         </button>
       </>
     );
-  } else if (oneRow) {
+  } else {
     tools = (
       <OneRowActions
         {...props}
-        onAdd={phoneAdd}
         addIsStudyAction={addIsStudyAction}
         searchToggle={searchToggle}
         moreMenu={moreMenu}
         settingsCircle={settingsButton}
         studyAction={studyAction}
       />
-    );
-  } else {
-    tools = (
-      <>
-        {studyAction}
-        {onAdd && !addIsStudyAction && (
-          <button ref={addButton} type="button" aria-label="Add card" onClick={onAdd} className={cardToolButton}>
-            <Plus aria-hidden="true" className="size-5" />
-          </button>
-        )}
-        {collectionAction}
-        {searchToggle}
-        {settingsButton}
-      </>
     );
   }
   return (
@@ -432,9 +406,11 @@ function moreActionsMenu({
   if (!settings || !listOptions) return null;
   return (
     <DeckMoreMenu
+      title={deck.title}
+      detail={cardCountLabel(deck.cardCount)}
       onFocusPractice={practice?.onOpen}
       onSelectCards={selectableCards ? onSelectCards : undefined}
-      settings={settings}
+      onOpenSettings={settings.onToggle}
       settingsButton={settingsButton}
     />
   );
@@ -467,7 +443,7 @@ function OneRowActions({
   );
 }
 
-const addMenuButton = `${deckToolGlass} inline-flex min-h-target min-w-0 flex-1 items-center justify-center gap-1.5 px-3 ${pillPaddingY} text-center text-label font-semibold wrap-anywhere`;
+const addMenuButton = `${accentSecondaryButton} flex-1 wrap-break-word`;
 
 function DeckAddMenu({
   deckId,
@@ -492,7 +468,7 @@ function DeckAddMenu({
 
   return (
     <>
-      <div className={`flex min-w-0 max-w-full items-stretch ${look === 'fill' ? 'flex-1' : ''}`}>
+      <div className={`flex max-w-full items-stretch ${look === 'fill' ? 'flex-1' : ''}`}>
         <button
           ref={addButton}
           type="button"
@@ -617,9 +593,9 @@ function DeckBackBar({ deck, backTo }: Readonly<{ deck: Deck; backTo: string }>)
       >
         <ChevronLeft aria-hidden="true" />
       </Link>
-      <div aria-hidden="true" className="min-w-0 leading-tight">
-        <p className="truncate text-label font-extrabold tracking-tight">{deck.title}</p>
-        <p className="text-support text-muted">{cardCountLabel(deck.cardCount)}</p>
+      <div aria-hidden="true" className="min-w-0">
+        <p className="truncate text-label font-bold tracking-tight">{deck.title}</p>
+        <p className="text-label text-muted">{cardCountLabel(deck.cardCount)}</p>
       </div>
       <PinnedFill />
     </div>
@@ -643,19 +619,18 @@ export function DeckStudyAction({
   savedReviewer = false,
 }: Readonly<DeckStudyActionProps>) {
   if (!progress) return null;
-  const toolbarFill = wide ? 'shrink-0' : 'min-w-fit flex-1';
-  const fill = toolbarFill;
-  const startLabel = 'Start';
+  const fill = wide ? 'shrink-0' : 'min-w-fit flex-1';
   const kind = studyKind(deck, progress);
   const topic = reviewTopic(savedReviewer ? 'set' : 'deck', deck.id);
   const reviewButton = savedReviewer
-    ? `${blueAccentButton} max-w-full wrap-anywhere ${toolbarFill}`
+    ? `${blueAccentButton} max-w-full wrap-anywhere ${fill}`
     : `${indigoGlassButton} ${fill}`;
   if (kind === 'resume') {
     return (
       <FocusKeepingButton
         aria-label={resuming ? undefined : 'Resume reviews'}
         unavailable={Boolean(resuming)}
+        aria-busy={resuming}
         className={reviewButton}
         onClick={onResume}
       >
@@ -665,7 +640,7 @@ export function DeckStudyAction({
     );
   }
   if (kind === 'review' || kind === 'start') {
-    const action = kind === 'review' ? `Review ${progress.dueCards} due` : startLabel;
+    const action = kind === 'review' ? `Review ${progress.dueCards} due` : 'Start';
     return (
       <Link
         ref={startLink}
@@ -680,7 +655,7 @@ export function DeckStudyAction({
   }
   if (!onAdd) return null;
   return (
-    <button ref={addButton} type="button" onClick={onAdd} className={`${addCardButton} ${fill}`}>
+    <button ref={addButton} type="button" onClick={onAdd} className={`${accentSecondaryButton} ${fill}`}>
       <Plus aria-hidden="true" className="size-5 shrink-0" />
       Add card
     </button>

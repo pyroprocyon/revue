@@ -15,8 +15,8 @@ export function CardDetailContent({
   const Text = reading ? 'p' : 'dd';
   return (
     <>
-      <Title className={reading ? 'text-label leading-snug font-bold' : 'text-support font-bold'}>{title}</Title>
-      <Text className={`${reading ? 'mt-1' : 'mt-0.5 text-support text-muted'} whitespace-pre-wrap wrap-anywhere`}>
+      <Title className="text-label font-bold">{title}</Title>
+      <Text className={`${reading ? 'mt-1' : 'mt-0.5 text-label text-muted'} whitespace-pre-wrap wrap-anywhere`}>
         {children}
       </Text>
     </>

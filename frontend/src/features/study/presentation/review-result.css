@@ -74,11 +74,10 @@
 }
 
 .review-completion-status {
-  min-block-size: 1.45em;
+  min-block-size: 1lh;
   margin-top: 0.25rem;
   color: color-mix(in srgb, var(--color-on-accent) 86%, transparent);
-  font-size: var(--text-support);
-  line-height: var(--text-support--line-height);
+  @apply text-label;
 }
 
 .review-celebration {
@@ -92,13 +91,12 @@
 
 .review-celebration-mark {
   --icon-tile-size: 52px;
-  --icon-tile-radius: 18px;
   display: grid;
   place-items: center;
   @apply icon-tile;
   background: var(--color-accent-soft);
   color: var(--color-accent-strong);
-  box-shadow: 0 5px 14px color-mix(in srgb, var(--color-elevation) 35%, transparent);
+  box-shadow: var(--shadow-raised);
   transform: rotate(-9deg);
 }
 
@@ -108,7 +106,7 @@
   inline-size: var(--confetti-width, 5px);
   block-size: var(--confetti-height, 5px);
   border-radius: var(--confetti-radius, 1.5px);
-  background: var(--confetti-color, var(--color-personal-deck-soft));
+  background: var(--confetti-color, color-mix(in srgb, var(--color-accent) 16%, var(--color-surface)));
   opacity: 0.9;
   transform: rotate(var(--confetti-tilt, 24deg));
 }
@@ -240,9 +238,9 @@
   align-items: center;
   gap: 0.75rem 1rem;
   padding: clamp(0.875rem, 3vw, 1.25rem);
-  border: 1px solid color-mix(in srgb, var(--color-saved-set) 13%, var(--color-line));
+  border: 1px solid color-mix(in srgb, var(--color-accent) 13%, var(--color-line));
   @apply rounded-control;
-  background: linear-gradient(140deg, var(--color-surface), var(--color-saved-set-soft));
+  background: linear-gradient(140deg, var(--color-surface), var(--color-accent-soft));
 }
 
 .review-completion-topic {
