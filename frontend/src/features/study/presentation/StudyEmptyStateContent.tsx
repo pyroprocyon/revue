@@ -20,7 +20,7 @@ export function StudyEmptyStateContent({
   const Heading = centered ? 'h1' : 'h2';
   const copy = (
     <>
-      {topicTitle && <p className="mb-1 text-support font-semibold text-saved-set">{topicTitle}</p>}
+      {topicTitle && <p className="mb-1 text-label font-semibold text-accent">{topicTitle}</p>}
       <Heading
         ref={headingRef}
         tabIndex={centered ? -1 : undefined}
@@ -34,7 +34,7 @@ export function StudyEmptyStateContent({
   return (
     <>
       <span
-        className={`grid place-items-center rounded-control ${centered ? 'size-14 bg-saved-set-soft text-saved-set' : 'mb-5 size-12 bg-accent-soft text-accent'}`}
+        className={`grid place-items-center rounded-control bg-accent-soft text-accent ${centered ? 'size-14' : 'mb-5 size-12'}`}
       >
         <Icon aria-hidden="true" className="size-6" />
       </span>

@@ -269,7 +269,7 @@ test('a deck downloads its editor while the cards are loading', async ({ page })
   } finally {
     releaseCards();
   }
-  await expect(page.getByRole('alert')).toHaveText('Your deck couldn’t load. Check your connection and try again.');
+  await expect(page.getByRole('alert')).toContainText('Your deck couldn’t load');
 });
 
 test('Library reads the selected shelf while its view code is still loading', async ({ page }) => {

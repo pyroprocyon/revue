@@ -1,9 +1,9 @@
-import { ChevronLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { ACCOUNT_PATH, TODAY_PATH, HOME_PATH, PUBLISHED_PATH, SETS_PATH, signInPath } from '../navigation/paths';
 import { usePublicSession } from '../navigation/publicSession';
 import { BrandMark } from './BrandMark';
+import { NavigationButton } from './NavigationLink';
 
 /** The Revue mark and name link to the home of the current area. */
 export function HomeLink({ to, compact = false }: Readonly<{ to?: string; compact?: boolean }>) {
@@ -60,10 +60,9 @@ export function BackButton({ label, fallbackPath, className = '' }: Readonly<Bac
   }
 
   return (
-    <button type="button" onClick={goBack} className={`pressable header-link -ml-2 max-w-full ${className}`}>
-      <ChevronLeft aria-hidden="true" />
-      <span className="min-w-0 wrap-anywhere">{label}</span>
-    </button>
+    <NavigationButton back onClick={goBack} className={`-ml-2 ${className}`}>
+      {label}
+    </NavigationButton>
   );
 }
 

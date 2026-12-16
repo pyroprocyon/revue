@@ -1,3 +1,5 @@
+import { MessageCard } from '../../../shared/ui/MessageCard';
+import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import './study-page.css';
 import './review-result.css';
 import { useQuery } from '@tanstack/react-query';
@@ -13,7 +15,6 @@ import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpire
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { indigoGlassButton, neutralOutlineButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
-import { ReadActionButton, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { pageTitle } from '../../../shared/ui/LayoutParts';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
@@ -23,7 +24,6 @@ import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import type { StudyCard } from '../application/reviews';
 import { StudySessionHeading } from './ReviewHeading';
-import { statusPanel } from './reviewPresentation';
 import { SavedCard, compactRevealButton } from './SavedCard';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
 
@@ -257,15 +257,11 @@ function PracticeStep({
       );
     }
     return (
-      <div className={statusPanel}>
-        <ReadProblemMessage>This card couldn’t load. Check your connection and try again.</ReadProblemMessage>
-        <ReadActionButton
-          onClick={() => void question.refetch()}
-          disabled={question.isFetching}
-          label={question.isFetching ? 'Trying again…' : 'Try again'}
-          className={`${indigoGlassButton} mt-4`}
-        />
-      </div>
+      <LoadProblemCard
+        title="This card couldn’t load"
+        onRetry={() => void question.refetch()}
+        retrying={question.isFetching}
+      />
     );
   }
 
@@ -360,7 +356,7 @@ function PracticeFinish({
             </span>
           )}
           <div className="min-w-0 wrap-anywhere">
-            {celebrated && <h1 className={`mb-1 ${pageTitle} sm:text-title-lg`}>Practice done</h1>}
+            {celebrated && <h1 className={`mb-1 ${pageTitle} lg:text-title-lg`}>Practice done</h1>}
             <CountHeading
               {...heading}
               className={celebrated ? 'text-body font-medium outline-none' : 'text-title font-bold outline-none'}
@@ -375,18 +371,18 @@ function PracticeFinish({
       <div className={`review-completion-details ${celebrated ? 'review-completion-follow' : 'mt-4 space-y-4'}`}>
         <div
           ref={actionFrame}
-          className={celebrated ? 'review-completion-actions review-dock' : 'flex flex-wrap gap-3'}
+          className={celebrated ? 'review-completion-actions review-dock' : 'flex flex-wrap justify-end gap-3'}
         >
-          <Link to={plan.returnTo} className={`${indigoGlassButton} max-w-full`}>
-            <span className="min-w-0 wrap-anywhere">Back to {plan.deckTitle}</span>
-            <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
-          </Link>
           {!onlyRemoved && (
             <button type="button" onClick={onAgain} className={secondaryButton}>
               <RotateCcw aria-hidden="true" className="size-5 shrink-0" />
               Practice again
             </button>
           )}
+          <Link to={plan.returnTo} className={`${indigoGlassButton} max-w-full`}>
+            <span className="min-w-0 wrap-anywhere">Back to {plan.deckTitle}</span>
+            <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
+          </Link>
         </div>
       </div>
     </StudyCompletionPanel>
@@ -394,17 +390,22 @@ function PracticeFinish({
 }
 
 function DeckGone() {
-  const heading = useFocusOnMount<HTMLHeadingElement>();
+  const { ref } = useFocusOnMount<HTMLHeadingElement>();
   return (
-    <div className={`${statusPanel} screen-enter mt-3`}>
-      <h1 {...heading} className="text-title font-bold outline-none">
-        This deck isn’t in your Library
-      </h1>
-      <p className="mt-3 text-body text-muted">Practice ended. Your schedule and ratings didn’t change.</p>
-      <Link to={LIBRARY_PATH} className={`${indigoGlassButton} mt-6`}>
-        Back to Library
-        <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
-      </Link>
-    </div>
+    <MessageCard
+      icon={Layers}
+      title="This deck isn’t in your Library"
+      heading="h1"
+      headingRef={ref}
+      className="screen-enter mt-3"
+      actions={
+        <Link to={LIBRARY_PATH} className={indigoGlassButton}>
+          Back to Library
+          <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
+        </Link>
+      }
+    >
+      Practice ended. Your schedule and ratings didn’t change.
+    </MessageCard>
   );
 }

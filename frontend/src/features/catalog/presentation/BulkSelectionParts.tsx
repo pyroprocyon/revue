@@ -36,14 +36,14 @@ export function BulkSelectionLayout({
           </h2>
           <BulkSelectionCount selectedCount={selectedCount} totalCount={totalCount} />
         </div>
-        <DeckActionCloseButton label={closeLabel} onClose={onClose} quiet />
+        <DeckActionCloseButton label={closeLabel} onClose={onClose} />
       </header>
       {description}
       <div className={toolsAboveList ? `${bulkSelectionGroup} bulk-selection-group-below-tools` : bulkSelectionGroup}>
         {children}
       </div>
       {belowList}
-      <div className="deck-actions-footer bulk-action-footer mt-3 flex flex-wrap justify-end gap-2">{actions}</div>
+      <div className="deck-actions-footer mt-3 flex flex-wrap justify-end gap-2">{actions}</div>
     </>
   );
 }

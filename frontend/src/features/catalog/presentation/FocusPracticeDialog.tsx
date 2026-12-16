@@ -1,4 +1,6 @@
+import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { ListChecks } from 'lucide-react';
+import { ButtonRow } from '../../../shared/ui/LayoutParts';
 import {
   memo,
   useCallback,
@@ -17,10 +19,10 @@ import { inDeckOrder, planPractice } from '../application/practicePlan';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import { practicePath } from '../../../shared/navigation/paths';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
-import { centeredTextAction, indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { centeredTextAction, indigoGlassButton, textButton } from '../../../shared/ui/buttonStyles';
 import { bulkSelectionRow, bulkSelectionRows } from '../../../shared/ui/bulkSelectionStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
-import { ReadActionButton, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
+import { ReadActionButton } from '../../../shared/ui/InlineRetryPanel';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
 import { BulkSelectionLayout } from './BulkSelectionParts';
@@ -49,8 +51,8 @@ const reasonOrder = { AGAIN: 0, HARD: 1 };
 const missedFirst = (suggestions: readonly PracticeSuggestion[]) =>
   [...suggestions].sort((left, right) => reasonOrder[left.rating] - reasonOrder[right.rating]);
 const ratingTags = {
-  AGAIN: { label: 'Missed', className: 'bg-missed-soft text-missed' },
-  HARD: { label: 'Hard', className: 'bg-hard-soft text-hard' },
+  AGAIN: { label: 'Missed', className: 'bg-missed-soft' },
+  HARD: { label: 'Hard', className: 'bg-hard-soft' },
 };
 
 export default function FocusPracticeDialog({
@@ -120,16 +122,12 @@ export default function FocusPracticeDialog({
           {...layout}
           toolsAboveList
           description={
-            <p className="mb-3 text-support text-muted">
+            <p className="mb-3 text-label text-muted">
               Revue picked cards you missed or found hard. Practice won’t change your schedule.
             </p>
           }
           belowList={
-            <button
-              type="button"
-              onClick={() => setChoosing(true)}
-              className="pressable mt-2 inline-flex min-h-target items-center gap-1.5 rounded-full px-2 text-label font-semibold text-accent"
-            >
+            <button type="button" onClick={() => setChoosing(true)} className={`${textButton} mt-2`}>
               <ListChecks aria-hidden="true" className="size-5 shrink-0" />
               Choose other cards
             </button>
@@ -203,7 +201,7 @@ function ChooseCards({
       toolsAboveList
       description={
         <>
-          <p className="mb-3 text-support text-muted">
+          <p className="mb-3 text-label text-muted">
             Pick up to {MAX_PRACTICE_CARDS} cards. Practice won’t change your schedule.
           </p>
           <PracticeSearch onSearch={setTerm} delay={searchesLoadedCards ? 0 : SERVER_SEARCH_DELAY_MS} />
@@ -212,13 +210,13 @@ function ChooseCards({
       belowList={
         <>
           {term && unshownPicks.length > 0 && (
-            <p className="mt-2.5 text-support text-muted">
+            <p className="mt-2.5 text-label text-muted">
               {unshownPicks.length === 1
                 ? '1 more selected card is hidden by your search.'
                 : `${unshownPicks.length} more selected cards are hidden by your search.`}
             </p>
           )}
-          <output className="block text-support text-muted">
+          <output className="block text-label text-muted">
             {choice.picked.size >= MAX_PRACTICE_CARDS && (
               <span className="mt-2.5 block">You picked {MAX_PRACTICE_CARDS}, the most for one practice.</span>
             )}
@@ -311,17 +309,15 @@ function CardListStatus({
   else if (cards.isError && !cards.isFetchNextPageError) {
     status = (
       <>
-        <ReadProblemMessage>Cards couldn’t load. Check your connection and try again.</ReadProblemMessage>
-        <ReadActionButton
-          onClick={() => void cards.refetch()}
-          disabled={cards.isFetching}
-          className={`${secondaryButton} mt-3`}
-        />
+        <ProblemMessage>Cards couldn’t load. Check your connection and try again.</ProblemMessage>
+        <ButtonRow className="mt-3">
+          <ReadActionButton onClick={() => void cards.refetch()} disabled={cards.isFetching} />
+        </ButtonRow>
       </>
     );
   } else if (empty)
     status = (
-      <p className="text-support text-muted">{term ? 'No cards match your search.' : 'This deck has no cards.'}</p>
+      <p className="text-label text-muted">{term ? 'No cards match your search.' : 'This deck has no cards.'}</p>
     );
   return status && <div className="px-3.5 py-3">{status}</div>;
 }
@@ -334,7 +330,7 @@ function MoreCardsButton({
 }: Readonly<{ ref: RefObject<HTMLButtonElement | null>; loading: boolean; failed: boolean; onLoad: () => void }>) {
   return (
     <div className="px-3.5 py-1">
-      {failed && <ReadProblemMessage className="pt-2">More cards couldn’t load. Try again.</ReadProblemMessage>}
+      {failed && <ProblemMessage className="pt-2">More cards couldn’t load. Try again.</ProblemMessage>}
       <button
         ref={ref}
         type="button"
@@ -437,19 +433,11 @@ const PracticeCardRow = memo(function PracticeCardRow({
     <label
       data-practice-card={card.id}
       style={rendered ? { contentVisibility: 'visible' } : undefined}
-      className={`${bulkSelectionRow} py-2 has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-50`}
+      className={`${bulkSelectionRow} ${tag ? 'list-row-two-line' : ''} py-2 has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-50`}
     >
       <span className="flex min-w-0 flex-col items-start gap-1.5">
-        <span className="min-w-0 text-body font-semibold wrap-anywhere">
-          {card.question.trim() || 'Card without a question'}
-        </span>
-        {tag && (
-          <span
-            className={`status-pill-compact text-caption leading-[1.35] font-bold [--status-pill-inline-padding:9px] ${tag.className}`}
-          >
-            {tag.label}
-          </span>
-        )}
+        <span className="min-w-0 wrap-anywhere">{card.question.trim() || 'Card without a question'}</span>
+        {tag && <span className={`status-label ${tag.className}`}>{tag.label}</span>}
       </span>
       <SelectionCheckbox checked={checked} disabled={disabled} onChange={(value) => onToggle(card, value)} />
     </label>

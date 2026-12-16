@@ -1,8 +1,8 @@
+import { CloseButton } from '../../../shared/ui/CloseButton';
 import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { DisclosureChevron, disclosureRow, disclosureWithoutMarker } from '../../../shared/ui/Disclosure';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
-import { X } from 'lucide-react';
 import { useUnsavedDeckForm } from './useUnsavedDeckForm';
 import { useContext, useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,13 +12,13 @@ import { CARD_FIELD_MAX_LENGTH, type CardDraft, type DeckCard } from '../applica
 import { DeckWriteProblem } from './DeckWriteProblem';
 import type { DeckWriteState } from './useDecks';
 import { TextField } from './TextField';
-import { iconButtonSize, indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 
-const actionWidth = 'w-24 min-w-0 max-w-full';
-const formAction = `${actionWidth} border px-3! text-label wrap-anywhere`;
+const actionWidth = 'w-26 min-w-0 max-w-full';
+const formAction = `${actionWidth} border px-2! wrap-anywhere`;
 const barActionWidth = `${actionWidth} shrink-0 @max-[21rem]/workspace:w-22 @max-[17rem]/workspace:flex-1`;
-const barButton = `${barActionWidth} border px-3! text-label wrap-anywhere @max-[21rem]/workspace:px-2! @max-[17rem]/workspace:px-1!`;
+const barButton = `${barActionWidth} border px-2! wrap-anywhere @max-[17rem]/workspace:px-1!`;
 
 type CardFormProps = {
   heading: string;
@@ -53,8 +53,6 @@ export function CardForm({
   const dirty = draftChanged(draft, initialDraft);
   const canSave = dirty && !saving;
   const guard = useUnsavedDeckForm(dirty);
-  const cancelLabel = card ? 'Cancel' : 'Close new card editor';
-  const cancelContent = card ? 'Cancel' : <X aria-hidden="true" className="size-5" />;
   const bar = useContext(CardScreenBar);
   const headingFocus = useFocusOnMount<HTMLHeadingElement>(bar?.slot !== null);
   const formId = useId();
@@ -107,16 +105,8 @@ export function CardForm({
           <h2 {...headingFocus} className="text-section font-bold outline-none">
             {heading}
           </h2>
-          <div className="flex min-w-0 flex-wrap gap-action-gap">
-            <button
-              type="button"
-              aria-label={cancelLabel}
-              className={`${secondaryButton} ${card ? formAction : iconButtonSize} border-transparent`}
-              onClick={cancel}
-              disabled={saving}
-            >
-              {cancelContent}
-            </button>
+          <div className="flex min-w-0 flex-wrap gap-2">
+            <CancelCardButton editing={Boolean(card)} className={formAction} onCancel={cancel} disabled={saving} />
             <FocusKeepingButton
               type="submit"
               aria-label={saving ? undefined : 'Save card'}
@@ -131,19 +121,11 @@ export function CardForm({
       <div className={`grid min-w-0 gap-2.5 p-compact-gutter sm:gap-4 ${bar ? 'sm:p-6' : ''}`}>
         {bar?.slot &&
           createPortal(
-            <div className="flex w-full flex-wrap items-center gap-2">
+            <div aria-busy={saving} className="flex w-full flex-wrap items-center gap-2">
               <div className={card ? 'contents' : barActionWidth}>
-                <button
-                  type="button"
-                  aria-label={cancelLabel}
-                  onClick={cancel}
-                  disabled={saving}
-                  className={`${secondaryButton} ${card ? barButton : iconButtonSize} border-transparent`}
-                >
-                  {cancelContent}
-                </button>
+                <CancelCardButton editing={Boolean(card)} className={barButton} onCancel={cancel} disabled={saving} />
               </div>
-              <div className="min-w-20 flex-1 text-center leading-tight @max-[17rem]/workspace:order-first @max-[17rem]/workspace:basis-full">
+              <div className="min-w-20 flex-1 text-center @max-[17rem]/workspace:order-first @max-[17rem]/workspace:basis-full">
                 <h2 {...headingFocus} className="text-label font-bold outline-none">
                   {heading}
                 </h2>
@@ -197,5 +179,24 @@ export function CardForm({
         </details>
       </div>
     </form>
+  );
+}
+
+function CancelCardButton({
+  editing,
+  className,
+  onCancel,
+  disabled,
+}: Readonly<{ editing: boolean; className: string; onCancel: () => void; disabled: boolean }>) {
+  if (!editing) return <CloseButton label="Close new card editor" onClick={onCancel} disabled={disabled} />;
+  return (
+    <button
+      type="button"
+      className={`${secondaryButton} ${className} border-transparent`}
+      onClick={onCancel}
+      disabled={disabled}
+    >
+      Cancel
+    </button>
   );
 }

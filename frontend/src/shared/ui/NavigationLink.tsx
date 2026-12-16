@@ -1,19 +1,40 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import type { ComponentPropsWithRef, ReactNode } from 'react';
 import { Link, type LinkProps } from 'react-router';
 import { LIBRARY_PATH } from '../navigation/paths';
 
-export function NavigationLink({
-  back = false,
-  className = '',
-  children,
-  ...link
-}: Readonly<LinkProps & { back?: boolean }>) {
+const navigationControl = 'pressable header-link max-w-full';
+
+type NavigationContentProps = Readonly<{ back?: boolean; children?: ReactNode }>;
+
+function NavigationContent({ back = false, children }: NavigationContentProps) {
   return (
-    <Link {...link} className={`pressable header-link max-w-full ${className}`}>
+    <>
       {back && <ChevronLeft aria-hidden="true" />}
       <span className="min-w-0 wrap-anywhere">{children}</span>
       {!back && <ChevronRight aria-hidden="true" />}
+    </>
+  );
+}
+
+export function NavigationLink({ back, className = '', children, ...link }: LinkProps & NavigationContentProps) {
+  return (
+    <Link {...link} className={`${navigationControl} ${className}`}>
+      <NavigationContent back={back}>{children}</NavigationContent>
     </Link>
+  );
+}
+
+export function NavigationButton({
+  back,
+  className = '',
+  children,
+  ...button
+}: Omit<ComponentPropsWithRef<'button'>, 'type'> & NavigationContentProps) {
+  return (
+    <button {...button} type="button" className={`${navigationControl} ${className}`}>
+      <NavigationContent back={back}>{children}</NavigationContent>
+    </button>
   );
 }
 

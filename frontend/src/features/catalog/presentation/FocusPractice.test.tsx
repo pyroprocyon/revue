@@ -485,7 +485,7 @@ describe('Focus practice', () => {
     await waitFor(() => expect(read.started).toBe(true));
     await read.release(jsonResponse(503));
 
-    expect(await screen.findByText('This card couldn’t load. Check your connection and try again.')).toBeDefined();
+    expect(await screen.findByText('This card couldn’t load')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('heading', { name: 'What is osmosis?' })).toBeDefined();
     expect(screen.getByText('Practice 1 of 2')).toBeDefined();

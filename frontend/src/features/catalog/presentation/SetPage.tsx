@@ -1,7 +1,7 @@
 import './reviewer-preview.css';
 import { SaveSetAction } from './SaveSetAction';
 import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { ArrowRight, Layers2 } from 'lucide-react';
+import { ArrowRight, Layers2, BookOpen } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { PublicSet, PublicSetPage } from '../application/publicContent';
@@ -13,7 +13,7 @@ import {
 } from '../application/publicContentQueries';
 import { usePublicContentQueries } from './PublicContentProvider';
 import { ReviewerSubjectIcon } from './ReviewerSubjectIcon';
-import { blueAccentButton, secondaryButton, topicAccentButton } from '../../../shared/ui/buttonStyles';
+import { blueAccentButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { TRIAL_CARD_COUNT } from '../../../shared/product/studyRules';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { FactLine } from '../../../shared/ui/FactLine';
@@ -21,7 +21,6 @@ import { BackButton, HomeLink, ReviewerCatalogLink } from '../../../shared/ui/He
 import { LoadFailed } from '../../../shared/ui/LoadFailed';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { MessageScreen } from '../../../shared/ui/MessageScreen';
-import { ActionRow } from '../../../shared/ui/LayoutParts';
 import { PageLayout } from '../../../shared/ui/PageLayout';
 import { ShareLinks } from '../../../shared/ui/ShareLinks';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
@@ -59,18 +58,14 @@ export function SetPage({ preloadTrialPage }: Readonly<{ preloadTrialPage: () =>
     return <LoadFailed onRetry={() => void publicSet.refetch()} retrying={publicSet.isFetching} />;
   }
   if (publicSet.data?.value === null) {
-    const catalogAction = (
-      <ActionRow>
-        {fromPublished ? (
-          <BackButton label="Back" fallbackPath={PUBLISHED_PATH} />
-        ) : (
-          <ReviewerCatalogLink className={secondaryButton} guestLabel="See all reviewers" />
-        )}
-      </ActionRow>
+    const catalogAction = fromPublished ? (
+      <BackButton label="Back" fallbackPath={PUBLISHED_PATH} />
+    ) : (
+      <ReviewerCatalogLink className={secondaryButton} guestLabel="See all reviewers" />
     );
     return (
-      <MessageScreen title="This reviewer isn't available right now." action={catalogAction}>
-        <p>Choose another reviewer instead.</p>
+      <MessageScreen title="This reviewer isn’t available right now" icon={BookOpen} action={catalogAction}>
+        Choose another reviewer instead.
       </MessageScreen>
     );
   }
@@ -160,20 +155,16 @@ function SetDetails({
   }, [recheckTrial, refetchTrial]);
 
   return (
-    <article
-      className="set-detail"
-      data-published={publicSet.saveAllowed || undefined}
-      data-loading-slot={checkingTrial ? 'trial-availability' : undefined}
-    >
+    <article className="set-detail" data-loading-slot={checkingTrial ? 'trial-availability' : undefined}>
       <header className="set-detail-header">
-        <p className="flex items-center gap-2 text-support font-semibold text-saved-set">
+        <p className="flex items-center gap-2 text-label font-semibold text-saved-set">
           <ReviewerSubjectIcon subject={publicSet.subject} />
           {publicSet.saveAllowed ? 'Reviewer' : 'Practice only'}
         </p>
         <h1 className="public-page-title mt-3 wrap-anywhere">{publicSet.title}</h1>
         <FactLine
           facts={[`Published by ${publicSet.publisherName}`, cardCountLabel(publicSet.cardCount)]}
-          className="mt-1.5 text-support font-medium text-muted"
+          className="mt-1.5 text-label font-medium text-muted"
         />
         {publicSet.description && <p className="mt-3 max-w-[54ch] text-body text-muted">{publicSet.description}</p>}
       </header>
@@ -186,7 +177,7 @@ function SetDetails({
           <section className="set-detail-sample pearl-card rounded-card">
             <h2
               id={sampleHeadingId}
-              className="set-detail-sample-label flex items-center gap-2 text-support font-semibold text-saved-set"
+              className="set-detail-sample-label flex items-center gap-2 text-label font-semibold text-saved-set"
             >
               <Layers2 aria-hidden="true" className="size-4 shrink-0" />
               Sample question
@@ -211,7 +202,7 @@ function SetDetails({
       )}
       <div className={`set-detail-actions ${waitingForSample ? 'invisible' : ''}`} inert={waitingForSample}>
         {!trialAvailable && (
-          <p id="trial-unavailable-note" className="pt-1 pb-3 text-support text-muted">
+          <p id="trial-unavailable-note" className="pt-1 pb-3 text-label text-muted">
             {publicSet.trialAvailable
               ? 'This trial is unavailable right now.'
               : `The trial needs ${TRIAL_CARD_COUNT} cards, and this reviewer has ${cardCountLabel(publicSet.cardCount)} right now.`}
@@ -221,18 +212,17 @@ function SetDetails({
       </div>
       <fieldset ref={actionFrame} className="set-detail-study">
         <legend className="sr-only">Reviewer actions</legend>
-        <TrialAction
-          setKey={publicSet.setKey}
-          available={trialAvailable}
-          previewKey={previewKey}
-          published={publicSet.saveAllowed}
-          preloadTrialPage={preloadTrialPage}
-        />
         {publicSet.saveAllowed && (
           <div className="min-h-target">
             <SaveSetAction key={publicSet.setKey} shareCode={publicSet.shareCode} setKey={publicSet.setKey} />
           </div>
         )}
+        <TrialAction
+          setKey={publicSet.setKey}
+          available={trialAvailable}
+          previewKey={previewKey}
+          preloadTrialPage={preloadTrialPage}
+        />
       </fieldset>
     </article>
   );
@@ -242,13 +232,11 @@ function TrialAction({
   setKey,
   available,
   previewKey,
-  published,
   preloadTrialPage,
 }: Readonly<{
   setKey: string;
   available: boolean;
   previewKey: string;
-  published: boolean;
   preloadTrialPage: () => Promise<unknown>;
 }>) {
   const location = useLocation();
@@ -257,7 +245,7 @@ function TrialAction({
   const [openingFrom, setOpeningFrom] = useState<string | null>(null);
   const opening = useRef<symbol>(undefined);
   const showOpening = useFirstLoadNotice(available && openingFrom === location.key);
-  const className = `${published ? topicAccentButton : blueAccentButton} w-full`;
+  const className = `${blueAccentButton} w-full`;
   const label = `Try ${TRIAL_CARD_COUNT} cards`;
   const to = trialPath(setKey);
   const state = { fromPublished, trialPreviewKey: previewKey };

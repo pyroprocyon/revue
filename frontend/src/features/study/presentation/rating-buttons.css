@@ -39,7 +39,8 @@
     }
 
     .review-rating-heading > span {
-      font-size: var(--text-support);
+      font-size: var(--text-label);
+      line-height: var(--text-label--line-height);
     }
 
     .review-rating-heading > svg {

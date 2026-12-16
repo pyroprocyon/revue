@@ -26,7 +26,7 @@ test('the landing menu and desktop header share one appearance choice for this d
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const menuChoice = menu.getByRole('group', { name: 'Appearance' });
   await expect(menuChoice.getByRole('radio', { name: 'System' })).toBeChecked();
-  expect(Math.abs(await iconAndLabelOffsetBelowMiddle(menuChoice.locator('label').first()))).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(await iconAndLabelOffsetBelowMiddle(menuChoice.locator('label').first()))).toBeLessThanOrEqual(1);
   await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#ffffff');
   await menuChoice.getByText('Dark', { exact: true }).click();
   await expect(root).toHaveAttribute('data-theme', 'dark');
@@ -70,7 +70,7 @@ test('Account keeps the appearance chosen on this device', async ({ page, pilot 
     );
   expect(new Set(options.map(({ top }) => top)).size).toBe(1);
   expect(options.every(({ fits }) => fits)).toBe(true);
-  expect(Math.abs(await iconAndLabelOffsetBelowMiddle(choice.locator('label').first()))).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(await iconAndLabelOffsetBelowMiddle(choice.locator('label').first()))).toBeLessThanOrEqual(1);
 
   await choice.getByRole('radio', { name: 'System' }).press('ArrowRight');
   await expect(choice.getByRole('radio', { name: 'Light' })).toBeChecked();

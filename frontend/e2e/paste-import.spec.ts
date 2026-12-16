@@ -258,7 +258,7 @@ test.describe('on a touch screen', () => {
     await expect(field).toHaveCSS('outline-style', 'none');
     await expect(field).toHaveCSS('box-shadow', /inset/);
     await page.emulateMedia({ contrast: 'more' });
-    await expect(field).toHaveCSS('border-top-color', 'rgb(201, 42, 42)');
+    await expect(field).toHaveCSS('border-top-color', 'rgb(157, 3, 17)');
     await expect(field).toHaveCSS('outline-style', 'solid');
     await page.emulateMedia({ contrast: null });
     const feedbackBox = (await problem.boundingBox())!;

@@ -56,7 +56,7 @@ describe('Set list', () => {
 
     renderApp('/sets');
 
-    expect(await screen.findByRole('heading', { name: 'No reviewers are available right now.' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'No reviewers are available right now' })).toBeDefined();
     expect(await screen.findByText('Sign in to create your own deck in Library.')).toBeDefined();
   });
 

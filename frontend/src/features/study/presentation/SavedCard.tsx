@@ -21,7 +21,7 @@ type Props = {
 
 type Attempt = { mode: 'ANSWERED'; answer: string } | { mode: 'SHOWN' };
 
-export const compactRevealButton = 'min-w-0 grow basis-30 px-2.5! text-label! leading-tight!';
+export const compactRevealButton = 'min-w-0 grow basis-30 px-2.5!';
 const MAX_LEARNER_ANSWER = 175;
 const DRAFT_COUNT_THRESHOLD = 150;
 
@@ -78,14 +78,14 @@ export function SavedCard({
             {showDraftCount && (
               <span
                 aria-hidden="true"
-                className="review-draft-mobile-count ms-auto hidden shrink-0 whitespace-nowrap text-support font-normal text-muted"
+                className="review-draft-mobile-count ms-auto hidden shrink-0 whitespace-nowrap text-label font-normal text-muted"
               >
                 {draft.length} / {MAX_LEARNER_ANSWER}
               </span>
             )}
             <span className="draft-icon" aria-hidden="true" />
           </summary>
-          <div className="review-draft-field mb-field-warning">
+          <div className="review-draft-field mb-3">
             <TextareaMirror className="review-draft-size" text={draft} />
             <textarea
               aria-label="Your answer (optional)"

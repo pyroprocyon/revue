@@ -547,25 +547,25 @@ test('phone answer comparisons fit their text and keep the rating controls in pl
 
 test('tablet and desktop share a card size and center the answer pair on the card', async ({ page }) => {
   const examples = [
-    { answer: 'The Sulu Sea', response: 'Sulu Sea', referenceSize: '32px', responseSize: '24px', source: null },
+    { answer: 'The Sulu Sea', response: 'Sulu Sea', referenceSize: '28px', responseSize: '24px', source: null },
     {
       answer: 'The Sulu Sea',
       response: 'Sulu Sea',
-      referenceSize: '32px',
+      referenceSize: '28px',
       responseSize: '24px',
       source: 'Geography notes',
     },
     {
       answer: maxGeographyAnswer,
       response: maxGeographyResponse,
-      referenceSize: '30px',
+      referenceSize: '28px',
       responseSize: /^(20|22)px$/,
       source: 'Geography notes',
     },
     {
       answer: 'A group of islands.',
       response: 'Several islands\nClose to one another\nPart of the same group',
-      referenceSize: '32px',
+      referenceSize: '28px',
       responseSize: '22px',
       source: null,
     },
@@ -573,7 +573,7 @@ test('tablet and desktop share a card size and center the answer pair on the car
       answer: 'A group of islands.',
       response:
         'Several islands\nClose to one another\nPart of the same group\nOften in the same sea\nSuch as the Philippines',
-      referenceSize: '32px',
+      referenceSize: '28px',
       responseSize: /^(20|22)px$/,
       source: null,
     },
@@ -966,10 +966,10 @@ test('phones fit reference-only answers above the ratings and tablets keep the f
     { width: 375, height: 667, answer: 'short', fontSize: '28px' },
     { width: 360, height: 744, answer: 'long', fontSize: '24px' },
     { width: 390, height: 763, answer: 'long', fontSize: '24px' },
-    { width: 768, height: 1024, answer: 'short', fontSize: '32px' },
-    { width: 768, height: 1024, answer: 'maximum', fontSize: '32px' },
-    { width: 1440, height: 900, answer: 'short', fontSize: '32px' },
-    { width: 1440, height: 900, answer: 'maximum', fontSize: '32px' },
+    { width: 768, height: 1024, answer: 'short', fontSize: '28px' },
+    { width: 768, height: 1024, answer: 'maximum', fontSize: '28px' },
+    { width: 1440, height: 900, answer: 'short', fontSize: '28px' },
+    { width: 1440, height: 900, answer: 'maximum', fontSize: '28px' },
   ] as const) {
     card = cards[answer];
     await page.setViewportSize({ width, height });
@@ -1061,7 +1061,7 @@ test('worst-case cards keep ratings reachable, read as paragraphs and open at th
 
   card = { ...shared, question: longQuestion, answer: sentence.repeat(12).trim() };
   for (const [width, height, fontSize] of [
-    [320, 568, '18px'],
+    [320, 568, '17px'],
     [768, 1024, '20px'],
   ] as const) {
     await page.setViewportSize({ width, height });

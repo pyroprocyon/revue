@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react';
 import { useContext, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode, type RefObject } from 'react';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
+import { textButton } from '../../../shared/ui/buttonStyles';
 import { cardToolButton } from './CardListTools';
 
 type Props = Readonly<{
@@ -77,7 +78,7 @@ export function SearchWithControls({ search, controls, searchLabel, expandable, 
           onPointerDown={(event) => event.preventDefault()}
           onClick={cancel}
           onBlur={leave}
-          className="search-with-controls-cancel pressable min-h-target shrink-0 items-center rounded-full px-2 text-label font-semibold text-accent"
+          className={`search-with-controls-cancel ${textButton}`}
         >
           Cancel
         </button>

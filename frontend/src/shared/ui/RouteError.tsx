@@ -1,4 +1,4 @@
-import { CircleAlert, RefreshCw } from 'lucide-react';
+import { CircleAlert } from 'lucide-react';
 import { Component, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { HOME_PATH, TODAY_PATH } from '../navigation/paths';
@@ -6,6 +6,7 @@ import { canRecoverFromPagePreloadError, recoverFromPagePreloadError, reloadPage
 import { indigoGlassButton, secondaryButton } from './buttonStyles';
 import { HomeLink } from './HeaderLinks';
 import { LoadingStatus } from './LoadingFeedback';
+import { MessageCard } from './MessageCard';
 import { PageLayout } from './PageLayout';
 import { useFocusOnMount } from './useFocusOnMount';
 
@@ -41,30 +42,29 @@ export function ReloadingPageStatus() {
 }
 
 export function RouteErrorCard({ signedIn }: Readonly<{ signedIn: boolean }>) {
-  const headingFocus = useFocusOnMount<HTMLHeadingElement>();
+  const { ref } = useFocusOnMount<HTMLHeadingElement>();
   return (
-    <section
-      className={`mx-auto mt-8 max-w-[30rem] rounded-card px-compact-gutter py-7 text-center sm:px-10 sm:py-9 lg:mt-16 ${signedIn ? 'bg-surface shadow-card' : 'pearl-card'}`}
+    <MessageCard
+      as="section"
+      icon={CircleAlert}
+      tone="problem"
+      title="Something went wrong"
+      heading="h1"
+      headingRef={ref}
+      className="route-error-card mt-8 lg:mt-16"
+      actions={
+        <>
+          <Link to={signedIn ? TODAY_PATH : HOME_PATH} className={secondaryButton}>
+            {signedIn ? 'Go to Today' : 'Go to the home page'}
+          </Link>
+          <button type="button" className={indigoGlassButton} onClick={reloadPage}>
+            Try again
+          </button>
+        </>
+      }
     >
-      <span className="mx-auto mb-4 grid size-12 place-items-center rounded-control bg-highlight-soft text-highlight-strong">
-        <CircleAlert aria-hidden="true" className="size-6" />
-      </span>
-      <h1 {...headingFocus} className="text-section font-extrabold tracking-tight text-balance outline-none">
-        Something went wrong
-      </h1>
-      <p className="mt-2 text-body text-muted">
-        {signedIn ? 'This page stopped working. Cards and progress you saved are safe.' : 'This page stopped working.'}
-      </p>
-      <div className="mt-6 grid gap-3 sm:flex sm:flex-wrap sm:justify-center">
-        <Link to={signedIn ? TODAY_PATH : HOME_PATH} className={`${secondaryButton} border border-line shadow-none`}>
-          {signedIn ? 'Go to Today' : 'Go to the home page'}
-        </Link>
-        <button type="button" className={indigoGlassButton} onClick={reloadPage}>
-          <RefreshCw aria-hidden="true" className="size-5 shrink-0" />
-          Try again
-        </button>
-      </div>
-    </section>
+      {signedIn ? 'This page stopped working. Cards and progress you saved are safe.' : 'This page stopped working.'}
+    </MessageCard>
   );
 }
 

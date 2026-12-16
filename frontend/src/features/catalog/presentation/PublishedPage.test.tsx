@@ -41,7 +41,7 @@ it('searches the subject index and restores both search scopes after navigation'
 
   const subjectSearch = screen.getByRole('searchbox', { name: 'Search subjects' });
   fireEvent.change(subjectSearch, { target: { value: 'data' } });
-  expect(screen.getByText('No matching subjects.')).toBeDefined();
+  expect(screen.getByText('No subjects match your search.')).toBeDefined();
   fireEvent.change(subjectSearch, { target: { value: 'computing' } });
   fireEvent.click(screen.getByRole('link', { name: 'Open Computing' }));
 
@@ -49,7 +49,7 @@ it('searches the subject index and restores both search scopes after navigation'
   expect(screen.getByRole('heading', { name: 'Computing', level: 1 })).toBeDefined();
   await screen.findByRole('link', { name: /Data structures/ });
   fireEvent.change(topicSearch, { target: { value: 'cell' } });
-  expect(await screen.findByText('No matching topics.')).toBeDefined();
+  expect(await screen.findByText('No topics match your search.')).toBeDefined();
   fireEvent.change(topicSearch, { target: { value: 'data' } });
   await waitFor(() => expect(router.state.location.search).toContain('q=data'));
   fireEvent.click(await screen.findByRole('link', { name: /Data structures/ }));

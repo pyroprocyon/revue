@@ -66,7 +66,7 @@ export function WorkspacePage({
                 {heading}
                 {subtitle ? (
                   <>
-                    <p className="mt-1 text-support text-muted">{subtitle}</p>
+                    <p className="mt-1 text-label text-muted">{subtitle}</p>
                     {status && <div className="mt-2">{status}</div>}
                   </>
                 ) : null}

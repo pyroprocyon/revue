@@ -188,7 +188,7 @@ describe('App', () => {
     stubFetch(404);
     renderApp('/no-such-page');
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Page not found.' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeDefined();
     expect((await screen.findByRole('link', { name: 'Go to the home page' })).getAttribute('href')).toBe('/');
   });
 });

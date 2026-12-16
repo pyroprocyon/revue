@@ -1,4 +1,5 @@
-import { pageTitle } from '../../../shared/ui/LayoutParts';
+import { MessageCard } from '../../../shared/ui/MessageCard';
+import { CircleAlert } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
@@ -272,7 +273,7 @@ export function AccountLayout({
             className={
               session.status === 'loading'
                 ? 'mb-4'
-                : 'phone-insets pointer-events-none fixed top-[max(0.5rem,var(--phone-edge-gutter))] z-20 mx-auto w-fit rounded-control bg-surface px-3 py-2 shadow-control'
+                : 'phone-insets pointer-events-none fixed top-[max(0.5rem,var(--phone-edge-gutter))] z-20 mx-auto w-fit rounded-control bg-surface px-3 py-2 shadow-floating'
             }
           >
             {session.status === 'loading' ? 'Loading your account…' : 'Checking your session…'}
@@ -344,21 +345,27 @@ export function AccountLayout({
 }
 
 function AccountNotice({
-  level: Heading,
+  level,
   title,
   message,
   action,
   onAction,
 }: Readonly<{ level: 'h1' | 'h2'; title: string; message: string; action: string; onAction: () => void }>) {
   return (
-    <section className="mb-6 rounded-card pearl-card p-compact-gutter sm:p-6">
-      <Heading className={pageTitle}>{title}</Heading>
-      <p role="alert" className="mt-3 text-body text-muted">
-        {message}
-      </p>
-      <button type="button" onClick={onAction} className={`${indigoGlassButton} mt-6`}>
-        {action}
-      </button>
-    </section>
+    <MessageCard
+      as="section"
+      icon={CircleAlert}
+      tone="problem"
+      title={title}
+      heading={level}
+      className="mb-6"
+      actions={
+        <button type="button" onClick={onAction} className={indigoGlassButton}>
+          {action}
+        </button>
+      }
+    >
+      {message}
+    </MessageCard>
   );
 }

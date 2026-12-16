@@ -318,7 +318,7 @@ test(`not-found navigation waits for the account at 320px`, async ({ page }) => 
   try {
     await page.goto('/missing-page');
     await page.addStyleTag({ content: 'html { font-size: 200%; }' });
-    await expect(page.getByRole('heading', { name: 'Page not found.' })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeFocused();
     await expect(page.getByRole('link', { name: 'Go to the home page' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Go to Today' })).toHaveCount(0);
     release();

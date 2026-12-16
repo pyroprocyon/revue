@@ -129,6 +129,7 @@ async function rateShownCard(page: Page, answer: string) {
 }
 
 async function waitForSheetToSettle(sheet: Locator) {
+  await expect(sheet).not.toHaveAttribute('data-action-view', 'loading');
   await sheet.evaluate((dialog) => Promise.all(dialog.getAnimations().map((animation) => animation.finished)));
 }
 
@@ -549,6 +550,40 @@ test('a desktop resize while typing still unpins the right column on a short win
   await expect(question).toBeFocused();
 });
 
+test('with enlarged text on a tablet, the deck page keeps the phone actions and card rows have no menu', async ({
+  page,
+  pilot,
+}) => {
+  const id = await seedDeckCards(page, pilot.origin, 'Philippine geography', [
+    { question: 'What is an archipelago?', answer: 'A group of islands.' },
+    { question: 'What is a strait?', answer: 'A narrow passage of water.' },
+  ]);
+  await page.setViewportSize({ width: 744, height: 1089 });
+  await page.goto(`/library/decks/${id}`);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  await page.getByRole('button', { name: 'Add cards', exact: true }).click();
+  const addMenu = page.getByRole('dialog', { name: 'Add cards', exact: true });
+  await expect(addMenu.getByRole('link', { name: 'Paste cards', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await chooseFromMoreActions(page, 'Select cards');
+  await page.getByRole('button', { name: 'Close selection', exact: true }).click();
+
+  const row = page.locator('[data-card-row]').filter({ hasText: 'What is an archipelago?' });
+  await expect(row).toHaveAttribute('aria-haspopup', 'dialog');
+  await expect(page.getByRole('button', { name: /^More actions for / })).toHaveCount(0);
+
+  await row.click();
+  const card = page.getByRole('dialog', { name: 'What is an archipelago?', exact: true });
+  await expect(card.getByRole('button', { name: 'Edit card', exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Delete', exact: true }).click();
+  const confirmation = card.getByRole('region', { name: 'Delete card?', exact: true });
+  await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(row).toHaveCount(0);
+  await expect(page.locator('[data-card-row]')).toHaveCount(1);
+});
+
 test('on tall tablets and wider, the deck page keeps everything above the card list still while the cards scroll', async ({
   page,
   pilot,
@@ -707,6 +742,49 @@ test.describe('phone deck rename', () => {
     await expect(rename.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Philippine landmarks');
   });
 
+  test('a sheet reopened while it closes continues from where it is', async ({ page, pilot }) => {
+    await seedActionDecks(page, pilot.origin);
+    const more = page.getByRole('button', { name: 'More actions for Philippine geography' });
+    const actions = page.getByRole('dialog', { name: 'Philippine geography' });
+    await more.tap();
+    await waitForSheetToSettle(actions);
+    const resting = (await actions.boundingBox())!;
+
+    const leaving = page.locator('.action-sheet-leaving');
+    await page.evaluate(() => {
+      new MutationObserver((_, observer) => {
+        const copy = document.querySelector('.action-sheet-leaving');
+        const slide = copy?.getAnimations()[0];
+        if (!slide) return;
+        observer.disconnect();
+        slide.pause();
+        slide.currentTime = 90;
+      }).observe(document.body, { childList: true });
+    });
+    await page.mouse.click(195, resting.y / 2);
+    await expect(leaving).toHaveCount(1);
+    const leavingTop = (await leaving.boundingBox())!.y;
+    expect(leavingTop).toBeGreaterThan(resting.y + 20);
+    expect(leavingTop).toBeLessThan(resting.y + resting.height);
+
+    const startOffset = await more.evaluate((button: HTMLButtonElement) => {
+      button.click();
+      return new Promise<number>((resolve) => {
+        const readStart = () => {
+          const slide = document.querySelector('dialog[open]')?.getAnimations()[0];
+          if (!slide) return void requestAnimationFrame(readStart);
+          const [start] = (slide.effect as KeyframeEffect).getKeyframes();
+          resolve(new DOMMatrixReadOnly(String(start.transform)).m42);
+        };
+        readStart();
+      });
+    });
+    expect(startOffset).toBeCloseTo(leavingTop - resting.y, 0);
+    await expect(leaving).toHaveCount(0);
+    await waitForSheetToSettle(actions);
+    expect((await actions.boundingBox())!.y).toBeCloseTo(resting.y, 0);
+  });
+
   test('a name typed before the dialog becomes a sheet survives a tap above it', async ({ page, pilot }) => {
     await seedActionDecks(page, pilot.origin);
     await page.setViewportSize({ width: 800, height: 390 });
@@ -775,6 +853,12 @@ test.describe('phone deck rename', () => {
     await name.fill('Philippine landmarks');
     await switchReviews('true');
     await expect(name).toHaveValue('Philippine landmarks');
+    const saveName = settings.getByRole('button', { name: 'Save name', exact: true });
+    const rightEdge = async (element: Locator) => {
+      const box = (await element.boundingBox())!;
+      return box.x + box.width;
+    };
+    expect(await rightEdge(saveName)).toBeCloseTo(await rightEdge(name), 0);
   });
 });
 
@@ -977,6 +1061,7 @@ test('My decks keeps the selection through a cancelled or unconfirmed bulk actio
   await expect(all).toHaveJSProperty('indeterminate', true);
   await all.check();
   await expect(selection.getByText('3 of 3 selected', { exact: true })).toBeVisible();
+  await expect(selection.getByRole('button').last(), 'the main action is last').toHaveText('Pause');
   await selection.getByRole('checkbox', { name: /Cell structure and transport/ }).uncheck();
   await expect(selection.getByText('2 of 3 selected', { exact: true })).toBeVisible();
 
@@ -1046,6 +1131,40 @@ test('the Library menu drops over the search row with no row looking pressed', a
   await page.getByRole('button', { name: 'More actions for Philippine geography' }).click();
   const menu = page.getByRole('dialog', { name: 'Philippine geography', exact: true });
   await expect(menu.getByRole('group').getByRole('button')).toHaveText(['Rename', 'Pause', 'Delete']);
+});
+
+test('deck buttons go gray before a choice and fade in their own color while a delete runs', async ({
+  page,
+  pilot,
+}) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await seedDeckCards(page, pilot.origin, 'Landforms', [{ question: 'What is a strait?', answer: 'A waterway.' }]);
+  await page.goto('/library');
+  const selection = await openDeckSelection(page);
+  const remove = selection.getByRole('button', { name: 'Delete', exact: true });
+  const colorOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).color);
+  const gray = await colorOf(selection.getByRole('button', { name: 'Pause', exact: true }));
+  await expect(remove).toBeDisabled();
+  await expect(remove).toHaveCSS('color', gray);
+  await expect(remove).toHaveCSS('opacity', '1');
+
+  await selection.getByRole('checkbox', { name: /Landforms/ }).press('Space');
+  await expect(remove).not.toHaveCSS('color', gray);
+  const red = await colorOf(remove);
+  await remove.click();
+  let finishDelete = () => {};
+  const deleteAnswered = new Promise<void>((resolve) => (finishDelete = resolve));
+  await page.route('**/api/v1/**', async (route) => {
+    if (route.request().method() !== 'GET') await deleteAnswered;
+    await route.continue();
+  });
+  const confirmation = page.getByRole('dialog', { name: 'Delete deck?', exact: true });
+  await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
+  const deleting = confirmation.getByRole('button', { name: 'Deleting…', exact: true });
+  await expect(deleting).toHaveCSS('color', red);
+  await expect(deleting).toHaveCSS('opacity', '0.45');
+  finishDelete();
+  await expect(confirmation).toHaveCount(0);
 });
 
 test('a long deck confirmation list can be read with the keyboard', async ({ page, pilot }) => {
@@ -1466,6 +1585,11 @@ test('Recently deleted restores just the checked deck and card from their batche
   await restoreAstronomy.press('Enter');
   await expect(restoreAstronomy).toHaveText('Restoring…');
   await expect(restoreAstronomy).toBeFocused();
+  await expect(restoreAstronomy).toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByRole('button', { name: 'Restore 2 cards from Geography', exact: true })).toHaveAttribute(
+    'aria-busy',
+    'false',
+  );
   releaseRestore();
   const deckNotice = page.locator('[data-toast-viewport]').filter({ hasText: 'Deck restored.' });
   await expect(deckNotice.getByRole('button', { name: 'Open deck' })).toBeVisible();
@@ -1711,7 +1835,13 @@ test('card Undo reports only the pending cards after a lost bulk delete response
   await page.goto(`/library/decks/${id}`);
   await chooseFromMoreActions(page, 'Select cards');
   await page.getByRole('checkbox', { name: /Select all 2 cards/ }).check();
-  await page.getByRole('button', { name: 'Delete 2 cards', exact: true }).click();
+  const deleteCards = page.getByRole('button', { name: 'Delete 2 cards', exact: true });
+  const [list, action] = await Promise.all([
+    page.locator('.bulk-selection-group').boundingBox(),
+    deleteCards.boundingBox(),
+  ]);
+  expect(action!.width, 'a lone button fills the phone sheet').toBeCloseTo(list!.width, 0);
+  await deleteCards.click();
   await page.route(
     `**/api/v1/decks/${id}/cards/deletions`,
     async (route) => {
@@ -2905,8 +3035,22 @@ test('the Account daily allowance updates the deck pill and survives a reload', 
   await expect(ten).toBeChecked();
   await expect(save).toHaveCount(0);
   await page.getByText('20 per day', { exact: true }).click();
+  const readyFill = await save.evaluate((button) => getComputedStyle(button).backgroundColor);
+  let releaseSave!: () => void;
+  const heldSave = new Promise<void>((resolve) => {
+    releaseSave = resolve;
+  });
+  await page.route('**/api/v1/me/study-settings', async (route) => {
+    await heldSave;
+    await route.continue();
+  });
   await save.press('Enter');
+  const saving = page.getByRole('button', { name: 'Saving…', exact: true });
+  await expect(saving).toHaveCSS('opacity', '0.45');
+  await expect(saving).toHaveCSS('background-color', readyFill);
+  releaseSave();
   await expect(page.getByText('Daily limit saved.')).toBeVisible();
+  await page.unroute('**/api/v1/me/study-settings');
   await expect(save).toHaveCount(0);
   await expect(twenty).toBeFocused();
   await page.getByRole('navigation', { name: 'Your workspace' }).getByRole('link', { name: 'Library' }).click();
@@ -3171,7 +3315,7 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
   const remove = sheet.getByRole('button', { name: 'Delete', exact: true });
   const confirm = page.getByRole('region', { name: 'Delete card?' });
   await remove.press('Enter');
-  await expect(confirm.getByText('This removes the card and its review progress.')).toBeVisible();
+  await expect(confirm.getByText('This removes the card and its study progress.')).toBeVisible();
   await expect(confirm.getByText('You can restore this from Recently deleted for 24 hours.')).toBeVisible();
   const keep = confirm.getByRole('button', { name: 'Keep', exact: true });
   const deleteCard = confirm.getByRole('button', { name: 'Delete', exact: true });
@@ -3231,6 +3375,7 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
     .getByRole('dialog', { name: 'Fourth question' })
     .getByRole('button', { name: 'Delete', exact: true })
     .press('Enter');
+  await expect(keep).toBeFocused();
   await confirm.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
   await expect(fourthRow).toHaveCount(0);
   await expect(thirdRow).toBeFocused();
@@ -3764,7 +3909,7 @@ test('deck settings protect a name and a delete confirmation from a newer rename
   await settings.click();
   await page.getByRole('region', { name: 'Delete deck', exact: true }).getByRole('button', { name: 'Delete' }).click();
   const confirmation = page.getByRole('region', { name: 'Delete deck?' });
-  await expect(confirmation.getByText('This removes the deck, its cards, and review history.')).toBeVisible();
+  await expect(confirmation.getByText('This removes the deck, its cards, and study progress.')).toBeVisible();
   await rename('Life science');
   await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
 
@@ -3826,90 +3971,32 @@ test('wide empty deck settings sit beside the first-card actions', async ({ page
   expect(closedSettings!.x + closedSettings!.width).toBeCloseTo(closedPaste!.x + closedPaste!.width, 0);
 });
 
-test('the More actions menu opens clear of the phone tab bar under a long deck title', async ({ page, pilot }) => {
-  const id = await seedDeckCards(page, pilot.origin, 'Philippine geography and history exam reviewer set', [
+test('the More actions sheet shows every action on the smallest phone under a long deck title', async ({
+  page,
+  pilot,
+}) => {
+  const title = 'Philippine geography and history exam reviewer set';
+  const id = await seedDeckCards(page, pilot.origin, title, [
     { question: 'What is a strait?', answer: 'A narrow waterway.' },
   ]);
-  await page.route(
-    (url) => url.pathname === `/api/v1/decks/${id}/cards`,
-    async (route) => {
-      const response = await route.fetch();
-      const data = await response.json();
-      await route.fulfill({
-        response,
-        json: { ...data, progress: { ...data.progress, dueCards: 1 }, dueCardIds: [data.items[0].id] },
-      });
-    },
-  );
-  await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto(`/library/decks/${id}`);
-  await page.getByRole('button', { name: 'More actions', exact: true }).click();
-  const menu = page.locator('.deck-more-menu');
-  const lastItem = menu.getByRole('button', { name: 'Deck settings', exact: true });
-  const tabBar = page.getByRole('navigation', { name: 'Your workspace' });
-  const endsAboveTabBar = async (target: Locator) => {
-    const [bounds, bar] = await Promise.all([target.boundingBox(), tabBar.boundingBox()]);
-    return bounds!.y + bounds!.height <= bar!.y;
-  };
-  await expect.poll(() => endsAboveTabBar(menu)).toBe(true);
-  await lastItem.scrollIntoViewIfNeeded();
-  await expect.poll(() => endsAboveTabBar(lastItem)).toBe(true);
-  await page.setViewportSize({ width: 320, height: 560 });
-  await expect.poll(() => endsAboveTabBar(menu)).toBe(true);
-  await lastItem.click();
-  await expect(page.getByRole('dialog', { name: 'Deck settings' })).toBeVisible();
-});
-
-test('on a long deck the More actions menu moves the page instead of shrinking', async ({ page, pilot }) => {
-  const id = await seedTwentyCardDeck(page, pilot.origin, 'Philippine geography and history exam reviewer set');
-  await page.route(
-    (url) => url.pathname === `/api/v1/decks/${id}/cards`,
-    async (route) => {
-      const response = await route.fetch();
-      const data = await response.json();
-      await route.fulfill({
-        response,
-        json: { ...data, progress: { ...data.progress, dueCards: 1 }, dueCardIds: [data.items[0].id] },
-      });
-    },
-  );
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto(`/library/decks/${id}`);
   const more = page.getByRole('button', { name: 'More actions', exact: true });
-  const menu = page.locator('.deck-more-menu');
-  const tabBar = page.getByRole('navigation', { name: 'Your workspace' });
   await more.click();
-  const menuFits = () =>
-    menu.evaluate((list) => {
-      const bar = document.querySelector('nav[aria-label="Your workspace"]')!.getBoundingClientRect();
-      return list.scrollHeight <= list.clientHeight && list.getBoundingClientRect().bottom <= bar.top;
-    });
-  await expect.poll(menuFits).toBe(true);
-  await expect(tabBar).toBeVisible();
+  const sheet = page.getByRole('dialog', { name: title, exact: true });
+  await expect(sheet.getByText('1 card', { exact: true })).toBeVisible();
+  for (const name of ['Focus practice', 'Select cards', 'Deck settings']) {
+    await expect(sheet.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
   await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(more).toBeFocused();
 
-  await page.setViewportSize({ width: 360, height: 400 });
-  await scrollPageTo(page, 300);
   await more.click();
-  await expect(menu).toBeVisible();
-  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(300);
-});
-
-test('the More actions menu ends above an open keyboard while Search keeps focus', async ({ page, pilot }) => {
-  const id = await seedTwentyCardDeck(page, pilot.origin, 'Philippine geography');
-  await page.setViewportSize({ width: 390, height: 763 });
-  await page.goto(`/library/decks/${id}`);
-  await page.getByRole('button', { name: 'Search cards', exact: true }).click();
-  const field = page.getByRole('searchbox', { name: 'Search cards' });
-  await expect(field).toBeFocused();
-  await showKeyboard(page, { top: 0, height: 300 });
-  await page.getByRole('button', { name: 'More actions', exact: true }).dispatchEvent('click');
-  const menu = page.locator('.deck-more-menu');
-  await expect(menu).toBeVisible();
-  await expect
-    .poll(() => menu.evaluate((list) => Math.round(list.getBoundingClientRect().bottom)))
-    .toBeLessThanOrEqual(300);
-  await expect(field).toBeFocused();
+  await sheet.getByRole('button', { name: 'Deck settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Deck settings' });
+  await settings.getByRole('button', { name: 'Close deck settings' }).click();
+  await expect(more).toBeFocused();
 });
 
 test('fast typing in a loaded deck narrows the cards without asking the server, and Back shows every card', async ({
@@ -3956,9 +4043,7 @@ test('phone search keeps More actions beside the field so matching cards can be 
   const more = page.getByRole('button', { name: 'More actions', exact: true });
   const selectCards = page.getByRole('button', { name: 'Select cards', exact: true });
   await more.click();
-  const [moreAt600, selectAt600] = await Promise.all([more.boundingBox(), selectCards.boundingBox()]);
-  expect(selectAt600!.x - moreAt600!.x).toBeGreaterThanOrEqual(0);
-  expect(selectAt600!.x - moreAt600!.x).toBeLessThanOrEqual(8);
+  await expect(selectCards).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(more).toBeFocused();
 
@@ -3978,9 +4063,6 @@ test('phone search keeps More actions beside the field so matching cards can be 
   expect(moreBox!.x).toBeGreaterThan(fieldBox!.x + fieldBox!.width);
   expect(cancelBox!.x).toBeGreaterThan(moreBox!.x + moreBox!.width);
   await more.click();
-  const selectBox = (await selectCards.boundingBox())!;
-  expect(selectBox.x).toBeGreaterThanOrEqual(0);
-  expect(selectBox.x + selectBox.width).toBeLessThanOrEqual(320 - 16);
   await selectCards.click();
   const selection = page.getByRole('dialog', { name: 'Select cards', exact: true });
   await expect(selection.getByRole('checkbox', { name: /Select all 1 matching card/ })).toBeVisible();
@@ -4059,17 +4141,9 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
         await page.getByRole('button', { name: 'Select cards', exact: true }).click();
         const selection = page.getByRole('dialog', { name: 'Select cards', exact: true });
         const close = selection.getByRole('button', { name: 'Close selection', exact: true });
-        const [target, circle, title] = await Promise.all([
-          close.boundingBox(),
-          close.locator(':scope > span').boundingBox(),
-          selection.getByRole('heading').boundingBox(),
-        ]);
+        const [target, title] = await Promise.all([close.boundingBox(), selection.getByRole('heading').boundingBox()]);
         expect(target!.width).toBe(48);
         expect(target!.height).toBe(48);
-        expect(circle!.width).toBe(34);
-        expect(circle!.height).toBe(34);
-        expect(circle!.x - target!.x).toBeCloseTo(7);
-        expect(circle!.y - target!.y).toBeCloseTo(7);
         expect(target!.x).toBeGreaterThanOrEqual(title!.x + title!.width);
         await expect(close).toBeInViewport({ ratio: 1 });
         await close.click({ position: { x: 24, y: 3 } });
@@ -4162,6 +4236,7 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
           await remove.press('Enter');
           const confirmation = page.getByRole('region', { name: 'Delete card?' });
           await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
+          await expect(page.getByRole('button', { name: 'Edit card', exact: true })).toBeHidden();
           const visibleAnswer = (await answer.boundingBox())!;
           expect((await confirmation.boundingBox())!.y).toBeGreaterThanOrEqual(visibleAnswer.y + visibleAnswer.height);
           await page.keyboard.press('Escape');
@@ -4248,6 +4323,8 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
           const name = (await page.getByLabel('Name', { exact: true }).boundingBox())!;
           const cards = (await page.getByLabel('Questions and answers', { exact: true }).boundingBox())!;
           expect(cards.x).toBeGreaterThan(name.x + name.width);
+          const create = (await page.getByRole('button', { name: 'Create', exact: true }).boundingBox())!;
+          expect(create.x + create.width).toBeCloseTo(cards.x + cards.width, 0);
           const current = page.getByRole('list', { name: 'Steps' }).locator('[aria-current="step"]');
           await page.getByLabel('Questions and answers', { exact: true }).focus();
           await expect(current).toHaveText('2Add cards');
@@ -5226,7 +5303,7 @@ test('a deck with paused reviews stays in Library and its reviews come back afte
   await expect(page.getByRole('heading', { name: 'No cards to review yet' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Continue', exact: true })).toHaveCount(0);
   await page.goto('/library');
-  await expect(page.getByText('No active decks. Resume one from Paused, or create a deck.')).toBeVisible();
+  await expect(page.getByText('Resume one from Paused, or create a deck.')).toBeVisible();
   await page.getByRole('button', { name: 'Review status: Active' }).click();
   await page.getByRole('button', { name: 'Paused 1' }).click();
   await expect(page.getByRole('link', { name: 'Open Finished exam' })).toHaveAccessibleDescription(/paused/);

@@ -1,29 +1,43 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { DeckMoreMenu } from './DeckMoreMenu';
 
-const settings = { id: 'deck-settings', open: false, onToggle: vi.fn() };
-
-it('starts card selection from the menu button so focus can return there', () => {
-  const onSelectCards = vi.fn();
-  render(<DeckMoreMenu onSelectCards={onSelectCards} settings={settings} />);
+function openMenu(onSelectCards = vi.fn()) {
+  const settingsButton = { current: null as HTMLButtonElement | null };
+  render(
+    <DeckMoreMenu
+      title="Cell Biology"
+      detail="3 cards"
+      onFocusPractice={vi.fn()}
+      onSelectCards={onSelectCards}
+      onOpenSettings={vi.fn()}
+      settingsButton={settingsButton}
+    />,
+  );
   const trigger = screen.getByRole('button', { name: 'More actions' });
-
   fireEvent.click(trigger);
-  fireEvent.click(screen.getByRole('button', { name: 'Select cards' }));
+  return { trigger, settingsButton, sheet: screen.getByRole('dialog', { name: 'Cell Biology' }) };
+}
+
+it('names the deck, explains each action and starts card selection from the menu button', () => {
+  const onSelectCards = vi.fn();
+  const { trigger, sheet } = openMenu(onSelectCards);
+  expect(within(sheet).getByText('3 cards')).toBeDefined();
+  expect(within(sheet).getByText('Practice only. Your schedule won’t change.')).toBeDefined();
+  expect(within(sheet).getByText('Name, reviews and delete')).toBeDefined();
+
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Select cards' }));
 
   expect(onSelectCards).toHaveBeenCalledExactlyOnceWith(trigger);
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('closes on Escape and keeps the settings button reference on the menu button', () => {
-  const settingsButton = { current: null as HTMLButtonElement | null };
-  render(<DeckMoreMenu onSelectCards={vi.fn()} settings={settings} settingsButton={settingsButton} />);
-  const trigger = screen.getByRole('button', { name: 'More actions' });
+it('returns focus to the menu button, which is also the settings button, when it closes', async () => {
+  const { trigger, settingsButton, sheet } = openMenu();
 
-  fireEvent.click(trigger);
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Deck settings' }), { key: 'Escape' });
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Close more actions' }));
 
-  expect(trigger.getAttribute('aria-expanded')).toBe('false');
-  expect(document.activeElement).toBe(trigger);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
   expect(settingsButton.current).toBe(trigger);
 });

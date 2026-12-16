@@ -30,7 +30,7 @@ export function cardExtras(card: DeckCard): CardExtra[] {
   return extras;
 }
 
-const cardText = 'text-section whitespace-pre-wrap wrap-anywhere @min-[34rem]/preview:text-[1.5rem]';
+const cardText = 'text-section whitespace-pre-wrap wrap-anywhere @min-[34rem]/preview:text-title-sm';
 
 type CardPreviewProps = {
   card: DeckCard;
@@ -52,7 +52,7 @@ export function CardPreview({
   return (
     <div className="@container/preview">
       {due && (
-        <p className="mb-2 flex items-center gap-1.5 text-support font-semibold text-due">
+        <p className="mb-2 flex items-center gap-1.5 text-label font-semibold">
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-due" /> Due today
         </p>
       )}
@@ -60,9 +60,7 @@ export function CardPreview({
         {card.question}
       </h2>
       <div className={`mt-4 rounded-control px-4 pt-3.5 pb-4 ${savedSet ? 'bg-saved-set-soft' : 'bg-accent-soft'}`}>
-        <span
-          className={`status-pill-compact inline-flex bg-surface text-caption font-bold ${savedSet ? 'text-saved-set' : 'text-accent'}`}
-        >
+        <span className={`status-label inline-flex bg-surface ${savedSet ? 'text-saved-set' : 'text-accent'}`}>
           Answer
         </span>
         <p className={`mt-2 ${cardText} font-bold ${savedSet ? 'text-ink' : 'text-accent-strong'}`}>{card.answer}</p>

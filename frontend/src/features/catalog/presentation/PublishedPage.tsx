@@ -1,10 +1,13 @@
+import { BookOpen } from 'lucide-react';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { ChevronLeft } from 'lucide-react';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { Link, useLocation, useNavigationType, useOutletContext, useSearchParams } from 'react-router';
+import { useLocation, useNavigationType, useOutletContext, useSearchParams } from 'react-router';
 import { PUBLISHED_PATH, setPath } from '../../../shared/navigation/paths';
 import { OPENED_FROM_PUBLISHED } from '../../../shared/navigation/routeState';
+import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
+import { MessageCard } from '../../../shared/ui/MessageCard';
 import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
+import { NavigationLink } from '../../../shared/ui/NavigationLink';
 import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
 import { FocusRequestContext, InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
@@ -236,14 +239,14 @@ export function PublishedPage() {
       headingIcon={subjectHeading && <ReviewerSubjectIcon subject={subjectHeading} />}
       aboveTitle={
         subjectHeading && (
-          <Link
+          <NavigationLink
             to={collectionPath}
-            className="pressable header-link -ml-2"
+            back
+            className="-ml-2"
             onClick={() => setLastOpenedSubject(subjectHeading)}
           >
-            <ChevronLeft aria-hidden="true" />
             Reviewers
-          </Link>
+          </NavigationLink>
         )
       }
       focusHeading={!returning && !restoreSubject && navigationType !== 'REPLACE' && !typing}
@@ -258,12 +261,12 @@ export function PublishedPage() {
         </WhenSlow>
       )}
       {catalog.isError && !hasCatalog && (
-        <InlineRetryPanel message="Reviewers couldn’t load." onRetry={() => void catalog.refetch()} />
+        <LoadProblemCard title="Reviewers couldn’t load" onRetry={() => void catalog.refetch()} />
       )}
       {hasCatalog && subjects.length === 0 && (
-        <p className="screen-enter text-muted">
-          No reviewers are available yet. Create a deck in Library to study your own cards.
-        </p>
+        <MessageCard className="screen-enter" icon={BookOpen} title="No reviewers yet">
+          Create a deck in Library to study your own cards.
+        </MessageCard>
       )}
       {view.panes && (
         <BrowseSubjectPanes
@@ -315,7 +318,7 @@ export function PublishedPage() {
           onRestoreFocus={restoreTopic}
         />
       )}
-      {view.noStackedMatch && <SearchResultStatus>No matching subjects.</SearchResultStatus>}
+      {view.noStackedMatch && <SearchResultStatus>No subjects match your search.</SearchResultStatus>}
     </WorkspacePage>
   );
 }
@@ -490,11 +493,19 @@ function SubjectTopics({
       {items.length === 0 &&
         !topics.isError &&
         (search ? (
-          <SearchResultStatus>No matching topics.</SearchResultStatus>
+          <SearchResultStatus>No topics match your search.</SearchResultStatus>
         ) : (
-          <output className="block text-muted">No matching topics.</output>
+          <MessageCard icon={BookOpen} title="No topics here yet" />
         ))}
-      {topics.isError && (
+      {topics.isError && items.length === 0 && (
+        <LoadProblemCard
+          className="mt-3"
+          title="Topics couldn’t load"
+          onRetry={() => void topics.refetch()}
+          retrying={topics.isFetching}
+        />
+      )}
+      {topics.isError && items.length > 0 && (
         <InlineRetryPanel
           className="mt-3"
           message="Topics couldn’t load."

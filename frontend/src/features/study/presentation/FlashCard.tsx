@@ -45,11 +45,11 @@ type FlashCardProps = {
 const sideSwitch = 'pressable rounded-full text-label font-semibold pointer-coarse:active:transform-none!';
 
 const sideText =
-  'mx-auto w-full max-w-lg text-title font-bold tracking-tight text-center text-balance whitespace-pre-wrap outline-none sm:text-[2rem] sm:leading-tight';
+  'mx-auto w-full max-w-lg text-title font-bold tracking-tight text-center text-balance whitespace-pre-wrap outline-none';
 
 // Longer saved answers step down on short phones, so the ratings stay on screen for typical cards.
 const LONG_ANSWER_LENGTH = 60;
-const compactLongAnswer = `${sideText} short-phone:text-section short-phone:leading-tight`;
+const compactLongAnswer = `${sideText} short-phone:text-section`;
 const REVEALED_CARD_GAP = 18;
 const MINIMUM_GAP_FOR_EXPANSION = 40;
 const FITTED_ANSWER_SIZE = '--review-fitted-answer-size';
@@ -67,7 +67,7 @@ const REFERENCE_TYPE_SIZES = [
   { rem: 1.5, maxLines: 8 },
   { rem: 1.25, maxLines: Infinity },
 ];
-const WIDE_REFERENCE_TYPE_SIZES = [2, 1.875, 1.75, 1.625, 1.5, 1.375].map((rem) => ({ rem, maxLines: Infinity }));
+const WIDE_REFERENCE_TYPE_SIZES = [1.75, 1.625, 1.5, 1.375].map((rem) => ({ rem, maxLines: Infinity }));
 const RESPONSE_TYPE_SIZES = [
   { rem: 1.25, maxLines: 2 },
   { rem: 1.125, maxLines: 8 },
@@ -82,7 +82,7 @@ const WIDE_RESPONSE_TYPE_SIZES = [
 // Paragraph-length text reads better left-aligned at reading size than as a centered heading.
 const PARAGRAPH_LENGTH = 200;
 const paragraphText =
-  'mx-auto w-full max-w-xl text-left text-lg/normal font-medium text-pretty whitespace-pre-wrap outline-none sm:text-section sm:leading-normal';
+  'mx-auto w-full max-w-xl text-left text-body/normal font-medium text-pretty whitespace-pre-wrap outline-none sm:text-section sm:leading-normal';
 
 const isParagraph = (text: string) => text.trim().length > PARAGRAPH_LENGTH;
 
@@ -452,7 +452,7 @@ export function FlashCard({
               The 3D turn stuttered on an iPhone in Review and Focus practice (December 11, 2026). */}
           <div
             data-card-frame
-            className={`grid flex-1 transition-transform duration-(--card-flip) ease-card-flip ${showingBack ? 'rotate-y-180' : 'rotate-y-0'}`}
+            className={`grid flex-1 transition-transform duration-(--card-flip) ease-smooth ${showingBack ? 'rotate-y-180' : 'rotate-y-0'}`}
           >
             <CardSide
               label="Question"

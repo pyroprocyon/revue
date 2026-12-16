@@ -16,22 +16,21 @@ export function TodayReviewCard({ kind, title, detail, to, action, children }: R
   const topicId = useId();
   const continuing = kind === 'continue';
   const Icon = continuing ? Play : Clock3;
-  const iconColor = continuing ? 'bg-accent-soft text-accent' : 'bg-saved-set-soft text-saved-set';
 
   return (
     <section aria-labelledby={headingId} className="@container rounded-card pearl-card p-3 sm:p-4">
       <div className="grid min-w-0 gap-3 @min-[34rem]:grid-cols-[minmax(0,1fr)_14rem] @min-[34rem]:items-center">
         <div className="flex min-w-0 items-center gap-3">
-          <span className={`collection-icon ${iconColor}`}>
+          <span className="collection-icon bg-accent-soft text-accent">
             <Icon aria-hidden="true" className="size-[1.125rem]" />
           </span>
           <div className="grid min-w-0 gap-0.5">
-            <h2 id={headingId} className="text-support font-semibold text-muted">
+            <h2 id={headingId} className="text-label font-semibold text-muted">
               {continuing ? 'Continue review' : upNextLabel}
             </h2>
             <div id={topicId} className="grid min-w-0 gap-0.5">
               <StudyTopicTitle title={title} />
-              <p className="text-support text-muted">{detail}</p>
+              <p className="text-label text-muted">{detail}</p>
             </div>
           </div>
         </div>
@@ -40,7 +39,6 @@ export function TodayReviewCard({ kind, title, detail, to, action, children }: R
           descriptionId={topicId}
           action={action}
           className="w-full @min-[34rem]:px-4"
-          continuing={continuing}
           adaptiveArrow
         />
       </div>

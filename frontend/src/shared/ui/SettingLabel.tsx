@@ -4,7 +4,7 @@ type LabelProps = Readonly<Pick<ComponentProps<'p'>, 'id' | 'children'>>;
 
 export function SettingTitle({ id, children }: LabelProps) {
   return (
-    <h2 id={id} className="text-lg/6 font-bold">
+    <h2 id={id} className="text-body font-bold">
       {children}
     </h2>
   );
@@ -12,12 +12,12 @@ export function SettingTitle({ id, children }: LabelProps) {
 
 export function SettingHint({ id, children }: LabelProps) {
   return (
-    <p id={id} className="mt-1 text-support text-muted">
+    <p id={id} className="mt-1 text-label text-muted">
       {children}
     </p>
   );
 }
 
 export function SettingActions({ children }: Readonly<Pick<ComponentProps<'div'>, 'children'>>) {
-  return <div className="mt-3 flex flex-wrap justify-end gap-2 [&>button]:px-[min(1rem,16px)]">{children}</div>;
+  return <div className="mt-3 flex flex-wrap justify-end gap-2">{children}</div>;
 }

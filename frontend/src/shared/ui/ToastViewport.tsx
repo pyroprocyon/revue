@@ -2,11 +2,13 @@ import './toast-viewport.css';
 import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X } from 'lucide-react';
 import { useCallback, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { IconButton, roundIconButton } from './IconButton';
+import { IconButton } from './IconButton';
 import type { ToastEntry, ToastMessage } from './toast';
 
 const icons = { success: CircleCheck, info: Info, warning: TriangleAlert, error: CircleAlert, pending: LoaderCircle };
-const TOAST_FADE_OUT_MS = 110;
+const TOAST_LEAVE_MS = 200;
+const ENTER_DISTANCE_PX = 20;
+const LEAVE_DISTANCE_PX = 12;
 
 export default function ToastViewport({
   entries,
@@ -66,28 +68,31 @@ function ToastSurface({
   useLayoutEffect(() => {
     const element = surface.current;
     if (!parent || !element?.animate) return;
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const frames = reduceMotion
-      ? [{ opacity: 0 }, { opacity: 1 }]
-      : [
-          { opacity: 0, transform: 'scale(0.97)' },
-          { opacity: 1, transform: 'scale(1)' },
-        ];
-    const entrance = element.animate(frames, {
-      duration: reduceMotion ? 100 : 180,
-      easing: getComputedStyle(element).getPropertyValue('--ease-enter').trim() || 'ease-out',
-      fill: 'backwards',
-    });
-    return () => entrance.cancel();
+    const fade = element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    const slide = prefersReducedMotion()
+      ? null
+      : element.animate([{ transform: towardNearestEdge(element, ENTER_DISTANCE_PX) }, { transform: 'none' }], {
+          duration: 420,
+          easing: getComputedStyle(element).getPropertyValue('--ease-bouncy').trim() || 'ease-out',
+        });
+    return () => {
+      fade.cancel();
+      slide?.cancel();
+    };
   }, [entry.id, parent]);
   useLayoutEffect(() => {
-    if (!parent || expiresAt === undefined) return;
-    const fade = surface.current?.animate?.([{ opacity: 1 }, { opacity: 0 }], {
-      duration: TOAST_FADE_OUT_MS,
-      delay: expiresAt - performance.now() - TOAST_FADE_OUT_MS,
+    const element = surface.current;
+    if (!parent || expiresAt === undefined || !element?.animate) return;
+    const leaving = prefersReducedMotion()
+      ? { opacity: 0 }
+      : { opacity: 0, transform: towardNearestEdge(element, LEAVE_DISTANCE_PX) };
+    const exit = element.animate([{ opacity: 1 }, leaving], {
+      duration: TOAST_LEAVE_MS,
+      delay: expiresAt - performance.now() - TOAST_LEAVE_MS,
+      easing: 'ease-in',
       fill: 'forwards',
     });
-    return () => fade?.cancel();
+    return () => exit.cancel();
   }, [expiresAt, parent]);
   useLayoutEffect(() => {
     if (!parent) return;
@@ -168,7 +173,7 @@ function ToastSurface({
       <IconButton
         label="Dismiss notification"
         aria-describedby={detail ? `${titleId} ${detailId}` : titleId}
-        className={`toast-dismiss ${roundIconButton}`}
+        className="toast-dismiss"
         onClick={() => {
           entry.dismiss();
           entry.message.onUserDismiss?.();
@@ -178,6 +183,16 @@ function ToastSurface({
       </IconButton>
     </div>
   );
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function towardNearestEdge(element: HTMLElement, distance: number) {
+  const { top, bottom } = element.getBoundingClientRect();
+  const nearBottom = top + bottom > window.innerHeight;
+  return `translateY(${nearBottom ? distance : -distance}px)`;
 }
 
 function openDialog() {

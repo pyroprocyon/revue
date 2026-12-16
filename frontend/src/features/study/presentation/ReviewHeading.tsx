@@ -4,7 +4,7 @@ import { TODAY_PATH } from '../../../shared/navigation/paths';
 import { NavigationLink } from '../../../shared/ui/NavigationLink';
 
 const titleColumn = 'min-w-0 flex-[1_1_8rem]';
-const sessionTitleType = 'text-lg leading-tight font-bold sm:text-section';
+const sessionTitleType = 'text-body font-bold sm:text-section';
 const sessionTitle = `${sessionTitleType} wrap-anywhere`;
 const trialTitle = `${sessionTitleType} truncate`;
 
@@ -21,7 +21,7 @@ export function StudySessionHeading(heading: StudySessionHeadingProps) {
       {kind === 'trial' ? (
         <div className={titleColumn}>
           <p className={trialTitle}>{title}</p>
-          <p className="mt-1 text-support text-muted">{heading.subtitle}</p>
+          <p className="mt-1 text-label text-muted">{heading.subtitle}</p>
         </div>
       ) : (
         <h1 className={kind === 'loading' ? pageTitle : `${titleColumn} ${sessionTitle}`}>{title}</h1>

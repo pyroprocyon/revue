@@ -1,3 +1,5 @@
+import { MessageCard } from '../../../shared/ui/MessageCard';
+import { BookOpen } from 'lucide-react';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useDueCounts } from '../../../shared/product/dueCounts';
@@ -209,7 +211,9 @@ export function SavedSets({
       {paginated ? 'No saved reviewers on this page match your search.' : 'No saved reviewers match your search.'}
     </SearchResultStatus>
   ) : (
-    <output>{emptyShelfMessage(group, paginated)}</output>
+    <output className="block">
+      <MessageCard icon={BookOpen} heading="p" title={emptyShelfMessage(group, paginated)} />
+    </output>
   );
   const results = items.length ? (
     <>
@@ -300,6 +304,6 @@ export function SavedSets({
 }
 
 function emptyShelfMessage(group: ReviewGroup, paginated: boolean) {
-  if (paginated) return 'No more saved reviewers.';
-  return `No ${group} saved reviewers.`;
+  if (paginated) return 'No more saved reviewers';
+  return `No ${group} saved reviewers`;
 }

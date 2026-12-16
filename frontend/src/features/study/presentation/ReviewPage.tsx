@@ -1,3 +1,4 @@
+import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import './study-page.css';
 import './review-result.css';
 import { pageTitle } from '../../../shared/ui/LayoutParts';
@@ -19,16 +20,15 @@ import { SavedCard } from './SavedCard';
 import { rememberReview, forgetReview } from './pausedReview';
 import { RatingButtons } from './RatingButtons';
 import type { Rating } from './ratings';
-import { countDueCards, nextReviewText, reviewAction, statusPanel } from './reviewPresentation';
+import { countDueCards, nextReviewText, reviewAction } from './reviewPresentation';
 import { ReviewHeading } from './ReviewHeading';
 import { StudyEmptyStateContent } from './StudyEmptyStateContent';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
 import { StudyTopicAction, StudyTopicTitle, upNextLabel } from './StudyHandoffParts';
 import { REVIEW_BATCH_SIZE } from '../../../shared/product/studyRules';
-import { InlineWarning } from '../../../shared/ui/InlineWarning';
-import { ReadActionButton, ReadProblemMessage } from '../../../shared/ui/InlineRetryPanel';
+import { InlineWarning, ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { cardNoun } from '../../../shared/ui/cardCount';
-import { accountLink, indigoGlassButton, neutralGlassSurface, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { TODAY_PATH, isReviewTopic, reviewTopicPath } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { TODAY_JUST_READ } from '../../../shared/navigation/routeState';
@@ -104,11 +104,7 @@ function LoadBatch({
       </WhenSlow>
     );
   } else if (query.isError) {
-    feedback = (
-      <div className={statusPanel}>
-        <QueueError error={query.error} retry={() => void query.refetch()} busy={query.isFetching} />
-      </div>
-    );
+    feedback = <QueueError error={query.error} retry={() => void query.refetch()} busy={query.isFetching} />;
   } else {
     return (
       <NoCardsReady
@@ -253,9 +249,7 @@ function ReviewBatch({ cards, finishing, onFinish, onConfirmed }: Readonly<{ car
           if (status === 'unknown')
             return (
               <div className="p-4 text-left">
-                <p role="alert">
-                  <InlineWarning>We couldn’t confirm your rating. Retry to check and save it safely.</InlineWarning>
-                </p>
+                <ProblemMessage>We couldn’t confirm your rating. Retry to check and save it safely.</ProblemMessage>
                 <button
                   ref={retryButton}
                   type="button"
@@ -266,7 +260,7 @@ function ReviewBatch({ cards, finishing, onFinish, onConfirmed }: Readonly<{ car
                 >
                   Retry rating
                 </button>
-                <p className="mt-3 text-support text-muted">
+                <p className="mt-3 text-label text-muted">
                   If you leave, Today will check what’s saved when you return.
                 </p>
               </div>
@@ -420,7 +414,7 @@ function ReviewCompletionSummary({ count, status }: Readonly<{ count: number; st
         </span>
       )}
       <div className="min-w-0 wrap-anywhere">
-        {celebrated && <h1 className={`mb-1 ${pageTitle} sm:text-title-lg`}>Nice work!</h1>}
+        {celebrated && <h1 className={`mb-1 ${pageTitle} lg:text-title-lg`}>Nice work!</h1>}
         <CountHeading
           {...heading}
           className={celebrated ? 'text-body font-medium outline-none' : 'text-title font-bold outline-none'}
@@ -452,7 +446,7 @@ function ReviewHandoff({ topic, actionRef }: Readonly<{ topic: ReviewTopic; acti
   return (
     <section aria-labelledby={labelId} className="review-completion-next-panel">
       <div className="review-completion-topic">
-        <p id={labelId} className="text-support font-bold text-saved-set">
+        <p id={labelId} className="text-label font-bold text-accent">
           {upNextLabel}
         </p>
         <StudyTopicTitle as="h2" id={topicId} title={topic.title} className="mt-1" />
@@ -487,15 +481,19 @@ function CompletionActions({
   const actionFrame = useRef<HTMLDivElement>(null);
   useActionFrame(actionFrame);
   const group = hasNextTopic ? 'review-completion-footer' : 'review-completion-actions review-dock';
-  const batchBack = remaining > 0 ? secondaryButton : indigoGlassButton;
-  const back = hasNextTopic ? `${accountLink} ${neutralGlassSurface} max-w-full gap-2 border border-line` : batchBack;
+  const back = hasNextTopic || remaining > 0 ? `${secondaryButton} max-w-full` : indigoGlassButton;
   return (
-    <div ref={actionFrame} className={celebrated || hasNextTopic ? group : 'flex flex-wrap gap-3'}>
+    <div ref={actionFrame} className={celebrated || hasNextTopic ? group : 'flex flex-wrap justify-end gap-3'}>
       {hasNextTopic && (
-        <p className="text-support text-muted">
+        <p className="text-label text-muted">
           {dueElsewhere === 1 ? '1 card is due in another topic.' : `${dueElsewhere} cards are due in other topics.`}
         </p>
       )}
+      <Link ref={backRef} to={TODAY_PATH} state={TODAY_JUST_READ} className={back}>
+        {hasNextTopic && <ChevronLeft aria-hidden="true" className="size-5 shrink-0" />}
+        <span className="min-w-0 wrap-anywhere">Back to Today</span>
+        {celebrated && !hasNextTopic && <ArrowRight aria-hidden="true" className="size-5 shrink-0" />}
+      </Link>
       {remaining > 0 && (
         <button ref={actionRef} type="button" onClick={onContinue} className={indigoGlassButton}>
           <span className="min-w-0 wrap-anywhere">
@@ -504,11 +502,6 @@ function CompletionActions({
           <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
         </button>
       )}
-      <Link ref={backRef} to={TODAY_PATH} state={TODAY_JUST_READ} className={back}>
-        {hasNextTopic && <ChevronLeft aria-hidden="true" className="size-5 shrink-0" />}
-        <span className="min-w-0 wrap-anywhere">Back to Today</span>
-        {celebrated && !hasNextTopic && <ArrowRight aria-hidden="true" className="size-5 shrink-0" />}
-      </Link>
     </div>
   );
 }
@@ -522,10 +515,5 @@ function QueueError({ error, retry, busy }: Readonly<{ error: Error; retry: () =
   const { pathname } = useLocation();
   if (error instanceof ReviewFailure && error.kind === 'signed-out')
     return <SessionExpiredRedirect returnTo={pathname} />;
-  return (
-    <div>
-      <ReadProblemMessage>Your cards couldn’t load. Try again.</ReadProblemMessage>
-      <ReadActionButton onClick={retry} disabled={busy} className={`${indigoGlassButton} mt-4`} />
-    </div>
-  );
+  return <LoadProblemCard title="Your cards couldn’t load" onRetry={retry} retrying={busy} />;
 }

@@ -2,7 +2,7 @@ import './study-page.css';
 import { DisclosureChevron, disclosureRow } from '../../../shared/ui/Disclosure';
 import { rateTrial, startTrial, trialSummary } from '../domain/trialSession';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Flag } from 'lucide-react';
+import { Flag, BookOpen } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { PublicContentReader, PublicSet, TrialCard, TrialCards } from '../../catalog/application/publicContent';
@@ -21,7 +21,7 @@ import { LoadFailed } from '../../../shared/ui/LoadFailed';
 import { LoadingScreen, MessageScreen } from '../../../shared/ui/MessageScreen';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 import { PageLayout } from '../../../shared/ui/PageLayout';
-import { ActionRow } from '../../../shared/ui/LayoutParts';
+import { ButtonRow } from '../../../shared/ui/LayoutParts';
 import { StudyLayout } from '../../../shared/ui/StudyLayout';
 import { usePublicSession } from '../../../shared/navigation/publicSession';
 import { routeState } from '../../../shared/navigation/routeState';
@@ -88,10 +88,11 @@ function TrialEntry({
   if (trialCards.data.value === null) {
     return (
       <MessageScreen
-        title={`The ${TRIAL_CARD_COUNT}-card trial isn't available right now.`}
+        title={`The ${TRIAL_CARD_COUNT}-card trial isn’t available right now`}
+        icon={BookOpen}
         action={<SetLinks setKey={setKey} primary="back-to-set" />}
       >
-        <p>Choose another reviewer to try instead.</p>
+        Choose another reviewer to try instead.
       </MessageScreen>
     );
   }
@@ -171,12 +172,12 @@ function TrialFinished({ setKey, cards, ratings }: Readonly<TrialFinishedProps>)
         summary={
           <header className="trial-result-heading p-compact-gutter sm:p-6">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-saved-set shadow-control">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-saved-set shadow-raised">
                 <Flag aria-hidden="true" size={22} />
               </span>
               <h1
                 {...heading}
-                className="min-w-0 text-2xl leading-tight font-extrabold tracking-tight text-balance wrap-anywhere outline-none sm:text-title"
+                className="min-w-0 text-title-sm font-bold tracking-tight text-balance wrap-anywhere outline-none sm:text-title"
               >
                 You practiced {cards.length} cards.
               </h1>
@@ -186,7 +187,9 @@ function TrialFinished({ setKey, cards, ratings }: Readonly<TrialFinishedProps>)
         }
         actions={
           <div className="trial-result-actions border-t border-line px-compact-gutter py-3 sm:px-6">
-            <SetLinks setKey={setKey} primary={primaryLinkBySession[session]} last={lastLink} />
+            <ButtonRow>
+              <SetLinks setKey={setKey} primary={primaryLinkBySession[session]} last={lastLink} />
+            </ButtonRow>
           </div>
         }
       >
@@ -219,7 +222,7 @@ function ReviewTimingGroup({ when, cards, first }: Readonly<ReviewTimingGroupPro
       <summary className={`trial-timing-summary ${disclosureRow} gap-2 py-2 wrap-anywhere font-semibold`}>
         <span className="flex flex-wrap items-baseline gap-x-2">
           <span id={headingId}>{when}</span>
-          <span className="text-support text-muted">
+          <span className="text-label text-muted">
             {cards.length} {cardNoun(cards.length)}
           </span>
         </span>
@@ -244,7 +247,7 @@ function SummaryCardRow({ question, rating }: Readonly<{ question: string; ratin
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-label wrap-anywhere font-semibold text-ink">{question}</p>
-        <p className="mt-0.5 text-support">{RATINGS[rating].label}</p>
+        <p className="mt-0.5 text-label">{RATINGS[rating].label}</p>
       </div>
     </li>
   );
@@ -268,14 +271,14 @@ function SetLinks({
   const navigate = useNavigate();
   if (fromPublished) {
     return (
-      <ActionRow>
+      <>
         <button type="button" className={secondaryButton} onClick={() => void navigate(-1)}>
           View topic details
         </button>
         <button type="button" className={trialPrimaryButton} onClick={() => void navigate(-2)}>
           Browse reviewers
         </button>
-      </ActionRow>
+      </>
     );
   }
   const browse = (
@@ -292,5 +295,5 @@ function SetLinks({
       View topic details
     </Link>
   );
-  return <ActionRow>{last === 'details' ? [browse, details] : [details, browse]}</ActionRow>;
+  return last === 'details' ? [browse, details] : [details, browse];
 }

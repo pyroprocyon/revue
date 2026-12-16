@@ -681,7 +681,7 @@ test('reports cold mobile startup on simulated 3G', async ({ browser, pilot }, i
       name: 'Saved reviewer',
       path: reviewer.path,
       storage: reviewer.storage,
-      readySelector: '.deck-card-list [data-card-row]',
+      readySelector: '.content-list [data-card-row]',
     });
   }
 

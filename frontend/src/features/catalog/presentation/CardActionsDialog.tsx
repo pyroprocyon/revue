@@ -1,5 +1,5 @@
 import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
-import { InlineWarning } from '../../../shared/ui/InlineWarning';
+import { InlineWarning, ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { Pencil, SquareCheck, Trash2 } from 'lucide-react';
 import { memo, useCallback, useId, useRef, useState } from 'react';
@@ -33,7 +33,6 @@ export type CardActionOpening = { id: string | null; trigger: HTMLElement };
 type BaseActions = Readonly<{
   opening: CardActionOpening;
   onClose: () => void;
-  onEdit: (id: string) => void;
   onRemove: (ids: readonly string[]) => void;
 }>;
 
@@ -52,6 +51,7 @@ type DeckActions = Omit<BaseActions, 'onRemove'> &
 type PreviewActions = BaseActions &
   Readonly<{
     preview: true;
+    onEdit: (id: string) => void;
     cards: readonly CardActionItem[];
     matchingOnly?: boolean;
   }>;
@@ -169,6 +169,7 @@ type DialogProps = BaseActions &
   Readonly<{
     cards: readonly CardActionItem[];
     preview?: boolean;
+    onEdit?: (id: string) => void;
     writeState?: DeckWriteState;
     checkState?: CheckState;
     onCheck?: () => void;
@@ -196,7 +197,6 @@ function CardActionsDialog({
   const undoWindowId = useId();
   const startView = opening.id === null ? 'select' : 'menu';
   const [view, setView] = useState<'menu' | 'select' | 'confirm'>(startView);
-  const [from, setFrom] = useState<'menu' | 'select'>(startView);
   const [selected, setSelected] = useState(() => new Set(opening.id === null ? [] : [opening.id]));
   const restoreNoteId = preview ? '' : ` ${undoWindowId}`;
   const menuCard = cards.find((card) => card.id === opening.id);
@@ -212,21 +212,20 @@ function CardActionsDialog({
   const previewKeepLabel = single ? 'Keep card' : 'Keep cards';
   const keepLabel = preview ? previewKeepLabel : 'Keep';
   const deleteDescription = single
-    ? 'This removes the card and its review progress.'
-    : 'This removes the selected cards and their review progress.';
+    ? 'This removes the card and its study progress.'
+    : 'This removes the selected cards and their study progress.';
   const removeDescription = single
     ? 'This card will be left out of this import. You can undo this.'
     : 'These cards will be left out of this import. You can undo this.';
 
-  function confirm(source: 'menu' | 'select') {
-    setFrom(source);
+  function confirm() {
     onConfirmOpen?.();
     setView('confirm');
   }
 
   function back() {
     if (saving || checking) return;
-    if (view === 'confirm' && !blocked) setView(from);
+    if (view === 'confirm' && !blocked) setView('select');
     else onClose();
   }
 
@@ -248,7 +247,7 @@ function CardActionsDialog({
       onCloseGesture={onClose}
       saving={saving || checking}
     >
-      {view === 'menu' && (
+      {view === 'menu' && onEdit && (
         <>
           <h2 id={titleId} className="sr-only">
             Card actions
@@ -266,9 +265,9 @@ function CardActionsDialog({
               <ActionGroup>
                 <ActionRow
                   icon={Trash2}
-                  label={preview ? 'Remove from import' : 'Delete card'}
+                  label="Remove from import"
                   destructive
-                  onClick={() => (preview ? onRemove([menuCard.id]) : confirm('menu'))}
+                  onClick={() => onRemove([menuCard.id])}
                 />
               </ActionGroup>
             </>
@@ -287,7 +286,7 @@ function CardActionsDialog({
           onToggle={toggle}
           onSelectionChange={setSelected}
           onClose={onClose}
-          onConfirm={() => confirm('select')}
+          onConfirm={confirm}
         />
       )}
       {view === 'confirm' && (
@@ -305,6 +304,7 @@ function CardActionsDialog({
             disabled: saving || checking,
             onClick: back,
           }}
+          busy={saving || checking}
           confirmAction={
             <FocusKeepingButton
               unavailable={saving || blocked || targets.length !== selected.size || targets.length === 0}
@@ -362,7 +362,7 @@ function CardSelection({
           type="button"
           disabled={selectedCount === 0}
           onClick={onConfirm}
-          className={`${destructiveGlassOutlineButton} disabled:text-muted`}
+          className={destructiveGlassOutlineButton}
         >
           {actionLabel}
         </button>
@@ -396,7 +396,7 @@ const CardSelectionRow = memo(function CardSelectionRow({
 }>) {
   return (
     <label className={`${bulkSelectionRow} py-2`}>
-      <span className="min-w-0 text-body font-semibold wrap-anywhere">{questionOf(card)}</span>
+      <span className="min-w-0 wrap-anywhere">{questionOf(card)}</span>
       <SelectionCheckbox checked={checked} onChange={(value) => onToggle(card.id, value)} />
     </label>
   );
@@ -449,9 +449,9 @@ function CardDeletionProblem({
   }
   if (state?.status === 'failed' && state.reason === 'stale-card') {
     return (
-      <p role="alert" className="mb-3">
-        <InlineWarning>A selected card changed. Close this dialog and check the cards before deleting.</InlineWarning>
-      </p>
+      <ProblemMessage className="mb-3">
+        A selected card changed. Close this dialog and check the cards before deleting.
+      </ProblemMessage>
     );
   }
   return state && <DeckWriteProblem state={state} />;

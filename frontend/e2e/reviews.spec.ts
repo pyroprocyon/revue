@@ -294,7 +294,7 @@ test('review completion keeps one centered card and a focused exit while the nex
     await expect(summary).toHaveCSS('border-top-left-radius', '0px');
     await expect(summary).toHaveCSS('border-top-right-radius', '0px');
     const supportsSquircles = await page.evaluate(() => CSS.supports('corner-shape', 'squircle'));
-    await expect(completion).toHaveCSS('border-radius', supportsSquircles ? '40px' : '22px');
+    await expect(completion).toHaveCSS('border-radius', supportsSquircles ? '36px' : '20px');
     if (supportsSquircles) await expect(completion).toHaveCSS('corner-shape', 'superellipse(2)');
     await expect(back).toHaveCount(1);
     await back.focus();
@@ -345,6 +345,51 @@ test('review completion keeps one centered card and a focused exit while the nex
     }
   } finally {
     release();
+  }
+});
+
+test('the seven study days on Today stay apart on phones at 100%, 150% and 200% text', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'rhythm_learner' } }));
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      json: {
+        topics: [{ id: 'deck-1', title: 'Cell Biology', dueCards: 2 }],
+        studyDays: Array.from({ length: 7 }, (_, index) => ({ date: `2026-11-${11 + index}`, studied: index !== 2 })),
+        cards: [],
+        totalCards: 2,
+        availableCards: 2,
+        dueCards: 2,
+        newCards: 0,
+        nextReviewDate: null,
+      },
+    }),
+  );
+  await page.goto('/today');
+  const days = page.getByRole('list', { name: 'Recent study days' });
+  await expect(days.getByText('Today', { exact: true })).toBeVisible();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 763 });
+    for (const textSize of ['100%', '150%', '200%']) {
+      await page.evaluate((size) => (document.documentElement.style.fontSize = size), textSize);
+      const overlaps = await days.evaluate((list) => {
+        const boxes = [...list.querySelectorAll('.study-day')].flatMap((day) => {
+          const label = document.createRange();
+          label.selectNode(day.firstChild!);
+          return [label, day.querySelector('.study-marker')!].map((part) => part.getBoundingClientRect());
+        });
+        return boxes.flatMap((box, index) =>
+          boxes
+            .slice(index + 1)
+            .filter(
+              (other) =>
+                box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom,
+            ),
+        ).length;
+      });
+      expect(overlaps, `overlapping day labels or circles at ${width} px and ${textSize} text`).toBe(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
   }
 });
 
@@ -603,7 +648,8 @@ test('the card strip keeps a long position and the side switch on one row on pho
   for (const [width, height, answerSwitchText, questionSwitchText] of [
     [320, 568, 'Answer', 'Question'],
     [360, 740, 'Answer', 'Question'],
-    [375, 667, 'Back to answer', 'Back to question'],
+    [375, 667, 'Answer', 'Question'],
+    [390, 763, 'Back to answer', 'Back to question'],
   ] as const) {
     await page.setViewportSize({ width, height });
     await expect(answerStrip, `answer side at ${width} px`).toHaveCSS('height', '48px');
@@ -710,15 +756,13 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
         fade.currentTime = time;
         return Number(getComputedStyle(ratings).opacity);
       };
-      const opacity = { halfway: opacityAt(150), at300: opacityAt(300) };
+      const opacity = { at150: opacityAt(150), at200: opacityAt(200), at300: opacityAt(300) };
       fade.finish();
       return opacity;
     });
-    if (width === 320) expect(ratingsOpacity).toBeNull();
-    else {
-      expect(ratingsOpacity!.halfway).toBeLessThan(1);
-      expect(ratingsOpacity!.at300).toBe(1);
-    }
+    const fadeEnd = width === 320 ? 'at200' : 'at300';
+    expect(ratingsOpacity!.at150).toBeLessThan(1);
+    expect(ratingsOpacity![fadeEnd]).toBe(1);
     const revealedHeight = await settledCardHeight(rotatingCard);
     await expect(page.getByRole('heading', { name: 'Test answer', exact: true })).toBeFocused();
     if (textSize === '100%') {

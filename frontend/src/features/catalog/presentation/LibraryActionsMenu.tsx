@@ -1,8 +1,8 @@
+import { glassIconButton } from '../../../shared/ui/buttonStyles';
 import { Ellipsis, SquareCheck, Trash2 } from 'lucide-react';
 import { useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { RECENTLY_DELETED_PATH } from '../../../shared/navigation/paths';
-import { IconButton, roundIconButton } from '../../../shared/ui/IconButton';
-import { iconButtonSize, neutralGlassSurface } from '../../../shared/ui/buttonStyles';
+import { IconButton } from '../../../shared/ui/IconButton';
 import { useCloseWhenOutside } from '../../../shared/ui/useCloseWhenOutside';
 import { useWideLibrary } from '../../../shared/ui/useWideLibrary';
 import { ActionGroup, ActionRow, ActionRowLink } from './ActionRows';
@@ -74,14 +74,14 @@ export function LibraryActionsMenu({
       <IconButton
         label="Library actions"
         ref={trigger}
-        className={`library-actions-trigger ${roundIconButton} ${iconButtonSize} ${neutralGlassSurface} text-accent`}
+        className={glassIconButton}
         aria-haspopup={wide ? undefined : 'dialog'}
         aria-expanded={wide ? open : undefined}
         aria-controls={wide ? menuId : undefined}
         onClick={() => setOpen(!open)}
         onKeyDown={closeOnEscape}
       >
-        <Ellipsis aria-hidden="true" className="size-5" />
+        <Ellipsis aria-hidden="true" className="size-[min(1.25rem,24px)]" />
       </IconButton>
       {wide && (
         <div id={menuId} hidden={!open} className="library-actions-menu">

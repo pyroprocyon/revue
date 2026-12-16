@@ -1,6 +1,6 @@
 import { NativeDialog } from '../../../shared/ui/NativeDialog';
+import { NavigationButton } from '../../../shared/ui/NavigationLink';
 import { openAfterPrompt, openModalDialog } from '../../../shared/ui/openModalDialog';
-import { ChevronLeft } from 'lucide-react';
 import {
   createContext,
   useContext,
@@ -24,7 +24,6 @@ type CardScreenProps = {
   label: string;
   backLabel: string;
   onBack: () => void;
-  topAction?: ReactNode;
   formActionsInBar?: boolean;
   /** Changes when the screen switches between the card and a form, so focus moves with it. */
   view: string;
@@ -38,7 +37,6 @@ export function CardScreen({
   label,
   backLabel,
   onBack,
-  topAction,
   formActionsInBar = false,
   view,
   focusTarget,
@@ -92,22 +90,13 @@ export function CardScreen({
       }}
       className="workspace-sheet m-0 h-dvh outline-none max-h-none w-full max-w-none bg-page p-0 text-ink backdrop:bg-transparent open:flex open:flex-col"
     >
-      <div className="page-gutters flex shrink-0 flex-wrap items-center gap-action-gap border-b border-line pt-[calc(max(0.5rem,var(--reading-header-inset))_+_var(--page-top-gutter))] pb-2">
+      <div className="page-gutters flex shrink-0 flex-wrap items-center gap-2 border-b border-line pt-[calc(max(0.5rem,var(--reading-header-inset))_+_var(--page-top-gutter))] pb-2">
         {formActionsInBar ? (
           <div ref={setBarSlot} className="contents" />
         ) : (
-          <>
-            <button
-              type="button"
-              aria-label={`Back to ${backLabel.toLowerCase()}`}
-              onClick={onBack}
-              className="pressable header-link -ml-2"
-            >
-              <ChevronLeft aria-hidden="true" />
-              <span className="min-w-0 wrap-anywhere">{backLabel}</span>
-            </button>
-            {topAction && <div className="ml-auto">{topAction}</div>}
-          </>
+          <NavigationButton back aria-label={`Back to ${backLabel.toLowerCase()}`} onClick={onBack} className="-ml-2">
+            {backLabel}
+          </NavigationButton>
         )}
       </div>
       <div

@@ -169,7 +169,7 @@ describe('Five-card trial', () => {
 
     expect(screen.getByText('Card 2 of 5')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Answer 2.' })).toBeDefined();
-    expect(screen.queryByRole('heading', { name: "We couldn't load this page." })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'We couldn’t load this page' })).toBeNull();
 
     fetchMock.mockResolvedValue(jsonResponse(200, historyCards));
     act(() => {
@@ -191,7 +191,7 @@ describe('Five-card trial', () => {
   it('offers a retry when the initial card load fails', async () => {
     const fetchMock = stubFetch(503);
     renderApp('/sets/watawat-at-lupang-hinirang/try');
-    await screen.findByRole('heading', { name: "We couldn't load this page." });
+    await screen.findByRole('heading', { name: 'We couldn’t load this page' });
 
     fetchMock.mockResolvedValue(jsonResponse(200, historyCards));
     click('Try again');
@@ -289,7 +289,7 @@ describe('Five-card trial', () => {
 
     renderApp('/sets/watawat-at-lupang-hinirang/try');
 
-    expect(await screen.findByRole('heading', { name: "The 5-card trial isn't available right now." })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'The 5-card trial isn’t available right now' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'View topic details' }).getAttribute('href')).toBe(
       '/sets/watawat-at-lupang-hinirang',
     );
@@ -344,7 +344,7 @@ describe('Five-card trial', () => {
     await act(async () => {
       await queryClient.refetchQueries({ queryKey: publicContentKeys.trial('watawat-at-lupang-hinirang') });
     });
-    expect(await screen.findByRole('heading', { name: "The 5-card trial isn't available right now." })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'The 5-card trial isn’t available right now' })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Show answer' })).toBeNull();
   });
 

@@ -4,6 +4,6 @@ type IconButtonProps = Omit<ComponentPropsWithRef<'button'>, 'type' | 'aria-labe
 
 export const roundIconButton = 'pressable grid place-items-center rounded-full';
 
-export function IconButton({ label, ...button }: Readonly<IconButtonProps>) {
-  return <button {...button} type="button" aria-label={label} />;
+export function IconButton({ label, className = '', ...button }: Readonly<IconButtonProps>) {
+  return <button {...button} type="button" aria-label={label} className={`${roundIconButton} ${className}`} />;
 }

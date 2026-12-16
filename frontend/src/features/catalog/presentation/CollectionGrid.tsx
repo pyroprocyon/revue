@@ -100,7 +100,7 @@ function CollectionTile({
   const countId = useId();
   const due = useDueCount(item.topic);
   return (
-    <li className={`min-w-0 ${actions ? 'relative' : ''} ${item.archived ? '' : 'pearl-tile-drop'}`}>
+    <li className={`min-w-0 ${actions ? 'relative' : ''}`}>
       <Link
         ref={linkRef}
         to={item.to}

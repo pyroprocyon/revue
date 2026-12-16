@@ -9,4 +9,6 @@ export function SegmentedChoice({ selected, ...button }: Readonly<ChoiceProps>) 
 
 export const segmentedControl = 'segmented-control';
 
-export const segmentedRadioOption = `segmented-radio-option relative flex min-h-target min-w-0 cursor-pointer items-center justify-center gap-1.5 px-2 ${segmentPaddingY} text-center text-label font-semibold has-disabled:cursor-wait`;
+export const segmentedOption = `flex min-h-target min-w-0 items-center justify-center gap-x-2 px-2 ${segmentPaddingY} text-center text-label font-semibold`;
+
+export const segmentedRadioOption = `segmented-radio-option relative cursor-pointer has-disabled:cursor-wait ${segmentedOption}`;

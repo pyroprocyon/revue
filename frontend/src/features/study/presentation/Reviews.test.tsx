@@ -299,7 +299,7 @@ describe('saved daily study', () => {
       path.includes('pausedTopic=') ? Promise.resolve(jsonResponse(503)) : ordinary(path, init),
     );
     renderApp('/today');
-    await screen.findByText('Your unfinished review couldn’t load. Try again.');
+    await screen.findByText('Your unfinished review couldn’t load');
     expect(screen.getByRole('link', { name: 'Review 1 card' })).toHaveProperty('pathname', '/review/set-2');
     expect(screen.getByRole('button', { name: 'Try again' }).className).not.toContain('glass-accent-control');
     expect(localStorage.getItem('revue.paused-review.learner')).toBe('set-1');

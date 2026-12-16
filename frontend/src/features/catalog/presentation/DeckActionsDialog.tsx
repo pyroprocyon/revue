@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { DeckFailure, storedDeckTitle, type BulkDeckAction, type Deck, type DeckList } from '../application/decks';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import {
-  accentGlassButton,
+  indigoGlassButton,
   confirmationChoiceButton,
   destructiveGlassOutlineButton,
   secondaryButton,
@@ -27,7 +27,7 @@ import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { requestDeckDeletion, recordDeckDeletion } from './DeckUndoNotices';
 
 const actions = {
-  PAUSE: { label: 'Pause', busy: 'Pausing…', past: 'Paused', icon: Pause, buttonStyle: accentGlassButton },
+  PAUSE: { label: 'Pause', busy: 'Pausing…', past: 'Paused', icon: Pause, buttonStyle: indigoGlassButton },
   RESUME: { label: 'Resume', busy: 'Resuming…', past: 'Resumed', icon: Play, buttonStyle: secondaryButton },
   DELETE: { label: 'Delete', busy: 'Deleting…', past: 'Deleted', buttonStyle: destructiveGlassOutlineButton },
 } as const;
@@ -233,7 +233,7 @@ export function DeckActionsDialog({
   }
 
   const checkProblem = checkRequired && !checking && !outdated && (
-    <div className="grid gap-2 rounded-inset bg-subtle p-3 text-support">
+    <div className="grid gap-2 rounded-inset bg-subtle p-3 text-label">
       <p>Check your Library before trying again.</p>
       <button
         type="button"
@@ -319,14 +319,14 @@ export function DeckActionsDialog({
           ) : (
             <>
               {renameChanged && (
-                <output className="mb-3 block text-support text-muted">
+                <output className="mb-3 block text-label text-muted">
                   {latestDeck
                     ? 'The name changed. Reopen Rename to use the latest name.'
                     : 'This deck is no longer in your Library.'}
                 </output>
               )}
               {deckNoLongerInView && (
-                <output className="mb-3 block text-support text-muted">This deck is no longer in this view.</output>
+                <output className="mb-3 block text-label text-muted">This deck is no longer in this view.</output>
               )}
               <DeckTitleForm
                 title={titleDraft}
@@ -365,19 +365,19 @@ export function DeckActionsDialog({
         >
           <button
             type="button"
-            className={actions[reviewAction].buttonStyle}
-            disabled={chosenDecks.length === 0}
-            onClick={() => openConfirmation(reviewAction, chosenDecks)}
-          >
-            <ReviewActionIcon action={reviewAction} /> {actions[reviewAction].label}
-          </button>
-          <button
-            type="button"
             className={actions.DELETE.buttonStyle}
             disabled={chosenDecks.length === 0}
             onClick={() => openConfirmation('DELETE', chosenDecks)}
           >
             <Trash2 aria-hidden="true" className="size-4 shrink-0" /> Delete
+          </button>
+          <button
+            type="button"
+            className={actions[reviewAction].buttonStyle}
+            disabled={chosenDecks.length === 0}
+            onClick={() => openConfirmation(reviewAction, chosenDecks)}
+          >
+            <ReviewActionIcon action={reviewAction} /> {actions[reviewAction].label}
           </button>
         </CollectionSelection>
       )}
@@ -455,8 +455,8 @@ function DeckActionConfirmation({
   const confirmLabel = saving ? busyLabel : idleLabel;
   const descriptions = {
     DELETE: single
-      ? 'This removes the deck, its cards, and review history.'
-      : 'This removes the selected decks, their cards, and review history.',
+      ? 'This removes the deck, its cards, and study progress.'
+      : 'This removes the selected decks, their cards, and study progress.',
     PAUSE: single
       ? 'This deck stops appearing in Today. Its cards and study progress stay in Library.'
       : 'These decks stop appearing in Today. Their cards and study progress stay in Library.',

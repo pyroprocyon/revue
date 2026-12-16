@@ -1,4 +1,4 @@
-import { FieldWarning } from '../../../shared/ui/InlineWarning';
+import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { FieldHint, FieldLayout } from '../../../shared/ui/FieldLayout';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { useQueryClient } from '@tanstack/react-query';
@@ -161,15 +161,14 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
   const passwordId = register ? 'new-password' : 'current-password';
   const confirmationMismatch = error === PASSWORD_MISMATCH;
   const warning = error && (
-    <FieldWarning
+    <ProblemMessage
       id="account-error"
       ref={errorRef}
       tabIndex={-1}
-      role="alert"
       className="rounded-inset outline-offset-3 focus-visible:outline-2 focus-visible:outline-accent"
     >
       {rateLimited ? retryMessage(register, retryWait !== null) : error}
-    </FieldWarning>
+    </ProblemMessage>
   );
 
   return (
@@ -188,7 +187,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
         <FieldLayout htmlFor="username" label="Username">
           <input
             id="username"
-            className="text-entry-field-large mt-2 block"
+            className="text-entry-field mt-2 block"
             name="username"
             autoComplete="username"
             autoCapitalize="none"
@@ -210,7 +209,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
           <div className="relative mt-2">
             <input
               id={passwordId}
-              className="text-entry-field-large block pr-[calc(var(--spacing-target-fixed)+8px)]"
+              className="text-entry-field block pr-[calc(var(--spacing-target-fixed)+8px)]"
               name="password"
               type={showPassword ? 'text' : 'password'}
               required
@@ -241,7 +240,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
             <div className="relative mt-2">
               <input
                 id="confirm-password"
-                className="text-entry-field-large block pr-[calc(var(--spacing-target-fixed)+8px)]"
+                className="text-entry-field block pr-[calc(var(--spacing-target-fixed)+8px)]"
                 name="passwordConfirmation"
                 type={showConfirmation ? 'text' : 'password'}
                 autoComplete="new-password"
@@ -262,7 +261,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
                 onToggle={() => setShowConfirmation(!showConfirmation)}
               />
             </div>
-            {confirmationMismatch && <div className="mt-field-warning">{warning}</div>}
+            {confirmationMismatch && <div className="mt-3">{warning}</div>}
           </FieldLayout>
         )}
         {!confirmationMismatch && warning}
@@ -271,14 +270,14 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
         </button>
       </form>
       {register ? (
-        <p className="mt-3 text-center text-support text-muted">
+        <p className="mt-3 text-center text-label text-muted">
           Already have an account?{' '}
           <Link to={signInLink} className={`${textLink} ${textLinkTarget}`}>
             Sign in
           </Link>
         </p>
       ) : (
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-1.5 border-t border-line text-center text-support text-muted">
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-1.5 border-t border-line text-center text-label text-muted">
           <span>Forgot your password?</span>
           <SupportLink className={textLinkTarget}>Contact support</SupportLink>
         </div>

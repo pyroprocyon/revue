@@ -30,10 +30,10 @@ export function SettingSwitch({ label, hint, on, busy = false, onChange }: Reado
       }}
     >
       <span className="min-w-0">
-        <span id={labelId} className="block text-label font-bold">
+        <span id={labelId} className="block text-body font-medium">
           {label}
         </span>
-        <span id={hintId} aria-live="polite" className="mt-0.5 block text-support text-muted">
+        <span id={hintId} aria-live="polite" className="mt-0.5 block text-label text-muted">
           {hint}
         </span>
       </span>
@@ -61,12 +61,12 @@ export function SettingDangerRow({ ref, titleId, label, hint, onClick }: Readonl
       className="setting-danger-row pressable"
       onClick={onClick}
     >
-      <Trash2 aria-hidden="true" className="mt-0.5 size-[1.125em] shrink-0" />
+      <Trash2 aria-hidden="true" className="size-6 shrink-0" />
       <span className="min-w-0">
-        <span id={titleId} className="block text-label">
+        <span id={titleId} className="block text-body font-medium">
           {label}
         </span>
-        <span id={hintId} className="mt-0.5 block text-support font-normal text-muted">
+        <span id={hintId} className="mt-0.5 block text-label text-muted">
           {hint}
         </span>
       </span>

@@ -1,5 +1,5 @@
-import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { ContentListRow } from '../../../shared/ui/ContentListRow';
 import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
 import type { ReviewerSubject } from '../application/publicContent';
 import { twoPanes } from './cardBrowserLayout';
@@ -25,7 +25,11 @@ export function BrowseSubjectPanes({
       <div className="browse-subject-pane grid min-w-0 content-start gap-3">
         {searchField}
         {subjects.length > 0 ? (
-          <ul aria-label="Subjects" className="pearl-card rounded-card py-1">
+          <ul
+            aria-label="Subjects"
+            data-wide
+            className="content-list grid rounded-card pearl-tile pearl-card-tinted-wash p-1"
+          >
             {subjects.map(({ subject, topicCount }) => (
               <SubjectRow
                 key={subject}
@@ -37,12 +41,12 @@ export function BrowseSubjectPanes({
             ))}
           </ul>
         ) : (
-          <SearchResultStatus>No matching subjects.</SearchResultStatus>
+          <SearchResultStatus>No subjects match your search.</SearchResultStatus>
         )}
       </div>
       {selected && (
         <section aria-labelledby={SUBJECT_HEADING_ID} className="grid min-w-0 content-start gap-3">
-          <h2 id={SUBJECT_HEADING_ID} className="browse-subject-heading text-section font-extrabold tracking-tight">
+          <h2 id={SUBJECT_HEADING_ID} className="browse-subject-heading text-section font-bold tracking-tight">
             {selected}
             <PinnedFill />
           </h2>
@@ -60,24 +64,20 @@ function SubjectRow({
   onChoose,
 }: Readonly<{ subject: string; topicCount: number; selected: boolean; onChoose: (subject: string) => void }>) {
   return (
-    <li className="border-b border-line last:border-b-0">
-      <button
-        type="button"
+    <li className="grid min-w-0">
+      <ContentListRow
         aria-pressed={selected}
         data-library-deck={subject}
         onClick={() => onChoose(subject)}
-        className="pressable relative grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 text-start aria-pressed:before:absolute aria-pressed:before:inset-y-3 aria-pressed:before:start-2.5 aria-pressed:before:w-0.5 aria-pressed:before:rounded-full aria-pressed:before:bg-accent"
+        className="list-row list-row-two-line py-2"
       >
         <span className="grid min-w-0 gap-0.5">
-          <span className={`text-label font-bold wrap-anywhere ${selected ? 'text-accent-strong' : ''}`}>
-            {subject}
-          </span>
-          <span className="text-support text-muted">
+          <span className="wrap-anywhere">{subject}</span>
+          <span className="text-label font-normal text-muted">
             {topicCount} {topicCount === 1 ? 'topic' : 'topics'}
           </span>
         </span>
-        {selected && <ChevronRight aria-hidden="true" className="size-5 text-accent" />}
-      </button>
+      </ContentListRow>
     </li>
   );
 }

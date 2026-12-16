@@ -1,16 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { outsideBulkSelectionRows } from '../../../shared/ui/bulkSelectionStyles';
 import { isTextEntryField } from '../../../shared/ui/textEntryField';
+import { springPositions } from './sheetSpring';
 
 const PHONE_LAYOUT = '(width < 40rem)';
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
-const OPEN_MS = 300;
-const CLOSE_MS = 200;
-const SETTLE_MS = 250;
+const OPEN_MS = 480;
+const CLOSE_MS = 360;
+const SETTLE_MS = 300;
+const SCRIM_MS = 300;
+const RETURN_RESPONSE_SECONDS = 0.35;
+const CLOSE_RESPONSE_SECONDS = 0.3;
 const FADE_MS = 150;
 const REDUCED_SWAP_MS = 100;
-const QUICKEST_FLING_MS = 120;
 const NEW_CONTENT_DELAY_SHARE = 0.35;
 const PAST_SCREEN_EDGE_PX = 24;
 
@@ -24,7 +27,7 @@ const SPEED_SAMPLES = 12;
 const SCRIM_DRAG_SCALE_MS = 1000;
 const CLICK_AFTER_DRAG_MS = 400;
 
-type Easing = '--ease-enter' | '--ease-exit' | '--ease-standard' | '--ease-fling';
+type Easing = '--ease-smooth' | '--ease-snappy' | '--ease-standard';
 
 type LeavingSheet = Readonly<{
   sheet: HTMLElement;
@@ -32,7 +35,7 @@ type LeavingSheet = Readonly<{
   scrimOpacity: number;
   scrolled: readonly (readonly [index: number, top: number])[];
   offset: number;
-  speed: number;
+  releaseSpeed: number | null;
   top: number;
 }>;
 
@@ -47,6 +50,7 @@ type Drag = {
 };
 
 let unclaimedLeavingSheet: LeavingSheet | null = null;
+let slidingAwaySheet: LeavingSheet | null = null;
 
 function easing(token: Easing) {
   return getComputedStyle(document.documentElement).getPropertyValue(token).trim() || 'ease';
@@ -93,6 +97,14 @@ function slideIntoPlace(dialog: HTMLDialogElement, fromOffset: number, ms: numbe
   dialog.style.removeProperty('transform');
 }
 
+function springFrom(element: HTMLElement, from: number, to: number, speed: number, responseSeconds: number) {
+  const { positions, durationMs } = springPositions(from, to, speed, responseSeconds);
+  return element.animate(
+    positions.map((position) => ({ transform: `translateY(${position}px)` })),
+    { duration: durationMs, fill: to === 0 ? 'none' : 'forwards' },
+  );
+}
+
 function animateScrim(dialog: HTMLDialogElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
   try {
     return dialog.animate(keyframes, { ...options, pseudoElement: '::backdrop' });
@@ -114,7 +126,7 @@ function clearScrimAnimations(dialog: HTMLDialogElement) {
 }
 
 export function savesInside(dialog: HTMLElement) {
-  return dialog.querySelector('[aria-busy="true"]') !== null;
+  return dialog.querySelector('[aria-busy="true"]:not([data-read-action])') !== null;
 }
 
 function holdsChangedText(dialog: HTMLDialogElement, firstValues: WeakMap<Element, string>) {
@@ -159,7 +171,7 @@ function scrolledParts(root: Element) {
   );
 }
 
-function copySheet(dialog: HTMLDialogElement, speed: number): LeavingSheet | null {
+function copySheet(dialog: HTMLDialogElement, releaseSpeed: number | null): LeavingSheet | null {
   if (!dialog.isConnected || !dialog.open) return null;
   const bounds = dialog.getBoundingClientRect();
   const offset = sheetOffset(dialog);
@@ -189,15 +201,29 @@ function copySheet(dialog: HTMLDialogElement, speed: number): LeavingSheet | nul
   scrim.style.background = getComputedStyle(dialog, '::backdrop').backgroundColor;
   const opacity = scrimOpacity(dialog);
   scrim.style.opacity = String(opacity);
-  return { sheet, scrim, scrimOpacity: opacity, scrolled: scrolledParts(dialog), offset, speed, top: bounds.top };
+  return {
+    sheet,
+    scrim,
+    scrimOpacity: opacity,
+    scrolled: scrolledParts(dialog),
+    offset,
+    releaseSpeed,
+    top: bounds.top,
+  };
 }
 
-function closingDuration(distance: number, speed: number) {
-  if (speed <= FLING_PX_PER_MS) return CLOSE_MS;
-  return Math.max(QUICKEST_FLING_MS, Math.min(CLOSE_MS, distance / speed));
+function slideAway({ sheet, offset, releaseSpeed }: LeavingSheet) {
+  const below = sheetHeight(sheet) + PAST_SCREEN_EDGE_PX;
+  if (releaseSpeed !== null) return springFrom(sheet, offset, below, releaseSpeed, CLOSE_RESPONSE_SECONDS);
+  return sheet.animate([{ transform: `translateY(${offset}px)` }, { transform: `translateY(${below}px)` }], {
+    duration: CLOSE_MS,
+    easing: easing('--ease-smooth'),
+    fill: 'forwards',
+  });
 }
 
-function playLeaving({ sheet, scrim, scrolled, offset, speed }: LeavingSheet) {
+function playLeaving(leaving: LeavingSheet) {
+  const { sheet, scrim, scrolled } = leaving;
   document.body.append(scrim, sheet);
   // Popovers paint above a sheet that stays open, such as Deck settings under its discard prompt.
   scrim.showPopover();
@@ -208,24 +234,31 @@ function playLeaving({ sheet, scrim, scrolled, offset, speed }: LeavingSheet) {
     if (part) part.scrollTop = top;
   }
   const reduced = prefersReducedMotion();
-  const below = sheetHeight(sheet) + PAST_SCREEN_EDGE_PX;
-  const duration = reduced ? FADE_MS : closingDuration(below - offset, speed);
-  const leaving = reduced
-    ? sheet.animate([{ opacity: 1 }, { opacity: 0 }], { duration, fill: 'forwards' })
-    : sheet.animate([{ transform: `translateY(${offset}px)` }, { transform: `translateY(${below}px)` }], {
-        duration,
-        easing: easing(speed > FLING_PX_PER_MS ? '--ease-fling' : '--ease-exit'),
-        fill: 'forwards',
-      });
+  const motion = reduced
+    ? sheet.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, fill: 'forwards' })
+    : slideAway(leaving);
+  slidingAwaySheet = leaving;
   scrim.animate([{ opacity: scrim.style.opacity }, { opacity: 0 }], {
-    duration,
+    duration: reduced ? FADE_MS : SCRIM_MS,
     easing: easing('--ease-standard'),
     fill: 'forwards',
   });
-  void leaving.finished.finally(() => {
-    sheet.remove();
-    scrim.remove();
-  });
+  void motion.finished.finally(() => removeLeaving(leaving));
+}
+
+function removeLeaving(leaving: LeavingSheet) {
+  leaving.sheet.remove();
+  leaving.scrim.remove();
+  if (slidingAwaySheet === leaving) slidingAwaySheet = null;
+}
+
+function interruptSlidingSheet() {
+  const leaving = slidingAwaySheet;
+  if (!leaving) return null;
+  const top = leaving.sheet.getBoundingClientRect().top;
+  const scrimOpacity = Number.parseFloat(getComputedStyle(leaving.scrim).opacity);
+  removeLeaving(leaving);
+  return { top, scrimOpacity };
 }
 
 function leaveUnlessReplaced(leaving: LeavingSheet) {
@@ -244,20 +277,22 @@ function claimLeavingSheet() {
 }
 
 function enter(dialog: HTMLDialogElement) {
+  const interrupted = interruptSlidingSheet();
   const replaced = claimLeavingSheet();
   if (replaced) fadeScrim(dialog, replaced.scrimOpacity, prefersReducedMotion() ? FADE_MS : SETTLE_MS);
   if (prefersReducedMotion()) {
     if (replaced) return;
     dialog.animate([{ opacity: 0 }, { opacity: 1 }], FADE_MS);
-    animateScrim(dialog, [{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS });
+    animateScrim(dialog, [{ opacity: interrupted?.scrimOpacity ?? 0 }, { opacity: 1 }], { duration: FADE_MS });
     return;
   }
   if (replaced) {
-    slideIntoPlace(dialog, replaced.top - restingTop(dialog), SETTLE_MS, '--ease-standard');
+    slideIntoPlace(dialog, replaced.top - restingTop(dialog), SETTLE_MS, '--ease-smooth');
     return;
   }
-  slideIntoPlace(dialog, sheetHeight(dialog) + PAST_SCREEN_EDGE_PX, OPEN_MS, '--ease-enter');
-  animateScrim(dialog, [{ opacity: 0 }, { opacity: 1 }], { duration: OPEN_MS, easing: easing('--ease-standard') });
+  const start = interrupted ? interrupted.top - restingTop(dialog) : sheetHeight(dialog) + PAST_SCREEN_EDGE_PX;
+  slideIntoPlace(dialog, start, OPEN_MS, '--ease-snappy');
+  fadeScrim(dialog, interrupted?.scrimOpacity ?? 0, SCRIM_MS);
 }
 
 function glideToNewTop(dialog: HTMLDialogElement, before: number | null) {
@@ -266,7 +301,7 @@ function glideToNewTop(dialog: HTMLDialogElement, before: number | null) {
   if (!moved || dialog.dataset.sheetDragging !== undefined || prefersReducedMotion()) return top;
   const offset = sheetOffset(dialog);
   holdCurrentPosition(dialog);
-  slideIntoPlace(dialog, before - top + offset, SETTLE_MS, '--ease-standard');
+  slideIntoPlace(dialog, before - top + offset, SETTLE_MS, '--ease-smooth');
   return top;
 }
 
@@ -291,11 +326,11 @@ function dragOffset(distance: number) {
   return distance >= 0 ? distance : -Math.min(UPWARD_GIVE_PX, Math.sqrt(-distance) * UPWARD_GIVE_RATE);
 }
 
-function settleBack(dialog: HTMLDialogElement, offset: number, scrim: number) {
+function settleBack(dialog: HTMLDialogElement, offset: number, speed: number, scrim: number) {
   dialog.style.removeProperty('transform');
   if (prefersReducedMotion()) return;
-  slideIntoPlace(dialog, offset, SETTLE_MS, '--ease-standard');
-  fadeScrim(dialog, scrim, SETTLE_MS);
+  springFrom(dialog, offset, 0, speed, RETURN_RESPONSE_SECONDS);
+  fadeScrim(dialog, scrim, SCRIM_MS);
 }
 
 export function useActionSheet(
@@ -303,7 +338,7 @@ export function useActionSheet(
   { view, onCloseGesture }: Readonly<{ view: string; onCloseGesture?: () => void }>,
 ) {
   const closeGesture = useRef(onCloseGesture);
-  const speedAtClose = useRef(0);
+  const releaseSpeedAtClose = useRef<number | null>(null);
   const previousTop = useRef<number | null>(null);
   const previousView = useRef(view);
   const firstValues = useRef(new WeakMap<Element, string>());
@@ -318,11 +353,11 @@ export function useActionSheet(
     const element = dialog.current;
     if (element?.open && isPhoneSheet(element)) {
       enter(element);
-      tapAboveClosesFrom.current = performance.now() + OPEN_MS;
+      tapAboveClosesFrom.current = performance.now() + SCRIM_MS;
     }
     return () => {
       if (!element) return;
-      const leaving = isPhoneSheet(element) ? copySheet(element, speedAtClose.current) : null;
+      const leaving = isPhoneSheet(element) ? copySheet(element, releaseSpeedAtClose.current) : null;
       if (leaving) leaveUnlessReplaced(leaving);
       element.close();
     };
@@ -399,7 +434,7 @@ export function useActionSheet(
     };
 
     const onPointerDown = (event: PointerEvent) => {
-      speedAtClose.current = 0;
+      releaseSpeedAtClose.current = null;
       ignoreClicksUntil = 0;
       pressedAboveSheet = event.target === element && event.clientY < element.getBoundingClientRect().top;
       if (!event.isPrimary || pressedAboveSheet || !gesturesAllowed()) return;
@@ -428,10 +463,10 @@ export function useActionSheet(
       if (drag.dim) drag.dim.currentTime = (Math.max(0, drag.offset) / drag.height) * SCRIM_DRAG_SCALE_MS;
     };
 
-    const returnToRest = (offset: number) => {
+    const returnToRest = (offset: number, speed: number) => {
       const scrim = scrimOpacity(element);
       clearScrimAnimations(element);
-      settleBack(element, offset, scrim);
+      settleBack(element, offset, speed, scrim);
     };
 
     const onPointerEnd = (event: PointerEvent) => {
@@ -445,14 +480,15 @@ export function useActionSheet(
       const speed = released ? releaseSpeed(samples) : 0;
       const close = released ? closeGesture.current : undefined;
       if (close && (offset > height * CLOSING_DRAG_SHARE || speed > FLING_PX_PER_MS)) {
-        speedAtClose.current = Math.max(speed, 0);
+        releaseSpeedAtClose.current = Math.max(speed, 0) * 1000;
         close();
         requestAnimationFrame(() => {
-          if (element.isConnected && element.open) returnToRest(offset);
+          if (element.isConnected && element.open) returnToRest(offset, 0);
         });
         return;
       }
-      returnToRest(offset);
+      const pulledAboveRest = offset < 0;
+      returnToRest(offset, pulledAboveRest ? 0 : speed * 1000);
     };
 
     const onClick = (event: MouseEvent) => {

@@ -1,6 +1,6 @@
 import { randomUuid } from '../../../shared/randomUuid';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
-import { ChevronRight, ClipboardPaste, Pencil, Target } from 'lucide-react';
+import { ChevronRight, ClipboardPaste, Pencil } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { showCardDeletionToast } from './CardDeletionNotices';
@@ -15,7 +15,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
   type Ref,
@@ -37,10 +36,10 @@ import { draftOf } from './cardDraft';
 import type { CardActionOpening } from './CardActionsDialog';
 import { DeferredCardActions } from './DeferredCardActions';
 import { DeferredFocusPractice } from './DeferredFocusPractice';
-import { PracticeSuggestionRow, showsPracticeAction, type PracticeEntry } from './PracticeEntry';
+import { PracticeSuggestionRow, type PracticeEntry } from './PracticeEntry';
 import { CardPreview } from './CardPreview';
 import { CardBrowserPane, SettingsPaneHeading } from './CardBrowserParts';
-import { CardSelectButton, deckToolGlass } from './CardListTools';
+import { CardSelectButton } from './CardListTools';
 import type { SelectionScope } from '../../../shared/ui/BulkSelectionControls';
 import { CardScreen, CardScreenBar, type CardControls } from './CardScreen';
 import { DeckActionModal } from './DeckActionModal';
@@ -79,7 +78,7 @@ import { deckPath, pasteCardsPath } from '../../../shared/navigation/paths';
 import { useDeckSessionRecovery } from './useDeckSessionRecovery';
 import { routeState } from '../../../shared/navigation/routeState';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
-import { neutralGlassSurface, pillPaddingY, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { neutralGlassSurface, secondaryButton, accentSecondaryButton } from '../../../shared/ui/buttonStyles';
 import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
@@ -91,18 +90,6 @@ const DeckSettings = lazy(() => import('./DeckSettings').then(({ DeckSettings })
 const CreateDeckSteps = lazy(() =>
   import('./CreateDeckSteps').then(({ CreateDeckSteps }) => ({ default: CreateDeckSteps })),
 );
-
-const PHONE_VIEWPORT = '(width < 40rem)';
-
-function subscribeToPhoneViewport(onChange: () => void) {
-  const query = window.matchMedia?.(PHONE_VIEWPORT);
-  query?.addEventListener('change', onChange);
-  return () => query?.removeEventListener('change', onChange);
-}
-
-function isPhoneViewport() {
-  return window.matchMedia?.(PHONE_VIEWPORT).matches ?? false;
-}
 
 /**
  * At most one card form is open: a new card or one card's edit. Its text and save live here, so they survive moving
@@ -182,7 +169,6 @@ export function DeckContent({
   const navigate = useNavigate();
   const { returnTo, redirect } = useDeckSessionRecovery();
   const [panes, wide, panesMeasured] = useTwoPanes();
-  const phoneViewport = useSyncExternalStore(subscribeToPhoneViewport, isPhoneViewport);
   const [openedRightAfterCreate] = useState(justCreated);
   const [notice, setNotice] = useState(arrivalNotice);
   const [form, setForm] = useState<CardFormState>(() => firstCardForm(deck, term, openedRightAfterCreate));
@@ -240,15 +226,13 @@ export function DeckContent({
     [requestFocus],
   );
   const openForm = useRef<CardFormState>(form);
-  const { listed, editing, cards, selected, firstCard, showDeckTools, pasteInEditor, phoneActions } = deckView({
+  const { listed, editing, cards, selected, firstCard, showDeckTools } = deckView({
     deck,
     unavailable,
     items,
     form,
     selectedId,
     settingsOpen,
-    wide,
-    phoneViewport,
   });
   const showEmptyDeck =
     wide && showDeckTools && !form && deck.cardCount === 0 && items?.length === 0 && !term && !pagination;
@@ -460,17 +444,16 @@ export function DeckContent({
     },
   };
 
-  function openCardActions(id: string | null, trigger: HTMLElement) {
-    const targets = listed;
-    if (!targets.length || addWrite.saving || editWrite.saving || deleteWrite.saving) return;
+  function openCardSelection(trigger: HTMLElement) {
+    if (!listed.length || addWrite.saving || editWrite.saving || deleteWrite.saving) return;
     replaceForm(() => {
       cancelCardActionFocus();
       prepareCardDeletion();
       let scope: SelectionScope | undefined;
       if (pagination) scope = 'loaded';
       setCardActions({
-        opening: { id, trigger },
-        cards: targets,
+        opening: { id: null, trigger },
+        cards: listed,
         scope,
         matchingOnly: Boolean(term),
       });
@@ -481,16 +464,6 @@ export function DeckContent({
     dismissCardUndo.current?.();
     setNotice(null);
     deleteWrite.clearProblem();
-  }
-
-  function editFromActions(id: string) {
-    const card = listed.find((item) => item.id === id);
-    if (!card) {
-      closeCardActions();
-      return;
-    }
-    setCardActions(null);
-    startEdit(card);
   }
 
   function closeCardActions() {
@@ -580,7 +553,7 @@ export function DeckContent({
         draft={form.draft}
         writeState={addWrite.state}
         onDraftChange={updateDraft}
-        beforeFields={pasteInEditor && <PasteCardsLink deckId={deck.id} />}
+        beforeFields={firstCard && <PasteCardsLink deckId={deck.id} />}
         onSave={(draft) => {
           const { requestId } = form;
           void addWrite.run(
@@ -651,7 +624,7 @@ export function DeckContent({
         ref={place === 'pane' ? editButton : undefined}
         questionId={questionId}
         place={place}
-        disabled={deleteWrite.saving}
+        saving={deleteWrite.saving}
         onEdit={() => startEdit(card)}
       />
     ),
@@ -679,14 +652,12 @@ export function DeckContent({
       matchingOnly={cardActions.matchingOnly}
       opening={cardActions.opening}
       onClose={closeCardActions}
-      onEdit={editFromActions}
       findAdjacentCard={(id) => cardAfterDeletion(listed, id)}
       onRemove={finishCardDeletion}
     />
   );
   const tools = useDeckTools({
     wide,
-    phoneActions,
     showDeckTools,
     showEmptyDeck,
     practice: practice.entry,
@@ -706,7 +677,7 @@ export function DeckContent({
       onSearch,
       onClearSearch,
       searchesLoadedCards,
-      onSelectCards: (trigger) => openCardActions(null, trigger),
+      onSelectCards: openCardSelection,
       selectableCards: listed.length,
       pagination,
     },
@@ -722,7 +693,6 @@ export function DeckContent({
       <DeckCards
         layout={{
           wide,
-          phoneActions,
           firstCard,
           panes,
           measured: panesMeasured,
@@ -743,7 +713,6 @@ export function DeckContent({
           groups: cardGroups(deck, progress, term),
           emptyState: items?.length === 0 && <CardListEmptyState search={term} paginated={Boolean(pagination)} />,
           onOpen: openCard,
-          onActions: openCardActions,
           tools: tools.listTools,
           results,
           pagination,
@@ -814,7 +783,6 @@ function useDeckPractice({
 
 type DeckToolsOptions = {
   wide: boolean;
-  phoneActions: boolean;
   showDeckTools: boolean;
   showEmptyDeck: boolean;
   practice?: PracticeEntry;
@@ -826,15 +794,7 @@ type DeckToolsOptions = {
   };
 };
 
-function useDeckTools({
-  wide,
-  phoneActions,
-  showDeckTools,
-  showEmptyDeck,
-  practice,
-  actions,
-  list,
-}: Readonly<DeckToolsOptions>) {
+function useDeckTools({ wide, showDeckTools, showEmptyDeck, practice, actions, list }: Readonly<DeckToolsOptions>) {
   const [toolbarBottom, setToolbarBottom] = useState<number | null>(null);
   const heading = useDeckHeading(wide && showDeckTools, !showEmptyDeck);
 
@@ -859,7 +819,7 @@ function useDeckTools({
           searchesLoadedCards={list.searchesLoadedCards}
           pager={list.pagination}
         >
-          {list.selectableCards > 0 && <CardSelectButton onSelect={list.onSelectCards} compact />}
+          {list.selectableCards > 0 && <CardSelectButton onSelect={list.onSelectCards} />}
         </DeckListTools>
       ),
     };
@@ -872,17 +832,10 @@ function useDeckTools({
           {...actions}
           {...list}
           practice={practice}
-          phoneActions={phoneActions}
           stickyBottom={toolbarBottom}
           onHeldBottomChange={setToolbarBottom}
         />
         {practice && <PracticeSuggestionRow entry={practice} className="mb-3" />}
-        {!phoneActions && (
-          <div className="mb-3 grid gap-2">
-            <PasteCardsLink deckId={actions.deck.id} />
-            {practice && showsPracticeAction(practice) && <PracticeLink entry={practice} />}
-          </div>
-        )}
       </>
     ),
   };
@@ -965,11 +918,9 @@ type DeckViewInput = {
   form: CardFormState;
   selectedId: string | null;
   settingsOpen: boolean;
-  wide: boolean;
-  phoneViewport: boolean;
 };
 
-function deckView({ deck, unavailable, items, form, selectedId, settingsOpen, wide, phoneViewport }: DeckViewInput) {
+function deckView({ deck, unavailable, items, form, selectedId, settingsOpen }: DeckViewInput) {
   const listed = items ?? [];
   const editing = form?.kind === 'edit' ? form.card : null;
   // A refreshed page or search can omit the card being edited; keep its row until the form closes.
@@ -980,9 +931,7 @@ function deckView({ deck, unavailable, items, form, selectedId, settingsOpen, wi
   const adding = form?.kind === 'add';
   const firstCard = adding && deck.cardCount === 0;
   const showDeckTools = !unavailable && !firstCard;
-  const phoneActions = phoneViewport && !wide;
-  const pasteInEditor = firstCard || (!wide && !phoneActions);
-  return { listed, editing, cards, selected, firstCard, showDeckTools, pasteInEditor, phoneActions };
+  return { listed, editing, cards, selected, firstCard, showDeckTools };
 }
 
 type FocusElements = Record<Exclude<FocusTarget, { row: string }>, RefObject<HTMLElement | null>>;
@@ -997,27 +946,9 @@ function cardAfterDeletion(cards: DeckCard[], cardId: string) {
   return (cards[index + 1] ?? cards[index - 1])?.id ?? null;
 }
 
-function PracticeLink({ entry }: Readonly<{ entry: PracticeEntry }>) {
-  return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      onClick={(event) => entry.onOpen(event.currentTarget)}
-      className={`${deckToolGlass} inline-flex min-h-target w-full max-w-full items-center gap-2 px-3 ${pillPaddingY} text-label font-semibold`}
-    >
-      <Target aria-hidden="true" className="size-5 shrink-0" />
-      <span className="min-w-0 flex-1 text-start wrap-anywhere">Focus practice</span>
-      <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
-    </button>
-  );
-}
-
 function PasteCardsLink({ deckId }: Readonly<{ deckId: string }>) {
   return (
-    <Link
-      to={pasteCardsPath(deckId)}
-      className={`${deckToolGlass} inline-flex min-h-target w-full max-w-full items-center gap-2 px-3 ${pillPaddingY} text-label font-semibold`}
-    >
+    <Link to={pasteCardsPath(deckId)} className={`${accentSecondaryButton} w-full max-w-full text-start`}>
       <ClipboardPaste aria-hidden="true" className="size-5 shrink-0" />
       <span className="min-w-0 flex-1 wrap-anywhere">Paste cards</span>
       <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
@@ -1072,7 +1003,6 @@ type DeckCardsProps = {
   moreCards: ReactNode;
   layout: {
     wide: boolean;
-    phoneActions: boolean;
     firstCard: boolean;
     measured: boolean;
     panes: (element: HTMLElement | null) => void;
@@ -1089,7 +1019,6 @@ type DeckCardsProps = {
     groups?: CardGroups;
     emptyState: ReactNode;
     onOpen: (card: DeckCard) => void;
-    onActions?: (id: string | null, trigger: HTMLElement) => void;
     tools: ReactNode;
     results: Ref<HTMLElement>;
     pagination: ReactNode;
@@ -1105,7 +1034,7 @@ type DeckCardsProps = {
 };
 
 function DeckCards({
-  layout: { wide, phoneActions, firstCard, measured, panes, toolbarBottom, showDeckTools },
+  layout: { wide, firstCard, measured, panes, toolbarBottom, showDeckTools },
   moreCards,
   studyPanel,
   addForm,
@@ -1130,7 +1059,7 @@ function DeckCards({
   if (firstCard && !measured) return <div ref={panes} />;
   if (firstCard && wide) {
     return (
-      <div ref={panes} className="mx-auto w-full max-w-3xl">
+      <div ref={panes} className="mx-auto w-full max-w-tablet-page">
         <CardEditorPane>{addForm}</CardEditorPane>
       </div>
     );
@@ -1180,10 +1109,8 @@ function DeckCards({
             groups={list.groups}
             emptyState={list.emptyState}
             wide={wide}
-            phoneActions={phoneActions}
             selectedId={selected?.id ?? null}
             onOpen={list.onOpen}
-            onActions={wide ? undefined : list.onActions}
             resultsRef={results}
           />
         </div>
@@ -1210,7 +1137,6 @@ function DeckCards({
           card={sheetCard}
           due={sheetCard !== null && list.dueIds.has(sheetCard.id)}
           controls={controls}
-          phoneActions={phoneActions}
           back={back}
         />
       )}
@@ -1241,7 +1167,7 @@ function EmptyDeckCards({
         ref={results}
         aria-label="Cards"
         tabIndex={-1}
-        className={`min-w-0 max-w-3xl outline-none ${settingsOpen ? '' : 'tablet-centered-column'}`}
+        className={`min-w-0 max-w-tablet-page outline-none ${settingsOpen ? '' : 'tablet-centered-column'}`}
       >
         {children}
       </section>
@@ -1250,7 +1176,7 @@ function EmptyDeckCards({
   );
 }
 
-type ControlPlace = 'pane' | 'screen' | 'card';
+type ControlPlace = 'pane' | 'screen';
 
 type PhoneCardScreenProps = {
   form: ReactNode;
@@ -1262,7 +1188,6 @@ type PhoneCardScreenProps = {
   card: DeckCard | null;
   due: boolean;
   controls: (card: DeckCard, questionId: string, place: ControlPlace) => CardControls;
-  phoneActions: boolean;
   back: ScreenBack;
 };
 
@@ -1278,7 +1203,6 @@ function PhoneCardScreen({
   card,
   due,
   controls,
-  phoneActions,
   back,
 }: Readonly<PhoneCardScreenProps>) {
   const questionId = useId();
@@ -1310,29 +1234,24 @@ function PhoneCardScreen({
     );
   }
   if (!card) return null;
-  const { edit, remove } = controls(card, questionId, phoneActions ? 'card' : 'screen');
+  const { edit, remove } = controls(card, questionId, 'screen');
   return (
     <CardScreen
       label={card.question}
       backLabel="Cards"
       onBack={() => back.card(card)}
-      topAction={phoneActions ? undefined : edit}
       view={`card-${card.id}`}
       focusTarget={question}
     >
       <div className="rounded-card pearl-card p-5">
         <CardPreview card={card} questionId={questionId} due={due} questionRef={question} />
-        {phoneActions ? (
-          <fieldset className="mt-4 min-w-0 border-t border-line pt-4">
-            <legend className="sr-only">Card actions</legend>
-            <div className="phone-card-actions flex flex-wrap gap-3">
-              {remove}
-              {edit}
-            </div>
-          </fieldset>
-        ) : (
-          <div className="mt-5 border-t border-line pt-4">{remove}</div>
-        )}
+        <fieldset className="mt-4 min-w-0 border-t border-line pt-4">
+          <legend className="sr-only">Card actions</legend>
+          <div className="card-actions phone-card-actions flex flex-wrap gap-3">
+            {remove}
+            {edit}
+          </div>
+        </fieldset>
       </div>
     </CardScreen>
   );
@@ -1360,7 +1279,7 @@ function CardPane({ className, settings, settingsId, card, controls }: Readonly<
   return (
     <CardBrowserPane label="Selected card" className={className}>
       <CardPreview card={card} questionId={questionId} />
-      <div className="mt-5 flex flex-wrap justify-end gap-3 border-t border-line pt-4">
+      <div className="card-actions mt-5 flex flex-wrap justify-end gap-3 border-t border-line pt-4">
         {remove}
         {edit}
       </div>
@@ -1380,27 +1299,27 @@ function CardEditorPane({ scrolls = false, children }: Readonly<{ scrolls?: bool
 }
 
 const editButtonStyle: Record<ControlPlace, string> = {
-  pane: `${secondaryButton} max-w-full text-label wrap-anywhere`,
-  screen: `pressable ${neutralGlassSurface} inline-flex min-h-target items-center gap-1.5 rounded-full px-4 ${pillPaddingY} text-label font-bold text-ink`,
-  card: `${secondaryButton} min-w-0 text-label wrap-anywhere max-sm:px-3`,
+  pane: `${secondaryButton} max-w-full wrap-anywhere`,
+  screen: secondaryButton,
 };
 
 type EditCardButtonProps = {
   ref?: Ref<HTMLButtonElement>;
   questionId: string;
   place: ControlPlace;
-  disabled: boolean;
+  saving: boolean;
   onEdit: () => void;
 };
 
-function EditCardButton({ ref, questionId, place, disabled, onEdit }: Readonly<EditCardButtonProps>) {
+function EditCardButton({ ref, questionId, place, saving, onEdit }: Readonly<EditCardButtonProps>) {
   return (
     <button
       ref={ref}
       type="button"
       aria-describedby={questionId}
-      className={`${editButtonStyle[place]} disabled:cursor-wait disabled:opacity-60`}
-      disabled={disabled}
+      className={editButtonStyle[place]}
+      disabled={saving}
+      aria-busy={saving}
       onClick={onEdit}
     >
       <Pencil aria-hidden="true" className="size-[1.125em] shrink-0" />

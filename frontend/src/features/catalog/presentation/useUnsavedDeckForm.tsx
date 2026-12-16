@@ -51,7 +51,7 @@ const DiscardDialog: DiscardPrompt = function DiscardDialog({ onStay, onDiscard 
         <button type="button" className={destructiveGlassOutlineButton} onClick={onDiscard}>
           Discard changes
         </button>
-        <button type="button" data-deck-dialog-focus="" className={`${indigoGlassButton} text-label!`} onClick={onStay}>
+        <button type="button" data-deck-dialog-focus="" className={indigoGlassButton} onClick={onStay}>
           Keep editing
         </button>
       </div>

@@ -91,7 +91,6 @@ html:has(.page-framing) {
 :root {
   --pearl-card-edge: linear-gradient(142deg, #bcc9e1 3%, #e9efff 20%, #f4f4fb 51%, #ccd2e8);
   --pearl-card-highlight: #fff;
-  --pearl-card-drop: 0 9px 20px -15px #23397069;
 
   @variant dark {
     --pearl-card-edge: linear-gradient(
@@ -102,9 +101,6 @@ html:has(.page-framing) {
       rgb(130 140 230 / 26%)
     );
     --pearl-card-highlight: rgb(255 255 255 / 8%);
-    --pearl-card-drop: 0 14px 30px -18px rgb(0 0 0 / 85%);
-    /* Chromium redraws this shadow whenever a study card face changes. On a phone at 4× CPU, a 90px bloom added 62 ms of raster over light to the trial's reveal and rating, and this halo adds 5 ms. */
-    --moonlit-glow: 0 0 22px -4px rgb(110 92 255 / 45%);
   }
 }
 
@@ -114,7 +110,7 @@ html:has(.page-framing) {
   background:
     linear-gradient(var(--color-surface), var(--color-surface)) padding-box,
     var(--pearl-card-edge) border-box;
-  box-shadow: var(--pearl-card-shadow, var(--pearl-card-drop));
+  box-shadow: var(--pearl-card-shadow, var(--shadow-raised));
 
   @variant plain-surfaces {
     border-color: var(--color-line);
@@ -127,13 +123,14 @@ html:has(.page-framing) {
   }
 }
 
-/* On squircle corners, Chromium records a border, inset shadow, spread shadow or padding-box fill in 0.2 to 1.2 ms per element at 4× CPU, against about 0.08 ms for fills and unspread shadows. Cards and tiles draw the same pearl edge from fills, and a round-cornered box behind them casts the spread drop, whose 20px blur hides the corner shape. A card that scrolls or clips its content, or uses its own ::after, keeps pearl-card-finish, because these boxes would scroll, be clipped or be replaced. On a phone, a gradient fill inside the squircle, even a one-color one, rastered the Account card 3 to 7 ms slower than a plain color. */
+/* On squircle corners, Chromium records a border, inset shadow, spread shadow or padding-box fill in 0.2 to 1.2 ms per element at 4× CPU, against about 0.08 ms for fills and unspread shadows. Cards and tiles draw the same pearl edge from fills. A card that scrolls or clips its content keeps pearl-card-finish, because its ::before fill would scroll or be clipped. On a phone, a gradient fill inside the squircle, even a one-color one, rastered the Account card 3 to 7 ms slower than a plain color. */
 .pearl-card,
 .pearl-tile {
   position: relative;
   isolation: isolate;
   border: 1px solid transparent;
   background: var(--pearl-card-edge) border-box;
+  box-shadow: var(--shadow-raised);
 
   &::before {
     content: '';
@@ -149,6 +146,7 @@ html:has(.page-framing) {
   @variant plain-surfaces {
     border-color: var(--color-line);
     background: var(--color-surface);
+    box-shadow: none;
 
     &::before {
       content: none;
@@ -166,36 +164,6 @@ html:has(.page-framing) {
   box-shadow: 0 -1px 0 var(--pearl-card-highlight);
 }
 
-@utility pearl-tile-drop {
-  border-radius: var(--radius-control);
-  box-shadow: var(--pearl-card-drop);
-
-  @variant plain-surfaces {
-    box-shadow: none;
-  }
-}
-
-/* Only a band below the card shows the drop, and Chromium rasters the blur across the caster's whole area, so the caster covers just the bottom. */
-.pearl-card,
-.pearl-tile-drop-behind {
-  &::after {
-    content: '';
-    position: absolute;
-    inset: auto -1px -1px;
-    z-index: -2;
-    block-size: min(calc(100% + 2px), calc(var(--surface-radius) + 3rem));
-    border-radius: var(--surface-radius);
-    box-shadow: var(--pearl-card-drop);
-    pointer-events: none;
-  }
-
-  @variant plain-surfaces {
-    &::after {
-      content: none;
-    }
-  }
-}
-
 @utility pearl-card-tinted-wash {
   --pearl-card-fill: linear-gradient(
     134deg,
@@ -205,10 +173,10 @@ html:has(.page-framing) {
 }
 
 @utility pearl-card-elevated {
-  --pearl-card-shadow: inset 0 1px 1px #fff, inset -1px -1px 1px #bac9ea2e, 0 14px 28px -19px #263c857a;
+  --pearl-card-shadow: inset 0 1px 1px #fff, inset -1px -1px 1px #bac9ea2e, var(--shadow-raised);
 
   @variant dark {
-    --pearl-card-shadow: inset 0 1px 0 rgb(255 255 255 / 9%), var(--moonlit-glow), 0 18px 40px -20px rgb(0 0 0 / 70%);
+    --pearl-card-shadow: inset 0 1px 0 rgb(255 255 255 / 9%), var(--shadow-raised);
   }
 }
 
@@ -229,7 +197,7 @@ html:has(.page-framing) {
     box-shadow:
       inset 1px 2px 1px rgb(255 255 255 / 94%),
       inset -1px -1px 3px rgb(156 93 106 / 6%),
-      var(--glass-outline-elevation, var(--shadow-control));
+      var(--glass-outline-elevation, var(--shadow-raised));
 
     @variant dark {
       --pearl-action-tint: rgb(255 143 143 / 10%);
@@ -237,7 +205,7 @@ html:has(.page-framing) {
       box-shadow:
         inset 0 0 0 1px rgb(255 143 143 / 28%),
         inset 0 1px 0 rgb(255 255 255 / 7%),
-        var(--glass-outline-elevation, var(--shadow-control));
+        var(--glass-outline-elevation, var(--shadow-raised));
     }
 
     &:focus-visible {
@@ -259,7 +227,7 @@ html:has(.page-framing) {
     box-shadow:
       inset 1px 2px 1px rgb(255 255 255 / 90%),
       inset -2px -2px 4px rgb(119 141 172 / 26%),
-      var(--glass-outline-elevation, var(--shadow-control));
+      var(--glass-outline-elevation, var(--shadow-raised));
 
     @variant dark {
       --pearl-action-tint: rgb(140 170 255 / 8%);
@@ -268,7 +236,7 @@ html:has(.page-framing) {
       box-shadow:
         inset 0 0 0 1px var(--color-line),
         inset 0 1px 0 rgb(255 255 255 / 7%),
-        var(--glass-outline-elevation, var(--shadow-control));
+        var(--glass-outline-elevation, var(--shadow-raised));
     }
   }
 
@@ -340,7 +308,7 @@ html:has(.page-framing) {
     inset 0 0 0 1px color-mix(in srgb, var(--study-card-edge-light) 51%, var(--color-surface)),
     inset 1px 2px 1px #fff,
     inset -1px -1px 1px #b7c8ec58,
-    0 3px 8px -3px color-mix(in srgb, var(--color-elevation) 22%, transparent);
+    var(--shadow-raised);
 
   @variant dark {
     background:
@@ -351,8 +319,7 @@ html:has(.page-framing) {
     box-shadow:
       inset 0 0 0 1px color-mix(in srgb, var(--study-card-edge-light) 34%, var(--color-surface)),
       inset 0 1px 0 rgb(255 255 255 / 9%),
-      var(--moonlit-glow),
-      0 16px 34px -20px rgb(0 0 0 / 70%);
+      var(--shadow-raised);
   }
 
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
@@ -378,15 +345,14 @@ html:has(.page-framing) {
     inset 0 0 0 1px color-mix(in srgb, var(--study-card-edge-light) 50%, transparent),
     inset 1px 1px 2px color-mix(in srgb, var(--study-card-edge-light) 36%, transparent),
     inset -1px -1px 2px #03081888,
-    0 15px 27px -19px color-mix(in srgb, var(--study-answer-depth) 58%, transparent);
+    var(--shadow-raised);
 
   @variant dark {
     box-shadow:
       inset 0 0 0 1px color-mix(in srgb, var(--study-card-edge-light) 50%, transparent),
       inset 1px 1px 2px color-mix(in srgb, var(--study-card-edge-light) 36%, transparent),
       inset -1px -1px 2px #03081888,
-      var(--moonlit-glow),
-      0 16px 34px -20px rgb(0 0 0 / 70%);
+      var(--shadow-raised);
   }
 
   &::before,
@@ -425,7 +391,7 @@ html:has(.page-framing) {
 .sample-leaf {
   pointer-events: none;
   border: 1px solid var(--sample-leaf-edge);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 76%), 0 10px 23px -17px #3e2c8255;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 76%), var(--shadow-raised);
 
   @variant dark {
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%);

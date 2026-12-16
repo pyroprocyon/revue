@@ -1,4 +1,4 @@
-import { InlineWarning } from '../../../shared/ui/InlineWarning';
+import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { DECK_TITLE_MAX_LENGTH, type DeckFailureReason } from '../application/decks';
@@ -8,6 +8,7 @@ import { useHasUnsavedDeckChanges } from './UnsavedDeckChanges';
 import { loadPage } from '../../../shared/navigation/pageLoads';
 import { TODAY_PATH } from '../../../shared/navigation/paths';
 import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { ButtonRow } from '../../../shared/ui/LayoutParts';
 
 const PROBLEM_TEXT: Record<Exclude<DeckFailureReason, 'signed-out'>, string> = {
   'stale-card':
@@ -56,12 +57,14 @@ export function DeckWriteProblem({
     if (!hasDrafts) return <SessionExpiredRedirect returnTo={returnTo} />;
     return (
       <div>
-        <p role="alert" {...(focusOnFailure && alertFocus)}>
-          <InlineWarning>Your session expired. Copy any unsaved text before you sign in again.</InlineWarning>
-        </p>
-        <button type="button" className={`${secondaryButton} mt-3`} onClick={() => redirect(returnTo)}>
-          Sign in again
-        </button>
+        <ProblemMessage {...(focusOnFailure && alertFocus)}>
+          Your session expired. Copy any unsaved text before you sign in again.
+        </ProblemMessage>
+        <ButtonRow className="mt-3">
+          <button type="button" className={secondaryButton} onClick={() => redirect(returnTo)}>
+            Sign in again
+          </button>
+        </ButtonRow>
       </div>
     );
   }
@@ -74,13 +77,13 @@ export function DeckWriteProblem({
   }
   return (
     <div>
-      <p role="alert" {...(focusOnFailure && alertFocus)}>
-        <InlineWarning>{message}</InlineWarning>
-      </p>
+      <ProblemMessage {...(focusOnFailure && alertFocus)}>{message}</ProblemMessage>
       {state.reason === 'outdated' && (
-        <button type="button" onClick={() => loadPage(TODAY_PATH)} className={`${indigoGlassButton} mt-3`}>
-          Go to Today
-        </button>
+        <ButtonRow className="mt-3">
+          <button type="button" onClick={() => loadPage(TODAY_PATH)} className={indigoGlassButton}>
+            Go to Today
+          </button>
+        </ButtonRow>
       )}
     </div>
   );

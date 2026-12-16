@@ -4,7 +4,7 @@ export const readingColumn = 'page-gutters reading-column mx-auto w-full max-w-p
 export const headerRow = 'flex shrink-0 flex-wrap items-center gap-x-3';
 export const readingHeader = `${readingColumn} ${headerRow}`;
 export const publicPageColumn = 'public-page-column page-gutters';
-export const pageTitle = 'text-title font-title tracking-title';
+export const pageTitle = 'text-title font-bold tracking-title';
 
 export function SkipToContent() {
   return (
@@ -18,6 +18,8 @@ export function SkipToContent() {
 }
 
 /** Full-width stacked buttons on phones, side by side when their labels fit. */
-export function ActionRow({ children }: Readonly<{ children: ReactNode }>) {
-  return <div className="grid gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end">{children}</div>;
+export function ButtonRow({ children, className = '' }: Readonly<{ children: ReactNode; className?: string }>) {
+  return (
+    <div className={`grid gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end ${className}`}>{children}</div>
+  );
 }

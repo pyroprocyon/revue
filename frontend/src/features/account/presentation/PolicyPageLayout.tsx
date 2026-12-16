@@ -1,10 +1,11 @@
 import { useLayoutEffect, type ReactNode } from 'react';
-import { ArrowRight, ChevronLeft } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { HELP_PATH, PRIVACY_PATH, SIGN_IN_PATH, TERMS_PATH, TODAY_PATH } from '../../../shared/navigation/paths';
 import { routeState } from '../../../shared/navigation/routeState';
 import { usePublicSession } from '../../../shared/navigation/publicSession';
 import { HomeLink } from '../../../shared/ui/HeaderLinks';
+import { NavigationButton, NavigationLink } from '../../../shared/ui/NavigationLink';
 import { PageLayout } from '../../../shared/ui/PageLayout';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 
@@ -51,7 +52,6 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
   const navigate = useNavigate();
   const signedIn = session === 'signed-in';
   const other = policies[page === 'privacy' ? 'terms' : 'privacy'];
-  const backClass = 'pressable header-link -ml-2 max-w-full';
 
   return (
     <PageLayout top={<HomeLink />}>
@@ -59,20 +59,18 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
         <header>
           <div className="mb-1 min-h-target">
             {helpDepth > 0 ? (
-              <button
-                type="button"
-                className={backClass}
+              <NavigationButton
+                back
+                className="-ml-2"
                 onClick={() => void (location.key === 'default' ? navigate(HELP_PATH) : navigate(-helpDepth))}
               >
-                <ChevronLeft aria-hidden="true" />
-                <span className="min-w-0 wrap-anywhere">Back to Help</span>
-              </button>
+                Back to Help
+              </NavigationButton>
             ) : (
               session !== 'checking' && (
-                <Link to={signedIn ? TODAY_PATH : SIGN_IN_PATH} className={backClass}>
-                  <ChevronLeft aria-hidden="true" />
-                  <span className="min-w-0 wrap-anywhere">{signedIn ? 'Back to Today' : 'Back to sign in'}</span>
-                </Link>
+                <NavigationLink to={signedIn ? TODAY_PATH : SIGN_IN_PATH} back className="-ml-2">
+                  {signedIn ? 'Back to Today' : 'Back to sign in'}
+                </NavigationLink>
               )
             )}
           </div>
@@ -92,7 +90,7 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
 export function PolicySection({ id, title, children }: Readonly<{ id?: string; title: string; children: ReactNode }>) {
   return (
     <section id={id} className="space-y-1.5 not-first:border-t not-first:border-line not-first:pt-4">
-      <h2 className="text-[1.1875rem] font-bold tracking-tight text-ink">{title}</h2>
+      <h2 className="text-section font-bold tracking-tight text-ink">{title}</h2>
       {children}
     </section>
   );

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { test, expect, registrationHeaders } from './fixtures';
 
 const cards = Array.from({ length: 8 }, (_, index) => ({
@@ -8,7 +8,14 @@ const cards = Array.from({ length: 8 }, (_, index) => ({
 }));
 const PASSWORD = 'kanjii';
 
-async function seedRatedDeck(page: Page, origin: string) {
+async function seedRatedDeck(
+  page: Page,
+  origin: string,
+  ratings: readonly (readonly [cardIndex: number, rating: string])[] = [
+    [1, 'AGAIN'],
+    [4, 'HARD'],
+  ],
+) {
   const registration = await registrationHeaders(page.request, origin);
   const learner = `practice_${randomUUID().slice(0, 12)}`;
   const registered = await page.request.post(`${origin}/api/v1/auth/register`, {
@@ -29,11 +36,8 @@ async function seedRatedDeck(page: Page, origin: string) {
   const { items }: { items: { id: string }[] } = await (
     await page.request.get(`/api/v1/decks/${id}/cards`, { headers })
   ).json();
-  for (const [card, rating] of [
-    [items[1], 'AGAIN'],
-    [items[4], 'HARD'],
-  ] as const) {
-    const rated = await page.request.post(`/api/v1/reviews/${card.id}`, {
+  for (const [cardIndex, rating] of ratings) {
+    const rated = await page.request.post(`/api/v1/reviews/${items[cardIndex]!.id}`, {
       headers,
       data: { rating, attemptMode: 'ANSWERED', requestId: randomUUID(), expectedVersion: 0, contentVersion: 1 },
     });
@@ -135,6 +139,68 @@ test('Focus practice works by keyboard on a desktop', async ({ page, pilot }) =>
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/library/decks/${deckId}$`));
   await expect(page.getByRole('region', { name: 'Suggested practice' })).toBeVisible();
+});
+
+test('Start stays at the right edge of the deck panel, after Practice', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 1376, height: 988 });
+  const { deckId } = await seedRatedDeck(page, pilot.origin, [[0, 'GOOD']]);
+  await page.goto(`/library/decks/${deckId}`);
+  const practice = page.getByRole('button', { name: 'Focus practice', exact: true });
+  const start = page.getByRole('link', { name: /^Start/ });
+  const practiceBox = (await practice.boundingBox())!;
+  const startBox = (await start.boundingBox())!;
+  const settings = (await page.getByRole('button', { name: 'Deck settings' }).boundingBox())!;
+  expect(startBox.x).toBeGreaterThan(practiceBox.x + practiceBox.width);
+  expect(startBox.y).toBeCloseTo(practiceBox.y, 0);
+  expect(startBox.x + startBox.width).toBeCloseTo(settings.x + settings.width, 0);
+  await practice.focus();
+  await page.keyboard.press('Tab');
+  await expect(start).toBeFocused();
+
+  await page.route('**/api/v1/decks/*/cards*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, progress: { ...body.progress, dueCards: 0, newCards: 0 } } });
+  });
+  await page.reload();
+  await expect(start).toHaveCount(0);
+  const alone = (await practice.boundingBox())!;
+  expect(alone.x + alone.width).toBeCloseTo(settings.x + settings.width, 0);
+});
+
+test('at 320 px and 200% text, deck actions keep whole words and fit the screen', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const { deckId } = await seedRatedDeck(page, pilot.origin);
+  await page.route('**/api/v1/decks/*/cards*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, progress: { ...body.progress, dueCards: 0, newCards: 0 } } });
+  });
+  await page.goto(`/library/decks/${deckId}`);
+  await expect(page.getByRole('region', { name: 'Suggested practice' })).toBeVisible();
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  const brokenWords = (area: Locator) =>
+    area.evaluate((element) => {
+      const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      const broken: string[] = [];
+      while (texts.nextNode()) {
+        const text = texts.currentNode as Text;
+        for (const { 0: word, index } of text.data.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(text, index);
+          range.setEnd(text, index + word.length);
+          if (new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1) broken.push(word);
+        }
+      }
+      return broken;
+    });
+  const addCards = page.getByRole('button', { name: 'Add cards', exact: true });
+  expect(await brokenWords(addCards)).toEqual([]);
+  expect(await brokenWords(page.getByRole('region', { name: 'Suggested practice' }))).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await addCards.click();
+  expect(await brokenWords(page.getByRole('dialog', { name: 'Add cards' }))).toEqual([]);
 });
 
 test('Focus practice reads the suggestions once, while sign-in to a deck confirms the learner', async ({

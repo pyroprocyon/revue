@@ -10,7 +10,7 @@ export function CollectionTitle({
       className={
         stack
           ? 'deck-carousel-title text-section font-bold tracking-tight wrap-anywhere @max-[24rem]:text-body'
-          : 'text-section leading-snug font-bold tracking-tight text-balance wrap-anywhere'
+          : 'text-section font-bold tracking-tight text-balance wrap-anywhere'
       }
     >
       {title}
@@ -38,15 +38,13 @@ export function CollectionMetadata({
   );
   const badge = item.inLibrary && <span className="collection-saved-badge">Saved</span>;
   return stack ? (
-    <p id={id} className="mt-1 flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-support text-muted">
+    <p id={id} className="mt-1 flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-label text-muted">
       {count}
       {badge}
     </p>
   ) : (
     <div id={id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-      <p className={`collection-count text-support font-medium ${item.archived ? 'text-muted' : 'text-accent-strong'}`}>
-        {count}
-      </p>
+      <p className={`collection-count ${item.archived ? 'text-muted' : 'text-accent-strong'}`}>{count}</p>
       {badge}
     </div>
   );
@@ -60,12 +58,12 @@ export function LinkedRowText({
 }: Readonly<{ title: string; description: string; descriptionId?: string; settings?: boolean }>) {
   return (
     <span className={settings ? 'min-w-0 wrap-anywhere' : 'min-w-0 flex-1'}>
-      <span className={settings ? 'block text-label font-bold' : 'block text-section font-extrabold tracking-tight'}>
+      <span className={settings ? 'block text-label font-bold' : 'block text-section font-bold tracking-tight'}>
         {title}
       </span>
       <span
         id={descriptionId}
-        className={settings ? 'mt-0.5 block text-support text-muted' : 'mt-1 block text-body text-muted'}
+        className={settings ? 'mt-0.5 block text-label text-muted' : 'mt-1 block text-body text-muted'}
       >
         {description}
       </span>

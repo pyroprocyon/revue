@@ -302,7 +302,9 @@ async function labelOffsetsBelowMiddle(control: Locator) {
     const icon = element.querySelector('svg')?.getBoundingClientRect();
     return {
       lowercase: baseline - letter.actualBoundingBoxAscent / 2 - faceMiddle,
-      iconTopToBaseline: icon ? (icon.top + baseline) / 2 - faceMiddle : null,
+      iconAndLabel: icon
+        ? (icon.top + baseline + canvas.measureText('y').actualBoundingBoxDescent) / 2 - faceMiddle
+        : null,
     };
   });
 }
@@ -319,9 +321,9 @@ export async function lowercaseOffsetBelowMiddle(control: Locator) {
 }
 
 export async function iconAndLabelOffsetBelowMiddle(control: Locator) {
-  const { iconTopToBaseline } = await labelOffsetsBelowMiddle(control);
-  if (iconTopToBaseline === null) throw new Error('The control has no icon');
-  return iconTopToBaseline;
+  const { iconAndLabel } = await labelOffsetsBelowMiddle(control);
+  if (iconAndLabel === null) throw new Error('The control has no icon');
+  return iconAndLabel;
 }
 
 export async function chooseFromMoreActions(page: Page, action: string) {

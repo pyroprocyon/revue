@@ -20,11 +20,10 @@ import { HOW_IT_WORKS_PATH, JOIN_PATH, SETS_PATH, TODAY_PATH } from '../../share
 import { usePublicSession } from '../../shared/navigation/publicSession';
 import { shouldWaitForSession } from '../../shared/navigation/signedInHint';
 import {
-  blueAccentButton,
-  blueAccountOutlinedButton,
-  blueGlassOutlineButton,
+  accountOutlinedButton,
   iconButtonSize,
   indigoGlassButton,
+  indigoGlassOutlineButton,
   quietGlassOutline,
 } from '../../shared/ui/buttonStyles';
 import { AppearanceChoice } from '../../shared/ui/AppearanceChoice';
@@ -42,7 +41,7 @@ const STUDY_BENEFITS = [
   },
   {
     title: 'Know what to review.',
-    description: "Revue brings cards back when they're due.",
+    description: 'Revue brings cards back when they’re due.',
     icon: ChartNoAxesColumnIncreasing,
     illustration: 'landing-illustration-calendar',
   },
@@ -122,10 +121,10 @@ function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: bo
         <HowItWorksLink />
       </nav>
       <nav aria-label="Account" className={`landing-accounts ${showAccountLinks ? '' : 'invisible'}`}>
-        <AccountHeaderLink className={blueAccentButton} />
-        <Link to={JOIN_PATH} className={blueAccountOutlinedButton}>
+        <Link to={JOIN_PATH} className={accountOutlinedButton}>
           Create account
         </Link>
+        <AccountHeaderLink className={indigoGlassButton} />
       </nav>
       <div className="landing-menu">
         <button
@@ -146,7 +145,7 @@ function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: bo
                 Create account
               </Link>
               <AccountHeaderLink
-                className={`${blueGlassOutlineButton} ${quietGlassOutline} landing-menu-sign-in`}
+                className={`${indigoGlassOutlineButton} ${quietGlassOutline} landing-menu-sign-in`}
                 leading={<LandingMenuIcon icon={LogIn} />}
               />
             </div>

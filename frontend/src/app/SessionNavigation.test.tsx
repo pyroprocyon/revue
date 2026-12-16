@@ -173,7 +173,7 @@ describe('session-dependent navigation', () => {
     ['/privacy', 'Privacy notice', 'Back to sign in', 'Back to Today'],
     ['/terms', 'Terms', 'Back to sign in', 'Back to Today'],
     ['/sets', 'Reviewers', 'Sign in', 'Account'],
-    ['/missing-page', 'Page not found.', 'Go to the home page', 'Go to Today'],
+    ['/missing-page', 'Page not found', 'Go to the home page', 'Go to Today'],
   ])(
     'keeps public content readable without guessing the account action on %s',
     async (path, title, guestAction, accountAction) => {

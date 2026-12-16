@@ -32,7 +32,7 @@ export function ReviewSteps() {
             <Icon className="size-5" />
           </span>
           <div className="min-w-0">
-            <p className="text-lg leading-tight font-extrabold tracking-tight text-balance">{title}</p>
+            <p className="text-body font-bold tracking-tight text-balance">{title}</p>
             <p className="mt-1 text-body text-muted">{text}</p>
           </div>
         </li>

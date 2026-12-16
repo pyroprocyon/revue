@@ -250,7 +250,7 @@ test.describe('Saved reviewer actions', () => {
     await expect(single.getByRole('list')).toHaveCSS('background-image', /^linear-gradient/);
     await expect(single.getByRole('button', { name: 'Pause reviewer', exact: true })).toHaveCSS(
       'background-image',
-      /^radial-gradient/,
+      /^linear-gradient/,
     );
     await single.getByRole('button', { name: 'Cancel' }).click();
     await menu.getByRole('button', { name: 'Remove from Library' }).click();
@@ -269,6 +269,7 @@ test.describe('Saved reviewer actions', () => {
     await openReviewerSelection(page);
     await select.getByRole('checkbox', { name: 'Select all 2 reviewers in this view' }).check();
     await expect(select.getByText('2 of 2 selected')).toBeVisible();
+    await expect(select.getByRole('button').last(), 'the main action is last').toHaveText('Pause');
     await select.getByRole('button', { name: 'Pause', exact: true }).click();
     const pause = page.getByRole('dialog', { name: 'Pause 2 reviewers?' });
     await pause.getByRole('button', { name: 'Cancel' }).click();
@@ -428,6 +429,24 @@ test('Back restores the Saved shelf after its reviewer bundle fails to load offl
   await expect(page).toHaveURL(/\/library\?shelf=saved$/);
   await expect(reviewer).toBeVisible();
   await expect(failure).toHaveCount(0);
+});
+
+test('a page that stops working shows its card below the phone logo', async ({ page, pilot }) => {
+  await register(page, pilot.signupUrl);
+  await page.route('**/api/v1/cards/due*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), studyDays: {} } });
+  });
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 763 });
+    await page.goto('/today');
+    await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeFocused();
+    const [logo, card] = await Promise.all([
+      page.locator('.workspace-help').boundingBox(),
+      page.locator('.route-error-card').boundingBox(),
+    ]);
+    expect(card!.y).toBeGreaterThan(logo!.y + logo!.height);
+  }
 });
 
 test('a paused saved-set link loads directly and retries its own failed read', async ({ page, pilot }) => {
@@ -718,7 +737,7 @@ test('removal refreshes Library, supports resaving, and recovers a lost response
   const keep = page.getByRole('button', { name: 'Keep', exact: true });
   await expect(page.getByRole('region', { name: 'Remove from Library?' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Remove from Library', exact: true })).toHaveCount(0);
-  await expect(page.getByText('Your review progress stays saved.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Your study progress stays saved.', { exact: true })).toHaveCount(0);
   await expect(keep).toBeFocused();
   await expect(keep).toHaveAccessibleDescription(/Your progress is kept/);
   await expect(confirm).toHaveCSS('font-size', await keep.evaluate((button) => getComputedStyle(button).fontSize));
@@ -889,7 +908,7 @@ test('retired-set removal warns, supports keyboard cancellation and fits narrow 
   }
   await keep.click();
   await expect(remove).toBeFocused();
-  await expect(remove).toHaveAccessibleDescription('Your review progress stays saved.');
+  await expect(remove).toHaveAccessibleDescription('Your study progress stays saved.');
   expect(writes).toBe(0);
   await page.keyboard.press('Enter');
   await expect(keep).toBeFocused();
@@ -1053,7 +1072,7 @@ test('Library read failures retain an explicit retry instead of showing an empty
   const panel = page.getByRole('alert').locator('..');
   for (const width of [768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(panel).toHaveCSS('max-width', '600px');
+    await expect(panel).toHaveCSS('max-width', '480px');
     await expect
       .poll(() =>
         panel.evaluate((element) => {
@@ -1409,11 +1428,11 @@ test('Saved reviewers keep their place, preview return and blue identity in the 
   const moreBounds = (await more.boundingBox())!;
   await page.mouse.move(tileBounds.x + tileBounds.width / 2, tileBounds.y + tileBounds.height / 2);
   await page.mouse.down();
-  await expect.poll(async () => (await selected.boundingBox())!.width / tileBounds.width).toBeCloseTo(0.97, 2);
+  await expect.poll(async () => (await selected.boundingBox())!.width / tileBounds.width).toBeCloseTo(0.95, 2);
   const pressedTile = (await selected.boundingBox())!;
   const pressedMore = (await more.boundingBox())!;
   expect(pressedMore.width / moreBounds.width).toBeCloseTo(pressedTile.width / tileBounds.width, 2);
-  expect((pressedMore.x - pressedTile.x) / (moreBounds.x - tileBounds.x)).toBeCloseTo(0.97, 2);
+  expect((pressedMore.x - pressedTile.x) / (moreBounds.x - tileBounds.x)).toBeCloseTo(0.95, 2);
   await page.mouse.move(0, 0);
   await page.mouse.up();
   await page.setViewportSize({ width: 390, height: 763 });
@@ -1548,4 +1567,56 @@ test('My decks lists the decks with the most cards due first, then the decks mad
   await page.setViewportSize({ width: 390, height: 763 });
   await page.goto('/library');
   await expect(page.getByRole('link', { name: 'Open Gamma', exact: true }).filter({ visible: true })).toBeVisible();
+});
+
+test('tabs and buttons move with a small bounce, and only fade with reduced motion', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await register(page, pilot.signupUrl);
+  const bar = page.getByRole('navigation', { name: 'Your workspace' });
+  const pillMotion = (tab: string) =>
+    bar.evaluate((navigation, label) => {
+      const link = [...navigation.querySelectorAll('a')].find(({ textContent }) => textContent.trim() === label)!;
+      return new Promise<{ name: string; peak: number }>((resolve) => {
+        const readPill = () => {
+          if (link.getAttribute('aria-current') !== 'page') return void requestAnimationFrame(readPill);
+          const pill = document
+            .getAnimations()
+            .find(({ effect }) => (effect as KeyframeEffect).pseudoElement === '::before' && effect!.getTiming());
+          if (!pill) return void requestAnimationFrame(readPill);
+          const name = pill instanceof CSSTransition ? pill.transitionProperty : (pill as CSSAnimation).animationName;
+          const frames = Array.from({ length: 43 }, (_, frame) => {
+            pill.currentTime = frame * 10;
+            return new DOMMatrixReadOnly(getComputedStyle(navigation, '::before').transform).m41;
+          });
+          pill.finish();
+          resolve({ name, peak: Math.max(...frames) });
+        };
+        link.click();
+        readPill();
+      });
+    }, tab);
+  const pillOffset = () =>
+    bar.evaluate((navigation) => new DOMMatrixReadOnly(getComputedStyle(navigation, '::before').transform).m41);
+
+  const slide = await pillMotion('Browse');
+  expect(slide.name).toBe('transform');
+  expect(slide.peak).toBeGreaterThan((await pillOffset()) + 1);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [tab, fade] of [
+    ['Library', 'tab-fade-2'],
+    ['Account', 'tab-fade-4'],
+  ]) {
+    const motion = await pillMotion(tab);
+    expect(motion.name).toBe(fade);
+    expect(motion.peak).toBe(await pillOffset());
+  }
+  const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
+  await signOut.hover();
+  await page.mouse.down();
+  await expect(signOut).toHaveCSS('transform', 'none');
+  expect(await signOut.evaluate((button) => getComputedStyle(button, '::after').opacity)).toBe('0.1');
+  expect(await signOut.evaluate((button) => getComputedStyle(button, '::after').transitionDuration)).toBe('0s');
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
 });

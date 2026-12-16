@@ -8,10 +8,10 @@ import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 
 const TOPICS_BEFORE_FOLD = 2;
 const FEWEST_FOLDED_TOPICS = 2;
-const topicRow = 'pressable flex min-h-target items-center gap-3 rounded-control py-1.5 ps-2 pe-1';
+const topicRow = 'pressable list-row flex items-center gap-3 rounded-control py-2.5 ps-2 pe-1';
 const rowText = 'flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3';
-const rowTitle = 'min-w-0 grow basis-32 text-label font-semibold wrap-anywhere';
-const rowCount = 'text-support text-muted tabular-nums';
+const rowTitle = 'min-w-0 grow basis-32 wrap-anywhere';
+const rowCount = 'text-label font-normal text-muted tabular-nums';
 
 export function TodayTopicList({ heading, topics }: Readonly<{ heading: string; topics: readonly ReviewTopic[] }>) {
   const headingId = useId();
@@ -30,7 +30,7 @@ export function TodayTopicList({ heading, topics }: Readonly<{ heading: string; 
   }, [folds]);
   return (
     <div className="mt-3 border-t border-line pt-2 @min-[34rem]:ml-12">
-      <h3 id={headingId} className="mx-2 mt-1 mb-0.5 text-support font-semibold text-muted">
+      <h3 id={headingId} className="mx-2 mt-1 mb-0.5 text-label font-semibold text-muted">
         {heading}
       </h3>
       <TopicRows ref={list} id={listId} topics={shown} labelledBy={headingId} />

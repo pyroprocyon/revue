@@ -9,11 +9,11 @@ import { forgetCsrfToken } from '../../../shared/http/sameOriginRequest';
 import { LIBRARY_PATH, setPath, signInPath } from '../../../shared/navigation/paths';
 import { publicSessionKey } from '../../../shared/navigation/publicSession';
 import { onSessionChange, sessionRevision, sessionSnapshot } from '../../../shared/navigation/sessionChanges';
-import { InlineWarning } from '../../../shared/ui/InlineWarning';
+import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { accountOutlinedButton } from '../../../shared/ui/buttonStyles';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 
-const saveButton = `${accountOutlinedButton} w-full wrap-anywhere disabled:bg-subtle disabled:text-muted`;
+const saveButton = `${accountOutlinedButton} w-full wrap-anywhere`;
 
 type SaveState = 'idle' | 'saving' | 'unknown' | 'expired-form' | 'unavailable' | 'saved-set-limit';
 
@@ -93,7 +93,7 @@ function SaveSetMembership({ id, setKey, session }: Readonly<{ id: string; setKe
   if (state === 'saving')
     return (
       <div>
-        <button type="button" className={saveButton} disabled>
+        <button type="button" className={saveButton} disabled aria-busy>
           Saving…
         </button>
         <output className="sr-only">Waiting for confirmation.</output>
@@ -101,18 +101,16 @@ function SaveSetMembership({ id, setKey, session }: Readonly<{ id: string; setKe
     );
   if (state === 'unavailable')
     return (
-      <p ref={focusResult} tabIndex={-1} role="alert">
-        <InlineWarning>This reviewer is no longer available to save.</InlineWarning>
-      </p>
+      <ProblemMessage ref={focusResult} tabIndex={-1}>
+        This reviewer is no longer available to save.
+      </ProblemMessage>
     );
   if (state === 'saved-set-limit')
     return (
       <div className="space-y-2">
-        <p role="alert">
-          <InlineWarning>
-            Your Library holds up to {SAVED_SET_LIMIT} saved reviewers. Remove a reviewer to make room.
-          </InlineWarning>
-        </p>
+        <ProblemMessage>
+          Your Library holds up to {SAVED_SET_LIMIT} saved reviewers. Remove a reviewer to make room.
+        </ProblemMessage>
         <Link ref={focusResult} to={`${LIBRARY_PATH}?shelf=saved`} className={saveButton}>
           Open Library
         </Link>
@@ -129,13 +127,11 @@ function SaveSetMembership({ id, setKey, session }: Readonly<{ id: string; setKe
         >
           Try saving again
         </button>
-        <p role="alert" className="mt-2 px-1">
-          <InlineWarning>
-            {state === 'unknown'
-              ? 'We couldn’t confirm the save. Trying again won’t create a duplicate.'
-              : 'Your sign-in changed in another tab, so this reviewer wasn’t saved. Try again.'}
-          </InlineWarning>
-        </p>
+        <ProblemMessage className="mt-2 px-1">
+          {state === 'unknown'
+            ? 'We couldn’t confirm the save. Trying again won’t create a duplicate.'
+            : 'Your sign-in changed in another tab, so this reviewer wasn’t saved. Try again.'}
+        </ProblemMessage>
       </div>
     );
   const hasConfirmedSavedStatus = sessionRevision() !== undefined && typeof membership.data === 'boolean';
@@ -158,6 +154,7 @@ function SaveSetMembership({ id, setKey, session }: Readonly<{ id: string; setKe
           ref={focusResult}
           className={saveButton}
           disabled={membership.isFetching}
+          aria-busy={membership.isFetching}
           onClick={(event) => {
             restoreActionFocus.current = document.activeElement === event.currentTarget;
             void membership.refetch();
@@ -165,9 +162,7 @@ function SaveSetMembership({ id, setKey, session }: Readonly<{ id: string; setKe
         >
           Check again
         </button>
-        <p role="alert" className="mt-2 px-1">
-          <InlineWarning>Saved status couldn’t load.</InlineWarning>
-        </p>
+        <ProblemMessage className="mt-2 px-1">Saved status couldn’t load.</ProblemMessage>
       </div>
     );
   if (membership.data === null)
@@ -188,9 +183,9 @@ function SaveSetMembership({ id, setKey, session }: Readonly<{ id: string; setKe
         <span id={`${savedStatusId}-link`}>Open Library</span>
         <span
           aria-hidden="true"
-          className="status-pill-compact inline-flex items-center gap-1 bg-saved-set-soft px-1.5 text-xs font-semibold text-saved-set"
+          className="status-label inline-flex items-center gap-1 bg-saved-set-soft text-saved-set"
         >
-          <Check className="size-[0.8125rem] shrink-0" />
+          <Check className="size-3 shrink-0" />
           Saved
         </span>
         <span id={savedStatusId} className="sr-only">
@@ -204,6 +199,7 @@ function SaveSetMembership({ id, setKey, session }: Readonly<{ id: string; setKe
       ref={focusResult}
       className={`${saveButton} loading-reveal`}
       aria-disabled={membership.isFetching}
+      aria-busy={membership.isFetching}
       onClick={(event) => {
         if (!membership.isFetching) void save(event.currentTarget);
       }}

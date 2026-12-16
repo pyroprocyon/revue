@@ -34,7 +34,7 @@ export function CollectionActionMenu({
         closeLabel={closeLabel}
         onClose={onClose}
       />
-      {!available && <output className="mt-1 block pl-2 text-support text-muted">{unavailableMessage}</output>}
+      {!available && <output className="mt-1 block pl-2 text-label text-muted">{unavailableMessage}</output>}
       {children}
     </>
   );
@@ -96,11 +96,11 @@ export function CollectionSelection({
         {choices.map((item) => {
           const inputId = `${headingId}-${item.id}`;
           return (
-            <label key={item.id} htmlFor={inputId} className={`${bulkSelectionRow} py-2`}>
+            <label key={item.id} htmlFor={inputId} className={`${bulkSelectionRow} list-row-two-line py-2`}>
               {includeCardCountInLabel && <span className="sr-only">Select</span>}
               <span className="min-w-0 flex-1">
-                <span className="block text-body font-semibold wrap-anywhere">{item.title}</span>
-                <span className="block text-label text-muted">{cardCountLabel(item.cardCount)}</span>
+                <span className="block wrap-anywhere">{item.title}</span>
+                <span className="block text-label font-normal text-muted">{cardCountLabel(item.cardCount)}</span>
               </span>
               <SelectionCheckbox
                 id={inputId}

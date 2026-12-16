@@ -799,25 +799,17 @@ describe('paste import', () => {
     },
   );
 
-  it('opens the paste page from a new card form', async () => {
+  it('opens the paste page from the Add cards menu of an existing deck', async () => {
     fakeDeckServer();
     renderApp('/library/decks/7');
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Add card' }))[0]);
-    fireEvent.click(
-      await within(await screen.findByRole('dialog', { name: 'New card' })).findByRole('link', { name: 'Paste cards' }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Add cards' }));
+    const link = within(screen.getByRole('dialog', { name: 'Add cards' })).getByRole('link', { name: 'Paste cards' });
+    expect(link.getAttribute('href')).toBe(pastePage);
+    fireEvent.click(link);
     expect(await screen.findByRole('heading', { name: 'Paste cards', level: 1 })).toBeDefined();
+    expect(await screen.findByLabelText('Questions and answers')).toBeDefined();
     expect((await screen.findByRole('link', { name: 'Philippine geography' })).getAttribute('href')).toBe(
       '/library/decks/7',
     );
-  });
-
-  it('opens the paste page directly from an existing deck', async () => {
-    fakeDeckServer();
-    renderApp('/library/decks/7');
-    const link = await screen.findByRole('link', { name: 'Paste cards' });
-    expect(link.getAttribute('href')).toBe(pastePage);
-    fireEvent.click(link);
-    expect(await screen.findByLabelText('Questions and answers')).toBeDefined();
   });
 });

@@ -5,7 +5,7 @@ export function InlineConfirmationHeading({
   titleId,
   title,
   descriptionId,
-  descriptionClassName = 'mt-1 text-support',
+  descriptionClassName = 'mt-1 text-label',
   children,
 }: Readonly<{
   as?: 'h2' | 'h3';

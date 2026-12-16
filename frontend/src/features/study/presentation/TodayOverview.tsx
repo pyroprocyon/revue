@@ -11,7 +11,7 @@ import type { ReviewTopic, StudyDay, StudyQueue } from '../application/reviews';
 import type { useTodayOverview } from './ReviewProvider';
 import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
 import { cardNoun } from '../../../shared/ui/cardCount';
-import { blueAccentButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { LIBRARY_PATH, NEW_DECK_PATH, reviewTopicPath } from '../../../shared/navigation/paths';
 import { nextReviewText, reviewAction, statusPanel } from './reviewPresentation';
 
@@ -81,16 +81,16 @@ function TodayCelebration({
   return (
     <StudyCompletionPanel
       labelledBy={heading}
-      className="grid justify-items-center gap-2 rounded-card border border-line bg-linear-to-br from-saved-set-soft to-surface to-80% px-4 py-6 text-center wrap-anywhere shadow-control short-phone:py-4 sm:px-6"
+      className="grid justify-items-center gap-2 rounded-card border border-line bg-linear-to-br from-accent-soft to-surface to-80% px-4 py-6 text-center wrap-anywhere shadow-raised short-phone:py-4 sm:px-6"
       summary={
         <>
-          <span className="mb-1.5 grid size-15 place-items-center rounded-full border border-saved-set/20 bg-surface text-saved-set short-phone:size-12">
+          <span className="mb-1.5 grid size-15 place-items-center rounded-full border border-accent/20 bg-surface text-accent short-phone:size-12">
             <PartyPopper aria-hidden="true" className="size-6" />
           </span>
-          <h2 id={heading} className="text-2xl leading-tight font-extrabold tracking-tight short-phone:text-section">
+          <h2 id={heading} className="text-section font-bold tracking-tight">
             Nice work today!
           </h2>
-          <p className="text-base text-pretty text-muted">
+          <p className="text-label text-pretty text-muted">
             {canStartNewCards
               ? 'Scheduled reviews complete. Start new cards if you’d like.'
               : 'Today’s reviews are complete.'}
@@ -99,16 +99,16 @@ function TodayCelebration({
       }
       actions={
         canStartNewCards && (
-          <Link to={LIBRARY_PATH} className={`${blueAccentButton} mt-2`}>
+          <Link to={LIBRARY_PATH} className={`${indigoGlassButton} mt-2`}>
             Open Library
           </Link>
         )
       }
     >
       {!canStartNewCards && nextReviewDate && (
-        <p className="mt-2 grid w-full max-w-64 gap-0.5 rounded-control border border-saved-set/20 bg-surface px-3 py-3.5">
+        <p className="mt-2 grid w-full max-w-64 gap-0.5 rounded-control border border-accent/20 bg-surface px-3 py-3.5">
           <span className="text-label font-medium text-muted">Next review</span>
-          <time dateTime={nextReviewDate} className="text-lg leading-tight font-bold">
+          <time dateTime={nextReviewDate} className="text-body font-bold">
             {nextReviewText(nextReviewDate)}
           </time>
         </p>
@@ -154,7 +154,7 @@ function StudyRhythm({ days }: Readonly<{ days: readonly StudyDay[] }>) {
             >
               <span
                 aria-hidden="true"
-                className="study-day grid justify-items-center gap-1 text-xs font-semibold text-muted"
+                className="study-day grid justify-items-center gap-1 text-micro font-semibold text-muted"
               >
                 {isToday ? 'Today' : dayName.slice(0, 2)}
                 <span className={day.studied ? 'study-marker study-marker-complete' : 'study-marker'}>

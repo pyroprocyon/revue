@@ -23,7 +23,7 @@ export function ConfirmationList({
   return (
     <ul
       ref={listRef}
-      className={`action-confirmation-list ${layout} divide-y divide-line overflow-auto rounded-control border px-3 text-support focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
+      className={`action-confirmation-list ${layout} divide-y divide-line overflow-auto rounded-control border px-3 text-label focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
     >
       {children}
     </ul>

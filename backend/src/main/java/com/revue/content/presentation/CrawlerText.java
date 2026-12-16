@@ -19,7 +19,7 @@ final class CrawlerText {
     private static final String HOME_TRIAL_NOTE = "Try 5 cards. No account needed.";
     private static final List<Benefit> STUDY_BENEFITS = List.of(
         new Benefit("See what you know.", "Test yourself before checking the answer."),
-        new Benefit("Know what to review.", "Revue brings cards back when they're due."),
+        new Benefit("Know what to review.", "Revue brings cards back when they’re due."),
         new Benefit("Find your study rhythm.", "See your study days add up."));
     private static final String START = "<main class=\"crawler-text\">\n";
     private static final String END = "</main>";
