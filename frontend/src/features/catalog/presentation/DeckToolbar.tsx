@@ -285,12 +285,12 @@ export function DeckListTools({
     />
   );
   return (
-    <div className="@container/deck-tools flex min-w-0 flex-1 basis-full items-start gap-2">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        {field}
+    <div className="@container/deck-tools min-w-0 flex-1 basis-full">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={`min-w-32 flex-1 ${pager ? '@max-[19.875rem]/deck-tools:basis-full' : ''}`}>{field}</div>
         {pager}
+        {children}
       </div>
-      {children}
     </div>
   );
 }

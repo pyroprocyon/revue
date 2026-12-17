@@ -18,7 +18,7 @@ export function CardSelectButton({
       aria-haspopup="dialog"
       disabled={disabled}
       onClick={(event) => onSelect(event.currentTarget)}
-      className={`${accentSecondaryButton} shrink-0`}
+      className={`${accentSecondaryButton} shrink-0 px-3!`}
     >
       Select
     </button>

@@ -4920,6 +4920,51 @@ async function scrollingStopped(page: Page) {
   );
 }
 
+test('the Cards header keeps Search, the page arrows and Select apart', async ({ page, pilot }) => {
+  const cards = Array.from({ length: 21 }, (_, index) => ({
+    question: `Question ${index + 1}`,
+    answer: `Answer ${index + 1}`,
+  }));
+  const id = await seedDeckCards(page, pilot.origin, 'Header spacing', cards);
+  await page.setViewportSize({ width: 744, height: 1089 });
+  await page.goto(`/library/decks/${id}`);
+  const header = page.getByRole('group', { name: 'Cards header' });
+  const controls = [
+    header.getByRole('searchbox', { name: 'Search cards' }),
+    header.getByRole('navigation', { name: 'Deck pages' }),
+    header.getByRole('button', { name: 'Select cards', exact: true }),
+  ];
+  for (const [width, textSize] of [
+    [704, 100],
+    [744, 100],
+    [768, 100],
+    [1032, 100],
+    [1376, 100],
+    [1376, 200],
+  ] as const) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = `${size}%`;
+    }, textSize);
+    const label = `${width}px at ${textSize}% text`;
+    await expect(controls[2], label).toBeVisible();
+    const [search, pages, select] = await Promise.all(controls.map(async (control) => (await control.boundingBox())!));
+    for (const [before, after] of [
+      [search, pages],
+      [pages, select],
+      [search, select],
+    ]) {
+      const gap = Math.max(after.x - before.x - before.width, after.y - before.y - before.height);
+      expect(gap, label).toBeGreaterThanOrEqual(7.5);
+    }
+    for (const control of [...(await controls[1].getByRole('button').all()), controls[2]]) {
+      const { width: targetWidth, height: targetHeight } = (await control.boundingBox())!;
+      expect(Math.min(targetWidth, targetHeight), label).toBeGreaterThanOrEqual(48);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), label).toBe(width);
+  }
+});
+
 test('deck lists append cards on phones and page by keyboard on wide screens', async ({ page, pilot }) => {
   test.setTimeout(60_000);
   const input = Array.from({ length: 44 }, (_, offset) => {
