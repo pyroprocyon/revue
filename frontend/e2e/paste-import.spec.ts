@@ -153,7 +153,14 @@ test.describe('on a touch screen', () => {
     await page.getByRole('button', { name: /^Card 3, Question 3\?/ }).tap();
     await expect(page.getByRole('textbox', { name: 'Answer', exact: true })).toBeVisible();
     await expect.poll(gap).toBeCloseTo(start, 0);
-    await page.getByRole('button', { name: 'Finish editing card', exact: true }).tap();
+    const done = page.getByRole('button', { name: 'Done', exact: true });
+    const [removeBox, doneBox] = await Promise.all([
+      page.getByRole('button', { name: 'Remove', exact: true }).boundingBox(),
+      done.boundingBox(),
+    ]);
+    expect(doneBox!.width).toBeCloseTo(removeBox!.width, 0);
+    expect(doneBox!.y).toBeCloseTo(removeBox!.y, 0);
+    await done.tap();
     await expect.poll(gap).toBeCloseTo(start, 0);
     await button.tap();
     await expect(page.getByText('3 cards imported.', { exact: true })).toBeVisible();
@@ -400,7 +407,7 @@ test.describe('on a touch screen', () => {
       await answer.tap();
       await answer.fill('The edited answer stays on this card.');
       await page.screenshot({ path: info.outputPath('paste-keyboard-emulated.png') });
-      const done = page.getByRole('button', { name: 'Finish editing card', exact: true });
+      const done = page.getByRole('button', { name: 'Done', exact: true });
       if (visualOnly) {
         await answer.blur();
         await expect(importButton).toBeVisible();
@@ -672,7 +679,7 @@ test('the preview fits 320 pixels at 200% text and keeps every action reachable'
   expect(await hasSidewaysScroll(page)).toBe(false);
   await previewPaste(page, MIXED_PASTE);
   expect(await hasSidewaysScroll(page)).toBe(false);
-  for (const name of [/^Fix 1\scard$/, /^Remove$/, /^Finish editing card$/]) {
+  for (const name of [/^Fix 1\scard$/, /^Remove$/, /^Done$/]) {
     const control = page.getByRole('button', { name });
     await control.scrollIntoViewIfNeeded();
     const box = (await control.boundingBox())!;
@@ -843,7 +850,7 @@ test('the card to fix and its label stay clear of the dock beside an import prob
   await expect(page.getByRole('button', { name: 'Edit batch', exact: true })).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: /^Card 25, Question 25\?/ }).click();
   await page.getByRole('textbox', { name: 'Answer' }).fill('');
-  await page.getByRole('button', { name: 'Finish editing card' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
 
   for (const [width, height, textSize] of [
     [375, 667, '100%'],
