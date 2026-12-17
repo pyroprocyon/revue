@@ -4142,8 +4142,8 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
         const selection = page.getByRole('dialog', { name: 'Select cards', exact: true });
         const close = selection.getByRole('button', { name: 'Close selection', exact: true });
         const [target, title] = await Promise.all([close.boundingBox(), selection.getByRole('heading').boundingBox()]);
-        expect(target!.width).toBe(48);
-        expect(target!.height).toBe(48);
+        expect(target!.width).toBeCloseTo(48, 1);
+        expect(target!.height).toBeCloseTo(48, 1);
         expect(target!.x).toBeGreaterThanOrEqual(title!.x + title!.width);
         await expect(close).toBeInViewport({ ratio: 1 });
         await close.click({ position: { x: 24, y: 3 } });

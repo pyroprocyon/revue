@@ -1534,7 +1534,8 @@ test('desktop workspace keeps the tabs in a rail on the left, level with the pag
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/library');
   const heading = page.getByRole('heading', { name: 'Library', exact: true });
-  await expect(heading).toBeVisible();
+  const deckTiles = page.locator('.collection-grid > li');
+  await expect(deckTiles).toHaveCount(decks.length);
   const navigation = page.getByRole('navigation', { name: 'Your workspace' });
   const box = async (locator: Locator) => (await locator.boundingBox())!;
   const [mark, today, account, help, nav, title] = await Promise.all([
@@ -1560,7 +1561,6 @@ test('desktop workspace keeps the tabs in a rail on the left, level with the pag
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(page.locator('.collection-count').first()).toHaveCSS('font-size', '13px');
-  const deckTiles = page.locator('.collection-grid > li');
   expect((await box(deckTiles.nth(2))).y).toBeCloseTo((await box(deckTiles.first())).y, 0);
   expect((await box(deckTiles.nth(3))).y).toBeGreaterThan((await box(deckTiles.first())).y);
 
