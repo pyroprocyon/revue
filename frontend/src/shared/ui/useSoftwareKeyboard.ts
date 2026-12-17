@@ -27,66 +27,82 @@ export function useSoftwareKeyboard(scope: RefObject<HTMLElement | null>) {
   const [keyboard, setKeyboard] = useState<VisibleArea | null>(null);
 
   useEffect(() => {
-    const element = scope.current;
-    if (!element) return;
-    const viewport = window.visualViewport;
-    let fullHeight = window.innerHeight;
-    let width = window.innerWidth;
-
-    return observeTouchPointer(
-      () => {
-        let frame: number | undefined;
-        const fixedOrigin = fixedOriginMarker();
-
-        const measure = () => {
-          frame = undefined;
-          const layoutHeight = window.innerHeight;
-          if (width !== window.innerWidth) {
-            width = window.innerWidth;
-            fullHeight = layoutHeight;
-          }
-          const focused = document.activeElement;
-          if (!isTextEntryField(focused) || !element.contains(focused)) {
-            fullHeight = layoutHeight;
-            setKeyboard(null);
-            return;
-          }
-          fullHeight = Math.max(fullHeight, layoutHeight);
-          const height = viewport?.height ?? layoutHeight;
-          if (fullHeight - height * (viewport?.scale ?? 1) < MIN_SOFTWARE_KEYBOARD_HEIGHT) {
-            setKeyboard(null);
-            return;
-          }
-          const top = Math.max(viewport?.offsetTop ?? 0, -fixedOrigin.getBoundingClientRect().top);
-          setKeyboard((current) => (current?.top === top && current.height === height ? current : { top, height }));
-        };
-        const scheduleMeasure = () => {
-          frame ??= requestAnimationFrame(measure);
-        };
-
-        scheduleMeasure();
-        window.addEventListener('resize', scheduleMeasure);
-        window.addEventListener('scroll', scheduleMeasure, { passive: true });
-        element.addEventListener('focusin', scheduleMeasure);
-        element.addEventListener('focusout', scheduleMeasure);
-        viewport?.addEventListener('resize', scheduleMeasure);
-        viewport?.addEventListener('scroll', scheduleMeasure);
-        return () => {
-          if (frame !== undefined) cancelAnimationFrame(frame);
-          fixedOrigin.remove();
-          window.removeEventListener('resize', scheduleMeasure);
-          window.removeEventListener('scroll', scheduleMeasure);
-          element.removeEventListener('focusin', scheduleMeasure);
-          element.removeEventListener('focusout', scheduleMeasure);
-          viewport?.removeEventListener('resize', scheduleMeasure);
-          viewport?.removeEventListener('scroll', scheduleMeasure);
-        };
-      },
-      () => setKeyboard(null),
+    if (!scope.current) return;
+    return observeSoftwareKeyboard(scope.current, (area) =>
+      setKeyboard((current) => (current?.top === area?.top && current?.height === area?.height ? current : area)),
     );
   }, [scope]);
 
   return keyboard;
+}
+
+export function useSoftwareKeyboardOpen(scope: RefObject<HTMLElement | null>) {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!scope.current) return;
+    return observeSoftwareKeyboard(scope.current, (area) => setOpen(area !== null));
+  }, [scope]);
+
+  return open;
+}
+
+function observeSoftwareKeyboard(element: HTMLElement, report: (area: VisibleArea | null) => void) {
+  const viewport = window.visualViewport;
+  let fullHeight = window.innerHeight;
+  let width = window.innerWidth;
+
+  return observeTouchPointer(
+    () => {
+      let frame: number | undefined;
+      const fixedOrigin = fixedOriginMarker();
+
+      const measure = () => {
+        frame = undefined;
+        const layoutHeight = window.innerHeight;
+        if (width !== window.innerWidth) {
+          width = window.innerWidth;
+          fullHeight = layoutHeight;
+        }
+        const focused = document.activeElement;
+        if (!isTextEntryField(focused) || !element.contains(focused)) {
+          fullHeight = layoutHeight;
+          report(null);
+          return;
+        }
+        fullHeight = Math.max(fullHeight, layoutHeight);
+        const height = viewport?.height ?? layoutHeight;
+        if (fullHeight - height * (viewport?.scale ?? 1) < MIN_SOFTWARE_KEYBOARD_HEIGHT) {
+          report(null);
+          return;
+        }
+        const top = Math.max(viewport?.offsetTop ?? 0, -fixedOrigin.getBoundingClientRect().top);
+        report({ top, height });
+      };
+      const scheduleMeasure = () => {
+        frame ??= requestAnimationFrame(measure);
+      };
+
+      scheduleMeasure();
+      window.addEventListener('resize', scheduleMeasure);
+      window.addEventListener('scroll', scheduleMeasure, { passive: true });
+      element.addEventListener('focusin', scheduleMeasure);
+      element.addEventListener('focusout', scheduleMeasure);
+      viewport?.addEventListener('resize', scheduleMeasure);
+      viewport?.addEventListener('scroll', scheduleMeasure);
+      return () => {
+        if (frame !== undefined) cancelAnimationFrame(frame);
+        fixedOrigin.remove();
+        window.removeEventListener('resize', scheduleMeasure);
+        window.removeEventListener('scroll', scheduleMeasure);
+        element.removeEventListener('focusin', scheduleMeasure);
+        element.removeEventListener('focusout', scheduleMeasure);
+        viewport?.removeEventListener('resize', scheduleMeasure);
+        viewport?.removeEventListener('scroll', scheduleMeasure);
+      };
+    },
+    () => report(null),
+  );
 }
 
 // Safari reports the visual viewport's new offset up to 300 ms after it scrolls the page for the keyboard, while a

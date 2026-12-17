@@ -1,5 +1,5 @@
 import { randomUuid } from '../../../shared/randomUuid';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router';
 import { CreateDeckSteps } from './CreateDeckSteps';
 import { useDeckGateway } from './DeckProvider';
@@ -17,33 +17,20 @@ import type { LibraryBrowsing } from './LibraryBrowsingLayout';
 import { NewDeckWideForm } from './NewDeckWideForm';
 import { useWideLibrary } from '../../../shared/ui/useWideLibrary';
 
-const MIN_SOFTWARE_KEYBOARD_HEIGHT = 120;
-
 export function NewDeckPage() {
   const [requestId] = useState(() => randomUuid());
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const wide = useWideLibrary();
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const stillOnForm = useStillMounted();
   const gateway = useDeckGateway();
   const navigate = useNavigate();
   const { username, searchDecks, rememberOpenedDeck } = useOutletContext<LibraryBrowsing>();
   const write = useDeckWrite({ username });
 
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!viewport || !window.matchMedia('(pointer: coarse)').matches) return;
-    const updateKeyboard = () =>
-      setKeyboardOpen(window.innerHeight - viewport.height * viewport.scale >= MIN_SOFTWARE_KEYBOARD_HEIGHT);
-    updateKeyboard();
-    viewport.addEventListener('resize', updateKeyboard);
-    return () => viewport.removeEventListener('resize', updateKeyboard);
-  }, []);
-
   return (
     <WorkspacePage
-      className={`new-deck-page${keyboardOpen ? ' new-deck-keyboard-open' : ''}`}
+      className="new-deck-page"
       title="Create a deck"
       aboveTitle={
         <div className="flex items-start justify-between">

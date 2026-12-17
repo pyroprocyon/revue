@@ -156,6 +156,15 @@
       @apply action-frame floating-control-surface;
     }
 
+    .workspace-layout[data-typing] .paste-preview-content:has([role='search'] :focus) .paste-actions[data-dock-on-phone] {
+      position: relative;
+      inset-block-end: auto;
+
+      &::before {
+        content: none;
+      }
+    }
+
     .paste-actions[data-dock-on-phone]:has(> :not(button)) {
       --action-frame-shape: squircle;
     }

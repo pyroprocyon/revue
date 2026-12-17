@@ -583,6 +583,10 @@
     @apply floating-control-surface;
   }
 
+  .workspace-layout[data-typing] .workspace-navigation {
+    visibility: hidden;
+  }
+
   .workspace-navigation::before {
     background-color: color-mix(in srgb, var(--color-accent) 12%, var(--color-accent-soft));
   }
@@ -2444,7 +2448,7 @@
       @apply action-frame floating-control-surface;
     }
 
-    .new-deck-keyboard-open .deck-title-form-actions {
+    .workspace-layout[data-typing] .new-deck-form .deck-title-form-actions {
       position: static;
       margin-block-start: 0;
       background: var(--color-surface);

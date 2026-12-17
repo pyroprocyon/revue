@@ -86,6 +86,29 @@ test('an expired paste destination offers sign-in and keeps the draft until disc
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true });
 
+  test('Create a deck hides the phone tabs and undocks its buttons until typing ends', async ({ page, pilot }) => {
+    await page.setViewportSize({ width: 390, height: 763 });
+    await signup(page, pilot.signupUrl);
+    await page.goto('/library/decks/new');
+    const name = page.getByLabel('Name', { exact: true });
+    const actions = page.getByRole('button', { name: 'Create', exact: true }).locator('..');
+    const nav = page.getByRole('navigation', { name: 'Your workspace' });
+    await expect(actions).toHaveCSS('position', 'sticky');
+
+    await name.tap();
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, 'height', { configurable: true, value: 427 });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    await expect(nav).toBeHidden();
+    await expect(actions).toHaveCSS('position', 'static');
+
+    await name.blur();
+    await expect(nav).toBeVisible();
+    await expect(actions).toHaveCSS('position', 'sticky');
+  });
+
   test('the phone Preview button docks when ready and returns to the form while typing', async ({ page, pilot }) => {
     const phone = { width: 390, height: 763 };
     await page.setViewportSize(phone);
@@ -123,6 +146,11 @@ test.describe('on a touch screen', () => {
       viewport.dispatchEvent(new Event('resize'));
     });
     await expect(actions).toHaveCSS('position', 'static');
+    await expect(nav).toBeHidden();
+    await field.evaluate((input) => input.blur());
+    await expect(nav).toBeVisible();
+    await field.tap();
+    await expect(nav).toBeHidden();
     const fieldBox = (await field.boundingBox())!;
     const actionsBox = (await actions.boundingBox())!;
     expect(actionsBox.y).toBeGreaterThan(fieldBox.y + fieldBox.height);
@@ -162,9 +190,70 @@ test.describe('on a touch screen', () => {
     expect(doneBox!.y).toBeCloseTo(removeBox!.y, 0);
     await done.tap();
     await expect.poll(gap).toBeCloseTo(start, 0);
+
+    const actions = button.locator('..');
+    await expect(actions).toHaveCSS('position', 'sticky');
+    await page.getByRole('searchbox', { name: 'Search cards' }).tap();
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperties(viewport, {
+        height: { configurable: true, value: 427 },
+        offsetTop: { configurable: true, value: window.innerHeight - 427 },
+      });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    await expect(nav).toBeHidden();
+    await expect(actions).toHaveCSS('position', 'relative');
     await button.tap();
     await expect(page.getByText('3 cards imported.', { exact: true })).toBeVisible();
     expect(await deckCardCount(page)).toEqual([3]);
+  });
+
+  test('the Undo message moves back above the Import bar when a search in Preview cards ends', async ({
+    page,
+    pilot,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 763 });
+    await signup(page, pilot.signupUrl);
+    await createDeckAndOpenPaste(page, 'Undo above import');
+    const cards = Array.from({ length: 14 }, (_, index) => `Question ${index + 1}?\nAnswer ${index + 1}.`).join('\n\n');
+    await previewPaste(page, cards);
+    await page.getByRole('button', { name: /^Card 2, Question 2\?/ }).tap();
+    await page.getByRole('button', { name: 'Remove', exact: true }).tap();
+    const message = page
+      .locator('.revue-toast')
+      .filter({ has: page.getByRole('button', { name: 'Undo', exact: true }) });
+    const actions = page.getByRole('button', { name: 'Import 13 cards', exact: true }).locator('..');
+    const gap = async () => {
+      const [messageBox, actionsBox] = await Promise.all([message.boundingBox(), actions.boundingBox()]);
+      return actionsBox!.y - (messageBox!.y + messageBox!.height);
+    };
+    await expect.poll(gap).toBeGreaterThanOrEqual(8);
+    const messageBottom = async () => {
+      const box = (await message.boundingBox())!;
+      return box.y + box.height;
+    };
+    const dockedBottom = await messageBottom();
+
+    const search = page.getByRole('searchbox', { name: 'Search cards' });
+    await search.tap();
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, 'height', { configurable: true, value: 427 });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    await expect(actions).toHaveCSS('position', 'relative');
+    await search.fill('Question 14');
+    await expect(page.getByRole('button', { name: /^Card \d+, Question/ })).toHaveCount(1);
+    await expect.poll(messageBottom).toBeGreaterThan(dockedBottom);
+    await search.evaluate((field) => {
+      const viewport = window.visualViewport!;
+      Reflect.deleteProperty(viewport, 'height');
+      field.blur();
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    await expect(actions).toHaveCSS('position', 'sticky');
+    await expect.poll(gap).toBeGreaterThanOrEqual(8);
   });
 
   test('a card opened beside the tablet paste text stays above the keyboard in both viewport modes', async ({
