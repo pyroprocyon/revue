@@ -1598,6 +1598,8 @@ test('tabs and buttons move with a small bounce, and only fade with reduced moti
   const pillOffset = () =>
     bar.evaluate((navigation) => new DOMMatrixReadOnly(getComputedStyle(navigation, '::before').transform).m41);
 
+  await expect.poll(() => bar.evaluate((navigation) => navigation.getAnimations({ subtree: true }).length)).toBe(0);
+  await pillMotion('Today');
   const slide = await pillMotion('Browse');
   expect(slide.name).toBe('transform');
   expect(slide.peak).toBeGreaterThan((await pillOffset()) + 1);
