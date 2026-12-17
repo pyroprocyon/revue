@@ -575,8 +575,8 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
   await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
   expect(await backdrop.boundingBox()).toEqual(viewportBounds);
   await page.getByRole('button', { name: 'Show answer' }).click();
-  const answer = page.getByRole('heading', { name: 'July 4. Nilipat ng batas sa June 12 noong 1964' });
-  await expectWordOnOneLine(answer, 'Nilipat');
+  const answer = page.getByRole('heading', { name: 'July 4. Naging Republic Day na lang yun noong 1964' });
+  await expectWordOnOneLine(answer, 'nilipat');
   await expectWordOnOneLine(answer, 'Republic');
   expect(await page.getByRole('main').evaluate((element) => getComputedStyle(element).overflowY)).toBe('visible');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
@@ -786,7 +786,7 @@ test('keyboard reveal and tabbing keep enlarged answers and ratings reachable wi
     });
     await show.focus();
     await page.keyboard.press('Enter');
-    const answer = page.getByRole('heading', { name: 'July 4. Nilipat ng batas sa June 12 noong 1964' });
+    const answer = page.getByRole('heading', { name: 'July 4. Naging Republic Day na lang yun noong 1964' });
     await expect(answer).toBeFocused();
     await expect(answer).toBeInViewport({ ratio: 1 });
     const answerFace = page.locator('.review-back');
@@ -1179,7 +1179,7 @@ test('forced colors keeps the answer ratings visibly separate and keyboard acces
   await page.emulateMedia({ forcedColors: 'active' });
   await page.goto('/sets/watawat-at-lupang-hinirang/try');
   await page.getByRole('button', { name: 'Show answer' }).press('Enter');
-  await expect(page.getByRole('heading', { name: 'July 4. Nilipat ng batas sa June 12 noong 1964' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'July 4. Naging Republic Day na lang yun noong 1964' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Card details' })).toBeFocused();
   for (const rating of ['Missed', 'Hard', 'Good', 'Easy']) {

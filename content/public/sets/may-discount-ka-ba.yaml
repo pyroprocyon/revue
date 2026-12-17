@@ -6,7 +6,7 @@ subject: "Pinoy Tambayan"
 cards:
   - key: "discount-tricycle"
     question: "Estudyante ka. Pwede mo bang hingin yung student discount sa tricycle?"
-    answer: "Oo, 20% off. Pati jeep, bus, taxi, tren, domestic na barko at eroplano."
+    answer: "Oo, 20% off. Pati jeep, bus, taxi, domestic na barko at eroplano."
     source: "Republic Act No. 11314, secs. 4 and 5: https://lawphil.net/statutes/repacts/ra2019/ra_11314_2019.html"
   - key: "discount-weekend"
     question: "Sabado ngayon, walang pasok. Pwede mo pa ring gamitin yung student discount sa jeep?"
