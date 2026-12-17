@@ -258,7 +258,12 @@ function useToastPosition(viewport: RefObject<HTMLDivElement | null>, parent: HT
     }
 
     const changes = new MutationObserver(schedule);
-    changes.observe(document.body, { subtree: true, childList: true });
+    changes.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['data-typing'],
+    });
     dimensions?.observe(element);
     if (nav) dimensions?.observe(nav);
     if (heading) dimensions?.observe(heading);

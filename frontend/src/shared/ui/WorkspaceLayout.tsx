@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react';
+import { useRef, type MouseEvent, type ReactNode } from 'react';
 import { BookOpen, House, LibraryBig, UserRound } from 'lucide-react';
 import { NavLink, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
 import {
@@ -18,6 +18,7 @@ import { HomeLink } from './HeaderLinks';
 import { SkipToContent } from './LayoutParts';
 import { NavigationLink } from './NavigationLink';
 import { PinnedFill } from './PinnedFill';
+import { useSoftwareKeyboardOpen } from './useSoftwareKeyboard';
 import { WorkspaceHelpLink } from './WorkspaceHelpLink';
 
 type WorkspaceLayoutProps = {
@@ -48,6 +49,8 @@ export function WorkspaceLayout({
   navigationDisabled = false,
   onTabWhileChecking,
 }: Readonly<WorkspaceLayoutProps>) {
+  const workspace = useRef<HTMLDivElement>(null);
+  const keyboardOpen = useSoftwareKeyboardOpen(workspace);
   const today = useMatch(TODAY_PATH);
   const deck = useMatch(DECK_ROUTE);
   const newDeck = useMatch(NEW_DECK_PATH);
@@ -83,7 +86,7 @@ export function WorkspaceLayout({
     }
   }
   return (
-    <div className="workspace-container">
+    <div ref={workspace} className="workspace-container">
       <SkipToContent />
       <div
         className="workspace-layout"
@@ -92,6 +95,7 @@ export function WorkspaceLayout({
         data-saved-set={savedSet || undefined}
         data-heading-help={Boolean(today || published) || undefined}
         data-help-page={Boolean(help) || undefined}
+        data-typing={keyboardOpen || undefined}
       >
         <div className="workspace-panel">
           <header className="workspace-chrome page-gutters">
