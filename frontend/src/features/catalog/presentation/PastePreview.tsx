@@ -2,7 +2,7 @@ import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { MessageCard } from '../../../shared/ui/MessageCard';
 import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
-import { Check, ChevronLeft, ImageOff, Undo2, VolumeX, Layers } from 'lucide-react';
+import { ChevronLeft, ImageOff, Undo2, VolumeX, Layers } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useContext,
@@ -50,11 +50,9 @@ import { useSoftwareKeyboard } from '../../../shared/ui/useSoftwareKeyboard';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 import {
+  confirmationChoiceButton,
   destructiveGlassOutlineButton,
-  iconButtonSize,
   indigoGlassButton,
-  pairedButton,
-  secondaryButton,
   textButton,
   accentSecondaryButton,
 } from '../../../shared/ui/buttonStyles';
@@ -930,6 +928,8 @@ function InlineCardEditor({ dock, ...props }: CardEditorProps & { dock: RefObjec
   );
 }
 
+const editorActionSize = `${confirmationChoiceButton} max-sm:flex-[1_1_7rem]`;
+
 function CardEditor({ row, number, cardCount, onClose, onChange, onRemove }: Readonly<CardEditorProps>) {
   const problems = cardProblems(row);
   // Kept while the card is open, so the field stays put as text moves out of a long answer.
@@ -989,18 +989,13 @@ function CardEditor({ row, number, cardCount, onClose, onChange, onRemove }: Rea
         <button
           type="button"
           onClick={onRemove}
-          className={`${destructiveGlassOutlineButton} ${onClose ? pairedButton : ''}`}
+          className={`${destructiveGlassOutlineButton} ${onClose ? editorActionSize : ''}`}
         >
           Remove
         </button>
         {onClose && (
-          <button
-            type="button"
-            aria-label="Finish editing card"
-            onClick={onClose}
-            className={`${secondaryButton} ${iconButtonSize}`}
-          >
-            <Check aria-hidden="true" className="size-5" />
+          <button type="button" onClick={onClose} className={`${accentSecondaryButton} ${editorActionSize}`}>
+            Done
           </button>
         )}
       </div>

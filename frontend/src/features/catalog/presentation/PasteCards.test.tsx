@@ -198,7 +198,7 @@ describe('paste import', () => {
     const selectedCard = () => screen.getByRole('region', { name: 'Selected card' });
 
     expect(within(selectedCard()).getByRole('heading', { name: 'Card 2 of 3' })).toBeDefined();
-    expect(within(selectedCard()).queryByRole('button', { name: 'Finish editing card' })).toBeNull();
+    expect(within(selectedCard()).queryByRole('button', { name: 'Done' })).toBeNull();
     const strait = previewRow(/^Card 2, What is a strait\? Needs an answer$/);
     expect(strait.getAttribute('aria-pressed')).toBe('true');
     expect(previewRow(/^Card 1, What is an archipelago\?/).tabIndex).toBe(-1);
@@ -470,9 +470,9 @@ describe('paste import', () => {
     await waitFor(() => expect(document.activeElement).toBe(isthmus));
     expect(screen.getByRole('button', { name: /^Card 2, What is a strait\? Needs an answer$/ })).toBeDefined();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Finish editing card' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(document.activeElement).toBe(previewRow(/^Card 3, What is an isthmus\?/)));
-    expect(screen.queryByRole('button', { name: 'Finish editing card' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
   });
 
   it('offers Undo and Edit text together after the last card is removed', async () => {
