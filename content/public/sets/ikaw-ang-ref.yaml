@@ -15,7 +15,7 @@ cards:
   - key: "ref-three-point-line"
     question: "🏀 Pasok yung tira! Kaso nakatapak sa three-point line nung tumalon. Tres pa rin ba?"
     answer: "Dos lang. Pang-dos yung linya mismo."
-    source: "FIBA Official Basketball Rules, arts. 11, 16, 23 and 24: https://refereeing.fiba.basketball/en/rules"
+    source: "FIBA Official Basketball Rules, arts. 2, 11 and 16: https://refereeing.fiba.basketball/en/rules"
   - key: "ref-block-touch"
     question: "🏐 Na-block niyo yung spike, pero sa side niyo napunta yung bola. Ilang hit pa pwede?"
     answer: "Tatlo pa. Hindi kasama sa bilang yung block."

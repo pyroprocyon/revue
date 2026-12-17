@@ -24,7 +24,7 @@ test('keyboard focus during a rating dock resize keeps the first rating fully in
   });
   await show.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'July 4. Nilipat ng batas sa June 12 noong 1964' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'July 4. Naging Republic Day na lang yun noong 1964' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Card details' })).toBeFocused();
   expect(await dock.evaluate((element) => element.getAnimations()[0]?.playbackRate)).toBe(0.01);

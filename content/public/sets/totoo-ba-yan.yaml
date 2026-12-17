@@ -17,7 +17,7 @@ subject: "Geography"
 cards:
   - key: "chocolate-hills-count"
     question: "Ilan lahat ang Chocolate Hills sa Bohol?"
-    answer: "Mga 1,776. Yan ang bilang sa proclamation na ginawa silang Natural Monument noong 1997."
+    answer: "Mga 1,776. Yan ang bilang sa proclamation nung ginawa silang Natural Monument noong 1997."
     source: "Proclamation No. 1037 (1997): https://lawphil.net/executive/proc/proc1997/proc_1037_1997.html"
   - key: "tarsier-not-only-bohol"
     question: "Sa Bohol lang ba may tarsier?"
