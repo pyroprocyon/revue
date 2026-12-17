@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Reac
 import type { ReviewCounts, ReviewGroup } from '../application/library';
 import { pillPaddingY } from '../../../shared/ui/buttonStyles';
 import { SegmentedChoice, segmentedControl, segmentedOption } from '../../../shared/ui/SegmentedChoice';
+import { useFocusThroughMove } from '../../../shared/ui/useFocusThroughMove';
 import { useCloseWhenOutside } from '../../../shared/ui/useCloseWhenOutside';
 
 const labels: Record<ReviewGroup, string> = { active: 'Active', paused: 'Paused' };
@@ -15,6 +16,7 @@ type Props = {
   onChoose: (group: ReviewGroup) => void;
   saved?: boolean;
   menuAlign?: 'start' | 'end';
+  switchFirst?: boolean;
   children?: ReactNode;
 };
 
@@ -24,6 +26,7 @@ export function CollectionStatusMenu({
   onChoose,
   saved = false,
   children,
+  switchFirst = false,
   menuAlign = children ? 'end' : 'start',
 }: Readonly<Props>) {
   const [open, setOpen] = useState(false);
@@ -31,6 +34,7 @@ export function CollectionStatusMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   const options = useRef<HTMLFieldSetElement>(null);
   const menu = useId();
+  useFocusThroughMove(switchFirst);
   const accent = saved ? 'bg-saved-set-soft text-saved-set' : 'bg-accent-soft text-accent-strong';
 
   useLayoutEffect(() => {
@@ -51,9 +55,36 @@ export function CollectionStatusMenu({
     }
   }
 
+  const statusSwitch = (
+    <fieldset
+      key="status-switch"
+      data-saved={saved || undefined}
+      className={`${segmentedControl} library-switch mb-3 hidden shrink-0 grid-cols-2 @min-[40rem]/workspace:grid ${children && !switchFirst ? 'ms-auto' : ''}`}
+    >
+      <legend className="sr-only">Review status</legend>
+      {groups.map((option) => (
+        <SegmentedChoice
+          key={option}
+          selected={group === option}
+          aria-label={counts && `${labels[option]} ${counts[option]}`}
+          onClick={() => onChoose(option)}
+          className={switchChoice}
+        >
+          {labels[option]}
+          {counts && <span className="collection-count">{counts[option]}</span>}
+        </SegmentedChoice>
+      ))}
+    </fieldset>
+  );
+
   return (
     <div className="flex flex-wrap items-start gap-x-2">
-      {children && <div className="min-w-0 flex-1 basis-[min(10rem,100%)]">{children}</div>}
+      {switchFirst && statusSwitch}
+      {children && (
+        <div key="search" className="library-search-field min-w-0 flex-1 basis-[min(10rem,100%)]">
+          {children}
+        </div>
+      )}
       <div
         ref={container}
         className={`relative mb-3 max-w-full @min-[40rem]/workspace:hidden ${children ? 'ms-auto' : ''}`}
@@ -100,24 +131,7 @@ export function CollectionStatusMenu({
           ))}
         </fieldset>
       </div>
-      <fieldset
-        data-saved={saved || undefined}
-        className={`${segmentedControl} mb-3 hidden shrink-0 grid-cols-2 @min-[40rem]/workspace:grid ${children ? 'ms-auto' : ''}`}
-      >
-        <legend className="sr-only">Review status</legend>
-        {groups.map((option) => (
-          <SegmentedChoice
-            key={option}
-            selected={group === option}
-            aria-label={counts && `${labels[option]} ${counts[option]}`}
-            onClick={() => onChoose(option)}
-            className={switchChoice}
-          >
-            {labels[option]}
-            {counts && <span className="collection-count">{counts[option]}</span>}
-          </SegmentedChoice>
-        ))}
-      </fieldset>
+      {!switchFirst && statusSwitch}
     </div>
   );
 }

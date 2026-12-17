@@ -3002,6 +3002,118 @@
   }
 }
 
+@container workspace (width >= 64rem) {
+  .library-page {
+    --library-shelf-switch-width: 16.5rem;
+    --library-row-gap: 1.5rem;
+    --library-row-height: calc(var(--spacing-target) + var(--library-row-gap));
+    --library-search-width: 20rem;
+
+    > .workspace-page-header > :is(.workspace-titlebar, :has(> .library-shelf-switch)) {
+      margin-block-end: var(--library-row-gap);
+    }
+  }
+
+  .library-switch {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > button {
+      min-block-size: calc(
+        var(--spacing-target) - 2 * (var(--action-frame-padding) + var(--action-frame-border))
+      );
+      padding-inline: 1rem;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset-block: calc(-1 * (var(--action-frame-padding) + var(--action-frame-border)));
+        inset-inline: 0;
+      }
+    }
+  }
+
+  .library-shelf-switch {
+    inline-size: var(--library-shelf-switch-width);
+  }
+
+  .library-search-controls {
+    > * {
+      flex-wrap: nowrap;
+      justify-content: flex-end;
+      column-gap: 1rem;
+    }
+
+    .library-search-field {
+      flex: 0 1 var(--library-search-width);
+    }
+
+    > .collection-search {
+      max-inline-size: var(--library-search-width);
+      margin-inline-start: auto;
+    }
+
+    :is(.collection-search, .library-switch) {
+      margin-block-end: var(--library-row-gap);
+    }
+  }
+
+  .library-page:has(.library-shelf-switch) .library-search-row {
+    min-block-size: var(--library-row-height);
+    margin-block-start: calc(-1 * var(--library-row-height));
+    margin-inline-start: calc(var(--library-shelf-switch-width) + 1rem);
+  }
+
+  @media (height >= 52rem) {
+    .library-page:has(.library-shelf-switch) {
+      > .workspace-page-header {
+        animation: pinned-edge linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 1px;
+      }
+
+      .library-search-row {
+        top: calc(
+          var(--workspace-pinned-header-top) + var(--workspace-page-header-height, 0px) - var(--library-row-height)
+        );
+        animation: none;
+
+        > .pinned-fill {
+          display: none;
+        }
+      }
+    }
+
+    /* The open menu lifts the header over the search row, so each paints only its own part of the backdrop. */
+    .library-page:has(.library-shelf-switch):has(.library-actions-menu:not([hidden])) {
+      > .workspace-page-header {
+        &,
+        > :has(> .library-shelf-switch) {
+          pointer-events: none;
+        }
+
+        > .workspace-titlebar,
+        .library-shelf-switch {
+          pointer-events: auto;
+        }
+
+        > .pinned-fill {
+          inset-block-end: var(--library-row-height);
+          pointer-events: auto;
+        }
+      }
+
+      .library-search-row > .pinned-fill {
+        display: block;
+        inset-block-start: -1px;
+        pointer-events: auto;
+        inset-inline-start: calc(
+          -1 * (var(--library-shelf-switch-width) + 1rem + var(--workspace-pinned-bleed-start))
+        );
+      }
+    }
+  }
+}
+
 @media (width < 40rem) {
   .library-title-actions > .create-deck-link {
     inline-size: var(--spacing-target-fixed);

@@ -1517,6 +1517,167 @@ test('on tall tablets and wider, the logo, tabs and Library controls stay while 
   }
 });
 
+test('from 1024 px, the Library shelves, filter and search share one row that works by touch, keyboard and rotation', async ({
+  page,
+}) => {
+  const decks = Array.from({ length: 40 }, (_, index) => ({
+    id: String(index + 1),
+    title: `Deck ${index + 1}`,
+    cardCount: 20,
+    archived: index > 27,
+  }));
+  const reviewers = Array.from({ length: 2 }, (_, index) => ({
+    id: String(index + 101),
+    setKey: `reviewer-${index + 1}`,
+    title: `Reviewer ${index + 1}`,
+    description: '',
+    publisherName: 'Revue',
+    cardCount: 5,
+    retired: false,
+    saveAllowed: true,
+    reviewsPaused: false,
+    savedAt: '2026-12-01T00:00:00Z',
+  }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'library_learner' } }));
+  await page.route('**/api/v1/decks', (route) =>
+    route.fulfill({ json: { items: decks, undoableDeletions: [], serverTime: new Date().toISOString() } }),
+  );
+  await page.route('**/api/v1/me/saved-sets?**', (route) =>
+    route.fulfill({ json: { items: reviewers, nextCursor: 'next-page', counts: { active: 52, paused: 1 } } }),
+  );
+  await page.route('**/api/v1/cards/due**', (route) =>
+    route.fulfill({
+      json: {
+        totalCards: 600,
+        availableCards: 120,
+        dueCards: 120,
+        newCards: 0,
+        nextReviewDate: null,
+        cards: [],
+        topics: [{ id: 'deck-1', title: 'Deck 1', dueCards: 120 }],
+      },
+    }),
+  );
+  const box = async (locator: Locator) => (await locator.boundingBox())!;
+  const shelves = page.getByRole('group', { name: 'Library collections' });
+  const filter = page.getByRole('group', { name: 'Review status' });
+  const searchDecks = page.getByRole('searchbox', { name: 'Search decks' });
+  const create = page.getByRole('link', { name: 'Create a deck', exact: true });
+
+  for (const [width, height, pinned] of [
+    [1024, 1332, true],
+    [1440, 900, true],
+    [1133, 700, false],
+  ] as const) {
+    await test.step(`${width} × ${height}`, async () => {
+      await page.setViewportSize({ width, height });
+      await page.goto('/library');
+      await expect(searchDecks).toHaveAttribute('placeholder', 'Search decks');
+      const [shelfBox, filterBox, searchBox, createBox] = await Promise.all(
+        [shelves, filter, searchDecks, create].map(box),
+      );
+      for (const control of [shelfBox, filterBox, searchBox]) {
+        expect(control.y).toBeCloseTo(shelfBox.y, 0);
+        expect(control.height).toBeCloseTo(48, 0);
+      }
+      expect(filterBox.x).toBeGreaterThanOrEqual(shelfBox.x + shelfBox.width + 16);
+      expect(searchBox.x).toBeCloseTo(filterBox.x + filterBox.width + 16, 0);
+      expect(searchBox.x + searchBox.width).toBeCloseTo(createBox.x + createBox.width, 0);
+
+      const firstDeck = page.getByRole('link', { name: 'Open Deck 1', exact: true });
+      expect((await box(firstDeck)).y).toBeCloseTo(shelfBox.y + shelfBox.height + 24, 0);
+      const [icon, badge] = await Promise.all([
+        box(firstDeck.locator('.collection-icon')),
+        box(firstDeck.locator('.collection-due-badge')),
+      ]);
+      expect(badge.x).toBeCloseTo(icon.x + icon.width - 12, 0);
+
+      await page.getByRole('button', { name: 'Library actions', exact: true }).click();
+      await expect(page.getByRole('button', { name: /^Select decks/ })).toBeVisible();
+      if (pinned) {
+        const headerBackdrop = await box(page.locator('.workspace-page-header > .pinned-fill'));
+        expect(headerBackdrop.y + headerBackdrop.height).toBeLessThanOrEqual(searchBox.y);
+      }
+      await page.mouse.click(searchBox.x + searchBox.width - 24, searchBox.y + searchBox.height / 2);
+      await expect(searchDecks).toBeFocused();
+
+      await create.focus();
+      for (const control of [
+        shelves.getByRole('button', { name: /^My decks/ }),
+        shelves.getByRole('button', { name: /^Saved/ }),
+        filter.getByRole('button', { name: 'Active 28' }),
+        filter.getByRole('button', { name: 'Paused 12' }),
+        searchDecks,
+      ]) {
+        await page.keyboard.press('Tab');
+        await expect(control).toBeFocused();
+      }
+
+      await page.evaluate(() => window.scrollTo({ top: 300, behavior: 'instant' }));
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(300);
+      for (const control of [shelves, filter, searchDecks]) {
+        expect((await box(control)).y).toBeCloseTo(pinned ? shelfBox.y : shelfBox.y - 300, 0);
+      }
+      if (pinned) {
+        expect(await colorStepAtBottomEdge(page, page.locator('.workspace-page-header'))).toBeLessThanOrEqual(3);
+        await page.getByRole('button', { name: 'Library actions', exact: true }).dispatchEvent('click');
+        await expect(page.getByRole('button', { name: /^Select decks/ })).toBeVisible();
+        const blankHeader = { x: shelfBox.x + shelfBox.width / 2, y: shelfBox.y - 8 };
+        const reachesCard = await page.evaluate(
+          ({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('.collection-grid')),
+          blankHeader,
+        );
+        expect(reachesCard).toBe(false);
+        await page.mouse.click(blankHeader.x, blankHeader.y);
+      }
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+
+      const saved = await box(shelves.getByRole('button', { name: /^Saved/ }));
+      await page.mouse.click(saved.x + saved.width / 2, shelfBox.y + shelfBox.height - 1);
+      await expect(page.getByRole('searchbox', { name: 'Search reviewers on this page' })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Library pages' })).toHaveCount(0);
+      await expect(page.getByRole('navigation', { name: 'Pages below the list' })).toBeVisible();
+      expect((await box(filter)).y).toBeCloseTo(shelfBox.y, 0);
+    });
+  }
+
+  await test.step('the loading cards hold the place of the decks', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let sendDecks = () => {};
+    const decksReady = new Promise<void>((resolve) => (sendDecks = resolve));
+    await page.route('**/api/v1/decks', async (route) => {
+      await decksReady;
+      await route.fallback();
+    });
+    await page.goto('/library?shelf=mine');
+    await expect(shelves).toBeVisible();
+    const placeholder = page.locator('.loading-content');
+    await expect(placeholder).toBeVisible();
+    const loadingTop = (await box(placeholder)).y;
+    sendDecks();
+    const firstDeck = page.getByRole('link', { name: 'Open Deck 1', exact: true });
+    await expect(firstDeck).toBeVisible();
+    expect((await box(firstDeck)).y).toBeCloseTo(loadingTop, 0);
+  });
+
+  // Deleting moveBefore makes Chromium move a control the way Safari does, which drops its focus.
+  await page.addInitScript(() => Reflect.deleteProperty(Element.prototype, 'moveBefore'));
+  for (const control of [searchDecks, filter.getByRole('button', { name: 'Active 28' })]) {
+    await page.setViewportSize({ width: 744, height: 1089 });
+    await page.goto('/library');
+    await control.focus();
+    const [shelfBox, filterBox, searchBox] = await Promise.all([shelves, filter, searchDecks].map(box));
+    expect(searchBox.y).toBeGreaterThanOrEqual(shelfBox.y + shelfBox.height);
+    expect(filterBox.x).toBeGreaterThan(searchBox.x + searchBox.width);
+    await page.setViewportSize({ width: 1133, height: 700 });
+    await expect.poll(async () => (await box(filter)).x - (await box(searchDecks)).x).toBeLessThan(0);
+    await expect(control).toBeFocused();
+    await page.setViewportSize({ width: 744, height: 1089 });
+    await expect.poll(async () => (await box(filter)).x - (await box(searchDecks)).x).toBeGreaterThan(0);
+    await expect(control).toBeFocused();
+  }
+});
+
 test('desktop workspace keeps the tabs in a rail on the left, level with the page heading', async ({ page }) => {
   const decks = Array.from({ length: 12 }, (_, index) => ({
     id: String(index + 1),
