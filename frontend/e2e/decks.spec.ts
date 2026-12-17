@@ -4104,29 +4104,27 @@ test('a deck toolbar that does not pin stays above the cards on short screens', 
   }
 });
 
-test('deck screens fit phone, tablet and desktop widths and enlarged text', async ({ page, pilot }) => {
-  await registerDeckLearner(page, pilot.origin);
-  await page.goto('/library/decks/new');
-  const deckTitle = 'Araling Panlipunan: Kasaysayan ng Pilipinas';
-  await page.getByLabel('Name', { exact: true }).fill(deckTitle);
-  await page.getByRole('button', { name: 'Create', exact: true }).click();
-  await addCard(
-    page,
-    'Ipaliwanag kung bakit mahalaga ang Kongreso ng Malolos sa kasaysayan ng Pilipinas at kung ano ang nagawa nito.',
-    'Binuo nito ang unang konstitusyon ng republika.\nItinatag nito ang Unang Republika ng Pilipinas noong 1899.',
-  );
-  const deckUrl = page.url();
-  for (const [label, width, height, scale] of [
-    ['phone', 360, 800, 100],
-    ['tablet', 768, 1024, 100],
-    ['desktop', 1440, 900, 100],
-    ['enlarged', 320, 568, 200],
-  ] as const) {
+for (const [label, width, height, scale] of [
+  ['phone', 360, 800, 100],
+  ['tablet', 768, 1024, 100],
+  ['desktop', 1440, 900, 100],
+  ['enlarged', 320, 568, 200],
+] as const) {
+  test(`deck screens fit at ${width}x${height} with ${scale}% text`, async ({ page, pilot }) => {
+    const deckTitle = 'Araling Panlipunan: Kasaysayan ng Pilipinas';
+    const deckId = await seedDeckCards(page, pilot.origin, deckTitle, [
+      {
+        question:
+          'Ipaliwanag kung bakit mahalaga ang Kongreso ng Malolos sa kasaysayan ng Pilipinas at kung ano ang nagawa nito.',
+        answer:
+          'Binuo nito ang unang konstitusyon ng republika.\nItinatag nito ang Unang Republika ng Pilipinas noong 1899.',
+      },
+    ]);
     const wide = label === 'tablet' || label === 'desktop';
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: scale === 200 ? 'reduce' : 'no-preference' });
     for (const [screen, url] of [
-      ['deck', deckUrl],
+      ['deck', `/library/decks/${deckId}`],
       ['library', '/library'],
       ['new-deck', '/library/decks/new'],
     ] as const) {
@@ -4334,8 +4332,8 @@ test('deck screens fit phone, tablet and desktop widths and enlarged text', asyn
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     }
-  }
-});
+  });
+}
 
 test('phone card fields fit the draft while writing and when reopening a card', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 390, height: 844 });
