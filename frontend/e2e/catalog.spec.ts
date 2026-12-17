@@ -167,7 +167,10 @@ test('the Browse preview keeps both study buttons pinned and Copy link tappable 
   await page.route('**/api/v1/public-sets/totoo-ba-yan', (route) => route.fulfill({ json: reviewer }));
   await page.route('**/api/v1/public-sets/totoo-ba-yan/demo-cards', (route) =>
     route.fulfill({
-      json: { ...historyCards, cards: [{ ...historyCards.cards[0]!, question }, ...historyCards.cards.slice(1)] },
+      json: {
+        ...historyCards,
+        cards: [historyCards.cards[0]!, { ...historyCards.cards[1]!, question }, ...historyCards.cards.slice(2)],
+      },
     }),
   );
   await page.route('**/api/v1/sets/2/save', (route) => route.fulfill({ json: { saved: false } }));
