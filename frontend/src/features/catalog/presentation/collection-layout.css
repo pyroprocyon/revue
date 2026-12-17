@@ -409,6 +409,39 @@
   --pearl-wash-tint: var(--color-saved-set-fill);
 }
 
+@container workspace (width >= 64rem) {
+  .library-page .collection-grid {
+    --tile-inset: 1rem;
+    --tile-more-size: calc(var(--spacing-target-fixed) * 0.75);
+
+    > li > a {
+      justify-content: flex-start;
+      gap: 0.5rem;
+      min-block-size: 8.5rem;
+      padding: calc(var(--tile-inset) - 1px);
+
+      > :is(h2, h3) {
+        margin-block-start: auto;
+        padding-block-start: 0.25rem;
+      }
+    }
+
+    .collection-arrow {
+      margin-inline-end: calc((var(--tile-more-size) - 1.25rem) / 2);
+    }
+
+    .collection-due-badge {
+      inset-inline: calc(100% - 0.75rem) auto;
+    }
+
+    .deck-more-actions {
+      --more-hit-inset: calc((var(--spacing-target-fixed) - var(--tile-more-size)) / 2);
+      inset-block-start: calc(var(--tile-inset) - var(--more-hit-inset));
+      inset-inline-end: calc(var(--tile-inset) - var(--more-hit-inset));
+    }
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .collection-grid > li:has(> .deck-more-actions) {
     transition: transform 360ms var(--ease-bouncy);

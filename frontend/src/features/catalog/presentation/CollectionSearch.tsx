@@ -1,9 +1,10 @@
 import { useRef, type RefObject } from 'react';
 import { SearchField } from '../../../shared/ui/SearchField';
+import { useNavigationRail } from '../../../shared/ui/useNavigationRail';
 
 type CollectionSearchProps = {
   label: string;
-  placeholder: string;
+  placeholder?: string;
   clearLabel: string;
   value: string;
   onChange: (value: string) => void;
@@ -13,13 +14,15 @@ type CollectionSearchProps = {
 
 export function CollectionSearch({
   label,
-  placeholder,
+  placeholder: ownPlaceholder,
   clearLabel,
   value,
   onChange,
   onClear,
   inputRef,
 }: Readonly<CollectionSearchProps>) {
+  const hasRail = useNavigationRail();
+  const placeholder = ownPlaceholder ?? (hasRail ? label : 'Search');
   const ownInput = useRef<HTMLInputElement>(null);
   const input = inputRef ?? ownInput;
   return (
@@ -28,7 +31,7 @@ export function CollectionSearch({
       label={label}
       placeholder={placeholder}
       clearLabel={clearLabel}
-      containerClassName="mb-3 w-full"
+      containerClassName="collection-search mb-3 w-full"
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onClear={() => {

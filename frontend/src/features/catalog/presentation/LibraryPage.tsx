@@ -18,6 +18,7 @@ import { usePageCursor } from '../../../shared/navigation/usePageCursor';
 import { secondaryButton } from '../../../shared/ui/buttonStyles';
 import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { LoadingPlaceholder, LoadingStatus } from '../../../shared/ui/LoadingFeedback';
+import { useNavigationRail } from '../../../shared/ui/useNavigationRail';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 import { LibraryActionsMenu } from './LibraryActionsMenu';
 import { SavedSetLoadFeedback } from './SavedReviewerContent';
@@ -36,6 +37,7 @@ export function LibraryPage({
 }>) {
   const profile = useOutletContext<LibraryBrowsing>();
   const dueCounts = useDueCounts();
+  const hasRail = useNavigationRail();
   const [focusHeading] = useState(() => !removed);
   const { cursor: after, previousPage, nextPage } = usePageCursor();
   const [params, setParams] = useSearchParams();
@@ -109,9 +111,7 @@ export function LibraryPage({
     >
       {!browsingSet && (loadingShelf || (saved && !showSavedSets)) && <LibrarySearchRow />}
       {loadingShelf && showLoading && (
-        <LoadingPlaceholder kind="collection" blue={shelf === 'saved'}>
-          Loading your Library…
-        </LoadingPlaceholder>
+        <LibraryPlaceholder blue={shelf === 'saved'} besideShelves={hasRail && showCollections} />
       )}
       {!loadingShelf && (
         <div
@@ -146,7 +146,7 @@ export function LibraryPage({
                 counts={counts}
                 username={profile.username}
                 paginated={Boolean(after || nextCursor)}
-                pager={pageTurns && <PageControls label="Library pages" {...pageTurns} />}
+                pager={pageTurns && !hasRail && <PageControls label="Library pages" {...pageTurns} />}
                 readNeedsCheck={library.isError || library.isPaused}
                 onManage={() => setManagingSaved(true)}
                 selection={pageSelection}
@@ -253,6 +253,14 @@ function isSavedShelf(shelf: string | null, firstPage: boolean, showCollections:
 
 const shelfChoice = `pressable flex-wrap ${segmentedOption}`;
 
+function LibraryPlaceholder({ blue, besideShelves }: Readonly<{ blue: boolean; besideShelves: boolean }>) {
+  return (
+    <LoadingPlaceholder kind="collection" blue={blue} showField={!besideShelves}>
+      Loading your Library…
+    </LoadingPlaceholder>
+  );
+}
+
 type CollectionControlsProps = {
   saved: boolean;
   onShelfChange: (shelf: string) => void;
@@ -274,7 +282,7 @@ function CollectionControls({
     <div className="mb-3">
       <fieldset
         ref={frame}
-        className={`${segmentedControl} grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))]`}
+        className={`${segmentedControl} library-switch library-shelf-switch grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))]`}
       >
         <legend className="sr-only">Library collections</legend>
         <SegmentedChoice className={shelfChoice} selected={!saved} onClick={() => onShelfChange('mine')}>
