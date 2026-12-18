@@ -11,7 +11,7 @@ import { draftChanged, draftOf } from './cardDraft';
 import { CARD_FIELD_MAX_LENGTH, type CardDraft, type DeckCard } from '../application/decks';
 import { DeckWriteProblem } from './DeckWriteProblem';
 import type { DeckWriteState } from './useDecks';
-import { TextField } from './TextField';
+import { TextField } from '../../../shared/ui/TextField';
 import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 

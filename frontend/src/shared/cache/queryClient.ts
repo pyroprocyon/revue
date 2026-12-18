@@ -14,6 +14,10 @@ function outdatedOnReturn(query: Query) {
  */
 export function createQueryClient(queries: DefaultOptions['queries'] = {}) {
   return new QueryClient({
-    defaultOptions: { queries: { refetchOnWindowFocus: outdatedOnReturn, ...queries } },
+    defaultOptions: {
+      queries: { refetchOnWindowFocus: outdatedOnReturn, ...queries },
+      // Offline, a write would otherwise wait for the connection, which leaves its form saving with no way out.
+      mutations: { networkMode: 'always' },
+    },
   });
 }

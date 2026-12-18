@@ -1,0 +1,269 @@
+package com.revue.reviews.infrastructure.persistence;
+
+import com.revue.reviews.application.ExamProblem;
+import com.revue.reviews.application.ExamStore;
+import com.revue.reviews.application.ReviewStore;
+import com.revue.reviews.domain.ExamType;
+import com.revue.reviews.domain.NewCardPace;
+import com.revue.shared.infrastructure.AfterCommit;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+/** PostgreSQL exam dates. The service's learner lock serializes one learner's changes. */
+@Repository
+public class JdbcExamStore implements ExamStore {
+    private static final Logger LOG = LoggerFactory.getLogger(JdbcExamStore.class);
+    private static final String LEARNER = "learner";
+    private static final String EXAM = "exam";
+    private static final String ABSENT = "absent";
+    private static final String PRESENT = "present";
+    private static final String EXAMS = """
+        select e.id, e.name, e.exam_date, e.exam_type, array(
+            select coalesce('deck-' || covered.deck_id, 'set-' || covered.set_id)
+            from exam_date_collections covered left join decks d on d.id = covered.deck_id
+            left join saved_sets saved on saved.user_id = covered.user_id and saved.set_id = covered.set_id
+            where covered.user_id = e.user_id and covered.exam_id = e.id
+                and d.deletion_id is null and (covered.set_id is null or saved.set_id is not null)
+            order by covered.deck_id nulls last, covered.set_id
+        ) as covers
+        from exam_dates e where e.user_id = :learner
+        order by e.exam_date, e.exam_type = 'QUIZ', e.created_at, e.id
+        """;
+    private static final String CHOICES = """
+        select 'deck-' || d.id as topic_id, d.title, false as saved_reviewer, d.archived as paused, d.id as library_order,
+            exists (select 1 from cards c where c.deck_id = d.id and c.retired_at is null) as has_cards
+        from decks d where d.owner_id = :learner and d.deletion_id is null
+        union all
+        select 'set-' || s.id, s.title, true, saved.reviews_paused, s.id,
+            exists (select 1 from cards c where c.set_id = s.id and c.retired_at is null)
+        from saved_sets saved join sets s on s.id = saved.set_id where saved.user_id = :learner
+        order by saved_reviewer, library_order
+        """;
+    private static final String SAVE = """
+        insert into exam_dates(user_id, id, name, exam_date, exam_type, created_at, updated_at)
+        values (:learner, :exam, :name, :date, :type, clock_timestamp(), clock_timestamp())
+        on conflict (user_id, id) do update set name = excluded.name, exam_date = excluded.exam_date,
+            exam_type = excluded.exam_type, updated_at = excluded.updated_at
+        """;
+    // Leaves the decks in Recently deleted and the reviewers removed from the Library, which the learner can't see.
+    private static final String UNCOVER_LIBRARY = """
+        delete from exam_date_collections covered
+        where covered.user_id = :learner and covered.exam_id = :exam and (
+            exists (select 1 from decks d where d.id = covered.deck_id and d.deletion_id is null)
+            or exists (
+                select 1 from saved_sets saved where saved.user_id = covered.user_id and saved.set_id = covered.set_id
+            )
+        )
+        """;
+    private static final String COVER = """
+        insert into exam_date_collections(user_id, exam_id, deck_id, set_id)
+        select :learner, :exam, d.id, null from decks d
+        where d.owner_id = :learner and d.deletion_id is null and 'deck-' || d.id in (:covers)
+        union all
+        select :learner, :exam, null, saved.set_id from saved_sets saved
+        where saved.user_id = :learner and 'set-' || saved.set_id in (:covers)
+        """;
+    // OFFSET 0 keeps each covered deck on its index, for the stale statistics described at JdbcReviewStore.QUEUE.
+    private static final String COVERED_CARDS = """
+        with day_exams as (
+            select distinct e.exam_date, covered.user_id, covered.deck_id, covered.set_id from exam_dates e
+            join exam_date_collections covered on covered.user_id = e.user_id and covered.exam_id = e.id
+            where e.user_id = :learner and e.exam_date between :firstDay and :lastDay
+        ), covered_cards as (
+            select c.id, d.archived as paused, covered.exam_date
+            from day_exams covered join decks d on d.id = covered.deck_id
+            cross join lateral (select id, retired_at from cards where deck_id = d.id offset 0) c
+            where d.deletion_id is null and c.retired_at is null
+            union
+            select c.id, saved.reviews_paused, covered.exam_date
+            from day_exams covered
+            join saved_sets saved on saved.user_id = covered.user_id and saved.set_id = covered.set_id
+            cross join lateral (select id, retired_at from cards where set_id = saved.set_id offset 0) c
+            where c.retired_at is null
+        )
+        """;
+    // A card two exams cover waits for the earlier one.
+    private static final String WAITING_CARDS = COVERED_CARDS + """
+        , waiting as (
+            select first_day, count(*) as waiting from (
+                select min(c.exam_date) as first_day from covered_cards c
+                where not c.paused and not exists (
+                    select 1 from schedules s where s.user_id = :learner and s.card_id = c.id and s.version > 0
+                )
+                group by c.id
+            ) cards group by first_day
+        )
+        select pace.daily_limit, pace.left_today, waiting.first_day, waiting.waiting
+        from (select (
+        """ + JdbcReviewStore.NEW_CARD_LIMIT + """
+        ) as daily_limit, (
+        """ + JdbcReviewStore.NEW_CARD_ALLOWANCE + """
+        ) as left_today) pace
+        left join waiting on true
+        order by waiting.first_day
+        """;
+    private static final String STUDY_DONE = COVERED_CARDS + """
+        select count(distinct log.card_id) as cards, count(distinct log.local_review_date) as days
+        from covered_cards c join review_logs log on log.user_id = :learner and log.card_id = c.id
+        """;
+    private final NamedParameterJdbcTemplate jdbc;
+    private final Clock clock;
+
+    public JdbcExamStore(JdbcTemplate jdbc, Clock clock) {
+        this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.clock = clock;
+    }
+
+    @Override
+    public List<Exam> exams(UUID learner) {
+        return jdbc.query(EXAMS, new MapSqlParameterSource(LEARNER, learner), JdbcExamStore::toExam);
+    }
+
+    @Override
+    public List<Choice> choices(UUID learner) {
+        return jdbc.query(
+            CHOICES,
+            new MapSqlParameterSource(LEARNER, learner),
+            (row, _) -> new Choice(
+                row.getString("topic_id"),
+                row.getString("title"),
+                row.getBoolean("saved_reviewer"),
+                row.getBoolean("paused"),
+                row.getBoolean("has_cards")));
+    }
+
+    @Override
+    public void save(UUID learner, Exam exam, Optional<Exam> previous) {
+        List<String> changes = previous.map(saved -> changedFields(saved, exam)).orElse(List.of());
+        if (previous.isPresent() && changes.isEmpty()) {
+            return;
+        }
+        var parameters = examOf(learner, exam.id()).addValue("name", exam.name())
+            .addValue("date", exam.date())
+            .addValue("type", exam.type().name())
+            .addValue("covers", exam.covers());
+        jdbc.update(SAVE, parameters);
+        jdbc.update(UNCOVER_LIBRARY, parameters);
+        if (jdbc.update(COVER, parameters) != exam.covers().size()) {
+            throw new ExamProblem(ExamProblem.Kind.DECK_UNAVAILABLE);
+        }
+        if (previous.isEmpty()) {
+            logAfterCommit("exam.created", learner, exam.id(), ABSENT, PRESENT, List.of());
+        } else {
+            logAfterCommit("exam.changed", learner, exam.id(), PRESENT, PRESENT, changes);
+        }
+    }
+
+    private static List<String> changedFields(Exam saved, Exam exam) {
+        var changes = new ArrayList<String>();
+        if (!saved.name().equals(exam.name())) {
+            changes.add("name");
+        }
+        if (!saved.date().equals(exam.date())) {
+            changes.add("date");
+        }
+        if (saved.type() != exam.type()) {
+            changes.add("type");
+        }
+        if (!Set.copyOf(saved.covers()).equals(Set.copyOf(exam.covers()))) {
+            changes.add("decks");
+        }
+        return changes;
+    }
+
+    @Override
+    public void remove(UUID learner, UUID examId) {
+        int removed = jdbc
+            .update("delete from exam_dates where user_id = :learner and id = :exam", examOf(learner, examId));
+        if (removed == 1) {
+            logAfterCommit("exam.removed", learner, examId, PRESENT, ABSENT, List.of());
+        }
+    }
+
+    @Override
+    public WaitingCards waitingCards(UUID learner, LocalDate firstDay, LocalDate lastDay, LocalDate today) {
+        var parameters = examDays(learner, firstDay, lastDay).addValue("today", today)
+            .addValue(JdbcReviewStore.NOW_PARAMETER, clock.instant().atOffset(ZoneOffset.UTC))
+            .addValue(JdbcReviewStore.DEFAULT_LIMIT_PARAMETER, ReviewStore.DEFAULT_DAILY_NEW_CARD_LIMIT);
+        var days = new TreeMap<LocalDate, Long>();
+        var pace = new AtomicReference<NewCardPace>();
+        jdbc.query(WAITING_CARDS, parameters, (RowCallbackHandler) row -> {
+            pace.set(new NewCardPace(row.getInt("left_today"), row.getInt("daily_limit")));
+            LocalDate day = row.getObject("first_day", LocalDate.class);
+            if (day != null) {
+                days.put(day, row.getLong("waiting"));
+            }
+        });
+        return new WaitingCards(days, pace.get());
+    }
+
+    @Override
+    public StudyDone studyDone(UUID learner, LocalDate examDay) {
+        return jdbc.queryForObject(
+            STUDY_DONE,
+            examDays(learner, examDay, examDay),
+            (row, _) -> new StudyDone(row.getLong("cards"), row.getLong("days")));
+    }
+
+    private static MapSqlParameterSource examOf(UUID learner, UUID examId) {
+        return new MapSqlParameterSource(LEARNER, learner).addValue(EXAM, examId);
+    }
+
+    private static MapSqlParameterSource examDays(UUID learner, LocalDate firstDay, LocalDate lastDay) {
+        return new MapSqlParameterSource(LEARNER, learner).addValue("firstDay", firstDay).addValue("lastDay", lastDay);
+    }
+
+    private static Exam toExam(ResultSet row, int index) throws SQLException {
+        return new Exam(
+            row.getObject("id", UUID.class),
+            row.getString("name"),
+            row.getObject("exam_date", LocalDate.class),
+            ExamType.valueOf(row.getString("exam_type")),
+            List.of((String[]) row.getArray("covers").getArray()));
+    }
+
+    private static void logAfterCommit(
+        String eventName,
+        UUID learner,
+        UUID examId,
+        String stateFrom,
+        String stateTo,
+        List<String> changedFields) {
+        AfterCommit.log(() -> {
+            var event = LOG.atInfo();
+            // HTTP requests already carry operation.id in MDC; ECS rejects duplicate nested fields.
+            if (MDC.get("operation.id") == null) {
+                event.addKeyValue("operation.id", UUID.randomUUID());
+            }
+            if (!changedFields.isEmpty()) {
+                event.addKeyValue("exam.changed_fields", changedFields);
+            }
+            event.addKeyValue("event.name", eventName)
+                .addKeyValue("event.outcome", "success")
+                .addKeyValue("entity.type", EXAM)
+                .addKeyValue("entity.id", examId)
+                .addKeyValue("actor.id", learner)
+                .addKeyValue("state.from", stateFrom)
+                .addKeyValue("state.to", stateTo)
+                .log("Exam date changed");
+        });
+    }
+}

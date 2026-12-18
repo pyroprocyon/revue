@@ -20,6 +20,7 @@ type StartupConfig = {
   deckListPath: string;
   savedSetLimit: number;
   todayPath: string;
+  examsPath: string;
   reviewPattern: string;
   startPattern: string;
 };
@@ -63,6 +64,7 @@ export function startCollectionReads(
     deckListPath,
     savedSetLimit,
     todayPath,
+    examsPath,
     reviewPattern,
     startPattern,
   }: StartupConfig,
@@ -187,6 +189,7 @@ export function startCollectionReads(
     .catch(() => undefined);
   for (const path of collectionReads ? learnerReadPaths() : []) read(path);
   if (queuePath) read(queuePath);
+  if (pathname === todayPath) read(examsPath);
 
   let handedOffLearner: string | undefined;
   window.revueCollectionStartup = (path, username) => {

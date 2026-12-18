@@ -6,7 +6,7 @@ import { IconButton } from '../../../shared/ui/IconButton';
 import { useCloseWhenOutside } from '../../../shared/ui/useCloseWhenOutside';
 import { useWideLibrary } from '../../../shared/ui/useWideLibrary';
 import { ActionGroup, ActionRow, ActionRowLink } from './ActionRows';
-import { DeckActionMenuHeading, DeckActionModal } from './DeckActionModal';
+import { DeckActionMenuHeading, DeckActionModal } from '../../../shared/ui/DeckActionModal';
 
 type SelectAction = Readonly<{ label: string; hint: string; onSelect: () => void }>;
 

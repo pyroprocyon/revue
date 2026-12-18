@@ -26,7 +26,7 @@ import { useStillMounted } from '../../../shared/ui/useStillMounted';
 import { ConfirmationDialogContent } from '../../../shared/ui/ConfirmationDialogContent';
 import { ActionGroup, ActionRow } from './ActionRows';
 import { CollectionActionMenu, CollectionSelection } from './CollectionActionViews';
-import { DeckActionModal } from './DeckActionModal';
+import { DeckActionModal } from '../../../shared/ui/DeckActionModal';
 import { useLibraryGateway } from './LibraryProvider';
 
 const reviewActions = {

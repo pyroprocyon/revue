@@ -30,6 +30,7 @@ import { LAST_LEARNER_KEY, SESSION_REVISION_KEY, SIGNED_IN_HINT_KEY } from '../s
 import {
   ACCOUNT_PROFILE_PATH,
   DECK_LIST_PATH,
+  EXAMS_PATH,
   LEARNER_HEADER,
   cardBrowserQuery,
   cardsReadPath,
@@ -159,6 +160,7 @@ export async function writeRoutePreloader(dist, manifest) {
     deckListPath: DECK_LIST_PATH,
     savedSetLimit: SAVED_SET_LIMIT,
     todayPath: TODAY_PATH,
+    examsPath: EXAMS_PATH,
     reviewPattern: parameterPattern(REVIEW_TOPIC_ROUTE),
     startPattern: parameterPattern(START_TOPIC_ROUTE),
   };

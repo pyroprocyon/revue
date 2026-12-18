@@ -2,11 +2,14 @@ import { useId, useState, type CSSProperties } from 'react';
 import { CalendarCheck, Check, Layers, PartyPopper } from 'lucide-react';
 import { Link } from 'react-router';
 import { ContinueReview } from './ContinueReview';
+import { useExams } from './ExamProvider';
+import { TodayExams } from './TodayExams';
 import { TodayReviewCard } from './TodayReviewCard';
 import { TodayTopicList } from './TodayTopicList';
 import { upNextLabel } from './StudyHandoffParts';
 import { StudyEmptyStateContent } from './StudyEmptyStateContent';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
+import { showsExams } from '../application/exams';
 import type { ReviewTopic, StudyDay, StudyQueue } from '../application/reviews';
 import type { useTodayOverview } from './ReviewProvider';
 import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
@@ -32,8 +35,12 @@ export function TodayOverview({
   const { studyDays = [], topics = [] } = overview;
   const otherTopics = topics.filter((topic) => topic.id !== pausedTopic);
   const showsStudyRhythm = studyDays.some((day) => day.studied);
+  const { data: exams, isPending: examsLoading } = useExams(username);
+  const hasExams = exams !== undefined && showsExams(exams);
+  // A learner with cards always gets an exam row, so the column waits for it instead of moving the main card.
+  const fillsStatusColumn = showsStudyRhythm || hasExams || (examsLoading && overview.totalCards > 0);
   return (
-    <div className={`today-overview loading-reveal ${showsStudyRhythm ? 'today-overview-with-status' : ''}`}>
+    <div className={`today-overview loading-reveal ${fillsStatusColumn ? 'today-overview-with-status' : ''}`}>
       <div className="today-plan min-w-0 space-y-4">
         {pausedTopic && !finished ? (
           <ContinueReview
@@ -49,9 +56,10 @@ export function TodayOverview({
           <TodayTopics queue={overview} />
         )}
       </div>
-      {showsStudyRhythm && (
+      {(showsStudyRhythm || exams) && (
         <div className="today-status">
-          <StudyRhythm days={studyDays} />
+          {showsStudyRhythm && <StudyRhythm days={studyDays} />}
+          {exams && <TodayExams username={username} overview={exams} />}
         </div>
       )}
     </div>

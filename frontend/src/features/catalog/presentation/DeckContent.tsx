@@ -42,7 +42,7 @@ import { CardBrowserPane, SettingsPaneHeading } from './CardBrowserParts';
 import { CardSelectButton } from './CardListTools';
 import type { SelectionScope } from '../../../shared/ui/BulkSelectionControls';
 import { CardScreen, CardScreenBar, type CardControls } from './CardScreen';
-import { DeckActionModal } from './DeckActionModal';
+import { DeckActionModal } from '../../../shared/ui/DeckActionModal';
 import { InlineCardDelete } from './InlineCardDelete';
 import { CardListEmptyState, DeckCardList, DeckCardsHeader, cardGroups, type CardGroups } from './DeckCardList';
 import {

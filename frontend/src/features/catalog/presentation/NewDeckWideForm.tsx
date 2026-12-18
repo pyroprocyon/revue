@@ -4,7 +4,7 @@ import { useId, useRef, useState, type ReactNode, type SubmitEvent } from 'react
 import { DECK_TITLE_MAX_LENGTH } from '../application/decks';
 import { CreateDeckSteps } from './CreateDeckSteps';
 import { PasteExample } from './PasteExample';
-import { TextField, textFieldStyle } from './TextField';
+import { TextField, textFieldStyle } from '../../../shared/ui/TextField';
 import { useUnsavedDeckForm } from './useUnsavedDeckForm';
 import { twoPanes } from './cardBrowserLayout';
 import { FieldHint, FieldLayout } from '../../../shared/ui/FieldLayout';

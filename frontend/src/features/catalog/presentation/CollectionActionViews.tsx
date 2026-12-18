@@ -4,7 +4,7 @@ import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { BulkSelectAll, type SelectionScope } from '../../../shared/ui/BulkSelectionControls';
 import { BulkSelectionLayout } from './BulkSelectionParts';
-import { DeckActionMenuHeading } from './DeckActionModal';
+import { DeckActionMenuHeading } from '../../../shared/ui/DeckActionModal';
 
 type CollectionItem = Readonly<{ id: string; title: string; cardCount: number }>;
 

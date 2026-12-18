@@ -41,6 +41,8 @@ export const reviewKeys = {
   all: ['reviews'] as const,
   of: (username: string) => ['reviews', username] as const,
   today: (username: string) => ['reviews', username, 'today'] as const,
+  /** Every change that refreshes Today also refreshes the exam counts under it. */
+  exams: (username: string) => ['reviews', username, 'today', 'exams'] as const,
   topic: (username: string, topic: string, includeNew: boolean) =>
     ['reviews', username, 'today', topic, includeNew] as const,
   batch: (username: string, visit: string) => ['reviews', username, 'batch', visit] as const,

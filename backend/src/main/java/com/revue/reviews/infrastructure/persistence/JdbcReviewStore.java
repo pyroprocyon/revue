@@ -38,7 +38,7 @@ public class JdbcReviewStore implements ReviewStore {
     private static final String LEARNER_PARAMETER = "learner";
     private static final String OPERATION_ID = "operation.id";
     static final String DEFAULT_LIMIT_PARAMETER = "defaultNewCardLimit";
-    private static final String NEW_CARD_LIMIT = """
+    static final String NEW_CARD_LIMIT = """
         select coalesce(
             (select daily_new_card_limit from study_settings where user_id = :learner), :defaultNewCardLimit)
         """;

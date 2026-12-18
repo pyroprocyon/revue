@@ -28,7 +28,7 @@ import { Link } from 'react-router';
 import type { Deck, DeckProgress } from '../application/decks';
 import { DeckSearch } from './DeckSearch';
 import { ActionGroup, ActionRow, ActionRowLink } from './ActionRows';
-import { DeckActionMenuHeading, DeckActionModal } from './DeckActionModal';
+import { DeckActionMenuHeading, DeckActionModal } from '../../../shared/ui/DeckActionModal';
 import { cardToolButton } from './CardListTools';
 import { DeckMoreMenu, type DeckSettingsControl } from './DeckMoreMenu';
 import { PracticeSuggestionRow, showsPracticeAction, type PracticeEntry } from './PracticeEntry';

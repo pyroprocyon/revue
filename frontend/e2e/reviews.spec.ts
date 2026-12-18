@@ -463,6 +463,11 @@ test('Today stacks the study rhythm above the review card on phones and tablets 
     await expect(next.getByRole('button', { name: /more topics/ })).toHaveCount(0);
     for (const row of await others.getByRole('link').all())
       expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    if (width >= 640) {
+      const listStart = (await others.boundingBox())!.x;
+      expect((await next.getByRole('heading', { name: 'Other topics' }).boundingBox())!.x).toBeCloseTo(listStart, 0);
+      expect((await others.getByText(title).boundingBox())!.x).toBeCloseTo(listStart, 0);
+    }
     await page.screenshot({ path: info.outputPath(`today-${width}.png`), fullPage: true });
   }
 
