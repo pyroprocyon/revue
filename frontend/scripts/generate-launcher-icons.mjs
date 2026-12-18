@@ -9,8 +9,7 @@ mkdirSync(outputDir, { recursive: true });
 
 const tile = JSON.parse(readFileSync(new URL('brand-tile.json', import.meta.url), 'utf8'));
 const viewBoxSide = 36;
-const largeHeaderTileSide = 40;
-const ringWidth = viewBoxSide / largeHeaderTileSide;
+const ringWidth = viewBoxSide / 40;
 const cornerSteps = 24;
 
 // CSS corner-shape: squircle draws each corner as the superellipse |x|^4 + |y|^4 = 1.

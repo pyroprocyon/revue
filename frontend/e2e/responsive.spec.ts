@@ -1715,15 +1715,15 @@ test('desktop workspace keeps the tabs in a rail on the left, level with the pag
   await expect(deckTiles).toHaveCount(decks.length);
   const navigation = page.getByRole('navigation', { name: 'Your workspace' });
   const box = async (locator: Locator) => (await locator.boundingBox())!;
+  const logo = page.getByRole('link', { name: 'Revue', exact: true });
   const [mark, today, account, help, nav, title] = await Promise.all([
-    box(page.getByRole('link', { name: 'Revue', exact: true }).locator('svg')),
+    box(logo.locator('svg')),
     box(navigation.getByRole('link', { name: 'Today', exact: true })),
     box(navigation.getByRole('link', { name: 'Account', exact: true })),
     box(page.getByRole('link', { name: 'Help', exact: true })),
     box(navigation),
     box(heading),
   ]);
-  expect(mark.width).toBeCloseTo(48, 0);
   expect(nav.x).toBeCloseTo(32, 0);
   expect(title.x).toBeCloseTo(nav.x + nav.width + 24, 0);
   expect(nav.y - title.y).toBeCloseTo(6, 0);
@@ -1743,7 +1743,7 @@ test('desktop workspace keeps the tabs in a rail on the left, level with the pag
 
   await page.setViewportSize({ width: 1024, height: 768 });
   const [narrowMark, narrowHelp, narrowNav] = await Promise.all([
-    box(page.getByRole('link', { name: 'Revue', exact: true }).locator('svg')),
+    box(logo.locator('svg')),
     box(page.getByRole('link', { name: 'Help', exact: true })),
     box(navigation),
   ]);
@@ -1757,12 +1757,19 @@ test('desktop workspace keeps the tabs in a rail on the left, level with the pag
   await expect(todayLabel).toHaveCSS('font-size', '13px');
   await page.setViewportSize({ width: 1000, height: 768 });
   await expect(todayLabel).toHaveCSS('font-size', '15px');
-  const [tabletMark, tabletNav] = await Promise.all([
-    box(page.getByRole('link', { name: 'Revue', exact: true }).locator('svg')),
-    box(navigation),
-  ]);
+  const [tabletMark, tabletNav] = await Promise.all([box(logo.locator('svg')), box(navigation)]);
   expect(tabletNav.x).toBeCloseTo(32, 0);
   expect(tabletNav.y).toBeGreaterThan(tabletMark.y + tabletMark.height);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const workspaceLogo = await box(logo);
+  await page.goto('/how-it-works');
+  await expect(logo).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const publicLogo = await box(logo);
+  expect((await box(logo.locator('svg'))).width).toBeCloseTo(mark.width, 0);
+  expect(publicLogo.width).toBeCloseTo(workspaceLogo.width, 0);
+  expect(publicLogo.height).toBeCloseTo(workspaceLogo.height, 0);
 });
 
 test('only Android phones get the larger workspace navigation inset', async ({ browser, pilot }, info) => {
