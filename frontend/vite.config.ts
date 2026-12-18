@@ -129,6 +129,8 @@ export default defineConfig(({ command, mode }) => {
       environment: 'jsdom',
       exclude: [...configDefaults.exclude, 'e2e/**'],
       setupFiles: ['./src/test/setup.ts'],
+      // Vitest turns a CSS import into an empty string unless it matches here, even one that asks for ?raw.
+      css: { include: [/\.css\?raw$/] },
       // Tests run beside the backend suite on CI and beside browser tests and scanners in the local gate. On
       // December 7, 2026, the paste import tests took 33.0 s on CI against about 3.9 s locally. On December 10, tests
       // that take 1 to 1.5 s alone ran past Vitest's default 5 s limit in the local gate and under 48 busy loops.

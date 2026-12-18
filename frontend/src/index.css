@@ -4,6 +4,9 @@
 @import './shared/ui/surface-finishes.css';
 @import './shared/ui/public-page.css';
 
+/* Class names in tests are samples, so they stay out of the app's style sheet. */
+@source not './**/*.test.{ts,tsx}';
+
 @custom-variant focus-visible (:where(:root:not([data-touch-focus])) &:focus-visible);
 
 .page-gutters {
@@ -1618,6 +1621,7 @@
   --spacing-target-fixed: 48px;
 
   /* Squircles that look as round as Material's 20, 12 and 8 px corners. The round fallbacks below are those sizes. */
+  --radius-*: initial;
   --squircle-card-radius: 2.25rem;
   --radius-card: var(--squircle-card-radius);
   --radius-control: 1.375rem;
@@ -2378,9 +2382,7 @@
 /* stylelint-enable nesting-selector-no-missing-scoping-root */
 
 .header-link {
-  @variant focus-visible {
-    outline-color: currentColor;
-  }
+  --focus-ring-color: currentColor;
 }
 
 .create-deck-steps {
@@ -2633,9 +2635,9 @@
     position: relative;
     border: 0;
     border-radius: 0;
+    background: transparent;
     box-shadow: none;
 
-    background: transparent;
     @variant focus-visible {
       z-index: 1;
     }

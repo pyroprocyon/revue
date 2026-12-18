@@ -432,7 +432,7 @@ export function FlashCard({
       type="button"
       onClick={revealAnswer}
       aria-describedby={recallHintDescription}
-      className={`${blueAccentButton} w-full focus-visible:outline-saved-set pointer-coarse:active:transform-none!`}
+      className={`${blueAccentButton} w-full [--focus-ring-color:var(--color-saved-set)] pointer-coarse:active:transform-none!`}
     >
       Show answer
       <ArrowRight aria-hidden="true" className="size-5 shrink-0" />

@@ -32,7 +32,7 @@ import { StudySessionHeading } from './ReviewHeading';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
 import { RATINGS, RecallMeter, type Rating } from './ratings';
 
-const trialPrimaryButton = `${blueAccentButton} focus-visible:outline-saved-set`;
+const trialPrimaryButton = `${blueAccentButton} [--focus-ring-color:var(--color-saved-set)]`;
 
 /** "Try 5 cards": a set's first five cards, practiced in the browser and never saved. */
 export function TrialPage({ reader }: Readonly<{ reader: Pick<PublicContentReader, 'trialCards'> }>) {
