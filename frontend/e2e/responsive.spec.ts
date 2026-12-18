@@ -1306,6 +1306,27 @@ test('compact account controls remain reachable at supported widths', async ({ p
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 });
 
+test('the home page sample card and the sign-in card glow in light and dark', async ({ page }) => {
+  const glows = [
+    ['light', /rgba\(110, 92, 255, 0\.22\) 0px 0px 22px -4px/],
+    ['dark', /rgba\(110, 92, 255, 0\.45\) 0px 0px 22px -4px/],
+  ] as const;
+  const signIn = page
+    .locator('.pearl-card-elevated')
+    .filter({ has: page.getByRole('heading', { name: 'Welcome back' }) });
+  for (const [path, card] of [
+    ['/', page.getByRole('figure', { name: 'Sample card' })],
+    ['/sign-in', signIn],
+  ] as const) {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(path);
+    for (const [colorScheme, glow] of glows) {
+      await page.emulateMedia({ colorScheme });
+      await expect(card).toHaveCSS('box-shadow', glow);
+    }
+  }
+});
+
 test('workspace navigation stays unique and reachable across layouts and enlarged text', async ({ page, pilot }) => {
   await openSignup(page, pilot.signupUrl);
   await page.getByLabel('Username').fill(`workspace_${randomUUID().slice(0, 16)}`);

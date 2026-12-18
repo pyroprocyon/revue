@@ -1621,10 +1621,11 @@
   --radius-control: 1.375rem;
   --radius-inset: 0.875rem;
 
-  /* Raised is for cards, buttons and fields. Floating is for what sits over moving content: bars, menus and dialogs. */
+  /* Raised is for cards, buttons and fields. Floating is for what sits over moving content: bars, menus and dialogs. Glow is only for the home page sample card and the sign-in, create account and join card. */
   --shadow-*: initial;
   --shadow-raised: 0 2px 8px color-mix(in srgb, var(--color-elevation) 9%, transparent);
   --shadow-floating: 0 4px 24px color-mix(in srgb, var(--color-elevation) 7%, transparent);
+  --shadow-glow: 0 0 22px -4px rgb(110 92 255 / 22%), var(--shadow-raised);
 
   /* Material's standard and emphasized-decelerate curves. */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
@@ -1745,6 +1746,7 @@
   @variant dark {
     --shadow-raised: 0 2px 8px rgb(0 0 0 / 35%);
     --shadow-floating: 0 4px 24px rgb(0 0 0 / 40%);
+    --shadow-glow: 0 0 22px -4px rgb(110 92 255 / 45%), 0 18px 40px -20px rgb(0 0 0 / 70%);
     --tonal-control-gradient: linear-gradient(
       var(--control-gradient-angle),
       rgb(255 255 255 / 7%),
