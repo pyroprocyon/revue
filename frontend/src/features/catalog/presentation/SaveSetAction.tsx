@@ -10,10 +10,10 @@ import { LIBRARY_PATH, setPath, signInPath } from '../../../shared/navigation/pa
 import { publicSessionKey } from '../../../shared/navigation/publicSession';
 import { onSessionChange, sessionRevision, sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
-import { accountOutlinedButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassOutlineButton } from '../../../shared/ui/buttonStyles';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 
-const saveButton = `${accountOutlinedButton} w-full wrap-anywhere`;
+const saveButton = `${indigoGlassOutlineButton} w-full`;
 
 type SaveState = 'idle' | 'saving' | 'unknown' | 'expired-form' | 'unavailable' | 'saved-set-limit';
 

@@ -8,10 +8,10 @@ import { DailyNewCardSettings } from './DailyNewCardSettings';
 import { InstallRevue } from './InstallRevue';
 import { useAccountGateway } from './AccountProvider';
 import {
-  accountLink,
   destructiveGlassOutlineButton,
   pairedButton,
   neutralGlassOutlineButton,
+  textButton,
 } from '../../../shared/ui/buttonStyles';
 import { SIGN_IN_PATH } from '../../../shared/navigation/paths';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
@@ -129,10 +129,10 @@ export function AccountPage() {
             </InlineConfirmationActions>
           </section>
         ) : (
-          <div className="flex justify-end px-1 py-1 sm:px-2">
+          <div className="flex justify-end px-2 py-1 sm:px-3">
             <button
               type="button"
-              className={`${accountLink} ${signOutScrollMargin} gap-2 @max-[12rem]:px-2!`}
+              className={`${textButton} ${signOutScrollMargin}`}
               ref={trigger}
               onClick={() => {
                 setError('');

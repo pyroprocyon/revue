@@ -18,7 +18,7 @@ import { SettingActions } from '../../../shared/ui/SettingLabel';
 import { SettingDangerRow, SettingGroup } from '../../../shared/ui/SettingSwitch';
 import {
   destructiveChoiceButton,
-  destructiveOutlineButton,
+  destructiveGlassOutlineButton,
   keepChoiceButton,
   secondaryButton,
 } from '../../../shared/ui/buttonStyles';
@@ -109,7 +109,7 @@ function RemoveSetAction({ action }: Readonly<{ action: ReturnType<typeof useRem
       <section aria-labelledby={titleId}>
         {title}
         <SettingActions>
-          <FocusKeepingButton ref={focusWhileRemoving} className={destructiveOutlineButton} unavailable aria-busy>
+          <FocusKeepingButton ref={focusWhileRemoving} className={destructiveGlassOutlineButton} unavailable aria-busy>
             Removing…
           </FocusKeepingButton>
         </SettingActions>

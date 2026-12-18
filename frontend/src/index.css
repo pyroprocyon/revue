@@ -2635,13 +2635,10 @@
     border-radius: 0;
     box-shadow: none;
 
+    background: transparent;
     @variant focus-visible {
       z-index: 1;
     }
-  }
-
-  .companion-action-group > button:not([data-copy-feedback]) {
-    background: transparent;
   }
 
   .companion-action-group > button:first-child {

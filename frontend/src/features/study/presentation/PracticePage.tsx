@@ -13,7 +13,7 @@ import { deckKeys } from '../../../shared/cache/queryKeys';
 import { LIBRARY_PATH, deckPath, isPositiveLongId } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
-import { indigoGlassButton, neutralOutlineButton, secondaryButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton, neutralGlassOutlineButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { pageTitle } from '../../../shared/ui/LayoutParts';
@@ -275,7 +275,7 @@ function PracticeStep({
       measuredControls={<PracticeControls last={last} onRepeat={() => undefined} onNext={() => undefined} />}
       renderRevealActions={(showAnswer) => (
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={onSkip} className={`${neutralOutlineButton} ${compactRevealButton}`}>
+          <button type="button" onClick={onSkip} className={`${neutralGlassOutlineButton} ${compactRevealButton}`}>
             Skip
           </button>
           <button
@@ -304,7 +304,7 @@ function PracticeControls({
     <fieldset className="review-ratings min-w-0 text-left">
       <legend className="text-label font-semibold">Practice only. Your schedule won’t change.</legend>
       <div className="mt-2 flex flex-wrap gap-2">
-        <button type="button" onClick={onRepeat} className={`${neutralOutlineButton} min-w-0 flex-[1_1_9.5rem]`}>
+        <button type="button" onClick={onRepeat} className={`${neutralGlassOutlineButton} min-w-0 flex-[1_1_9.5rem]`}>
           <ListEnd aria-hidden="true" className="size-4 shrink-0" />
           Repeat later
         </button>

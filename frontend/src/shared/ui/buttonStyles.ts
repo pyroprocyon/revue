@@ -4,8 +4,7 @@
 export const pillPaddingY = 'pt-[calc(0.5rem-1px)] pb-[calc(0.5rem+1px)]';
 export const segmentPaddingY = 'pt-[calc(0.375rem-1px)] pb-[calc(0.375rem+1px)]';
 
-const capsule = `pressable inline-flex min-h-target items-center justify-center rounded-full ${pillPaddingY} text-center`;
-const buttonBase = `${capsule} gap-2 px-[min(1.25rem,20px)] text-body font-semibold disabled:cursor-not-allowed`;
+const buttonBase = `pressable inline-flex min-h-target items-center justify-center rounded-full ${pillPaddingY} gap-2 px-[min(1.25rem,20px)] text-center text-body font-semibold disabled:cursor-not-allowed`;
 
 export const indigoGlassFill =
   'glass-accent-control bg-accent-fill text-on-accent [--glass-accent-color:var(--color-accent-fill)]';
@@ -19,35 +18,21 @@ export const accentSecondaryButton = `${buttonBase} ${neutralGlassSurface} text-
 export const iconButtonSize = 'size-target min-w-target shrink-0 p-0!';
 export const textButton =
   'pressable inline-flex min-h-target shrink-0 items-center justify-center gap-2 rounded-full px-2 text-label font-semibold text-accent disabled:text-muted';
-export const centeredTextAction =
-  'pressable flex min-h-target w-full items-center justify-center rounded-full text-label font-semibold text-accent';
 
 const outlineButton = `${buttonBase} max-w-full border wrap-anywhere`;
 export const glassOutlineSurface = 'glass-outline-control';
 export const glassIconButton = `${glassOutlineSurface} size-target-fixed shrink-0 border text-accent-strong`;
 export const quietGlassOutline = '[--glass-outline-elevation:0_0_0_transparent]';
-const accentOutlineSurface = `${glassOutlineSurface} [--glass-edge-color:var(--color-accent)] [--glass-outline-soft:var(--color-accent-soft)]`;
 
 export const neutralGlassOutlineButton = `${outlineButton} ${glassOutlineSurface} text-ink`;
 export const destructiveGlassOutlineButton = `${outlineButton} ${glassOutlineSurface} destructive-glass-outline [--glass-edge-color:var(--color-destructive)] [--glass-outline-soft:var(--color-highlight-soft)] text-destructive`;
-const savedSetGlassOutlineSurface = `${glassOutlineSurface} [--glass-edge-color:var(--color-saved-set)] [--glass-outline-soft:var(--color-saved-set-soft)] text-saved-set`;
-export const blueGlassOutlineButton = `${outlineButton} ${savedSetGlassOutlineSurface}`;
-const indigoGlassOutlineSurface = `${accentOutlineSurface} text-accent-strong`;
-export const indigoGlassOutlineButton = `${outlineButton} ${indigoGlassOutlineSurface}`;
-
-export const neutralOutlineButton = `${neutralGlassOutlineButton} ${quietGlassOutline}`;
-export const destructiveOutlineButton = `${destructiveGlassOutlineButton} ${quietGlassOutline}`;
+export const indigoGlassOutlineButton = `${outlineButton} ${glassOutlineSurface} [--glass-edge-color:var(--color-accent)] [--glass-outline-soft:var(--color-accent-soft)] text-accent-strong`;
 
 export const pairedButton = 'min-w-fit flex-[1_1_7rem] px-3!';
 
 export const confirmationChoiceButton = 'min-w-[min(7.5rem,100%)] px-3!';
 export const keepChoiceButton = `${neutralGlassOutlineButton} ${confirmationChoiceButton}`;
 export const destructiveChoiceButton = `${destructiveGlassOutlineButton} ${confirmationChoiceButton}`;
-
-export const accountLink = `${capsule} min-w-target px-3 text-label font-semibold text-accent`;
-
-// The phone pair shares available width. Desktop buttons fit their labels.
-export const accountOutlinedButton = `${buttonBase} min-w-target flex-1 basis-32 border lg:flex-none ${accentOutlineSurface} ${quietGlassOutline} text-accent`;
 
 export const textLink =
   'rounded-inset font-semibold text-link underline decoration-1 decoration-link/50 underline-offset-[0.24em] visited:text-link hover:decoration-link focus-visible:decoration-link [--focus-ring-color:var(--color-link)] focus-visible:focus-ring';

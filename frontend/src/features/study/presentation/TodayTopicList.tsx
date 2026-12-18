@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router';
 import type { ReviewTopic } from '../application/reviews';
 import { reviewTopicPath } from '../../../shared/navigation/paths';
-import { centeredTextAction } from '../../../shared/ui/buttonStyles';
+import { textButton } from '../../../shared/ui/buttonStyles';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 
 const TOPICS_BEFORE_FOLD = 2;
@@ -76,7 +76,7 @@ function ShowMoreTopics({
         type="button"
         aria-expanded={expanded}
         aria-controls={controls}
-        className={centeredTextAction}
+        className={`${textButton} w-full`}
         onClick={onToggle}
       >
         {label}
