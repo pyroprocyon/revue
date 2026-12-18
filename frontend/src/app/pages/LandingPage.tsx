@@ -19,13 +19,7 @@ import { SampleCard } from '../../features/study/presentation/SampleCard';
 import { HOW_IT_WORKS_PATH, JOIN_PATH, SETS_PATH, TODAY_PATH } from '../../shared/navigation/paths';
 import { usePublicSession } from '../../shared/navigation/publicSession';
 import { shouldWaitForSession } from '../../shared/navigation/signedInHint';
-import {
-  accountOutlinedButton,
-  iconButtonSize,
-  indigoGlassButton,
-  indigoGlassOutlineButton,
-  quietGlassOutline,
-} from '../../shared/ui/buttonStyles';
+import { iconButtonSize, indigoGlassButton, indigoGlassOutlineButton } from '../../shared/ui/buttonStyles';
 import { AppearanceChoice } from '../../shared/ui/AppearanceChoice';
 import { AccountHeaderLink, HomeLink } from '../../shared/ui/HeaderLinks';
 import { roundIconButton } from '../../shared/ui/IconButton';
@@ -121,7 +115,7 @@ function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: bo
         <HowItWorksLink />
       </nav>
       <nav aria-label="Account" className={`landing-accounts ${showAccountLinks ? '' : 'invisible'}`}>
-        <Link to={JOIN_PATH} className={accountOutlinedButton}>
+        <Link to={JOIN_PATH} className={indigoGlassOutlineButton}>
           Create account
         </Link>
         <AccountHeaderLink className={indigoGlassButton} />
@@ -145,7 +139,7 @@ function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: bo
                 Create account
               </Link>
               <AccountHeaderLink
-                className={`${indigoGlassOutlineButton} ${quietGlassOutline} landing-menu-sign-in`}
+                className={`${indigoGlassOutlineButton} landing-menu-sign-in`}
                 leading={<LandingMenuIcon icon={LogIn} />}
               />
             </div>

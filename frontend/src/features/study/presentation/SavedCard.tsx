@@ -6,7 +6,7 @@ import type { RatingRequest, StudyCard } from '../application/reviews';
 import { FlashCard } from './FlashCard';
 import { useReviewDraftVisibility } from './useReviewDraftVisibility';
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
-import { indigoGlassButton, neutralOutlineButton } from '../../../shared/ui/buttonStyles';
+import { indigoGlassButton, neutralGlassOutlineButton } from '../../../shared/ui/buttonStyles';
 
 type AttemptMode = RatingRequest['attemptMode'];
 
@@ -126,7 +126,7 @@ export function SavedCard({
               <button
                 type="button"
                 onClick={() => showAnswer('SHOWN')}
-                className={`${neutralOutlineButton} ${compactRevealButton}`}
+                className={`${neutralGlassOutlineButton} ${compactRevealButton}`}
               >
                 I don’t know
               </button>

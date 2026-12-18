@@ -479,7 +479,7 @@ test('the landing page centers on tablet and starts near the desktop header', as
     const signInLink = page.getByRole('link', { name: 'Sign in', exact: true });
     const createAccountLink = page.getByRole('link', { name: 'Create account', exact: true });
     await expect(signInLink).toHaveCSS('background-color', 'rgb(55, 48, 163)');
-    await expect(createAccountLink).toHaveCSS('color', 'rgb(55, 48, 163)');
+    await expect(createAccountLink).toHaveCSS('color', 'rgb(47, 42, 138)');
     const signIn = await signInLink.boundingBox();
     const create = await createAccountLink.boundingBox();
     expect(hero).not.toBeNull();

@@ -15,7 +15,7 @@ import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
 import { PageControls } from '../../../shared/ui/PageControls';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
-import { secondaryButton } from '../../../shared/ui/buttonStyles';
+import { accentSecondaryButton } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { cardRestorationNotice } from './CardDeletionNotices';
@@ -330,7 +330,7 @@ function RecoveryRow({
         </div>
         <FocusKeepingButton
           ref={restoreButton}
-          className={`${secondaryButton} ms-auto text-accent`}
+          className={`${accentSecondaryButton} ms-auto`}
           aria-label={`Restore ${isBatch ? batchLabel : title}`}
           aria-haspopup={isBatch ? 'dialog' : undefined}
           unavailable={disabled}

@@ -1,8 +1,7 @@
 import { Check, Link2, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { blueGlassOutlineButton, indigoGlassOutlineButton, pairedButton } from './buttonStyles';
+import { indigoGlassOutlineButton, pairedButton } from './buttonStyles';
 
-const copiedStyle = `${blueGlassOutlineButton} [--glass-outline-strength:82%] focus-visible:outline-saved-set`;
 const CONFIRMATION_MS = 2000;
 
 type ShareLinksProps = {
@@ -67,8 +66,7 @@ export function ShareLinks({ title, path }: Readonly<ShareLinksProps>) {
           type="button"
           onClick={() => void copyLink()}
           aria-label={copied ? 'Copied. Copy link again' : undefined}
-          data-copy-feedback={copied || undefined}
-          className={`${pairedButton} ${copied ? copiedStyle : indigoGlassOutlineButton}`}
+          className={`${pairedButton} ${indigoGlassOutlineButton}`}
         >
           <CopyIcon aria-hidden="true" size={20} className="shrink-0" />
           {copied ? 'Copied' : 'Copy link'}
