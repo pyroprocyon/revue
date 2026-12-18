@@ -1410,7 +1410,7 @@
   }
 }
 
-@container workspace (width < 13rem) {
+@container workspace (width < 14rem) {
   .bulk-selection-heading {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -2845,7 +2845,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@container workspace (width < 16.5rem) {
+@container workspace (width < 18rem) {
   .study-week {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     row-gap: 0.5rem;
@@ -3049,7 +3049,7 @@
   }
 }
 
-@container workspace (width < 21rem) {
+@container workspace (width < 22rem) {
   .search-with-controls[data-expandable]:not([data-open]):has([data-collection-status]) {
     .search-with-controls-field {
       display: none;
@@ -3242,7 +3242,7 @@
   border-color: var(--color-saved-set);
 }
 
-@container (width < 17em) {
+@container (width < 20rem) {
   .reviewer-choice {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

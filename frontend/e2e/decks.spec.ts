@@ -4617,6 +4617,12 @@ test('Library decks follow the finger on phones and tablets and filter the same 
   await expect(thirdDeckStrip).toBeDisabled();
   await page.setViewportSize({ width: 320, height: 568 });
   await expect(thirdDeckStrip).toBeEnabled();
+  const setAndroidGutters = (on: boolean) =>
+    page.evaluate((value) => document.documentElement.toggleAttribute('data-android-phone', value), on);
+  await setAndroidGutters(true);
+  await expect(scroller).toHaveCSS('overflow-y', 'auto');
+  await expect(thirdDeckStrip).toBeEnabled();
+  await setAndroidGutters(false);
 
   const touch = await page.context().newCDPSession(page);
   await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });

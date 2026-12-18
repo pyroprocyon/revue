@@ -492,7 +492,7 @@ function DeckSummary({
         <CollectionTitle title={deck.title} stack />
         <CollectionMetadata item={deck} id={countId} stack due={due} />
       </div>
-      {showChevron && <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-accent @max-[17rem]:hidden" />}
+      {showChevron && <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-accent @max-[16rem]:hidden" />}
     </div>
   );
 }

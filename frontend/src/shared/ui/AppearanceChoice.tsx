@@ -14,7 +14,7 @@ const APPEARANCE_OPTIONS: Record<Appearance, { label: string; icon: LucideIcon }
 type AppearanceLayout = 'segmented' | 'stacked' | 'list';
 
 const FRAME_CLASSES: Record<AppearanceLayout, string> = {
-  segmented: `${segmentedControl} grid grid-cols-[repeat(3,minmax(max-content,1fr))] @max-[17rem]:grid-cols-1`,
+  segmented: `${segmentedControl} grid grid-cols-[repeat(3,minmax(max-content,1fr))] @max-[16rem]:grid-cols-1`,
   stacked: `${segmentedControl} grid grid-cols-3`,
   list: 'grid gap-0.5',
 };

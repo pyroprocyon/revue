@@ -257,7 +257,7 @@
   padding-block: 0.75rem;
 }
 
-@container review-handoff (width < 15rem) {
+@container review-handoff (width < 14rem) {
   .review-completion-actions > :is(a, button) {
     padding-inline: 0.5rem;
   }
@@ -266,7 +266,7 @@
   }
 }
 
-@container review-handoff (width < 29rem) {
+@container review-handoff (width < 28rem) {
   .review-completion-next-action {
     flex-basis: 100%;
   }

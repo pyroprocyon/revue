@@ -185,7 +185,7 @@ type DeckStudyPanelProps = Omit<DeckStudyActionProps, 'wide'> & {
   practice?: PracticeEntry;
 };
 
-const studyPanelAction = `${glassOutlineSurface} pressable rounded-control text-accent inline-flex min-h-target min-w-0 flex-col items-center justify-center gap-1 px-1 pt-3 pb-2 text-center text-label font-semibold wrap-anywhere @min-[28.5rem]/study:flex-row @min-[28.5rem]/study:gap-2 @min-[28.5rem]/study:px-4 @min-[28.5rem]/study:pt-[calc(0.5rem-1px)] @min-[28.5rem]/study:pb-[calc(0.5rem+1px)] border`;
+const studyPanelAction = `${glassOutlineSurface} pressable rounded-control text-accent inline-flex min-h-target min-w-0 flex-col items-center justify-center gap-1 px-1 pt-3 pb-2 text-center text-label font-semibold wrap-anywhere @min-[28rem]/study:flex-row @min-[28rem]/study:gap-2 @min-[28rem]/study:px-3 @min-[28rem]/study:pt-[calc(0.5rem-1px)] @min-[28rem]/study:pb-[calc(0.5rem+1px)] border`;
 
 export function DeckStudyPanel({
   settings,
@@ -287,7 +287,7 @@ export function DeckListTools({
   return (
     <div className="@container/deck-tools min-w-0 flex-1 basis-full">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className={`min-w-32 flex-1 ${pager ? '@max-[19.875rem]/deck-tools:basis-full' : ''}`}>{field}</div>
+        <div className={`min-w-32 flex-1 ${pager ? '@max-[20rem]/deck-tools:basis-full' : ''}`}>{field}</div>
         {pager}
         {children}
       </div>

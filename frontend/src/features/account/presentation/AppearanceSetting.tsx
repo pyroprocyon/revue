@@ -4,7 +4,7 @@ import { SettingHint, SettingTitle } from '../../../shared/ui/SettingLabel';
 export function AppearanceSetting() {
   return (
     <section
-      className="p-4 sm:p-5 @min-[36rem]:grid @min-[36rem]:grid-cols-2 @min-[36rem]:items-center @min-[36rem]:gap-5"
+      className="p-4 sm:p-5 @min-[34rem]:grid @min-[34rem]:grid-cols-2 @min-[34rem]:items-center @min-[34rem]:gap-5"
       aria-labelledby="appearance-label"
     >
       <div>
@@ -14,7 +14,7 @@ export function AppearanceSetting() {
       <AppearanceChoice
         labelledBy="appearance-label"
         describedBy="appearance-hint"
-        className="mt-4 @min-[36rem]:mt-0 @min-[36rem]:w-full @min-[36rem]:max-w-64 @min-[36rem]:justify-self-end"
+        className="mt-4 @min-[34rem]:mt-0 @min-[34rem]:w-full @min-[34rem]:max-w-64 @min-[34rem]:justify-self-end"
       />
     </section>
   );
