@@ -26,7 +26,7 @@ import { ReadActionButton } from '../../../shared/ui/InlineRetryPanel';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
 import { BulkSelectionLayout } from './BulkSelectionParts';
-import { DeckActionModal } from './DeckActionModal';
+import { DeckActionModal } from '../../../shared/ui/DeckActionModal';
 import { CardSearchField } from './DeckSearch';
 import { useDeckCards, useSearchesLoadedCards } from './useDecks';
 import { SERVER_SEARCH_DELAY_MS } from './useUrlSearch';

@@ -16,7 +16,7 @@ import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
 import { DeckFailure, type RecentCardDeletion, type RecentDeckDeletion, type RecoveryPage } from '../application/decks';
 import { BulkSelectAll } from '../../../shared/ui/BulkSelectionControls';
 import { BulkSelectionLayout } from './BulkSelectionParts';
-import { DeckActionModal } from './DeckActionModal';
+import { DeckActionModal } from '../../../shared/ui/DeckActionModal';
 import { useDeckGateway } from './DeckProvider';
 
 type RecoveryBatchSelectionProps = {

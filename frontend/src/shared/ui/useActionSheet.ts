@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-import { outsideBulkSelectionRows } from '../../../shared/ui/bulkSelectionStyles';
-import { isTextEntryField } from '../../../shared/ui/textEntryField';
+import { outsideBulkSelectionRows } from './bulkSelectionStyles';
+import { isTextEntryField } from './textEntryField';
 import { springPositions } from './sheetSpring';
 
 const PHONE_LAYOUT = '(width < 40rem)';

@@ -1886,7 +1886,7 @@
 
 :root :where(
   input:not([type]),
-  input:is([type='text'], [type='search'], [type='password'], [type='url'], [type='email']),
+  input:is([type='text'], [type='search'], [type='password'], [type='url'], [type='email'], [type='date']),
   textarea
 ):enabled:focus {
   --field-focus-color: var(--color-accent);
@@ -2137,6 +2137,64 @@
 
 @utility text-entry-field {
   @apply min-h-target w-full rounded-control border border-field-edge bg-field px-[min(0.875rem,14px)] text-body text-ink;
+}
+
+/* The formatted date covers the browser's own text, which each browser writes differently, until a keyboard or mouse
+   can type in the field. */
+.exam-date-field {
+  display: grid;
+  align-items: center;
+
+  > * {
+    grid-area: 1 / 1;
+  }
+
+  > input {
+    appearance: none;
+    min-inline-size: 0;
+    color: transparent;
+    text-align: start;
+  }
+
+  > input::-webkit-calendar-picker-indicator,
+  > input::-webkit-datetime-edit {
+    opacity: 0;
+  }
+
+  :root:not([data-touch-focus]) & > input:focus {
+    color: inherit;
+
+    &::-webkit-datetime-edit {
+      opacity: 1;
+    }
+
+    + .exam-date-text {
+      visibility: hidden;
+    }
+  }
+
+  /* Firefox can't hide its highlight or calendar icon on their own, so its whole field shows while it has focus. */
+  @supports (-moz-appearance: none) {
+    > input:focus {
+      color: inherit;
+
+      ~ * {
+        visibility: hidden;
+      }
+    }
+  }
+}
+
+.exam-date-text {
+  pointer-events: none;
+  min-inline-size: 0;
+  padding-inline: calc(min(0.875rem, 14px) + 1px) 3rem;
+}
+
+.exam-date-icon {
+  pointer-events: none;
+  justify-self: end;
+  margin-inline-end: calc(min(0.875rem, 14px) + 1px);
 }
 
 @utility phone-insets {
@@ -2628,7 +2686,7 @@
     grid-template-columns: minmax(0, 1fr) 21rem;
     align-items: start;
   }
-  .today-status {
+  .today-overview-with-status > .today-status {
     display: grid;
     gap: 1rem;
     align-content: start;

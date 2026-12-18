@@ -19,7 +19,7 @@ export function watchTouchFocus() {
       const target = event.target;
       const editingText =
         target instanceof HTMLElement &&
-        (target.isContentEditable || target.matches('input:not([type=radio], [type=checkbox]), textarea'));
+        (target.isContentEditable || target.matches('input:not([type=radio], [type=checkbox], [type=date]), textarea'));
       if (!editingText || event.key === 'Tab' || event.key === 'Escape') delete dataset.touchFocus;
     },
     true,

@@ -4,7 +4,7 @@ import { IconButton } from '../../../shared/ui/IconButton';
 import { assignRef } from '../../../shared/ui/assignRef';
 import { ActionGroup, ActionRow } from './ActionRows';
 import { cardToolButton } from './CardListTools';
-import { DeckActionMenuHeading, DeckActionModal } from './DeckActionModal';
+import { DeckActionMenuHeading, DeckActionModal } from '../../../shared/ui/DeckActionModal';
 
 export type DeckSettingsControl = { id: string; open: boolean; onToggle: () => void; label?: string };
 

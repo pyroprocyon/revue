@@ -29,9 +29,10 @@ const ICON_RUNTIME =
   /[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:createLucideIcon|Icon|context|shared[\\/]src[\\/](?:build|utils)[\\/][^\\/]+)\.mjs$/;
 const DECK_CONTROL_ICONS = /[\\/]icons[\\/](?:circle-pause|clock|ellipsis|pencil|target|trash)\.mjs$/;
 const CARD_LIST_CONTROLS =
-  /[\\/]catalog[\\/]presentation[\\/](?:ActionRows|CardBrowserParts|CardDeletionNotices|CardListTools|DeckToolbar|DeckSearch|DeckActionModal|DeckMoreMenu|DeckWriteProblem|DeferredCardActions|DeferredFocusPractice|PracticeEntry|cardBrowserLayout|rowSelection)\.tsx?$/;
+  /[\\/]catalog[\\/]presentation[\\/](?:ActionRows|CardBrowserParts|CardDeletionNotices|CardListTools|DeckToolbar|DeckSearch|DeckMoreMenu|DeckWriteProblem|DeferredCardActions|DeferredFocusPractice|PracticeEntry|cardBrowserLayout|rowSelection)\.tsx?$/;
 const CARD_LIST_LAYOUT_HOOKS =
-  /[\\/]catalog[\\/]presentation[\\/](?:sheetSpring|use(?:ActionLongPress|ActionSheet|MeasuredHeight|StudySidePlacement|TwoPanes))\.ts$/;
+  /[\\/]catalog[\\/]presentation[\\/]use(?:ActionLongPress|MeasuredHeight|StudySidePlacement|TwoPanes)\.ts$/;
+const ACTION_SHEET = /[\\/]shared[\\/]ui[\\/](?:DeckActionModal|sheetSpring|useActionSheet)\.tsx?$/;
 const SAVED_REVIEWER_CONTROLS =
   /[\\/]src[\\/](?:features[\\/]catalog[\\/]presentation[\\/](?:RemoveSetAction|useSetReviewPause)|shared[\\/]ui[\\/]useStillMounted)\.tsx?$/;
 const CATALOG_STARTUP =
@@ -45,8 +46,7 @@ const SHARED_UI_PATTERNS =
 const KEYBOARD_UI =
   /[\\/]src[\\/]shared[\\/]ui[\\/](?:observeTouchPointer|textEntryField|useFocusWithoutPageScroll|useSoftwareKeyboard|useTouchFieldVisibility)\.ts$/;
 const STUDY_LAYOUT_PARTS = /[\\/]src[\\/]features[\\/]study[\\/]presentation[\\/]StudyCompletionPanel\.tsx$/;
-const FORM_FIELDS =
-  /[\\/]src[\\/](?:features[\\/]catalog[\\/]presentation[\\/]TextField|shared[\\/]ui[\\/](?:FieldLayout|TextareaMirror))\.tsx$/;
+const FORM_FIELDS = /[\\/]src[\\/]shared[\\/]ui[\\/](?:FieldLayout|TextareaMirror|TextField)\.tsx$/;
 
 // The iOS version in supported-browsers.json is the maintainer's decision, and Tailwind 4 needs Firefox 128 or newer.
 const BUILD_TARGET_NAMES: Partial<Record<string, string>> = { safari_ios: 'ios' };
@@ -96,7 +96,10 @@ export default defineConfig(({ command, mode }) => {
               {
                 name: 'deck-controls',
                 test: (id) =>
-                  DECK_CONTROL_ICONS.test(id) || CARD_LIST_CONTROLS.test(id) || CARD_LIST_LAYOUT_HOOKS.test(id),
+                  DECK_CONTROL_ICONS.test(id) ||
+                  CARD_LIST_CONTROLS.test(id) ||
+                  CARD_LIST_LAYOUT_HOOKS.test(id) ||
+                  ACTION_SHEET.test(id),
                 includeDependenciesRecursively: false,
               },
               {

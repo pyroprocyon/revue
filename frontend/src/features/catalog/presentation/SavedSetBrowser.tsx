@@ -8,7 +8,7 @@ import { LibraryFailure, type SavedSet } from '../application/library';
 import { CardPreview } from './CardPreview';
 import { CardBrowserPane, SettingsPaneHeading } from './CardBrowserParts';
 import { CardScreen } from './CardScreen';
-import { DeckActionModal } from './DeckActionModal';
+import { DeckActionModal } from '../../../shared/ui/DeckActionModal';
 import { CardListEmptyState, DeckCardList, DeckCardsHeader, cardGroups } from './DeckCardList';
 import { cardToolButton } from './CardListTools';
 import { DeckListTools, DeckStatus, DeckStudyPanel, DeckToolbar, useDeckHeading } from './DeckToolbar';

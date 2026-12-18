@@ -5,6 +5,7 @@ import { LAST_LEARNER_KEY, SESSION_REVISION_KEY, SIGNED_IN_HINT_KEY } from '../n
 import {
   ACCOUNT_PROFILE_PATH,
   DECK_LIST_PATH,
+  EXAMS_PATH,
   LEARNER_HEADER,
   cardBrowserQuery,
   cardsReadPath,
@@ -47,6 +48,7 @@ function startAccountReads() {
       deckListPath: DECK_LIST_PATH,
       savedSetLimit: 50,
       todayPath: '/today',
+      examsPath: EXAMS_PATH,
       reviewPattern: '^/review/([^/]+)$',
       startPattern: '^/review/([^/]+)/start$',
     },
@@ -163,7 +165,7 @@ describe('startup reads', () => {
     expect(takeCollectionStartup(path, 'ben')).toBeUndefined();
 
     expect(await sameOriginLearnerRead(path, 'ana')).toBe(summary);
-    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([ACCOUNT_PROFILE_PATH, path]);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([ACCOUNT_PROFILE_PATH, path, EXAMS_PATH]);
   });
 
   it.each([
@@ -179,7 +181,7 @@ describe('startup reads', () => {
     const { fetcher } = stubFetch();
     startAccountReads();
 
-    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([ACCOUNT_PROFILE_PATH, path]);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([ACCOUNT_PROFILE_PATH, path, EXAMS_PATH]);
   });
 
   it.each([
@@ -205,9 +207,10 @@ describe('startup reads', () => {
     const path = studyQueuePath(undefined, true);
     const ownAnswer = answerFor('ana', { totalCards: 1 });
     const answers = [earlyAnswer, ownAnswer];
-    const { fetcher } = stubFetch((url) =>
-      Promise.resolve(url === ACCOUNT_PROFILE_PATH ? Response.json({ username: 'ana' }) : answers.shift()!),
-    );
+    const { fetcher } = stubFetch((url) => {
+      if (url === EXAMS_PATH) return new Promise(() => {});
+      return Promise.resolve(url === ACCOUNT_PROFILE_PATH ? Response.json({ username: 'ana' }) : answers.shift()!);
+    });
     startAccountReads();
 
     await takeCollectionStartup(ACCOUNT_PROFILE_PATH)?.response;
@@ -216,6 +219,7 @@ describe('startup reads', () => {
     expect(fetcher.mock.calls.map(([url, init]) => [url, init.headers])).toEqual([
       [ACCOUNT_PROFILE_PATH, undefined],
       [path, undefined],
+      [EXAMS_PATH, undefined],
       [path, { [LEARNER_HEADER]: 'ana' }],
     ]);
   });
@@ -245,7 +249,7 @@ describe('startup reads', () => {
     await takeCollectionStartup(ACCOUNT_PROFILE_PATH)?.response;
 
     expect(await sameOriginLearnerRead(path, 'ana')).toBe(appAnswer);
-    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([ACCOUNT_PROFILE_PATH, path, path]);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([ACCOUNT_PROFILE_PATH, path, EXAMS_PATH, path]);
   });
 
   it.each([

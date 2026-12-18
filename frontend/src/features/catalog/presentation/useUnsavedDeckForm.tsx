@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef } from 'react';
 import { destructiveGlassOutlineButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
-import { DeckActionModal } from './DeckActionModal';
+import { DeckActionModal } from '../../../shared/ui/DeckActionModal';
 import type { DiscardPrompt } from './deckDrafts';
 import { useDeckDraftGuard } from './UnsavedDeckChanges';
 

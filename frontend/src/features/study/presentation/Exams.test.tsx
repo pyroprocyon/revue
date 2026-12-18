@@ -1,0 +1,571 @@
+import { onlineManager } from '@tanstack/react-query';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { jsonResponse, renderApp, requestBodyJson } from '../../../test/renderApp';
+import type { Exam, ExamChoice, ExamOverview } from '../application/exams';
+
+const choice = (id: string, title: string, more: Partial<ExamChoice> = {}): ExamChoice => ({
+  id,
+  title,
+  savedReviewer: false,
+  paused: false,
+  hasCards: true,
+  ...more,
+});
+const cells = choice('deck-1', 'Cell Biology');
+const genetics = choice('deck-2', 'Genetics');
+const midterm: Exam = {
+  id: '6f1d2c3b-0000-4000-8000-000000000001',
+  name: 'Biology midterm',
+  date: '2026-12-21',
+  type: 'EXAM',
+  daysLeft: 5,
+  covers: ['deck-1'],
+};
+const pastQuiz: Exam = {
+  ...midterm,
+  id: 'past',
+  name: 'Physics quiz',
+  date: '2026-11-30',
+  type: 'QUIZ',
+  daysLeft: -16,
+};
+
+type Facts = Partial<NonNullable<ExamOverview['nearest']>>;
+
+function overview(exams: Exam[], facts: Facts = {}, choices = [cells, genetics]): ExamOverview {
+  const nearest = exams.find((exam) => exam.daysLeft >= 0);
+  return {
+    today: '2026-12-16',
+    latestDate: '2027-12-16',
+    exams,
+    choices,
+    nearest: nearest ? { date: nearest.date, newCards: null, studyDone: null, ...facts } : null,
+    nextStartDay: null,
+  };
+}
+
+function api(exams: 'fails' | ExamOverview | (() => ExamOverview), write?: (path: string) => Promise<Response>) {
+  const queue = { totalCards: 8, availableCards: 8, dueCards: 8, newCards: 0, nextReviewDate: null, cards: [] };
+  const fetcher = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === '/api/v1/me/exams') {
+      if (exams === 'fails') return jsonResponse(503);
+      return jsonResponse(200, typeof exams === 'function' ? exams() : exams);
+    }
+    if (path.startsWith('/api/v1/me/exams/') && write) return write(path);
+    if (path === '/api/v1/auth/session') return jsonResponse(200, { signedIn: true });
+    if (path === '/api/v1/me') return jsonResponse(200, { username: 'learner' });
+    if (path.startsWith('/api/v1/cards/due'))
+      return jsonResponse(200, { ...queue, topics: [{ id: 'deck-1', title: 'Cell Biology', dueCards: 8 }] });
+    if (path === '/api/v1/auth/csrf')
+      return jsonResponse(200, { token: 'form-token', headerName: 'X-XSRF-TOKEN', username: 'learner' });
+    return jsonResponse(404, init && {});
+  });
+  vi.stubGlobal('fetch', fetcher);
+  return () =>
+    fetcher.mock.calls
+      .filter(([path]) => path.startsWith('/api/v1/me/exams/'))
+      .map(([path, init]) => ({ path, method: init?.method, body: init?.body ? requestBodyJson(init) : undefined }));
+}
+
+async function openNewExam() {
+  fireEvent.click(await screen.findByRole('button', { name: /^Add a quiz or exam date/ }));
+  return within(await screen.findByRole('dialog', { name: 'New quiz or exam' }));
+}
+
+async function openSavedExam() {
+  fireEvent.click(await screen.findByRole('button', { name: /^Biology midterm/ }));
+  const list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
+  fireEvent.click(list.getByRole('button', { name: /^Biology midterm/ }));
+  return within(await screen.findByRole('dialog', { name: 'Edit exam' }));
+}
+
+const isUnavailable = (button: HTMLElement) => button.getAttribute('aria-disabled') === 'true';
+
+describe('exams on Today', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-16T01:00:00Z') });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    [5, '2026-12-21', 'Mon, Dec 21 · 5 days left'],
+    [23, '2027-01-08', 'Fri, Jan 8, 2027 · 23 days left'],
+    [1, '2026-12-17', 'Thu, Dec 17 · Tomorrow'],
+    [0, '2026-12-16', 'Wed, Dec 16 · Today'],
+  ])('counts down with %i days left', async (daysLeft, date, text) => {
+    api(overview([{ ...midterm, daysLeft, date }]));
+    renderApp('/today');
+
+    const exam = await screen.findByRole('region', { name: 'Next exam' });
+    expect(exam.textContent).toBe(`Biology midterm${text}`);
+  });
+
+  it.each([
+    [{ waiting: 58, startable: 50, dailyLimit: 10 }, '8 cards', true],
+    [{ waiting: 51, startable: 50, dailyLimit: 10 }, '1 card', true],
+    [{ waiting: 114, startable: 100, dailyLimit: 20 }, '14 cards', false],
+    [{ waiting: 1400, startable: 50, dailyLimit: 10 }, '1,350 cards', true],
+  ])('says how many cards won’t start, and offers 20 a day only below it: %o', async (newCards, count, offersMore) => {
+    api(overview([midterm], { newCards }));
+    renderApp('/today');
+
+    const exam = within(await screen.findByRole('region', { name: 'Next exam' }));
+    expect(exam.getByText(`${count} won’t start in time`).parentElement?.textContent).toBe(
+      `${count} won’t start in time at ${newCards.dailyLimit} a day`,
+    );
+    const link = exam.queryByRole('link', { name: 'Change to 20 a day' });
+    expect(link?.getAttribute('href')).toBe(offersMore ? '/account#daily-new-cards-label' : undefined);
+  });
+
+  it('leaves out both lines when every card can start and nothing was reviewed', async () => {
+    api(
+      overview([midterm], {
+        newCards: { waiting: 50, startable: 50, dailyLimit: 10 },
+        studyDone: { cards: 0, days: 0 },
+      }),
+    );
+    renderApp('/today');
+
+    const exam = await screen.findByRole('region', { name: 'Next exam' });
+    expect(exam.textContent).toBe('Biology midtermMon, Dec 21 · 5 days left');
+  });
+
+  it.each([
+    [{ cards: 52, days: 12 }, '52 cards reviewed over 12 days'],
+    [{ cards: 1, days: 1 }, '1 card reviewed over 1 day'],
+    [{ cards: 1200, days: 12 }, '1,200 cards reviewed over 12 days'],
+  ])('says what the student has done: %o', async (studyDone, text) => {
+    api(overview([{ ...midterm, daysLeft: 1 }], { studyDone }));
+    renderApp('/today');
+
+    const exam = await screen.findByRole('region', { name: 'Next exam' });
+    expect(within(exam).getByText(/reviewed/).parentElement?.textContent).toBe(text);
+  });
+
+  it('offers no exam date until some deck has a card', async () => {
+    api(overview([], {}, [choice('deck-1', 'Empty deck', { hasCards: false })]));
+    renderApp('/today');
+
+    await screen.findByRole('link', { name: /Start/ });
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/me/exams', expect.anything()));
+    expect(screen.queryByRole('button', { name: /^Add a quiz or exam date/ })).toBeNull();
+  });
+
+  it('keeps past exams reachable when no exam is ahead', async () => {
+    api(overview([pastQuiz]));
+    renderApp('/today');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Quizzes and exams' }));
+    expect(screen.getByRole('button', { name: /^Add a quiz or exam date/ })).toBeDefined();
+    const list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
+    expect(list.getByRole('heading', { name: 'Past' })).toBeDefined();
+    expect(list.getByRole('button', { name: /^Physics quiz/ }).textContent).toBe('Physics quizMon, Nov 30 · Quiz');
+  });
+
+  it.each([
+    [['Chemistry quiz'], 'Biology midtermand Chemistry quizMon, Dec 21 · 5 days left'],
+    [['Chemistry quiz', 'Physics quiz'], 'Biology midtermand 2 moreMon, Dec 21 · 5 days left'],
+  ])('names the others on the same day: %o', async (names, text) => {
+    const others = names.map((name) => ({ ...midterm, id: name, name, type: 'QUIZ' as const }));
+    const later = { ...midterm, id: 'later', name: 'Later quiz', date: '2026-12-22', daysLeft: 6 };
+    api(overview([midterm, ...others, later]));
+    renderApp('/today');
+
+    const exam = await screen.findByRole('region', { name: 'Next exam' });
+    expect(exam.textContent).toBe(text);
+  });
+
+  it('lists past exams from the latest day, with an exam before a quiz on the same day', async () => {
+    const pastExam = {
+      ...pastQuiz,
+      id: '00000000-0000-4000-8000-000000000009',
+      name: 'Physics exam',
+      type: 'EXAM' as const,
+    };
+    const older = {
+      ...pastQuiz,
+      id: '00000000-0000-4000-8000-000000000008',
+      name: 'Older quiz',
+      date: '2026-11-20',
+      daysLeft: -26,
+    };
+    api(overview([older, pastExam, pastQuiz]));
+    renderApp('/today');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Quizzes and exams' }));
+    const past = within(await screen.findByRole('list', { name: 'Past' })).getAllByRole('button');
+    expect(past.map((row) => row.textContent?.match(/^(Older quiz|Physics exam|Physics quiz)/)?.[0])).toEqual([
+      'Physics exam',
+      'Physics quiz',
+      'Older quiz',
+    ]);
+  });
+
+  it('keeps the main card in place while the exams load, and takes the space back when they can’t', async () => {
+    let fail = () => {};
+    api('fails');
+    const respond = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (path, init) => {
+      if (path === '/api/v1/me/exams') await new Promise<void>((resolve) => (fail = resolve));
+      return respond(path, init);
+    });
+    renderApp('/today');
+
+    const layout = (await screen.findByRole('link', { name: /Start/ })).closest('.today-overview')!;
+    expect(layout.classList).toContain('today-overview-with-status');
+    fail();
+    await waitFor(() => expect(layout.classList).not.toContain('today-overview-with-status'));
+  });
+
+  it('keeps Today usable when the exams can’t load', async () => {
+    api('fails');
+    renderApp('/today');
+
+    expect(await screen.findByRole('link', { name: /Start/ })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Add a quiz or exam date/ })).toBeNull();
+  });
+});
+
+describe('the exam form', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-16T01:00:00Z') });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ['the only active deck', [cells, choice('deck-3', 'Old deck', { paused: true })], ['Cell Biology']],
+    ['nothing when several are active', [cells, genetics], []],
+  ])('starts with %s checked', async (_, choices, checked) => {
+    api(overview([], {}, choices));
+    renderApp('/today');
+    const form = await openNewExam();
+
+    const boxes = form.getAllByRole<HTMLInputElement>('checkbox');
+    expect(boxes.filter((box) => box.checked).map((box) => box.closest('label')?.textContent)).toEqual(checked);
+  });
+
+  it('saves only a named exam with a date in range, a type and a deck, and retries as the same exam', async () => {
+    let answers = 0;
+    const writes = api(overview([]), async () =>
+      ++answers === 1 ? jsonResponse(500) : jsonResponse(200, overview([midterm])),
+    );
+    renderApp('/today');
+    const form = await openNewExam();
+    const save = form.getByRole('button', { name: 'Save' });
+
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Biology midterm' } });
+    fireEvent.click(form.getByLabelText('Exam'));
+    fireEvent.click(form.getByLabelText('Cell Biology'));
+    expect(isUnavailable(save)).toBe(true);
+    fireEvent.change(form.getByLabelText('Date'), { target: { value: '2026-12-15' } });
+    expect(form.getByText('Choose a date from today to Thu, Dec 16, 2027.')).toBeDefined();
+    expect(isUnavailable(save)).toBe(true);
+    fireEvent.change(form.getByLabelText('Date'), { target: { value: '2027-12-17' } });
+    expect(isUnavailable(save)).toBe(true);
+    fireEvent.change(form.getByLabelText('Date'), { target: { value: '2027-12-16' } });
+    expect(isUnavailable(save)).toBe(false);
+    fireEvent.change(form.getByLabelText('Date'), { target: { value: '2026-12-21' } });
+
+    fireEvent.click(save);
+    expect((await form.findByRole('alert')).textContent).toContain('What you entered is still here.');
+    expect(form.getByLabelText<HTMLInputElement>('Name').value).toBe('Biology midterm');
+    fireEvent.click(form.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('region', { name: 'Next exam' })).toBeDefined();
+
+    const [first, second] = writes();
+    expect(first.body).toEqual({ name: 'Biology midterm', date: '2026-12-21', type: 'EXAM', covers: ['deck-1'] });
+    expect(second).toEqual(first);
+  });
+
+  it('starts a fresh exam after a save whose answer was lost, so the saved one isn’t replaced', async () => {
+    let saved: Exam[] = [];
+    let connected = true;
+    api(
+      () => {
+        if (connected) return overview(saved);
+        connected = true;
+        throw new TypeError('Failed to fetch');
+      },
+      async (path) => {
+        saved = [{ ...midterm, id: path.split('/').at(-1)! }];
+        connected = false;
+        return jsonResponse(500);
+      },
+    );
+    renderApp('/today');
+    const form = await openNewExam();
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Biology midterm' } });
+    fireEvent.change(form.getByLabelText('Date'), { target: { value: '2026-12-21' } });
+    fireEvent.click(form.getByLabelText('Exam'));
+    fireEvent.click(form.getByLabelText('Cell Biology'));
+    fireEvent.click(form.getByRole('button', { name: 'Save' }));
+    await form.findByRole('alert');
+    expect(await screen.findByText('Biology midterm')).toBeDefined();
+    expect(form.getByLabelText<HTMLInputElement>('Name').value).toBe('Biology midterm');
+    fireEvent.click(form.getByRole('button', { name: 'Close' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Biology midterm/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a quiz or exam' }));
+    const next = within(await screen.findByRole('dialog', { name: 'New quiz or exam' }));
+    expect(next.getByLabelText<HTMLInputElement>('Name').value).toBe('');
+  });
+
+  it('finishes a save and a removal whose answers were lost', async () => {
+    let saved = [midterm];
+    const writes = api(
+      () => overview(saved),
+      async () => {
+        saved = writes().at(-1)!.method === 'DELETE' ? [] : [{ ...midterm, name: 'Biology finals' }];
+        throw new TypeError('Failed to fetch');
+      },
+    );
+    renderApp('/today');
+    const form = await openSavedExam();
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Biology finals' } });
+    fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Changes saved.')).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Biology finals/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Biology finals.*Exam/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Remove exam?' })).getByRole('button', { name: 'Remove' }),
+    );
+    expect(await screen.findByText('Exam removed.')).toBeDefined();
+    expect(writes().map(({ method }) => method)).toEqual(['PUT', 'DELETE']);
+  });
+
+  it('reports a save and a removal made offline, and the sheet can still close', async () => {
+    let connected = true;
+    api(
+      () => {
+        if (!connected) throw new TypeError('Failed to fetch');
+        return overview([midterm]);
+      },
+      () => Promise.reject(new TypeError('Failed to fetch')),
+    );
+    renderApp('/today');
+    const form = await openSavedExam();
+    connected = false;
+    onlineManager.setOnline(false);
+    try {
+      fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Biology finals' } });
+      fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
+      expect((await form.findByRole('alert')).textContent).toContain('We couldn’t confirm the save.');
+      expect(isUnavailable(form.getByRole('button', { name: 'Save changes' }))).toBe(false);
+
+      fireEvent.click(form.getByRole('button', { name: 'Remove' }));
+      const confirmation = within(screen.getByRole('dialog', { name: 'Remove exam?' }));
+      fireEvent.click(confirmation.getByRole('button', { name: 'Remove' }));
+      expect((await confirmation.findByRole('alert')).textContent).toContain('We couldn’t confirm the removal.');
+      fireEvent.click(confirmation.getByRole('button', { name: 'Keep' }));
+      const edit = within(screen.getByRole('dialog', { name: 'Edit exam' }));
+      fireEvent.click(edit.getByRole('button', { name: 'Close' }));
+      expect(screen.getByRole('dialog', { name: 'Quizzes and exams' })).toBeDefined();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('keeps the form and says why when the only deck is deleted elsewhere, then focuses the page', async () => {
+    let choices = [cells];
+    api(
+      () => overview([], {}, choices),
+      async () => {
+        choices = [];
+        return jsonResponse(409, { reason: 'DECK_UNAVAILABLE' });
+      },
+    );
+    renderApp('/today');
+    const form = await openNewExam();
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Biology midterm' } });
+    fireEvent.change(form.getByLabelText('Date'), { target: { value: '2026-12-21' } });
+    fireEvent.click(form.getByLabelText('Exam'));
+    fireEvent.click(form.getByRole('button', { name: 'Save' }));
+
+    expect((await form.findByRole('alert')).textContent).toContain('no longer in your Library');
+    expect(await form.findByText('Create a deck or save a reviewer first.')).toBeDefined();
+    expect(form.getByLabelText<HTMLInputElement>('Name').value).toBe('Biology midterm');
+    fireEvent.click(form.getByRole('button', { name: 'Close' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Your review' }));
+  });
+
+  it('saves only what changed here over a date moved on another device', async () => {
+    let saved = midterm;
+    const writes = api(
+      () => overview([saved]),
+      async () => jsonResponse(200, overview([saved])),
+    );
+    const { queryClient } = renderApp('/today');
+    const form = await openSavedExam();
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Biology finals ' } });
+    saved = { ...midterm, date: '2027-01-08', daysLeft: 23 };
+    void queryClient.invalidateQueries();
+
+    await waitFor(() => expect(form.getByLabelText<HTMLInputElement>('Date').value).toBe('2027-01-08'));
+    fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0].body).toMatchObject({ name: 'Biology finals', date: '2027-01-08' });
+  });
+
+  it('waits for a whole year before it refuses a typed date', async () => {
+    api(overview([]));
+    renderApp('/today');
+    const form = await openNewExam();
+    const date = form.getByLabelText('Date');
+    fireEvent.focus(date);
+    fireEvent.change(date, { target: { value: '0202-12-21' } });
+    expect(form.queryByText(/^Choose a date from today/)).toBeNull();
+    fireEvent.blur(date);
+    expect(form.getByText(/^Choose a date from today/)).toBeDefined();
+  });
+
+  it('keeps what was typed when the new exam is closed and opened again', async () => {
+    api(overview([]));
+    renderApp('/today');
+    const form = await openNewExam();
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Finals' } });
+    fireEvent.click(form.getByRole('button', { name: 'Close' }));
+
+    const reopened = await openNewExam();
+    expect(reopened.getByLabelText<HTMLInputElement>('Name').value).toBe('Finals');
+  });
+
+  it.each([
+    ['DECK_UNAVAILABLE', 409, /no longer in your Library/],
+    ['EXAM_LIMIT', 409, /limit of saved quizzes and exams/],
+    ['INVALID_DATE', 422, /Choose a date from today/],
+    ['something new', 409, /We couldn’t confirm the save/],
+  ])('explains a save refused for %s', async (reason, status, message) => {
+    api(overview([midterm]), async () => jsonResponse(status, { reason }));
+    renderApp('/today');
+    const form = await openSavedExam();
+    expect(isUnavailable(form.getByRole('button', { name: 'Save changes' }))).toBe(true);
+
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Biology finals' } });
+    fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
+    expect((await form.findByRole('alert')).textContent).toMatch(message);
+  });
+
+  it('says why an exam whose decks are all gone can’t be saved until another is chosen', async () => {
+    api(overview([{ ...midterm, covers: [] }]));
+    renderApp('/today');
+    const form = await openSavedExam();
+    const decks = form.getByRole('group', { name: /^Decks it covers/ });
+    const hint = form.getByText('Its decks aren’t in your Library anymore.');
+    expect(decks.getAttribute('aria-describedby')?.split(' ')).toContain(hint.id);
+
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Biology finals' } });
+    expect(isUnavailable(form.getByRole('button', { name: 'Save changes' }))).toBe(true);
+    fireEvent.click(form.getByLabelText('Genetics'));
+    expect(form.queryByText('Its decks aren’t in your Library anymore.')).toBeNull();
+    expect(isUnavailable(form.getByRole('button', { name: 'Save changes' }))).toBe(false);
+  });
+
+  it('leaves out that line while the exam still covers a deck', async () => {
+    api(overview([midterm]));
+    renderApp('/today');
+    const form = await openSavedExam();
+    fireEvent.click(form.getByLabelText('Cell Biology'));
+    expect(form.queryByText('Its decks aren’t in your Library anymore.')).toBeNull();
+  });
+
+  it('leaves out that line on a new exam', async () => {
+    api(overview([]));
+    renderApp('/today');
+    const form = await openNewExam();
+    expect(form.getByLabelText<HTMLInputElement>('Genetics').checked).toBe(false);
+    expect(form.queryByText('Its decks aren’t in your Library anymore.')).toBeNull();
+  });
+
+  it('reads the exams once after a refusal, because nothing was saved', async () => {
+    api(overview([midterm]), async () => jsonResponse(409, { reason: 'DECK_UNAVAILABLE' }));
+    renderApp('/today');
+    const form = await openSavedExam();
+    const reads = () => vi.mocked(fetch).mock.calls.filter(([path]) => path === '/api/v1/me/exams').length;
+    const before = reads();
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Biology finals' } });
+    fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
+    await form.findByRole('alert');
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    expect(reads()).toBe(before + 1);
+  });
+
+  it('saves an open exam again after another device removed it', async () => {
+    let saved = [midterm];
+    const writes = api(
+      () => overview(saved),
+      async () => jsonResponse(200, overview([midterm])),
+    );
+    const { queryClient } = renderApp('/today');
+    const form = await openSavedExam();
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Biology finals' } });
+    saved = [];
+    void queryClient.invalidateQueries();
+    await screen.findByText('Add a quiz or exam date');
+
+    fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]).toMatchObject({
+      path: `/api/v1/me/exams/${midterm.id}`,
+      body: { name: 'Biology finals', date: midterm.date, covers: midterm.covers },
+    });
+  });
+
+  it('names the type another device gave the exam when it is removed', async () => {
+    let saved = [midterm];
+    api(
+      () => overview(saved),
+      async () => jsonResponse(200, overview([])),
+    );
+    const { queryClient } = renderApp('/today');
+    const form = await openSavedExam();
+    saved = [{ ...midterm, type: 'QUIZ' }];
+    void queryClient.invalidateQueries();
+    await screen.findByRole('dialog', { name: 'Edit quiz' });
+
+    fireEvent.click(form.getByRole('button', { name: 'Remove' }));
+    const confirmation = within(screen.getByRole('dialog', { name: 'Remove quiz?' }));
+    fireEvent.click(confirmation.getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByText('Quiz removed.')).toBeDefined();
+  });
+
+  it('changes a past exam without asking for a new date', async () => {
+    const writes = api(overview([pastQuiz]), async () => jsonResponse(200, overview([pastQuiz])));
+    renderApp('/today');
+    fireEvent.click(await screen.findByRole('button', { name: 'Quizzes and exams' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Physics quiz/ }));
+    const form = within(await screen.findByRole('dialog', { name: 'Edit quiz' }));
+
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Physics quiz 1' } });
+    fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0].body).toMatchObject({ name: 'Physics quiz 1', date: '2026-11-30' });
+  });
+
+  it('asks before removing the saved exam, and keeps unsaved changes when the learner keeps it', async () => {
+    const writes = api(overview([midterm]), async () => jsonResponse(200, overview([])));
+    renderApp('/today');
+    const form = await openSavedExam();
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Unsaved name' } });
+    fireEvent.click(form.getByRole('button', { name: 'Remove' }));
+    let confirmation = within(screen.getByRole('dialog', { name: 'Remove exam?' }));
+    expect(confirmation.getByRole('listitem').textContent).toBe('Biology midtermMon, Dec 21');
+    expect(confirmation.queryByLabelText('Name')).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Keep');
+
+    fireEvent.click(confirmation.getByRole('button', { name: 'Keep' }));
+    const edit = within(screen.getByRole('dialog', { name: 'Edit exam' }));
+    expect((edit.getByLabelText('Name') as HTMLInputElement).value).toBe('Unsaved name');
+    expect(document.activeElement).toBe(edit.getByRole('button', { name: 'Remove' }));
+    expect(writes()).toEqual([]);
+
+    fireEvent.click(edit.getByRole('button', { name: 'Remove' }));
+    confirmation = within(screen.getByRole('dialog', { name: 'Remove exam?' }));
+    fireEvent.click(confirmation.getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByRole('button', { name: /^Add a quiz or exam date/ })).toBeDefined();
+    expect(writes()).toEqual([{ path: `/api/v1/me/exams/${midterm.id}`, method: 'DELETE', body: undefined }]);
+  });
+});

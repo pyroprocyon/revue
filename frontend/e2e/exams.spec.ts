@@ -1,0 +1,265 @@
+import { randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
+import { expect, registrationHeaders, test } from './fixtures';
+
+type Learner = { headers: Record<string, string>; today: string };
+
+async function registerLearner(page: Page, origin: string): Promise<Learner> {
+  const username = `exam_${randomUUID().slice(0, 16)}`;
+  const registration = await page.request.post(`${origin}/api/v1/auth/register`, {
+    form: { username, password: 'kanjii' },
+    headers: await registrationHeaders(page.request, origin),
+  });
+  await expect(registration).toBeOK();
+  const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
+  const { today } = await (await page.request.get('/api/v1/me/exams')).json();
+  return { headers: { [headerName]: token, 'X-Revue-Learner': username }, today };
+}
+
+async function addDeck(page: Page, { headers }: Learner, title: string, cards: number) {
+  const deck = await page.request.post('/api/v1/decks', { headers, data: { title } });
+  expect(deck.status()).toBe(201);
+  const { id }: { id: string } = await deck.json();
+  const imported = await page.request.post(`/api/v1/decks/${id}/import`, {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+    data: {
+      cards: Array.from({ length: cards }, (_, index) => ({ question: `${title} ${index + 1}?`, answer: 'Answer' })),
+    },
+  });
+  expect(imported.status()).toBe(201);
+  return id;
+}
+
+function daysAfter(date: string, days: number) {
+  const day = new Date(`${date}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
+}
+
+test('a learner saves, changes and removes an exam, and focus follows on Today @student-journey', async ({
+  page,
+  pilot,
+}) => {
+  const learner = await registerLearner(page, pilot.origin);
+  await addDeck(page, learner, 'Cell Biology', 25);
+  const nextExam = page.getByRole('region', { name: 'Next exam' });
+  await page.goto('/today');
+
+  await page.getByRole('button', { name: /^Add a quiz or exam date/ }).click();
+  const form = page.getByRole('dialog', { name: 'New quiz or exam' });
+  await expect(form.getByLabel('Cell Biology')).toBeChecked();
+  const save = form.getByRole('button', { name: 'Save' });
+  await expect(save).toHaveAttribute('aria-disabled', 'true');
+  await form.getByLabel('Name').fill('Biology midterm');
+  await form.getByLabel('Date').fill(daysAfter(learner.today, 2));
+  await form.getByText('Exam', { exact: true }).click();
+  await save.click();
+  await expect(form).toBeHidden();
+  await expect(nextExam).toContainText('2 days left');
+  await expect(nextExam).toContainText('5 cards won’t start in time');
+  await expect(nextExam.getByRole('button')).toBeFocused();
+
+  await page.reload();
+  await nextExam.getByRole('button').click();
+  await page
+    .getByRole('dialog', { name: 'Quizzes and exams' })
+    .getByRole('button', { name: /^Biology midterm/ })
+    .click();
+  const edit = page.getByRole('dialog', { name: 'Edit exam' });
+  await edit.getByLabel('Name').fill('Biology finals');
+  await edit.getByLabel('Date').fill(learner.today);
+  await edit.getByRole('button', { name: 'Save changes' }).click();
+  const list = page.getByRole('dialog', { name: 'Quizzes and exams' });
+  await expect(page.getByText('Changes saved.')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(nextExam.getByRole('button')).toBeFocused();
+  await nextExam.getByRole('button').click();
+  await list.getByRole('button', { name: /^Biology finals/ }).click();
+  await edit.getByRole('button', { name: 'Remove' }).click();
+  const confirmation = page.getByRole('dialog', { name: 'Remove exam?' });
+  await expect(confirmation.getByRole('button', { name: 'Keep' })).toBeFocused();
+  await confirmation.getByRole('button', { name: 'Keep' }).click();
+  await expect(edit.getByRole('button', { name: 'Remove' })).toBeFocused();
+  await edit.getByRole('button', { name: 'Close' }).click();
+  await list.getByRole('button', { name: 'Close' }).click();
+  await expect(nextExam).toContainText('Today');
+  await expect(nextExam).not.toContainText('won’t start');
+  await expect(nextExam.getByRole('button')).toBeFocused();
+
+  await nextExam.getByRole('button').click();
+  await list.getByRole('button', { name: /^Biology finals/ }).click();
+  await edit.getByRole('button', { name: 'Remove' }).click();
+  await confirmation.getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(nextExam).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Add a quiz or exam date/ })).toBeFocused();
+});
+
+test('a learner saves an exam with the keyboard alone', async ({ page, pilot }) => {
+  const learner = await registerLearner(page, pilot.origin);
+  await addDeck(page, learner, 'Cell Biology', 2);
+  await page.goto('/today');
+  const add = page.getByRole('button', { name: /^Add a quiz or exam date/ });
+  await add.focus();
+  await page.keyboard.press('Enter');
+  const form = page.getByRole('dialog', { name: 'New quiz or exam' });
+  await expect(form.getByRole('button', { name: 'Close' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(form).toBeHidden();
+  await expect(add).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(form.getByRole('button', { name: 'Close' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Biology quiz');
+  await form.getByLabel('Date').focus();
+  const [year, month, day] = learner.today.split('-');
+  await page.keyboard.type(`${month}${day}${year}`);
+  await expect(form.getByLabel('Date')).toHaveValue(learner.today);
+  await form.getByLabel('Quiz').focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Tab');
+  await expect(form.getByLabel('Cell Biology')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(form.getByRole('button', { name: 'Save' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Quiz saved.')).toBeVisible();
+  const nextQuiz = page.getByRole('region', { name: 'Next quiz' });
+  await expect(nextQuiz).toContainText('Biology quiz');
+
+  await page.keyboard.press('Enter');
+  await page
+    .getByRole('dialog', { name: 'Quizzes and exams' })
+    .getByRole('button', { name: /^Biology quiz/ })
+    .press('Enter');
+  const edit = page.getByRole('dialog', { name: 'Edit quiz' });
+  await edit.getByRole('button', { name: 'Remove' }).press('Enter');
+  const confirmation = page.getByRole('dialog', { name: 'Remove quiz?' });
+  await expect(confirmation.getByText('This removes the quiz and its countdown.')).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Remove' }).press('Enter');
+  await expect(page.getByText('Quiz removed.')).toBeVisible();
+});
+
+test('Change to 20 a day opens the daily limit, and the count follows the new limit', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const learner = await registerLearner(page, pilot.origin);
+  const deck = await addDeck(page, learner, 'Cell Biology', 45);
+  const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+    headers: learner.headers,
+    data: { name: 'Biology midterm', date: daysAfter(learner.today, 2), type: 'EXAM', covers: [`deck-${deck}`] },
+  });
+  await expect(saved).toBeOK();
+  await page.goto('/today');
+  const nextExam = page.getByRole('region', { name: 'Next exam' });
+  await expect(nextExam).toContainText('25 cards won’t start in time');
+
+  await nextExam.getByRole('link', { name: 'Change to 20 a day' }).click();
+  const limit = page.getByRole('region', { name: 'Daily new cards' });
+  const twenty = limit.getByText('20 per day');
+  await expect(twenty).toBeInViewport({ ratio: 1 });
+  await twenty.click();
+  await limit.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Daily limit saved.')).toBeVisible();
+  await page.goBack();
+  await expect(nextExam).toContainText('2 days left5 cards won’t start in time at 20 a day');
+  await expect(nextExam.getByRole('link')).toHaveCount(0);
+});
+
+test('Today names two exams on the same day and counts their cards together', async ({ page, pilot }) => {
+  const learner = await registerLearner(page, pilot.origin);
+  const cells = await addDeck(page, learner, 'Cell Biology', 8);
+  const genetics = await addDeck(page, learner, 'Genetics and Heredity', 7);
+  const save = async (name: string, type: 'EXAM' | 'QUIZ', deck: string) =>
+    expect(
+      await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+        headers: learner.headers,
+        data: { name, date: daysAfter(learner.today, 1), type, covers: [`deck-${deck}`] },
+      }),
+    ).toBeOK();
+  await save('Genetics quiz', 'QUIZ', genetics);
+  await save('Biology midterm', 'EXAM', cells);
+  await page.goto('/today');
+
+  const nextExam = page.getByRole('region', { name: 'Next exam' });
+  await expect(nextExam.getByRole('button')).toContainText('Biology midtermand Genetics quiz');
+  await expect(nextExam).toContainText('5 cards won’t start in time at 10 a day');
+});
+
+test('the import preview counts new cards that fit before tomorrow’s quiz, and the cards just imported', async ({
+  page,
+  pilot,
+}) => {
+  const learner = await registerLearner(page, pilot.origin);
+  const deck = await addDeck(page, learner, 'Cell Biology', 25);
+  const quiz = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+    headers: learner.headers,
+    data: { name: 'Cell quiz', date: daysAfter(learner.today, 1), type: 'QUIZ', covers: [`deck-${deck}`] },
+  });
+  await expect(quiz).toBeOK();
+  const note = page.getByText(/fit before tomorrow’s quiz/).locator('xpath=ancestor::p');
+  const preview = async () => {
+    await page.goto(`/library/decks/${deck}/paste`);
+    await page.getByLabel('Questions and answers').fill('What is a cell?\nThe unit of life.\n\nWhat is DNA?\nGenes.');
+    await page.getByRole('button', { name: 'Preview 2 cards' }).click();
+  };
+
+  await preview();
+  await expect(note).toHaveText('10 new cards fit before tomorrow’s quiz.Only 1–2 reviews each · 25 waiting');
+  await page.getByRole('button', { name: 'Import 2 cards', exact: true }).click();
+  await expect(page.getByText('2 cards imported.', { exact: true })).toBeVisible();
+
+  await preview();
+  await expect(note).toHaveText('10 new cards fit before tomorrow’s quiz.Only 1–2 reviews each · 27 waiting');
+});
+
+test('an exam covering one of three decks is edited on an iPhone 12 without scrolling', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  const learner = await registerLearner(page, pilot.origin);
+  const deck = await addDeck(page, learner, 'Cell Biology', 1);
+  await addDeck(page, learner, 'Genetics and Heredity', 1);
+  await addDeck(page, learner, 'Anatomy: Organ Systems', 1);
+  const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+    headers: learner.headers,
+    data: { name: 'Biology midterm', date: learner.today, type: 'EXAM', covers: [`deck-${deck}`] },
+  });
+  await expect(saved).toBeOK();
+  await page.goto('/today');
+  await page.getByRole('region', { name: 'Next exam' }).getByRole('button').click();
+  await page
+    .getByRole('dialog', { name: 'Quizzes and exams' })
+    .getByRole('button', { name: /^Biology midterm/ })
+    .click();
+  const edit = page.getByRole('dialog', { name: 'Edit exam' });
+  await expect(edit.getByRole('button', { name: 'Save changes' })).toBeVisible();
+  expect(await edit.evaluate((sheet) => sheet.scrollHeight - sheet.clientHeight)).toBe(0);
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+
+  test('the date shows once after a tap, and typing shows the part being typed', async ({ page, pilot }) => {
+    const learner = await registerLearner(page, pilot.origin);
+    await addDeck(page, learner, 'Cell Biology', 1);
+    await page.goto('/today');
+    await page.getByRole('button', { name: /^Add a quiz or exam date/ }).tap();
+    const form = page.getByRole('dialog', { name: 'New quiz or exam' });
+    const date = form.getByLabel('Date');
+    await date.fill(learner.today);
+    const field = form.locator('.exam-date-field');
+    const formatted = field.locator('.exam-date-text');
+    await date.evaluate((input: HTMLInputElement) => (input.showPicker = () => {}));
+
+    await date.tap();
+    await expect(date).toBeFocused();
+    await expect(formatted).toBeVisible();
+
+    // With the formatted date out of the way, the browser's own text must not change a single pixel.
+    await formatted.evaluate((text) => (text.style.opacity = '0'));
+    const withDate = await field.screenshot();
+    await date.evaluate((input: HTMLInputElement) => (input.value = ''));
+    expect(withDate.equals(await field.screenshot())).toBe(true);
+
+    await page.keyboard.type('1');
+    await expect(formatted).toBeHidden();
+  });
+});

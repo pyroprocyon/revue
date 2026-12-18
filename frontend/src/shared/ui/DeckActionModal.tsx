@@ -1,12 +1,12 @@
-import { CloseButton } from '../../../shared/ui/CloseButton';
+import { CloseButton } from './CloseButton';
 import { useContext, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
-import { secondaryButton } from '../../../shared/ui/buttonStyles';
-import { ButtonRow } from '../../../shared/ui/LayoutParts';
-import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
-import { NativeDialog } from '../../../shared/ui/NativeDialog';
-import { openAfterPrompt, openModalDialog } from '../../../shared/ui/openModalDialog';
-import { useFocusWithoutPageScroll } from '../../../shared/ui/useFocusWithoutPageScroll';
-import { useSoftwareKeyboard } from '../../../shared/ui/useSoftwareKeyboard';
+import { secondaryButton } from './buttonStyles';
+import { ButtonRow } from './LayoutParts';
+import { InteractionPausedContext } from './FocusRequestContext';
+import { NativeDialog } from './NativeDialog';
+import { openAfterPrompt, openModalDialog } from './openModalDialog';
+import { useFocusWithoutPageScroll } from './useFocusWithoutPageScroll';
+import { useSoftwareKeyboard } from './useSoftwareKeyboard';
 import { savesInside, useActionSheet } from './useActionSheet';
 
 export function DeckActionModal({

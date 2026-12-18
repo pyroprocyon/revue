@@ -19,7 +19,7 @@ import { PasteActions } from './PasteActions';
 import { PasteExample, PasteWaitingPane } from './PasteExample';
 import { PastePreview, type ImportDestination } from './PastePreview';
 import { decksUnavailable } from './decksUnavailable';
-import { textFieldStyle } from './TextField';
+import { textFieldStyle } from '../../../shared/ui/TextField';
 import { useUnsavedDeckForm } from './useUnsavedDeckForm';
 import { useDecks, useDeckWrite } from './useDecks';
 import { useSoftwareKeyboard } from '../../../shared/ui/useSoftwareKeyboard';

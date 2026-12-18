@@ -3,6 +3,7 @@ type SavedShelfGroup = 'active' | 'paused';
 
 export const ACCOUNT_PROFILE_PATH = '/api/v1/me';
 export const DECK_LIST_PATH = '/api/v1/decks';
+export const EXAMS_PATH = '/api/v1/me/exams';
 export const LEARNER_HEADER = 'X-Revue-Learner';
 
 export function libraryShelfQuery(params: URLSearchParams): { after?: string; group: SavedShelfGroup } {

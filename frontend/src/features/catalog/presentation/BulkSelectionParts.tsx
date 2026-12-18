@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { BulkSelectionCount, type SelectionCountProps } from '../../../shared/ui/BulkSelectionControls';
 import { bulkSelectionGroup } from '../../../shared/ui/bulkSelectionStyles';
-import { DeckActionCloseButton } from './DeckActionModal';
+import { DeckActionCloseButton } from '../../../shared/ui/DeckActionModal';
 
 export function BulkSelectionLayout({
   headingId,

@@ -4,7 +4,7 @@ import { useUnsavedDeckForm } from './useUnsavedDeckForm';
 import { useRef, type ReactNode, type SubmitEvent } from 'react';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { DECK_TITLE_MAX_LENGTH } from '../application/decks';
-import { TextField } from './TextField';
+import { TextField } from '../../../shared/ui/TextField';
 import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 
 type DeckTitleFormProps = {

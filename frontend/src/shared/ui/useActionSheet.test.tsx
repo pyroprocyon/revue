@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { ReadActionButton } from '../../../shared/ui/InlineRetryPanel';
+import { ReadActionButton } from './InlineRetryPanel';
 import { savesInside } from './useActionSheet';
 
 it('keeps a dialog open for a running save but not for a read that retries', () => {

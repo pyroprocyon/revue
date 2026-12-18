@@ -32,14 +32,16 @@ import { useActionLongPress } from './useActionLongPress';
 import { CardSelectButton, cardListTools, cardListQuestion } from './CardListTools';
 import { twoPanes } from './cardBrowserLayout';
 import { useDeckGateway } from './DeckProvider';
+import { ImportExamNote } from './ImportExamNote';
 import { DeckWriteProblem, reservedCapacityMessage } from './DeckWriteProblem';
 import { PasteActions } from './PasteActions';
 import { ROW_SELECTION_HINT, moveRowSelection } from './rowSelection';
-import { TextField } from './TextField';
+import { TextField } from '../../../shared/ui/TextField';
 import { DECKS_UNAVAILABLE_TEXT } from './decksUnavailable';
 import type { DeckWriteState, useDeckWrite } from './useDecks';
 import { useTwoPanes } from './useTwoPanes';
 import { deckKeys } from '../../../shared/cache/queryKeys';
+import { useNearestExamDay } from '../../../shared/product/nearestExamDayContext';
 import { deckPath, pasteCardsPath } from '../../../shared/navigation/paths';
 import { importedCardsState } from '../../../shared/navigation/routeState';
 import { useSessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
@@ -423,10 +425,17 @@ function PreviewFrame({
   status: ReactNode;
   children: ReactNode;
 }>) {
+  const examDay = useNearestExamDay();
+  const statusWithExam = (status || examDay) && (
+    <div className="grid gap-2">
+      {status}
+      {examDay && <ImportExamNote day={examDay} />}
+    </div>
+  );
   if (besideText) {
     return (
       <div className="grid min-w-0 content-start gap-3">
-        {status}
+        {statusWithExam}
         {children}
       </div>
     );
@@ -437,7 +446,7 @@ function PreviewFrame({
       title="Preview cards"
       aboveTitle={aboveTitle}
       subtitle={subtitle}
-      status={status}
+      status={statusWithExam}
     >
       {children}
     </WorkspacePage>

@@ -22,7 +22,7 @@ import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
 import { BulkSelectAll, type SelectionScope } from '../../../shared/ui/BulkSelectionControls';
 import { BulkSelectionLayout } from './BulkSelectionParts';
 import { ActionGroup, ActionRow } from './ActionRows';
-import { DeckActionCloseButton, DeckActionModal, focusDialogStart } from './DeckActionModal';
+import { DeckActionCloseButton, DeckActionModal, focusDialogStart } from '../../../shared/ui/DeckActionModal';
 import { DeckWriteProblem } from './DeckWriteProblem';
 import { useDeckGateway } from './DeckProvider';
 import { removeCachedCards, useDeckWrite, type DeckWriteState } from './useDecks';

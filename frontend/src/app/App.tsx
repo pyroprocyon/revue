@@ -5,6 +5,9 @@ import { LibraryDueCounts } from '../features/study/presentation/LibraryDueCount
 import { ReviewHeading, StudySessionHeading } from '../features/study/presentation/ReviewHeading';
 import { loadTodayOverview, TodayPage } from '../features/study/presentation/TodayPage';
 import { httpReviews } from '../features/study/infrastructure/httpReviews';
+import { ExamProvider } from '../features/study/presentation/ExamProvider';
+import { NearestExamDayFacts } from '../features/study/presentation/NearestExamDayFacts';
+import { httpExams } from '../features/study/infrastructure/httpExams';
 import { LibraryProvider } from '../features/catalog/presentation/LibraryProvider';
 import { LibraryBrowsingLayout } from '../features/catalog/presentation/LibraryBrowsingLayout';
 import {
@@ -129,7 +132,11 @@ export function App() {
                   />
                   <Route element={<AccountLayout pendingReads={PendingLoginReads} feedback={DeckUndoFeedback} />}>
                     {mountBrowserPages(browserRoutes.accountPages, {
-                      today: <TodayPage />,
+                      today: (
+                        <ExamProvider gateway={httpExams}>
+                          <TodayPage />
+                        </ExamProvider>
+                      ),
                       published: (
                         <DeferredWorkspacePage title="Reviewers">
                           <PublishedPage />
@@ -161,9 +168,13 @@ export function App() {
                           ),
                           deck: <DeckPage />,
                           pasteCards: (
-                            <DeferredWorkspacePage title="Paste cards">
-                              <PasteCardsPage />
-                            </DeferredWorkspacePage>
+                            <ExamProvider gateway={httpExams}>
+                              <NearestExamDayFacts>
+                                <DeferredWorkspacePage title="Paste cards">
+                                  <PasteCardsPage />
+                                </DeferredWorkspacePage>
+                              </NearestExamDayFacts>
+                            </ExamProvider>
                           ),
                         })}
                       </Route>

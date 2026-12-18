@@ -16,7 +16,7 @@ import { useStillMounted } from '../../../shared/ui/useStillMounted';
 import { ConfirmationDialogContent } from '../../../shared/ui/ConfirmationDialogContent';
 import { ActionGroup, ActionRow } from './ActionRows';
 import { CollectionActionMenu, CollectionSelection } from './CollectionActionViews';
-import { DeckActionCloseButton, DeckActionModal, focusDialogStart } from './DeckActionModal';
+import { DeckActionCloseButton, DeckActionModal, focusDialogStart } from '../../../shared/ui/DeckActionModal';
 import { DeckTitleForm } from './DeckTitleForm';
 import { DeckUndoWindow } from './DeckUndoWindow';
 import { DeckWriteProblem } from './DeckWriteProblem';

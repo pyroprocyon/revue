@@ -1,7 +1,7 @@
 import { useId } from 'react';
-import { FieldHint, FieldLayout } from '../../../shared/ui/FieldLayout';
-import { TextareaMirror } from '../../../shared/ui/TextareaMirror';
-import { FieldWarning } from '../../../shared/ui/InlineWarning';
+import { FieldHint, FieldLayout } from './FieldLayout';
+import { TextareaMirror } from './TextareaMirror';
+import { FieldWarning } from './InlineWarning';
 
 type TextFieldProps = {
   label: string;
@@ -23,7 +23,7 @@ type TextFieldProps = {
 const fieldStyle = 'text-entry-field block py-2 placeholder:text-muted sm:py-3';
 const fieldSpacing = 'mt-1 sm:mt-2';
 export const textFieldStyle = `${fieldStyle} ${fieldSpacing}`;
-const invalidFieldStyle = 'border-destructive bg-highlight-soft/40';
+export const invalidFieldStyle = 'border-destructive bg-highlight-soft/40';
 const NEAR_LIMIT_SHARE = 0.9;
 
 export function TextField({

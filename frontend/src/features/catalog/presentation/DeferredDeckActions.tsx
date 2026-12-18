@@ -1,5 +1,5 @@
 import { pageModule } from '../../../shared/navigation/usePageModule';
-import { DeckActionLoading } from './DeckActionModal';
+import { DeckActionLoading } from '../../../shared/ui/DeckActionModal';
 import type { DeckActionsDialogProps } from './DeckActionsDialog';
 
 const { usePageModule: useDeckActions } = pageModule(() =>

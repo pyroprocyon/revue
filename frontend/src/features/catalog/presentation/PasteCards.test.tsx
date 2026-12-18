@@ -25,8 +25,10 @@ function fakeDeckServer({
   answerImport,
   failedDeckLists = 0,
   waitForDeckList,
+  exams,
 }: {
   answerImport?: (request: ImportRequest) => Response | Promise<Response>;
+  exams?: object;
   failedDeckLists?: number;
   waitForDeckList?: Promise<void>;
 } = {}) {
@@ -40,6 +42,7 @@ function fakeDeckServer({
     if (path === '/api/v1/me') return jsonResponse(200, { username: signedInAs });
     if (path === '/api/v1/auth/csrf')
       return jsonResponse(200, { token: 'csrf', headerName: 'X-XSRF-TOKEN', username: signedInAs });
+    if (path === '/api/v1/me/exams' && exams) return jsonResponse(200, exams);
     if (path === '/api/v1/me/saved-sets') return jsonResponse(200, { items: [], nextCursor: null });
     const deck = { id: '7', title: 'Philippine geography', cardCount: stored.length, archived: false };
     if (path === '/api/v1/decks') {
@@ -153,6 +156,28 @@ describe('paste import', () => {
       },
     ]);
     expect(await screen.findByRole('button', { name: /^What is a strait\?/ })).toBeDefined();
+  });
+
+  it('says how many new cards fit before the nearest quiz, beside the cards already waiting', async () => {
+    const quiz = { id: 'q', name: 'Geography quiz', date: '2026-12-18', type: 'QUIZ', daysLeft: 1, covers: ['deck-7'] };
+    fakeDeckServer({
+      exams: {
+        today: '2026-12-17',
+        latestDate: '2027-12-17',
+        exams: [quiz],
+        choices: [],
+        nearest: { date: '2026-12-18', newCards: { waiting: 15, startable: 10, dailyLimit: 10 }, studyDone: null },
+        nextStartDay: { date: '2026-12-18', newCards: { waiting: 15, startable: 10, dailyLimit: 10 } },
+      },
+    });
+    renderApp(pastePage);
+    await paste(MIXED_PASTE);
+    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(3, 'cards')}` }));
+
+    const note = await screen.findByText('fit before tomorrow’s quiz', { exact: false });
+    expect(note.closest('p')?.textContent).toBe(
+      '10 new cards fit before tomorrow’s quiz.Only 1–2 reviews each · 15 waiting',
+    );
   });
 
   it('beside the text on a tablet, keeps the cards and the text in step and imports without a preview step', async () => {

@@ -1,5 +1,5 @@
 import type { ComponentProps, Ref } from 'react';
-import { DeckActionCloseButton } from './DeckActionModal';
+import { DeckActionCloseButton } from '../../../shared/ui/DeckActionModal';
 import { cardPaneGutters } from './cardBrowserLayout';
 
 type CardBrowserPaneProps = Pick<ComponentProps<'section'>, 'id' | 'tabIndex' | 'children' | 'className'> & {
