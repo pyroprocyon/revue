@@ -45,7 +45,7 @@ const studySidePlacements: Record<StudySidePlacement, string> = {
   scrollsWithPage: belowStudyPanel,
   belowPanel: `${belowStudyPanel} sticky top-[calc(var(--deck-toolbar-bottom)_+_var(--study-panel-height)_+_1.25rem)] ${pinnedStudySideHeight}`,
   overPanel: `${aboveKeyboard} z-2`,
-  overHeading: `${aboveKeyboard} z-11 -mt-[100dvh]`,
+  overHeading: `${aboveKeyboard} z-[calc(var(--layer-sticky)+1)] -mt-[100dvh]`,
 };
 
 export const cardSideBesideStudyPanel = (placement: StudySidePlacement) => studySidePlacements[placement];

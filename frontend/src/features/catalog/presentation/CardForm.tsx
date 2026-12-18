@@ -100,7 +100,7 @@ export function CardForm({
       {bar === null && (
         <div
           data-card-form-bar
-          className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line bg-surface px-compact-gutter py-3"
+          className="sticky top-0 z-(--layer-sticky) flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line bg-surface px-compact-gutter py-3"
         >
           <h2 {...headingFocus} className="text-section font-bold outline-none">
             {heading}
