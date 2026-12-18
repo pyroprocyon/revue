@@ -84,11 +84,25 @@ class ReviewerLinkImageDrawingTests {
 
     @Test
     void theIconUsesTheSamePetalsAsTheFavicon() throws Exception {
-        String favicon = Files.readString(Path.of("../frontend/public/favicon.svg"));
+        String favicon = Files.readString(Path.of("../frontend/public/favicon.svg")).replaceAll(">\\s+<", "><");
 
-        assertThat(favicon).contains(
-            "d=\"" + ReviewerLinkImageDrawing.CORAL_PETAL + "\"",
-            "d=\"" + ReviewerLinkImageDrawing.INDIGO_PETAL + "\"");
+        assertThat(favicon).contains(svg("coral", ReviewerLinkImageDrawing.CORAL_PETAL))
+            .contains(svg("indigo", ReviewerLinkImageDrawing.INDIGO_PETAL));
+    }
+
+    private static String[] svg(String gradientId, ReviewerLinkImageDrawing.Petal petal) {
+        String gradient = "id=\"%s\" gradientUnits=\"userSpaceOnUse\" x1=\"%s\" y1=\"%s\" x2=\"%s\" y2=\"%s\">"
+            .formatted(
+                gradientId,
+                petal.gradientTopX(),
+                ReviewerLinkImageDrawing.PETAL_GRADIENT_TOP,
+                petal.gradientBottomX(),
+                ReviewerLinkImageDrawing.PETAL_GRADIENT_BOTTOM);
+        String stops = "<stop offset=\"0\" stop-color=\"#%06x\" /><stop offset=\"1\" stop-color=\"#%06x\" />"
+            .formatted(petal.top().getRGB() & 0xFFFFFF, petal.bottom().getRGB() & 0xFFFFFF);
+        String path = "d=\"%s\" fill=\"url(#%s)\" transform=\"rotate(%.0f %s 17.9185)\""
+            .formatted(petal.path(), gradientId, petal.degrees(), petal.pivotX());
+        return new String[] {gradient + stops, path};
     }
 
     private static long darkPixelsInQuestionArea(BufferedImage image) {

@@ -55,7 +55,6 @@ final class ReviewerLinkImageDrawing {
     private static final Color QUESTION_INK = new Color(0x212529);
     private static final Color NAME_INK = new Color(0x080A23);
     static final Color INDIGO = new Color(0x3730A3);
-    private static final Color CORAL = new Color(0xFF7676);
 
     private static final float CARD_X = 260;
     private static final float CARD_Y = 60;
@@ -67,7 +66,7 @@ final class ReviewerLinkImageDrawing {
     private static final float BACK_RADIUS = 40;
     private static final Point2D.Float STACK_CENTER = new Point2D.Float(600, 318);
 
-    static final String CORAL_PETAL = """
+    static final Petal CORAL_PETAL = new Petal("""
         M 22.1749 6.9185 \
         C 23.044622 6.9185 25.1349 6.9185 26.5549 8.3385 \
         C 27.9749 9.7585 27.9749 11.848778 27.9749 12.7185 \
@@ -80,8 +79,8 @@ final class ReviewerLinkImageDrawing {
         L 12.9749 12.7185 \
         C 12.9749 11.848778 12.9749 9.7585 14.3949 8.3385 \
         C 15.8149 6.9185 17.905178 6.9185 18.7749 6.9185 \
-        Z""";
-    static final String INDIGO_PETAL = """
+        Z""", 45, 20.4749, 13.05f, 27.9f, new Color(0xFF7B74), new Color(0xFF5566));
+    static final Petal INDIGO_PETAL = new Petal("""
         M 17.2251 6.9185 \
         C 18.094822 6.9185 20.1851 6.9185 21.6051 8.3385 \
         C 23.0251 9.7585 23.0251 11.848778 23.0251 12.7185 \
@@ -94,7 +93,9 @@ final class ReviewerLinkImageDrawing {
         L 8.0251 12.7185 \
         C 8.0251 11.848778 8.0251 9.7585 9.4451 8.3385 \
         C 10.8651 6.9185 12.955378 6.9185 13.8251 6.9185 \
-        Z""";
+        Z""", -45, 15.5251, 22.95f, 8.1f, new Color(0x5D4FFF), new Color(0x5040E8));
+    static final float PETAL_GRADIENT_TOP = 10.5f;
+    static final float PETAL_GRADIENT_BOTTOM = 25.35f;
     private static final float MARK_X = 312;
     private static final float MARK_Y = 104;
     private static final float MARK_SIZE = 56;
@@ -124,6 +125,17 @@ final class ReviewerLinkImageDrawing {
     private static final String ELLIPSIS = "…";
     private static final float JPEG_QUALITY = 0.86f;
     private static final int SHADOW_SCALE = 4;
+
+    /** One half of the heart, as the favicon draws it: an upright shape turned around a pivot, lighter at its top. */
+    record Petal(
+        String path,
+        double degrees,
+        double pivotX,
+        float gradientTopX,
+        float gradientBottomX,
+        Color top,
+        Color bottom) {
+    }
 
     private final Font typeface;
     private final BufferedImage background;
@@ -380,8 +392,8 @@ final class ReviewerLinkImageDrawing {
         final var saved = g.getTransform();
         g.translate(MARK_INSET, MARK_INSET);
         g.scale((ICON_SIDE - 2 * MARK_INSET) / ICON_SIDE, (ICON_SIDE - 2 * MARK_INSET) / ICON_SIDE);
-        drawPetal(g, CORAL, CORAL_PETAL, 45, 20.4749);
-        drawPetal(g, INDIGO, INDIGO_PETAL, -45, 15.5251);
+        drawPetal(g, CORAL_PETAL);
+        drawPetal(g, INDIGO_PETAL);
         g.setTransform(saved);
     }
 
@@ -408,11 +420,18 @@ final class ReviewerLinkImageDrawing {
         return outline;
     }
 
-    private static void drawPetal(Graphics2D g, Color color, String svgPath, double degrees, double pivotX) {
+    private static void drawPetal(Graphics2D g, Petal petal) {
         final var saved = g.getTransform();
-        g.rotate(Math.toRadians(degrees), pivotX, 17.9185);
-        g.setColor(color);
-        g.fill(svgShape(svgPath));
+        g.rotate(Math.toRadians(petal.degrees()), petal.pivotX(), 17.9185);
+        g.setPaint(
+            new LinearGradientPaint(
+                petal.gradientTopX(),
+                PETAL_GRADIENT_TOP,
+                petal.gradientBottomX(),
+                PETAL_GRADIENT_BOTTOM,
+                new float[] {0, 1},
+                new Color[] {petal.top(), petal.bottom()}));
+        g.fill(svgShape(petal.path()));
         g.setTransform(saved);
     }
 

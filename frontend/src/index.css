@@ -79,7 +79,7 @@
   inset-inline: var(--account-divider-inset);
 }
 
-.active-review-header:not(:empty) + .workspace-home-link {
+.active-review-header:not(:empty) + [data-home-link] {
   display: none;
 }
 
@@ -1541,11 +1541,11 @@
   .workspace-chrome [data-home-link] {
     margin-inline-start: -0.5rem;
     font-size: 2.1875rem;
-    line-height: var(--workspace-brand-line);
+    margin-block: calc((var(--workspace-brand-line) - var(--spacing-target)) / 2);
 
     & > svg {
-      width: 3rem;
-      height: 3rem;
+      width: 2.5rem;
+      height: 2.5rem;
     }
   }
   .workspace-chrome :is(.workspace-link, .workspace-help) svg {
@@ -1772,26 +1772,6 @@
       transparent 52%,
       rgb(0 0 0 / 12%)
     );
-  }
-}
-
-.brand-mark {
-  border-radius: 38%;
-  corner-shape: squircle;
-  background: linear-gradient(145deg, #fff 35%, #f2f1ff 75%, #e8e7fb);
-  box-shadow:
-    inset 0 0 0 1px rgb(55 48 163 / 12%),
-    0 1px 3px rgb(8 10 35 / 18%);
-
-  @variant dark {
-    background: linear-gradient(145deg, #d9dbea 35%, #cdd0e3 75%, #c3c6dc);
-    box-shadow:
-      inset 0 0 0 1px rgb(255 255 255 / 18%),
-      0 1px 3px rgb(0 0 0 / 40%);
-  }
-
-  @supports not (corner-shape: squircle) {
-    border-radius: 21%;
   }
 }
 

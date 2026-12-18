@@ -322,7 +322,7 @@ export function AccountLayout({
           <div ref={setReviewHeader} className="active-review-header empty:hidden">
             {session.status === 'loading' && loadingHeader}
           </div>
-          <HomeLink to={TODAY_PATH} compact />
+          <HomeLink to={TODAY_PATH} />
         </>
       }
     >

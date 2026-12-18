@@ -49,6 +49,8 @@ const KEPT_VALUES: Record<string, string> = {
   'HeaderLinks.tsx text-[1.5rem]': 'The logo keeps its own size.',
   'HeaderLinks.tsx lg:text-[2.1875rem]': 'The logo keeps its own size.',
   'index.css font-size: 2.1875rem': 'The logo keeps its own size.',
+  'index.css width: 2.5rem': 'The logo keeps its own size.',
+  'index.css height: 2.5rem': 'The logo keeps its own size.',
   'study-page.css font-size: 1.25rem': 'Sizes a drawn plus and minus sign, not text.',
   'flash-card.css font-size: var(--review-fitted-answer-size, 1.25rem)': 'The answer shrinks to fit the study card.',
   'flash-card.css font-size: var(--review-fitted-answer-size, 1rem)': 'The answer shrinks to fit the study card.',

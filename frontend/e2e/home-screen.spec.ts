@@ -171,7 +171,7 @@ test.describe('iPhone Home Screen', () => {
   });
   test('the phone logo opens Help and Account offers Safari setup', async ({ page, pilot }) => {
     await registerLearner(page, pilot.signupUrl);
-    const revueLogo = 'svg[viewBox="0 0 36 36"]';
+    const revueLogo = 'svg[viewBox="4 4 28 28"]';
     const help = page.getByRole('link', { name: 'Help', exact: true });
     await expect(help.locator(revueLogo)).toBeVisible();
     await expect(help.getByText('Help', { exact: true })).toBeHidden();
