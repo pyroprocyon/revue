@@ -101,7 +101,7 @@ export function CollectionStatusMenu({
           className={`pressable inline-flex min-h-target max-w-full items-center gap-2 rounded-full px-3 ${pillPaddingY} text-label font-semibold wrap-anywhere ${accent}`}
         >
           {labels[group]}
-          <ChevronDown aria-hidden="true" className="size-[1em] shrink-0" />
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
         </button>
         <fieldset
           ref={options}
@@ -124,7 +124,7 @@ export function CollectionStatusMenu({
               onKeyDown={escape}
               className={`pressable flex min-h-target w-full items-center gap-2 rounded-inset px-2 text-label font-semibold ${group === option ? accent : 'text-ink'}`}
             >
-              {group === option && <Check aria-hidden="true" className="size-[1em] shrink-0" />}
+              {group === option && <Check aria-hidden="true" className="size-4 shrink-0" />}
               <span className="min-w-0 flex-1 text-start wrap-anywhere">{labels[option]}</span>
               {counts && <span className="tabular-nums">{counts[option]}</span>}
             </button>

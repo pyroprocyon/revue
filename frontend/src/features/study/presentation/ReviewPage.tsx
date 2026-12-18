@@ -397,7 +397,7 @@ function ReviewCompletionSummary({ count, status }: Readonly<{ count: number; st
       {celebrated ? (
         <div className="review-celebration" aria-hidden="true">
           <span className="review-celebration-mark">
-            <Trophy className="size-[1.875rem]" strokeWidth={1.9} />
+            <Trophy className="size-8" />
           </span>
           <div className="review-confetti">
             <span />
@@ -410,7 +410,7 @@ function ReviewCompletionSummary({ count, status }: Readonly<{ count: number; st
         </div>
       ) : (
         <span className="mb-6 grid size-14 place-items-center rounded-control bg-accent-soft text-accent">
-          <Layers aria-hidden="true" className="size-7" />
+          <Layers aria-hidden="true" className="size-6" />
         </span>
       )}
       <div className="min-w-0 wrap-anywhere">

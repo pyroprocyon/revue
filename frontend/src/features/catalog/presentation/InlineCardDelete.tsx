@@ -90,7 +90,7 @@ export function InlineCardDelete({
           setConfirmedVersion(contentVersion);
         }}
       >
-        <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
+        <Trash2 aria-hidden="true" className="size-5 shrink-0" />
         Delete
       </button>
     );
@@ -137,7 +137,7 @@ export function InlineCardDelete({
             className={`${destructiveChoiceButton} ${scrollMargin}`}
             onKeyDown={cancelOnEscape}
           >
-            <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
+            <Trash2 aria-hidden="true" className="size-5 shrink-0" />
             {deleting ? 'Deleting…' : 'Delete'}
           </button>
         </InlineConfirmationActions>

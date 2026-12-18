@@ -1,18 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { outsideBulkSelectionRows } from './bulkSelectionStyles';
 import { isTextEntryField } from './textEntryField';
+import { motionDuration } from './motion';
 import { springPositions } from './sheetSpring';
 
 const PHONE_LAYOUT = '(width < 40rem)';
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
-const OPEN_MS = 480;
-const CLOSE_MS = 360;
 const SETTLE_MS = 300;
-const SCRIM_MS = 300;
 const RETURN_RESPONSE_SECONDS = 0.35;
 const CLOSE_RESPONSE_SECONDS = 0.3;
-const FADE_MS = 150;
 const REDUCED_SWAP_MS = 100;
 const NEW_CONTENT_DELAY_SHARE = 0.35;
 const PAST_SCREEN_EDGE_PX = 24;
@@ -216,7 +213,7 @@ function slideAway({ sheet, offset, releaseSpeed }: LeavingSheet) {
   const below = sheetHeight(sheet) + PAST_SCREEN_EDGE_PX;
   if (releaseSpeed !== null) return springFrom(sheet, offset, below, releaseSpeed, CLOSE_RESPONSE_SECONDS);
   return sheet.animate([{ transform: `translateY(${offset}px)` }, { transform: `translateY(${below}px)` }], {
-    duration: CLOSE_MS,
+    duration: motionDuration('--duration-spring'),
     easing: easing('--ease-smooth'),
     fill: 'forwards',
   });
@@ -235,11 +232,11 @@ function playLeaving(leaving: LeavingSheet) {
   }
   const reduced = prefersReducedMotion();
   const motion = reduced
-    ? sheet.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, fill: 'forwards' })
+    ? sheet.animate([{ opacity: 1 }, { opacity: 0 }], { duration: motionDuration('--duration-fade'), fill: 'forwards' })
     : slideAway(leaving);
   slidingAwaySheet = leaving;
   scrim.animate([{ opacity: scrim.style.opacity }, { opacity: 0 }], {
-    duration: reduced ? FADE_MS : SCRIM_MS,
+    duration: reduced ? motionDuration('--duration-fade') : motionDuration('--duration-spring'),
     easing: easing('--ease-standard'),
     fill: 'forwards',
   });
@@ -279,11 +276,14 @@ function claimLeavingSheet() {
 function enter(dialog: HTMLDialogElement) {
   const interrupted = interruptSlidingSheet();
   const replaced = claimLeavingSheet();
-  if (replaced) fadeScrim(dialog, replaced.scrimOpacity, prefersReducedMotion() ? FADE_MS : SETTLE_MS);
+  if (replaced)
+    fadeScrim(dialog, replaced.scrimOpacity, prefersReducedMotion() ? motionDuration('--duration-fade') : SETTLE_MS);
   if (prefersReducedMotion()) {
     if (replaced) return;
-    dialog.animate([{ opacity: 0 }, { opacity: 1 }], FADE_MS);
-    animateScrim(dialog, [{ opacity: interrupted?.scrimOpacity ?? 0 }, { opacity: 1 }], { duration: FADE_MS });
+    dialog.animate([{ opacity: 0 }, { opacity: 1 }], motionDuration('--duration-fade'));
+    animateScrim(dialog, [{ opacity: interrupted?.scrimOpacity ?? 0 }, { opacity: 1 }], {
+      duration: motionDuration('--duration-fade'),
+    });
     return;
   }
   if (replaced) {
@@ -291,8 +291,8 @@ function enter(dialog: HTMLDialogElement) {
     return;
   }
   const start = interrupted ? interrupted.top - restingTop(dialog) : sheetHeight(dialog) + PAST_SCREEN_EDGE_PX;
-  slideIntoPlace(dialog, start, OPEN_MS, '--ease-snappy');
-  fadeScrim(dialog, interrupted?.scrimOpacity ?? 0, SCRIM_MS);
+  slideIntoPlace(dialog, start, motionDuration('--duration-sheet'), '--ease-snappy');
+  fadeScrim(dialog, interrupted?.scrimOpacity ?? 0, motionDuration('--duration-spring'));
 }
 
 function glideToNewTop(dialog: HTMLDialogElement, before: number | null) {
@@ -330,7 +330,7 @@ function settleBack(dialog: HTMLDialogElement, offset: number, speed: number, sc
   dialog.style.removeProperty('transform');
   if (prefersReducedMotion()) return;
   springFrom(dialog, offset, 0, speed, RETURN_RESPONSE_SECONDS);
-  fadeScrim(dialog, scrim, SCRIM_MS);
+  fadeScrim(dialog, scrim, motionDuration('--duration-spring'));
 }
 
 export function useActionSheet(
@@ -353,7 +353,7 @@ export function useActionSheet(
     const element = dialog.current;
     if (element?.open && isPhoneSheet(element)) {
       enter(element);
-      tapAboveClosesFrom.current = performance.now() + SCRIM_MS;
+      tapAboveClosesFrom.current = performance.now() + SETTLE_MS;
     }
     return () => {
       if (!element) return;

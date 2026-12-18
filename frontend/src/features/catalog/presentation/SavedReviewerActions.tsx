@@ -367,7 +367,7 @@ function removeOr(removing: boolean, label: string): ReactNode {
   if (!removing) return label;
   return (
     <>
-      <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
+      <Trash2 aria-hidden="true" className="size-5 shrink-0" />
       Remove
     </>
   );

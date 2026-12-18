@@ -288,7 +288,7 @@ function TrialAction({
   return (
     <Link to={to} state={state} className={className} onClick={startOpening}>
       <span aria-live="polite">{showOpening ? 'Opening trial…' : label}</span>
-      <ArrowRight aria-hidden="true" size={20} strokeWidth={2} className="shrink-0" />
+      <ArrowRight aria-hidden="true" size={20} className="shrink-0" />
     </Link>
   );
 }

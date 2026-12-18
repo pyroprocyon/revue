@@ -177,7 +177,7 @@ function CardRow({ card, due, dotColumn, wide, selected, tabStop, keysHintId, on
           {extras.length > 0 && (
             <span aria-hidden="true" className="mt-1 flex h-4 items-center gap-2 text-muted">
               {extras.map(({ label, icon: Icon }) => (
-                <Icon key={label} className="size-3.5 shrink-0" />
+                <Icon key={label} className="size-4 shrink-0" />
               ))}
             </span>
           )}

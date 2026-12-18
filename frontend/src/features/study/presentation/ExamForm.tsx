@@ -403,7 +403,7 @@ function RemoveExam({
           unavailable={removing}
           onClick={onRemove}
         >
-          <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
+          <Trash2 aria-hidden="true" className="size-5 shrink-0" />
           {removing ? 'Removing…' : 'Remove'}
         </FocusKeepingButton>
       }

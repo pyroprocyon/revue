@@ -161,12 +161,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
   const passwordId = register ? 'new-password' : 'current-password';
   const confirmationMismatch = error === PASSWORD_MISMATCH;
   const warning = error && (
-    <ProblemMessage
-      id="account-error"
-      ref={errorRef}
-      tabIndex={-1}
-      className="rounded-inset outline-offset-3 focus-visible:outline-2 focus-visible:outline-accent"
-    >
+    <ProblemMessage id="account-error" ref={errorRef} tabIndex={-1} className="rounded-inset focus-visible:focus-ring">
       {rateLimited ? retryMessage(register, retryWait !== null) : error}
     </ProblemMessage>
   );
@@ -309,7 +304,7 @@ function PasswordVisibilityToggle({
     >
       <span
         aria-hidden="true"
-        className="grid size-[36px] place-items-center rounded-full group-hover/visibility-toggle:bg-ink/8 group-active/visibility-toggle:bg-ink/10 group-focus-visible/visibility-toggle:outline-2 group-focus-visible/visibility-toggle:outline-offset-1 group-focus-visible/visibility-toggle:outline-accent"
+        className="grid size-[36px] place-items-center rounded-full group-hover/visibility-toggle:bg-ink/8 group-active/visibility-toggle:bg-ink/10 group-focus-visible/visibility-toggle:focus-ring"
       >
         <Icon size={20} />
       </span>

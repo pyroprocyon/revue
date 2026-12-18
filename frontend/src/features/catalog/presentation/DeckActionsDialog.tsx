@@ -481,7 +481,7 @@ function DeckActionConfirmation({
           className={`${actions[action].buttonStyle} ${confirmationChoiceButton}`}
           onClick={onConfirm}
         >
-          {deleting && !saving && <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />}
+          {deleting && !saving && <Trash2 aria-hidden="true" className="size-5 shrink-0" />}
           {confirmLabel}
         </FocusKeepingButton>
       }

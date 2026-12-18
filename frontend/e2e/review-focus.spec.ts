@@ -867,7 +867,7 @@ test('Card details stays on the answer face and opens the combined details modal
       await expectCenteredOnAnswerFace(answerFace, answer);
       const frame = (await cardFrame.boundingBox())!;
       await details.press('Enter');
-      await expect(detailsDialog).toHaveCSS('transition-duration', enlarged ? '0.12s' : '0s');
+      await expect(detailsDialog).toHaveCSS('transition-duration', enlarged ? '0.16s' : '0s');
       await expect(detailsDialog.getByRole('button', { name: 'Close card details', exact: true })).toHaveCSS(
         'background-image',
         /^radial-gradient\(/,

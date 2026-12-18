@@ -14,7 +14,7 @@ export function CardBrowserPane({
   ...section
 }: Readonly<CardBrowserPaneProps>) {
   const reviewerFocus = reviewerCard
-    ? 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-saved-set'
+    ? '[--focus-ring-color:var(--color-saved-set)] focus-visible:focus-ring-inset'
     : '';
   return (
     <section

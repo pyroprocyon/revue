@@ -63,7 +63,7 @@ export default function SavedReviewerSettings({
             aria-describedby={previewDescription}
           >
             <span className="hidden size-[min(2.25rem,36px)] place-items-center rounded-inset bg-saved-set-soft @min-[14rem]/settings:grid">
-              <BookOpen aria-hidden="true" className="size-[min(1.125rem,20px)]" />
+              <BookOpen aria-hidden="true" className="size-4" />
             </span>
             <LinkedRowText
               settings
@@ -147,7 +147,7 @@ function RemoveSetAction({ action }: Readonly<{ action: ReturnType<typeof useRem
             aria-describedby={warningId}
             onClick={(event) => void remove(event.currentTarget)}
           >
-            <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
+            <Trash2 aria-hidden="true" className="size-5 shrink-0" />
             Remove
           </button>
         </InlineConfirmationActions>

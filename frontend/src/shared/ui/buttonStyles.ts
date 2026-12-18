@@ -50,7 +50,7 @@ export const accountLink = `${capsule} min-w-target px-3 text-label font-semibol
 export const accountOutlinedButton = `${buttonBase} min-w-target flex-1 basis-32 border lg:flex-none ${accentOutlineSurface} ${quietGlassOutline} text-accent`;
 
 export const textLink =
-  'rounded-inset font-semibold text-link underline decoration-1 decoration-link/50 underline-offset-[0.24em] visited:text-link hover:decoration-link focus-visible:decoration-link focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link';
+  'rounded-inset font-semibold text-link underline decoration-1 decoration-link/50 underline-offset-[0.24em] visited:text-link hover:decoration-link focus-visible:decoration-link [--focus-ring-color:var(--color-link)] focus-visible:focus-ring';
 
 export const textLinkTarget =
   'inline-grid min-h-target min-w-target max-w-full place-items-center px-2 align-middle wrap-anywhere';

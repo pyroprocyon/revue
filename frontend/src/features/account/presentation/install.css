@@ -16,8 +16,7 @@
   overflow-wrap: anywhere;
 
   @variant focus-visible {
-    outline-color: var(--color-accent);
-    outline-offset: -3px;
+    @apply focus-ring-inset;
   }
 }
 

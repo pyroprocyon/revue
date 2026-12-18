@@ -185,7 +185,7 @@ function SaveSetMembership({ id, setKey, session }: Readonly<{ id: string; setKe
           aria-hidden="true"
           className="status-label inline-flex items-center gap-1 bg-saved-set-soft text-saved-set"
         >
-          <Check className="size-3 shrink-0" />
+          <Check className="size-4 shrink-0" />
           Saved
         </span>
         <span id={savedStatusId} className="sr-only">
