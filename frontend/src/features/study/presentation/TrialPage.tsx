@@ -173,7 +173,7 @@ function TrialFinished({ setKey, cards, ratings }: Readonly<TrialFinishedProps>)
           <header className="trial-result-heading p-compact-gutter sm:p-6">
             <div className="flex flex-wrap items-center gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-saved-set shadow-raised">
-                <Flag aria-hidden="true" size={22} />
+                <Flag aria-hidden="true" size={24} />
               </span>
               <h1
                 {...heading}

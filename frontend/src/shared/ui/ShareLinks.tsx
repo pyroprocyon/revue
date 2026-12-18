@@ -59,7 +59,7 @@ export function ShareLinks({ title, path }: Readonly<ShareLinksProps>) {
       <div className="companion-action-group flex flex-wrap gap-2">
         {canShare && (
           <button type="button" onClick={() => void share()} className={`${pairedButton} ${indigoGlassOutlineButton}`}>
-            <Share2 aria-hidden="true" size={20} strokeWidth={2} className="shrink-0" />
+            <Share2 aria-hidden="true" size={20} className="shrink-0" />
             Share
           </button>
         )}
@@ -70,7 +70,7 @@ export function ShareLinks({ title, path }: Readonly<ShareLinksProps>) {
           data-copy-feedback={copied || undefined}
           className={`${pairedButton} ${copied ? copiedStyle : indigoGlassOutlineButton}`}
         >
-          <CopyIcon aria-hidden="true" size={20} strokeWidth={2} className="shrink-0" />
+          <CopyIcon aria-hidden="true" size={20} className="shrink-0" />
           {copied ? 'Copied' : 'Copy link'}
         </button>
       </div>

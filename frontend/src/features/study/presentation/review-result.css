@@ -151,7 +151,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .review-confetti > span {
-    animation: review-confetti-pop 420ms var(--ease-enter) 1;
+    animation: review-confetti-pop var(--duration-rise) var(--ease-enter) 1;
   }
 }
 

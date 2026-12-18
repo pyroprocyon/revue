@@ -79,8 +79,7 @@ html:has(.review-card-frame) {
     outline: none;
 
     &::before {
-      --focus-ring-offset: -2px;
-      @apply focus-ring;
+      @apply focus-ring-inset;
       content: '';
       position: absolute;
       z-index: 1;
@@ -133,7 +132,7 @@ details[open] > .review-draft-toggle > .draft-icon::before {
 
   .review-detail-dialog[open],
   .review-detail-dialog[open]::backdrop {
-    transition: opacity 120ms var(--ease-standard) !important;
+    transition: opacity var(--duration-fade) var(--ease-standard) !important;
   }
 
   .review-detail-dialog[data-closing],

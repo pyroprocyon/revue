@@ -91,8 +91,8 @@
   text-align: start;
 
   @variant focus-visible {
-    outline-color: currentColor;
-    outline-offset: -4px;
+    --focus-ring-color: currentColor;
+    @apply focus-ring-inset;
   }
 }
 /* A 140 px label such as “Practice 18 of 20”, the 8 px gap and “Back to question” (161 px, 8 px of it
@@ -140,8 +140,8 @@
   white-space: nowrap;
 
   @variant focus-visible {
-    outline-color: currentColor;
-    outline-offset: -4px;
+    --focus-ring-color: currentColor;
+    @apply focus-ring-inset;
   }
 
   @media (pointer: coarse) {
@@ -288,7 +288,7 @@
   position: absolute;
   inset: 0;
   visibility: hidden;
-  animation: review-ratings-tap-shield calc(var(--card-flip) / 2);
+  animation: review-ratings-tap-shield calc(var(--duration-flip) / 2);
 }
 @keyframes review-ratings-tap-shield {
   from,
@@ -298,17 +298,17 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .review-face:not([aria-hidden='true']) {
-    transition: opacity 200ms ease-out !important;
+    transition: opacity var(--duration-leave) ease-out !important;
   }
   .review-ratings-reveal {
-    animation: review-actions-in 200ms ease-out !important;
+    animation: review-actions-in var(--duration-leave) ease-out !important;
   }
 }
 /* Saved review's dock is otherwise still, so dropping the fade's compositor layer at 300 ms repainted it
    while the card turned and cost Chromium a frame at 4× CPU. The ratings fade in over 300 ms,
    and the layer goes when the turn ends. */
 .saved-review-card .review-ratings-reveal {
-  animation: review-ratings-held-fade-in var(--card-flip) var(--ease-standard);
+  animation: review-ratings-held-fade-in var(--duration-flip) var(--ease-standard);
 }
 @keyframes review-ratings-held-fade-in {
   from {
@@ -445,8 +445,7 @@
 
         @variant focus-visible {
           --focus-ring-color: var(--study-card-accent);
-          --focus-ring-offset: -2px;
-          @apply focus-ring;
+          @apply focus-ring-inset;
         }
       }
 

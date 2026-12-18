@@ -298,7 +298,7 @@ export function FlashCard({
       id={recallHintDescription}
       className="flex min-h-target items-center gap-2 rounded-control border border-line bg-saved-set-soft px-3 py-2 text-label font-semibold text-saved-set"
     >
-      <Lightbulb aria-hidden="true" className="size-7 shrink-0 rounded-inset bg-surface p-2" />
+      <Lightbulb aria-hidden="true" className="size-7 shrink-0 rounded-inset bg-surface p-1.5" />
       Say the answer to yourself.
     </p>
   ) : (
@@ -452,7 +452,7 @@ export function FlashCard({
               The 3D turn stuttered on an iPhone in Review and Focus practice (December 11, 2026). */}
           <div
             data-card-frame
-            className={`grid flex-1 transition-transform duration-(--card-flip) ease-smooth ${showingBack ? 'rotate-y-180' : 'rotate-y-0'}`}
+            className={`grid flex-1 transition-transform duration-(--duration-flip) ease-smooth ${showingBack ? 'rotate-y-180' : 'rotate-y-0'}`}
           >
             <CardSide
               label="Question"

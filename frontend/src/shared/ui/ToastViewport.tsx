@@ -3,10 +3,10 @@ import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X } from '
 import { useCallback, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from './IconButton';
+import { motionDuration } from './motion';
 import type { ToastEntry, ToastMessage } from './toast';
 
 const icons = { success: CircleCheck, info: Info, warning: TriangleAlert, error: CircleAlert, pending: LoaderCircle };
-const TOAST_LEAVE_MS = 200;
 const ENTER_DISTANCE_PX = 20;
 const LEAVE_DISTANCE_PX = 12;
 
@@ -68,11 +68,14 @@ function ToastSurface({
   useLayoutEffect(() => {
     const element = surface.current;
     if (!parent || !element?.animate) return;
-    const fade = element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    const fade = element.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: motionDuration('--duration-fade'),
+      easing: 'ease-out',
+    });
     const slide = prefersReducedMotion()
       ? null
       : element.animate([{ transform: towardNearestEdge(element, ENTER_DISTANCE_PX) }, { transform: 'none' }], {
-          duration: 420,
+          duration: motionDuration('--duration-rise'),
           easing: getComputedStyle(element).getPropertyValue('--ease-bouncy').trim() || 'ease-out',
         });
     return () => {
@@ -86,9 +89,10 @@ function ToastSurface({
     const leaving = prefersReducedMotion()
       ? { opacity: 0 }
       : { opacity: 0, transform: towardNearestEdge(element, LEAVE_DISTANCE_PX) };
+    const leaveMs = motionDuration('--duration-leave');
     const exit = element.animate([{ opacity: 1 }, leaving], {
-      duration: TOAST_LEAVE_MS,
-      delay: expiresAt - performance.now() - TOAST_LEAVE_MS,
+      duration: leaveMs,
+      delay: expiresAt - performance.now() - leaveMs,
       easing: 'ease-in',
       fill: 'forwards',
     });

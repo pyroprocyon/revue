@@ -1322,7 +1322,7 @@ function EditCardButton({ ref, questionId, place, saving, onEdit }: Readonly<Edi
       aria-busy={saving}
       onClick={onEdit}
     >
-      <Pencil aria-hidden="true" className="size-[1.125em] shrink-0" />
+      <Pencil aria-hidden="true" className="size-5 shrink-0" />
       Edit card
     </button>
   );

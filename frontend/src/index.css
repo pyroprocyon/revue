@@ -470,7 +470,7 @@
 
 @container workspace (width >= 20rem) {
   .workspace-navigation {
-    --workspace-transition: 420ms var(--ease-bouncy);
+    --workspace-transition: var(--duration-rise) var(--ease-bouncy);
   }
 
   .workspace-navigation::before {
@@ -626,7 +626,7 @@
   }
 
   .workspace-navigation .workspace-link-content {
-    --workspace-icon-width: 1.1875rem;
+    --workspace-icon-width: 1.25rem;
     display: flex;
     position: absolute;
     inset-block-start: 50%;
@@ -1057,8 +1057,8 @@
 
 .deck-more-actions > svg {
   position: relative;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 @media (any-pointer: coarse) {
@@ -1285,8 +1285,7 @@
   }
 
   &:focus-visible {
-    @apply focus-ring;
-    outline-offset: -2px;
+    @apply focus-ring-inset;
   }
 
   &:active:not(:disabled)::after {
@@ -1358,7 +1357,7 @@
   .setting-switch,
   .setting-switch::after {
     transition:
-      background-color 200ms ease,
+      background-color var(--duration-leave) ease,
       translate var(--duration-spring) var(--ease-bouncy);
   }
 }
@@ -1499,8 +1498,7 @@
   }
 
   :root:not([data-touch-focus]) .bulk-selection-group .selection-checkbox-input:focus-visible + .selection-checkbox-mark {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 3px;
+    @apply focus-ring;
   }
 
   :root:not([data-touch-focus]) :is(.bulk-selection-row, .bulk-select-all-row):not(.bulk-selection-group *):has(input:focus-visible)::after {
@@ -1548,8 +1546,8 @@
     }
   }
   .workspace-chrome :is(.workspace-link, .workspace-help) svg {
-    width: 1.375rem;
-    height: 1.375rem;
+    width: 1.5rem;
+    height: 1.5rem;
   }
   .workspace-sheet {
     --page-gutter: 3rem;
@@ -1636,13 +1634,17 @@
   --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
   /* Trace Apple's springs with no bounce, 15% and 30%, each over 1.2 times the spring's response.
      Core Animation can't run linear() easing off Safari's main thread.
-     On the smooth curve the 600 ms --card-flip turns edge-on at 132 ms, which --card-flip-edge-on records. */
+     On the smooth curve the 600 ms --duration-flip turns edge-on at 132 ms, which --card-flip-edge-on records. */
   --ease-smooth: cubic-bezier(0.27, 0.3, 0.11, 1);
   --ease-snappy: cubic-bezier(0.25, 0.25, 0.11, 1.16);
   --ease-bouncy: cubic-bezier(0.31, 0.43, 0.07, 1.26);
   --duration-press: 80ms;
   --duration-fade: 160ms;
   --duration-spring: 360ms;
+  --duration-rise: 420ms;
+  --duration-leave: 200ms;
+  --duration-sheet: 480ms;
+  --duration-flip: 600ms;
 
   /* Page-wide stacking order. Values 1 to 9 order things only inside one component or region. */
   --layer-sticky: 10;
@@ -1651,7 +1653,7 @@
   --layer-system: 50;
   --layer-toast: 90;
 
-  --animate-review-actions-in: review-actions-in calc(var(--card-flip) / 2) var(--ease-standard);
+  --animate-review-actions-in: review-actions-in calc(var(--duration-flip) / 2) var(--ease-standard);
   --animate-review-actions-out: review-actions-out calc(var(--card-flip-edge-on) / 2) var(--ease-standard) both;
   @keyframes review-actions-in {
     from {
@@ -1728,7 +1730,6 @@
 
 :root {
   --press-scale: 0.95;
-  --card-flip: 600ms;
   --card-flip-edge-on: 132ms;
   --standalone-top-clearance: 0px;
   --phone-edge-gutter: 0px;
@@ -1910,8 +1911,7 @@
 }
 
 :where(:root:not([data-touch-focus])) .segmented-radio-option:has(input:focus-visible) {
-  --focus-ring-offset: -2px;
-  @apply focus-ring;
+  @apply focus-ring-inset;
 }
 
 @layer components {
@@ -2097,7 +2097,12 @@
 
 @utility focus-ring {
   outline: 2px solid var(--focus-ring-color, var(--color-accent));
-  outline-offset: var(--focus-ring-offset, 2px);
+  outline-offset: 2px;
+}
+
+@utility focus-ring-inset {
+  outline: 2px solid var(--focus-ring-color, var(--color-accent));
+  outline-offset: -2px;
 }
 
 @utility status-pill {
@@ -2281,7 +2286,7 @@
   background: currentColor;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 250ms ease-out;
+  transition: opacity var(--duration-leave) ease-out;
 
   --reduced-motion-transition: opacity var(--duration-fade) ease-out;
 }
@@ -2861,8 +2866,8 @@
     @apply text-caption;
   }
   .study-marker svg {
-    width: 1.125rem;
-    height: 1.125rem;
+    width: 1rem;
+    height: 1rem;
   }
   .study-ring {
     grid-row: 1;

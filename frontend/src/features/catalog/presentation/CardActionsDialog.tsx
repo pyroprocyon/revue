@@ -311,7 +311,7 @@ function CardActionsDialog({
               onClick={() => onRemove(targets.map(({ id }) => id))}
               className={preview ? destructiveGlassOutlineButton : destructiveChoiceButton}
             >
-              {!preview && <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />}
+              {!preview && <Trash2 aria-hidden="true" className="size-5 shrink-0" />}
               {deleteButtonLabel(saving, Boolean(preview), confirmationLabel)}
             </FocusKeepingButton>
           }

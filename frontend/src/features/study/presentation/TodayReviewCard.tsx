@@ -22,7 +22,7 @@ export function TodayReviewCard({ kind, title, detail, to, action, children }: R
       <div className="grid min-w-0 gap-3 @min-[34rem]:grid-cols-[minmax(0,1fr)_14rem] @min-[34rem]:items-center">
         <div className="flex min-w-0 items-center gap-3">
           <span className="collection-icon bg-accent-soft text-accent">
-            <Icon aria-hidden="true" className="size-[1.125rem]" />
+            <Icon aria-hidden="true" className="size-4" />
           </span>
           <div className="grid min-w-0 gap-0.5">
             <h2 id={headingId} className="text-label font-semibold text-muted">

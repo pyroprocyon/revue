@@ -1,6 +1,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .loading-reveal, .loading-status, .review-flow:has(> .saved-review-card) {
-    animation: loading-reveal 140ms var(--ease-enter);
+    animation: loading-reveal var(--duration-fade) var(--ease-enter);
   }
 }
 

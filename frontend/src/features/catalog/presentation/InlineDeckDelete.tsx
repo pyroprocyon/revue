@@ -90,7 +90,7 @@ export function InlineDeckDelete({ deck, deleting, deleteBlocked, problem, onOpe
                   className={destructiveChoiceButton}
                   unavailable={deleting || deleteBlocked}
                 >
-                  <Trash2 aria-hidden="true" className="size-[1.125em] shrink-0" />
+                  <Trash2 aria-hidden="true" className="size-5 shrink-0" />
                   {deleting ? 'Deleting…' : 'Delete'}
                 </FocusKeepingButton>
               </InlineConfirmationActions>

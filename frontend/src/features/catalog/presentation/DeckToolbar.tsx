@@ -67,7 +67,7 @@ export function DeckStatus({ deck, progress }: Readonly<{ deck: Deck; progress: 
     return (
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className={`${deckStatusPill} bg-subtle`}>
-          <CirclePause aria-hidden="true" className="size-3 shrink-0" />
+          <CirclePause aria-hidden="true" className="size-4 shrink-0" />
           Paused
         </span>
         {cardCountLabel(deck.cardCount)}
@@ -93,7 +93,7 @@ export function DeckStatus({ deck, progress }: Readonly<{ deck: Deck; progress: 
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {cardCountLabel(deck.cardCount)}
         <span className={`${deckStatusPill} min-w-0 bg-success-soft text-success`}>
-          <PartyPopper aria-hidden="true" className="size-3 shrink-0" />
+          <PartyPopper aria-hidden="true" className="size-4 shrink-0" />
           Next review {next}
         </span>
       </span>
@@ -109,7 +109,7 @@ function NewCardsToday({ left }: Readonly<{ left: number }>) {
     <span
       className={`${deckStatusPill} min-w-0 ${left > 0 ? 'bg-accent-soft text-accent-strong' : 'bg-subtle text-muted'}`}
     >
-      <Icon aria-hidden="true" className="size-3 shrink-0" />
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
       {left > 0 ? `${left} new ${unit} left today` : 'New cards tomorrow'}
     </span>
   );

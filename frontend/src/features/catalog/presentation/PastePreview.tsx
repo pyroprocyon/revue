@@ -662,7 +662,7 @@ function EditTextButton({ onClick, disabled }: Readonly<{ onClick: () => void; d
       disabled={disabled}
       className="pressable -ml-2 inline-flex min-h-target items-center gap-2 rounded-full px-2 font-semibold text-accent active:text-accent-strong"
     >
-      <ChevronLeft aria-hidden="true" className="size-[1em] shrink-0" />
+      <ChevronLeft aria-hidden="true" className="size-4 shrink-0" />
       Edit text
     </button>
   );
@@ -858,7 +858,7 @@ function CardRow({ row, number, selection, besideText, highlighted, onOpen }: Re
 
 function RemovedMediaIcon({ media }: Readonly<{ media: RemovedMedia[] }>) {
   const Icon = media.includes('image') ? ImageOff : VolumeX;
-  return <Icon aria-hidden="true" className="mt-[0.15em] size-[1.1em] shrink-0" />;
+  return <Icon aria-hidden="true" className="mt-[0.15em] size-4 shrink-0" />;
 }
 
 function RemovedMediaChip({ id, media }: Readonly<{ id: string; media: RemovedMedia[] }>) {
@@ -1037,7 +1037,7 @@ function RemovedPlaceholder({ removed, undoRef, onUndo, onEditText }: Readonly<R
             Edit text
           </button>
           <button ref={undoRef} type="button" onClick={onUndo} className={accentSecondaryButton}>
-            <Undo2 aria-hidden="true" className="size-[1.125em] shrink-0" />
+            <Undo2 aria-hidden="true" className="size-5 shrink-0" />
             Undo
           </button>
         </>

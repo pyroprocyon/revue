@@ -166,7 +166,7 @@ function StudyRhythm({ days }: Readonly<{ days: readonly StudyDay[] }>) {
               >
                 {isToday ? 'Today' : dayName.slice(0, 2)}
                 <span className={day.studied ? 'study-marker study-marker-complete' : 'study-marker'}>
-                  {day.studied && <Check size={15} strokeWidth={2.75} />}
+                  {day.studied && <Check size={16} strokeWidth={2.75} />}
                 </span>
               </span>
             </li>
