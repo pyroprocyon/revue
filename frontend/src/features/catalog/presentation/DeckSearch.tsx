@@ -70,7 +70,7 @@ export function DeckSearch({
       aria-label="Search this deck"
       role="search"
       onSubmit={search}
-      className="flex min-w-32 flex-1 basis-0 flex-wrap items-center gap-y-1 @min-[38rem]:min-w-40"
+      className="flex min-w-32 flex-1 basis-0 flex-wrap items-center gap-y-1"
     >
       <CardSearchField
         ref={field}

@@ -19,11 +19,11 @@ const REVIEW_STEPS = [
 
 export function ReviewSteps() {
   return (
-    <ol className="mt-(--public-page-gap) grid gap-3 @min-[42rem]:grid-cols-3">
+    <ol className="mt-(--public-page-gap) grid gap-3 @min-[40rem]:grid-cols-3">
       {REVIEW_STEPS.map(({ icon: Icon, title, text }) => (
         <li
           key={title}
-          className="pearl-card flex min-w-0 flex-col items-start gap-3 rounded-card p-(--public-card-padding) @min-[14rem]:flex-row @min-[42rem]:flex-col"
+          className="pearl-card flex min-w-0 flex-col items-start gap-3 rounded-card p-(--public-card-padding) @min-[14rem]:flex-row @min-[40rem]:flex-col"
         >
           <span
             aria-hidden="true"

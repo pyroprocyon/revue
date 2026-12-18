@@ -22,14 +22,14 @@
   display: none;
 }
 
-@container review-ratings (width >= 15rem) {
+@container review-ratings (width >= 14rem) {
   .review-rating-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (width < 40rem) {
-  @container review-ratings (width >= 15rem) {
+  @container review-ratings (width >= 14rem) {
     .review-rating-grid {
       margin-block-start: 0.5rem;
     }
@@ -57,7 +57,7 @@
     }
   }
 
-  @container review-ratings (15rem <= width < 18rem) {
+  @container review-ratings (14rem <= width < 18rem) {
     .review-rating-tile {
       padding-inline: 0.5rem;
     }

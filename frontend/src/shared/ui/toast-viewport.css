@@ -196,7 +196,7 @@
   background: var(--toast-tint);
 }
 
-@container (width <= 19rem) {
+@container (width < 20rem) {
   .revue-toast:has(.toast-action) {
     grid-template-columns: var(--toast-column) minmax(0, 1fr) var(--toast-column);
     grid-template-areas:

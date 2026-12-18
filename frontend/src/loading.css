@@ -160,7 +160,7 @@
     background: transparent;
   }
 
-  @container (width >= 33em) {
+  @container (width >= 34rem) {
     [data-loading-shape='preview'] .loading-companion { min-block-size: 10rem; }
     [data-loading-shape='preview'] .loading-preview-actions {
       grid-template-columns: repeat(2, minmax(0, 1fr));

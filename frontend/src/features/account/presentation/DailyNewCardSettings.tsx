@@ -55,11 +55,11 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
     if (document.activeElement === document.body) requestFocus(selectedOption.current);
   }, [requestFocus, save.isSuccess]);
 
-  const limitSlot = 'mt-4 min-w-0 @min-[36rem]:mt-0 @min-[36rem]:w-full @min-[36rem]:justify-self-end';
-  const limitWidth = showSave ? '@min-[36rem]:max-w-78' : '@min-[36rem]:max-w-64';
+  const limitSlot = 'mt-4 min-w-0 @min-[34rem]:mt-0 @min-[34rem]:w-full @min-[34rem]:justify-self-end';
+  const limitWidth = showSave ? '@min-[34rem]:max-w-78' : '@min-[34rem]:max-w-64';
   const columns = showSave
-    ? '@min-[36rem]:grid-cols-[minmax(0,1fr)_minmax(19.5rem,1.25fr)]'
-    : '@min-[36rem]:grid-cols-2';
+    ? '@min-[34rem]:grid-cols-[minmax(0,1fr)_minmax(19.5rem,1.25fr)]'
+    : '@min-[34rem]:grid-cols-2';
   let loadFeedback;
   if (loading) {
     loadFeedback = (
@@ -79,7 +79,7 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
   useToastFeedback('error', save.isError ? 'Couldn’t confirm your daily limit. Try saving again.' : null);
   return (
     <section
-      className={`p-4 sm:p-5 @min-[36rem]:grid @min-[36rem]:items-center @min-[36rem]:gap-5 ${columns}`}
+      className={`p-4 sm:p-5 @min-[34rem]:grid @min-[34rem]:items-center @min-[34rem]:gap-5 ${columns}`}
       aria-labelledby="daily-new-cards-label"
     >
       <div>

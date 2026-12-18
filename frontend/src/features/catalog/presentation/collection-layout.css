@@ -137,15 +137,15 @@
   color: var(--deck-frost-color);
 }
 
-/* The card's own end padding is at least 0.75rem. Cards are narrower than 17rem with enlarged text, where
+/* The card's own end padding is at least 0.75rem. Cards are narrower than 16rem with enlarged text, where
    reserving room beside the title would break its words, so the text starts below the button there. */
-@container (width >= 17rem) {
+@container (width >= 16rem) {
   .deck-carousel-card:has(> .deck-more-actions) .deck-carousel-title {
     padding-inline-end: max(0px, calc(var(--deck-more-footprint) - 0.75rem));
   }
 }
 
-@container (width < 17rem) {
+@container (width < 16rem) {
   .deck-carousel-card:has(> .deck-more-actions) {
     .deck-carousel-summary:not(.deck-carousel-position + *) {
       padding-block-start: var(--deck-more-footprint);
@@ -197,7 +197,7 @@
   @apply text-body font-semibold;
   text-align: left;
 }
-@container (width >= 17rem) {
+@container (width >= 16rem) {
   @media (height >= 380px) {
     .deck-carousel:not([data-flow-stack], [data-single-deck]) {
       padding-block-start: 0;
@@ -381,21 +381,6 @@
   }
   50% {
     opacity: 0;
-  }
-}
-
-@container (width >= 38rem) {
-  .deck-carousel {
-    --deck-card-height: 8.5rem;
-  }
-  .library-collections .deck-carousel-summary {
-    padding-inline: 1.5rem;
-  }
-  .deck-carousel-front-link {
-    grid-template-rows: 1fr auto 1fr;
-  }
-  .deck-carousel-position + .deck-carousel-summary .deck-carousel-title {
-    -webkit-line-clamp: 2;
   }
 }
 

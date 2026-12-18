@@ -17,8 +17,8 @@ import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 
 const actionWidth = 'w-26 min-w-0 max-w-full';
 const formAction = `${actionWidth} border px-2! wrap-anywhere`;
-const barActionWidth = `${actionWidth} shrink-0 @max-[21rem]/workspace:w-22 @max-[17rem]/workspace:flex-1`;
-const barButton = `${barActionWidth} border px-2! wrap-anywhere @max-[17rem]/workspace:px-1!`;
+const barActionWidth = `${actionWidth} shrink-0 @max-[22rem]/workspace:w-22 @max-[18rem]/workspace:flex-1`;
+const barButton = `${barActionWidth} border px-2! wrap-anywhere @max-[18rem]/workspace:px-1!`;
 
 type CardFormProps = {
   heading: string;
@@ -125,7 +125,7 @@ export function CardForm({
               <div className={card ? 'contents' : barActionWidth}>
                 <CancelCardButton editing={Boolean(card)} className={barButton} onCancel={cancel} disabled={saving} />
               </div>
-              <div className="min-w-20 flex-1 text-center @max-[17rem]/workspace:order-first @max-[17rem]/workspace:basis-full">
+              <div className="min-w-20 flex-1 text-center @max-[18rem]/workspace:order-first @max-[18rem]/workspace:basis-full">
                 <h2 {...headingFocus} className="text-label font-bold outline-none">
                   {heading}
                 </h2>
