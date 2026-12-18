@@ -156,7 +156,7 @@
     .phone-page-header {
       position: sticky;
       inset-block-start: max(var(--standalone-top-clearance), min(var(--page-top-gutter), var(--phone-edge-gutter)));
-      z-index: 15;
+      z-index: calc(var(--layer-sticky) + 5);
     }
 
     .phone-page-header > .pinned-fill {
@@ -177,7 +177,7 @@
       position: sticky;
       inset-block-start: var(--workspace-sticky-inset);
       display: flow-root;
-      z-index: 10;
+      z-index: var(--layer-sticky);
     }
 
     :is([data-main-tab], [data-help-page]) .workspace-page-header > .pinned-fill,
@@ -192,7 +192,7 @@
       align-self: start;
       inset-block-start: var(--workspace-sticky-inset);
       inset-inline-end: auto;
-      z-index: 11;
+      z-index: calc(var(--layer-sticky) + 1);
 
       &:active {
         transform: none;
@@ -221,7 +221,7 @@
 
 .deck-heading {
   --deck-heading-top: max(0.5rem, var(--workspace-sticky-inset));
-  z-index: 10;
+  z-index: var(--layer-sticky);
   display: block;
   top: var(--deck-heading-top);
   padding-block-end: 0.875rem;
@@ -571,7 +571,7 @@
     align-self: end;
     position: sticky;
     bottom: var(--workspace-nav-bottom);
-    z-index: 20;
+    z-index: var(--layer-chrome);
     display: flex;
     overflow: clip;
     gap: var(--workspace-tab-gap);
@@ -661,7 +661,7 @@
       transition: transform var(--workspace-transition);
     }
     .workspace-navigation .workspace-link-content > span {
-      transition: opacity 160ms ease-out;
+      transition: opacity var(--duration-fade) ease-out;
     }
   }
 
@@ -683,7 +683,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .workspace-layout:not([data-main-tab]) .workspace-page,
   .screen-enter {
-    animation: screen-enter 160ms var(--ease-enter);
+    animation: screen-enter var(--duration-fade) var(--ease-enter);
   }
 }
 
@@ -830,7 +830,7 @@
       --deck-cards-header-pinned: calc(0.5rem + var(--deck-cards-header-height, 0px));
       position: sticky;
       top: calc(var(--deck-toolbar-bottom) + 0.5rem);
-      z-index: 12;
+      z-index: calc(var(--layer-sticky) + 2);
 
       > .pinned-fill {
         visibility: visible;
@@ -849,7 +849,7 @@
     .workspace-layout:has(.workspace-page-pinned) .workspace-chrome {
       position: sticky;
       top: var(--page-top-gutter);
-      z-index: 20;
+      z-index: var(--layer-chrome);
 
       > .pinned-fill {
         display: block;
@@ -859,7 +859,7 @@
     .workspace-page-pinned > .workspace-page-header:not(.deck-heading) {
       position: sticky;
       top: var(--workspace-pinned-header-top);
-      z-index: 15;
+      z-index: calc(var(--layer-sticky) + 5);
       display: flow-root;
       margin-block-start: calc(-1 * var(--workspace-content-top));
       padding-block-start: var(--workspace-content-top);
@@ -867,7 +867,7 @@
     .workspace-page-pinned :is(.library-search-row, .browse-subject-pane, .browse-subject-heading) {
       position: sticky;
       top: calc(var(--workspace-pinned-header-top) + var(--workspace-page-header-height, 0px));
-      z-index: 16;
+      z-index: calc(var(--layer-sticky) + 6);
     }
     .workspace-page-pinned :is(.browse-subject-pane, .browse-subject-heading) {
       top: calc(var(--workspace-pinned-header-top) + var(--workspace-page-header-height, 0px) + 0.5rem);
@@ -896,7 +896,7 @@
     }
     .workspace-layout:has(.workspace-page-pinned) :is(.workspace-brand, .workspace-help) {
       position: sticky;
-      z-index: 20;
+      z-index: var(--layer-chrome);
     }
     .workspace-layout:has(.workspace-page-pinned) .workspace-brand {
       top: var(--page-top-gutter);
@@ -913,7 +913,7 @@
       top: calc(
         var(--page-top-gutter) + var(--workspace-header-inset) + (var(--workspace-brand-line) - var(--spacing-target)) / 2
       );
-      z-index: 21;
+      z-index: calc(var(--layer-chrome) + 1);
     }
     .workspace-layout:has(.workspace-page-pinned) .workspace-navigation {
       inset-block-start: calc(
@@ -1114,7 +1114,7 @@
 .dialog-frame-reading > .dialog-frame-header {
   position: sticky;
   inset-block-start: 0;
-  z-index: 10;
+  z-index: var(--layer-sticky);
   padding: var(--dialog-frame-padding) var(--dialog-frame-padding) 0.75rem;
 }
 
@@ -1355,7 +1355,7 @@
   .setting-switch::after {
     transition:
       background-color 200ms ease,
-      translate 360ms var(--ease-bouncy);
+      translate var(--duration-spring) var(--ease-bouncy);
   }
 }
 
@@ -1636,6 +1636,16 @@
   --ease-smooth: cubic-bezier(0.27, 0.3, 0.11, 1);
   --ease-snappy: cubic-bezier(0.25, 0.25, 0.11, 1.16);
   --ease-bouncy: cubic-bezier(0.31, 0.43, 0.07, 1.26);
+  --duration-press: 80ms;
+  --duration-fade: 160ms;
+  --duration-spring: 360ms;
+
+  /* Page-wide stacking order. Values 1 to 9 order things only inside one component or region. */
+  --layer-sticky: 10;
+  --layer-chrome: 20;
+  --layer-menu: 30;
+  --layer-system: 50;
+  --layer-toast: 90;
 
   --animate-review-actions-in: review-actions-in calc(var(--card-flip) / 2) var(--ease-standard);
   --animate-review-actions-out: review-actions-out calc(var(--card-flip-edge-on) / 2) var(--ease-standard) both;
@@ -1666,12 +1676,12 @@
   }
 
   .setting-switch {
-    transition: background-color 160ms ease !important;
+    transition: background-color var(--duration-fade) ease !important;
   }
 
   /* Each tab names its own copy of the fade, because only a new name restarts it when the tab changes. */
   .workspace-navigation:has(> [aria-current='page'])::before {
-    animation: tab-fade-1 160ms ease-out !important;
+    animation: tab-fade-1 var(--duration-fade) ease-out !important;
   }
   .workspace-navigation:has(> :nth-child(2)[aria-current='page'])::before {
     animation-name: tab-fade-2 !important;
@@ -1828,7 +1838,7 @@
     .standalone-top-edge {
       position: fixed;
       inset: 0 0 auto;
-      z-index: 50;
+      z-index: var(--layer-system);
       display: block;
       height: var(--status-area-top);
       pointer-events: none;
@@ -2211,7 +2221,7 @@
   pointer-events: none;
   transition: opacity 250ms ease-out;
 
-  --reduced-motion-transition: opacity 160ms ease-out;
+  --reduced-motion-transition: opacity var(--duration-fade) ease-out;
 }
 
 /* The surface draws feedback for a direct child that handles the interaction. */
@@ -2251,7 +2261,7 @@
 @utility pressable {
   position: relative;
   isolation: isolate;
-  transition: transform 360ms var(--ease-bouncy);
+  transition: transform var(--duration-spring) var(--ease-bouncy);
 
   &::after {
     @apply press-overlay;
@@ -2282,7 +2292,7 @@
   @media (prefers-reduced-motion: no-preference) {
     &:active:not(:disabled, [aria-disabled='true']) {
       transform: scale(var(--press-scale));
-      transition: transform 80ms ease-out;
+      transition: transform var(--duration-press) ease-out;
     }
   }
 }
@@ -2444,7 +2454,7 @@
     .new-deck-form .deck-title-form-actions {
       position: sticky;
       inset-block-end: var(--new-deck-dock-bottom);
-      z-index: 12;
+      z-index: calc(var(--layer-sticky) + 2);
       margin-block-start: auto;
       gap: 0.5rem;
       @apply action-frame floating-control-surface;
@@ -2899,7 +2909,7 @@
 .library-actions-menu {
   --inset-outer-radius: var(--radius-control);
   --inset-padding: 6px;
-  @apply absolute end-0 z-30 mt-2 rounded-control border border-line bg-surface shadow-floating inset-radius;
+  @apply absolute end-0 z-(--layer-menu) mt-2 rounded-control border border-line bg-surface shadow-floating inset-radius;
   inline-size: min(18rem, calc(100vw - 2rem));
   padding: var(--inset-padding);
 
@@ -2917,7 +2927,7 @@
 
 /* The search row sits above the page header, so the header rises while its menu hangs over the search row. */
 .library-page > .workspace-page-header:has(.library-actions-menu:not([hidden])) {
-  z-index: 17;
+  z-index: calc(var(--layer-sticky) + 7);
 }
 
 .library-search-row {

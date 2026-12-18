@@ -1,7 +1,7 @@
 @reference "../../index.css";
 .toast-viewport {
   position: fixed;
-  z-index: 90;
+  z-index: var(--layer-toast);
   inset-block: auto var(--toast-bottom, 12px);
   @apply phone-insets;
   max-inline-size: 23rem;

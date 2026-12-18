@@ -444,11 +444,11 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .collection-grid > li:has(> .deck-more-actions) {
-    transition: transform 360ms var(--ease-bouncy);
+    transition: transform var(--duration-spring) var(--ease-bouncy);
 
     &:has(> a:active) {
       transform: scale(var(--press-scale));
-      transition: transform 80ms ease-out;
+      transition: transform var(--duration-press) ease-out;
     }
 
     > a:active {

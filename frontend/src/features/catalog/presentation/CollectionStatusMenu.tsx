@@ -108,7 +108,7 @@ export function CollectionStatusMenu({
           id={menu}
           data-saved={saved || undefined}
           hidden={!open}
-          className={`collection-status-menu absolute top-full z-30 mt-1 min-w-[min(9rem,calc(100vw_-_2rem))] rounded-control border border-line bg-surface p-1 ${menuAlign === 'end' ? 'end-0' : 'start-0'}`}
+          className={`collection-status-menu absolute top-full z-(--layer-menu) mt-1 min-w-[min(9rem,calc(100vw_-_2rem))] rounded-control border border-line bg-surface p-1 ${menuAlign === 'end' ? 'end-0' : 'start-0'}`}
         >
           <legend className="sr-only">{saved ? 'Show saved reviewers' : 'Show decks'}</legend>
           {groups.map((option) => (

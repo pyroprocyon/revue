@@ -273,7 +273,7 @@ export function AccountLayout({
             className={
               session.status === 'loading'
                 ? 'mb-4'
-                : 'phone-insets pointer-events-none fixed top-[max(0.5rem,var(--phone-edge-gutter))] z-20 mx-auto w-fit rounded-control bg-surface px-3 py-2 shadow-floating'
+                : 'phone-insets pointer-events-none fixed top-[max(0.5rem,var(--phone-edge-gutter))] z-(--layer-chrome) mx-auto w-fit rounded-control bg-surface px-3 py-2 shadow-floating'
             }
           >
             {session.status === 'loading' ? 'Loading your account…' : 'Checking your session…'}

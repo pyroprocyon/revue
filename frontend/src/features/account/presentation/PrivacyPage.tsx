@@ -24,7 +24,7 @@ export function PrivacyPage() {
       </PolicySection>
       <details className="group border-t border-line">
         <summary
-          className={`${disclosureRow} ${disclosureWithoutMarker} justify-between gap-2 rounded-inset py-3 text-label font-semibold text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
+          className={`${disclosureRow} ${disclosureWithoutMarker} justify-between gap-2 rounded-inset py-3 text-label font-semibold text-accent focus-visible:focus-ring`}
         >
           <span className="wrap-anywhere">More privacy details</span>
           <DisclosureChevron />
