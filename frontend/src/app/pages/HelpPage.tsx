@@ -76,7 +76,7 @@ function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sec
         {signedIn && <PinnedFill />}
       </div>
       <nav aria-label="Help and policies" className={`@container/help mt-4 ${signedIn ? 'sm:mt-0' : ''}`}>
-        <div className="help-directory-links rounded-card pearl-card p-1.5">
+        <div className="help-directory-links rounded-card pearl-card p-2">
           <SupportLink className={helpLink}>
             <Mail aria-hidden="true" className={helpIcon} />
             <span className="flex-1">Contact support</span>

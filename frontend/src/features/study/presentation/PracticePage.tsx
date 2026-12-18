@@ -274,7 +274,7 @@ function PracticeStep({
       positionLabel={label}
       measuredControls={<PracticeControls last={last} onRepeat={() => undefined} onNext={() => undefined} />}
       renderRevealActions={(showAnswer) => (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
           <button type="button" onClick={onSkip} className={`${neutralOutlineButton} ${compactRevealButton}`}>
             Skip
           </button>

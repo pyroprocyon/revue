@@ -50,7 +50,7 @@ const sideText =
 // Longer saved answers step down on short phones, so the ratings stay on screen for typical cards.
 const LONG_ANSWER_LENGTH = 60;
 const compactLongAnswer = `${sideText} short-phone:text-section`;
-const REVEALED_CARD_GAP = 18;
+const REVEALED_CARD_GAP = 20;
 const MINIMUM_GAP_FOR_EXPANSION = 40;
 const FITTED_ANSWER_SIZE = '--review-fitted-answer-size';
 const FITTED_CARD_HEIGHT = '--review-fitted-card-height';
@@ -298,7 +298,7 @@ export function FlashCard({
       id={recallHintDescription}
       className="flex min-h-target items-center gap-2 rounded-control border border-line bg-saved-set-soft px-3 py-2 text-label font-semibold text-saved-set"
     >
-      <Lightbulb aria-hidden="true" className="size-7 shrink-0 rounded-inset bg-surface p-1.5" />
+      <Lightbulb aria-hidden="true" className="size-7 shrink-0 rounded-inset bg-surface p-2" />
       Say the answer to yourself.
     </p>
   ) : (

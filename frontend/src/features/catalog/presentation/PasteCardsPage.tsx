@@ -223,7 +223,7 @@ function PasteStep({
               {problem}
             </ProblemMessage>
           ) : (
-            <FieldHint id={helpId} className="mt-1.5">
+            <FieldHint id={helpId} className="mt-2">
               Question on one line, answer on the next. Leave a blank line between cards.
             </FieldHint>
           )}
@@ -321,7 +321,7 @@ function PasteBesideText({
                 {problem}
               </ProblemMessage>
             ) : (
-              <FieldHint id={helpId} className="mt-1.5">
+              <FieldHint id={helpId} className="mt-2">
                 Question on one line, answer on the next. Leave a blank line between cards.
               </FieldHint>
             )}

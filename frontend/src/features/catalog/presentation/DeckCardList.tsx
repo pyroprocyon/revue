@@ -157,7 +157,7 @@ function CardRow({ card, due, dotColumn, wide, selected, tabStop, keysHintId, on
       aria-haspopup={wide ? undefined : 'dialog'}
       onClick={() => onOpen(card)}
       onKeyDown={wide ? moveRowSelection : undefined}
-      className={`list-row ${extras.length > 0 ? 'list-row-two-line' : ''} flex-1 scroll-mt-[calc(var(--deck-toolbar-bottom,0px)_+_var(--deck-cards-header-pinned,0px)_+_0.5rem)] py-2.5 ${wide ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]'}`}
+      className={`list-row ${extras.length > 0 ? 'list-row-two-line' : ''} flex-1 scroll-mt-[calc(var(--deck-toolbar-bottom,0px)_+_var(--deck-cards-header-pinned,0px)_+_0.5rem)] py-3 ${wide ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]'}`}
     >
       <span
         className={`grid min-w-0 gap-x-(--card-due-size) ${dotColumn ? 'grid-cols-[var(--card-due-size)_minmax(0,1fr)]' : 'grid-cols-1'}`}
@@ -175,7 +175,7 @@ function CardRow({ card, due, dotColumn, wide, selected, tabStop, keysHintId, on
             {card.question}
           </span>
           {extras.length > 0 && (
-            <span aria-hidden="true" className="mt-1 flex h-4 items-center gap-1.5 text-muted">
+            <span aria-hidden="true" className="mt-1 flex h-4 items-center gap-2 text-muted">
               {extras.map(({ label, icon: Icon }) => (
                 <Icon key={label} className="size-3.5 shrink-0" />
               ))}

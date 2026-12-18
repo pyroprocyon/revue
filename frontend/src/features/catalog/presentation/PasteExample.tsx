@@ -7,7 +7,7 @@ const PASTE_EXAMPLE =
 function ExampleCards({ className = '' }: Readonly<{ className?: string }>) {
   return (
     <pre
-      className={`${className} rounded-control border border-line bg-accent-soft p-3.5 font-sans wrap-anywhere whitespace-pre-wrap text-ink`}
+      className={`${className} rounded-control border border-line bg-accent-soft p-4 font-sans wrap-anywhere whitespace-pre-wrap text-ink`}
     >
       {PASTE_EXAMPLE}
     </pre>
@@ -25,7 +25,7 @@ function OtherFormats({ className = '' }: Readonly<{ className?: string }>) {
 
 export function PasteExample() {
   return (
-    <details className="mt-2.5 text-label text-muted">
+    <details className="mt-3 text-label text-muted">
       <summary
         className={`pressable ${disclosureTarget} content-center rounded-control font-semibold text-accent-strong`}
       >

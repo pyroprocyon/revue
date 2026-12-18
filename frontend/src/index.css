@@ -82,7 +82,11 @@
 
 .study-layout {
   --container-page: var(--container-study);
-  --review-card-top-gap: 0.6rem;
+  --review-card-top-gap: 0.75rem;
+
+  @variant short-phone {
+    --review-card-top-gap: 0.5rem;
+  }
 }
 
 .study-layout:has(.active-review-header:not(:empty)) {
@@ -224,7 +228,7 @@
   z-index: var(--layer-sticky);
   display: block;
   top: var(--deck-heading-top);
-  padding-block-end: 0.875rem;
+  padding-block-end: 1rem;
 }
 
 .deck-heading-pinned > .pinned-fill {
@@ -437,7 +441,7 @@
 }
 
 .deck-card-group-label {
-  padding: 1rem var(--row-inset) 0.375rem var(--row-text-inset);
+  padding: 1rem var(--row-inset) 0.5rem var(--row-text-inset);
   @apply text-label font-bold;
   color: var(--color-muted);
 }
@@ -598,7 +602,7 @@
     isolation: auto;
     border-radius: 999px;
     corner-shape: round;
-    padding: 0.25rem 0.625rem;
+    padding: 0.25rem 0.75rem;
     @apply text-caption;
   }
 
@@ -629,7 +633,7 @@
     inset-inline-start: calc(-1 * var(--workspace-tab-position));
     z-index: 1;
     align-items: center;
-    gap: 0.3125rem;
+    gap: 0.5rem;
     width: max-content;
     white-space: nowrap;
     pointer-events: none;
@@ -975,7 +979,7 @@
     margin-block-start: calc(var(--workspace-content-top) + var(--workspace-heading-letter-inset));
     border: 1px solid var(--floating-control-edge, var(--color-line));
     @apply rounded-control;
-    padding: 0.375rem;
+    padding: 0.5rem;
     background: var(--color-surface);
   }
   .workspace-page-header > .header-link:first-child,
@@ -1097,7 +1101,7 @@
 
 .dialog-frame-footer {
   margin-block-start: 1rem;
-  padding-block-start: 0.875rem;
+  padding-block-start: 1rem;
   border-block-start: 1px solid var(--color-line);
 }
 
@@ -1224,7 +1228,7 @@
   min-inline-size: fit-content;
 
   @media (width < 360px) {
-    padding-inline: 0.625rem;
+    padding-inline: 0.75rem;
   }
 }
 
@@ -1244,7 +1248,7 @@
 }
 
 .setting-group {
-  padding: 0.875rem 1rem;
+  padding: 1rem;
 
   &:has(.setting-switch-row, .setting-danger-row) {
     padding-block: 0.75rem;
@@ -1484,7 +1488,7 @@
 .action-confirmation-list > li {
   min-block-size: 2.75rem;
   border-color: color-mix(in srgb, var(--color-accent) 13%, var(--color-line));
-  padding-block: 0.625rem;
+  padding-block: 0.75rem;
   overflow-wrap: anywhere;
 }
 
@@ -2098,7 +2102,7 @@
 
 @utility status-pill {
   border-radius: 999px;
-  padding: var(--status-pill-block-padding, 0.25rem) var(--status-pill-inline-padding, 0.625rem);
+  padding: var(--status-pill-block-padding, 0.25rem) var(--status-pill-inline-padding, 0.75rem);
 }
 
 @utility list-row {
@@ -2298,7 +2302,7 @@
 }
 
 @utility header-link {
-  @apply inline-flex min-h-target min-w-target items-center gap-1.5 rounded-control px-2 text-left text-label font-semibold;
+  @apply inline-flex min-h-target min-w-target items-center gap-2 rounded-control px-2 text-left text-label font-semibold;
   color: var(--revue-indigo);
 
   & > svg {
@@ -2319,9 +2323,9 @@
 .create-deck-steps {
   display: flex;
   list-style: decimal;
-  gap: 0.375rem;
+  gap: 0.5rem;
   max-inline-size: var(--container-page);
-  padding: 0.625rem 0.5rem;
+  padding: 0.75rem 0.5rem;
   @apply rounded-inset;
   background: color-mix(in srgb, var(--color-accent-soft) 60%, var(--color-surface));
 }
@@ -2334,7 +2338,7 @@
   display: flex;
   min-inline-size: 0;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.5rem;
 }
 
 .create-deck-steps > li:first-child {
@@ -2408,7 +2412,7 @@
   }
   .create-deck-steps {
     gap: 0.75rem;
-    padding: 0.75rem 0.875rem;
+    padding: 0.75rem 1rem;
   }
   .create-deck-steps > li {
     gap: 0.5rem;
@@ -2646,7 +2650,7 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  column-gap: 0.875rem;
+  column-gap: 1rem;
   row-gap: 0.25rem;
   --study-ring-size: 3.5rem;
   border-color: color-mix(in srgb, var(--color-accent) 14%, var(--color-line));
@@ -2795,7 +2799,7 @@
     @apply text-title-sm;
   }
   .study-day {
-    gap: 0.375rem;
+    gap: 0.5rem;
     @apply text-caption;
   }
   .study-marker svg {
@@ -2878,7 +2882,7 @@
   --glass-edge-color: var(--color-accent);
   --glass-outline-soft: var(--color-accent-soft);
   --glass-outline-elevation: 0 0 0 transparent;
-  gap: 3px;
+  gap: 4px;
   @apply action-frame outlined-glass-surface;
 }
 .segmented-control > :is(button, label) {
@@ -2908,7 +2912,7 @@
 
 .library-actions-menu {
   --inset-outer-radius: var(--radius-control);
-  --inset-padding: 6px;
+  --inset-padding: 8px;
   @apply absolute end-0 z-(--layer-menu) mt-2 rounded-control border border-line bg-surface shadow-floating inset-radius;
   inline-size: min(18rem, calc(100vw - 2rem));
   padding: var(--inset-padding);
@@ -3199,7 +3203,7 @@
 @media (width >= 80rem) {
   .reviewer-list {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1.125rem;
+    gap: 1.25rem;
   }
 
   .reviewer-choice {

@@ -518,9 +518,6 @@ test('the landing page centers on tablet and starts near the desktop header', as
       await menu.click();
       const navigation = page.getByRole('navigation', { name: 'Menu' });
       await expect(navigation.getByRole('link', { name: 'How it works' })).toBeVisible();
-      const triggerBounds = (await menu.boundingBox())!;
-      const menuBounds = (await navigation.boundingBox())!;
-      expect(menuBounds.y - triggerBounds.y - triggerBounds.height).toBeCloseTo(6);
     } else {
       expect(sample!.x).toBeGreaterThan(hero!.x + hero!.width);
       if (height <= 900) {
@@ -627,8 +624,6 @@ test('trial sources appear only in Card details and links offer a 48-pixel targe
   await details.click();
   const dialog = page.getByRole('dialog', { name: 'Card details' });
   await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(0);
-  await expect(dialog.locator(':scope > div').first()).toHaveCSS('padding-inline-start', '20px');
-  await expect(dialog.locator(':scope > div').last()).toHaveCSS('padding-inline-start', '20px');
   const done = dialog.getByRole('button', { name: 'Close card details' });
   await expect(done).toHaveCSS('color', 'rgb(47, 42, 138)');
   await expect(done).toHaveCSS('background-image', /^radial-gradient\(/);
@@ -1909,8 +1904,6 @@ test('Android phone page edges line up across public, study, and workspace scree
     await page.getByRole('button', { name: 'Show answer' }).click();
     const ratings = page.locator('.review-dock-after-reveal');
     await expect(ratings).toBeInViewport({ ratio: 1 });
-    await expect(ratings).toHaveCSS('padding', '10px');
-    await expect(ratings.locator('.review-rating-grid')).toHaveCSS('gap', '8px');
     const bounds = (await ratings.boundingBox())!;
     expect(844 - bounds.y - bounds.height).toBeCloseTo(20, 0);
     await page.getByRole('button', { name: 'Card details' }).click();

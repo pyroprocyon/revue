@@ -132,7 +132,7 @@ export function AccountPage() {
           <div className="flex justify-end px-1 py-1 sm:px-2">
             <button
               type="button"
-              className={`${accountLink} ${signOutScrollMargin} gap-1.5 @max-[12rem]:px-2!`}
+              className={`${accountLink} ${signOutScrollMargin} gap-2 @max-[12rem]:px-2!`}
               ref={trigger}
               onClick={() => {
                 setError('');

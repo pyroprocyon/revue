@@ -15,7 +15,7 @@ export function PracticeSuggestionRow({
   return (
     <section
       aria-label="Suggested practice"
-      className={`flex flex-wrap items-center justify-end gap-[min(0.75rem,12px)] rounded-control border border-accent/16 bg-accent-soft py-2.5 ps-3 pe-2.5 ${className}`}
+      className={`flex flex-wrap items-center justify-end gap-[min(0.75rem,12px)] rounded-control border border-accent/16 bg-accent-soft p-3 ${className}`}
     >
       <div className="flex min-w-0 flex-[1_1_9rem] items-center gap-[min(0.75rem,12px)]">
         <span

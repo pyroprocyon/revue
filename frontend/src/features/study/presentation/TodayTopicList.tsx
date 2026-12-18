@@ -8,7 +8,7 @@ import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 
 const TOPICS_BEFORE_FOLD = 2;
 const FEWEST_FOLDED_TOPICS = 2;
-const topicRow = 'pressable list-row flex items-center gap-3 rounded-control py-2.5 ps-2 pe-1';
+const topicRow = 'pressable list-row flex items-center gap-3 rounded-control py-3 ps-2 pe-1';
 const rowText = 'flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3';
 const rowTitle = 'min-w-0 grow basis-32 wrap-anywhere';
 const rowCount = 'text-label font-normal text-muted tabular-nums';

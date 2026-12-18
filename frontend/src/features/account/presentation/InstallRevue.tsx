@@ -102,7 +102,7 @@ export function InstallRevue() {
         {!offer && <ChevronDown aria-hidden="true" className={`size-4 shrink-0 ${open ? 'rotate-180' : ''}`} />}
       </button>
       {open && !offer && (
-        <div className="help-install-steps mt-1.5 space-y-3 rounded-control border bg-surface p-3 text-label text-ink @max-[16rem]/help:p-2">
+        <div className="help-install-steps mt-2 space-y-3 rounded-control border bg-surface p-3 text-label text-ink @max-[16rem]/help:p-2">
           {error && (
             <output className="block">
               <InlineWarning>The installer couldn’t open. You can use the browser menu instead.</InlineWarning>

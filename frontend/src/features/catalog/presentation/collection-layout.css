@@ -490,7 +490,7 @@
   place-items: center;
   min-inline-size: 1.25rem;
   block-size: 1.25rem;
-  padding-inline: 0.375rem;
+  padding-inline: 0.5rem;
   border-radius: 999px;
   background: var(--color-badge);
   color: var(--color-on-badge);
@@ -502,14 +502,14 @@
   position: relative;
   display: inline-flex;
   flex: none;
-  margin-inline-end: 0.375rem;
+  margin-inline-end: 0.5rem;
 }
 :is(.deck-carousel-preview-art, .deck-carousel-preview-title) .collection-due-badge {
   inset-block-start: -0.4375rem;
   inset-inline-end: -0.4375rem;
   min-inline-size: 1.125rem;
   block-size: 1.125rem;
-  padding-inline: 0.3125rem;
+  padding-inline: 0.5rem;
   font-size: var(--text-micro);
 }
 @media (forced-colors: active) {

@@ -65,6 +65,7 @@
   }
 }
 .review-side-label {
+  --status-pill-inline-padding: 0.5rem;
   @apply status-pill;
   position: relative;
   inset-block-start: var(--review-face-inset);
@@ -80,7 +81,7 @@
 .review-strip button {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.5rem;
   min-width: var(--spacing-target);
   min-height: var(--review-strip-height);
   inset-block-start: calc(var(--review-face-inset) + 0.25rem + (1lh - var(--review-strip-height)) / 2);
@@ -94,8 +95,8 @@
     outline-offset: -4px;
   }
 }
-/* A 144 px label such as “Practice 18 of 20”, the 8 px gap and “Back to question” (159 px, 8 px of it
-   over the padding) need 303 px of strip in Chromium and 301 px in WebKit. The saved review and practice strip
+/* A 140 px label such as “Practice 18 of 20”, the 8 px gap and “Back to question” (161 px, 8 px of it
+   over the padding) need 301 px of strip in Chromium and 299 px in WebKit. The saved review and practice strip
    has exactly 303 px on a 375 px phone and 312 px from 24rem. */
 @media (width < 24rem) {
   .review-switch-prefix {
@@ -107,7 +108,11 @@
   }
 }
 .review-reading {
-  padding: 0.8rem var(--spacing-compact-gutter);
+  padding: 1rem var(--spacing-compact-gutter);
+
+  @variant short-phone {
+    padding-block: 0.5rem;
+  }
 }
 .review-credit {
   align-self: end;
@@ -242,7 +247,7 @@
   );
 }
 .card-details-tip {
-  padding: 0.625rem 0.75rem;
+  padding: 0.75rem;
   border: 1px solid color-mix(in srgb, var(--color-saved-set) 13%, var(--color-line));
   @apply rounded-control;
   background: linear-gradient(135deg, var(--color-surface), var(--color-saved-set-soft));
@@ -408,7 +413,7 @@
       flex: 1;
       min-block-size: 0;
       overscroll-behavior-y: contain;
-      padding-block-end: calc(0.375rem + var(--review-draft-scroll-room, 0px));
+      padding-block-end: calc(0.5rem + var(--review-draft-scroll-room, 0px));
     }
     .active-review-card:has(> .review-dock-after-reveal) > .review-card-content > .review-card-frame {
       min-height: min(var(--review-fitted-card-height, var(--review-card-height)), 100%);
@@ -417,7 +422,7 @@
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(min-content, 1fr) max-content;
-      padding-block-end: max(0.375rem, var(--review-draft-scroll-room, 0px));
+      padding-block-end: max(0.5rem, var(--review-draft-scroll-room, 0px));
 
       > .review-card-frame {
         min-block-size: 0;
@@ -459,10 +464,15 @@
         overflow-y: auto;
       }
     }
+    .active-review-card > :is(.review-dock-after-reveal, .review-rating-measure) {
+      --action-frame-inset: 0.75rem;
+    }
     .active-review-card > .review-dock-after-reveal,
     .saved-review-card > .review-dock {
       flex: none;
-      padding: 0.625rem;
+    }
+    .saved-review-card > .review-dock {
+      padding: 0.75rem;
     }
     .review-rating-measure {
       display: block;

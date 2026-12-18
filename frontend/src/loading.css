@@ -12,7 +12,7 @@
   display: flex;
   min-inline-size: 0;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.75rem;
   color: var(--color-muted);
   @apply text-label;
   overflow-wrap: anywhere;
@@ -60,7 +60,7 @@
   grid-column: 1 / -1;
   align-items: center;
   min-block-size: 3rem;
-  padding-inline: 0.875rem;
+  padding-inline: 1rem;
   @apply rounded-control;
 }
 
@@ -78,7 +78,7 @@
   display: grid;
   min-block-size: 7.25rem;
   align-content: center;
-  gap: 0.875rem;
+  gap: 1rem;
   padding: var(--spacing-compact-gutter);
   @apply rounded-card;
 }
@@ -125,7 +125,7 @@
 [data-loading-shape='preview'] .loading-card { min-block-size: 8rem; }
 [data-loading-shape='preview'] .loading-content { background: transparent; }
 [data-loading-shape='preview'] .loading-companion { min-block-size: 9rem; background: var(--loading-soft); }
-[data-loading-shape='preview'] .loading-preview-actions { min-block-size: 0; gap: 0.5rem; padding: 0.625rem; }
+[data-loading-shape='preview'] .loading-preview-actions { min-block-size: 0; gap: 0.5rem; padding: 0.75rem; }
 [data-loading-shape='preview'] .loading-preview-actions > .loading-field { justify-content: center; }
 [data-loading-shape='study'] .loading-card {
   grid-template-rows: auto 1fr auto;

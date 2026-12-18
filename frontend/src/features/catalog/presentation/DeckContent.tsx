@@ -964,7 +964,7 @@ function EmptyDeckActions({
 }: Readonly<{ deckId: string; addButton: Ref<HTMLButtonElement>; onAdd: () => void; stacked: boolean }>) {
   const id = useId();
   const tile = `${neutralGlassSurface} pressable min-w-0 rounded-card border border-line p-[1.375rem] text-start wrap-anywhere`;
-  const label = 'mb-1.5 block text-body font-bold text-accent-strong';
+  const label = 'mb-2 block text-body font-bold text-accent-strong';
   return (
     <div className={`grid gap-4 ${stacked ? '' : 'grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]'}`}>
       <button

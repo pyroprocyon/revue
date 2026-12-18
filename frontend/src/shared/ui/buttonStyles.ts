@@ -18,7 +18,7 @@ export const secondaryButton = `${buttonBase} ${neutralGlassSurface} text-ink`;
 export const accentSecondaryButton = `${buttonBase} ${neutralGlassSurface} text-accent`;
 export const iconButtonSize = 'size-target min-w-target shrink-0 p-0!';
 export const textButton =
-  'pressable inline-flex min-h-target shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-label font-semibold text-accent disabled:text-muted';
+  'pressable inline-flex min-h-target shrink-0 items-center justify-center gap-2 rounded-full px-2 text-label font-semibold text-accent disabled:text-muted';
 export const centeredTextAction =
   'pressable flex min-h-target w-full items-center justify-center rounded-full text-label font-semibold text-accent';
 
