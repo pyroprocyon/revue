@@ -44,7 +44,7 @@
   position: relative;
   overflow: clip;
   display: grid;
-  gap: 0.875rem;
+  gap: 1rem;
   padding: clamp(1.25rem, 4vw, 2rem) var(--completion-gutter);
   background:
     radial-gradient(ellipse at top right, color-mix(in srgb, var(--color-on-accent) 20%, transparent), transparent 65%),
@@ -170,7 +170,7 @@
 .review-completion-follow {
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
+  gap: 1rem;
   padding: 1rem var(--completion-gutter);
 }
 
@@ -181,7 +181,7 @@
 
 .review-completion-actions {
   display: grid;
-  gap: 0.625rem;
+  gap: 0.75rem;
 }
 
 @media (width < 40rem) {
@@ -225,7 +225,7 @@
 
 .review-completion-follow:has(.review-completion-next-panel) {
   display: block;
-  padding: clamp(0.875rem, 3vw, 1.5rem) clamp(0.875rem, 3vw, 1.5rem) 0;
+  padding: clamp(1rem, 3vw, 1.5rem) clamp(1rem, 3vw, 1.5rem) 0;
 }
 
 .review-completion-follow:has(.review-completion-next-panel) .review-completion-feedback:not(:empty) {
@@ -237,7 +237,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem 1rem;
-  padding: clamp(0.875rem, 3vw, 1.25rem);
+  padding: clamp(1rem, 3vw, 1.25rem);
   border: 1px solid color-mix(in srgb, var(--color-accent) 13%, var(--color-line));
   @apply rounded-control;
   background: linear-gradient(140deg, var(--color-surface), var(--color-accent-soft));

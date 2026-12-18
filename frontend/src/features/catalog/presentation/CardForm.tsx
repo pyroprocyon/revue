@@ -118,7 +118,7 @@ export function CardForm({
           </div>
         </div>
       )}
-      <div className={`grid min-w-0 gap-2.5 p-compact-gutter sm:gap-4 ${bar ? 'sm:p-6' : ''}`}>
+      <div className={`grid min-w-0 gap-3 p-compact-gutter sm:gap-4 ${bar ? 'sm:p-6' : ''}`}>
         {bar?.slot &&
           createPortal(
             <div aria-busy={saving} className="flex w-full flex-wrap items-center gap-2">
@@ -144,7 +144,7 @@ export function CardForm({
           )}
         <DeckWriteProblem state={writeState} focusOnFailure />
         {beforeFields}
-        <div className="grid min-w-0 gap-2.5 sm:gap-4 @min-[34rem]/card-form:grid-cols-2">
+        <div className="grid min-w-0 gap-3 sm:gap-4 @min-[34rem]/card-form:grid-cols-2">
           <TextField label="Question" growWithText rows={3} {...field('question')} />
           <TextField
             label="Answer"
@@ -172,7 +172,7 @@ export function CardForm({
             Optional details
             <DisclosureChevron />
           </summary>
-          <div className="grid min-w-0 gap-2.5 pb-1 sm:gap-4">
+          <div className="grid min-w-0 gap-3 pb-1 sm:gap-4">
             <TextField label="Explanation" growWithText rows={3} optional {...field('explanation')} />
             <TextField label="Tip to remember" optional {...field('memoryHook')} />
           </div>

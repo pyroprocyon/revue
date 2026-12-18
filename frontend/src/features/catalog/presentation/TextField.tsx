@@ -55,7 +55,7 @@ export function TextField({
     .filter(Boolean)
     .join(' ');
   const errorMessage = error && (
-    <FieldWarning id={errorId} className={showsErrorAbove ? 'mt-1.5' : undefined}>
+    <FieldWarning id={errorId} className={showsErrorAbove ? 'mt-2' : undefined}>
       {error}
     </FieldWarning>
   );

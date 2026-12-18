@@ -164,7 +164,7 @@ function SetDetails({
         <h1 className="public-page-title mt-3 wrap-anywhere">{publicSet.title}</h1>
         <FactLine
           facts={[`Published by ${publicSet.publisherName}`, cardCountLabel(publicSet.cardCount)]}
-          className="mt-1.5 text-label font-medium text-muted"
+          className="mt-2 text-label font-medium text-muted"
         />
         {publicSet.description && <p className="mt-3 max-w-[54ch] text-body text-muted">{publicSet.description}</p>}
       </header>

@@ -111,7 +111,7 @@ details[open] > .review-draft-toggle > .draft-icon::before {
 :is(.review-draft, .review-draft-size) {
   grid-area: 1 / 1;
   width: 100%;
-  padding: 0.55rem 0.75rem;
+  padding: 0.75rem;
   border: 1px solid var(--color-field-edge);
   @apply text-body;
   white-space: pre-wrap;
@@ -190,7 +190,7 @@ details[open] > .review-draft-toggle > .draft-icon::before {
 }
 .trial-result-actions > div {
   display: grid;
-  gap: 0.625rem;
+  gap: 0.75rem;
   max-inline-size: 23rem;
 }
 @media (width >= 40rem) {

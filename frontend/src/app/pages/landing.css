@@ -101,7 +101,7 @@
 @supports (position-area: bottom span-left) {
   .landing-menu-links,
   .landing-appearance-panel {
-    --landing-menu-gap: .375rem;
+    --landing-menu-gap: .5rem;
     position-anchor: --landing-menu;
     position-area: bottom span-left;
     inset: auto;
@@ -130,7 +130,7 @@
 
 .landing-menu-links a {
   --focus-ring-offset: -2px;
-  gap: .625rem;
+  gap: .75rem;
   border-radius: var(--landing-menu-row-radius);
   corner-shape: squircle;
 
@@ -193,7 +193,7 @@
 
 .landing-menu-appearance {
   margin-top: .25rem;
-  padding-top: .625rem;
+  padding-top: .75rem;
 }
 
 .landing-appearance-panel label {
@@ -202,7 +202,7 @@
 }
 
 .landing-appearance-title {
-  margin: .375rem .75rem .375rem;
+  margin: .5rem .75rem .5rem;
   @apply text-caption font-semibold;
   color: var(--color-muted);
 }
@@ -239,7 +239,7 @@
 }
 
 .landing-message {
-  margin-top: .875rem;
+  margin-top: 1rem;
 }
 
 .landing-lead {
@@ -261,7 +261,7 @@
 
 .landing-start {
   width: 100%;
-  margin-top: .625rem;
+  margin-top: .75rem;
   box-shadow: var(--public-page-action-shadow);
 }
 
@@ -270,7 +270,7 @@
 }
 
 .landing-sample-card {
-  --landing-card-padding: 1.125rem;
+  --landing-card-padding: 1.25rem;
   --landing-card-base-radius: 1.625rem;
   --radius-card: max(var(--landing-card-base-radius), calc(var(--landing-card-padding) + 1px + var(--radius-control)));
   width: 100%;
@@ -346,13 +346,13 @@
 }
 
 .landing-sample-question {
-  margin-block: .625rem .6875rem;
+  margin-block: .75rem;
   font-size: 1.125rem;
   line-height: 1.2;
 }
 
 .landing-sample-answer {
-  padding-top: .6875rem;
+  padding-top: .75rem;
 }
 
 .landing-sample-answer-text {
@@ -368,7 +368,7 @@
 
 .landing-sample-rating > p {
   max-width: 100%;
-  padding: .375rem .75rem;
+  padding: .5rem .75rem;
   border-radius: 999px;
   corner-shape: round;
   background-color: color-mix(in srgb, var(--color-hard-soft) 65%, var(--color-surface));
@@ -390,8 +390,8 @@
 .landing-sample-schedule {
   --inset-padding: var(--landing-card-padding);
   @apply inset-radius;
-  margin-top: .625rem;
-  padding: .625rem min(.75rem, 4vw);
+  margin-top: .75rem;
+  padding: .75rem min(.75rem, 4vw);
   border-radius: var(--inset-radius);
 
   @variant dark {
@@ -416,7 +416,7 @@
 
 @media (width < 48rem) and (height <= 47.5rem) {
   .landing-intro {
-    padding-top: .3125rem;
+    padding-top: .25rem;
   }
 
   .landing-title {
@@ -424,7 +424,7 @@
   }
 
   .landing-message {
-    margin-top: .5625rem;
+    margin-top: .75rem;
   }
 
   .landing-lead {
@@ -432,7 +432,7 @@
   }
 
   .landing-sample-card {
-    --landing-card-padding: .9375rem;
+    --landing-card-padding: 1rem;
   }
 
   .landing-sample-question,
@@ -441,11 +441,11 @@
   }
 
   .landing-sample-question {
-    margin-block: .5rem .625rem;
+    margin-block: .5rem .75rem;
   }
 
   .landing-sample-answer {
-    padding-top: .625rem;
+    padding-top: .75rem;
   }
 }
 
@@ -455,7 +455,7 @@
   }
 
   .landing-intro {
-    gap: .875rem;
+    gap: 1rem;
   }
 
   .landing-title {
@@ -472,7 +472,7 @@
   }
 
   .landing-message {
-    margin-top: .375rem;
+    margin-top: .5rem;
   }
 
   .landing-lead {
@@ -484,7 +484,7 @@
   }
 
   .landing-sample-answer {
-    padding-top: .375rem;
+    padding-top: .5rem;
   }
 
   .landing-sample-rating {
@@ -493,7 +493,7 @@
 
   .landing-sample-rating > p,
   .landing-sample-schedule {
-    padding-block: .375rem;
+    padding-block: .5rem;
   }
 
   .landing-sample-schedule {
@@ -507,7 +507,7 @@
 
 @media (width < 48rem) and (height <= 36rem) {
   .landing-intro {
-    row-gap: .625rem;
+    row-gap: .75rem;
   }
 
   .landing-sample-card::after {
@@ -577,7 +577,7 @@
   }
 
   .landing-message {
-    margin-top: 1.125rem;
+    margin-top: 1.25rem;
   }
 
   .landing-lead {
@@ -586,7 +586,7 @@
   }
 
   .landing-microcopy {
-    margin-block-start: .625rem;
+    margin-block-start: .75rem;
     @apply text-label;
   }
 
@@ -616,11 +616,11 @@
   }
 
   .landing-sample-rating {
-    margin-top: 1.125rem;
+    margin-top: 1.25rem;
   }
 
   .landing-sample-schedule {
-    padding: 1rem 1.125rem;
+    padding: 1rem 1.25rem;
   }
 
   .landing-sample-interval {
@@ -641,7 +641,7 @@
     justify-items: center;
     align-content: start;
     gap: .5rem;
-    padding-inline: .625rem;
+    padding-inline: .75rem;
     text-align: center;
     line-height: 1.2;
     overflow-wrap: anywhere;
@@ -717,7 +717,7 @@
 
   .landing-content {
     margin-block: 0 auto;
-    padding-block-start: clamp(3.125rem, 4.35vw, 4.375rem);
+    padding-block-start: clamp(3.25rem, 4.35vw, 4.5rem);
   }
 
   .landing-study-nav {
@@ -789,7 +789,7 @@
   }
 
   .landing-sample-question {
-    margin-bottom: 1.375rem;
+    margin-bottom: 1.5rem;
     font-size: 2rem;
   }
 
@@ -803,7 +803,7 @@
 
   .landing-sample-rating > p {
     font-size: var(--text-body);
-    padding: .625rem 1rem;
+    padding: .75rem 1rem;
   }
 
   .landing-sample-rating svg {
@@ -830,7 +830,7 @@
   }
 
   .landing-benefits li > div {
-    padding-top: .1875rem;
+    padding-top: .25rem;
   }
 
   .landing-benefit-icon {
@@ -839,7 +839,7 @@
 
   .landing-benefit-description {
     display: block;
-    margin-top: .375rem;
+    margin-top: .5rem;
     font-size: var(--text-label);
     line-height: 1.45;
     text-wrap: pretty;
@@ -848,7 +848,11 @@
 
 @media (width >= 80rem) and (height <= 54rem) {
   .landing-content {
-    padding-block: 1.25rem .375rem;
+    padding-block: 1.25rem .25rem;
+  }
+
+  .landing-sample-rating > p {
+    padding-block: .5rem;
   }
 
   .landing-sample-card {
@@ -868,7 +872,7 @@
 
 @media (width >= 80rem) and (54rem < height <= 58rem) {
   .landing-content {
-    padding-block: 2.5rem .375rem;
+    padding-block: 2.5rem .5rem;
   }
 
   .landing-benefits {

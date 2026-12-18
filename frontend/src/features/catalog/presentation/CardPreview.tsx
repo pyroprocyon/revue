@@ -52,14 +52,14 @@ export function CardPreview({
   return (
     <div className="@container/preview">
       {due && (
-        <p className="mb-2 flex items-center gap-1.5 text-label font-semibold">
+        <p className="mb-2 flex items-center gap-2 text-label font-semibold">
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-due" /> Due today
         </p>
       )}
       <h2 ref={questionRef} id={questionId} tabIndex={-1} className={`${cardText} font-bold outline-none`}>
         {card.question}
       </h2>
-      <div className={`mt-4 rounded-control px-4 pt-3.5 pb-4 ${savedSet ? 'bg-saved-set-soft' : 'bg-accent-soft'}`}>
+      <div className={`mt-4 rounded-control p-4 ${savedSet ? 'bg-saved-set-soft' : 'bg-accent-soft'}`}>
         <span className={`status-label inline-flex bg-surface ${savedSet ? 'text-saved-set' : 'text-accent'}`}>
           Answer
         </span>

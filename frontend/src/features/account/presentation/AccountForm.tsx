@@ -277,7 +277,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
           </Link>
         </p>
       ) : (
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-1.5 border-t border-line text-center text-label text-muted">
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2 border-t border-line text-center text-label text-muted">
           <span>Forgot your password?</span>
           <SupportLink className={textLinkTarget}>Contact support</SupportLink>
         </div>

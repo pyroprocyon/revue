@@ -89,7 +89,7 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
 
 export function PolicySection({ id, title, children }: Readonly<{ id?: string; title: string; children: ReactNode }>) {
   return (
-    <section id={id} className="space-y-1.5 not-first:border-t not-first:border-line not-first:pt-4">
+    <section id={id} className="space-y-2 not-first:border-t not-first:border-line not-first:pt-4">
       <h2 className="text-section font-bold tracking-tight text-ink">{title}</h2>
       {children}
     </section>

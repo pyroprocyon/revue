@@ -14,7 +14,7 @@ export function AppearanceSetting() {
       <AppearanceChoice
         labelledBy="appearance-label"
         describedBy="appearance-hint"
-        className="mt-3.5 @min-[36rem]:mt-0 @min-[36rem]:w-full @min-[36rem]:max-w-64 @min-[36rem]:justify-self-end"
+        className="mt-4 @min-[36rem]:mt-0 @min-[36rem]:w-full @min-[36rem]:max-w-64 @min-[36rem]:justify-self-end"
       />
     </section>
   );

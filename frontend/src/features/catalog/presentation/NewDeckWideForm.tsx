@@ -69,7 +69,7 @@ export function NewDeckWideForm({
         </div>
         <div className="pearl-card rounded-card grid min-w-0 p-5">
           <FieldLayout htmlFor={fieldId} label="Questions and answers">
-            <FieldHint id={helpId} className="mt-1.5">
+            <FieldHint id={helpId} className="mt-2">
               Question on one line, answer on the next. Leave a blank line between cards.
             </FieldHint>
             <textarea

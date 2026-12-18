@@ -98,7 +98,7 @@ export function CollectionStatusMenu({
           aria-controls={menu}
           onClick={() => setOpen(!open)}
           onKeyDown={escape}
-          className={`pressable inline-flex min-h-target max-w-full items-center gap-1.5 rounded-full px-3 ${pillPaddingY} text-label font-semibold wrap-anywhere ${accent}`}
+          className={`pressable inline-flex min-h-target max-w-full items-center gap-2 rounded-full px-3 ${pillPaddingY} text-label font-semibold wrap-anywhere ${accent}`}
         >
           {labels[group]}
           <ChevronDown aria-hidden="true" className="size-[1em] shrink-0" />
@@ -122,7 +122,7 @@ export function CollectionStatusMenu({
                 onChoose(option);
               }}
               onKeyDown={escape}
-              className={`pressable flex min-h-target w-full items-center gap-1.5 rounded-inset px-2 text-label font-semibold ${group === option ? accent : 'text-ink'}`}
+              className={`pressable flex min-h-target w-full items-center gap-2 rounded-inset px-2 text-label font-semibold ${group === option ? accent : 'text-ink'}`}
             >
               {group === option && <Check aria-hidden="true" className="size-[1em] shrink-0" />}
               <span className="min-w-0 flex-1 text-start wrap-anywhere">{labels[option]}</span>

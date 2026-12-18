@@ -21,7 +21,7 @@ type Props = {
 
 type Attempt = { mode: 'ANSWERED'; answer: string } | { mode: 'SHOWN' };
 
-export const compactRevealButton = 'min-w-0 grow basis-30 px-2.5!';
+export const compactRevealButton = 'min-w-0 grow basis-30 px-3!';
 const MAX_LEARNER_ANSWER = 175;
 const DRAFT_COUNT_THRESHOLD = 150;
 
@@ -122,7 +122,7 @@ export function SavedCard({
         };
         return (
           renderRevealActions?.(showAnswer) ?? (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => showAnswer('SHOWN')}

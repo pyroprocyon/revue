@@ -13,7 +13,7 @@
 
 .review-rating-heading > svg {
   box-sizing: content-box;
-  padding: 0.24rem;
+  padding: 0.25rem;
   border-radius: 50%;
   background-color: var(--rating-tint);
 }

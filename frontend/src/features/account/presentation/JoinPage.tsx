@@ -54,7 +54,7 @@ export function JoinPage() {
       <h1 {...headingFocus} className="public-page-title text-balance outline-none">
         Join Revue
       </h1>
-      <p className="mt-2.5 text-body text-muted">Enter the code you received to create an account.</p>
+      <p className="mt-3 text-body text-muted">Enter the code you received to create an account.</p>
       <form className="mt-5" aria-busy={busy} onSubmit={(event) => void submit(event)}>
         <FieldLayout htmlFor="invite-code" label="Invite code">
           <input

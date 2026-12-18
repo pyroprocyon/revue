@@ -210,7 +210,7 @@ function ChooseCards({
       belowList={
         <>
           {term && unshownPicks.length > 0 && (
-            <p className="mt-2.5 text-label text-muted">
+            <p className="mt-3 text-label text-muted">
               {unshownPicks.length === 1
                 ? '1 more selected card is hidden by your search.'
                 : `${unshownPicks.length} more selected cards are hidden by your search.`}
@@ -218,7 +218,7 @@ function ChooseCards({
           )}
           <output className="block text-label text-muted">
             {choice.picked.size >= MAX_PRACTICE_CARDS && (
-              <span className="mt-2.5 block">You picked {MAX_PRACTICE_CARDS}, the most for one practice.</span>
+              <span className="mt-3 block">You picked {MAX_PRACTICE_CARDS}, the most for one practice.</span>
             )}
           </output>
         </>
@@ -319,7 +319,7 @@ function CardListStatus({
     status = (
       <p className="text-label text-muted">{term ? 'No cards match your search.' : 'This deck has no cards.'}</p>
     );
-  return status && <div className="px-3.5 py-3">{status}</div>;
+  return status && <div className="px-4 py-3">{status}</div>;
 }
 
 function MoreCardsButton({
@@ -329,7 +329,7 @@ function MoreCardsButton({
   onLoad,
 }: Readonly<{ ref: RefObject<HTMLButtonElement | null>; loading: boolean; failed: boolean; onLoad: () => void }>) {
   return (
-    <div className="px-3.5 py-1">
+    <div className="px-4 py-1">
       {failed && <ProblemMessage className="pt-2">More cards couldn’t load. Try again.</ProblemMessage>}
       <button
         ref={ref}
@@ -435,7 +435,7 @@ const PracticeCardRow = memo(function PracticeCardRow({
       style={rendered ? { contentVisibility: 'visible' } : undefined}
       className={`${bulkSelectionRow} ${tag ? 'list-row-two-line' : ''} py-2 has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-50`}
     >
-      <span className="flex min-w-0 flex-col items-start gap-1.5">
+      <span className="flex min-w-0 flex-col items-start gap-2">
         <span className="min-w-0 wrap-anywhere">{card.question.trim() || 'Card without a question'}</span>
         {tag && <span className={`status-label ${tag.className}`}>{tag.label}</span>}
       </span>

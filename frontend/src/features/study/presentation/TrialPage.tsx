@@ -182,7 +182,7 @@ function TrialFinished({ setKey, cards, ratings }: Readonly<TrialFinishedProps>)
                 You practiced {cards.length} cards.
               </h1>
             </div>
-            <p className="mt-1.5 text-body text-muted">This practice wasn’t saved.</p>
+            <p className="mt-2 text-body text-muted">This practice wasn’t saved.</p>
           </header>
         }
         actions={
@@ -194,7 +194,7 @@ function TrialFinished({ setKey, cards, ratings }: Readonly<TrialFinishedProps>)
         }
       >
         <section aria-label="Example schedule" className="border-t border-line px-compact-gutter pt-4 sm:px-6">
-          <h2 className="mb-1.5 text-section font-bold">Example schedule</h2>
+          <h2 className="mb-2 text-section font-bold">Example schedule</h2>
           {groups.map((group, index) => (
             <ReviewTimingGroup key={group.when} when={group.when} cards={group.cards} first={index === 0} />
           ))}
@@ -239,7 +239,7 @@ function ReviewTimingGroup({ when, cards, first }: Readonly<ReviewTimingGroupPro
 
 function SummaryCardRow({ question, rating }: Readonly<{ question: string; rating: Rating }>) {
   return (
-    <li className="flex items-start gap-3 py-2.5">
+    <li className="flex items-start gap-3 py-3">
       <span
         className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-inset bg-(--rating-tint) ${RATINGS[rating].paletteClass}`}
       >

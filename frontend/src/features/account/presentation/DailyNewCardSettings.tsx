@@ -55,7 +55,7 @@ export function DailyNewCardSettings({ username }: Readonly<{ username: string }
     if (document.activeElement === document.body) requestFocus(selectedOption.current);
   }, [requestFocus, save.isSuccess]);
 
-  const limitSlot = 'mt-3.5 min-w-0 @min-[36rem]:mt-0 @min-[36rem]:w-full @min-[36rem]:justify-self-end';
+  const limitSlot = 'mt-4 min-w-0 @min-[36rem]:mt-0 @min-[36rem]:w-full @min-[36rem]:justify-self-end';
   const limitWidth = showSave ? '@min-[36rem]:max-w-78' : '@min-[36rem]:max-w-64';
   const columns = showSave
     ? '@min-[36rem]:grid-cols-[minmax(0,1fr)_minmax(19.5rem,1.25fr)]'

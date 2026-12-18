@@ -56,7 +56,7 @@ export function RatingTag({ rating, icon: Icon }: Readonly<{ rating: Rating; ico
   const { label, meaning, paletteClass } = RATINGS[rating];
   return (
     <p
-      className={`inline-flex items-center gap-2 rounded-control bg-(--rating-tint) px-2 py-1 max-lg:text-label lg:gap-2.5 lg:px-3 lg:py-2 ${paletteClass}`}
+      className={`inline-flex items-center gap-2 rounded-control bg-(--rating-tint) px-2 py-1 max-lg:text-label lg:gap-3 lg:px-3 lg:py-2 ${paletteClass}`}
     >
       {Icon ? <Icon aria-hidden="true" className="size-6 shrink-0" /> : <RecallMeter rating={rating} />}
       <span>

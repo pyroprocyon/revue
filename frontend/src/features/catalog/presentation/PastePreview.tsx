@@ -651,7 +651,7 @@ function EditTextButton({ onClick, disabled }: Readonly<{ onClick: () => void; d
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="pressable -ml-2 inline-flex min-h-target items-center gap-1.5 rounded-full px-2 font-semibold text-accent active:text-accent-strong"
+      className="pressable -ml-2 inline-flex min-h-target items-center gap-2 rounded-full px-2 font-semibold text-accent active:text-accent-strong"
     >
       <ChevronLeft aria-hidden="true" className="size-[1em] shrink-0" />
       Edit text
@@ -823,7 +823,7 @@ function CardRow({ row, number, selection, besideText, highlighted, onOpen }: Re
         aria-labelledby={nameParts.join(' ')}
         onClick={onOpen}
         onKeyDown={selectsForPane ? moveRowSelection : undefined}
-        className="list-row w-full grid-cols-[minmax(0,1fr)_auto] py-2.5 @max-[16rem]/preview:grid-cols-1"
+        className="list-row w-full grid-cols-[minmax(0,1fr)_auto] py-3 @max-[16rem]/preview:grid-cols-1"
       >
         <span className="min-w-0">
           <span id={numberId} className="sr-only">
@@ -856,7 +856,7 @@ function RemovedMediaChip({ id, media }: Readonly<{ id: string; media: RemovedMe
   return (
     <span
       id={id}
-      className="mt-1.5 flex w-fit max-w-full items-start gap-1 rounded-full bg-subtle py-0.5 pr-2.5 pl-1.5 text-caption font-semibold text-muted"
+      className="mt-2 flex w-fit max-w-full items-start gap-1 rounded-full bg-subtle py-0.5 pr-3 pl-2 text-caption font-semibold text-muted"
     >
       <RemovedMediaIcon media={media} />
       {removedMediaText(media).chip}
@@ -940,9 +940,9 @@ function CardEditor({ row, number, cardCount, onClose, onChange, onRemove }: Rea
       <h2 data-preview-heading="" tabIndex={-1} className="mb-4 text-label font-bold text-muted">
         {position}
       </h2>
-      <div className="grid gap-3.5">
+      <div className="grid gap-4">
         {row.removedMedia && (
-          <p className="flex items-start gap-2 rounded-inset bg-subtle px-3 py-2.5 text-label text-ink">
+          <p className="flex items-start gap-2 rounded-inset bg-subtle px-3 py-3 text-label text-ink">
             <RemovedMediaIcon media={row.removedMedia} />
             {removedMediaText(row.removedMedia).note} Check that the card still makes sense.
           </p>
@@ -985,7 +985,7 @@ function CardEditor({ row, number, cardCount, onClose, onChange, onRemove }: Rea
           />
         )}
       </div>
-      <div className="mt-4 flex flex-wrap justify-end gap-2.5 border-t border-line pt-3.5">
+      <div className="mt-4 flex flex-wrap justify-end gap-3 border-t border-line pt-4">
         <button
           type="button"
           onClick={onRemove}

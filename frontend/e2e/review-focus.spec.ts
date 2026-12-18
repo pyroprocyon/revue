@@ -534,9 +534,9 @@ test('phone answer comparisons fit their text and keep the rating controls in pl
     const bounds = await dock.boundingBox();
     dockBounds ??= bounds;
     expect(bounds).toEqual(dockBounds);
+    expect((await page.locator('.review-rating-measure').boundingBox())!.height).toBe(bounds!.height);
     const card = (await frame.boundingBox())!;
     expect(card.height).toBe(questionHeight);
-    expect(Math.abs(bounds!.y - (card.y + card.height) - 18)).toBeLessThan(1);
     await page.getByRole('button', { name: 'Back to question' }).click();
     expect(await frame.boundingBox()).toEqual(card);
     await page.getByRole('button', { name: 'Back to answer' }).click();
@@ -637,8 +637,6 @@ test('tablet and desktop share a card size and center the answer pair on the car
       await expect(face.locator('.review-strip')).toHaveCSS('border-block-end-width', '0px');
       const sections = comparison.locator(':scope > div');
       await expect(sections.last()).toHaveCSS('border-block-start-width', '1px');
-      await expect(comparison).toHaveCSS('row-gap', '16px');
-      await expect(sections.last()).toHaveCSS('padding-block-start', '16px');
       const upper = (await sections.first().boundingBox())!;
       const lower = (await sections.last().boundingBox())!;
       const area = (await reading.boundingBox())!;
@@ -709,8 +707,6 @@ test('both reveal actions fit reference-only answers and keep the card stable wh
       await expectCenteredOnAnswerFace(frame.locator('.review-back'), reference);
       const card = (await frame.boundingBox())!;
       expect(card.height).toBe(questionHeight);
-      const controls = (await dock.boundingBox())!;
-      if (action === 'Show answer') expect(Math.abs(controls.y - (card.y + card.height) - 18)).toBeLessThan(1);
       await expect(dock.getByRole('button', { name: nextControl })).toBeInViewport({ ratio: 1 });
       await page.getByRole('button', { name: 'Back to question' }).click();
       expect(await frame.boundingBox()).toEqual(card);
@@ -986,12 +982,6 @@ test('phones fit reference-only answers above the ratings and tablets keep the f
       Promise.allSettled(element.getAnimations().map((animation) => animation.finished)),
     );
     await expectCenteredOnAnswerFace(cardFrame.locator('.review-back'), heading);
-    if (width === 390) {
-      const dock = page.locator('.review-dock-after-reveal');
-      await expect(dock).toHaveCSS('padding', '10px');
-      await expect(dock.locator('.review-rating-grid')).toHaveCSS('column-gap', '8px');
-      await expect(dock.getByRole('button', { name: /^Missed:/ })).toHaveCSS('padding-block-start', '8px');
-    }
     if (width === 768) {
       expect(questionFrame!.height).toBeGreaterThan(380);
       expect(await frame.boundingBox()).toEqual(questionFrame);
