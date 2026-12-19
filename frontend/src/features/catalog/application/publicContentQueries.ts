@@ -10,7 +10,7 @@ export const publicCatalogRetry = {
 };
 
 export const publicContentKeys = {
-  onboarding: ['onboarding-reviewers'] as const,
+  groups: ['reviewer-groups'] as const,
   subjects: ['published-subjects'] as const,
   topics: ['published-topics'] as const,
   set: (key: string) => ['public-sets', key] as const,
@@ -60,9 +60,9 @@ export function trialConflictsWithPreview(
 
 export function publicContentQueries(reader: PublicContentReader) {
   return {
-    onboardingSetsQuery: queryOptions({
-      queryKey: publicContentKeys.onboarding,
-      queryFn: ({ signal }) => reader.onboarding(signal),
+    reviewerGroupsQuery: queryOptions({
+      queryKey: publicContentKeys.groups,
+      queryFn: ({ signal }) => reader.groups(signal),
       staleTime: 60_000,
       ...publicCatalogRetry,
     }),

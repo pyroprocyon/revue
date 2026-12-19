@@ -28,6 +28,7 @@ export type TrialCards = {
 };
 
 export type PublicSetPage = { items: PublicSet[]; nextCursor: string | null };
+export type ReviewerGroup = { title: string; reviewers: PublicSet[] };
 export type ReviewerSubject = { subject: string; topicCount: number };
 
 /** The server limits concurrent public catalog reads and answers an extra one with 503 and Retry-After: 1. */
@@ -39,7 +40,7 @@ export class PublicCatalogBusy extends Error {
 
 /** Application read port; App supplies its HTTP implementation to the screens. */
 export interface PublicContentReader {
-  onboarding: (signal: AbortSignal) => Promise<PublicSet[]>;
+  groups: (signal: AbortSignal) => Promise<ReviewerGroup[]>;
   topics: (subject: string, search: string, after: string | undefined, signal: AbortSignal) => Promise<PublicSetPage>;
   subjects: (signal: AbortSignal) => Promise<ReviewerSubject[]>;
   sharedSummary: (code: string) => Promise<PublicSet | null>;

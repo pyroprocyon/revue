@@ -3,6 +3,7 @@ package com.revue.content.presentation;
 import com.revue.content.application.PublicSetQueries;
 import com.revue.content.application.PublicSetService;
 import com.revue.content.application.PublicSetSummary;
+import com.revue.content.application.ReviewerGroup;
 import com.revue.content.application.TrialCards;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -69,9 +70,15 @@ class PublicSetController {
         return ok(publicSets.subjects());
     }
 
+    /** Pages opened before the grouped list still read this address, and would replace their list with an error. */
     @GetMapping("/catalog/onboarding")
     ResponseEntity<List<PublicSetSummary>> onboarding() {
-        return ok(publicSets.onboarding());
+        return ok(publicSets.starters());
+    }
+
+    @GetMapping("/catalog/groups")
+    ResponseEntity<List<ReviewerGroup>> groups() {
+        return ok(publicSets.groups());
     }
 
     @GetMapping("/{setKey}")

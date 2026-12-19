@@ -3,6 +3,7 @@ import {
   type TrialCards,
   type PublicContentReader,
   type PublicSet,
+  type ReviewerGroup,
   type ReviewerSubject,
 } from '../application/publicContent';
 import { sameOriginPublicRead, sameOriginRequest } from '../../../shared/http/sameOriginRequest';
@@ -20,9 +21,9 @@ export const httpPublicContent: PublicContentReader = {
     const response = await readCatalog('/api/v1/public-sets/catalog/subjects', signal);
     return response.json() as Promise<ReviewerSubject[]>;
   },
-  async onboarding(signal) {
-    const response = await readCatalog('/api/v1/public-sets/catalog/onboarding', signal);
-    return response.json() as Promise<PublicSet[]>;
+  async groups(signal) {
+    const response = await readCatalog('/api/v1/public-sets/catalog/groups', signal);
+    return response.json() as Promise<ReviewerGroup[]>;
   },
   sharedSummary: (code) =>
     readSummary('shareCode', code, `/api/v1/public-sets/share/${encodeURIComponent(code)}/summary`),

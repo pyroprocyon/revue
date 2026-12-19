@@ -32,7 +32,7 @@ import { LIBRARY_PATH, PUBLISHED_PATH, setSharePath, trialPath } from '../../../
 
 /** One set's preview at /sets/:setKey, the page a classmate's shared link opens. */
 export function SetPage({ preloadTrialPage }: Readonly<{ preloadTrialPage: () => Promise<unknown> }>) {
-  const { publicSetQuery, onboardingSetsQuery } = usePublicContentQueries();
+  const { publicSetQuery, reviewerGroupsQuery } = usePublicContentQueries();
   const { setKey = '', shareCode } = useParams();
   const { fromPublished } = routeState(useLocation());
   const queryClient = useQueryClient();
@@ -45,7 +45,7 @@ export function SetPage({ preloadTrialPage }: Readonly<{ preloadTrialPage: () =>
         ? queryClient
             .getQueriesData<InfiniteData<PublicSetPage>>({ queryKey: publicContentKeys.topics })
             .flatMap(([, catalog]) => catalog?.pages.flatMap((page) => page.items) ?? [])
-        : queryClient.getQueryData(onboardingSetsQuery.queryKey);
+        : queryClient.getQueryData(reviewerGroupsQuery.queryKey)?.flatMap((group) => group.reviewers);
       const match = sets?.find((set) =>
         shareCode === undefined ? set.setKey === setKey : set.shareCode === shareCode,
       );
@@ -158,7 +158,7 @@ function SetDetails({
     <article className="set-detail" data-loading-slot={checkingTrial ? 'trial-availability' : undefined}>
       <header className="set-detail-header">
         <p className="flex items-center gap-2 text-label font-semibold text-saved-set">
-          <ReviewerSubjectIcon subject={publicSet.subject} />
+          <ReviewerSubjectIcon subject={publicSet.subject} setKey={publicSet.setKey} />
           {publicSet.saveAllowed ? 'Reviewer' : 'Practice only'}
         </p>
         <h1 className="public-page-title mt-3 wrap-anywhere">{publicSet.title}</h1>

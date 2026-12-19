@@ -26,14 +26,14 @@ public interface PublicSetQueries {
     record Subject(String subject, long topicCount) {
     }
 
-    /** An active set's key, title, description and the last time its details or cards changed. */
-    record IndexedSet(String setKey, String title, String description, OffsetDateTime lastModified) {
+    /** An active set's key and the last time its details or cards changed. */
+    record IndexedSet(String setKey, OffsetDateTime lastModified) {
     }
 
     /** An active set's preview, its first active cards and the last time its details or cards changed. */
     record Reviewer(Overview overview, TrialCards firstCards, OffsetDateTime lastModified) {
         public IndexedSet indexed() {
-            return new IndexedSet(overview.setKey(), overview.title(), overview.description(), lastModified);
+            return new IndexedSet(overview.setKey(), lastModified);
         }
     }
 

@@ -50,15 +50,15 @@ const STUDY_BENEFITS = [
 export function LandingPage() {
   const { hash } = useLocation();
   const session = usePublicSession();
-  const { onboardingSetsQuery } = usePublicContentQueries();
+  const { reviewerGroupsQuery } = usePublicContentQueries();
   const queryClient = useQueryClient();
 
   useEffect(() => {
     if (session !== 'signed-out') return;
-    void queryClient.query(onboardingSetsQuery).catch(() => {
+    void queryClient.query(reviewerGroupsQuery).catch(() => {
       // The set list owns error feedback when the visitor opens it.
     });
-  }, [queryClient, onboardingSetsQuery, session]);
+  }, [queryClient, reviewerGroupsQuery, session]);
 
   if (session === 'checking' && shouldWaitForSession()) return <SessionCheckScreen />;
   if (hash === '#how-it-works') return <Navigate to={HOW_IT_WORKS_PATH} replace />;

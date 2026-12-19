@@ -63,7 +63,7 @@ class SignedOutReviewerVisitsTests {
 
     private static final String TRIAL = "/api/v1/public-sets/" + KEY + "/demo-cards";
 
-    private static final String ONBOARDING = "/api/v1/public-sets/catalog/onboarding";
+    private static final String REVIEWER_GROUPS = "/api/v1/public-sets/catalog/groups";
 
     private static final String REFRESH_EVENT = "catalog.copy_refresh";
 
@@ -83,8 +83,7 @@ class SignedOutReviewerVisitsTests {
     private AdjustableClock clock;
 
     @Test
-    void reviewerPagesTrialsAndTheOnboardingListNeverWaitForTheDatabaseOnceCopied(CapturedOutput output)
-        throws Exception {
+    void reviewerPagesTrialsAndThePublicListNeverWaitForTheDatabaseOnceCopied(CapturedOutput output) throws Exception {
         loader.load(List.of(reviewer()));
         long id = jdbc.queryForObject("select id from sets where set_key = ?", Long.class, KEY);
         String shareCode = Long.toString(id, 36);
@@ -122,7 +121,7 @@ class SignedOutReviewerVisitsTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.signedIn").value(false));
             mvc.perform(get("/s/zzzzzz")).andExpect(status().isNotFound());
-            mvc.perform(get(ONBOARDING)).andExpect(status().isOk());
+            mvc.perform(get(REVIEWER_GROUPS)).andExpect(status().isOk());
             assertThat(database.refusedConnections()).isZero();
         } finally {
             database.acceptAllConnections();
@@ -139,7 +138,7 @@ class SignedOutReviewerVisitsTests {
         try {
             mvc.perform(get(sharedLink)).andExpect(status().isOk()).andExpect(content().string(containsString(TITLE)));
             mvc.perform(get(TRIAL)).andExpect(status().isOk());
-            mvc.perform(get(ONBOARDING)).andExpect(status().isOk());
+            mvc.perform(get(REVIEWER_GROUPS)).andExpect(status().isOk());
             await().atMost(Duration.ofSeconds(10)).until(() -> refreshes(output) == 3);
             assertThat(database.refusedConnections()).isEqualTo(1);
         } finally {

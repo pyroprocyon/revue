@@ -6,24 +6,34 @@ import {
   Calculator,
   ChartColumn,
   ChartNoAxesCombined,
-  CloudSun,
+  Clock,
+  CloudRainWind,
   CodeXml,
   Cog,
   Dumbbell,
+  Flag,
   FlaskConical,
   Globe,
   GraduationCap,
+  HandCoins,
+  IdCard,
   Landmark,
   Languages,
   Leaf,
+  MessageCircle,
   Microscope,
   Mountain,
+  Music,
   Music2,
   Orbit,
   Palette,
+  Puzzle,
   Scale,
   Stethoscope,
+  TicketPercent,
   UsersRound,
+  Wallet,
+  Whistle,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -60,11 +70,20 @@ const subjectIcons = new Map(
   }),
 );
 
-const onboardingIcons = new Map(
+const reviewerIcons = new Map(
   Object.entries({
-    'tag-ulan-na': <CloudSun size={20} />,
+    'aabot-pa-ba': <Clock size={20} />,
+    'bugtong-bugtong': <Puzzle size={20} />,
+    'gets-mo-ba-ang-gc': <MessageCircle size={20} />,
+    'hulaan-ang-kanta': <Music size={20} />,
+    'ikaw-ang-ref': <Whistle size={20} />,
+    'kasya-ba': <Wallet size={20} />,
+    'magkano-ambag-ko': <HandCoins size={20} />,
+    'may-discount-ka-ba': <IdCard size={20} />,
+    'sulit-ba-yung-promo': <TicketPercent size={20} />,
+    'tag-ulan-na': <CloudRainWind size={20} />,
     'totoo-ba-yan': <Leaf size={20} />,
-    'watawat-at-lupang-hinirang': <Landmark size={20} />,
+    'watawat-at-lupang-hinirang': <Flag size={20} />,
   }),
 );
 
@@ -75,8 +94,8 @@ export function ReviewerSubjectIcon({ subject, setKey }: Readonly<{ subject: str
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, ' ')
       .trim() ?? '';
-  const onboardingIcon = setKey ? onboardingIcons.get(setKey) : undefined;
-  const icon = onboardingIcon ?? subjectIcons.get(key) ?? <BookOpen size={20} />;
+  const reviewerIcon = setKey ? reviewerIcons.get(setKey) : undefined;
+  const icon = reviewerIcon ?? subjectIcons.get(key) ?? <BookOpen size={20} />;
   return (
     <span aria-hidden="true" className="collection-icon saved-set-icon">
       {icon}

@@ -25,15 +25,15 @@ import org.springframework.stereotype.Component;
 
 /**
  * Keeps every active public reviewer's preview and first trial cards in memory, so signed-out visits to a reviewer's
- * page, its trial, the sitemap and the practice list for new visitors read the database at most once per copy
- * lifetime. A new process starts without a copy, so a publication that commits before the deploy shows once the
- * deploy finishes.
+ * page, its trial, the sitemap and the public reviewer list read the database at most once per copy lifetime. A new
+ * process starts without a copy, so a publication that commits before the deploy shows once the deploy finishes.
  *
  * <p>The first visit after the copy is older than its lifetime starts a refresh, with no scheduled job, so nothing
  * reads the database without a visitor. That visit and any during the refresh get the old copy, so none of them waits
  * for a paused database to wake. Until the refresh finishes, a reviewer published, edited, retired or made saveable
- * while the process runs keeps its old page and trial, although the reviewer list, which reads the database, already
- * shows the change. Without a copy, or with a zero lifetime, the visit itself reads the database.
+ * while the process runs keeps its old page, trial and place on the public list, although the signed-in catalog, which
+ * reads the database, already shows the change. Without a copy, or with a zero lifetime, the visit itself reads the
+ * database.
  */
 @Component
 class PublicReviewerCopy implements PublicReviewers {

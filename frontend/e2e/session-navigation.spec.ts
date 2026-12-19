@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect, moveClockPastSessionReuse } from './fixtures';
-import { historyCards, historySet } from '../src/test/fixtures';
+import { historyCards, reviewerGroups } from '../src/test/fixtures';
 import { SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
 
 test('Today redirects after one account check and rechecks sign-in on reload', async ({ page, pilot }) => {
@@ -266,7 +266,7 @@ test('a remembered session can open reviewers from Home while the session check 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript((key) => localStorage.setItem(key, 'true'), SIGNED_IN_HINT_KEY);
   const release = await delaySession(page, false);
-  await page.route('**/api/v1/public-sets/catalog/onboarding', (route) => route.fulfill({ json: [historySet] }));
+  await page.route('**/api/v1/public-sets/catalog/groups', (route) => route.fulfill({ json: reviewerGroups }));
   try {
     await page.goto('/');
     const browse = page.getByRole('link', { name: 'Browse reviewers' });

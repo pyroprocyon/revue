@@ -1,8 +1,11 @@
 package com.revue.content.application;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
@@ -11,7 +14,8 @@ import org.springframework.stereotype.Service;
 public class PublicSetService {
     public static final int TRIAL_CARD_COUNT = 5;
     private static final Pattern SHARE_CODE = Pattern.compile("[0-9a-z]{1,13}");
-    private static final List<String> ONBOARDING_KEYS = List
+    private static final String STARTER_GROUP = "Start here";
+    private static final List<String> STARTER_KEYS = List
         .of("tag-ulan-na", "totoo-ba-yan", "watawat-at-lupang-hinirang");
     private final PublicSetQueries queries;
     private final PublicReviewers reviewers;
@@ -52,14 +56,38 @@ public class PublicSetService {
         return reviewers.indexedSets();
     }
 
-    /** Lists the practice reviewers new visitors start with from the reviewer copy, as their pages are. */
-    public List<PublicSetSummary> onboarding() {
+    public List<ReviewerGroup> groups() {
+        var starterOrNot = reviewers.reviewers()
+            .stream()
+            .map(PublicSetQueries.Reviewer::overview)
+            .collect(Collectors.partitioningBy(PublicSetService::isStarter));
+        var bySubject = starterOrNot.get(false)
+            .stream()
+            .collect(Collectors.groupingBy(PublicSetQueries.Overview::subject, TreeMap::new, Collectors.toList()));
+        var groups = new ArrayList<ReviewerGroup>();
+        var starters = starterOrNot.get(true);
+        if (!starters.isEmpty()) {
+            groups.add(groupOf(STARTER_GROUP, starters));
+        }
+        bySubject.forEach((subject, sets) -> groups.add(groupOf(subject, sets)));
+        return List.copyOf(groups);
+    }
+
+    public List<PublicSetSummary> starters() {
         return reviewers.reviewers()
             .stream()
             .map(PublicSetQueries.Reviewer::overview)
-            .filter(overview -> !overview.saveAllowed() && ONBOARDING_KEYS.contains(overview.setKey()))
+            .filter(PublicSetService::isStarter)
             .map(PublicSetService::summaryOf)
             .toList();
+    }
+
+    private static boolean isStarter(PublicSetQueries.Overview set) {
+        return !set.saveAllowed() && STARTER_KEYS.contains(set.setKey());
+    }
+
+    private static ReviewerGroup groupOf(String title, List<PublicSetQueries.Overview> sets) {
+        return new ReviewerGroup(title, sets.stream().map(PublicSetService::summaryOf).toList());
     }
 
     public Optional<PublicSetSummary.Preview> summary(String setKey) {
