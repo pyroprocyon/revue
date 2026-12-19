@@ -10,7 +10,6 @@ export const publicFiles = new Set([
   'manifest.json',
   'fonts/inter-LICENSE.txt',
   'icons/apple-touch-icon.png',
-  'icons/favicon-16.png',
   'icons/favicon-32.png',
   'icons/revue-192.png',
   'icons/revue-512.png',

@@ -67,16 +67,13 @@ test('launcher metadata and icons are public and a signed-out launch preserves T
   await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Ftoday$/);
 });
 
-test('browser tabs show the heart without a tile, at an address that changes with the icon', async ({
-  page,
-  request,
-}) => {
+test('browser tabs get the sharp heart first, at an address that changes with the icon', async ({ page, request }) => {
   await page.goto('/help');
   const heart = await request.get('/favicon.svg').then((response) => response.text());
   const icons = await page
     .locator('link[rel=icon]')
     .evaluateAll((links) => links.map((link) => [link.getAttribute('sizes')!, link.getAttribute('href')!]));
-  expect(icons.map(([sizes]) => sizes)).toEqual(['16x16', '32x32', 'any']);
+  expect(icons.map(([sizes]) => sizes)).toEqual(['any', '32x32']);
   for (const [sizes, href] of icons) {
     const response = await request.get(href);
     expect(response.ok()).toBe(true);

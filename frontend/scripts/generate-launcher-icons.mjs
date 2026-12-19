@@ -4,7 +4,7 @@ import { Resvg } from '@resvg/resvg-js';
 const publicDir = new URL('../public/', import.meta.url);
 const mark = readFileSync(new URL('favicon.svg', publicDir), 'utf8');
 const outputDir = new URL('icons/', publicDir);
-const faviconSizes = [16, 32];
+const legacyFaviconSizes = [16, 32];
 rmSync(outputDir, { recursive: true, force: true });
 mkdirSync(outputDir, { recursive: true });
 
@@ -71,13 +71,13 @@ function renderPng(svg, size) {
 function legacyFavicon(svg) {
   const headerLength = 6;
   const entryLength = 16;
-  const directory = Buffer.alloc(headerLength + faviconSizes.length * entryLength);
+  const directory = Buffer.alloc(headerLength + legacyFaviconSizes.length * entryLength);
   // In an ICO directory, type 1 means icon and each entry points to its encoded image.
   directory.writeUInt16LE(1, 2);
-  directory.writeUInt16LE(faviconSizes.length, 4);
+  directory.writeUInt16LE(legacyFaviconSizes.length, 4);
   const images = [];
   let imageOffset = directory.length;
-  for (const [index, size] of faviconSizes.entries()) {
+  for (const [index, size] of legacyFaviconSizes.entries()) {
     const png = renderPng(svg, size);
     const entry = headerLength + index * entryLength;
     directory[entry] = size;
@@ -94,9 +94,7 @@ function legacyFavicon(svg) {
 
 writeFileSync(new URL('favicon.ico', publicDir), legacyFavicon(mark));
 
-for (const size of faviconSizes) {
-  writeFileSync(new URL(`favicon-${size}.png`, outputDir), renderPng(mark, size));
-}
+writeFileSync(new URL('favicon-32.png', outputDir), renderPng(mark, 32));
 
 // The maskable artwork fits inside the centered safe circle with a radius of 40% of the icon width.
 const icons = [
