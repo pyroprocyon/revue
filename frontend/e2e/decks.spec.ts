@@ -1893,6 +1893,55 @@ test('a restored card returns to Deck cards when both Undo responses are lost', 
   expect(replies).toBe(2);
 });
 
+test('a failed card restore stays on screen until the learner opens Recently deleted', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await registerDeckLearner(page, pilot.origin);
+  const question = 'What is a mineral?';
+  await createDeckWithCard(page, 'Geology', question, 'A naturally occurring solid.');
+  await page.clock.install();
+  await page.locator('[data-card-row]').filter({ hasText: question }).click();
+  await page.getByRole('dialog', { name: question }).getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('region', { name: 'Delete card?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.route('**/api/v1/decks/*/cards/deletions/*/undo', (route) => route.abort());
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+
+  const failure = page.locator('.revue-toast').filter({ hasText: 'Couldn’t confirm the restore.' });
+  await expect(failure).toBeVisible();
+  await page.clock.runFor(60_000);
+  await failure.getByRole('button', { name: 'Open', exact: true }).click();
+
+  await expect(page.getByRole('heading', { name: 'Recently deleted', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Restore ${question}`, exact: true })).toBeVisible();
+  await expect(failure).toHaveCount(0);
+});
+
+test('a failed deck restore stays on screen across pages until the learner opens Recently deleted', async ({
+  page,
+  pilot,
+}) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await registerDeckLearner(page, pilot.origin);
+  await createDeckWithCard(page, 'Geology', 'What is a mineral?', 'A naturally occurring solid.');
+  await page.goto('/library');
+  await page.clock.install();
+  await page.getByRole('button', { name: 'More actions for Geology' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.route('**/api/v1/decks/deletions/*/undo', (route) => route.fulfill({ status: 410 }));
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+
+  const failure = page.locator('.revue-toast').filter({ hasText: 'The Undo window has ended.' });
+  await expect(failure).toBeVisible();
+  await page.clock.runFor(60_000);
+  await page.getByRole('navigation', { name: 'Your workspace' }).getByRole('link', { name: 'Today' }).click();
+  await expect(page).toHaveURL(/\/today$/);
+  await failure.getByRole('button', { name: 'Open', exact: true }).click();
+
+  await expect(page.getByRole('heading', { name: 'Recently deleted', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Restore Geology', exact: true })).toBeVisible();
+  await expect(failure).toHaveCount(0);
+});
+
 test('Library refreshes when a partial restore reply is lost and its retry is expired', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   await page.clock.setFixedTime(new Date());
@@ -2537,7 +2586,10 @@ test('a failed deck Undo download keeps the current review answer and offers rec
     } finally {
       failChunk();
     }
-    const recovery = review.getByRole('button', { name: 'Open Recently deleted' });
+    const recovery = review
+      .locator('.revue-toast')
+      .filter({ hasText: 'Couldn’t load Undo.' })
+      .getByRole('button', { name: 'Open', exact: true });
     await expect(recovery).toBeVisible();
     await expect(draft).toHaveValue('An answer I want to keep.');
     await recovery.click();

@@ -27,9 +27,10 @@ export function DeckUndoFeedback({ username }: Readonly<{ username: string }>) {
   const result = useUndoNotices(hasRecovery);
   const failed = hasRecovery && result !== undefined && 'error' in result;
   useToastFeedback('warning', failed && pathname !== RECENTLY_DELETED_PATH ? 'Couldn’t load Undo.' : null, {
+    detail: 'Check Recently deleted.',
     keepVisible: true,
     action: {
-      label: 'Open Recently deleted',
+      label: 'Open',
       run: () => void navigate(RECENTLY_DELETED_PATH),
     },
   });

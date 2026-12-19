@@ -15,6 +15,7 @@ export function showCardDeletionToast(
   gateway: DeckGateway,
   username: string,
   deletion: CardDeletion,
+  openRecentlyDeleted: () => void,
   recovery?: RecoveryRestoreOptions,
 ) {
   const now = Date.now();
@@ -37,22 +38,30 @@ export function showCardDeletionToast(
     notice.update({ tone: 'pending', title: cardCount === 1 ? 'Restoring card…' : 'Restoring cards…' });
     try {
       const restored = await restoreDeletedCards(client, gateway, username, deckId, requestId, recovery);
-      if (restored) {
-        notice.update(cardRestorationNotice(restored.cardCount));
-      } else {
+      if (!restored) {
         notice.dismiss();
+        return;
       }
+      const result = cardRestorationNotice(restored.cardCount);
+      if (result.tone === 'warning') showFailure(result.title);
+      else notice.update(result);
     } catch (error) {
       if (sessionSnapshot() !== session) {
         notice.dismiss();
         return;
       }
       const expired = error instanceof DeckFailure && error.reason === 'undo-expired';
-      notice.update({
-        tone: 'warning',
-        title: expired ? 'The 24-hour recovery window has ended.' : 'Couldn’t confirm the restore.',
-        detail: expired ? undefined : 'Check Recently deleted in Library.',
-      });
+      showFailure(expired ? 'The Undo window has ended.' : 'Couldn’t confirm the restore.');
     }
+  }
+
+  function showFailure(title: string) {
+    notice.update({
+      tone: 'warning',
+      title,
+      detail: 'Check Recently deleted.',
+      keepVisible: true,
+      action: { label: 'Open', run: openRecentlyDeleted },
+    });
   }
 }
