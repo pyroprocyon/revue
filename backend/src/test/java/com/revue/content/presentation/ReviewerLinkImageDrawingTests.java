@@ -94,12 +94,12 @@ class ReviewerLinkImageDrawingTests {
         String gradient = "id=\"%s\" gradientUnits=\"userSpaceOnUse\" x1=\"%s\" y1=\"%s\" x2=\"%s\" y2=\"%s\">"
             .formatted(
                 gradientId,
-                petal.gradientTopX(),
-                ReviewerLinkImageDrawing.PETAL_GRADIENT_TOP,
-                petal.gradientBottomX(),
-                ReviewerLinkImageDrawing.PETAL_GRADIENT_BOTTOM);
+                petal.gradientStart().x,
+                petal.gradientStart().y,
+                petal.gradientEnd().x,
+                petal.gradientEnd().y);
         String stops = "<stop offset=\"0\" stop-color=\"#%06x\" /><stop offset=\"1\" stop-color=\"#%06x\" />"
-            .formatted(petal.top().getRGB() & 0xFFFFFF, petal.bottom().getRGB() & 0xFFFFFF);
+            .formatted(petal.startColor().getRGB() & 0xFFFFFF, petal.endColor().getRGB() & 0xFFFFFF);
         String path = "d=\"%s\" fill=\"url(#%s)\" transform=\"rotate(%.0f %s 17.9185)\""
             .formatted(petal.path(), gradientId, petal.degrees(), petal.pivotX());
         return new String[] {gradient + stops, path};

@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
 class ReviewerLinkImages {
     private static final Logger LOG = LoggerFactory.getLogger(ReviewerLinkImages.class);
     /** Change this with the drawing, because crawlers keep the picture at an image address for a year. */
-    private static final String DESIGN_REVISION = "2";
+    private static final String DESIGN_REVISION = "3";
     private static final int VERSION_LENGTH = 16;
     private static final int KEPT_IMAGES = 64;
     private static final Duration DRAW_WAIT = Duration.ofSeconds(5);

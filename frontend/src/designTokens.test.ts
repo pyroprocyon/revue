@@ -69,7 +69,6 @@ const OWN_COLORS: Record<string, number> = {
   './features/study/presentation/review-result.css': 1,
   './features/study/presentation/study-page.css': 1,
   './index.css': 32,
-  './shared/ui/BrandMark.tsx': 4,
   './shared/ui/appearance.ts': 2,
   './shared/ui/public-page.css': 10,
   './shared/ui/surface-finishes.css': 55,

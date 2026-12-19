@@ -3,6 +3,14 @@ import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { BrandMark } from './BrandMark';
 
+const lightTheme = readFileSync('src/theme.css', 'utf8').split('@variant dark')[0];
+
+/** The header reads its colors from the theme. The icons always use the light ones. */
+function stopColor(stop: Element) {
+  const [, name] = /^\[stop-color:var\((--[\w-]+)\)\]$/.exec(stop.getAttribute('class') ?? '') ?? [];
+  return name ? new RegExp(`${name}: (#[\\da-f]{6});`).exec(lightTheme)?.[1] : stop.getAttribute('stop-color');
+}
+
 function artwork(svg: Element) {
   return Array.from(svg.querySelectorAll('path'), (path) => {
     const gradientId = /^url\(#(.+)\)$/.exec(path.getAttribute('fill') ?? '')?.[1] ?? '';
@@ -11,10 +19,7 @@ function artwork(svg: Element) {
       shape: path.getAttribute('d'),
       transform: path.getAttribute('transform'),
       line: ['gradientUnits', 'x1', 'y1', 'x2', 'y2'].map((name) => gradient?.getAttribute(name)),
-      stops: Array.from(gradient?.children ?? [], (stop) => [
-        stop.getAttribute('offset'),
-        stop.getAttribute('stop-color'),
-      ]),
+      stops: Array.from(gradient?.children ?? [], (stop) => [stop.getAttribute('offset'), stopColor(stop)]),
     };
   });
 }
