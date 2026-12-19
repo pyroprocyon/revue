@@ -44,22 +44,19 @@ function cssGradientLine(origin, side) {
   return `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" gradientUnits="userSpaceOnUse"`;
 }
 
-function glassIcon({ size, extent, rounded, tileInset = 0 }) {
+function glassIcon({ size, extent, rounded }) {
   const markSide = viewBoxSide * extent;
   const markInset = (viewBoxSide - markSide) / 2;
-  const tileSide = viewBoxSide - 2 * tileInset;
   const stops = tile.gradientStops.map(({ offset, color }) => `<stop offset="${offset}" stop-color="${color}"/>`);
-  const ringInset = tileInset + ringWidth / 2;
+  const ringInset = ringWidth / 2;
   const ring = rounded
     ? `<path d="${squirclePath(ringInset, viewBoxSide - 2 * ringInset)}" fill="none"
       stroke="${tile.ring.color}" stroke-opacity="${tile.ring.opacity}" stroke-width="${ringWidth}"/>`
     : '';
-  const outline = rounded
-    ? squirclePath(tileInset, tileSide)
-    : `M${tileInset} ${tileInset} h${tileSide} v${tileSide} h-${tileSide} Z`;
+  const outline = rounded ? squirclePath(0, viewBoxSide) : `M0 0 h${viewBoxSide} v${viewBoxSide} h-${viewBoxSide} Z`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${viewBoxSide} ${viewBoxSide}">
     <defs>
-      <linearGradient id="tile" ${cssGradientLine(tileInset, tileSide)}>${stops.join('')}</linearGradient>
+      <linearGradient id="tile" ${cssGradientLine(0, viewBoxSide)}>${stops.join('')}</linearGradient>
     </defs>
     <path d="${outline}" fill="url(#tile)"/>
     ${ring}
@@ -97,10 +94,8 @@ function legacyFavicon(svg) {
 
 writeFileSync(new URL('favicon.ico', publicDir), legacyFavicon(mark));
 
-const tabIcon = glassIcon({ size: 32, extent: 5 / 6, rounded: true, tileInset: 1 });
-writeFileSync(new URL('favicon-glass.svg', outputDir), tabIcon);
 for (const size of faviconSizes) {
-  writeFileSync(new URL(`favicon-${size}.png`, outputDir), renderPng(tabIcon, size));
+  writeFileSync(new URL(`favicon-${size}.png`, outputDir), renderPng(mark, size));
 }
 
 // The maskable artwork fits inside the centered safe circle with a radius of 40% of the icon width.

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { minifySync } from 'rolldown/utils';
@@ -17,6 +19,19 @@ function appearanceStartup(): Plugin {
     transformIndexHtml(html) {
       if (!html.includes(APPEARANCE_MARKER)) throw new Error('index.html has no appearance marker');
       return html.replace(APPEARANCE_MARKER, () => `<script>${code}</script>`);
+    },
+  };
+}
+
+// Browsers keep a tab icon by its address and may not check it again, so a changed icon needs a new address.
+function iconAddresses(): Plugin {
+  return {
+    name: 'icon-addresses',
+    transformIndexHtml(html) {
+      return html.replace(/(<link rel="(?:icon|apple-touch-icon)"[^>]* href=")([^"]+)/g, (_, start, path) => {
+        const icon = readFileSync(new URL(`./public${path}`, import.meta.url));
+        return `${start}${path}?v=${createHash('sha256').update(icon).digest('hex').slice(0, 12)}`;
+      });
     },
   };
 }
@@ -59,7 +74,7 @@ export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, '.', 'API_PROXY_');
   const backend = env.API_PROXY_TARGET || 'http://127.0.0.1:8080';
   return {
-    plugins: [react(), tailwindcss(), appearanceStartup()],
+    plugins: [react(), tailwindcss(), appearanceStartup(), iconAddresses()],
     resolve:
       command !== 'build'
         ? undefined
