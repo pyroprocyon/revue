@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { historyCards, historySet, natureSet } from '../../../test/fixtures';
+import { historyCards, historySet, reviewerGroups } from '../../../test/fixtures';
 import { jsonResponse, renderApp, stubFetch } from '../../../test/renderApp';
 import { publicContentKeys } from '../application/publicContentQueries';
 
@@ -54,8 +54,8 @@ describe('Set preview', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn((path: string) =>
-        path === '/api/v1/public-sets/catalog/onboarding'
-          ? Promise.resolve(jsonResponse(200, [historySet, natureSet]))
+        path === '/api/v1/public-sets/catalog/groups'
+          ? Promise.resolve(jsonResponse(200, reviewerGroups))
           : new Promise(() => {}),
       ),
     );

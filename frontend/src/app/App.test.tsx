@@ -153,7 +153,7 @@ describe('App', () => {
     renderApp('/');
 
     await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith('/api/v1/public-sets/catalog/onboarding', expect.anything()),
+      expect(fetchMock).toHaveBeenCalledWith('/api/v1/public-sets/catalog/groups', expect.anything()),
     );
   });
 

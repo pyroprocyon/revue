@@ -6,13 +6,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.revue.content.application.LinkTeaser;
-import com.revue.content.application.PublicSetQueries;
 import com.revue.content.application.PublicSetService;
 import com.revue.content.application.PublicSetSummary;
+import com.revue.content.application.ReviewerGroup;
 import com.revue.shared.presentation.BrowserRoutes;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLTransientConnectionException;
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Semaphore;
@@ -42,6 +41,17 @@ class SearchPageFilterTests {
         "Who led the Battle of Mactan?",
         TEASER);
 
+    private static final PublicSetSummary BUDGET = new PublicSetSummary(
+        "kasya-ba",
+        "Kasya Ba?",
+        "May ₱70 ka.",
+        "Revue",
+        "Practical Math",
+        5,
+        true,
+        "b",
+        true);
+
     private final PublicSetService catalog = mock(PublicSetService.class);
     private final Semaphore permits = new Semaphore(1);
     private final ReviewerLinkImages images = new ReviewerLinkImages();
@@ -49,13 +59,10 @@ class SearchPageFilterTests {
     @Test
     void eachSearchPageNamesItsOwnTitleAndCanonicalAddress() throws Exception {
         when(catalog.summary("philippine-history")).thenReturn(Optional.of(HISTORY));
-        when(catalog.indexedSets()).thenReturn(
+        when(catalog.groups()).thenReturn(
             List.of(
-                new PublicSetQueries.IndexedSet(
-                    "philippine-history",
-                    "Philippine History",
-                    "Five moments every Filipino student meets in class.",
-                    OffsetDateTime.parse("2026-12-08T00:00:00Z"))));
+                new ReviewerGroup("Start here", List.of(HISTORY.summary())),
+                new ReviewerGroup("Practical Math", List.of(BUDGET))));
         var filter = appFilter();
 
         var home = send(filter, "/");
@@ -78,10 +85,15 @@ class SearchPageFilterTests {
                 "<link rel=\"canonical\" href=\"https://revuetayo.com/sets\" />",
                 "<meta property=\"og:image\" content=\"https://revuetayo.com/icons/revue-share.png\" />",
                 "<meta property=\"og:image:alt\" content=\"Revue logo\" />")
-            .contains(
-                "<main class=\"crawler-text\">",
-                "<li><a href=\"/sets/philippine-history\">Philippine History</a>"
-                    + "<p>Five moments every Filipino student meets in class.</p></li>")
+            .contains("<main class=\"crawler-text\">", """
+                <h2>Start here</h2>
+                <ul>
+                <li><a href="/sets/philippine-history">Philippine History</a>\
+                <p>Five moments every Filipino student meets in class.</p></li>
+                </ul>
+                <h2>Practical Math</h2>
+                <ul>
+                <li><a href="/sets/kasya-ba">Kasya Ba?</a>""")
             .doesNotContain("Revue test build");
 
         var preview = send(filter, "/sets/philippine-history");
@@ -104,6 +116,22 @@ class SearchPageFilterTests {
                 "<h2>Sample question</h2>\n<p>Who led the Battle of Mactan?</p>",
                 "<a href=\"/sets/philippine-history/try\">Try 5 cards</a>",
                 "<a href=\"/sets\">All reviewers</a>");
+    }
+
+    @Test
+    void singleReviewerGroupNeedsNoTitleForCrawlers() throws Exception {
+        when(catalog.groups()).thenReturn(List.of(new ReviewerGroup("Practical Math", List.of(BUDGET))));
+
+        assertThat(send(appFilter(), "/sets").getContentAsString()).contains("<a href=\"/sets/kasya-ba\">Kasya Ba?</a>")
+            .doesNotContain("<h2>");
+    }
+
+    @Test
+    void anEmptyReviewerListPromisesCrawlersNothing() throws Exception {
+        when(catalog.groups()).thenReturn(List.of());
+
+        assertThat(send(appFilter(), "/sets").getContentAsString()).contains("<title>Reviewers · Revue</title>")
+            .doesNotContain("crawler-text");
     }
 
     @Test

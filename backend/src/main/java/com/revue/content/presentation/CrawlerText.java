@@ -4,7 +4,9 @@ import static com.revue.content.presentation.PageMetadata.escape;
 
 import com.revue.content.application.PublicSetService;
 import com.revue.content.application.PublicSetSummary;
+import com.revue.content.application.ReviewerGroup;
 import java.util.List;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -25,9 +27,6 @@ final class CrawlerText {
     private static final String END = "</main>";
 
     private CrawlerText() {
-    }
-
-    record SetLink(String title, String description, String path) {
     }
 
     private record Benefit(String title, String description) {
@@ -55,19 +54,26 @@ final class CrawlerText {
             .toString();
     }
 
-    static String setList(List<SetLink> sets) {
+    static String setList(List<ReviewerGroup> groups, Function<PublicSetSummary, String> previewPath) {
         var html = new StringBuilder(START).append(element("h1", SET_LIST_HEADING))
             .append('\n')
             .append(element("p", SET_LIST_LEAD))
-            .append('\n')
-            .append("<ul>\n");
-        for (var set : sets) {
-            html.append("<li>")
-                .append(link(set.path(), set.title()))
-                .append(element("p", set.description()))
-                .append("</li>\n");
+            .append('\n');
+        boolean showsGroupTitles = groups.size() > 1;
+        for (var group : groups) {
+            if (showsGroupTitles) {
+                html.append(element("h2", group.title())).append('\n');
+            }
+            html.append("<ul>\n");
+            for (var set : group.reviewers()) {
+                html.append("<li>")
+                    .append(link(previewPath.apply(set), set.title()))
+                    .append(element("p", set.description()))
+                    .append("</li>\n");
+            }
+            html.append("</ul>\n");
         }
-        return html.append("</ul>\n").append(END).toString();
+        return html.append(END).toString();
     }
 
     static String setPage(PublicSetSummary.Preview preview, @Nullable String trialPath, String setListPath) {

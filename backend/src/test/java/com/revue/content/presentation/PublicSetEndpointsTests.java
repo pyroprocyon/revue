@@ -163,27 +163,41 @@ class PublicSetEndpointsTests {
     }
 
     @Test
-    void theOnboardingListReturnsOnlyTheThreePracticeReviewers() throws Exception {
+    void thePublicListStartsWithThePracticeReviewersThenGroupsEveryOtherOneBySubject() throws Exception {
         loader.load(
             List.of(
                 set("watawat-at-lupang-hinirang", "Watawat at Lupang Hinirang", cards("history-card")),
                 set("totoo-ba-yan", "Totoo Ba Yan?", cards("nature-card")),
                 set("tag-ulan-na", "Tag-ulan Na", cards("weather-card")),
-                set("extra-practice", "Extra practice", cards("extra-card")),
-                set("published-topic", "Published topic", cards("onboarding-excluded-card"))));
-        jdbc.update("update sets set save_allowed = true where set_key = 'published-topic'");
+                set("kasya-ba", "Kasya Ba?", cards("budget-card")),
+                set("aabot-pa-ba", "Aabot Pa Ba?", cards("time-card")),
+                set("bugtong", "Bugtong", cards("riddle-card"))));
+        jdbc.update("update sets set save_allowed = true, subject = 'Practical Math' where set_key like '%-ba'");
+        jdbc.update("update sets set save_allowed = true, subject = 'Pinoy Tambayan' where set_key = 'bugtong'");
 
+        mvc.perform(get(PUBLIC_SETS + "/catalog/groups"))
+            .andExpect(status().isOk())
+            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+            .andExpect(jsonPath("$[*].title", contains("Start here", "Pinoy Tambayan", "Practical Math")))
+            .andExpect(
+                jsonPath(
+                    "$[0].reviewers[*].setKey",
+                    contains("tag-ulan-na", "totoo-ba-yan", "watawat-at-lupang-hinirang")))
+            .andExpect(jsonPath("$[1].reviewers[*].setKey", contains("bugtong")))
+            .andExpect(jsonPath("$[2].reviewers[*].setKey", contains("aabot-pa-ba", "kasya-ba")))
+            .andExpect(jsonPath("$[2].reviewers[0].title").value("Aabot Pa Ba?"))
+            .andExpect(jsonPath("$[2].reviewers[0].cardCount").value(1));
         mvc.perform(get(PUBLIC_SETS + "/catalog/onboarding"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[*].setKey", contains("tag-ulan-na", "totoo-ba-yan", "watawat-at-lupang-hinirang")))
-            .andExpect(jsonPath("$[0].title").value("Tag-ulan Na"))
-            .andExpect(jsonPath("$[0].cardCount").value(1));
+            .andExpect(jsonPath("$[*].setKey", contains("tag-ulan-na", "totoo-ba-yan", "watawat-at-lupang-hinirang")));
 
         jdbc.update("update sets set save_allowed = true where set_key = 'totoo-ba-yan'");
-        jdbc.update("update sets set retired_at = now() where set_key = 'tag-ulan-na'");
-        mvc.perform(get(PUBLIC_SETS + "/catalog/onboarding"))
+        jdbc.update("update sets set retired_at = now() where set_key in ('tag-ulan-na', 'bugtong')");
+        mvc.perform(get(PUBLIC_SETS + "/catalog/groups"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[*].setKey", contains("watawat-at-lupang-hinirang")));
+            .andExpect(jsonPath("$[*].title", contains("Start here", "Practical Math", "Science")))
+            .andExpect(jsonPath("$[0].reviewers[*].setKey", contains("watawat-at-lupang-hinirang")))
+            .andExpect(jsonPath("$[2].reviewers[*].setKey", contains("totoo-ba-yan")));
     }
 
     @Test

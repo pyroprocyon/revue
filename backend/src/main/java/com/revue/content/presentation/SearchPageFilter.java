@@ -1,9 +1,9 @@
 package com.revue.content.presentation;
 
 import com.revue.content.application.LinkTeaser;
-import com.revue.content.application.PublicSetQueries;
 import com.revue.content.application.PublicSetService;
 import com.revue.content.application.PublicSetSummary;
+import com.revue.content.application.ReviewerGroup;
 import com.revue.shared.presentation.AcceptedEncodings;
 import com.revue.shared.presentation.BrowserRoutes;
 import jakarta.servlet.FilterChain;
@@ -149,18 +149,17 @@ class SearchPageFilter extends OncePerRequestFilter {
     }
 
     private Page setListPage() {
-        String crawlerText = tryReadCatalog(publicSets::indexedSets).map(this::setListText).orElse("");
+        String crawlerText = tryReadCatalog(publicSets::groups).filter(groups -> !groups.isEmpty())
+            .map(this::setListText)
+            .orElse("");
         return new Page(
             HttpServletResponse.SC_OK,
             Map.of(HttpHeaders.CACHE_CONTROL, NO_CACHE),
             document.render(setListMetadata, crawlerText));
     }
 
-    private String setListText(List<PublicSetQueries.IndexedSet> sets) {
-        var links = sets.stream()
-            .map(set -> new CrawlerText.SetLink(set.title(), set.description(), previewPath(set.setKey())))
-            .toList();
-        return CrawlerText.setList(links);
+    private String setListText(List<ReviewerGroup> groups) {
+        return CrawlerText.setList(groups, set -> previewPath(set.setKey()));
     }
 
     private Optional<Page> setPage(BrowserRoutes.Match route, boolean shortLink) {

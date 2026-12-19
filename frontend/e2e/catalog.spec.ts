@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 import type { PublicSet } from '../src/features/catalog/application/publicContent';
-import { historyCards, historySet, natureSet } from '../src/test/fixtures';
+import { historyCards, historySet, natureSet, reviewerGroups } from '../src/test/fixtures';
 
 function holdResponse() {
   let release!: () => void;
@@ -90,36 +90,43 @@ test('a fresh reviewer link uses its published summary once', async ({ page, pil
 
 const desktopWithStudyBenefits = { width: 1440, height: 900 };
 
-test("the home page's crawler text says only what the landing page shows", async ({ page }) => {
-  const firstResponse = await (await page.request.get('/')).text();
-  const crawlerText = /<main class="crawler-text">[\s\S]*?<\/main>/.exec(firstResponse)?.[0] ?? '';
-  const { phrases, links } = await page.evaluate((html) => {
-    const body = new DOMParser().parseFromString(html, 'text/html').body;
-    const hasOwnText = (element: Element) =>
-      [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
-    const elements = [...body.querySelectorAll('*')].filter(hasOwnText);
-    return {
-      phrases: elements
-        .filter((element) => element.tagName !== 'A')
-        .map((element) => element.textContent?.trim() ?? ''),
-      links: elements
-        .filter((element) => element.tagName === 'A')
-        .map((link) => ({ label: link.textContent?.trim() ?? '', href: link.getAttribute('href') ?? '' })),
-    };
-  }, crawlerText);
-  expect(phrases).toContain('Get that ‘I know this’ feeling.');
-  expect(links.map(({ label }) => label)).toContain('Start studying');
+for (const { path, phrase: expectedPhrase } of [
+  { path: '/', phrase: 'Get that ‘I know this’ feeling.' },
+  { path: '/sets', phrase: 'Start here' },
+]) {
+  test(`the crawler text at ${path} says only what the page shows`, async ({ page }) => {
+    const firstResponse = await (await page.request.get(path)).text();
+    const crawlerText = /<main class="crawler-text">[\s\S]*?<\/main>/.exec(firstResponse)?.[0] ?? '';
+    const { phrases, links } = await page.evaluate((html) => {
+      const body = new DOMParser().parseFromString(html, 'text/html').body;
+      const hasOwnText = (element: Element) =>
+        [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+      const elements = [...body.querySelectorAll('*')].filter(hasOwnText);
+      return {
+        phrases: elements
+          .filter((element) => element.tagName !== 'A')
+          .map((element) => element.textContent?.trim() ?? ''),
+        links: elements
+          .filter((element) => element.tagName === 'A')
+          .map((link) => ({ label: link.textContent?.trim() ?? '', href: link.getAttribute('href') ?? '' })),
+      };
+    }, crawlerText);
+    expect(phrases).toContain(expectedPhrase);
+    expect(links).not.toHaveLength(0);
 
-  await page.setViewportSize(desktopWithStudyBenefits);
-  await page.goto('/');
-  await expect(page.locator('.crawler-text')).toHaveCount(0);
-  for (const phrase of phrases) {
-    await expect(page.getByText(phrase, { exact: true }).filter({ visible: true }).first(), phrase).toBeVisible();
-  }
-  for (const { label, href } of links) {
-    await expect(page.getByRole('link', { name: label, exact: true }).first(), label).toHaveAttribute('href', href);
-  }
-});
+    await page.setViewportSize(desktopWithStudyBenefits);
+    await page.goto(path);
+    await expect(page.locator('.crawler-text')).toHaveCount(0);
+    for (const phrase of phrases) {
+      await expect(page.getByText(phrase, { exact: true }).filter({ visible: true }).first(), phrase).toBeVisible();
+    }
+    for (const { label, href } of links) {
+      const insideLink = page.locator(`a[href="${href}"], a[href="${href}"] *`);
+      const linkLabel = page.getByText(label, { exact: true }).and(insideLink).filter({ visible: true });
+      await expect(linkLabel.first(), label).toBeVisible();
+    }
+  });
+}
 
 test('in-app navigation names the tab after the open page and drops the first page canonical link', async ({
   page,
@@ -245,7 +252,7 @@ for (const [method, notification] of [
           document.documentElement.dataset.sessionChange = 'held';
         });
       });
-      await page.route('**/api/v1/public-sets/catalog/onboarding', (route) => route.fulfill({ json: [historySet] }));
+      await page.route('**/api/v1/public-sets/catalog/groups', (route) => route.fulfill({ json: reviewerGroups }));
       await mockReviewers(page, [{ ...historySet, subject: 'History', saveAllowed: true }]);
     } else {
       await page.addInitScript(() => {
@@ -358,7 +365,7 @@ for (const returnOldCards of ['before the summary', 'after opening the trial']) 
       ...historyCards.cards.slice(2),
     ];
     let reads = 0;
-    await page.route('**/api/v1/public-sets/catalog/onboarding', (route) => route.fulfill({ json: [historySet] }));
+    await page.route('**/api/v1/public-sets/catalog/groups', (route) => route.fulfill({ json: reviewerGroups }));
     await page.route(path, async (route) => {
       await summary.ready;
       await route.fulfill({ json: { ...historySet, sampleQuestion: question } });
@@ -404,7 +411,7 @@ for (const oldStatus of [404, 500]) {
     const restoredCards = holdResponse();
     let reads = 0;
     const question = historyCards.cards[1]!.question;
-    await page.route('**/api/v1/public-sets/catalog/onboarding', (route) => route.fulfill({ json: [historySet] }));
+    await page.route('**/api/v1/public-sets/catalog/groups', (route) => route.fulfill({ json: reviewerGroups }));
     await page.route(path, async (route) => {
       await summary.ready;
       await route.fulfill({ json: { ...historySet, title: 'Detailed preview', sampleQuestion: question } });
@@ -516,7 +523,7 @@ test('a delayed summary cannot re-enable a trial withdrawn during the same previ
   const summary = new Promise<void>((resolve) => {
     releaseSummary = resolve;
   });
-  await page.route('**/api/v1/public-sets/catalog/onboarding', (route) => route.fulfill({ json: [historySet] }));
+  await page.route('**/api/v1/public-sets/catalog/groups', (route) => route.fulfill({ json: reviewerGroups }));
   await page.route(path, async (route) => {
     await summary;
     await route.fulfill({
@@ -715,34 +722,112 @@ for (const viewport of [
   });
 }
 
-test('the public list shows exactly the three onboarding reviewers across previews and reloads', async ({
-  page,
-  pilot,
-}) => {
-  pilot.addSaveableSet();
+const publicList = [
+  {
+    group: 'Start here',
+    reviewers: [
+      ['tag-ulan-na', 'cloud-rain-wind'],
+      ['totoo-ba-yan', 'leaf'],
+      ['watawat-at-lupang-hinirang', 'flag'],
+    ],
+  },
+  {
+    group: 'Pinoy Tambayan',
+    reviewers: [
+      ['bugtong-bugtong', 'puzzle'],
+      ['gets-mo-ba-ang-gc', 'message-circle'],
+      ['hulaan-ang-kanta', 'music'],
+      ['ikaw-ang-ref', 'whistle'],
+      ['may-discount-ka-ba', 'id-card'],
+    ],
+  },
+  {
+    group: 'Practical Math',
+    reviewers: [
+      ['aabot-pa-ba', 'clock'],
+      ['kasya-ba', 'wallet'],
+      ['magkano-ambag-ko', 'hand-coins'],
+      ['sulit-ba-yung-promo', 'ticket-percent'],
+    ],
+  },
+] as const;
+
+test('the public list groups every reviewer with its own icon, across previews and reloads', async ({ page }) => {
   await page.goto('/sets');
-  const reviewers = page.getByRole('main').getByRole('list').getByRole('link');
-  const links = ['/sets/tag-ulan-na', '/sets/totoo-ba-yan', '/sets/watawat-at-lupang-hinirang'];
-  const hrefs = () => reviewers.evaluateAll((items) => items.map((item) => item.getAttribute('href')));
-  await expect.poll(hrefs).toEqual(links);
-  for (const [index, icon] of ['cloud-sun', 'leaf', 'landmark'].entries()) {
-    await expect(reviewers.nth(index).locator(`svg.lucide-${icon}`)).toBeAttached();
+  for (const { group, reviewers } of publicList) {
+    const rows = page.getByRole('region', { name: group, exact: true }).getByRole('link');
+    await expect(rows).toHaveCount(reviewers.length);
+    for (const [index, [key, icon]] of reviewers.entries()) {
+      await expect(rows.nth(index)).toHaveAttribute('href', `/sets/${key}`);
+      await expect(rows.nth(index).locator(`.collection-icon svg.lucide-${icon}`)).toBeVisible();
+    }
   }
-  const iconBackgrounds = await reviewers.locator('.collection-icon').evaluateAll((icons) => {
+  const links = page.getByRole('main').getByRole('list').getByRole('link');
+  const iconBackgrounds = await links.locator('.collection-icon').evaluateAll((icons) => {
     return icons.map((icon) => getComputedStyle(icon).backgroundColor);
   });
   expect(new Set(iconBackgrounds).size).toBe(1);
 
-  await reviewers.getByText('Totoo Ba Yan?', { exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Totoo Ba Yan?', exact: true })).toBeVisible();
+  const hrefs = () => links.evaluateAll((items) => items.map((item) => item.getAttribute('href')));
+  const listed = await hrefs();
+  await links.filter({ hasText: 'Tag-ulan Na' }).click();
+  await expect(page.getByRole('heading', { name: 'Tag-ulan Na', exact: true })).toBeVisible();
+  await expect(page.locator('.set-detail-header svg.lucide-cloud-rain-wind')).toBeVisible();
   await page.goBack();
-  await expect.poll(hrefs).toEqual(links);
+  await expect.poll(hrefs).toEqual(listed);
   await page.reload();
-  await expect.poll(hrefs).toEqual(links);
-
-  await page.goto('/sets/published-test-set');
-  await expect(page.getByRole('heading', { name: 'Published test set', exact: true })).toBeVisible();
+  await expect.poll(hrefs).toEqual(listed);
 });
+
+test('Back returns to the last reviewer row in the first frame, without sliding down the list', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/sets');
+  const lastRow = page.getByRole('main').getByRole('list').getByRole('link').last();
+  await lastRow.scrollIntoViewIfNeeded();
+  const position = await page.evaluate(() => scrollY);
+  expect(position).toBeGreaterThan(0);
+  await lastRow.click();
+  await expect(page.getByRole('link', { name: 'Try 5 cards' })).toBeVisible();
+  const firstListFrame = page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        function observeFrame() {
+          if (document.querySelector('.reviewer-choice')) resolve(scrollY);
+          else requestAnimationFrame(observeFrame);
+        }
+        requestAnimationFrame(observeFrame);
+      }),
+  );
+  await page.goBack();
+  expect(Math.abs((await firstListFrame) - position)).toBeLessThanOrEqual(1);
+});
+
+for (const { width, height, textSize = 100, columns } of [
+  { width: 320, height: 568, columns: 1 },
+  { width: 390, height: 763, textSize: 200, columns: 1 },
+  { width: 744, height: 1089, columns: 1 },
+  { width: 1376, height: 988, columns: 3 },
+]) {
+  test(`reviewer rows fit at ${width}px with ${textSize}% text`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/sets');
+    await page.addStyleTag({ content: `html { font-size: ${textSize}%; }` });
+    const rows = page.getByRole('main').getByRole('list').getByRole('link');
+    await expect(rows.first()).toBeVisible();
+    const clipped = await rows.evaluateAll(
+      (links) =>
+        links.filter((link) => link.scrollWidth > link.clientWidth || link.getBoundingClientRect().height < 48).length,
+    );
+    expect(clipped).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    const groupEdges = await page
+      .getByRole('main')
+      .getByRole('region')
+      .evaluateAll((groups) => groups.map((group) => Math.round(group.getBoundingClientRect().left)));
+    expect(new Set(groupEdges).size).toBe(columns);
+  });
+}
 
 for (const layout of ['stack'] as const) {
   test(`returning to a topic ${layout} restores selection and scroll before the first rendered frame`, async ({

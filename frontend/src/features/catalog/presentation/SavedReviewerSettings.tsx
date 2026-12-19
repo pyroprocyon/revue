@@ -66,7 +66,6 @@ export default function SavedReviewerSettings({
               <BookOpen aria-hidden="true" className="size-4" />
             </span>
             <LinkedRowText
-              settings
               title="Public preview"
               description="Open the shareable page for this reviewer."
               descriptionId={previewDescription}

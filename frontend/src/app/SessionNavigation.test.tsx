@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { focusManager } from '@tanstack/react-query';
-import { historyCards, historySet } from '../test/fixtures';
+import { historyCards, historySet, reviewerGroups } from '../test/fixtures';
 import { jsonResponse, renderApp } from '../test/renderApp';
 import { blueAccentButton, secondaryButton } from '../shared/ui/buttonStyles';
 import { shouldWaitForSession, saveSignedInHint } from '../shared/navigation/signedInHint';
@@ -24,7 +24,7 @@ function pendingSession() {
         cards: [],
       });
     if (path === '/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards') return jsonResponse(200, historyCards);
-    if (path === '/api/v1/public-sets/catalog/onboarding') return jsonResponse(200, [historySet]);
+    if (path === '/api/v1/public-sets/catalog/groups') return jsonResponse(200, reviewerGroups);
     return jsonResponse(404);
   });
   vi.stubGlobal('fetch', fetcher);

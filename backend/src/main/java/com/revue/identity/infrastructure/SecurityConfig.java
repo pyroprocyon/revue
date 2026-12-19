@@ -53,6 +53,7 @@ public class SecurityConfig {
             paths.matcher("/actuator/health/liveness"),
             paths.matcher(HttpMethod.GET, "/api/v1/public-sets"),
             paths.matcher(HttpMethod.GET, "/api/v1/public-sets/catalog/subjects"),
+            paths.matcher(HttpMethod.GET, "/api/v1/public-sets/catalog/groups"),
             paths.matcher(HttpMethod.GET, "/api/v1/public-sets/catalog/onboarding"),
             paths.matcher(HttpMethod.GET, "/api/v1/public-sets/*"),
             paths.matcher(HttpMethod.GET, "/api/v1/public-sets/*/demo-cards"),

@@ -1,38 +1,48 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { historySet, natureSet } from '../../../test/fixtures';
+import { historySet, reviewerGroups } from '../../../test/fixtures';
 import { jsonResponse, renderApp, stubFetch } from '../../../test/renderApp';
 
-const ONBOARDING = '/api/v1/public-sets/catalog/onboarding';
+const GROUPS = '/api/v1/public-sets/catalog/groups';
 
 function stubCatalog(answer: () => Response) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (path: string) => (path === ONBOARDING ? answer() : jsonResponse(200, { signedIn: false }))),
+    vi.fn(async (path: string) => (path === GROUPS ? answer() : jsonResponse(200, { signedIn: false }))),
   );
 }
 
 describe('Set list', () => {
-  it('lists the onboarding reviewers without pagination even on an older bookmarked page', async () => {
-    const weather = { ...historySet, setKey: 'tag-ulan-na', title: 'Tag-ulan Na' };
-    stubCatalog(() => jsonResponse(200, [historySet, natureSet, weather]));
+  it('lists every reviewer under its group without pagination even on an older bookmarked page', async () => {
+    const budget = { ...historySet, setKey: 'kasya-ba', title: 'Kasya Ba?' };
+    stubCatalog(() => jsonResponse(200, [...reviewerGroups, { title: 'Practical Math', reviewers: [budget] }]));
     renderApp('/sets?after=old-cursor');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Reviewers' })).toBeDefined();
     expect(screen.getByText('Try a five-card practice session.')).toBeDefined();
     await screen.findByText(historySet.title);
-    const links = screen.getAllByRole('link').filter((link) => link.getAttribute('href')?.startsWith('/sets/'));
+    const links = within(screen.getByRole('region', { name: 'Start here' })).getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/sets/watawat-at-lupang-hinirang',
       '/sets/totoo-ba-yan',
-      '/sets/tag-ulan-na',
     ]);
+    const budgetLink = within(screen.getByRole('region', { name: 'Practical Math' })).getByRole('link');
+    expect(budgetLink.getAttribute('href')).toBe('/sets/kasya-ba');
     expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
     expect(links[0].textContent).toContain('Five moments from Mactan to Malolos.');
   });
 
+  it('shows no group title when there is only one group', async () => {
+    stubCatalog(() => jsonResponse(200, reviewerGroups));
+
+    renderApp('/sets');
+
+    expect(await screen.findByText(historySet.title)).toBeDefined();
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+  });
+
   it('loads the list after a busy catalog answer without a click', async () => {
-    const answers = [jsonResponse(503), jsonResponse(200, [historySet])];
+    const answers = [jsonResponse(503), jsonResponse(200, reviewerGroups)];
     stubCatalog(() => answers.shift() ?? jsonResponse(500));
 
     renderApp('/sets');
@@ -63,9 +73,7 @@ describe('Set list', () => {
   it('points a signed-in learner to Library when no set is available', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (path: string) =>
-        path === ONBOARDING ? jsonResponse(200, []) : jsonResponse(200, { signedIn: true }),
-      ),
+      vi.fn(async (path: string) => (path === GROUPS ? jsonResponse(200, []) : jsonResponse(200, { signedIn: true }))),
     );
 
     renderApp('/sets');

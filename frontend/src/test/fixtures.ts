@@ -1,4 +1,4 @@
-import type { TrialCard, TrialCards, PublicSet } from '../features/catalog/application/publicContent';
+import type { PublicSet, ReviewerGroup, TrialCard, TrialCards } from '../features/catalog/application/publicContent';
 
 export const historySet: PublicSet = {
   setKey: 'watawat-at-lupang-hinirang',
@@ -21,6 +21,8 @@ export const natureSet: PublicSet = {
   trialAvailable: true,
   saveAllowed: false,
 };
+
+export const reviewerGroups: ReviewerGroup[] = [{ title: 'Start here', reviewers: [historySet, natureSet] }];
 
 // All shared cards have sources. Card 1 has an optional note; card 3 links to its source.
 const SOURCES: Record<number, string> = {

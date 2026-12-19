@@ -3212,48 +3212,43 @@
   color: var(--color-saved-set);
 }
 
-.reviewer-choice .collection-icon {
+/* Chromium also animates its own return to the last row after Back. */
+html:has(.reviewer-groups) {
+  scroll-behavior: auto;
+}
+
+.reviewer-rows {
   --icon-tile-size: 2.5rem;
+  --row-text-inset: calc(var(--row-inset) + var(--icon-tile-size) + 0.75rem);
 }
 
-.reviewer-choice:active,
-:where(:root:not([data-touch-focus])) .reviewer-choice:focus-visible {
-  border-color: var(--color-saved-set);
+.reviewer-choice {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-block-size: 4.5rem;
 }
 
-@container (width < 20rem) {
+.reviewer-choice > .collection-icon {
+  align-self: start;
+}
+
+@container (width < 16rem) {
+  .reviewer-rows {
+    --row-text-inset: var(--row-inset);
+  }
+
   .reviewer-choice {
-    display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .reviewer-choice > span:not(.collection-icon) {
+  .reviewer-choice-text {
     grid-area: 2 / 1 / auto / -1;
-  }
-
-  .reviewer-choice > svg {
-    grid-area: 1 / 2;
-  }
-}
-
-@media (hover: hover) {
-  .reviewer-choice:hover {
-    border-color: color-mix(in srgb, var(--color-saved-set) 32%, var(--color-surface));
   }
 }
 
 @media (width >= 80rem) {
-  .reviewer-list {
+  .reviewer-groups {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1.25rem;
-  }
-
-  .reviewer-choice {
-    flex-direction: column;
-  }
-
-  .reviewer-choice > svg {
-    align-self: end;
+    align-items: start;
   }
 }
 

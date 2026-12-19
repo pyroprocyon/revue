@@ -1,8 +1,8 @@
-import { LinkedRowText } from './CollectionPreviewParts';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, BookOpen } from 'lucide-react';
+import { useId } from 'react';
 import { Link } from 'react-router';
-import type { PublicSet } from '../application/publicContent';
+import type { PublicSet, ReviewerGroup } from '../application/publicContent';
 import { usePublicContentQueries } from './PublicContentProvider';
 import { AccountHeaderLink, HomeLink } from '../../../shared/ui/HeaderLinks';
 import { LoadFailed } from '../../../shared/ui/LoadFailed';
@@ -15,11 +15,11 @@ import { setPath } from '../../../shared/navigation/paths';
 import { usePublicSession } from '../../../shared/navigation/publicSession';
 import { ReviewerSubjectIcon } from './ReviewerSubjectIcon';
 
-/** "Browse reviewers" opens this list. Each set opens its preview, where the trial starts. */
+/** "Browse reviewers" opens this list of every public reviewer. Each one opens its preview, where the trial starts. */
 export function SetsPage() {
   usePageTitle('Reviewers');
-  const { onboardingSetsQuery } = usePublicContentQueries();
-  const publicSets = useQuery(onboardingSetsQuery);
+  const { reviewerGroupsQuery } = usePublicContentQueries();
+  const reviewerGroups = useQuery(reviewerGroupsQuery);
   const session = usePublicSession();
   const top = (
     <>
@@ -28,10 +28,10 @@ export function SetsPage() {
     </>
   );
 
-  if (publicSets.isError) {
-    return <LoadFailed onRetry={() => void publicSets.refetch()} retrying={publicSets.isFetching} />;
+  if (reviewerGroups.isError) {
+    return <LoadFailed onRetry={() => void reviewerGroups.refetch()} retrying={reviewerGroups.isFetching} />;
   }
-  if (publicSets.data?.length === 0) {
+  if (reviewerGroups.data?.length === 0) {
     return (
       <MessageScreen title="No reviewers are available right now" icon={BookOpen}>
         {session === 'signed-in'
@@ -40,31 +40,49 @@ export function SetsPage() {
       </MessageScreen>
     );
   }
-  const items = publicSets.data ?? [];
+  const groups = reviewerGroups.data ?? [];
   return (
     <PageLayout top={top}>
       <section>
         <h1 className="public-page-title">Reviewers</h1>
         <p className="mt-3 text-body text-muted">Try a five-card practice session.</p>
-        {publicSets.isPending && (
+        {reviewerGroups.isPending && (
           <WhenSlow>
             <LoadingPlaceholder kind="rows" blue className="mt-6">
               Loading reviewers…
             </LoadingPlaceholder>
           </WhenSlow>
         )}
-        <ul
-          aria-busy={publicSets.isPending}
-          className={`reviewer-list mt-(--public-page-gap) grid gap-3 ${items.length > 0 ? 'loading-reveal' : ''}`}
+        <div
+          aria-busy={reviewerGroups.isPending}
+          className={`reviewer-groups mt-(--public-page-gap) grid gap-x-5 gap-y-8 ${groups.length > 0 ? 'loading-reveal' : ''}`}
         >
-          {items.map((publicSet) => (
-            <li key={publicSet.setKey} className="min-w-0">
-              <SetChoice publicSet={publicSet} />
-            </li>
+          {groups.map((group) => (
+            <ReviewerGroupSection key={group.title} group={group} titled={groups.length > 1} />
           ))}
-        </ul>
+        </div>
       </section>
     </PageLayout>
+  );
+}
+
+function ReviewerGroupSection({ group, titled }: Readonly<{ group: ReviewerGroup; titled: boolean }>) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={titled ? headingId : undefined} className="min-w-0">
+      {titled && (
+        <h2 id={headingId} className="mb-3 text-section font-bold tracking-tight wrap-anywhere">
+          {group.title}
+        </h2>
+      )}
+      <ul className="content-list reviewer-rows grid rounded-card pearl-card-finish p-1">
+        {group.reviewers.map((publicSet) => (
+          <li key={publicSet.setKey} className="grid min-w-0">
+            <SetChoice publicSet={publicSet} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -72,11 +90,14 @@ function SetChoice({ publicSet }: Readonly<{ publicSet: PublicSet }>) {
   return (
     <Link
       to={setPath(publicSet.setKey)}
-      className="reviewer-choice pearl-card-finish pressable flex h-full items-start gap-3 rounded-card p-(--public-card-padding)"
+      className="content-list-row reviewer-choice pressable grid min-w-0 items-center gap-3 py-3"
     >
       <ReviewerSubjectIcon subject={publicSet.subject} setKey={publicSet.setKey} />
-      <LinkedRowText title={publicSet.title} description={publicSet.description} />
-      <ChevronRight aria-hidden="true" size={20} className="shrink-0 self-center text-saved-set" />
+      <span className="reviewer-choice-text min-w-0 wrap-anywhere">
+        <span className="block text-body font-bold">{publicSet.title}</span>
+        <span className="mt-1 block text-label text-muted">{publicSet.description}</span>
+      </span>
+      <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-saved-set" />
     </Link>
   );
 }

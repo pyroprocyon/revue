@@ -54,17 +54,11 @@ export function LinkedRowText({
   title,
   description,
   descriptionId,
-  settings = false,
-}: Readonly<{ title: string; description: string; descriptionId?: string; settings?: boolean }>) {
+}: Readonly<{ title: string; description: string; descriptionId?: string }>) {
   return (
-    <span className={settings ? 'min-w-0 wrap-anywhere' : 'min-w-0 flex-1'}>
-      <span className={settings ? 'block text-label font-bold' : 'block text-section font-bold tracking-tight'}>
-        {title}
-      </span>
-      <span
-        id={descriptionId}
-        className={settings ? 'mt-0.5 block text-label text-muted' : 'mt-1 block text-body text-muted'}
-      >
+    <span className="min-w-0 wrap-anywhere">
+      <span className="block text-label font-bold">{title}</span>
+      <span id={descriptionId} className="mt-0.5 block text-label text-muted">
         {description}
       </span>
     </span>
