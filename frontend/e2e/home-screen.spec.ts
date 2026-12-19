@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { Resvg } from '@resvg/resvg-js';
@@ -6,6 +6,9 @@ import { expect, test, openSignup } from './fixtures';
 
 const setupName = 'Install Revue';
 const android = 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36';
+
+const versionIn = (address: string) => new URL(address, 'https://icons.invalid').searchParams.get('v');
+const versionOf = (icon: Buffer) => createHash('sha256').update(icon).digest('hex').slice(0, 12);
 
 async function offerInstall(page: Page, outcome: 'accepted' | 'dismissed' | 'failed') {
   return page.evaluate((result) => {
@@ -57,10 +60,34 @@ test('launcher metadata and icons are public and a signed-out launch preserves T
     const image = await request.get(src);
     expect(image.headers()['content-type']).toContain('image/png');
     const png = await image.body();
+    if (src === touchIcon) expect(versionIn(src)).toBe(versionOf(png));
     expect([png.readUInt32BE(16), png.readUInt32BE(20)].join('x')).toBe(sizes);
   }
   await page.goto(manifest.start_url);
   await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Ftoday$/);
+});
+
+test('browser tabs show the heart without a tile, at an address that changes with the icon', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/help');
+  const heart = await request.get('/favicon.svg').then((response) => response.text());
+  const icons = await page
+    .locator('link[rel=icon]')
+    .evaluateAll((links) => links.map((link) => [link.getAttribute('sizes')!, link.getAttribute('href')!]));
+  expect(icons.map(([sizes]) => sizes)).toEqual(['16x16', '32x32', 'any']);
+  for (const [sizes, href] of icons) {
+    const response = await request.get(href);
+    expect(response.ok()).toBe(true);
+    const icon = await response.body();
+    const expected =
+      sizes === 'any'
+        ? Buffer.from(heart)
+        : Buffer.from(new Resvg(heart, { fitTo: { mode: 'width', value: parseInt(sizes) } }).render().asPng());
+    expect(icon).toEqual(expected);
+    expect(versionIn(href)).toBe(versionOf(icon));
+  }
 });
 
 test('the legacy favicon preserves both sizes and renders the current logo', async ({ request }) => {

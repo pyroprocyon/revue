@@ -12,7 +12,6 @@ export const publicFiles = new Set([
   'icons/apple-touch-icon.png',
   'icons/favicon-16.png',
   'icons/favicon-32.png',
-  'icons/favicon-glass.svg',
   'icons/revue-192.png',
   'icons/revue-512.png',
   'icons/revue-maskable-512.png',
