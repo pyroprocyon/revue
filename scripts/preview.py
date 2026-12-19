@@ -32,7 +32,7 @@ BUILD_TIMEOUT = 600
 READY_TIMEOUT = 120
 STACK_LABELS = "    labels: *stack-labels"
 CLEANUP_HELPER = Path.home() / ".local/lib/revue-e2e"
-CLEANUP_HELPER_FILES = ("run-e2e.py", "local_docker.py", "process_control.py")
+CLEANUP_HELPER_FILES = ("run-e2e.py", "heavy_check.py", "local_docker.py", "process_control.py")
 # Docker Desktop picks published ports in a range that overlaps the one WSL gives outgoing connections, and it reports
 # a port even when that port was already taken in WSL, so nothing answers there (frontend/e2e/fixtures.ts records the
 # ports seen). Outgoing connections never take a port below 32768.

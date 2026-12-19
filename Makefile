@@ -127,7 +127,7 @@ install-hooks: ## Enable the local pre-push quality gate without replacing exist
 	  git config --local core.hooksPath .githooks
 
 install-cleanup-helper: ## Copy the Docker cleanup helper that a scheduled `run-e2e.py --prune` runs
-	install -D -m 600 -t "$(HOME)/.local/lib/revue-e2e" scripts/run-e2e.py scripts/local_docker.py scripts/process_control.py
+	install -D -m 600 -t "$(HOME)/.local/lib/revue-e2e" scripts/run-e2e.py scripts/heavy_check.py scripts/local_docker.py scripts/process_control.py
 
 preview: check-docker ## Build the working tree into a preview: PREVIEW=<name> [PREVIEW_PORT=<port>] [PREVIEW_PHONE=<LAN IP>]
 	python3 scripts/preview.py start "$(PREVIEW)" $(if $(PREVIEW_PORT),--port "$(PREVIEW_PORT)") $(if $(PREVIEW_PHONE),--phone "$(PREVIEW_PHONE)")
@@ -177,7 +177,7 @@ sonar: check-docker check-java ## Analyze already compiled Java and installed fr
 	python3 scripts/check-sonar.py
 
 sonar-ide: check-java ## Run the IntelliJ SonarQube plugin engine and save its findings
-	bash "$(NODE_RUN)" bash scripts/scan-sonar-ide.sh
+	python3 scripts/heavy_check.py bash "$(NODE_RUN)" bash scripts/scan-sonar-ide.sh
 
 sonar-ide-check: sonar-ide ## Check the fresh IDE report for unresolved findings
 	python3 scripts/check-sonar-ide.py

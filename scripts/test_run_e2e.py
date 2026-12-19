@@ -1,13 +1,18 @@
+import contextlib
 import datetime
+import fcntl
 import importlib.util
 import io
 import json
 import os
 from pathlib import Path
+import pty
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import termios
 import unittest
 from unittest.mock import patch
 
@@ -71,6 +76,11 @@ with open(os.environ["EVENTS"], "a") as log:
 if os.environ.get("REPORT_OWNER") == "1":
     print(os.environ.get("REVUE_E2E_OWNER", ""))
 sys.exit(int(os.environ.get("TEST_STATUS", "0")))"""
+
+
+def own_the_terminal():
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
+    fcntl.ioctl(sys.stdin, termios.TIOCSCTTY, 0)
 
 
 class ImageLifecycleTests(unittest.TestCase):
@@ -158,14 +168,17 @@ class ImageLifecycleTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.calls(), [["test", None, "test", *args]])
 
-    def run_playwright(self, *args):
+    def playwright_runner(self):
         if not shutil.which("node") or not (ROOT / "frontend/node_modules/playwright/package.json").is_file():
             self.skipTest("Playwright CLI parsing requires the repo's Node and frontend npm install")
         playwright = self.events.parent / "playwright"
         playwright.write_text(f"#!{sys.executable}\n" + TEST_COMMAND)
         playwright.chmod(0o755)
-        return subprocess.run([sys.executable, str(RUNNER), "playwright", "test", *args],
-                              env=self.env, capture_output=True, text=True, timeout=HANG_LIMIT_SECONDS)
+        return [sys.executable, str(RUNNER), "playwright", "test"]
+
+    def run_playwright(self, *args):
+        return subprocess.run([*self.playwright_runner(), *args], env=self.env, capture_output=True, text=True,
+                              timeout=HANG_LIMIT_SECONDS)
 
     def run_direct_playwright(self, *, use_global_setup=True, **overrides):
         frontend = ROOT / "frontend"
@@ -261,6 +274,59 @@ test('worker acquires the app image', async ({{ appImage }}) => {{
         with patch.object(sys, "path", [str(RUNNER.parent), *sys.path]):
             spec.loader.exec_module(runner)
         return runner
+
+    @contextlib.contextmanager
+    def heavy_check_running_elsewhere(self):
+        self.env.pop("REVUE_HEAVY_CHECK_TURN_HELD", None)
+        path = self.events.parent / ".cache/revue/heavy-check.lock"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+
+    def test_a_run_with_one_browser_worker_starts_beside_another_heavy_check(self):
+        for options in ([], ["--workers=1"], ["-j1"], ["-g", "--workers=3"]):
+            with self.subTest(options=options), self.heavy_check_running_elsewhere():
+                result = self.run_playwright(*options)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("Waiting", result.stdout)
+
+    def test_a_run_with_several_browser_workers_builds_nothing_before_its_turn(self):
+        runner = self.playwright_runner()
+        for options in (["--workers=3"], ["--workers", "2"], ["-xj4"], ["--workers=50%"]):
+            with self.subTest(options=options):
+                self.events.write_text("")
+                with self.heavy_check_running_elsewhere():
+                    run = subprocess.Popen([*runner, *options], env=self.env, stdout=subprocess.PIPE, text=True)
+                    self.addCleanup(run.stdout.close)
+                    self.assertIn("Waiting for up to 5 minutes", run.stdout.readline())
+                    self.assertEqual(self.calls(), [])
+                run.stdout.read()
+                self.assertEqual(run.wait(timeout=HANG_LIMIT_SECONDS), 0)
+                self.assertEqual([call[0] for call in self.calls()], ["buildx", "test", "image"])
+
+    def test_closing_the_terminal_stops_the_tests_and_removes_their_stack_and_image(self):
+        left_stack = "revue-e2e-chromium-0123abcd-456"
+        report_start = "import time; print('started', flush=True); time.sleep(60)"
+        terminal, runner_terminal = pty.openpty()
+        run = subprocess.Popen([sys.executable, str(RUNNER), sys.executable, "-c", report_start],
+                               env={**self.env, "REFERENCING_CONTAINERS": left_stack}, stdin=runner_terminal,
+                               stdout=runner_terminal, stderr=runner_terminal, start_new_session=True,
+                               preexec_fn=own_the_terminal)
+        os.close(runner_terminal)
+        output = b""
+        while b"started" not in output:
+            output += os.read(terminal, 1024)
+        os.close(terminal)
+        self.assertNotEqual(run.wait(timeout=HANG_LIMIT_SECONDS), 0)
+        stack_removal, image_removal = self.calls()[-2:]
+        self.assertEqual(stack_removal[:4], ["compose", "--project-name", left_stack, "down"])
+        self.assertEqual(image_removal[:2], ["image", "rm"])
+
+    def test_a_run_waits_when_its_worker_count_cannot_be_read(self):
+        runner = self.load_runner()
+        with patch.object(runner.subprocess, "run", side_effect=subprocess.TimeoutExpired("node", 10)):
+            self.assertTrue(runner.uses_several_workers(["playwright", "test", "--workers=3"]))
 
     def test_build_timeout_still_checks_for_partial_export(self):
         runner = self.load_runner()

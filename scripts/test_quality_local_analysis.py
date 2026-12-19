@@ -8,6 +8,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import heavy_check
+from test_heavy_check import isolate_heavy_check_turn
+
 spec = importlib.util.spec_from_file_location(
     "quality_local_analysis", Path(__file__).with_name("quality-local-analysis.py"))
 local = importlib.util.module_from_spec(spec)
@@ -32,6 +35,12 @@ class MakeEntryPointTests(unittest.TestCase):
                                       capture_output=True, text=True, check=True).stdout
                 self.assertNotIn("npm ci", plan)
                 self.assertEqual(plan.strip().splitlines()[-1], launcher)
+
+    def test_a_separate_ide_scan_takes_a_heavy_check_turn(self):
+        plan = subprocess.run(("make", "-n", "--no-print-directory", "sonar-ide-check"), cwd=local.ROOT,
+                              capture_output=True, text=True, check=True).stdout
+        scan = next(line for line in plan.splitlines() if "scan-sonar-ide.sh" in line)
+        self.assertTrue(scan.startswith("python3 scripts/heavy_check.py "))
 
     def test_check_groups_together_run_make_check_without_reinstalling_packages(self):
         def plan(command):
@@ -116,7 +125,8 @@ class AnalysisTests(unittest.TestCase):
 
         self.patch(analysis, "REPORTS", new=self.reports)
         self.patch(analysis, "LOCK", new=self.reports / "sonar-analysis.lock")
-        self.patch(local, "MACHINE_LOCK", new=self.reports / "quality-gate.lock")
+        isolate_heavy_check_turn(self)
+        self.patch(local, "GATE_LOCK", new=heavy_check.GATE_LOCK)
         self.patch(subprocess, "Popen", side_effect=start)
         self.start_server = self.patch(analysis, "start_server")
         self.stop_server = self.patch(analysis, "stop_server")
@@ -158,7 +168,7 @@ class AnalysisTests(unittest.TestCase):
                 lock_file(other_checkout, fcntl.LOCK_UN)
             lock_file(handle, operation)
 
-        with local.MACHINE_LOCK.open("w") as other_checkout:
+        with local.GATE_LOCK.open("w") as other_checkout:
             lock_file(other_checkout, fcntl.LOCK_EX)
             self.patch(fcntl, "flock", side_effect=finish_other_gate_once_this_one_waits)
             with patch("sys.stdout", new_callable=io.StringIO) as output:
@@ -167,13 +177,36 @@ class AnalysisTests(unittest.TestCase):
         self.assertIn("Waiting for the quality gate running in another checkout.", output.getvalue())
         self.assert_server_removed()
 
+    def test_gate_does_not_wait_for_its_own_lock(self):
+        self.patch(heavy_check, "time").sleep.side_effect = AssertionError("the gate waited for itself")
+        local.main()
+        self.assert_server_removed()
+
+    def test_gate_waits_only_a_limited_time_for_a_separate_heavy_check(self):
+        started_while_waiting = []
+
+        def pass_time(seconds):
+            clock.monotonic.return_value += seconds
+            started_while_waiting.append(self.start_server.called)
+
+        with heavy_check.LOCK.open("w") as separate_check:
+            fcntl.flock(separate_check, fcntl.LOCK_EX)
+            clock = self.patch(heavy_check, "time")
+            clock.monotonic.return_value = 0
+            clock.sleep.side_effect = pass_time
+            with patch("sys.stdout", new_callable=io.StringIO):
+                local.main()
+        self.assertEqual(clock.monotonic(), heavy_check.LONGEST_WAIT_SECONDS)
+        self.assertNotIn(True, started_while_waiting)
+        self.assert_server_removed()
+
     def test_termination_while_waiting_for_another_checkout_starts_nothing(self):
         def stop(signum, frame):
             raise SystemExit(128 + signal.SIGTERM)
 
         self.addCleanup(signal.signal, signal.SIGALRM, signal.signal(signal.SIGALRM, stop))
         self.addCleanup(signal.setitimer, signal.ITIMER_REAL, 0)
-        with local.MACHINE_LOCK.open("w") as other_checkout:
+        with local.GATE_LOCK.open("w") as other_checkout:
             fcntl.flock(other_checkout, fcntl.LOCK_EX)
             signal.setitimer(signal.ITIMER_REAL, 0.2)
             with patch("sys.stdout", new_callable=io.StringIO), self.assertRaises(SystemExit):

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """make quality-local: make check, the browser tests and both SonarQube analyses, under the checkout lock.
 
-Only one checkout on the machine runs it at a time; a second one waits for its turn.
+Only one checkout on the machine runs it at a time; a second one waits for its turn. It also takes turns with
+separate SonarQube scans and with browser tests that use several workers, but waits for those only a few minutes.
 
 The browser tests build their own app image from the working tree, so they run beside the checks instead of after
 them. The SonarQube scanner and the SonarQube for IDE scan start once lint, the backend tests and the frontend build
@@ -15,13 +16,12 @@ import fcntl
 import importlib.util
 import os
 from pathlib import Path
-import signal
 import subprocess
 import sys
 import time
 
-from local_docker import CACHE
-from process_control import process_group, run_stoppable
+from heavy_check import GATE_LOCK, heavy_check_turn
+from process_control import exit_on_stop_signals, process_group, run_stoppable
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALL = ("make", "frontend-install")
@@ -41,7 +41,6 @@ TOOLING_INPUT_FILES = {"Makefile", "Dockerfile", ".dockerignore", "compose.yaml"
                        "frontend/e2e/build-test-image.ts", "frontend/e2e/fixtures.ts"}
 IDE_SCAN = ("bash", "scripts/with-node.sh", "bash", "scripts/scan-sonar-ide.sh")
 BROWSER_STOP_SECONDS = 60
-MACHINE_LOCK = CACHE / "quality-gate.lock"
 
 
 def load_server_analysis():
@@ -126,8 +125,8 @@ def run_checks_and_analyses(scan_output):
 @contextlib.contextmanager
 def machine_turn():
     """Makes a gate in another checkout wait: two at once slow each other past the unit tests' time limits."""
-    MACHINE_LOCK.parent.mkdir(parents=True, exist_ok=True)
-    with MACHINE_LOCK.open("w") as lock:
+    GATE_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    with GATE_LOCK.open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -138,7 +137,7 @@ def machine_turn():
 
 def main():
     scan_output = server_analysis.REPORTS / "sonar-ide-scan.out"
-    with server_analysis.analysis_lock(), machine_turn():
+    with server_analysis.analysis_lock(), machine_turn(), heavy_check_turn(holds_gate_lock=True):
         scan_status = run_checks_and_analyses(scan_output)
         print(scan_output.read_text(), end="", flush=True)
         if scan_status != 0:
@@ -147,9 +146,5 @@ def main():
 
 
 if __name__ == "__main__":
-    def stop_on_signal(signum, frame):
-        raise SystemExit(128 + signum)
-
-    for stop_signal in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(stop_signal, stop_on_signal)
+    exit_on_stop_signals()
     main()
