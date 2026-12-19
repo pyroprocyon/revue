@@ -25,6 +25,22 @@ def defer_signals():
             signal.raise_signal(signum)
 
 
+def exit_on_stop_signals():
+    """Exits on the first stop signal and ignores later ones, because a closing terminal sends SIGHUP twice and the
+    second one must not interrupt cleanup. A hangup that nohup already ignores stays ignored."""
+    stop_signals = [signal.SIGINT, signal.SIGTERM]
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:
+        stop_signals.append(signal.SIGHUP)
+
+    def exit_once(signum, _frame):
+        for stop_signal in stop_signals:
+            signal.signal(stop_signal, signal.SIG_IGN)
+        raise SystemExit(128 + signum)
+
+    for stop_signal in stop_signals:
+        signal.signal(stop_signal, exit_once)
+
+
 @contextlib.contextmanager
 def process_group(command, *, grace_seconds=30, stop_signal=signal.SIGTERM, **options):
     """Runs a command in its own process group. Leaving the block, even on cancellation, stops whatever still runs in

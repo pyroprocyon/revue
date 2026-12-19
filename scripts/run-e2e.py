@@ -12,10 +12,11 @@ import subprocess
 import sys
 import uuid
 
+from heavy_check import heavy_check_turn
 from local_docker import (COMPOSE_PROJECT_LABEL, OWNER_LABEL, docker, docker_output, docker_time, image_lease,
                           owner_id, prune_leftover_stacks, prune_stopped_stacks, prune_unused_stack_images,
                           stack_from_containers, use_local_engine)
-from process_control import defer_signals, process_group
+from process_control import defer_signals, exit_on_stop_signals, process_group
 
 ROOT = Path(__file__).resolve().parents[1]
 OWNED_TAG = re.compile(r"revue-e2e-app:run-[0-9a-f-]{36}")
@@ -29,12 +30,14 @@ STOPPED_TEST_STACK_REMOVAL_TIMEOUT = 60
 CLEANUP_ERRORS = (OSError, LookupError, RuntimeError, TypeError, ValueError, subprocess.SubprocessError)
 INFORMATION_FLAGS = {"--list", "--help", "--version"}
 SHORT_INFORMATION_FLAG = re.compile(r"^-[^-]*[hV]")
-PLAYWRIGHT_INFORMATION_PROBE = """
+WORKERS_FLAG = re.compile(r"^(--workers\b|-[^-]*j)")
+PLAYWRIGHT_PROBE = """
 const { program } = require('playwright/lib/program');
 const test = program.commands.find(command => command.name() === 'test');
 // Reuse the pinned CLI parser. Replace the action so this never runs a test.
 test.action((_, options) => {
-    const { list, ui, uiHost, uiPort } = options;
+    const { list, ui, uiHost, uiPort, workers = '1' } = options;
+    console.log(workers);
     process.exitCode = list && !ui && !uiHost && !uiPort && !process.env.PWTEST_WATCH ? 0 : 1;
 });
 process.exitCode = 1;
@@ -173,15 +176,15 @@ def remove_run_image(image, built):
     try:
         if not built and not docker_output("image", "ls", "--filter", f"reference={image}", "--quiet", timeout=8):
             return 0
-        with contextlib.suppress(BrokenPipeError):
+        with contextlib.suppress(OSError):
             print(f"Removing temporary Revue E2E image {image}", flush=True)
         cleanup = docker("image", "rm", "--no-prune", image, capture_output=True, timeout=8)
-        with contextlib.suppress(BrokenPipeError):
+        with contextlib.suppress(OSError):
             print(cleanup.stderr, end="", file=sys.stderr, flush=True)
             print(cleanup.stdout, end="", flush=True)
         return cleanup.returncode
     except (OSError, subprocess.SubprocessError) as error:
-        print(f"Unable to clean up {image}: {error}", file=sys.stderr)
+        report_cleanup_problem(f"Unable to clean up {image}: {error}")
         return 1
 
 
@@ -192,7 +195,7 @@ def run_tests(command, image):
 
 
 def report_cleanup_problem(message):
-    with contextlib.suppress(BrokenPipeError):
+    with contextlib.suppress(OSError):
         print(message, file=sys.stderr, flush=True)
 
 
@@ -204,7 +207,7 @@ def remove_stacks_left_on(image):
         report_cleanup_problem(f"Unable to look for test stacks on {image}: {error}")
         return
     for project in sorted(set(filter(TEST_STACK_NAME.fullmatch, projects))):
-        with contextlib.suppress(BrokenPipeError):
+        with contextlib.suppress(OSError):
             print(f"Removing test stack {project}, left by the stopped browser tests", flush=True)
         remove_test_stack(project, STACK_CLEANUP_TIMEOUT)
 
@@ -242,24 +245,39 @@ def run(command):
         return status or cleanup_status
 
 
-def stop_on_signal(signum, _frame):
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    raise SystemExit(128 + signum)
+def playwright_test_options(command):
+    if Path(command[0]).name != "playwright" or command[1:2] != ["test"]:
+        return []
+    return command[2:]
+
+
+def probe_playwright(options):
+    try:
+        return subprocess.run(("node", "-e", PLAYWRIGHT_PROBE, "--", *options), cwd=ROOT / "frontend",
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
 
 
 def information_only(command):
-    if Path(command[0]).name != "playwright" or command[1:2] != ["test"]:
-        return False
-    options = command[2:]
+    options = playwright_test_options(command)
     if not any(option in INFORMATION_FLAGS or SHORT_INFORMATION_FLAG.match(option) for option in options):
         return False
-    try:
-        probe = subprocess.run(("node", "-e", PLAYWRIGHT_INFORMATION_PROBE, "--", *options),
-                               cwd=ROOT / "frontend", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-    except (OSError, subprocess.TimeoutExpired):
+    probe = probe_playwright(options)
+    return probe is not None and probe.returncode == 0
+
+
+def uses_several_workers(command):
+    options = playwright_test_options(command)
+    if not any(WORKERS_FLAG.match(option) for option in options):
         return False
-    return probe.returncode == 0
+    probe = probe_playwright(options)
+    return probe is None or probe.stdout.strip() not in ("", "1")
+
+
+def browser_test_turn(command):
+    """Each browser worker runs its own app and database, so only a run with several of them waits for its turn."""
+    return heavy_check_turn() if uses_several_workers(command) else contextlib.nullcontext()
 
 
 def checked_prebuilt_image():
@@ -288,12 +306,12 @@ def main(command):
     if image and image == os.environ.get("REVUE_E2E_RUN_IMAGE"):
         # The outer runner must stop this process group before releasing the image.
         os.execvp(command[0], command)
-    signal.signal(signal.SIGTERM, stop_on_signal)
-    signal.signal(signal.SIGINT, stop_on_signal)
-    if image:
-        with image_lease(fcntl.LOCK_SH):
-            return run_tests(command, image)
-    return run(command)
+    exit_on_stop_signals()
+    with browser_test_turn(command):
+        if image:
+            with image_lease(fcntl.LOCK_SH):
+                return run_tests(command, image)
+        return run(command)
 
 
 if __name__ == "__main__":

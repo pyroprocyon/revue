@@ -13,7 +13,6 @@ import hashlib
 import os
 from pathlib import Path
 import secrets
-import signal
 import string
 import subprocess
 import sys
@@ -23,12 +22,15 @@ import urllib.parse
 import urllib.request
 import uuid
 
-from process_control import process_group, run_stoppable, stop_group
+from heavy_check import heavy_check_turn
+from process_control import exit_on_stop_signals, process_group, run_stoppable, stop_group
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "backend/target/quality"
 IMAGE = "sonarqube:26.11.0.134175-community@sha256:1ce197471f5f2bac347694a336862fd2c23e9f57c6edb46acebbfbe70f2c7d9c"
 PROJECT = "revue"
+SERVER_LOG_SECONDS = 30
+SERVER_REMOVAL_SECONDS = 60
 
 
 def run(*args, **kwargs):
@@ -185,10 +187,17 @@ def start_server(container):
 
 
 def stop_server(container):
-    with (REPORTS / "sonar-server.log").open("w") as log:
-        subprocess.run(["docker", "logs", container], stdout=log, stderr=subprocess.STDOUT, check=False)
-    subprocess.run(["docker", "rm", "--force", "--volumes", container],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    with (REPORTS / "sonar-server.log").open("w") as log, contextlib.suppress(subprocess.TimeoutExpired):
+        subprocess.run(["docker", "logs", container], stdout=log, stderr=subprocess.STDOUT, check=False,
+                       timeout=SERVER_LOG_SECONDS)
+    removal = ["docker", "rm", "--force", "--volumes", container]
+    try:
+        subprocess.run(removal, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+                       timeout=SERVER_REMOVAL_SECONDS)
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(OSError):
+            print(f"Docker did not remove the SonarQube server in time. Run: {' '.join(removal)}", file=sys.stderr,
+                  flush=True)
 
 
 @contextlib.contextmanager
@@ -210,8 +219,9 @@ def analyze(container):
     token = sonar.configure()
     environment = dict(os.environ, SONAR_TOKEN=token, SONAR_HOST_URL=sonar.url)
     command = scanner_command()
-    with (REPORTS / "sonar-scanner.log").open("w") as log:
-        analysis = subprocess.run(command, cwd=ROOT, env=environment, stdout=log, stderr=subprocess.STDOUT, text=True)
+    with ((REPORTS / "sonar-scanner.log").open("w") as log,
+          process_group(command, cwd=ROOT, env=environment, stdout=log, stderr=subprocess.STDOUT) as analysis):
+        analysis.wait()
     # Always collect findings even when the scanner reports a failed quality gate.
     status = sonar.save_findings()
     print(f"SonarQube quality gate: {status}. Reports: {REPORTS}", flush=True)
@@ -220,15 +230,12 @@ def analyze(container):
 
 
 def main(make_targets=()):
-    with analysis_lock(), disposable_server() as container:
+    with analysis_lock(), heavy_check_turn(), disposable_server() as container:
         if make_targets:
             run_stoppable(("make", *make_targets), cwd=ROOT)
         analyze(container)
 
 
 if __name__ == "__main__":
-    def stop_on_termination(signum, frame):
-        raise SystemExit(128 + signum)
-
-    signal.signal(signal.SIGTERM, stop_on_termination)
+    exit_on_stop_signals()
     main(sys.argv[1:])
