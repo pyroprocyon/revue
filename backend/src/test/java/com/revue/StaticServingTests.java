@@ -143,11 +143,7 @@ class StaticServingTests {
                         "id=\"root\"",
                         "<h1>Music &amp; Math</h1>",
                         "<h2>Sample question</h2>\n<p>Public sample &lt;one&gt;</p>")
-                    .doesNotContain(
-                        "Test app description",
-                        "Answer sentinel",
-                        "revue-share.png",
-                        "Trial start sentinel");
+                    .doesNotContain("Test app description", "Answer sentinel", "revue-share", "Trial start sentinel");
                 if (path.equals(fullPath)) {
                     assertThat(response.body())
                         .contains("<link rel=\"canonical\" href=\"https://revuetayo.com" + fullPath + "\" />");

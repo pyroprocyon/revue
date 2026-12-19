@@ -1,10 +1,11 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { Resvg } from '@resvg/resvg-js';
 
 const publicDir = new URL('../public/', import.meta.url);
 const mark = readFileSync(new URL('favicon.svg', publicDir), 'utf8');
 const outputDir = new URL('icons/', publicDir);
 const faviconSizes = [16, 32];
+rmSync(outputDir, { recursive: true, force: true });
 mkdirSync(outputDir, { recursive: true });
 
 const tile = JSON.parse(readFileSync(new URL('brand-tile.json', import.meta.url), 'utf8'));
@@ -115,11 +116,7 @@ for (const { name, ...frame } of icons) {
   writeFileSync(new URL(`${name}.png`, outputDir), png);
 }
 
-const share = { width: 1200, height: 630, tile: 336, background: '#faf9f6' };
-const shareImage = `<svg xmlns="http://www.w3.org/2000/svg" width="${share.width}" height="${share.height}">
-  <rect width="100%" height="100%" fill="${share.background}"/>
-  <g transform="translate(${(share.width - share.tile) / 2} ${(share.height - share.tile) / 2})">
-    ${glassIcon({ size: share.tile, extent: 0.98, rounded: true })}
-  </g>
-</svg>`;
-writeFileSync(new URL('revue-share.png', outputDir), new Resvg(shareImage).render().asPng());
+// The words are outlines of Inter ExtraBold, because resvg can't read the WOFF2 font that the app ships.
+const sharePicture = readFileSync(new URL('share-picture.svg', import.meta.url), 'utf8').replace('<!-- mark -->', mark);
+// Chat apps keep a picture by its address, so a new design needs a new number here and wherever the address appears.
+writeFileSync(new URL('revue-share-2.png', outputDir), new Resvg(sharePicture).render().asPng());
