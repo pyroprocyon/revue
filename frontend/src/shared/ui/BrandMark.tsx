@@ -9,13 +9,13 @@ export function BrandMark({ className = 'size-8' }: Readonly<{ className?: strin
   return (
     <svg aria-hidden="true" focusable="false" width={32} height={32} viewBox="4 4 28 28" className={className}>
       <defs>
-        <linearGradient id={coral} gradientUnits="userSpaceOnUse" x1="13.05" y1="10.5" x2="27.9" y2="25.35">
-          <stop offset="0" stopColor="#ff7b74" />
-          <stop offset="1" stopColor="#ff5566" />
+        <linearGradient id={coral} gradientUnits="userSpaceOnUse" x1="18.42" y1="19.36" x2="29.23" y2="11.79">
+          <stop offset="0" className="[stop-color:var(--logo-coral-start)]" />
+          <stop offset="1" className="[stop-color:var(--logo-coral-end)]" />
         </linearGradient>
-        <linearGradient id={indigo} gradientUnits="userSpaceOnUse" x1="22.95" y1="10.5" x2="8.1" y2="25.35">
-          <stop offset="0" stopColor="#5d4fff" />
-          <stop offset="1" stopColor="#5040e8" />
+        <linearGradient id={indigo} gradientUnits="userSpaceOnUse" x1="9.4" y1="9.16" x2="19.59" y2="23.72">
+          <stop offset="0" className="[stop-color:var(--logo-indigo-start)]" />
+          <stop offset="1" className="[stop-color:var(--logo-indigo-end)]" />
         </linearGradient>
       </defs>
       <path

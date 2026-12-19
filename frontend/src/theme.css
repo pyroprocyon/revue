@@ -26,6 +26,10 @@
   --revue-indigo: #3730a3;
   --revue-indigo-deep: #2f2a8a;
   --revue-coral: #ff7676;
+  --logo-indigo-start: #333ad8;
+  --logo-indigo-end: #661cf0;
+  --logo-coral-start: #ff6a5c;
+  --logo-coral-end: #f63a6a;
   --page-framing-top: var(--oc-white);
   --edge-highlight: var(--oc-white);
   --edge-highlight-on-fill: rgb(255 255 255 / 40%);
@@ -35,6 +39,10 @@
     color-scheme: only dark;
     --revue-indigo: #aeb3ff;
     --revue-indigo-deep: #cdd0ff;
+    --logo-indigo-start: #4a56ff;
+    --logo-indigo-end: #7a3cff;
+    --logo-coral-start: #ff7a68;
+    --logo-coral-end: #ff5577;
     --oc-violet-0: #20245a;
     --oc-gray-6: #aab1d6;
     --page-framing-top: #070920;

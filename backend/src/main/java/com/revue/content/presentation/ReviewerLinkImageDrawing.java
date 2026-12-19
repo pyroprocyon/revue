@@ -66,36 +66,48 @@ final class ReviewerLinkImageDrawing {
     private static final float BACK_RADIUS = 40;
     private static final Point2D.Float STACK_CENTER = new Point2D.Float(600, 318);
 
-    static final Petal CORAL_PETAL = new Petal("""
-        M 22.1749 6.9185 \
-        C 23.044622 6.9185 25.1349 6.9185 26.5549 8.3385 \
-        C 27.9749 9.7585 27.9749 11.848778 27.9749 12.7185 \
-        L 27.9749 23.1185 \
-        C 27.9749 23.988222 27.9749 26.0785 26.5549 27.4985 \
-        C 25.1349 28.9185 23.044622 28.9185 22.1749 28.9185 \
-        L 18.7749 28.9185 \
-        C 17.905178 28.9185 15.8149 28.9185 14.3949 27.4985 \
-        C 12.9749 26.0785 12.9749 23.988222 12.9749 23.1185 \
-        L 12.9749 12.7185 \
-        C 12.9749 11.848778 12.9749 9.7585 14.3949 8.3385 \
-        C 15.8149 6.9185 17.905178 6.9185 18.7749 6.9185 \
-        Z""", 45, 20.4749, 13.05f, 27.9f, new Color(0xFF7B74), new Color(0xFF5566));
-    static final Petal INDIGO_PETAL = new Petal("""
-        M 17.2251 6.9185 \
-        C 18.094822 6.9185 20.1851 6.9185 21.6051 8.3385 \
-        C 23.0251 9.7585 23.0251 11.848778 23.0251 12.7185 \
-        L 23.0251 23.1185 \
-        C 23.0251 23.988222 23.0251 26.0785 21.6051 27.4985 \
-        C 20.1851 28.9185 18.094822 28.9185 17.2251 28.9185 \
-        L 13.8251 28.9185 \
-        C 12.955378 28.9185 10.8651 28.9185 9.4451 27.4985 \
-        C 8.0251 26.0785 8.0251 23.988222 8.0251 23.1185 \
-        L 8.0251 12.7185 \
-        C 8.0251 11.848778 8.0251 9.7585 9.4451 8.3385 \
-        C 10.8651 6.9185 12.955378 6.9185 13.8251 6.9185 \
-        Z""", -45, 15.5251, 22.95f, 8.1f, new Color(0x5D4FFF), new Color(0x5040E8));
-    static final float PETAL_GRADIENT_TOP = 10.5f;
-    static final float PETAL_GRADIENT_BOTTOM = 25.35f;
+    static final Petal CORAL_PETAL = new Petal(
+        """
+            M 22.1749 6.9185 \
+            C 23.044622 6.9185 25.1349 6.9185 26.5549 8.3385 \
+            C 27.9749 9.7585 27.9749 11.848778 27.9749 12.7185 \
+            L 27.9749 23.1185 \
+            C 27.9749 23.988222 27.9749 26.0785 26.5549 27.4985 \
+            C 25.1349 28.9185 23.044622 28.9185 22.1749 28.9185 \
+            L 18.7749 28.9185 \
+            C 17.905178 28.9185 15.8149 28.9185 14.3949 27.4985 \
+            C 12.9749 26.0785 12.9749 23.988222 12.9749 23.1185 \
+            L 12.9749 12.7185 \
+            C 12.9749 11.848778 12.9749 9.7585 14.3949 8.3385 \
+            C 15.8149 6.9185 17.905178 6.9185 18.7749 6.9185 \
+            Z""",
+        45,
+        20.4749,
+        new Point2D.Float(18.42f, 19.36f),
+        new Point2D.Float(29.23f, 11.79f),
+        new Color(0xFF6A5C),
+        new Color(0xF63A6A));
+    static final Petal INDIGO_PETAL = new Petal(
+        """
+            M 17.2251 6.9185 \
+            C 18.094822 6.9185 20.1851 6.9185 21.6051 8.3385 \
+            C 23.0251 9.7585 23.0251 11.848778 23.0251 12.7185 \
+            L 23.0251 23.1185 \
+            C 23.0251 23.988222 23.0251 26.0785 21.6051 27.4985 \
+            C 20.1851 28.9185 18.094822 28.9185 17.2251 28.9185 \
+            L 13.8251 28.9185 \
+            C 12.955378 28.9185 10.8651 28.9185 9.4451 27.4985 \
+            C 8.0251 26.0785 8.0251 23.988222 8.0251 23.1185 \
+            L 8.0251 12.7185 \
+            C 8.0251 11.848778 8.0251 9.7585 9.4451 8.3385 \
+            C 10.8651 6.9185 12.955378 6.9185 13.8251 6.9185 \
+            Z""",
+        -45,
+        15.5251,
+        new Point2D.Float(9.4f, 9.16f),
+        new Point2D.Float(19.59f, 23.72f),
+        new Color(0x333AD8),
+        new Color(0x661CF0));
     private static final float MARK_X = 312;
     private static final float MARK_Y = 104;
     private static final float MARK_SIZE = 56;
@@ -126,15 +138,15 @@ final class ReviewerLinkImageDrawing {
     private static final float JPEG_QUALITY = 0.86f;
     private static final int SHADOW_SCALE = 4;
 
-    /** One half of the heart, as the favicon draws it: an upright shape turned around a pivot, lighter at its top. */
+    /** One half of the heart, as the favicon draws it: an upright shape and its gradient line, turned around a pivot. */
     record Petal(
         String path,
         double degrees,
         double pivotX,
-        float gradientTopX,
-        float gradientBottomX,
-        Color top,
-        Color bottom) {
+        Point2D.Float gradientStart,
+        Point2D.Float gradientEnd,
+        Color startColor,
+        Color endColor) {
     }
 
     private final Font typeface;
@@ -425,12 +437,10 @@ final class ReviewerLinkImageDrawing {
         g.rotate(Math.toRadians(petal.degrees()), petal.pivotX(), 17.9185);
         g.setPaint(
             new LinearGradientPaint(
-                petal.gradientTopX(),
-                PETAL_GRADIENT_TOP,
-                petal.gradientBottomX(),
-                PETAL_GRADIENT_BOTTOM,
+                petal.gradientStart(),
+                petal.gradientEnd(),
                 new float[] {0, 1},
-                new Color[] {petal.top(), petal.bottom()}));
+                new Color[] {petal.startColor(), petal.endColor()}));
         g.fill(svgShape(petal.path()));
         g.setTransform(saved);
     }
