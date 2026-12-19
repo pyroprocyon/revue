@@ -7,6 +7,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
@@ -27,8 +28,9 @@ import org.springframework.web.util.pattern.PathPatternParser;
  *
  * <p>Only the home page, the list of sets and each set's preview, such as {@code /sets/philippine-history}, may appear
  * in search results. The app documents carry shared metadata, so this filter sends a
- * {@code X-Robots-Tag: noindex} header on the other routes, including each set's trial. A search page requested with a
- * trailing slash is permanently redirected to its one address.
+ * {@code X-Robots-Tag: noindex} header on the other routes, including each set's trial, and on the app documents
+ * requested by file name, which copy the home page. A search page requested with a trailing slash is permanently
+ * redirected to its one address.
  *
  * <p>The filter runs after Spring Security, whose firewall has already rejected malformed paths, such as encoded
  * slashes or {@code ..} segments.
@@ -38,6 +40,7 @@ class BrowserRouteFilter extends OncePerRequestFilter {
 
     private static final String INDEX_PAGE = "/index.html";
     private static final String CARD_BROWSER_PAGE = "/card-browser.html";
+    private static final Set<String> APP_DOCUMENTS = Set.of(INDEX_PAGE, CARD_BROWSER_PAGE);
     private static final Pattern RESOURCE_ID = Pattern.compile("[1-9]\\d{0,18}");
     private final boolean cardBrowserPagePresent = new ClassPathResource("static" + CARD_BROWSER_PAGE).exists();
 
@@ -53,20 +56,26 @@ class BrowserRouteFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !isBrowserRoute(request.getMethod(), pathOf(request));
+        String path = pathOf(request);
+        return !isPageRequest(request.getMethod()) || !(APP_DOCUMENTS.contains(path) || isBrowserRoute(path));
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
         throws ServletException, IOException {
         String path = pathOf(request);
+        if (APP_DOCUMENTS.contains(path)) {
+            keepOutOfSearch(response);
+            chain.doFilter(request, response);
+            return;
+        }
         var route = routes.match(path).orElse(null);
         if (route != null && isSearchPageWithTrailingSlash(route, path)) {
             redirectToCanonicalPath(request, response, route.canonicalPath());
             return;
         }
         if (!isIndexable(route, path)) {
-            response.setHeader("X-Robots-Tag", "noindex");
+            keepOutOfSearch(response);
         }
         HttpServletRequest forwardedRequest = request;
         if (route == null) {
@@ -96,10 +105,15 @@ class BrowserRouteFilter extends OncePerRequestFilter {
             && RESOURCE_ID.matcher(reviewer).matches();
     }
 
-    private static boolean isBrowserRoute(String method, String path) {
-        if (!HttpMethod.GET.matches(method) && !HttpMethod.HEAD.matches(method)) {
-            return false;
-        }
+    private static void keepOutOfSearch(HttpServletResponse response) {
+        response.setHeader("X-Robots-Tag", "noindex");
+    }
+
+    private static boolean isPageRequest(String method) {
+        return HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method);
+    }
+
+    private static boolean isBrowserRoute(String path) {
         var parsed = PathContainer.parsePath(path);
         if (API.matches(parsed) || OPERATIONS.matches(parsed)) {
             return false;

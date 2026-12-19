@@ -33,7 +33,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Sends the pages search engines may index with their own title, description and canonical URL in the first HTML
  * response: the home page, the set list and each set's preview. Short reviewer links get their set's metadata too,
- * because messaging crawlers read link previews without running JavaScript, but they stay out of search.
+ * because messaging crawlers read link previews without running JavaScript, and name the set's preview as the address
+ * to index, so links shared in chats and posts count toward it. They name it in a header, because Chrome on Android
+ * shares the address in a page's canonical link tag instead of the page's own.
  *
  * <p>A set page answers 404 when no active set has that key or share code, and 503 when the catalog can't be read right
  * now, so search engines drop a retired set but keep a live one. Both answers still carry the app, which shows the
@@ -168,23 +170,27 @@ class SearchPageFilter extends OncePerRequestFilter {
         }
         return Optional.of(switch (findReviewer(shortLink, identifier)) {
             case Lookup.Found(var preview) when shortLink -> shortLinkPage(preview);
-            case Lookup.Found(var preview) -> previewPage(preview, siteUrl + route.canonicalPath());
+            case Lookup.Found(var preview) -> previewPage(preview);
             case Lookup.Missing _ -> missingSetPage;
             case Lookup.Unavailable _ -> unavailableSetPage;
         });
     }
 
-    private Page previewPage(PublicSetSummary.Preview preview, String canonicalUrl) {
+    private Page previewPage(PublicSetSummary.Preview preview) {
         return new Page(
             HttpServletResponse.SC_OK,
             Map.of(HttpHeaders.CACHE_CONTROL, NO_STORE),
-            reviewerDocument(preview, canonicalUrl));
+            reviewerDocument(preview, previewUrl(preview)));
     }
 
     private Page shortLinkPage(PublicSetSummary.Preview preview) {
         return new Page(
             HttpServletResponse.SC_OK,
-            Map.of(HttpHeaders.CACHE_CONTROL, NO_STORE, ROBOTS, KEPT_OUT_OF_SEARCH),
+            Map.of(
+                HttpHeaders.CACHE_CONTROL,
+                NO_STORE,
+                HttpHeaders.LINK,
+                "<" + previewUrl(preview) + ">; rel=\"canonical\""),
             reviewerDocument(preview, null));
     }
 
@@ -219,6 +225,10 @@ class SearchPageFilter extends OncePerRequestFilter {
 
     private PageMetadata.ShareImage shareImage(LinkTeaser teaser) {
         return new PageMetadata.ShareImage(siteUrl + linkImages.path(teaser), teaser.question());
+    }
+
+    private String previewUrl(PublicSetSummary.Preview preview) {
+        return siteUrl + previewPath(preview.summary().setKey());
     }
 
     private String previewPath(String setKey) {
