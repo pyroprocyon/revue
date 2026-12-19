@@ -112,4 +112,4 @@ for (const { name, ...frame } of icons) {
 // The words are outlines of Inter ExtraBold, because resvg can't read the WOFF2 font that the app ships.
 const sharePicture = readFileSync(new URL('share-picture.svg', import.meta.url), 'utf8').replace('<!-- mark -->', mark);
 // Chat apps keep a picture by its address, so a new design needs a new number here and wherever the address appears.
-writeFileSync(new URL('revue-share-2.png', outputDir), new Resvg(sharePicture).render().asPng());
+writeFileSync(new URL('revue-share-3.png', outputDir), new Resvg(sharePicture).render().asPng());
