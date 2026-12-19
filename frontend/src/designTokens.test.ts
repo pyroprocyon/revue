@@ -61,6 +61,22 @@ const KEPT_VALUES: Record<string, string> = {
     'Swaps the card faces at once; only the delay is visible.',
 };
 const OWN_TEXT_SIZES = './app/pages/landing.css';
+/** Colors written outside theme.css, mostly in drawn backdrops, card edges and washes. These counts only go down. */
+const OWN_COLORS: Record<string, number> = {
+  './app/pages/landing.css': 17,
+  './features/catalog/presentation/paste-cards.css': 1,
+  './features/study/presentation/flash-card.css': 3,
+  './features/study/presentation/review-result.css': 1,
+  './features/study/presentation/study-page.css': 1,
+  './index.css': 32,
+  './shared/ui/BrandMark.tsx': 4,
+  './shared/ui/appearance.ts': 2,
+  './shared/ui/public-page.css': 10,
+  './shared/ui/surface-finishes.css': 55,
+  './shared/ui/toast-viewport.css': 1,
+};
+const RAW_COLOR =
+  /(?<![/\w]|url\()#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})\b|\b(?:rgba?|hsla?|hwb|color|oklch|oklab|lch|lab)\([^)]*\)|(?<![\w-])(?:white|black)(?![\w-])/gi;
 
 type Problem = { file: string; line: number; value: string; reason: string };
 type Report = (value: string, reason: string) => void;
@@ -150,6 +166,10 @@ function classNames(text: string) {
   return text.split(/[\s"'`;{}]+/).filter(Boolean);
 }
 
+function rawColors(source: string) {
+  return source.replace(/\/\*[^]*?\*\//g, '').match(RAW_COLOR) ?? [];
+}
+
 function cssProblems(file: string, source: string) {
   const problems: Problem[] = [];
   const css = source.replace(/\/\*[^]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
@@ -225,6 +245,15 @@ describe('design tokens', () => {
     expect(problems.filter((problem) => !(keptKey(problem) in KEPT_VALUES)).map(describeProblem)).toEqual([]);
   });
 
+  it('name every new color in theme.css', () => {
+    const counts = Object.entries(sources)
+      .filter(([file]) => file !== './theme.css')
+      .map(([file, source]) => [file, rawColors(source).length] as const)
+      .filter(([, count]) => count > 0);
+    const advice = 'Name a new color in theme.css, and lower the count of a file that lost one';
+    expect(Object.fromEntries(counts), advice).toEqual(OWN_COLORS);
+  });
+
   it('list no kept value that is gone from the code', () => {
     const found = new Set(problems.map(keptKey));
     expect(Object.keys(KEPT_VALUES).filter((key) => !found.has(key))).toEqual([]);
@@ -292,6 +321,23 @@ describe('design tokens', () => {
     [ODD_SWITCH, '@container list (20rem <= width < 39rem) {}', '@container list (20rem <= width < 39rem)'],
   ])('reject a style that %s: %s', (reason, css, value) => {
     expect(problemsIn({ './a.css': css }).map(describeProblem)).toEqual([`./a.css:1 ${value} ${reason}`]);
+  });
+
+  it('find a raw color in any notation, but no token, link or comment', () => {
+    const raw = [
+      '#fff',
+      '#A3BDF2',
+      '#03081888',
+      'rgb(255 255 255 / 8%)',
+      'hsla(240, 50%, 40%, 0.5)',
+      'oklch(0.7 0.1 250)',
+    ];
+    const css = `/* Once #123456 */ .a { white-space: nowrap; color: var(--color-ink); mask: url(#fade); border-color: currentColor; }`;
+
+    expect(
+      rawColors(`${css} .b { background: ${raw.join(', ')}, color-mix(in srgb, black 8%, transparent); }`),
+    ).toEqual([...raw, 'black']);
+    expect(rawColors('<a href="/#add" className="bg-[#12163a] text-ink" />')).toEqual(['#12163a']);
   });
 
   it('reject an odd size or stroke on an icon, also under another name or passed as a prop', () => {

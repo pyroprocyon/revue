@@ -25,7 +25,8 @@ export const glassIconButton = `${glassOutlineSurface} size-target-fixed shrink-
 export const quietGlassOutline = '[--glass-outline-elevation:0_0_0_transparent]';
 
 export const neutralGlassOutlineButton = `${outlineButton} ${glassOutlineSurface} text-ink`;
-export const destructiveGlassOutlineButton = `${outlineButton} ${glassOutlineSurface} destructive-glass-outline [--glass-edge-color:var(--color-destructive)] [--glass-outline-soft:var(--color-highlight-soft)] text-destructive`;
+// The fainter wash keeps the red label above 4.5:1 while hovered, focused or pressed in light mode.
+export const destructiveGlassOutlineButton = `${outlineButton} ${glassOutlineSurface} [--glass-edge-color:var(--color-destructive)] [--glass-outline-soft:var(--color-highlight-soft)] [--glass-outline-strength:20%] text-destructive`;
 export const indigoGlassOutlineButton = `${outlineButton} ${glassOutlineSurface} [--glass-edge-color:var(--color-accent)] [--glass-outline-soft:var(--color-accent-soft)] text-accent-strong`;
 
 export const pairedButton = 'min-w-fit flex-[1_1_7rem] px-3!';

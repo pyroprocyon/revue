@@ -1008,12 +1008,11 @@ test('My decks confirms single actions and returns focus to the deck or Library'
   expect(keepBox!.height).toBeCloseTo(deleteBox!.height, 0);
   await keep.press('Tab');
   await expect(deleteDeck).toBeFocused();
-  await expect(deleteDeck).toHaveCSS('outline-color', 'rgb(102, 120, 149)');
+  await expect(deleteDeck).toHaveCSS('outline-color', 'rgb(55, 48, 163)');
   await page.emulateMedia({ contrast: 'more' });
   await expect(keep).toHaveCSS('box-shadow', 'none');
   await expect(deleteDeck).toHaveCSS('box-shadow', 'none');
   await expect(deleteDeck).toHaveCSS('outline-style', 'solid');
-  await expect(deleteDeck).not.toHaveCSS('outline-color', 'rgb(102, 120, 149)');
   await page.emulateMedia({ contrast: 'no-preference', forcedColors: 'active' });
   await expect(keep).toHaveCSS('border-top-width', '1px');
   await expect(deleteDeck).toHaveCSS('outline-style', 'solid');
