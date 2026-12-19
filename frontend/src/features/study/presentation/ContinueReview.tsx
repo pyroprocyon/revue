@@ -1,5 +1,5 @@
 import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { ReviewFailure } from '../application/reviews';
 import { TodayReviewCard } from './TodayReviewCard';
@@ -19,6 +19,7 @@ export function ContinueReview({
   fallback,
   otherReviews,
   upNext,
+  refreshProblem,
   onFinished,
 }: Readonly<{
   username: string;
@@ -26,6 +27,7 @@ export function ContinueReview({
   fallback: ReactNode;
   otherReviews: ReactNode;
   upNext: ReactNode;
+  refreshProblem: ReactNode;
   query: ReturnType<typeof useTodayQueue>;
   onFinished: () => void;
 }>) {
@@ -33,17 +35,22 @@ export function ContinueReview({
   const remaining = summary ? summary.dueCards + summary.newCards : 0;
   const unfinished = summary ? summary.dueCards + (summary.unintroducedCards ?? summary.newCards) : 0;
 
+  const [answeredThisVisit, setAnsweredThisVisit] = useState(false);
+  const answered = query.isSuccess && !query.isFetching;
+  if (answered && !answeredThisVisit) setAnsweredThisVisit(true);
+  const checking = remaining === 0 && !answeredThisVisit;
+
   useEffect(() => {
-    if (query.isSuccess && !query.isFetching && unfinished === 0) {
+    if (answered && unfinished === 0) {
       forgetReview(username, topic);
       onFinished();
     }
-  }, [query.isSuccess, query.isFetching, unfinished, username, topic, onFinished]);
+  }, [answered, unfinished, username, topic, onFinished]);
 
   if (query.error instanceof ReviewFailure && query.error.kind === 'signed-out') {
     return <SessionExpiredRedirect returnTo={TODAY_PATH} />;
   }
-  if (query.isError && remaining === 0) {
+  if (checking && query.isError) {
     return (
       <>
         <LoadProblemCard
@@ -56,7 +63,7 @@ export function ContinueReview({
       </>
     );
   }
-  if (query.isPending || (query.isFetching && remaining === 0)) {
+  if (checking && (query.isPending || query.isFetching)) {
     return (
       <>
         <WhenSlow>
@@ -66,18 +73,24 @@ export function ContinueReview({
       </>
     );
   }
-  if (remaining === 0) return fallback;
   const nextBatchCount = Math.min(remaining, REVIEW_BATCH_SIZE);
 
   return (
-    <TodayReviewCard
-      kind="continue"
-      title={summary?.topicTitle}
-      detail={`Next batch · ${cardCountLabel(nextBatchCount)}`}
-      to={reviewTopicPath(topic, true)}
-      action="Continue"
-    >
-      {upNext}
-    </TodayReviewCard>
+    <>
+      {remaining === 0 ? (
+        fallback
+      ) : (
+        <TodayReviewCard
+          kind="continue"
+          title={summary?.topicTitle}
+          detail={`Next batch · ${cardCountLabel(nextBatchCount)}`}
+          to={reviewTopicPath(topic, true)}
+          action="Continue"
+        >
+          {upNext}
+        </TodayReviewCard>
+      )}
+      {refreshProblem}
+    </>
   );
 }

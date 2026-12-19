@@ -10,7 +10,9 @@ export type StudyCard = {
   contentVersion: number;
   version: number;
 };
-export type ReviewTopic = { id: string; title: string; dueCards: number };
+export type ReviewTopic = { id: string; title: string; dueCards: number; examName?: string | null };
+/** An exam's deck or saved reviewer with nothing due and new cards that fit what is left of today's allowance. */
+export type NewTopic = { id: string; title: string; newCards: number; examName: string };
 export type StudyDay = { date: string; studied: boolean };
 export type ReviewSelection = { topic: string; includeNew: boolean };
 
@@ -22,6 +24,7 @@ export type StudyQueue = {
   nextReviewDate: string | null;
   cards: StudyCard[];
   topics?: ReviewTopic[];
+  newTopics?: NewTopic[];
   continuation?: Pick<StudyQueue, 'topicTitle' | 'dueCards' | 'newCards' | 'unintroducedCards'> | null;
   studyDays?: readonly StudyDay[];
   recoveryRefreshAfterMs?: number | null;

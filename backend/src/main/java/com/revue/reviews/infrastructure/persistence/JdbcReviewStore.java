@@ -122,15 +122,34 @@ public class JdbcReviewStore implements ReviewStore {
             ) else 0 end as new_cards_left
         from (values (1)) anchor(n) left join previous p on true left join current_schedule sc on true
         """;
-    // The one queue order (plan section 9). Topics are listed by where their first due card sits in it.
-    private static final String QUEUE_ORDER = "next_review_date nulls last, collection_created, position, id";
+    static final String EXAM_ORDER = "exam_date, exam_type = 'QUIZ', created_at, id";
+    // The one queue order (plan section 9). Topics are listed by where their first card sits in it.
+    private static final String QUEUE_ORDER = "version = 0, exam_rank nulls last, next_review_date nulls last, "
+        + "collection_created, position, id";
+    // A card started on the exam's own day can't help that exam, so new cards rank today's exams after later ones.
+    private static final String EXAM_TOPICS = """
+        , window_exams as (
+            select id, name, row_number() over (order by
+        """ + EXAM_ORDER + """
+                ) as due_card_rank, row_number() over (order by exam_date = :today,
+        """ + EXAM_ORDER + """
+                ) as new_card_rank
+            from exam_dates where user_id = :learner and exam_date between :today and :examWindowEnd
+        ), exam_topics as (
+            select coalesce('deck-' || covered.deck_id, 'set-' || covered.set_id) as covered_topic,
+                min(due_card_rank) as due_card_rank, min(new_card_rank) as new_card_rank
+            from window_exams exam
+            join exam_date_collections covered on covered.user_id = :learner and covered.exam_id = exam.id
+            group by covered_topic
+        )
+        """;
     // OFFSET 0 keeps queue enumeration on the learner's decks when PostgreSQL would scan the entire cards table.
     // Stale statistics after schedule repair produced 12.5 million join comparisons for one 5,000-card deck.
     private static final String QUEUE = STUDY_CARDS_START + """
         cross join lateral (
             select id, retired_at, position from cards where deck_id = d.id offset 0
         ) c
-        """ + STUDY_CARDS_END + SCOPE_BY_TOPIC + """
+        """ + STUDY_CARDS_END + SCOPE_BY_TOPIC + EXAM_TOPICS + """
         , library as (
             select study.*, coalesce(sc.version, 0) as version, sc.next_review_date, sc.card_id is null as unscheduled
             from scoped study
@@ -139,7 +158,8 @@ public class JdbcReviewStore implements ReviewStore {
                 where study.retired_at is null and user_id = :learner and card_id = study.id limit 1
             ) sc on true
         ), eligible as (
-            select * from library where retired_at is null
+            select library.*, case when version = 0 then new_card_rank else due_card_rank end as exam_rank
+            from library left join exam_topics on covered_topic = topic_id where retired_at is null
         ), allowance as (
         """ + NEW_CARD_ALLOWANCE + """
         ), totals as (
@@ -152,28 +172,39 @@ public class JdbcReviewStore implements ReviewStore {
                     as new_cards,
                 min(next_review_date) filter (where version > 0) as next_date
             from eligible
-        ), due_topics as (
-            select topic_id, collection_title, count(*) as due, min(queue_position) as first_in_queue
-            from (select *, row_number() over (order by
+        ), new_cards as (
+            select * from eligible where :includeNew and version = 0 order by
         """ + QUEUE_ORDER + """
-            ) as queue_position from eligible
-                where cast(:topic as text) is null and version > 0 and next_review_date <= :today) due
-            group by topic_id, collection_title
+            limit (select remaining from allowance)
         ), candidates as (
-            select * from eligible where version > 0 and next_review_date <= :today
-            union all
-            (select * from eligible where :includeNew and version = 0 order by collection_created, position, id
-                limit (select remaining from allowance))
-        ), batch as (
-            select * from candidates order by
+            select *, row_number() over (order by
         """ + QUEUE_ORDER + """
-            limit :limit
+            ) as queue_position from (
+                select * from eligible where version > 0 and next_review_date <= :today
+                union all
+                select * from new_cards
+            ) servable
+        ), due_topics as (
+            select topic_id, collection_title, exam_rank, count(*) as due, min(queue_position) as first_in_queue
+            from candidates where cast(:topic as text) is null and version > 0
+            group by topic_id, collection_title, exam_rank
+        ), new_topics as (
+            select topic_id, collection_title, exam_rank, count(*) as fresh, min(queue_position) as first_in_queue
+            from candidates where cast(:topic as text) is null and version = 0 and exam_rank is not null
+                and topic_id not in (select topic_id from due_topics)
+            group by topic_id, collection_title, exam_rank
+        ), batch as (
+            select * from candidates order by queue_position limit :limit
         )
         select totals.*, batch.*, c.question, c.answer, c.explanation, c.memory_hook, c.source, c.content_version, (
-            select coalesce(jsonb_agg(jsonb_build_object('id', topic_id, 'title', collection_title, 'dueCards', due)
-                order by first_in_queue), '[]'::jsonb)
-            from due_topics
-        ) as topics, case when cast(:topic as text) is null then (
+            select coalesce(jsonb_agg(jsonb_build_object('id', topic_id, 'title', collection_title, 'dueCards', due,
+                'examName', exam.name) order by first_in_queue), '[]'::jsonb)
+            from due_topics left join window_exams exam on exam.due_card_rank = exam_rank
+        ) as topics, (
+            select coalesce(jsonb_agg(jsonb_build_object('id', topic_id, 'title', collection_title, 'newCards', fresh,
+                'examName', exam.name) order by first_in_queue), '[]'::jsonb)
+            from new_topics join window_exams exam on exam.new_card_rank = exam_rank
+        ) as new_topics, case when cast(:topic as text) is null then (
             select jsonb_agg(jsonb_build_object('date', day, 'studied', exists (
                 select 1 from review_logs where user_id = :learner and local_review_date = day and
         """ + COUNTS_AS_STUDY
@@ -210,7 +241,7 @@ public class JdbcReviewStore implements ReviewStore {
                 ) pending_recovery
             ) end as recovery_expiry
             from totals left join batch on true left join cards c on c.id = batch.id
-            order by batch.next_review_date nulls last, batch.collection_created, batch.position, batch.id
+            order by batch.queue_position
             """;
     private static final int STUDY_WINDOW_DAYS = 30;
     private final JdbcTemplate jdbc;
@@ -218,6 +249,7 @@ public class JdbcReviewStore implements ReviewStore {
     private final JsonMapper json;
     private final ObjectReader studyDayList;
     private final ObjectReader topicList;
+    private final ObjectReader newTopicList;
     private final Clock clock;
 
     public JdbcReviewStore(JdbcTemplate jdbc, JsonMapper json, Clock clock) {
@@ -226,6 +258,7 @@ public class JdbcReviewStore implements ReviewStore {
         this.json = json;
         this.studyDayList = json.readerForListOf(StudyDay.class);
         this.topicList = json.readerForListOf(Topic.class);
+        this.newTopicList = json.readerForListOf(NewTopic.class);
         this.clock = clock;
     }
 
@@ -280,6 +313,7 @@ public class JdbcReviewStore implements ReviewStore {
         var now = clock.instant();
         var parameters = new MapSqlParameterSource().addValue(LEARNER_PARAMETER, learner)
             .addValue("today", today)
+            .addValue("examWindowEnd", today.plusDays(EXAM_FIRST_DAYS))
             .addValue(NOW_PARAMETER, now.atOffset(ZoneOffset.UTC))
             .addValue("limit", limit)
             .addValue("topic", topic, java.sql.Types.VARCHAR)
@@ -299,6 +333,7 @@ public class JdbcReviewStore implements ReviewStore {
             LocalDate next = rows.getObject("next_date", LocalDate.class);
             String topicTitle = rows.getString("topic_title");
             List<Topic> topics = topicList.readValue(rows.getString("topics"));
+            List<NewTopic> newTopics = newTopicList.readValue(rows.getString("new_topics"));
             String continuation = rows.getString("continuation");
             var recoveryExpiry = rows.getObject("recovery_expiry", OffsetDateTime.class);
             List<Card> cards = new ArrayList<>();
@@ -315,6 +350,7 @@ public class JdbcReviewStore implements ReviewStore {
                 next,
                 List.copyOf(cards),
                 List.copyOf(topics),
+                List.copyOf(newTopics),
                 studyDays,
                 topicTitle,
                 unintroduced,

@@ -1,22 +1,31 @@
-import { useId, useState, type CSSProperties } from 'react';
+import { useId, useRef, useState, type CSSProperties } from 'react';
 import { CalendarCheck, Check, Layers, PartyPopper } from 'lucide-react';
 import { Link } from 'react-router';
 import { ContinueReview } from './ContinueReview';
 import { useExams } from './ExamProvider';
 import { TodayExams } from './TodayExams';
+import { TodayRefreshProblem } from './TodayRefreshProblem';
 import { TodayReviewCard } from './TodayReviewCard';
 import { TodayTopicList } from './TodayTopicList';
 import { upNextLabel } from './StudyHandoffParts';
 import { StudyEmptyStateContent } from './StudyEmptyStateContent';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
 import { showsExams } from '../application/exams';
-import type { ReviewTopic, StudyDay, StudyQueue } from '../application/reviews';
+import type { NewTopic, StudyDay, StudyQueue } from '../application/reviews';
 import type { useTodayOverview } from './ReviewProvider';
 import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
 import { cardNoun } from '../../../shared/ui/cardCount';
 import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
-import { LIBRARY_PATH, NEW_DECK_PATH, reviewTopicPath } from '../../../shared/navigation/paths';
-import { nextReviewText, reviewAction, statusPanel } from './reviewPresentation';
+import { LIBRARY_PATH, NEW_DECK_PATH } from '../../../shared/navigation/paths';
+import {
+  isNewTopic,
+  newCardsText,
+  nextReviewText,
+  statusPanel,
+  topicAction,
+  topicPath,
+  type TodayTopic,
+} from './reviewPresentation';
 
 const weekday = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: REVIEW_TIME_ZONE });
 
@@ -32,8 +41,12 @@ export function TodayOverview({
   pausedTopic: string | null;
 }>) {
   const [finished, setFinished] = useState(false);
-  const { studyDays = [], topics = [] } = overview;
-  const otherTopics = topics.filter((topic) => topic.id !== pausedTopic);
+  const plan = useRef<HTMLDivElement>(null);
+  const refreshProblem = <TodayRefreshProblem query={query} focusAfterRetry={plan} />;
+  const { studyDays = [], topics = [], newTopics = [] } = overview;
+  const isOther = (topic: TodayTopic) => topic.id !== pausedTopic;
+  const otherDueTopics = topics.filter(isOther);
+  const otherTopics = [...topics, ...newTopics].filter(isOther);
   const showsStudyRhythm = studyDays.some((day) => day.studied);
   const { data: exams, isPending: examsLoading } = useExams(username);
   const hasExams = exams !== undefined && showsExams(exams);
@@ -41,7 +54,7 @@ export function TodayOverview({
   const fillsStatusColumn = showsStudyRhythm || hasExams || (examsLoading && overview.totalCards > 0);
   return (
     <div className={`today-overview loading-reveal ${fillsStatusColumn ? 'today-overview-with-status' : ''}`}>
-      <div className="today-plan min-w-0 space-y-4">
+      <div ref={plan} tabIndex={-1} className="today-plan min-w-0 space-y-4 outline-none">
         {pausedTopic && !finished ? (
           <ContinueReview
             query={query}
@@ -49,11 +62,15 @@ export function TodayOverview({
             username={username}
             topic={pausedTopic}
             fallback={<TodayTopics queue={overview} />}
-            otherReviews={otherTopics.length > 0 && <NextTopic topics={otherTopics} />}
+            otherReviews={otherDueTopics.length > 0 && <NextTopic topics={otherDueTopics} />}
+            refreshProblem={refreshProblem}
             upNext={otherTopics.length > 0 && <TodayTopicList heading={upNextLabel} topics={otherTopics} />}
           />
         ) : (
-          <TodayTopics queue={overview} />
+          <>
+            <TodayTopics queue={overview} />
+            {refreshProblem}
+          </>
         )}
       </div>
       {(showsStudyRhythm || exams) && (
@@ -67,13 +84,20 @@ export function TodayOverview({
 }
 
 function TodayTopics({ queue }: Readonly<{ queue: StudyQueue }>) {
-  const topics = queue.topics ?? [];
-  if (topics.length > 0) return <NextTopic topics={topics} />;
+  const { topics = [], newTopics = [] } = queue;
+  if (topics.length > 0) return <NextTopic topics={[...topics, ...newTopics]} />;
   const canStartNewCards = queue.newCards > 0;
   const newCardLimitReached = !canStartNewCards && (queue.unintroducedCards ?? 0) > 0;
   if (queue.availableCards > 0 && queue.dueCards === 0 && !newCardLimitReached && queue.studyDays?.at(-1)?.studied) {
-    return <TodayCelebration canStartNewCards={canStartNewCards} nextReviewDate={queue.nextReviewDate} />;
+    return (
+      <TodayCelebration
+        canStartNewCards={canStartNewCards}
+        examTopic={newTopics.at(0)}
+        nextReviewDate={queue.nextReviewDate}
+      />
+    );
   }
+  if (newTopics.length > 0) return <NextTopic topics={newTopics} />;
   return (
     <div className={statusPanel}>
       <TodayContent queue={queue} />
@@ -83,9 +107,11 @@ function TodayTopics({ queue }: Readonly<{ queue: StudyQueue }>) {
 
 function TodayCelebration({
   canStartNewCards,
+  examTopic,
   nextReviewDate,
-}: Readonly<{ canStartNewCards: boolean; nextReviewDate: string | null }>) {
+}: Readonly<{ canStartNewCards: boolean; examTopic?: NewTopic; nextReviewDate: string | null }>) {
   const heading = useId();
+  const nextStep = useId();
   return (
     <StudyCompletionPanel
       labelledBy={heading}
@@ -98,17 +124,19 @@ function TodayCelebration({
           <h2 id={heading} className="text-section font-bold tracking-tight">
             Nice work today!
           </h2>
-          <p className="text-label text-pretty text-muted">
-            {canStartNewCards
-              ? 'Scheduled reviews complete. Start new cards if you’d like.'
-              : 'Today’s reviews are complete.'}
+          <p id={nextStep} className="text-label text-pretty text-muted">
+            {celebrationText(canStartNewCards, examTopic)}
           </p>
         </>
       }
       actions={
         canStartNewCards && (
-          <Link to={LIBRARY_PATH} className={`${indigoGlassButton} mt-2`}>
-            Open Library
+          <Link
+            to={examTopic ? topicPath(examTopic) : LIBRARY_PATH}
+            aria-describedby={examTopic && nextStep}
+            className={`${indigoGlassButton} mt-2`}
+          >
+            {examTopic ? topicAction(examTopic) : 'Open Library'}
           </Link>
         )
       }
@@ -123,6 +151,15 @@ function TodayCelebration({
       )}
     </StudyCompletionPanel>
   );
+}
+
+function celebrationText(canStartNewCards: boolean, examTopic?: NewTopic) {
+  if (examTopic) {
+    return `Scheduled reviews complete. Next for ${examTopic.examName}: ${newCardsText(examTopic)} in ${examTopic.title}.`;
+  }
+  return canStartNewCards
+    ? 'Scheduled reviews complete. Start new cards if you’d like.'
+    : 'Today’s reviews are complete.';
 }
 
 const STUDY_WINDOW_DAYS = 30;
@@ -182,18 +219,29 @@ function ringClass(studiedShare: number) {
   return studiedShare < 2 / 3 ? 'study-ring study-ring-some' : 'study-ring';
 }
 
-function NextTopic({ topics }: Readonly<{ topics: readonly ReviewTopic[] }>) {
+function NextTopic({ topics }: Readonly<{ topics: readonly TodayTopic[] }>) {
   const [currentTopic, ...otherTopics] = topics;
   return (
     <TodayReviewCard
       kind="next"
       title={currentTopic.title}
-      detail={`${currentTopic.dueCards} ${cardNoun(currentTopic.dueCards)} due`}
-      to={reviewTopicPath(currentTopic.id)}
-      action={reviewAction(currentTopic.dueCards)}
+      detail={<TopicDetail topic={currentTopic} />}
+      to={topicPath(currentTopic)}
+      action={topicAction(currentTopic)}
     >
       {otherTopics.length > 0 && <TodayTopicList heading="Other topics" topics={otherTopics} />}
     </TodayReviewCard>
+  );
+}
+
+function TopicDetail({ topic }: Readonly<{ topic: TodayTopic }>) {
+  const cards = isNewTopic(topic) ? newCardsText(topic) : `${topic.dueCards} ${cardNoun(topic.dueCards)} due`;
+  if (!topic.examName) return cards;
+  return (
+    <>
+      <span className="inline-block">{cards} ·</span>{' '}
+      <span className="inline-block max-w-full wrap-anywhere">For {topic.examName}</span>
+    </>
   );
 }
 

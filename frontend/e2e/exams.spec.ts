@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { expect, registrationHeaders, test } from './fixtures';
+import { expect, registrationHeaders, test, waitForCardTurn } from './fixtures';
 
 type Learner = { headers: Record<string, string>; today: string };
 
@@ -93,6 +93,40 @@ test('a learner saves, changes and removes an exam, and focus follows on Today @
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(nextExam).toBeHidden();
   await expect(page.getByRole('button', { name: /^Add a quiz or exam date/ })).toBeFocused();
+});
+
+test('saving an exam puts its unstarted deck first on Today, ready to start @student-journey', async ({
+  page,
+  pilot,
+}) => {
+  const learner = await registerLearner(page, pilot.origin);
+  await addDeck(page, learner, 'History', 2);
+  await addDeck(page, learner, 'Cell Biology', 3);
+  await page.goto('/today');
+  await expect(page.getByRole('heading', { name: 'No cards due today' })).toBeVisible();
+
+  await page.getByRole('button', { name: /^Add a quiz or exam date/ }).click();
+  const form = page.getByRole('dialog', { name: 'New quiz or exam' });
+  await form.getByLabel('Name').fill('Biology midterm');
+  await form.getByLabel('Date').fill(daysAfter(learner.today, 14));
+  await form.getByText('Exam', { exact: true }).click();
+  await form.getByLabel('Cell Biology').check();
+  await form.getByRole('button', { name: 'Save' }).click();
+  const upNext = page.getByRole('region', { name: 'Up next' });
+  await expect(upNext).toContainText('Cell Biology3 new cards · For Biology midterm');
+  await expect(page.getByRole('region', { name: 'Next exam' }).getByRole('button')).toBeFocused();
+
+  await upNext.getByRole('link', { name: 'Start 3 new cards' }).click();
+  for (const number of [1, 2, 3]) {
+    await expect(page.getByText(`Cell Biology ${number}?`)).toBeVisible();
+    await page.getByRole('button', { name: 'Show answer' }).click();
+    await waitForCardTurn(page);
+    await page.getByRole('button', { name: /^Good:/ }).click();
+  }
+  await expect(page.getByText('Review complete for Cell Biology')).toBeVisible();
+  await page.getByRole('link', { name: 'Back to Today' }).click();
+  const celebration = page.getByRole('region', { name: 'Nice work today!' });
+  await expect(celebration.getByRole('link', { name: 'Open Library' })).toBeVisible();
 });
 
 test('a learner saves an exam with the keyboard alone', async ({ page, pilot }) => {

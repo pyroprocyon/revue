@@ -25,8 +25,6 @@ public class ExamService {
     private static final int MAX_COVERED = DeckService.MAX_DECKS_PER_LEARNER
         + LibraryService.MAX_SAVED_SETS_PER_LEARNER;
     private static final int DAYS_THAT_SHOW_STUDY_DONE = 1;
-    /** Exam-first order serves the nearer of two tests first from this many days before each. */
-    private static final int EXAM_FIRST_DAYS = 14;
     private final LearnerAccess learners;
     private final ExamStore store;
     private final Clock clock;
@@ -148,7 +146,7 @@ public class ExamService {
     }
 
     private static LocalDate windowEnd(LocalDate firstStartDay, LocalDate today) {
-        LocalDate twoWeeksOut = today.plusDays(EXAM_FIRST_DAYS);
+        LocalDate twoWeeksOut = today.plusDays(ReviewStore.EXAM_FIRST_DAYS);
         return firstStartDay.isAfter(twoWeeksOut) ? firstStartDay : twoWeeksOut;
     }
 
