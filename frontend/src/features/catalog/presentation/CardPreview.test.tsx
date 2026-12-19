@@ -19,7 +19,7 @@ describe('CardPreview', () => {
   it('links a source that is a web address', () => {
     render(<CardPreview card={deckCard('www.wikipedia.org')} questionId="question" />);
 
-    expect(screen.getByRole('link', { name: 'www.wikipedia.org' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: /^www\.wikipedia\.org/ }).getAttribute('href')).toBe(
       'https://www.wikipedia.org',
     );
   });

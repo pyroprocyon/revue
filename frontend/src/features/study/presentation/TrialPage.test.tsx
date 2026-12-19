@@ -105,7 +105,7 @@ describe('Five-card trial', () => {
     click('Show answer');
 
     click('Card details');
-    expect(screen.getByRole('link', { name: 'Class handout' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: /^Class handout/ }).getAttribute('href')).toBe(
       'https://example.com/handout-3',
     );
   });

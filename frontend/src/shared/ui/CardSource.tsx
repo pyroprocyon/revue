@@ -1,4 +1,5 @@
 import { textLink, textLinkTarget } from './buttonStyles';
+import { NewTabNote } from './NewTabNote';
 import { cardDetailLabel } from './CardDetailContent';
 
 const WEB_ADDRESS = /(^|[\s([{<"'“‘«（:,–—])((?:https?:\/\/|www\.)\S+)/giu;
@@ -109,6 +110,7 @@ export function CardSourceText({ source, flush = false }: Readonly<{ source: str
       className={`${textLink} ${textLinkTarget} ${flush || insideText ? 'px-0!' : ''}`}
     >
       {text}
+      <NewTabNote />
     </a>
   );
   if (addressEndsSource && name !== undefined) return link(name, false);
