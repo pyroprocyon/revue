@@ -32,9 +32,5 @@ export function InlineConfirmationActions({
   endAligned = false,
   children,
 }: Readonly<{ className?: string; endAligned?: boolean; children: ReactNode }>) {
-  return (
-    <div className={`confirmation-actions flex flex-wrap gap-2 ${endAligned ? 'justify-end' : ''} ${className}`}>
-      {children}
-    </div>
-  );
+  return <div className={`flex flex-wrap gap-2 ${endAligned ? 'justify-end' : ''} ${className}`}>{children}</div>;
 }

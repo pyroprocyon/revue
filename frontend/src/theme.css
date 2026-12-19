@@ -27,6 +27,8 @@
   --revue-indigo-deep: #2f2a8a;
   --revue-coral: #ff7676;
   --page-framing-top: var(--oc-white);
+  --edge-highlight: var(--oc-white);
+  --edge-highlight-on-fill: rgb(255 255 255 / 40%);
   color-scheme: only light;
 
   @variant dark {
@@ -36,6 +38,8 @@
     --oc-violet-0: #20245a;
     --oc-gray-6: #aab1d6;
     --page-framing-top: #070920;
+    --edge-highlight: rgb(255 255 255 / 8%);
+    --edge-highlight-on-fill: rgb(255 255 255 / 18%);
 
     --color-page: var(--page-framing-top);
     --color-surface: #12163a;
@@ -74,6 +78,8 @@
 }
 
 @theme {
+  /* Clearing Tailwind's own colors leaves only these roles. */
+  --color-*: initial;
   --color-page: var(--revue-ivory);
   --color-surface: var(--oc-white);
   --color-subtle: var(--oc-gray-1);

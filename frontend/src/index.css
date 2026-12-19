@@ -1912,7 +1912,7 @@
       rgb(16 28 67 / 18%)
     );
     --glass-accent-edge:
-      inset 0 1px rgb(228 246 255 / 66%),
+      inset 0 1px 0 var(--edge-highlight-on-fill),
       var(--shadow-raised);
   }
 
@@ -2004,7 +2004,7 @@
   box-shadow: var(
     --glass-accent-edge,
     inset 0 0 0 1px color-mix(in srgb, var(--glass-color) 72%, var(--color-surface)),
-    inset 0 1px 0 rgb(255 255 255 / 40%),
+    inset 0 1px 0 var(--edge-highlight-on-fill),
     var(--shadow-raised)
   );
 
@@ -2012,7 +2012,7 @@
     background-image: radial-gradient(ellipse at 12% 0%, rgb(255 255 255 / 12%), transparent 70%);
     box-shadow:
       inset 0 0 0 1px color-mix(in srgb, var(--glass-color) 70%, white 14%),
-      inset 0 1px 0 rgb(255 255 255 / 18%),
+      inset 0 1px 0 var(--edge-highlight-on-fill),
       var(--shadow-raised);
   }
 }
@@ -2704,15 +2704,11 @@
       color-mix(in srgb, var(--color-accent-soft) 90%, var(--color-surface))
     );
   box-shadow:
-    inset 0 1px 0 var(--color-surface),
+    inset 0 1px 0 var(--edge-highlight),
     var(--shadow-raised);
 
   @variant dark {
-    border-color: color-mix(in srgb, var(--color-accent) 14%, var(--color-line));
     background-image: linear-gradient(148deg, color-mix(in srgb, var(--color-accent-fill) 16%, var(--color-surface)), var(--color-surface));
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 6%),
-      var(--shadow-raised);
   }
 }
 .study-ring {
@@ -2871,14 +2867,14 @@
     radial-gradient(ellipse at 24% -5%, rgb(255 255 255 / 22%), transparent 67%),
     linear-gradient(145deg, transparent 37%, rgb(15 48 31 / 19%));
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 38%),
+    inset 0 1px 0 var(--edge-highlight-on-fill),
     inset 0 0 0 1px rgb(14 69 40 / 19%),
     var(--shadow-raised);
 
   @variant dark {
     background-image: radial-gradient(ellipse at 24% -5%, rgb(255 255 255 / 14%), transparent 67%);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 18%),
+      inset 0 1px 0 var(--edge-highlight-on-fill),
       var(--shadow-raised);
   }
 }
