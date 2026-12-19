@@ -57,8 +57,8 @@ class SearchPageFilter extends OncePerRequestFilter {
     private static final String NO_STORE = "no-store";
     private static final String CATALOG_RETRY_SECONDS = "1";
     private static final String SET_KEY = "setKey";
-    private static final String SITE_SHARE_IMAGE = "/icons/revue-share.png";
-    private static final String SITE_SHARE_IMAGE_ALT = "Revue logo";
+    private static final String SITE_SHARE_IMAGE = "/icons/revue-share-2.png";
+    private static final String SITE_SHARE_IMAGE_ALT = "Free reviewers. Try 5 cards. No account needed.";
 
     private final PublicSetService publicSets;
     private final ReviewerLinkImages linkImages;

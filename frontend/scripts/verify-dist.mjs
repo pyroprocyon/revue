@@ -16,7 +16,7 @@ export const publicFiles = new Set([
   'icons/revue-192.png',
   'icons/revue-512.png',
   'icons/revue-maskable-512.png',
-  'icons/revue-share.png',
+  'icons/revue-share-2.png',
 ]);
 
 async function inventory(dir) {

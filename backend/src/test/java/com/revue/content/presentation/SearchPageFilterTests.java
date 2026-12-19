@@ -83,8 +83,8 @@ class SearchPageFilterTests {
             .contains(
                 "<title>Reviewers · Revue</title>",
                 "<link rel=\"canonical\" href=\"https://revuetayo.com/sets\" />",
-                "<meta property=\"og:image\" content=\"https://revuetayo.com/icons/revue-share.png\" />",
-                "<meta property=\"og:image:alt\" content=\"Revue logo\" />")
+                "<meta property=\"og:image\" content=\"https://revuetayo.com/icons/revue-share-2.png\" />",
+                "<meta property=\"og:image:alt\" content=\"Free reviewers. Try 5 cards. No account needed.\" />")
             .contains("<main class=\"crawler-text\">", """
                 <h2>Start here</h2>
                 <ul>
