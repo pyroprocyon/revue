@@ -1,8 +1,11 @@
 package com.revue.reviews.infrastructure.fsrs;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.revue.reviews.domain.DailyReviewScheduler;
+import com.revue.reviews.domain.MemoryModel.Memory;
 import com.revue.reviews.domain.ReviewRating;
 import io.github.openspacedrepetition.Card;
 import io.github.openspacedrepetition.Rating;
@@ -24,6 +27,27 @@ class DailyReviewSchedulerTests {
             assertThat(Card.fromJson(model.nextReview(model.initialState(), rating, time).stateJson()))
                 .isEqualTo(Card.fromJson(model.firstReview(0, rating, time).stateJson()));
         }
+    }
+
+    @Test
+    void savedStateHoldsTheMemoryThatPredictsRecallUnderItsStoredNames() throws Exception {
+        var scheduler = new DailyReviewScheduler(new FsrsMemoryModel(false));
+        var reviewedAt = Instant.parse("2026-12-09T16:30:00Z");
+        String saved = scheduler.firstReview(0, ReviewRating.GOOD, reviewedAt, DailyReviewScheduler.STUDENT_ZONE)
+            .stateJson();
+
+        var state = JsonMapper.builder().build().readTree(saved);
+        double stability = state.path(FsrsMemoryModel.STABILITY_FIELD).asDouble();
+        Instant lastReview = Instant.parse(state.path(FsrsMemoryModel.LAST_REVIEW_FIELD).asText());
+        assertThat(stability).isEqualTo(Card.fromJson(saved).getStability()).isPositive();
+        assertThat(lastReview).isEqualTo("2026-12-10T00:00:00Z");
+
+        var memory = new Memory(stability, lastReview);
+        double decay = -0.2;
+        double factor = Math.pow(0.9, 1 / decay) - 1;
+        assertThat(scheduler.recallOn(LocalDate.of(2026, 12, 10), memory)).isEqualTo(1);
+        assertThat(scheduler.recallOn(LocalDate.of(2026, 12, 21), memory))
+            .isCloseTo(Math.pow(1 + factor * 11 / stability, decay), within(1e-12));
     }
 
     @Test

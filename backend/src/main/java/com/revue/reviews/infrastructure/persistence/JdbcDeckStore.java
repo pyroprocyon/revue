@@ -671,9 +671,9 @@ public class JdbcDeckStore implements DeckStore {
         Card added = jdbc.queryForObject(
             """
                 insert into cards(deck_id, position, question, answer, explanation, memory_hook, source, created_at,
-                    updated_at)
+                    updated_at, origin)
                 values (?, (select coalesce(max(position) + 1, 0) from cards where deck_id = ?), ?, ?, ?, ?, ?,
-                    clock_timestamp(), clock_timestamp())
+                    clock_timestamp(), clock_timestamp(), 'TYPED')
                 returning id, question, answer, explanation, memory_hook, source, content_version
                 """,
             JdbcDeckStore::toCard,
@@ -719,9 +719,10 @@ public class JdbcDeckStore implements DeckStore {
                 from cards where deck_id = :deck
             ), added as (
                 insert into cards(deck_id, position, question, answer, explanation, memory_hook, source, created_at,
-                    updated_at)
+                    updated_at, origin)
                 select :deck, deck_before.next_position + pasted.place - 1, pasted.question, pasted.answer,
-                    pasted.explanation, pasted.memory_hook, pasted.source, clock_timestamp(), clock_timestamp()
+                    pasted.explanation, pasted.memory_hook, pasted.source, clock_timestamp(), clock_timestamp(),
+                    'IMPORTED'
                 from pasted cross join deck_before
                 order by pasted.place
                 returning id

@@ -1,5 +1,6 @@
 package com.revue.reviews.infrastructure.persistence;
 
+import com.revue.reviews.application.AnswerTimes;
 import com.revue.reviews.application.ReviewProblem;
 import com.revue.reviews.application.ReviewStore;
 import com.revue.reviews.domain.AttemptMode;
@@ -430,14 +431,22 @@ public class JdbcReviewStore implements ReviewStore {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean saveRating(UUID learner, Rating input, Result result, LocalDate day, String profile, String state) {
+    public boolean saveRating(
+        UUID learner,
+        Rating input,
+        AnswerTimes times,
+        Result result,
+        LocalDate day,
+        String profile,
+        String state) {
         return jdbc.queryForObject(
             """
                 with inserted as (
                     insert into review_logs(user_id, card_id, request_id, review_contract, rating, attempt_mode,
                         expected_schedule_version, reviewed_content_version, reviewed_at, local_review_date,
-                        scheduler_id, recommended_review_date, next_review_date, schedule_version_after)
-                    values (?, ?, ?, 'mvp-1', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        scheduler_id, recommended_review_date, next_review_date, schedule_version_after,
+                        reveal_ms, rating_ms, answer_typed)
+                    values (?, ?, ?, 'mvp-1', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     on conflict (user_id, request_id) do nothing
                     returning user_id, card_id, expected_schedule_version, reviewed_content_version, reviewed_at,
                         recommended_review_date, next_review_date, schedule_version_after
@@ -466,6 +475,9 @@ public class JdbcReviewStore implements ReviewStore {
             result.recommendedReviewDate(),
             result.nextReviewDate(),
             result.scheduleVersion(),
+            times.revealMs(),
+            times.ratingMs(),
+            times.answerTyped(),
             state);
     }
 

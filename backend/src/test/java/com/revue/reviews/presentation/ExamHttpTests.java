@@ -1,6 +1,7 @@
 package com.revue.reviews.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -11,11 +12,17 @@ import com.revue.StructuredEvents;
 import com.revue.TestcontainersConfiguration;
 import com.revue.identity.AccountFixtures;
 import com.revue.reviews.application.ExamService;
+import com.revue.reviews.domain.DailyReviewScheduler;
 import com.revue.reviews.infrastructure.persistence.ExpiredDeckCleanup;
 import jakarta.servlet.http.Cookie;
+import java.sql.Array;
+import java.sql.Date;
+import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -667,6 +674,211 @@ class ExamHttpTests {
         assertThat(decksOfCards(queue)).containsExactly("History", "General Biology Reviewer");
     }
 
+    @Test
+    void forecastCountsItsOwnExamsCardsOnceAndAveragesTheirRecall() throws Exception {
+        var learner = new Learner();
+        now.set(Instant.parse("2026-12-10T04:00:00Z"));
+        String main = learner.deck("Cell Biology", 5);
+        final String shared = learner.deck("Genetics", 3);
+        final String reviewer = learner.savedReviewer(3);
+        List<Long> cards = learner.cards(main);
+        long reviewedEarlier = cards.get(0);
+        long retired = cards.get(4);
+        learner.rate(reviewedEarlier, "AGAIN");
+        learner.rate(retired, "EASY");
+        setTime();
+        final String pausedReviewer = learner.savedReviewer(2);
+        final String removedReviewer = learner.savedReviewer(2);
+        String pausedDeck = learner.deck("Algebra", 2);
+        String deletedDeck = learner.deck("Statistics", 2);
+        final String onlyTheOtherTests = learner.deck("History", 4);
+        long reviewedToday = cards.get(1);
+        learner.rate(reviewedToday, "GOOD");
+        for (String topic : List.of(shared, reviewer, pausedReviewer, removedReviewer, pausedDeck, deletedDeck)) {
+            learner.rate(learner.cards(topic).getFirst(), "HARD");
+        }
+        learner.rate(learner.cards(onlyTheOtherTests).getFirst());
+
+        UUID exam = UUID.randomUUID();
+        String[] visible = {main, shared, pausedDeck, reviewer, pausedReviewer};
+        learner.save(
+            exam,
+            "Midterm",
+            "2026-12-21",
+            "EXAM",
+            Stream.concat(Stream.of(visible), Stream.of(removedReviewer, deletedDeck)).toArray(String[]::new));
+        learner.save(UUID.randomUUID(), "Same-day quiz", "2026-12-22", "QUIZ", shared, onlyTheOtherTests);
+        jdbc.update("delete from schedules where user_id = ? and card_id = ?", learner.id, cards.get(3));
+        learner.send(delete("/api/v1/cards/" + retired));
+        jdbc.update("update cards set retired_at = now() where id = ?", learner.cards(reviewer).getLast());
+        learner.send(put("/api/v1/me/saved-sets/" + number(pausedReviewer) + "/pause"));
+        learner.send(put("/api/v1/decks/" + number(pausedDeck) + "/archive"));
+        learner.send(delete("/api/v1/sets/" + number(removedReviewer) + "/save"));
+        learner.deleteDeck(deletedDeck, "Statistics");
+        learner.save(exam, "Midterm", "2026-12-22", "EXAM", visible);
+
+        var forecast = learner.forecasts(exam).getLast();
+        assertThat(forecast).containsEntry("recorded_at", Timestamp.from(now.get()))
+            .containsEntry("exam_date", Date.valueOf("2026-12-22"))
+            .containsEntry("days_left", 6)
+            .containsEntry("covered_cards", 13)
+            .containsEntry("unstarted_cards", 5)
+            .containsEntry("reviewed_cards", 6)
+            .containsEntry("scheduler_id", DailyReviewScheduler.PROFILE);
+        assertThat(covers(forecast)).containsExactlyInAnyOrder(visible);
+
+        double sameDayReviews = Stream
+            .of(
+                reviewedToday,
+                learner.cards(shared).getFirst(),
+                learner.cards(reviewer).getFirst(),
+                learner.cards(pausedReviewer).getFirst(),
+                learner.cards(pausedDeck).getFirst())
+            .mapToDouble(card -> fsrsRecall(learner.stability(card), 6))
+            .sum();
+        double expected = (fsrsRecall(learner.stability(reviewedEarlier), 12) + sameDayReviews) / 6;
+        assertThat((double) forecast.get("predicted_recall")).isCloseTo(expected, within(1e-12)).isBetween(0.1, 0.99);
+    }
+
+    /** The FSRS-6 forgetting curve with the pinned library's default decay. */
+    private static double fsrsRecall(double stability, int days) {
+        double decay = -0.2;
+        return Math.pow(1 + (Math.pow(0.9, 1 / decay) - 1) * days / stability, decay);
+    }
+
+    @Test
+    void forecastAveragesOnlyCardsUnderTheCurrentSchedulerProfile() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 2);
+        UUID exam = UUID.randomUUID();
+        learner.save(exam, "Midterm", "2026-12-21", "EXAM", deck);
+        assertThat(learner.forecasts(exam).getLast()).containsEntry("reviewed_cards", 0)
+            .containsEntry("predicted_recall", null);
+
+        long current = learner.cards(deck).getFirst();
+        long older = learner.cards(deck).getLast();
+        learner.rate(current, "GOOD");
+        learner.rate(older, "AGAIN");
+        jdbc.update("update schedules set scheduler_id = 'older' where card_id = ?", older);
+        learner.save(exam, "Midterm", "2026-12-20", "EXAM", deck);
+        var mixed = learner.forecasts(exam).getLast();
+        assertThat(mixed).containsEntry("reviewed_cards", 2);
+        assertThat((double) mixed.get("predicted_recall"))
+            .isCloseTo(fsrsRecall(learner.stability(current), 4), within(1e-12));
+
+        jdbc.update("update schedules set scheduler_id = 'older' where card_id = ?", current);
+        learner.save(exam, "Midterm", "2026-12-19", "EXAM", deck);
+        assertThat(learner.forecasts(exam).getLast()).containsEntry("reviewed_cards", 2)
+            .containsEntry("predicted_recall", null);
+    }
+
+    @Test
+    void eachNewDateOrDeckChangeOfAnUpcomingExamWritesOneForecast() throws Exception {
+        var learner = new Learner();
+        String first = learner.deck("Cell Biology", 1);
+        String second = learner.deck("Genetics", 1);
+        UUID exam = UUID.randomUUID();
+        learner.save(exam, "Midterm", "2026-12-18", "EXAM", second, first);
+        assertThat(learner.forecasts(exam)).hasSize(1);
+        learner.save(exam, "Midterm", "2026-12-18", "EXAM", second, first);
+        learner.save(exam, "Midterm", "2026-12-18", "EXAM", first, second);
+        learner.save(exam, "Biology quiz", "2026-12-18", "QUIZ", second, first);
+        assertRefused(learner.send(draft(exam, "Quiz", "2026-12-15", "QUIZ", first)), 422, "INVALID_DATE");
+        assertRefused(learner.send(draft(exam, "Quiz", "2026-12-19", "QUIZ", "deck-0")), 409, "DECK_UNAVAILABLE");
+        assertThat(learner.forecasts(exam)).as("after retries, a rename and refused saves").hasSize(1);
+
+        learner.save(exam, "Biology quiz", "2026-12-18", "QUIZ", first);
+        assertThat(learner.forecasts(exam)).extracting(ExamHttpTests::covers)
+            .containsExactly(List.of(second, first), List.of(first));
+        learner.save(exam, "Biology quiz", TODAY, "QUIZ", first);
+        assertThat(learner.forecasts(exam)).hasSize(3)
+            .last()
+            .satisfies(forecast -> assertThat(forecast).containsEntry("days_left", 0));
+
+        now.set(Instant.parse("2026-12-20T04:00:00Z"));
+        learner.save(exam, "Biology quiz", TODAY, "QUIZ", first, second);
+        assertThat(learner.forecasts(exam)).as("after a deck change on a past exam").hasSize(3);
+        learner.save(exam, "Biology quiz", "2026-12-23", "QUIZ", first, second);
+        assertThat(learner.forecasts(exam)).hasSize(4)
+            .last()
+            .satisfies(
+                forecast -> assertThat(forecast).containsEntry("exam_date", Date.valueOf("2026-12-23"))
+                    .containsEntry("days_left", 3));
+
+        learner.send(delete(EXAMS + "/" + exam));
+        assertThat(learner.forecasts(exam)).isEmpty();
+    }
+
+    @Test
+    void theNewestForecastMakesRoomOnceAnExamHasTwenty() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 1);
+        UUID exam = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        learner.save(other, "Final", "2027-03-01", "EXAM", deck);
+        LocalDate firstDate = LocalDate.parse("2026-12-20");
+        for (int day = 0; day < 20; day++) {
+            learner.save(exam, "Midterm", firstDate.plusDays(day).toString(), "EXAM", deck);
+        }
+        var twenty = learner.forecasts(exam);
+        assertThat(twenty).hasSize(20);
+
+        learner.save(exam, "Midterm", "2027-02-01", "EXAM", deck);
+        var after = learner.forecasts(exam);
+        assertThat(after).hasSize(20);
+        assertThat(after.subList(0, 19)).extracting("id")
+            .isEqualTo(twenty.subList(0, 19).stream().map(row -> row.get("id")).toList());
+        assertThat(after.getLast()).containsEntry("exam_date", Date.valueOf("2027-02-01"));
+        assertThat(learner.forecasts(other)).hasSize(1);
+    }
+
+    @Test
+    void oneClockReadDecidesTheForecastDayAcrossManilaMidnight() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 1);
+        Instant midnight = Instant.parse("2026-12-16T16:00:00Z");
+        int saved = 0;
+        int refused = 0;
+        for (int readsBeforeMidnight = 0; readsBeforeMidnight <= 12; readsBeforeMidnight++) {
+            now.set(midnight.minusSeconds(readsBeforeMidnight));
+            when(clock.instant()).thenAnswer(_ -> now.getAndUpdate(instant -> instant.plusSeconds(1)));
+            UUID exam = UUID.randomUUID();
+            int status = learner.send(draft(exam, "Quiz", TODAY, "QUIZ", deck)).getResponse().getStatus();
+            if (status == 200) {
+                saved++;
+                var forecast = learner.forecasts(exam).getLast();
+                var recordedAt = ((Timestamp) forecast.get("recorded_at")).toInstant();
+                assertThat(recordedAt).isBefore(midnight);
+                assertThat(forecast).containsEntry("days_left", 0);
+            } else {
+                refused++;
+                assertThat(learner.forecasts(exam)).isEmpty();
+            }
+        }
+        assertThat(saved).isPositive();
+        assertThat(refused).isPositive();
+    }
+
+    @Test
+    void deletingAnAccountDeletesItsForecasts() throws Exception {
+        var learner = new Learner();
+        UUID exam = UUID.randomUUID();
+        learner.save(exam, "Midterm", "2026-12-21", "EXAM", learner.savedReviewer(1));
+        assertThat(learner.forecasts(exam)).hasSize(1);
+        jdbc.update("delete from schedules where user_id = ?", learner.id);
+        jdbc.update("delete from saved_sets where user_id = ?", learner.id);
+        jdbc.update("delete from users where id = ?", learner.id);
+        assertThat(learner.forecasts(exam)).isEmpty();
+    }
+
+    private static List<String> covers(Map<String, Object> forecast) {
+        try {
+            return List.of((String[]) ((Array) forecast.get("covers")).getArray());
+        } catch (SQLException unreadable) {
+            throw new IllegalStateException(unreadable);
+        }
+    }
+
     private static List<String> decksOfCards(JsonNode queue) {
         return queue.get("cards").valueStream().map(card -> card.get("setTitle").asString()).toList();
     }
@@ -809,7 +1021,24 @@ class ExamHttpTests {
                 """, Long.class, topic);
         }
 
+        List<Map<String, Object>> forecasts(UUID exam) {
+            return jdbc
+                .queryForList("select * from exam_forecasts where user_id = ? and exam_id = ? order by id", id, exam);
+        }
+
+        double stability(long card) {
+            return jdbc.queryForObject(
+                "select scheduler_state ->> 'stability' from schedules where user_id = ? and card_id = ?",
+                Double.class,
+                id,
+                card);
+        }
+
         void rate(long card) throws Exception {
+            rate(card, "GOOD");
+        }
+
+        void rate(long card, String value) throws Exception {
             long version = jdbc.queryForObject(
                 "select version from schedules where user_id = ? and card_id = ?",
                 Long.class,
@@ -817,7 +1046,7 @@ class ExamHttpTests {
                 card);
             var rating = Map.of(
                 "rating",
-                "GOOD",
+                value,
                 "attemptMode",
                 "ANSWERED",
                 "requestId",

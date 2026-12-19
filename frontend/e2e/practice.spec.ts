@@ -46,12 +46,14 @@ async function seedRatedDeck(
   return { deckId: id, learner };
 }
 
-/** Practice reads cards and suggestions only; any other API write would change stored study data. */
-function watchWrites(page: Page) {
+/** Practice writes only its own log; any other API write would change stored study data. */
+function watchOtherWrites(page: Page) {
   const writes: string[] = [];
   page.on('request', (request) => {
-    if (request.method() !== 'GET' && new URL(request.url()).pathname.startsWith('/api/v1/')) {
-      writes.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    const { pathname } = new URL(request.url());
+    const logsPractice = /^\/api\/v1\/decks\/\d+\/practice\/cards\/\d+\/reveals$/.test(pathname);
+    if (request.method() !== 'GET' && pathname.startsWith('/api/v1/') && !logsPractice) {
+      writes.push(`${request.method()} ${pathname}`);
     }
   });
   return writes;
@@ -65,7 +67,7 @@ test.describe('Focus practice on a touch phone', () => {
     await page.goto(`/library/decks/${deckId}?q=Practice`);
     const row = page.getByRole('region', { name: 'Suggested practice' });
     await expect(row).toContainText(/2\scards to practice/);
-    const writes = watchWrites(page);
+    const otherWrites = watchOtherWrites(page);
 
     await row.getByRole('button', { name: 'Practice' }).tap();
     const sheet = page.getByRole('dialog', { name: 'Focus practice' });
@@ -85,6 +87,8 @@ test.describe('Focus practice on a touch phone', () => {
     expect(writeRow!.y + writeRow!.height).toBeLessThanOrEqual(skip!.y);
     await page.getByRole('button', { name: 'Skip' }).tap();
     await expect(page.getByRole('heading', { name: 'Practice question 2?' })).toBeVisible();
+    await page.locator('summary', { hasText: 'Write an answer' }).tap();
+    await page.getByLabel('Your answer (optional)').fill('A typed answer');
     await page.getByRole('button', { name: 'Show answer' }).tap();
     await page.getByRole('button', { name: 'Repeat later' }).tap();
     await expect(page.getByText('Practice 3 of 4')).toBeVisible();
@@ -98,7 +102,15 @@ test.describe('Focus practice on a touch phone', () => {
     await page.getByRole('link', { name: 'Back to Membranes' }).tap();
     await expect(page).toHaveURL(new RegExp(`/library/decks/${deckId}\\?q=Practice$`));
     await expect(row).toContainText(/2\scards to practice/);
-    expect(writes).toEqual([]);
+    expect(otherWrites).toEqual([]);
+    await expect
+      .poll(() => pilot.practiceLog(deckId))
+      .toEqual([
+        'Practice question 1? SKIPPED v1',
+        'Practice question 2? REVEALED v1 timed typed',
+        'Practice question 5? REVEALED v1 timed',
+        'Practice question 2? REVEALED v1 timed',
+      ]);
   });
 });
 

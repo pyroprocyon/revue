@@ -1,5 +1,6 @@
 package com.revue.reviews.presentation;
 
+import com.revue.reviews.application.AnswerTimes;
 import com.revue.reviews.application.LibraryProblem;
 import com.revue.reviews.application.ReviewProblem;
 import com.revue.reviews.application.ReviewService;
@@ -69,10 +70,19 @@ public class ReviewController {
                 input.attemptMode(),
                 input.requestId(),
                 input.expectedVersion(),
-                input.contentVersion()));
+                input.contentVersion()),
+            AnswerTimes.reported(input.revealMs(), input.ratingMs(), input.answerTyped()));
     }
 
-    record Submission(String rating, String attemptMode, UUID requestId, Long expectedVersion, Integer contentVersion) {
+    record Submission(
+        String rating,
+        String attemptMode,
+        UUID requestId,
+        Long expectedVersion,
+        Integer contentVersion,
+        @Nullable Long revealMs,
+        @Nullable Long ratingMs,
+        @Nullable Boolean answerTyped) {
     }
 
     @ExceptionHandler(ReviewProblem.class)

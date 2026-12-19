@@ -3,6 +3,9 @@ package com.revue.reviews.infrastructure.persistence;
 import com.revue.reviews.application.DeckStore.Card;
 import com.revue.reviews.application.PracticeStore;
 import com.revue.reviews.domain.ReviewRating;
+import java.sql.Types;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -11,7 +14,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-/** PostgreSQL Focus Practice reads, scoped to one owner's active deck and cards. */
+/** PostgreSQL Focus Practice, scoped to one owner's active deck and cards. */
 @Repository
 public class JdbcPracticeStore implements PracticeStore {
     private static final String SUGGESTIONS = """
@@ -43,6 +46,13 @@ public class JdbcPracticeStore implements PracticeStore {
         join cards c on c.deck_id = d.id and c.retired_at is null
         where d.owner_id = :owner and d.id = :deck and d.deletion_id is null and c.id = :card
         """;
+    private static final String LOG = """
+        insert into practice_reveals(user_id, card_id, practiced_at, content_version, outcome, reveal_ms, answer_typed)
+        select d.owner_id, c.id, :practicedAt, :contentVersion, :outcome, :revealMs, :answerTyped
+        from decks d
+        join cards c on c.deck_id = d.id and c.retired_at is null
+        where d.owner_id = :owner and d.id = :deck and d.deletion_id is null and c.id = :card
+        """;
     private final NamedParameterJdbcTemplate jdbc;
 
     public JdbcPracticeStore(JdbcTemplate jdbc) {
@@ -62,6 +72,27 @@ public class JdbcPracticeStore implements PracticeStore {
     public Optional<Card> card(UUID owner, long deckId, long cardId) {
         var parameters = deckOf(owner, deckId).addValue("card", cardId);
         return jdbc.query(CARD, parameters, JdbcDeckStore::toCard).stream().findFirst();
+    }
+
+    @Override
+    public long loggedBetween(UUID owner, Instant start, Instant end) {
+        var parameters = new MapSqlParameterSource("owner", owner).addValue("start", start.atOffset(ZoneOffset.UTC))
+            .addValue("end", end.atOffset(ZoneOffset.UTC));
+        return jdbc.queryForObject("""
+            select count(*) from practice_reveals
+            where user_id = :owner and practiced_at >= :start and practiced_at < :end
+            """, parameters, Long.class);
+    }
+
+    @Override
+    public boolean log(UUID owner, long deckId, long cardId, LogEntry entry) {
+        var parameters = deckOf(owner, deckId).addValue("card", cardId)
+            .addValue("practicedAt", entry.practicedAt().atOffset(ZoneOffset.UTC))
+            .addValue("contentVersion", entry.contentVersion())
+            .addValue("outcome", entry.outcome().name())
+            .addValue("revealMs", entry.revealMs(), Types.INTEGER)
+            .addValue("answerTyped", entry.answerTyped(), Types.BOOLEAN);
+        return jdbc.update(LOG, parameters) == 1;
     }
 
     private static MapSqlParameterSource deckOf(UUID owner, long deckId) {

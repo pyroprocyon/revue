@@ -14,6 +14,9 @@ import java.time.Instant;
 
 /** FSRS-6 implementation of the existing daily-v1 profile. */
 public final class FsrsMemoryModel implements MemoryModel {
+    /** The saved state's JSON names for the values that predict recall. An FSRS library update could rename them. */
+    public static final String STABILITY_FIELD = "stability";
+    public static final String LAST_REVIEW_FIELD = "lastReview";
     // Stored states use the FSRS library's Jackson 2 defaults and ISO timestamps.
     private static final JsonMapper STATE_JSON = JsonMapper.builder()
         .addModule(new JavaTimeModule())
@@ -44,6 +47,13 @@ public final class FsrsMemoryModel implements MemoryModel {
     @Override
     public Prediction nextReview(String stateJson, ReviewRating rating, Instant modelTime) {
         return review(readState(stateJson), rating, modelTime);
+    }
+
+    @Override
+    public double recall(Memory memory, Instant modelTime) {
+        // Without a card ID, the library sleeps 1 ms per card to create a unique one.
+        var card = Card.builder().cardId(0).stability(memory.stability()).lastReview(memory.lastReview()).build();
+        return scheduler.getCardRetrievability(card, modelTime);
     }
 
     private Prediction review(Card card, ReviewRating rating, Instant modelTime) {

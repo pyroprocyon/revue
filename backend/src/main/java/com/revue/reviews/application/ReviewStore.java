@@ -21,7 +21,10 @@ public interface ReviewStore {
 
     void saveDailyNewCardLimit(UUID learner, int previousLimit, int limit);
 
-    /** Exact original inputs, used for idempotent replay. */
+    /**
+     * Exact original inputs, used for idempotent replay. {@link AnswerTimes} stay out of it: the previous server can
+     * save a rating without its times, and the retry that brings them must still match.
+     */
     record Rating(
         ReviewRating rating,
         AttemptMode attemptMode,
@@ -178,7 +181,14 @@ public interface ReviewStore {
      * @throws ReviewProblem with {@code STALE_SCHEDULE} if the schedule cannot advance. The caller's transaction rolls
      *         back the new log.
      */
-    boolean saveRating(UUID learner, Rating input, Result result, LocalDate day, String profile, String state);
+    boolean saveRating(
+        UUID learner,
+        Rating input,
+        AnswerTimes times,
+        Result result,
+        LocalDate day,
+        String profile,
+        String state);
 
     /** Emits a new saved event only after the enclosing transaction commits. */
     void saved(UUID learner, Rating input, Result result);

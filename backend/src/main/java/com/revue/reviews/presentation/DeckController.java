@@ -161,6 +161,15 @@ public class DeckController {
         return practice.card(deckId, cardId);
     }
 
+    @PostMapping("/api/v1/decks/{deckId}/practice/cards/{cardId}/reveals")
+    ResponseEntity<Void> logPractice(
+        @PathVariable long deckId,
+        @PathVariable long cardId,
+        @RequestBody PracticeService.PracticeDraft draft) {
+        practice.log(deckId, cardId, draft);
+        return privateResponse(HttpStatus.NO_CONTENT, null);
+    }
+
     @PostMapping("/api/v1/decks/{id}/cards")
     ResponseEntity<DeckStore.Card> addCard(
         @PathVariable long id,
@@ -258,7 +267,7 @@ public class DeckController {
     @ExceptionHandler(DeckProblem.class)
     ResponseEntity<ProblemDetail> problem(DeckProblem problem) {
         HttpStatus status = switch (problem.kind()) {
-            case INVALID_TEXT, INVALID_SELECTION -> HttpStatus.UNPROCESSABLE_CONTENT;
+            case INVALID_TEXT, INVALID_SELECTION, INVALID_PRACTICE -> HttpStatus.UNPROCESSABLE_CONTENT;
             case INVALID_PAGE -> HttpStatus.BAD_REQUEST;
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case DELETION_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;

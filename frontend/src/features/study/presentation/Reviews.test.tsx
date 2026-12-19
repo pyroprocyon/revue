@@ -921,12 +921,16 @@ describe('saved daily study', () => {
       if (inputs.length === 1) throw new TypeError('lost response');
       return jsonResponse(200, { cardId: '23', requestId: input.requestId, scheduleVersion: 1 });
     });
+    using clock = vi.spyOn(performance, 'now');
+    clock.mockReturnValue(0);
     renderApp('/review/set-1/start');
     fireEvent.change(await screen.findByLabelText('Your answer (optional)'), {
       target: { value: 'private recall draft' },
     });
     expect(screen.queryByRole('heading', { name: 'Water' })).toBeNull();
+    clock.mockReturnValue(4_000);
     fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
+    clock.mockReturnValue(9_000);
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
     expect(await screen.findByRole('alert')).toHaveProperty(
       'textContent',
@@ -936,6 +940,7 @@ describe('saved daily study', () => {
     expect(screen.queryByText('1 card reviewed')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Back to question' }));
     fireEvent.click(screen.getByRole('button', { name: 'Back to answer' }));
+    clock.mockReturnValue(60_000);
     fireEvent.click(screen.getByRole('button', { name: 'Retry rating' }));
     expect(await screen.findByText('1 card reviewed')).toBeDefined();
     expect(await screen.findByText('Review complete for Plant life')).toBeDefined();
@@ -943,7 +948,16 @@ describe('saved daily study', () => {
     expect(screen.getAllByRole('link', { name: 'Back to Today' })).toHaveLength(1);
     expect(inputs).toHaveLength(2);
     expect(inputs[1]).toEqual(inputs[0]);
-    expect(inputs[0]).toMatchObject({ rating: 'GOOD', attemptMode: 'ANSWERED', expectedVersion: 0, contentVersion: 1 });
+    expect(inputs[0]).toEqual({
+      rating: 'GOOD',
+      attemptMode: 'ANSWERED',
+      requestId: expect.any(String),
+      expectedVersion: 0,
+      contentVersion: 1,
+      revealMs: 4_000,
+      ratingMs: 5_000,
+      answerTyped: true,
+    });
     expect(JSON.stringify(fetcher.mock.calls)).not.toContain('private recall draft');
   });
 
@@ -962,7 +976,13 @@ describe('saved daily study', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Finish batch' }));
     await screen.findByText('1 card reviewed');
     const ratingInit = fetcher.mock.calls.find(([path]) => path.includes('/reviews/'))?.[1];
-    expect(requestBodyJson(ratingInit)).toMatchObject({ rating: 'AGAIN', attemptMode: 'SHOWN' });
+    expect(requestBodyJson(ratingInit)).toMatchObject({
+      rating: 'AGAIN',
+      attemptMode: 'SHOWN',
+      revealMs: expect.any(Number),
+      ratingMs: expect.any(Number),
+      answerTyped: false,
+    });
   });
 
   it('leaves an unresolved rating and reloads from authoritative state without replay storage', async () => {

@@ -31,7 +31,10 @@ export type StudyQueue = {
   topicTitle?: string | null;
   unintroducedCards?: number;
 };
-export type RatingRequest = {
+/** Whole milliseconds, or null when the learner left the page. The typed text itself is never sent. */
+export type Reveal = { revealMs: number | null; answerTyped: boolean };
+export type AnswerTimes = Reveal & { ratingMs: number | null };
+export type RatingRequest = AnswerTimes & {
   rating: 'AGAIN' | 'HARD' | 'GOOD' | 'EASY';
   attemptMode: 'ANSWERED' | 'SHOWN';
   requestId: string;

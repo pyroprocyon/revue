@@ -82,9 +82,9 @@ public class ReviewService {
         return result.queue();
     }
 
-    /** Saves one rating, or returns its original result without advancing again. */
+    /** Saves one rating, or returns its original result without advancing again. A retry keeps the first times. */
     @Transactional
-    public ReviewStore.Result rate(long cardId, ReviewStore.Rating input) {
+    public ReviewStore.Result rate(long cardId, ReviewStore.Rating input, AnswerTimes times) {
         validate(cardId, input);
         UUID learner = learners.lockCurrent();
         // PostgreSQL stores microseconds; normalize before building the first and replayed bodies.
@@ -92,7 +92,7 @@ public class ReviewService {
         var today = DailyReviewScheduler.studyDate(reviewedAt);
         return switch (store.ratingState(learner, cardId, input, today)) {
             case RatingState.Replay(var previous) -> replay(cardId, input, previous);
-            case RatingState.Available facts -> saveNewRating(learner, cardId, input, reviewedAt, today, facts);
+            case RatingState.Available facts -> saveNewRating(learner, cardId, input, times, reviewedAt, today, facts);
             case RatingState.Unavailable() -> throw new ReviewProblem(ReviewProblem.Kind.UNAVAILABLE);
         };
     }
@@ -101,6 +101,7 @@ public class ReviewService {
         UUID learner,
         long cardId,
         ReviewStore.Rating input,
+        AnswerTimes times,
         Instant reviewedAt,
         LocalDate today,
         RatingState.Available facts) {
@@ -129,7 +130,7 @@ public class ReviewService {
             prediction.reviewDate(),
             prediction.reviewDate(),
             state.version() + 1);
-        if (!store.saveRating(learner, input, result, today, state.schedulerId(), prediction.stateJson())) {
+        if (!store.saveRating(learner, input, times, result, today, state.schedulerId(), prediction.stateJson())) {
             return replay(cardId, input, store.logged(learner, input.requestId()).orElseThrow());
         }
         studyDates.recordStudyDay(learner, today);

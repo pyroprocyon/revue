@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.revue.StructuredEvents;
 import com.revue.TestcontainersConfiguration;
 import com.revue.identity.AccountFixtures;
+import com.revue.reviews.application.AnswerTimes;
 import com.revue.reviews.application.ReviewStore;
 import com.revue.reviews.domain.DailyReviewScheduler;
 import com.zaxxer.hikari.HikariDataSource;
@@ -269,6 +270,62 @@ class ReviewHttpTests {
         assertThat(output.getAll()).doesNotContain("private-review-content-sentinel");
         assertThat(jdbc.queryForObject("select first_study_date from users where id = ?", LocalDate.class, learner.id))
             .isEqualTo(LocalDate.of(2026, 11, 13));
+    }
+
+    @Test
+    void answerTimesAreStoredInRangeAndNeverRefuseTheRating() throws Exception {
+        var learner = new Browser();
+        long set = publication(5);
+        learner.save(set);
+        var cards = jdbc.queryForList("select id from cards where set_id = ? order by position", Long.class, set);
+
+        var reported = List.of(
+            "\"revealMs\":4200,\"ratingMs\":0,\"answerTyped\":true",
+            "\"revealMs\":300000,\"ratingMs\":300001,\"answerTyped\":false",
+            "\"revealMs\":-1,\"ratingMs\":3000000000,\"answerTyped\":false",
+            "\"revealMs\":null,\"ratingMs\":850,\"answerTyped\":null",
+            "");
+        var stored = List
+            .of("4200, 0, true", "300000, 300000, false", "null, 300000, false", "null, 850, null", "null, null, null");
+        for (int i = 0; i < reported.size(); i++) {
+            var input = rating("GOOD", 0);
+            assertThat(learner.rate(cards.get(i), input, reported.get(i)).getResponse().getStatus()).isEqualTo(200);
+            assertThat(storedTimes(input)).isEqualTo(stored.get(i));
+        }
+    }
+
+    @Test
+    void retriesKeepTheFirstTimesAndStillRefuseAnotherRating() throws Exception {
+        var learner = new Browser();
+        long set = publication(2);
+        learner.save(set);
+        var cards = jdbc.queryForList("select id from cards where set_id = ? order by position", Long.class, set);
+        String times = "\"revealMs\":4200,\"ratingMs\":900,\"answerTyped\":true";
+        String otherTimes = "\"revealMs\":1,\"ratingMs\":2,\"answerTyped\":false";
+
+        var timed = rating("GOOD", 0);
+        String first = learner.rate(cards.getFirst(), timed, times).getResponse().getContentAsString();
+        for (String retry : List.of(times, otherTimes, "")) {
+            assertThat(learner.rate(cards.getFirst(), timed, retry).getResponse().getContentAsString())
+                .isEqualTo(first);
+        }
+        assertThat(storedTimes(timed)).isEqualTo("4200, 900, true");
+        var changed = ReviewStore.Rating.parse("EASY", "ANSWERED", timed.requestId(), 0, 1);
+        assertThat(body(learner.rate(cards.getFirst(), changed, times)).path("reason").asString())
+            .isEqualTo("REQUEST_REUSED");
+
+        var savedWithoutTimes = rating("GOOD", 0);
+        String untimed = learner.rate(cards.getLast(), savedWithoutTimes).getResponse().getContentAsString();
+        assertThat(learner.rate(cards.getLast(), savedWithoutTimes, times).getResponse().getContentAsString())
+            .isEqualTo(untimed);
+        assertThat(storedTimes(savedWithoutTimes)).isEqualTo("null, null, null");
+    }
+
+    private String storedTimes(ReviewStore.Rating input) {
+        return jdbc.queryForObject(
+            "select reveal_ms, rating_ms, answer_typed from review_logs where request_id = ?",
+            (row, _) -> row.getObject(1) + ", " + row.getObject(2) + ", " + row.getObject(3),
+            input.requestId());
     }
 
     @Test
@@ -797,6 +854,7 @@ class ReviewHttpTests {
                 store.saveRating(
                     learner.id,
                     duplicate,
+                    new AnswerTimes(null, null, null),
                     attempted,
                     LocalDate.of(2026, 11, 13),
                     DailyReviewScheduler.PROFILE,
@@ -1051,6 +1109,13 @@ class ReviewHttpTests {
             return send(
                 post("/api/v1/reviews/" + card).contentType("application/json")
                     .content(json.writeValueAsString(input)));
+        }
+
+        /** Sends the rating with the JSON fields of its answer times, as the browser does. */
+        MvcResult rate(long card, ReviewStore.Rating input, String times) throws Exception {
+            String fields = json.writeValueAsString(input);
+            String body = times.isEmpty() ? fields : fields.substring(0, fields.length() - 1) + "," + times + "}";
+            return send(post("/api/v1/reviews/" + card).contentType("application/json").content(body));
         }
 
         String sessionId() {
