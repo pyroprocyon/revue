@@ -9,6 +9,7 @@ import { Link, Navigate, useLocation, useParams, useOutletContext } from 'react-
 import { ArrowRight, CalendarClock, ChevronLeft, Layers, Trophy } from 'lucide-react';
 import {
   ReviewFailure,
+  type AnswerTimes,
   type RatingRequest,
   type ReviewSelection,
   type ReviewTopic,
@@ -207,7 +208,7 @@ function ReviewBatch({ cards, finishing, onFinish, onConfirmed }: Readonly<{ car
     setStatus('ready');
   }
 
-  function rate(rating: Rating, mode: RatingRequest['attemptMode']) {
+  function rate(rating: Rating, mode: RatingRequest['attemptMode'], times: AnswerTimes) {
     if (pending.current) return;
     const values = { again: 'AGAIN', hard: 'HARD', good: 'GOOD', easy: 'EASY' } as const;
     void submit({
@@ -216,6 +217,7 @@ function ReviewBatch({ cards, finishing, onFinish, onConfirmed }: Readonly<{ car
       requestId: randomUuid(),
       expectedVersion: card.version,
       contentVersion: card.contentVersion,
+      ...times,
     });
   }
 
@@ -239,7 +241,7 @@ function ReviewBatch({ cards, finishing, onFinish, onConfirmed }: Readonly<{ car
         key={`${card.id}:${card.contentVersion}`}
         card={card}
         position={{ index, total: batch.length }}
-        renderControls={(mode) => {
+        renderControls={(mode, timesAtRating) => {
           if (status === 'saving')
             return (
               <LoadingStatus className="min-h-target">
@@ -268,14 +270,14 @@ function ReviewBatch({ cards, finishing, onFinish, onConfirmed }: Readonly<{ car
           return mode === 'SHOWN' ? (
             <button
               type="button"
-              onClick={() => rate('again', mode)}
+              onClick={() => rate('again', mode, timesAtRating())}
               className={`${indigoGlassButton} review-advance-action w-full`}
             >
               {index + 1 === batch.length ? 'Finish batch' : 'Next card'}
               <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
             </button>
           ) : (
-            <RatingButtons onRate={(rating) => rate(rating, mode)} />
+            <RatingButtons onRate={(rating) => rate(rating, mode, timesAtRating())} />
           );
         }}
       />

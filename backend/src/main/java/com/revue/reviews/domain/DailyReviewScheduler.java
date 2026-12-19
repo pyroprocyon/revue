@@ -30,12 +30,21 @@ public final class DailyReviewScheduler {
         return recommendation(model.nextReview(stateJson, rating, modelTime(reviewedAt, studentZone)));
     }
 
+    /** The chance, from 0 to 1, of recalling the card on that day if it isn't reviewed again. */
+    public double recallOn(LocalDate day, MemoryModel.Memory memory) {
+        return model.recall(memory, modelTime(day));
+    }
+
     public static LocalDate studyDate(Instant instant) {
         return instant.atZone(STUDENT_ZONE).toLocalDate();
     }
 
     private static Instant modelTime(Instant reviewedAt, ZoneId zone) {
-        return reviewedAt.atZone(zone).toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant();
+        return modelTime(reviewedAt.atZone(zone).toLocalDate());
+    }
+
+    private static Instant modelTime(LocalDate day) {
+        return day.atStartOfDay(ZoneOffset.UTC).toInstant();
     }
 
     private static Recommendation recommendation(MemoryModel.Prediction prediction) {

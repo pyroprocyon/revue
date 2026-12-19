@@ -53,6 +53,7 @@ function practiceServer({ cards = deckCards, suggestions = missedAndHard } = {})
   let stored = [...cards];
   let deckExists = true;
   let username = 'learner';
+  const logged: { card: string; entry: unknown }[] = [];
   const held: { path: RegExp; release?: (response?: Response) => void }[] = [];
   const fetcher = vi.fn(async (path: string, init?: RequestInit) => {
     const hold = held.find((entry) => !entry.release && entry.path.test(path));
@@ -97,6 +98,11 @@ function practiceServer({ cards = deckCards, suggestions = missedAndHard } = {})
         stored.find((item) => item.id === edited[1]),
       );
     }
+    const reveal = /^\/api\/v1\/decks\/7\/practice\/cards\/(\d+)\/reveals$/.exec(path);
+    if (init?.method === 'POST' && reveal) {
+      logged.push({ card: reveal[1], entry: requestBodyJson(init) });
+      return new Response(null, { status: 204 });
+    }
     if ((init?.method ?? 'GET') !== 'GET') return jsonResponse(500);
     if (!deckExists || username !== 'learner') return notFound();
     const deck = { id: '7', title: 'Biology quiz', cardCount: stored.length, archived: false };
@@ -133,6 +139,8 @@ function practiceServer({ cards = deckCards, suggestions = missedAndHard } = {})
   vi.stubGlobal('fetch', fetcher);
   return {
     fetcher,
+    /** Each card revealed or skipped, in the order the browser sent them. */
+    logged,
     /** The next request for a matching path waits until released, with the server's answer or the given one. */
     hold(path: RegExp) {
       const entry: (typeof held)[number] = { path };
@@ -163,8 +171,12 @@ function practiceServer({ cards = deckCards, suggestions = missedAndHard } = {})
   };
 }
 
-function nonGetRequests(fetcher: ReturnType<typeof practiceServer>['fetcher']) {
-  return fetcher.mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET');
+/** Everything the browser wrote apart from the practice log, which changes no study state. */
+function otherWrites(fetcher: ReturnType<typeof practiceServer>['fetcher']) {
+  return fetcher.mock.calls.filter(
+    ([path, init]) =>
+      (init?.method ?? 'GET') !== 'GET' && !/^\/api\/v1\/decks\/7\/practice\/cards\/\d+\/reveals$/.test(path),
+  );
 }
 
 async function openSuggestions() {
@@ -193,7 +205,7 @@ async function revealAnswer() {
 }
 
 describe('Focus practice', () => {
-  it('practices the suggested cards from the deck without saving anything', async () => {
+  it('practices the suggested cards from the deck and writes only the practice log', async () => {
     const server = practiceServer();
     const { router } = renderApp('/library/decks/7?q=what');
 
@@ -230,7 +242,12 @@ describe('Focus practice', () => {
     expect(await screen.findByRole('heading', { name: 'Practice done' })).toBeDefined();
     expect(screen.getByRole('heading', { name: /^2\scards practiced$/ })).toBeDefined();
     expect(screen.getByText('Your schedule and ratings didn’t change.')).toBeDefined();
-    expect(nonGetRequests(server.fetcher)).toEqual([]);
+    expect(otherWrites(server.fetcher)).toEqual([]);
+    const revealed = { contentVersion: 1, outcome: 'REVEALED', revealMs: expect.any(Number), answerTyped: false };
+    expect(server.logged).toEqual([
+      { card: '31', entry: revealed },
+      { card: '32', entry: revealed },
+    ]);
     fireEvent.click(screen.getByRole('link', { name: 'Back to Biology quiz' }));
     await screen.findByRole('region', { name: 'Suggested practice' });
     expect(router.state.location.search).toBe('?q=what');
@@ -413,6 +430,54 @@ describe('Focus practice', () => {
     expect(screen.getByText('Practice 1 of 5')).toBeDefined();
   });
 
+  it('logs each reveal, skip and repeat once, without the typed text', async () => {
+    const server = practiceServer();
+    using clock = vi.spyOn(performance, 'now');
+    clock.mockReturnValue(0);
+    renderApp('/library/decks/7');
+    await startPractice(await openSuggestions(), 2);
+    fireEvent.change(await screen.findByLabelText('Your answer (optional)'), { target: { value: 'private recall' } });
+    clock.mockReturnValue(3_000);
+    await revealAnswer();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to question' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to answer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Repeat later' }));
+    await screen.findByRole('heading', { name: 'What does diffusion move?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await screen.findByRole('heading', { name: 'What is osmosis?' });
+    server.edit('31');
+    clock.mockReturnValue(5_000);
+    await revealAnswer();
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    await screen.findByRole('heading', { name: 'Practice done' });
+
+    await waitFor(() => expect(server.logged).toHaveLength(3));
+    const revealed = { contentVersion: 1, outcome: 'REVEALED' };
+    expect(server.logged).toEqual([
+      { card: '31', entry: { ...revealed, revealMs: 3_000, answerTyped: true } },
+      { card: '32', entry: { contentVersion: 1, outcome: 'SKIPPED' } },
+      { card: '31', entry: { ...revealed, revealMs: 2_000, answerTyped: false } },
+    ]);
+    expect(JSON.stringify(server.fetcher.mock.calls)).not.toContain('private recall');
+  });
+
+  it('carries on without a message or a resend when the practice log fails', async () => {
+    const server = practiceServer();
+    renderApp('/library/decks/7');
+    await startPractice(await openSuggestions(), 2);
+    const failed = server.hold(/practice\/cards\/31\/reveals$/);
+    await revealAnswer();
+    await waitFor(() => expect(failed.started).toBe(true));
+    await failed.release(jsonResponse(503));
+    fireEvent.click(screen.getByRole('button', { name: 'Next card' }));
+    await revealAnswer();
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(server.logged.map(({ card }) => card)).toEqual(['32']));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    expect(await screen.findByRole('heading', { name: /^2\scards practiced$/ })).toBeDefined();
+  });
+
   it('counts a card once, skips without counting and repeats a card later', async () => {
     practiceServer();
     const { router } = renderApp('/library/decks/7?q=what');
@@ -441,13 +506,14 @@ describe('Focus practice', () => {
     renderApp('/library/decks/7');
     await startPractice(await openSuggestions(), 2);
     await screen.findByRole('heading', { name: 'What is osmosis?' });
-    const reads = server.fetcher.mock.calls.length;
+    const cardReads = () => server.fetcher.mock.calls.filter(([path]) => /practice\/cards\/\d+$/.test(path)).length;
+    const reads = cardReads();
 
     server.edit('31');
     fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
     expect(screen.getByRole('button', { name: 'Repeat later' })).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Answer 31' })).toBeDefined();
-    expect(server.fetcher.mock.calls).toHaveLength(reads);
+    expect(cardReads()).toBe(reads);
 
     fireEvent.click(screen.getByRole('button', { name: 'Repeat later' }));
     expect(await screen.findByRole('heading', { name: 'What does diffusion move?' })).toBeDefined();

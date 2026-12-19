@@ -21,6 +21,8 @@ type PilotApp = {
   signupUrl: string;
   addSaveableSet: (variant?: SaveableSet) => void;
   retireTestSet: () => void;
+  /** The stored practice log of one deck, in the order it was written. */
+  practiceLog: (deckId: string) => string[];
 };
 type TestImage = { image: string; owner: string };
 
@@ -135,6 +137,21 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
               [`set_key=${key}`, `set_title=${title}`, `card_key=${cardKey}`],
             );
             addedSets.add(key);
+          },
+          practiceLog(deckId) {
+            const rows = fixtureSql(
+              String.raw`
+            \set QUIET on
+            \pset format unaligned
+            \pset tuples_only on
+            select concat_ws(' ', c.question, p.outcome, 'v' || p.content_version,
+              case when p.reveal_ms > 0 then 'timed' end, case when p.answer_typed then 'typed' end)
+            from practice_reveals p join cards c on c.id = p.card_id
+            where c.deck_id = :'deck_id' order by p.id;
+          `,
+              [`deck_id=${deckId}`],
+            );
+            return rows.split('\n').filter(Boolean);
           },
           retireTestSet() {
             fixtureSql("update sets set retired_at = now() where set_key = :'set_key';", [

@@ -13,6 +13,7 @@ public class DeckProblem extends RuntimeException {
         INVALID_TEXT,
         INVALID_PAGE,
         INVALID_SELECTION,
+        INVALID_PRACTICE,
         NOT_FOUND,
         DECK_LIMIT,
         STALE_DECK,

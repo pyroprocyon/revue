@@ -4,20 +4,25 @@ import com.revue.reviews.application.ExamProblem;
 import com.revue.reviews.application.ExamStore;
 import com.revue.reviews.application.ReviewStore;
 import com.revue.reviews.domain.ExamType;
+import com.revue.reviews.domain.MemoryModel.Memory;
 import com.revue.reviews.domain.NewCardPace;
+import com.revue.reviews.infrastructure.fsrs.FsrsMemoryModel;
 import com.revue.shared.infrastructure.AfterCommit;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -33,6 +38,7 @@ public class JdbcExamStore implements ExamStore {
     private static final Logger LOG = LoggerFactory.getLogger(JdbcExamStore.class);
     private static final String LEARNER = "learner";
     private static final String EXAM = "exam";
+    private static final String COVERS = "covers";
     private static final String ABSENT = "absent";
     private static final String PRESENT = "present";
     private static final String EXAMS = """
@@ -124,6 +130,28 @@ public class JdbcExamStore implements ExamStore {
         select count(distinct log.card_id) as cards, count(distinct log.local_review_date) as days
         from covered_cards c join review_logs log on log.user_id = :learner and log.card_id = c.id
         """;
+    // COVERED_CARDS joins every exam on the same day, and a forecast counts only its own exam's cards.
+    private static final String EXAM_CARDS = """
+        with exam_cards as (
+            select c.id, d.archived as paused
+            from exam_date_collections covered join decks d on d.id = covered.deck_id
+            cross join lateral (select id, retired_at from cards where deck_id = d.id offset 0) c
+            where covered.user_id = :learner and covered.exam_id = :exam
+                and d.deletion_id is null and c.retired_at is null
+            union all
+            select c.id, saved.reviews_paused
+            from exam_date_collections covered
+            join saved_sets saved on saved.user_id = covered.user_id and saved.set_id = covered.set_id
+            cross join lateral (select id, retired_at from cards where set_id = saved.set_id offset 0) c
+            where covered.user_id = :learner and covered.exam_id = :exam and c.retired_at is null
+        )
+        select c.paused, coalesce(s.version, 0) > 0 as reviewed,
+            case when s.version > 0 and s.scheduler_id = :profile
+                then cast(s.scheduler_state ->> '%1$s' as double precision) end as stability,
+            case when s.version > 0 and s.scheduler_id = :profile
+                then cast(s.scheduler_state ->> '%2$s' as timestamptz) end as last_review
+        from exam_cards c left join schedules s on s.user_id = :learner and s.card_id = c.id
+        """.formatted(FsrsMemoryModel.STABILITY_FIELD, FsrsMemoryModel.LAST_REVIEW_FIELD);
     private final NamedParameterJdbcTemplate jdbc;
     private final Clock clock;
 
@@ -152,41 +180,65 @@ public class JdbcExamStore implements ExamStore {
 
     @Override
     public void save(UUID learner, Exam exam, Optional<Exam> previous) {
-        List<String> changes = previous.map(saved -> changedFields(saved, exam)).orElse(List.of());
+        Set<ExamField> changes = previous.map(exam::changesFrom).orElse(Set.of());
         if (previous.isPresent() && changes.isEmpty()) {
             return;
         }
         var parameters = examOf(learner, exam.id()).addValue("name", exam.name())
             .addValue("date", exam.date())
             .addValue("type", exam.type().name())
-            .addValue("covers", exam.covers());
+            .addValue(COVERS, exam.covers());
         jdbc.update(SAVE, parameters);
         jdbc.update(UNCOVER_LIBRARY, parameters);
         if (jdbc.update(COVER, parameters) != exam.covers().size()) {
             throw new ExamProblem(ExamProblem.Kind.DECK_UNAVAILABLE);
         }
         if (previous.isEmpty()) {
-            logAfterCommit("exam.created", learner, exam.id(), ABSENT, PRESENT, List.of());
+            logAfterCommit("exam.created", learner, exam.id(), ABSENT, PRESENT, Set.of());
         } else {
             logAfterCommit("exam.changed", learner, exam.id(), PRESENT, PRESENT, changes);
         }
     }
 
-    private static List<String> changedFields(Exam saved, Exam exam) {
-        var changes = new ArrayList<String>();
-        if (!saved.name().equals(exam.name())) {
-            changes.add("name");
-        }
-        if (!saved.date().equals(exam.date())) {
-            changes.add("date");
-        }
-        if (saved.type() != exam.type()) {
-            changes.add("type");
-        }
-        if (!Set.copyOf(saved.covers()).equals(Set.copyOf(exam.covers()))) {
-            changes.add("decks");
-        }
-        return changes;
+    @Override
+    public List<CoveredCard> coveredCards(UUID learner, UUID examId, String schedulerId) {
+        return jdbc.query(
+            EXAM_CARDS,
+            examOf(learner, examId).addValue("profile", schedulerId),
+            (row, _) -> new CoveredCard(row.getBoolean("paused"), row.getBoolean("reviewed"), memory(row)));
+    }
+
+    private static @Nullable Memory memory(ResultSet row) throws SQLException {
+        double stability = row.getDouble("stability");
+        return row.wasNull()
+            ? null
+            : new Memory(stability, row.getObject("last_review", OffsetDateTime.class).toInstant());
+    }
+
+    @Override
+    public void addForecast(UUID learner, UUID examId, Forecast forecast, int limit) {
+        jdbc.update("""
+            delete from exam_forecasts where id in (
+                select id from exam_forecasts where user_id = :learner and exam_id = :exam
+                order by id offset :kept
+            )
+            """, examOf(learner, examId).addValue("kept", limit - 1));
+        jdbc.update(
+            """
+                insert into exam_forecasts(user_id, exam_id, recorded_at, exam_date, days_left, covers, covered_cards,
+                    unstarted_cards, reviewed_cards, predicted_recall, scheduler_id)
+                values (:learner, :exam, :recordedAt, :date, :daysLeft, :covers, :covered, :unstarted, :reviewed,
+                    :recall, :profile)
+                """,
+            examOf(learner, examId).addValue("recordedAt", forecast.recordedAt().atOffset(ZoneOffset.UTC))
+                .addValue("date", forecast.examDate())
+                .addValue("daysLeft", forecast.daysLeft())
+                .addValue(COVERS, forecast.covers().toArray(String[]::new), Types.ARRAY, "text")
+                .addValue("covered", forecast.coveredCards())
+                .addValue("unstarted", forecast.unstartedCards())
+                .addValue("reviewed", forecast.reviewedCards())
+                .addValue("recall", forecast.predictedRecall(), Types.DOUBLE)
+                .addValue("profile", forecast.schedulerId()));
     }
 
     @Override
@@ -194,7 +246,7 @@ public class JdbcExamStore implements ExamStore {
         int removed = jdbc
             .update("delete from exam_dates where user_id = :learner and id = :exam", examOf(learner, examId));
         if (removed == 1) {
-            logAfterCommit("exam.removed", learner, examId, PRESENT, ABSENT, List.of());
+            logAfterCommit("exam.removed", learner, examId, PRESENT, ABSENT, Set.of());
         }
     }
 
@@ -237,7 +289,7 @@ public class JdbcExamStore implements ExamStore {
             row.getString("name"),
             row.getObject("exam_date", LocalDate.class),
             ExamType.valueOf(row.getString("exam_type")),
-            List.of((String[]) row.getArray("covers").getArray()));
+            List.of((String[]) row.getArray(COVERS).getArray()));
     }
 
     private static void logAfterCommit(
@@ -246,7 +298,7 @@ public class JdbcExamStore implements ExamStore {
         UUID examId,
         String stateFrom,
         String stateTo,
-        List<String> changedFields) {
+        Set<ExamField> changedFields) {
         AfterCommit.log(() -> {
             var event = LOG.atInfo();
             // HTTP requests already carry operation.id in MDC; ECS rejects duplicate nested fields.
@@ -254,7 +306,9 @@ public class JdbcExamStore implements ExamStore {
                 event.addKeyValue("operation.id", UUID.randomUUID());
             }
             if (!changedFields.isEmpty()) {
-                event.addKeyValue("exam.changed_fields", changedFields);
+                event.addKeyValue(
+                    "exam.changed_fields",
+                    changedFields.stream().map(field -> field.name().toLowerCase(Locale.ROOT)).toList());
             }
             event.addKeyValue("event.name", eventName)
                 .addKeyValue("event.outcome", "success")

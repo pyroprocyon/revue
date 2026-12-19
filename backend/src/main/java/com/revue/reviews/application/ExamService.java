@@ -1,17 +1,24 @@
 package com.revue.reviews.application;
 
+import com.revue.reviews.application.ExamStore.CoveredCard;
 import com.revue.reviews.application.ExamStore.Exam;
+import com.revue.reviews.application.ExamStore.ExamField;
+import com.revue.reviews.application.ExamStore.Forecast;
 import com.revue.reviews.application.ExamStore.WaitingCards;
 import com.revue.reviews.domain.DailyReviewScheduler;
 import com.revue.reviews.domain.ExamName;
 import com.revue.reviews.domain.ExamType;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -25,13 +32,18 @@ public class ExamService {
     private static final int MAX_COVERED = DeckService.MAX_DECKS_PER_LEARNER
         + LibraryService.MAX_SAVED_SETS_PER_LEARNER;
     private static final int DAYS_THAT_SHOW_STUDY_DONE = 1;
+    /** At the limit the newest forecast is replaced, so the first ones and the current one always stay. */
+    private static final int MAX_FORECASTS_PER_EXAM = 20;
+    private static final Set<ExamField> FORECAST_FIELDS = Set.of(ExamField.DATE, ExamField.DECKS);
     private final LearnerAccess learners;
     private final ExamStore store;
+    private final DailyReviewScheduler scheduler;
     private final Clock clock;
 
-    public ExamService(LearnerAccess learners, ExamStore store, Clock clock) {
+    public ExamService(LearnerAccess learners, ExamStore store, DailyReviewScheduler scheduler, Clock clock) {
         this.learners = learners;
         this.store = store;
+        this.scheduler = scheduler;
         this.clock = clock;
     }
 
@@ -91,7 +103,8 @@ public class ExamService {
         }
         var exam = new Exam(id, name, draft.date(), draft.type(), covers);
         UUID learner = learners.lockCurrent();
-        LocalDate today = today();
+        Instant now = clock.instant();
+        LocalDate today = DailyReviewScheduler.studyDate(now);
         List<Exam> saved = store.exams(learner);
         Optional<Exam> previous = saved.stream().filter(other -> other.id().equals(id)).findFirst();
         boolean keepsDate = previous.map(Exam::date).filter(exam.date()::equals).isPresent();
@@ -102,7 +115,31 @@ public class ExamService {
             throw new ExamProblem(ExamProblem.Kind.EXAM_LIMIT);
         }
         store.save(learner, exam, previous);
+        boolean needsForecast = previous.isEmpty()
+            || !Collections.disjoint(exam.changesFrom(previous.get()), FORECAST_FIELDS);
+        if (needsForecast && !exam.date().isBefore(today)) {
+            store.addForecast(learner, id, forecast(learner, exam, now), MAX_FORECASTS_PER_EXAM);
+        }
         return read(learner, today);
+    }
+
+    private Forecast forecast(UUID learner, Exam exam, Instant now) {
+        List<CoveredCard> cards = store.coveredCards(learner, exam.id(), DailyReviewScheduler.PROFILE);
+        OptionalDouble recall = cards.stream()
+            .map(CoveredCard::memory)
+            .filter(Objects::nonNull)
+            .mapToDouble(memory -> scheduler.recallOn(exam.date(), memory))
+            .average();
+        return new Forecast(
+            now,
+            exam.date(),
+            ChronoUnit.DAYS.between(DailyReviewScheduler.studyDate(now), exam.date()),
+            exam.covers(),
+            cards.size(),
+            cards.stream().filter(card -> !card.reviewed() && !card.paused()).count(),
+            cards.stream().filter(CoveredCard::reviewed).count(),
+            recall.isPresent() ? recall.getAsDouble() : null,
+            DailyReviewScheduler.PROFILE);
     }
 
     /** Removes the exam. Removing it again changes nothing. */

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useOutletContext, useParams } from 'react-router';
 import { ArrowRight, Layers, ListEnd, RotateCcw, Trophy } from 'lucide-react';
-import { DeckFailure, type DeckCard, type DeckGateway } from '../../catalog/application/decks';
+import { DeckFailure, type DeckCard, type DeckGateway, type PracticeLogEntry } from '../../catalog/application/decks';
 import { endPractice, plannedPractice, type PracticePlan } from '../../catalog/application/practicePlan';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import { LIBRARY_PATH, deckPath, isPositiveLongId } from '../../../shared/navigation/paths';
@@ -27,7 +27,7 @@ import { StudySessionHeading } from './ReviewHeading';
 import { SavedCard, compactRevealButton } from './SavedCard';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
 
-export type PracticeGateway = Pick<DeckGateway, 'practiceCard' | 'practiceSuggestions'>;
+export type PracticeGateway = Pick<DeckGateway, 'practiceCard' | 'practiceSuggestions' | 'logPractice'>;
 
 type Outlet = { username: string; reviewHeader: HTMLElement | null };
 
@@ -265,6 +265,9 @@ function PracticeStep({
     );
   }
 
+  // A lost entry only weakens the log, while a retry could add it twice, so a failure is ignored.
+  const log = (entry: PracticeLogEntry) =>
+    void gateway.logPractice(plan.username, plan.deckId, card.id, entry).catch(() => undefined);
   const studyCard: StudyCard = { ...card, setTitle: plan.deckTitle, publisherName: null, version: 0 };
   const controls = <PracticeControls last={last} onRepeat={onRepeat} onNext={onNext} />;
   return (
@@ -275,14 +278,21 @@ function PracticeStep({
       measuredControls={<PracticeControls last={last} onRepeat={() => undefined} onNext={() => undefined} />}
       renderRevealActions={(showAnswer) => (
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={onSkip} className={`${neutralGlassOutlineButton} ${compactRevealButton}`}>
+          <button
+            type="button"
+            onClick={() => {
+              log({ contentVersion: card.contentVersion, outcome: 'SKIPPED' });
+              onSkip();
+            }}
+            className={`${neutralGlassOutlineButton} ${compactRevealButton}`}
+          >
             Skip
           </button>
           <button
             type="button"
             onClick={() => {
               onRevealed(card.id);
-              showAnswer('ANSWERED');
+              log({ contentVersion: card.contentVersion, outcome: 'REVEALED', ...showAnswer('ANSWERED') });
             }}
             className={`${indigoGlassButton} ${compactRevealButton}`}
           >

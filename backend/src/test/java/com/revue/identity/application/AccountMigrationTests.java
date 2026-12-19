@@ -71,7 +71,7 @@ class AccountMigrationTests {
         assertThat(setAfter).isEqualTo(setBefore);
         assertThat(
             jdbc.queryForMap(
-                "select (row_to_json(c)::jsonb - 'deck_id' - 'deletion_id')::text as card from " + schema
+                "select (row_to_json(c)::jsonb - 'deck_id' - 'deletion_id' - 'origin')::text as card from " + schema
                     + ".cards c where content_key = 'existing-card'"))
             .isEqualTo(cardBefore);
         assertThat(

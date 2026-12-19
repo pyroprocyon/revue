@@ -2,8 +2,9 @@ import { disclosureRow } from '../../../shared/ui/Disclosure';
 import { FieldHint } from '../../../shared/ui/FieldLayout';
 import { TextareaMirror } from '../../../shared/ui/TextareaMirror';
 import { useId, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
-import type { RatingRequest, StudyCard } from '../application/reviews';
+import type { AnswerTimes, RatingRequest, Reveal, StudyCard } from '../application/reviews';
 import { FlashCard } from './FlashCard';
+import { useAnswerTimes } from './useAnswerTimes';
 import { useReviewDraftVisibility } from './useReviewDraftVisibility';
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { indigoGlassButton, neutralGlassOutlineButton } from '../../../shared/ui/buttonStyles';
@@ -14,9 +15,9 @@ type Props = {
   card: StudyCard;
   position: { index: number; total: number };
   positionLabel?: string;
-  renderControls: (mode: AttemptMode) => ReactNode;
+  renderControls: (mode: AttemptMode, timesAtRating: () => AnswerTimes) => ReactNode;
   measuredControls?: ReactNode;
-  renderRevealActions?: (showAnswer: (mode: AttemptMode) => void) => ReactNode;
+  renderRevealActions?: (showAnswer: (mode: AttemptMode) => Reveal) => ReactNode;
 };
 
 type Attempt = { mode: 'ANSWERED'; answer: string } | { mode: 'SHOWN' };
@@ -43,6 +44,7 @@ export function SavedCard({
   const learnerAnswer = attempt?.mode === 'ANSWERED' ? attempt.answer : '';
   const showDraftCount = !pasteTooLong && draft.length >= DRAFT_COUNT_THRESHOLD;
   useReviewDraftVisibility(editorRef, attempt === null);
+  const { reveal: recordReveal, timesAtRating } = useAnswerTimes();
 
   function pasteDraft(event: ClipboardEvent<HTMLTextAreaElement>) {
     const { value, selectionStart, selectionEnd } = event.currentTarget;
@@ -117,8 +119,11 @@ export function SavedCard({
       }
       renderRevealActions={(reveal) => {
         const showAnswer = (mode: AttemptMode) => {
-          setAttempt(mode === 'ANSWERED' ? { mode, answer: draft.trim() } : { mode });
+          const answer = draft.trim();
+          const times = recordReveal(answer !== '');
+          setAttempt(mode === 'ANSWERED' ? { mode, answer } : { mode });
           reveal();
+          return times;
         };
         return (
           renderRevealActions?.(showAnswer) ?? (
@@ -141,7 +146,7 @@ export function SavedCard({
           )
         );
       }}
-      ratingControls={attempt === null ? null : renderControls(attempt.mode)}
+      ratingControls={attempt === null ? null : renderControls(attempt.mode, timesAtRating)}
     />
   );
 }

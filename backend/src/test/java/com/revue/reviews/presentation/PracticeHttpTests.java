@@ -9,9 +9,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.revue.TestcontainersConfiguration;
 import com.revue.identity.AccountFixtures;
+import com.revue.reviews.application.PracticeService;
+import com.revue.reviews.infrastructure.persistence.ExpiredDeckCleanup;
 import jakarta.servlet.http.Cookie;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -41,10 +44,14 @@ import tools.jackson.databind.json.JsonMapper;
 @Import(TestcontainersConfiguration.class)
 class PracticeHttpTests {
     private static final ZoneId MANILA = ZoneId.of("Asia/Manila");
+    private static final String REVEALED = "{\"contentVersion\":1,\"outcome\":\"REVEALED\",\"revealMs\":4200}";
+    private static final String SKIPPED = "{\"contentVersion\":1,\"outcome\":\"SKIPPED\"}";
     @Autowired
     MockMvc mvc;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    ExpiredDeckCleanup cleanup;
     @MockitoBean
     Clock clock;
     private final JsonMapper json = JsonMapper.builder().build();
@@ -161,7 +168,7 @@ class PracticeHttpTests {
     }
 
     @Test
-    void practiceReadsLeaveSchedulesLogsAllowanceStudyDatesAndPauseUnchanged() throws Exception {
+    void practiceLeavesSchedulesLogsAllowanceStudyDatesAndPauseUnchanged() throws Exception {
         var learner = new Browser();
         String deck = learner.createDeck("Paused deck");
         final long withInitialSchedule = learner.importCards(deck, 1).getFirst();
@@ -179,10 +186,140 @@ class PracticeHttpTests {
         assertThat(learner.send(get(deck + "/practice/suggestions")).getResponse().getStatus()).isEqualTo(200);
         assertThat(ids(learner.json(get(studied + "/practice/suggestions")))).containsExactly(rated);
         assertThat(learner.send(get(studied + "/practice/cards/" + rated)).getResponse().getStatus()).isEqualTo(200);
+        assertThat(learner.logPractice(deck, withInitialSchedule, REVEALED)).isEqualTo(204);
+        assertThat(learner.logPractice(deck, withoutSchedule, SKIPPED)).isEqualTo(204);
+        assertThat(learner.logPractice(studied, rated, REVEALED)).isEqualTo(204);
 
         assertThat(storedStudy(learner, studied)).isEqualTo(before);
         assertThat(rowsFor("schedules", withoutSchedule)).isZero();
         assertThat(learner.json(get(deck + "/cards")).at("/deck/archived").asBoolean()).isTrue();
+    }
+
+    @Test
+    void eachRevealAndSkipLogsOneRow() throws Exception {
+        var learner = new Browser();
+        String deck = learner.createDeck("Cell transport");
+        List<Long> cards = learner.importCards(deck, 2);
+        long edited = cards.getFirst();
+        learner.editCard(edited, 1);
+
+        assertThat(learner.logPractice(deck, edited, """
+            {"contentVersion": 2, "outcome": "REVEALED", "revealMs": 4200, "answerTyped": true}""")).isEqualTo(204);
+        now.set(now.get().plusSeconds(60));
+        assertThat(learner.logPractice(deck, cards.getLast(), """
+            {"contentVersion": 1, "outcome": "SKIPPED", "revealMs": 900, "answerTyped": true}""")).isEqualTo(204);
+        assertThat(learner.logPractice(deck, edited, """
+            {"contentVersion": 2, "outcome": "REVEALED", "revealMs": 3000000000, "answerTyped": false}"""))
+            .isEqualTo(204);
+        assertThat(learner.logPractice(deck, edited, """
+            {"contentVersion": 2, "outcome": "REVEALED", "revealMs": -5}""")).isEqualTo(204);
+
+        assertThat(learner.practiceLog()).containsExactly(
+            edited + " 2026-12-11T04:00:00Z v2 REVEALED 4200 true",
+            cards.getLast() + " 2026-12-11T04:01:00Z v1 SKIPPED null null",
+            edited + " 2026-12-11T04:01:00Z v2 REVEALED 300000 false",
+            edited + " 2026-12-11T04:01:00Z v2 REVEALED null null");
+    }
+
+    @Test
+    void refusesPracticeItCannotLogAndWritesNothing() throws Exception {
+        var learner = new Browser();
+        var other = new Browser();
+        String deck = learner.createDeck("Cell transport");
+        List<Long> cards = learner.importCards(deck, 2);
+        final long elsewhere = learner.importCards(learner.createDeck("Another deck"), 1).getFirst();
+        String foreignDeck = other.createDeck("Foreign");
+        final long foreign = other.importCards(foreignDeck, 1).getFirst();
+
+        for (String invalid : List.of(
+            "{\"contentVersion\":1}",
+            "{\"contentVersion\":1,\"outcome\":\"PEEKED\"}",
+            "{\"contentVersion\":0,\"outcome\":\"REVEALED\"}",
+            "{\"outcome\":\"REVEALED\"}")) {
+            assertThat(learner.logPractice(deck, cards.getFirst(), invalid)).as(invalid).isEqualTo(422);
+        }
+        learner.deleteCard(deck, cards.getLast());
+        assertThat(learner.logPractice(deck, cards.getLast(), REVEALED)).isEqualTo(404);
+        assertThat(learner.logPractice(deck, elsewhere, REVEALED)).isEqualTo(404);
+        assertThat(learner.logPractice(deck, foreign, REVEALED)).isEqualTo(404);
+        assertThat(learner.logPractice(foreignDeck, foreign, REVEALED)).isEqualTo(404);
+        assertThat(learner.logPractice("/api/v1/decks/9999999", cards.getFirst(), SKIPPED)).isEqualTo(404);
+        learner.deleteDeck(deck);
+        assertThat(learner.logPractice(deck, cards.getFirst(), REVEALED)).isEqualTo(404);
+        assertThat(
+            mvc.perform(
+                post(deck + "/practice/cards/" + cards.getFirst() + "/reveals").contentType("application/json")
+                    .content(REVEALED))
+                .andReturn()
+                .getResponse()
+                .getStatus())
+            .isEqualTo(403);
+        assertThat(learner.practiceLog()).isEmpty();
+        assertThat(other.practiceLog()).isEmpty();
+    }
+
+    @Test
+    void stopsLoggingPastTheDailyLimitUntilTheNextManilaDay() throws Exception {
+        var learner = new Browser();
+        String deck = learner.createDeck("Cell transport");
+        long card = learner.importCards(deck, 1).getFirst();
+        Instant dayStart = Instant.parse("2026-12-10T16:00:00Z");
+        Instant nextDay = Instant.parse("2026-12-11T16:00:00Z");
+        learner.storePractice(card, dayStart.minusMillis(1), 5);
+        learner.storePractice(card, dayStart, PracticeService.MAX_LOGGED_PER_DAY - 1);
+
+        now.set(nextDay.minusMillis(1));
+        assertThat(learner.logPractice(deck, 9_999_999, REVEALED)).as("a missing card below the limit").isEqualTo(404);
+        assertThat(learner.logPractice(deck, card, REVEALED)).isEqualTo(204);
+        assertThat(learner.practiceLog()).hasSize(5 + PracticeService.MAX_LOGGED_PER_DAY);
+        assertThat(learner.logPractice(deck, card, REVEALED)).isEqualTo(204);
+        assertThat(learner.practiceLog()).hasSize(5 + PracticeService.MAX_LOGGED_PER_DAY);
+
+        now.set(nextDay);
+        assertThat(learner.logPractice(deck, card, REVEALED)).isEqualTo(204);
+        assertThat(learner.practiceLog()).hasSize(6 + PracticeService.MAX_LOGGED_PER_DAY);
+    }
+
+    @Test
+    void practiceRowsSurviveUndoAndGoWithTheirDeckCardOrAccount() throws Exception {
+        var learner = new Browser();
+        String kept = learner.createDeck("Kept deck");
+        List<Long> cards = learner.importCards(kept, 2);
+        String deleted = learner.createDeck("Deleted deck");
+        final long inDeletedDeck = learner.importCards(deleted, 1).getFirst();
+        for (long card : cards) {
+            learner.logPractice(kept, card, REVEALED);
+        }
+        learner.logPractice(deleted, inDeletedDeck, SKIPPED);
+
+        UUID undone = learner.deleteDeck(deleted);
+        assertThat(learner.send(post("/api/v1/decks/deletions/" + undone + "/undo")).getResponse().getStatus())
+            .isEqualTo(200);
+        assertThat(learner.practiceLog()).hasSize(3);
+
+        learner.deleteDeck(deleted);
+        learner.deleteCard(kept, cards.getLast());
+        now.set(now.get().plus(Duration.ofHours(25)));
+        cleanup.purgeExpired();
+        assertThat(rowsFor("practice_reveals", inDeletedDeck)).isZero();
+        assertThat(rowsFor("practice_reveals", cards.getLast())).isZero();
+        assertThat(learner.practiceLog()).hasSize(1);
+
+        long reviewerCard = jdbc.queryForObject("""
+            with reviewer as (
+                insert into sets(set_key, title, description, publisher_name, subject, created_at, updated_at)
+                values (gen_random_uuid()::text, 'Reviewer', '', 'Revue', 'Biology', now(), now()) returning id
+            )
+            insert into cards(set_id, content_key, position, question, answer, created_at, updated_at)
+            select id, gen_random_uuid()::text, 0, 'Question', 'Answer', now(), now() from reviewer returning id
+            """, Long.class);
+        learner.storePractice(reviewerCard, now.get(), 1);
+        jdbc.update("delete from schedules where user_id = ?", learner.id);
+        jdbc.update("delete from cards where deck_id in (select id from decks where owner_id = ?)", learner.id);
+        assertThat(learner.practiceLog()).hasSize(1);
+        jdbc.update("delete from decks where owner_id = ?", learner.id);
+        jdbc.update("delete from users where id = ?", learner.id);
+        assertThat(learner.practiceLog()).isEmpty();
     }
 
     private List<Map<String, Object>> storedStudy(Browser learner, String activeDeck) throws Exception {
@@ -281,12 +418,41 @@ class PracticeHttpTests {
             assertThat(deleted.getResponse().getStatus()).isEqualTo(200);
         }
 
-        void deleteDeck(String deck) throws Exception {
+        UUID deleteDeck(String deck) throws Exception {
+            UUID deletion = UUID.randomUUID();
             var current = json(get(deck + "/cards")).get("deck");
             var deleted = send(
-                post("/api/v1/decks/deletions").header("Idempotency-Key", UUID.randomUUID()),
+                post("/api/v1/decks/deletions").header("Idempotency-Key", deletion),
                 Map.of("decks", List.of(current), "action", "DELETE"));
             assertThat(deleted.getResponse().getStatus()).isEqualTo(200);
+            return deletion;
+        }
+
+        int logPractice(String deck, long cardId, String draft) throws Exception {
+            return send(
+                post(deck + "/practice/cards/" + cardId + "/reveals").contentType("application/json").content(draft))
+                .getResponse()
+                .getStatus();
+        }
+
+        void storePractice(long cardId, Instant practicedAt, int rows) {
+            jdbc.update("""
+                insert into practice_reveals(user_id, card_id, practiced_at, content_version, outcome)
+                select ?, ?, ?, 1, 'SKIPPED' from generate_series(1, ?)
+                """, id, cardId, Timestamp.from(practicedAt), rows);
+        }
+
+        List<String> practiceLog() {
+            return jdbc.query(
+                "select * from practice_reveals where user_id = ? order by id",
+                (row, _) -> "%d %s v%d %s %s %s".formatted(
+                    row.getLong("card_id"),
+                    row.getTimestamp("practiced_at").toInstant(),
+                    row.getInt("content_version"),
+                    row.getString("outcome"),
+                    row.getObject("reveal_ms"),
+                    row.getObject("answer_typed")),
+                id);
         }
 
         MvcResult rate(long cardId, String rating) throws Exception {

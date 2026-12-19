@@ -245,6 +245,10 @@ export const httpDecks: DeckGateway = {
     const path = `/api/v1/decks/${encodeURIComponent(deckId)}/practice/cards/${encodeURIComponent(cardId)}`;
     return confirmed<DeckCard>(await checked(await sameOriginLearnerRead(path, username, signal)));
   },
+  async logPractice(username, deckId, cardId, entry) {
+    const path = `/api/v1/decks/${encodeURIComponent(deckId)}/practice/cards/${encodeURIComponent(cardId)}/reveals`;
+    await write(path, 'POST', entry, undefined, username);
+  },
   async addCard(deckId, draft, requestId) {
     return confirmed<DeckCard>(
       await write(`/api/v1/decks/${encodeURIComponent(deckId)}/cards`, 'POST', draft, { 'Idempotency-Key': requestId }),

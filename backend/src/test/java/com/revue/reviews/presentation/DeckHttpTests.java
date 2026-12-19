@@ -637,6 +637,54 @@ class DeckHttpTests {
     }
 
     @Test
+    void cardOriginRecordsHowEachCardWasAddedAndSurvivesEditsAndRestores() throws Exception {
+        var owner = new Browser();
+        String deck = owner.createDeck("Cell Biology");
+        var added = owner.send(post(deck + "/cards"), card("Typed question", "Answer"));
+        assertThat(added.getResponse().getStatus()).isEqualTo(201);
+        long typed = body(added).get("id").asLong();
+        var pasted = Map.of("cards", List.of(card("Pasted 1", "Answer"), card("Pasted 2", "Answer")));
+        assertThat(
+            owner.send(post(deck + "/import").header("Idempotency-Key", UUID.randomUUID()), pasted)
+                .getResponse()
+                .getStatus())
+            .isEqualTo(201);
+        assertThat(cardOrigins(deck)).containsExactly("TYPED", "IMPORTED", "IMPORTED");
+
+        long imported = jdbc.queryForObject("select max(id) from cards where deck_id = ?", Long.class, deckId(deck));
+        for (long id : List.of(typed, imported)) {
+            var edited = owner
+                .send(patch("/api/v1/cards/" + id).header("X-Content-Version", 1), card("Edited " + id, "New answer"));
+            assertThat(edited.getResponse().getStatus()).isEqualTo(200);
+        }
+        UUID deletion = UUID.randomUUID();
+        var selection = List.of(typed, imported)
+            .stream()
+            .map(id -> Map.of("id", Long.toString(id), "contentVersion", 2))
+            .toList();
+        assertThat(
+            owner.send(post(deck + "/cards/deletions").header("Idempotency-Key", deletion), Map.of("cards", selection))
+                .getResponse()
+                .getStatus())
+            .isEqualTo(200);
+        assertThat(owner.send(post(deck + "/cards/deletions/" + deletion + "/undo")).getResponse().getStatus())
+            .isEqualTo(200);
+        assertThat(cardOrigins(deck)).containsExactly("TYPED", "IMPORTED", "IMPORTED");
+
+        jdbc.update("""
+            insert into cards(deck_id, position, question, answer, created_at, updated_at)
+            values (?, 9, 'Added by the previous server', 'Answer', now(), now())
+            """, deckId(deck));
+        assertThat(cardOrigins(deck)).last().isNull();
+        assertThatThrownBy(() -> jdbc.update("update cards set origin = 'GUESSED' where id = ?", typed))
+            .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private List<String> cardOrigins(String deck) {
+        return jdbc.queryForList("select origin from cards where deck_id = ? order by id", String.class, deckId(deck));
+    }
+
+    @Test
     void rejectsInvalidConfirmationTitlesAndMatchesLegacyTitlesExactly() throws Exception {
         var owner = new Browser();
         var path = owner.createDeck("Legacy title");
