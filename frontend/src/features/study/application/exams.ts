@@ -77,6 +77,14 @@ export function pastExams(exams: readonly Exam[]) {
   return exams.filter((exam) => exam.daysLeft < 0).sort((one, other) => other.daysLeft - one.daysLeft);
 }
 
+// Filipino sorting puts "ng" after every other "n" pair, so the browser's language would list Engineering after Enzymes.
+const titles = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
+/** The server sends the Library's order, oldest first. The exam form lists decks and saved reviewers together, A to Z. */
+export function choicesByTitle(choices: readonly ExamChoice[]) {
+  return choices.toSorted((one, other) => titles.compare(one.title, other.title));
+}
+
 export function canAddExam({ choices }: ExamOverview) {
   return choices.some((choice) => choice.hasCards);
 }

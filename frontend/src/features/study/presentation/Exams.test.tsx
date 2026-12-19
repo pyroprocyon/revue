@@ -1,5 +1,5 @@
-import { onlineManager } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { focusManager, onlineManager } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, renderApp, requestBodyJson } from '../../../test/renderApp';
 import type { Exam, ExamChoice, ExamOverview } from '../application/exams';
@@ -14,6 +14,15 @@ const choice = (id: string, title: string, more: Partial<ExamChoice> = {}): Exam
 });
 const cells = choice('deck-1', 'Cell Biology');
 const genetics = choice('deck-2', 'Genetics');
+const manyChoices = [
+  choice('deck-2', 'Algebra'),
+  choice('deck-3', 'Biology 1', { paused: true }),
+  cells,
+  choice('deck-4', 'Drama'),
+  choice('deck-5', 'Economics'),
+  choice('deck-6', 'Geometry'),
+  choice('deck-7', 'World History'),
+];
 const midterm: Exam = {
   id: '6f1d2c3b-0000-4000-8000-000000000001',
   name: 'Biology midterm',
@@ -447,6 +456,120 @@ describe('the exam form', () => {
     fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Biology finals' } });
     fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
     expect((await form.findByRole('alert')).textContent).toMatch(message);
+  });
+
+  it.each([
+    [6, 'in the form', true],
+    [7, 'in their own step', false],
+  ])('lists %i decks %s', async (count, _, inForm) => {
+    api(overview([], {}, manyChoices.slice(0, count)));
+    renderApp('/today');
+    const form = await openNewExam();
+    expect(form.queryAllByRole('checkbox')).toHaveLength(inForm ? count : 0);
+    expect(form.queryByRole('button', { name: 'Choose decks' }) === null).toBe(inForm);
+  });
+
+  it('finds decks by name in their own step, then names them in the form and saves them', async () => {
+    const writes = api(overview([], {}, manyChoices), async () => jsonResponse(200, overview([midterm])));
+    renderApp('/today');
+    const form = await openNewExam();
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Biology midterm' } });
+    fireEvent.change(form.getByLabelText('Date'), { target: { value: '2026-12-21' } });
+    fireEvent.click(form.getByLabelText('Exam'));
+    fireEvent.click(form.getByRole('button', { name: 'Choose decks' }));
+
+    const picker = within(screen.getByRole('dialog', { name: 'Choose decks' }));
+    expect(document.activeElement).toBe(picker.getByRole('button', { name: 'Back' }));
+    const search = picker.getByRole('searchbox', { name: 'Search decks' });
+    fireEvent.change(search, { target: { value: ' BIO ' } });
+    expect(picker.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual([
+      'Biology 1Paused',
+      'Cell Biology',
+    ]);
+    expect(picker.getByText('Found 2 of 7 decks.')).toBeDefined();
+    fireEvent.click(picker.getByLabelText('Cell Biology'));
+    fireEvent.click(picker.getByLabelText(/^Biology 1/));
+    expect(picker.getByText('2 chosen')).toBeDefined();
+    fireEvent.change(search, { target: { value: 'calculos' } });
+    expect(picker.getByText('No decks match “calculos”.')).toBeDefined();
+    fireEvent.click(picker.getByRole('button', { name: 'Clear deck search' }));
+    expect(picker.getAllByRole('checkbox')).toHaveLength(manyChoices.length);
+    expect(document.activeElement).toBe(search);
+    fireEvent.click(picker.getByRole('button', { name: 'Done' }));
+
+    const chosen = screen.getByRole('button', { name: /^2 decks ?Biology 1, Cell Biology$/ });
+    expect(document.activeElement).toBe(chosen);
+    fireEvent.click(form.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('region', { name: 'Next exam' });
+    expect(writes()[0].body).toMatchObject({ name: 'Biology midterm', covers: ['deck-1', 'deck-3'] });
+  });
+
+  it('lists decks and saved reviewers together from A to Z, in the form and in their own step', async () => {
+    const libraryOrder = [
+      choice('deck-1', 'Zoology'),
+      choice('deck-2', 'Biology 10'),
+      choice('deck-3', 'biology 2'),
+      choice('deck-4', 'Drama'),
+      choice('deck-5', 'Economics'),
+      choice('set-1', 'Anatomy', { savedReviewer: true }),
+    ];
+    const titles = ['Anatomy', 'biology 2', 'Biology 10', 'Drama', 'Economics', 'Zoology'];
+    let choices = libraryOrder;
+    api(() => overview([], {}, choices));
+    const { unmount } = renderApp('/today');
+    const shortForm = await openNewExam();
+    for (const [index, title] of titles.entries())
+      expect(shortForm.getAllByRole('checkbox')[index]).toBe(shortForm.getByLabelText(new RegExp(`^${title}`)));
+    unmount();
+
+    choices = [choice('deck-6', 'Nutrition'), ...libraryOrder];
+    renderApp('/today');
+    const form = await openNewExam();
+    fireEvent.click(form.getByRole('button', { name: 'Choose decks' }));
+    const picker = within(screen.getByRole('dialog', { name: 'Choose decks' }));
+    const boxes = picker.getAllByRole('checkbox');
+    for (const [index, title] of titles.toSpliced(5, 0, 'Nutrition').entries())
+      expect(boxes[index]).toBe(picker.getByLabelText(new RegExp(`^${title}`)));
+    fireEvent.click(picker.getByLabelText('Zoology'));
+    fireEvent.click(picker.getByLabelText('biology 2'));
+    fireEvent.click(picker.getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('button', { name: /^2 decks ?biology 2, Zoology$/ })).toBeDefined();
+  });
+
+  it('returns to the form when too few decks are left to choose from, and stays there when one comes back', async () => {
+    let choices = manyChoices;
+    api(() => overview([], {}, choices));
+    renderApp('/today');
+    const form = await openNewExam();
+    fireEvent.click(form.getByRole('button', { name: 'Choose decks' }));
+    expect(screen.getByRole('dialog', { name: 'Choose decks' })).toBeDefined();
+
+    const returnToTheTab = () =>
+      act(async () => {
+        vi.setSystemTime(Date.now() + 31_000);
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+    choices = manyChoices.slice(0, 6);
+    await returnToTheTab();
+    await waitFor(() => expect(form.getAllByRole('checkbox')).toHaveLength(6));
+    choices = manyChoices;
+    await returnToTheTab();
+    expect(await form.findByRole('button', { name: 'Choose decks' })).toBeDefined();
+    expect(screen.queryByRole('dialog', { name: 'Choose decks' })).toBeNull();
+    focusManager.setFocused(undefined);
+  });
+
+  it('names the first three chosen decks and counts the rest', async () => {
+    const covers = ['deck-7', 'deck-5', 'deck-4', 'deck-2', 'deck-1'];
+    api(overview([{ ...midterm, covers }], {}, manyChoices));
+    renderApp('/today');
+    const form = await openSavedExam();
+    expect(
+      form.getByRole('button', {
+        name: /^5 decks ?Algebra, Cell Biology, Drama and 2 more$/,
+      }),
+    ).toBeDefined();
   });
 
   it('says why an exam whose decks are all gone can’t be saved until another is chosen', async () => {
