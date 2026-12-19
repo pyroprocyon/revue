@@ -1,6 +1,13 @@
 import type { Locator, Page, Request } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect, lowercaseOffsetBelowMiddle, openSignup, revealAndCheckTapsOnMissed } from './fixtures';
+import {
+  test,
+  expect,
+  lowercaseOffsetBelowMiddle,
+  openSignup,
+  revealAndCheckTapsOnMissed,
+  waitForCardTurn,
+} from './fixtures';
 import { historyCards, historySet } from '../src/test/fixtures';
 
 test('practice preview arranges the sample and actions for phone, tablet and desktop', async ({ page }) => {
@@ -260,6 +267,7 @@ test('tablet trial keeps recall and rating controls close to the card', async ({
   await expect(page.locator('.review-back')).toHaveCSS('background-color', 'rgb(20, 39, 73)');
   await expect(page.locator('.review-back')).toHaveCSS('background-image', /^radial-gradient\(/);
   const backToQuestion = page.getByRole('button', { name: 'Back to question' });
+  await waitForCardTurn(page);
   await backToQuestion.hover();
   await expect
     .poll(() => backToQuestion.evaluate((button) => getComputedStyle(button, '::after').opacity))
@@ -621,6 +629,7 @@ test('trial sources appear only in Card details and links offer a 48-pixel targe
   await showAnswer.click();
   await expectTouchTarget(details);
   await expect(source).toHaveCount(0);
+  await waitForCardTurn(page);
   await details.click();
   const dialog = page.getByRole('dialog', { name: 'Card details' });
   await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(0);
@@ -734,6 +743,7 @@ test('the compact trial bar gives long answers their own scroll area on phones',
   await expect(details).toBeInViewport({ ratio: 1 });
   expect((await details.boundingBox())!.y + (await details.boundingBox())!.height).toBeLessThanOrEqual(dock.y);
   expect(await ratings.boundingBox()).toEqual(dock);
+  await waitForCardTurn(page);
   await details.click();
   const dialog = page.getByRole('dialog', { name: 'Card details' });
   await expect(dialog.getByText('Note 1.')).toBeVisible();
@@ -757,9 +767,11 @@ test('the compact trial bar gives long answers their own scroll area on phones',
   await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
   await page.getByRole('button', { name: 'Show answer' }).click();
   const revealedHeight = await frame.evaluate((element) => element.clientHeight);
+  await waitForCardTurn(page);
   await page.getByRole('button', { name: 'Back to question' }).click();
   await expect(page.getByRole('heading', { name: question })).toBeFocused();
   expect(await frame.evaluate((element) => element.clientHeight)).toBe(revealedHeight);
+  await waitForCardTurn(page);
   await page.getByRole('button', { name: 'Back to answer' }).click();
   await expect(page.getByRole('heading', { name: historyCards.cards[1]!.answer })).toBeFocused();
   expect(await frame.evaluate((element) => element.clientHeight)).toBe(revealedHeight);
@@ -1913,6 +1925,7 @@ test('Android phone page edges line up across public, study, and workspace scree
     await expect(ratings).toBeInViewport({ ratio: 1 });
     const bounds = (await ratings.boundingBox())!;
     expect(844 - bounds.y - bounds.height).toBeCloseTo(20, 0);
+    await waitForCardTurn(page);
     await page.getByRole('button', { name: 'Card details' }).click();
     const dialog = page.getByRole('dialog', { name: 'Card details' });
     await expect(dialog).toHaveCSS('width', '350px');

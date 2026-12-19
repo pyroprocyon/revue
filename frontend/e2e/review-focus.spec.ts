@@ -1,4 +1,4 @@
-import { test, expect, moveClockPastSessionReuse, openAnswerField } from './fixtures';
+import { test, expect, moveClockPastSessionReuse, openAnswerField, waitForCardTurn } from './fixtures';
 import type { Locator } from '@playwright/test';
 import type { StudyCard } from '../src/features/study/application/reviews';
 
@@ -379,11 +379,8 @@ test('phone comparison flips do not create a temporary scroll range', async ({ p
   await page.locator('.review-draft-toggle').click();
   await page.getByRole('textbox', { name: 'Your answer (optional)' }).fill('Add the numbers and divide by the count.');
   await page.getByRole('button', { name: 'Show answer', exact: true }).click();
-  const frame = page.locator('[data-card-frame]');
-  await frame.evaluate(async (element) => {
-    await Promise.all(element.getAnimations().map((animation) => animation.finished));
-    await document.fonts.ready;
-  });
+  await waitForCardTurn(page);
+  await page.evaluate(() => document.fonts.ready);
 
   for (const [label, reverseWith] of [
     ['Back to question', null],
@@ -537,8 +534,10 @@ test('phone answer comparisons fit their text and keep the rating controls in pl
     expect((await page.locator('.review-rating-measure').boundingBox())!.height).toBe(bounds!.height);
     const card = (await frame.boundingBox())!;
     expect(card.height).toBe(questionHeight);
+    await waitForCardTurn(page);
     await page.getByRole('button', { name: 'Back to question' }).click();
     expect(await frame.boundingBox()).toEqual(card);
+    await waitForCardTurn(page);
     await page.getByRole('button', { name: 'Back to answer' }).click();
     await expect(reference).toHaveCSS('font-size', example.referenceSize);
     expect(await frame.boundingBox()).toEqual(card);
@@ -645,6 +644,7 @@ test('tablet and desktop share a card size and center the answer pair on the car
       expect(Math.abs(above - below)).toBeLessThan(1);
       expect(await frame.boundingBox()).toMatchObject(expectedSize);
       await expect(page.getByRole('button', { name: /^Good:/ })).toBeInViewport({ ratio: 1 });
+      await waitForCardTurn(page);
       await page.getByRole('button', { name: 'Back to question' }).click();
       expect(await frame.boundingBox()).toMatchObject(expectedSize);
     }
@@ -708,8 +708,10 @@ test('both reveal actions fit reference-only answers and keep the card stable wh
       const card = (await frame.boundingBox())!;
       expect(card.height).toBe(questionHeight);
       await expect(dock.getByRole('button', { name: nextControl })).toBeInViewport({ ratio: 1 });
+      await waitForCardTurn(page);
       await page.getByRole('button', { name: 'Back to question' }).click();
       expect(await frame.boundingBox()).toEqual(card);
+      await waitForCardTurn(page);
       await page.getByRole('button', { name: 'Back to answer' }).click();
       await expect(reference).toHaveCSS('font-size', fontSize);
       expect(await frame.boundingBox()).toEqual(card);
@@ -847,9 +849,7 @@ test('Card details stays on the answer face and opens the combined details modal
       await expect(details).toBeVisible();
       await expect(detailsDialog).toHaveCount(0);
       await expect(page.getByRole('link', { name: 'Biology notes' })).toHaveCount(0);
-      await cardFrame.evaluate((element) =>
-        Promise.allSettled(element.getAnimations().map((animation) => animation.finished)),
-      );
+      await waitForCardTurn(page);
       const answerFace = cardFrame.locator('.review-back');
       const answer = page.getByRole('heading', { name: card.answer, exact: true });
       const answerLabel = answerFace.locator('.review-strip p');
@@ -978,9 +978,7 @@ test('phones fit reference-only answers above the ratings and tablets keep the f
     await expect(heading).toBeFocused();
     await expect(heading).toHaveCSS('font-size', fontSize);
     const cardFrame = page.locator('[data-card-frame]');
-    await cardFrame.evaluate((element) =>
-      Promise.allSettled(element.getAnimations().map((animation) => animation.finished)),
-    );
+    await waitForCardTurn(page);
     await expectCenteredOnAnswerFace(cardFrame.locator('.review-back'), heading);
     if (width === 768) {
       expect(questionFrame!.height).toBeGreaterThan(380);
@@ -1035,6 +1033,7 @@ test('worst-case cards keep ratings reachable, read as paragraphs and open at th
   const reading = page.locator('.review-card-content');
   await expect(reading).toHaveCSS('overflow-y', 'auto');
   await reading.evaluate((element) => (element.scrollTop = element.scrollHeight));
+  await waitForCardTurn(page);
   await details.click();
   const dialog = page.getByRole('dialog', { name: 'Card details' });
   await expect(dialog.getByText(card.explanation!.trim(), { exact: true })).toBeVisible();
@@ -1062,6 +1061,7 @@ test('worst-case cards keep ratings reachable, read as paragraphs and open at th
     await expect(answerHeading).toHaveCSS('font-size', fontSize);
     await expect(page.getByText('Answer', { exact: true })).toBeInViewport();
     await page.screenshot({ path: info.outputPath(`review-paragraph-${width}.png`) });
+    await waitForCardTurn(page);
     await page.getByRole('button', { name: 'Back to question' }).click();
     await expect(page.getByRole('textbox')).toHaveCount(0);
     await page.getByRole('button', { name: 'Back to answer' }).press('Enter');

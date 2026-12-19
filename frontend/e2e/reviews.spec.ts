@@ -6,6 +6,7 @@ import {
   moveClockPastSessionReuse,
   openAnswerField,
   revealAndCheckTapsOnMissed,
+  waitForCardTurn,
 } from './fixtures';
 
 async function signup(page: import('@playwright/test').Page, signupUrl: string) {
@@ -69,7 +70,7 @@ async function observeReviewFrame(page: import('@playwright/test').Page, trackHe
 }
 
 async function settledCardHeight(card: import('@playwright/test').Locator) {
-  await card.evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)));
+  await waitForCardTurn(card.page());
   await expect(card).not.toHaveAttribute('style', /height:/);
   return card.evaluate((element) => element.clientHeight);
 }
@@ -107,6 +108,7 @@ test('saved review survives a lost response, exact retry, reload and removal @st
       await route.abort('failed');
     } else await route.fulfill({ response });
   });
+  await waitForCardTurn(page);
   await page.getByRole('button', { name: 'Back to question' }).click();
   await expect(page.getByRole('heading', { name: 'Test question', exact: true })).toBeFocused();
   await page.getByRole('button', { name: /^Good:/ }).click();
@@ -129,8 +131,10 @@ test('saved review survives a lost response, exact retry, reload and removal @st
   await expect(page.getByRole('button', { name: 'Retry rating' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('review-unknown.png'), fullPage: true });
   await expect(page.getByText('1 card reviewed', { exact: true })).toHaveCount(0);
+  await waitForCardTurn(page);
   await page.getByRole('button', { name: 'Back to answer' }).click();
   await expect(page.getByRole('button', { name: 'Retry rating' })).toBeVisible();
+  await waitForCardTurn(page);
   await page.getByRole('button', { name: 'Back to question' }).click();
   await expect(page.getByText('private-browser-only-answer', { exact: true })).toBeVisible();
   await expect(page.getByRole('textbox')).toHaveCount(0);
@@ -659,10 +663,12 @@ test('the card strip keeps a long position and the side switch on one row on pho
     await page.setViewportSize({ width, height });
     await expect(answerStrip, `answer side at ${width} px`).toHaveCSS('height', '48px');
     await expect(backToQuestion).toHaveText(questionSwitchText, { useInnerText: true });
+    await waitForCardTurn(page);
     await backToQuestion.click();
     await expect(page.getByRole('heading', { name: 'Test question', exact: true })).toBeFocused();
     await expect(questionStrip, `question side at ${width} px`).toHaveCSS('height', '48px');
     await expect(backToAnswer).toHaveText(answerSwitchText, { useInnerText: true });
+    await waitForCardTurn(page);
     await backToAnswer.click();
     await expect(page.getByRole('heading', { name: 'Test answer', exact: true })).toBeFocused();
   }
