@@ -1,4 +1,4 @@
-import type { ComponentPropsWithRef, ReactNode } from 'react';
+import type { ComponentPropsWithRef, ReactNode, Ref } from 'react';
 import { ButtonRow } from './LayoutParts';
 import { ProblemMessage } from './InlineWarning';
 import { secondaryButton } from './buttonStyles';
@@ -27,6 +27,7 @@ export function InlineRetryPanel({
   message,
   onRetry,
   retryLabel = 'Try again',
+  retryRef,
   disabled = false,
   secondaryAction,
   children,
@@ -35,6 +36,7 @@ export function InlineRetryPanel({
   message: string;
   onRetry: () => void;
   retryLabel?: string;
+  retryRef?: Ref<HTMLButtonElement>;
   disabled?: boolean;
   secondaryAction?: ReactNode;
   children?: ReactNode;
@@ -48,6 +50,7 @@ export function InlineRetryPanel({
       <ButtonRow>
         {secondaryAction}
         <ReadActionButton
+          ref={retryRef}
           className={`${secondaryButton} max-w-full wrap-anywhere`}
           onClick={onRetry}
           disabled={disabled}

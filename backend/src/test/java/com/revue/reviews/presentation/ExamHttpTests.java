@@ -14,6 +14,7 @@ import com.revue.reviews.application.ExamService;
 import com.revue.reviews.infrastructure.persistence.ExpiredDeckCleanup;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -21,6 +22,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -462,6 +464,242 @@ class ExamHttpTests {
             .hasToString("{\"waiting\":10,\"startable\":60,\"dailyLimit\":10}");
     }
 
+    @ParameterizedTest
+    @CsvSource({"2026-12-31, 0, false", "2026-12-30, 0, true", "2026-12-16, 0, true", "2026-12-16, 1, false"})
+    void examCardsLeadFromFourteenDaysBeforeThroughTheDay(String examDate, int daysLater, boolean leads)
+        throws Exception {
+        var learner = new Learner();
+        String other = learner.deck("History", 5);
+        String covered = learner.deck("Cell Biology", 5);
+        learner.makeDue(other, 1, "2026-12-10");
+        learner.makeDue(covered, 1, "2026-12-11");
+        learner.save(UUID.randomUUID(), "Midterm", examDate, "EXAM", covered);
+        now.set(now.get().plus(Duration.ofDays(daysLater)));
+
+        var queue = learner.queue();
+
+        if (leads) {
+            assertThat(decksOfCards(queue))
+                .containsExactly("Cell Biology", "History", "Cell Biology", "Cell Biology", "Cell Biology");
+            assertThat(dueTopics(queue)).containsExactly("Cell Biology: 1, Midterm", "History: 1, null");
+        } else {
+            assertThat(decksOfCards(queue)).containsExactly("History", "Cell Biology", "History", "History", "History");
+            assertThat(dueTopics(queue)).containsExactly("History: 1, null", "Cell Biology: 1, null");
+        }
+    }
+
+    @Test
+    void onAnExamsOwnDayDueCardsLeadAndNewCardsFollowLaterExams() throws Exception {
+        var learner = new Learner();
+        final String outside = learner.deck("History", 1);
+        String tomorrow = learner.deck("Cell Biology", 1);
+        String both = learner.deck("Algebra", 1);
+        String today = learner.deck("Statistics", 1);
+        learner.save(UUID.randomUUID(), "Math quiz", TODAY, "QUIZ", both, today);
+        learner.save(UUID.randomUUID(), "Science exam", "2026-12-17", "EXAM", both, tomorrow);
+
+        var allNew = learner.queue();
+        assertThat(decksOfCards(allNew)).containsExactly("Cell Biology", "Algebra", "Statistics", "History");
+        assertThat(newTopics(allNew))
+            .containsExactly("Cell Biology: 1, Science exam", "Algebra: 1, Science exam", "Statistics: 1, Math quiz");
+
+        for (String deck : List.of(outside, tomorrow, both, today)) {
+            learner.makeDue(deck, 1, "2026-12-10");
+        }
+        var allDue = learner.queue();
+        assertThat(decksOfCards(allDue)).containsExactly("Algebra", "Statistics", "Cell Biology", "History");
+        assertThat(dueTopics(allDue)).containsExactly(
+            "Algebra: 1, Math quiz",
+            "Statistics: 1, Math quiz",
+            "Cell Biology: 1, Science exam",
+            "History: 1, null");
+    }
+
+    @Test
+    void dueCardsOutsideTheExamComeBeforeItsNewCards() throws Exception {
+        var learner = new Learner();
+        String covered = learner.deck("Cell Biology", 2);
+        String other = learner.deck("History", 1);
+        learner.makeDue(other, 1, TODAY);
+        learner.save(UUID.randomUUID(), "Midterm", "2026-12-21", "EXAM", covered);
+
+        var queue = learner.queue();
+        assertThat(decksOfCards(queue)).containsExactly("History", "Cell Biology", "Cell Biology");
+        assertThat(dueTopics(queue)).containsExactly("History: 1, null");
+        assertThat(newTopics(queue)).containsExactly("Cell Biology: 2, Midterm");
+    }
+
+    @Test
+    void decksOfOneExamFollowReviewDateThenCreation() throws Exception {
+        var learner = new Learner();
+        String older = learner.deck("Cell Biology", 1);
+        String newer = learner.deck("Genetics", 1);
+        learner.save(UUID.randomUUID(), "Midterm", "2026-12-21", "EXAM", newer, older);
+        assertThat(decksOfCards(learner.queue())).containsExactly("Cell Biology", "Genetics");
+        learner.makeDue(older, 1, "2026-12-12");
+        learner.makeDue(newer, 1, "2026-12-11");
+        assertThat(decksOfCards(learner.queue())).containsExactly("Genetics", "Cell Biology");
+        learner.makeDue(newer, 1, "2026-12-12");
+        assertThat(decksOfCards(learner.queue())).containsExactly("Cell Biology", "Genetics");
+    }
+
+    @Test
+    void nearerExamsLeadAndSameDayExamsLeadQuizzes() throws Exception {
+        var learner = new Learner();
+        String later = learner.deck("Chemistry", 1);
+        String quiz = learner.deck("Algebra", 1);
+        String shared = learner.deck("Genetics", 1);
+        String exam = learner.savedReviewer(1);
+        learner.save(UUID.randomUUID(), "Final", "2026-12-22", "EXAM", later, shared);
+        learner.save(UUID.randomUUID(), "Math quiz", "2026-12-21", "QUIZ", quiz, shared);
+        learner.save(UUID.randomUUID(), "Midterm", "2026-12-21", "EXAM", exam, shared);
+
+        assertThat(newTopics(learner.queue())).containsExactly(
+            "Genetics: 1, Midterm",
+            "General Biology Reviewer: 1, Midterm",
+            "Algebra: 1, Math quiz",
+            "Chemistry: 1, Final");
+        for (String topic : List.of(later, quiz, shared, exam)) {
+            learner.makeDue(topic, 1, "2026-12-10");
+        }
+        assertThat(dueTopics(learner.queue())).containsExactly(
+            "Genetics: 1, Midterm",
+            "General Biology Reviewer: 1, Midterm",
+            "Algebra: 1, Math quiz",
+            "Chemistry: 1, Final");
+    }
+
+    @Test
+    void newTopicsStopAtWhatIsLeftOfTheAllowance() throws Exception {
+        var learner = new Learner();
+        String other = learner.deck("History", 20);
+        String first = learner.deck("Cell Biology", 3);
+        String second = learner.deck("Genetics", 3);
+        learner.save(UUID.randomUUID(), "Midterm", "2026-12-21", "EXAM", first, second);
+        var started = learner.cards(other);
+        for (long card : started.subList(0, 6)) {
+            learner.rate(card);
+        }
+        assertThat(newTopics(learner.queue())).containsExactly("Cell Biology: 3, Midterm", "Genetics: 1, Midterm");
+
+        for (long card : started.subList(6, 10)) {
+            learner.rate(card);
+        }
+        assertThat(newTopics(learner.queue())).isEmpty();
+    }
+
+    @Test
+    void decksWithDueAndNewCardsAreListedOnceAndCanUseTheWholeAllowance() throws Exception {
+        var learner = new Learner();
+        String mixed = learner.deck("Cell Biology", 11);
+        String fresh = learner.deck("Genetics", 3);
+        learner.save(UUID.randomUUID(), "Midterm", "2026-12-21", "EXAM", mixed, fresh);
+        learner.makeDue(mixed, 1, TODAY);
+        var full = learner.queue();
+        assertThat(dueTopics(full)).containsExactly("Cell Biology: 1, Midterm");
+        assertThat(newTopics(full)).isEmpty();
+
+        learner.makeDue(mixed, 3, TODAY);
+        var roomForTwo = learner.queue();
+        assertThat(dueTopics(roomForTwo)).containsExactly("Cell Biology: 3, Midterm");
+        assertThat(newTopics(roomForTwo)).containsExactly("Genetics: 2, Midterm");
+    }
+
+    @Test
+    void pausedDeletedAndRemovedTopicsStayOutOfTheExamsPlace() throws Exception {
+        var learner = new Learner();
+        String paused = learner.deck("Cell Biology", 1);
+        String deleted = learner.deck("Genetics", 1);
+        String reviewer = learner.savedReviewer(1);
+        learner.save(UUID.randomUUID(), "Midterm", "2026-12-21", "EXAM", paused, deleted, reviewer);
+        assertThat(learner.queue().get("newTopics")).hasSize(3);
+
+        learner.send(put("/api/v1/decks/" + number(paused) + "/archive"));
+        learner.deleteDeck(deleted, "Genetics");
+        assertThat(newTopics(learner.queue())).containsExactly("General Biology Reviewer: 1, Midterm");
+        String reviewerPause = "/api/v1/me/saved-sets/" + number(reviewer) + "/pause";
+        learner.send(put(reviewerPause));
+        assertThat(newTopics(learner.queue())).isEmpty();
+        learner.send(delete(reviewerPause));
+        learner.send(delete("/api/v1/sets/" + number(reviewer) + "/save"));
+        assertThat(newTopics(learner.queue())).isEmpty();
+    }
+
+    @Test
+    void savingAnExamChangesNoOneTopicBatchAndNoSchedule() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 6);
+        learner.makeDue(deck, 2, "2026-12-12");
+        final var schedules = learner.schedules();
+        String oneTopic = "?includeNew=true&topic=" + deck;
+        final var before = learner.queue(oneTopic);
+
+        learner.save(UUID.randomUUID(), "Math quiz", TODAY, "QUIZ", deck);
+        learner.save(UUID.randomUUID(), "Midterm", "2026-12-21", "EXAM", deck);
+
+        assertThat(learner.queue(oneTopic)).isEqualTo(before);
+        learner.queue();
+        assertThat(learner.schedules()).isEqualTo(schedules);
+    }
+
+    @Test
+    void examCardsStillMissingStoredSchedulesCountAsNew() throws Exception {
+        var learner = new Learner();
+        learner.deck("History", 10);
+        String covered = learner.deck("Cell Biology", 3);
+        learner.save(UUID.randomUUID(), "Midterm", "2026-12-21", "EXAM", covered);
+        jdbc.update("delete from schedules where user_id = ?", learner.id);
+        assertThat(newTopics(learner.queue())).containsExactly("Cell Biology: 3, Midterm");
+    }
+
+    @Test
+    void anotherLearnersExamOverTheSameReviewerChangesNothing() throws Exception {
+        var learner = new Learner();
+        var other = new Learner();
+        learner.deck("History", 1);
+        String reviewer = learner.savedReviewer(1);
+        other.send(post("/api/v1/sets/" + number(reviewer) + "/save"));
+        other.save(UUID.randomUUID(), "Midterm", "2026-12-21", "EXAM", reviewer);
+
+        assertThat(newTopics(other.queue())).containsExactly("General Biology Reviewer: 1, Midterm");
+        var queue = learner.queue();
+        assertThat(newTopics(queue)).isEmpty();
+        assertThat(decksOfCards(queue)).containsExactly("History", "General Biology Reviewer");
+    }
+
+    private static List<String> decksOfCards(JsonNode queue) {
+        return queue.get("cards").valueStream().map(card -> card.get("setTitle").asString()).toList();
+    }
+
+    private static List<String> dueTopics(JsonNode queue) {
+        return topics(queue.get("topics"), "dueCards");
+    }
+
+    private static List<String> newTopics(JsonNode queue) {
+        return topics(queue.get("newTopics"), "newCards");
+    }
+
+    private static List<String> topics(JsonNode topics, String count) {
+        return topics.valueStream()
+            .map(
+                topic -> "%s: %d, %s".formatted(
+                    topic.get("title").asString(),
+                    topic.get(count).asInt(),
+                    topic.get("examName").isNull() ? null : topic.get("examName").asString()))
+            .toList();
+    }
+
+    private static void assertTopicsMatchTheBatch(JsonNode queue) {
+        Stream.concat(queue.get("topics").valueStream(), queue.get("newTopics").valueStream())
+            .findFirst()
+            .ifPresent(
+                first -> assertThat(queue.at("/cards/0/setTitle")).as("the first listed topic holds the first card")
+                    .isEqualTo(first.get("title")));
+        assertThat(queue.get("newTopics").valueStream().mapToInt(topic -> topic.get("newCards").asInt()).sum())
+            .as("new cards offered by topic")
+            .isLessThanOrEqualTo(queue.get("newCards").asInt());
+    }
+
     private static void assertRefused(MvcResult result, int status, String reason) throws Exception {
         assertThat(result.getResponse().getStatus()).isEqualTo(status);
         assertThat(result.getResponse().getContentAsString()).contains("\"reason\":\"" + reason + "\"");
@@ -506,6 +744,16 @@ class ExamHttpTests {
 
         JsonNode exams() throws Exception {
             return body(send(get(EXAMS)));
+        }
+
+        JsonNode queue() throws Exception {
+            var queue = queue("");
+            assertTopicsMatchTheBatch(queue);
+            return queue;
+        }
+
+        JsonNode queue(String parameters) throws Exception {
+            return body(send(get("/api/v1/cards/due" + parameters)));
         }
 
         JsonNode save(UUID exam, String name, String date, String type, String... covers) throws Exception {
@@ -582,6 +830,16 @@ class ExamHttpTests {
                 send(
                     post("/api/v1/reviews/" + card).contentType("application/json")
                         .content(json.writeValueAsString(rating))));
+        }
+
+        void makeDue(String topic, int cards, String date) {
+            for (long card : cards(topic).subList(0, cards)) {
+                jdbc.update("""
+                    update schedules set version = 1, last_reviewed_at = now(), last_reviewed_content_version = 1,
+                        recommended_review_date = cast(? as date), next_review_date = cast(? as date)
+                    where user_id = ? and card_id = ?
+                    """, date, date, id, card);
+            }
         }
 
         List<Map<String, Object>> schedules() {

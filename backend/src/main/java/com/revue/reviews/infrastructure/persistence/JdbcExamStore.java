@@ -45,8 +45,8 @@ public class JdbcExamStore implements ExamStore {
             order by covered.deck_id nulls last, covered.set_id
         ) as covers
         from exam_dates e where e.user_id = :learner
-        order by e.exam_date, e.exam_type = 'QUIZ', e.created_at, e.id
-        """;
+        order by
+        """ + JdbcReviewStore.EXAM_ORDER;
     private static final String CHOICES = """
         select 'deck-' || d.id as topic_id, d.title, false as saved_reviewer, d.archived as paused, d.id as library_order,
             exists (select 1 from cards c where c.deck_id = d.id and c.retired_at is null) as has_cards

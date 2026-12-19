@@ -5,7 +5,7 @@ import { StudyTopicAction, StudyTopicTitle, upNextLabel } from './StudyHandoffPa
 type Props = {
   kind: 'continue' | 'next';
   title?: string | null;
-  detail: string;
+  detail: ReactNode;
   to: string;
   action: string;
   children?: ReactNode;

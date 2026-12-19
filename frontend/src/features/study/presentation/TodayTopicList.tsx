@@ -1,10 +1,9 @@
 import { useId, useLayoutEffect, useRef, useState, type Ref, type RefObject } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router';
-import type { ReviewTopic } from '../application/reviews';
-import { reviewTopicPath } from '../../../shared/navigation/paths';
 import { textButton } from '../../../shared/ui/buttonStyles';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
+import { isNewTopic, topicPath, type TodayTopic } from './reviewPresentation';
 
 const TOPICS_BEFORE_FOLD = 2;
 const FEWEST_FOLDED_TOPICS = 2;
@@ -14,7 +13,7 @@ const rowText = 'flex min-w-0 flex-1 flex-wrap items-center justify-between gap-
 const rowTitle = 'min-w-0 grow basis-32 wrap-anywhere';
 const rowCount = 'text-label font-normal text-muted tabular-nums';
 
-export function TodayTopicList({ heading, topics }: Readonly<{ heading: string; topics: readonly ReviewTopic[] }>) {
+export function TodayTopicList({ heading, topics }: Readonly<{ heading: string; topics: readonly TodayTopic[] }>) {
   const headingId = useId();
   const listId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -90,30 +89,45 @@ function TopicRows({
   id,
   topics,
   labelledBy,
-}: Readonly<{ ref: Ref<HTMLUListElement>; id: string; topics: readonly ReviewTopic[]; labelledBy: string }>) {
-  const rowId = useId();
+}: Readonly<{ ref: Ref<HTMLUListElement>; id: string; topics: readonly TodayTopic[]; labelledBy: string }>) {
   return (
     <ul ref={ref} id={id} aria-labelledby={labelledBy} className="divide-y divide-line">
       {topics.map((topic) => (
         <li key={topic.id}>
-          <Link
-            to={reviewTopicPath(topic.id)}
-            aria-labelledby={`${rowId}-${topic.id}-title`}
-            aria-describedby={`${rowId}-${topic.id}-due`}
-            className={topicRow}
-          >
-            <span className={rowText}>
-              <span id={`${rowId}-${topic.id}-title`} className={rowTitle}>
-                {topic.title}
-              </span>
-              <span id={`${rowId}-${topic.id}-due`} className={rowCount}>
-                {topic.dueCards} due
-              </span>
-            </span>
-            <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted" />
-          </Link>
+          <TopicRow topic={topic} />
         </li>
       ))}
     </ul>
+  );
+}
+
+function TopicRow({ topic }: Readonly<{ topic: TodayTopic }>) {
+  const titleId = useId();
+  const countId = useId();
+  const examId = useId();
+  return (
+    <Link
+      to={topicPath(topic)}
+      aria-labelledby={titleId}
+      aria-describedby={topic.examName ? `${countId} ${examId}` : countId}
+      className={topicRow}
+    >
+      <span className={rowText}>
+        <span className={rowTitle}>
+          <span id={titleId} className="block">
+            {topic.title}
+          </span>
+          {topic.examName && (
+            <span id={examId} className="block text-label font-normal text-muted">
+              For {topic.examName}
+            </span>
+          )}
+        </span>
+        <span id={countId} className={rowCount}>
+          {isNewTopic(topic) ? `${topic.newCards} new` : `${topic.dueCards} due`}
+        </span>
+      </span>
+      <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted" />
+    </Link>
   );
 }

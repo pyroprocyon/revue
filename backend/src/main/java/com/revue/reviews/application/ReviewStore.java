@@ -14,6 +14,8 @@ import org.jspecify.annotations.Nullable;
 public interface ReviewStore {
     int DEFAULT_DAILY_NEW_CARD_LIMIT = 10;
     int MAX_DAILY_NEW_CARD_LIMIT = 20;
+    /** Exam-first order serves an exam's cards first from this many days before it through its day. */
+    int EXAM_FIRST_DAYS = 14;
 
     int dailyNewCardLimit(UUID learner);
 
@@ -92,8 +94,15 @@ public interface ReviewStore {
         long version) {
     }
 
-    /** One owned deck or saved set with at least one scheduled card due. */
-    record Topic(String id, String title, long dueCards) {
+    /**
+     * One owned deck or saved set with at least one scheduled card due. {@code examName} is the exam that puts its due
+     * cards first, when one is in its exam-first window.
+     */
+    record Topic(String id, String title, long dueCards, @Nullable String examName) {
+    }
+
+    /** One exam's deck or saved set with no card due and new cards that fit what is left of today's allowance. */
+    record NewTopic(String id, String title, long newCards, String examName) {
     }
 
     /** One Manila calendar day with or without a saved review. */
@@ -113,6 +122,7 @@ public interface ReviewStore {
         @Nullable LocalDate nextReviewDate,
         List<Card> cards,
         List<Topic> topics,
+        List<NewTopic> newTopics,
         List<StudyDay> studyDays,
         @Nullable String topicTitle,
         long unintroducedCards,
