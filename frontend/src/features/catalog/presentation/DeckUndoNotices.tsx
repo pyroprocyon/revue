@@ -6,7 +6,7 @@ import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import { toast, type ToastMessage } from '../../../shared/ui/toast';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import {
   DELETION_TOAST_MS,
   DeckFailure,
@@ -110,6 +110,7 @@ export function DeckUndoNotices({ username }: Readonly<{ username: string }>) {
   const gateway = useDeckGateway();
   const client = useQueryClient();
   const location = useLocation();
+  const navigate = useNavigate();
   const paused = useContext(InteractionPausedContext);
   const { data } = useQuery({
     queryKey: deckKeys.list(username),
@@ -255,8 +256,15 @@ export function DeckUndoNotices({ username }: Readonly<{ username: string }>) {
   useRefreshWhenDeletionEnds(client, gateway, username, data?.undoableDeletions);
 
   const [feedback, setFeedback] = useState<{ title: string; tone?: 'success' | 'warning' } | null>(null);
-  useToastFeedback(feedback?.tone ?? 'success', feedback?.title ?? null, { keepVisible: true });
-  if (location.pathname === RECENTLY_DELETED_PATH) return null;
+  const undoFailed = feedback?.tone === 'warning';
+  const onRecentlyDeleted = location.pathname === RECENTLY_DELETED_PATH;
+  if (undoFailed && onRecentlyDeleted) setFeedback(null);
+  useToastFeedback(feedback?.tone ?? 'success', feedback?.title ?? null, {
+    detail: undoFailed ? 'Check Recently deleted.' : undefined,
+    keepVisible: true,
+    action: undoFailed ? { label: 'Open', run: () => void navigate(RECENTLY_DELETED_PATH) } : undefined,
+  });
+  if (onRecentlyDeleted) return null;
   return data?.undoableDeletions.map((deletion) => (
     <DeckUndoNotice key={deletion.requestId} username={username} deletion={deletion} onRestored={setFeedback} />
   ));
@@ -478,7 +486,7 @@ function DeckUndoNotice({
     async function showUndoFailure(error: unknown, receipt: DeckDeletion) {
       switch (error instanceof DeckFailure ? error.reason : undefined) {
         case 'undo-expired':
-          notice.update({ tone: 'warning', title: 'The Undo window has ended.' });
+          showFinalFailure('The Undo window has ended.');
           break;
         case 'signed-out':
           notice.dismiss();
@@ -496,9 +504,14 @@ function DeckUndoNotice({
               title: 'Couldn’t confirm Undo. Try again.',
             });
           } else {
-            notice.update({ tone: 'warning', title: 'Couldn’t confirm Undo. Check your Library.' });
+            showFinalFailure('Couldn’t confirm Undo.');
           }
       }
+    }
+
+    function showFinalFailure(title: string) {
+      notice.dismiss();
+      onRestored({ tone: 'warning', title });
     }
 
     async function reconcileUndo(receipt: DeckDeletion) {
@@ -511,7 +524,7 @@ function DeckUndoNotice({
           return;
         }
         if (!fresh.undoableDeletions.some((item) => item.requestId === requestId)) {
-          onRestored({ tone: 'warning', title: 'Couldn’t confirm Undo. Your Library is up to date.' });
+          onRestored({ tone: 'warning', title: 'Couldn’t confirm Undo.' });
           return;
         }
       } catch {

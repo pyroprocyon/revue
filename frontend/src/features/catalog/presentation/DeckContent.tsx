@@ -74,7 +74,7 @@ import { DeckWriteProblem } from './DeckWriteProblem';
 import { matchesCardSearch, latestCachedCard, updateCachedCards, updateDeckPages, useDeckWrite } from './useDecks';
 import { useTwoPanes } from './useTwoPanes';
 import { deckKeys } from '../../../shared/cache/queryKeys';
-import { deckPath, pasteCardsPath } from '../../../shared/navigation/paths';
+import { deckPath, pasteCardsPath, RECENTLY_DELETED_PATH } from '../../../shared/navigation/paths';
 import { useDeckSessionRecovery } from './useDeckSessionRecovery';
 import { routeState } from '../../../shared/navigation/routeState';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
@@ -484,7 +484,7 @@ export function DeckContent({
     dismissCardUndo.current?.();
     const recovery = deletion?.restoredCardIds?.length ? { ids, waitForList: false } : undefined;
     dismissCardUndo.current = deletion
-      ? showCardDeletionToast(client, gateway, username, deletion, recovery)
+      ? showCardDeletionToast(client, gateway, username, deletion, () => void navigate(RECENTLY_DELETED_PATH), recovery)
       : undefined;
     if (!dismissCardUndo.current) setNotice(ids.length === 1 ? 'Card deleted.' : `${ids.length} cards deleted.`);
   }
