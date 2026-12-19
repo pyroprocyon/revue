@@ -57,6 +57,7 @@ function ToastSurface({
 }>) {
   const surface = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const dismissButton = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLElement>(null);
   const focusedControl = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -102,6 +103,7 @@ function ToastSurface({
     if (!parent) return;
     const focusedTitle = focusTitle ? titleRef.current : null;
     const displayed = surface.current;
+    const dismiss = dismissButton.current;
     const autoFocusTarget = action?.focus ? button.current : focusedTitle;
     if (autoFocusTarget && claimFocus(entry.id)) autoFocusTarget.focus({ preventScroll: true });
     return () => {
@@ -114,9 +116,12 @@ function ToastSurface({
         document.querySelector<HTMLElement>('main h1') ??
         document.querySelector<HTMLElement>('main');
       queueMicrotask(() => {
+        if (focusSuperseded(entry.id)) return;
+        const focusDropped = document.activeElement === document.body;
         const sameToast = displayed?.isConnected && displayed.dataset.toastViewport === String(entry.id);
-        if (focusSuperseded(entry.id) || sameToast) return;
-        if (displayed?.contains(document.activeElement) || document.activeElement === document.body) {
+        if (sameToast) {
+          if (focusDropped) dismiss?.focus({ preventScroll: true });
+        } else if (focusDropped || displayed?.contains(document.activeElement)) {
           fallback?.focus({ preventScroll: true });
         }
       });
@@ -143,7 +148,12 @@ function ToastSurface({
         focusedControl.current = event.target;
       }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) focusedControl.current = null;
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        const left = event.target;
+        // Chromium sends blur just before it removes a focused button, so wait to see if the button is still there.
+        queueMicrotask(() => {
+          if (left.isConnected && focusedControl.current === left) focusedControl.current = null;
+        });
       }}
     >
       <span className="toast-icon">
@@ -175,6 +185,7 @@ function ToastSurface({
         </button>
       )}
       <IconButton
+        ref={dismissButton}
         label="Dismiss notification"
         aria-describedby={detail ? `${titleId} ${detailId}` : titleId}
         className="toast-dismiss"

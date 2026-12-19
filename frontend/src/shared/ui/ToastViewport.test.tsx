@@ -136,3 +136,42 @@ it.each([
     dismissFirst();
   }
 });
+
+it('keeps keyboard focus in the notification while Undo runs, then returns it to the page', async () => {
+  render(workspace());
+  let handle!: ReturnType<typeof toast.show>;
+  act(() => {
+    handle = toast.show({ tone: 'success', title: 'Card deleted.', action: { label: 'Undo', run() {} } });
+  });
+  try {
+    screen.getByRole('button', { name: 'Undo' }).focus();
+    await act(async () => handle.update({ tone: 'pending', title: 'Restoring card…' }));
+    const dismiss = screen.getByRole('button', { name: 'Dismiss notification' });
+    expect(document.activeElement).toBe(dismiss);
+
+    await act(async () => handle.update({ tone: 'success', title: 'Card restored.' }));
+    expect(document.activeElement).toBe(dismiss);
+  } finally {
+    await act(async () => handle.dismiss());
+  }
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Preview cards' }));
+});
+
+it('leaves focus alone when the learner left the notification before its action disappeared', async () => {
+  render(workspace());
+  let handle!: ReturnType<typeof toast.show>;
+  act(() => {
+    handle = toast.show({ tone: 'success', title: 'Card deleted.', action: { label: 'Undo', run() {} } });
+  });
+  try {
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    undo.focus();
+    undo.blur();
+    await act(async () => {});
+    await act(async () => handle.update({ tone: 'pending', title: 'Restoring card…' }));
+    expect(document.activeElement).toBe(document.body);
+  } finally {
+    await act(async () => handle.dismiss());
+  }
+  expect(document.activeElement).toBe(document.body);
+});

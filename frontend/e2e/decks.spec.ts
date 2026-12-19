@@ -1893,6 +1893,31 @@ test('a restored card returns to Deck cards when both Undo responses are lost', 
   expect(replies).toBe(2);
 });
 
+test('keyboard focus survives card and deck Undo', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await registerDeckLearner(page, pilot.origin);
+  const question = 'What is a mineral?';
+  await createDeckWithCard(page, 'Geology', question, 'A naturally occurring solid.');
+  await page.locator('[data-card-row]').filter({ hasText: question }).click();
+  await page.getByRole('dialog', { name: question }).getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('region', { name: 'Delete card?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await undo.press('Enter');
+  const restored = page.locator('.revue-toast').filter({ hasText: 'Card restored.' });
+  await expect(restored.getByRole('button', { name: 'Dismiss notification' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(restored).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+
+  await page.goto('/library');
+  await page.getByRole('button', { name: 'More actions for Geology' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  await undo.press('Enter');
+  await expect(page.getByText('Deck restored.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open Geology' })).toBeFocused();
+});
+
 test('a failed card restore stays on screen until the learner opens Recently deleted', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   await registerDeckLearner(page, pilot.origin);
