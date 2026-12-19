@@ -2,6 +2,8 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { CardSource } from './CardSource';
 
+const NEW_TAB_NOTE = ' (opens in a new tab)';
+
 function sourceLink(source: string) {
   render(<CardSource source={source} />);
   return screen.queryByRole('link');
@@ -10,6 +12,11 @@ function sourceLink(source: string) {
 function expectOpensInNewTab(link: HTMLElement | null) {
   expect(link?.getAttribute('target')).toBe('_blank');
   expect(link?.getAttribute('rel')).toBe('noreferrer');
+  expect(link?.textContent).toContain(NEW_TAB_NOTE);
+}
+
+function withoutNote(element: HTMLElement | null) {
+  return element?.textContent.replace(NEW_TAB_NOTE, '');
 }
 
 describe('CardSource', () => {
@@ -21,7 +28,7 @@ describe('CardSource', () => {
   ])('links the web address %s', (source, address) => {
     const link = sourceLink(source);
 
-    expect(link?.textContent).toBe(source);
+    expect(withoutNote(link)).toBe(source);
     expect(link?.getAttribute('href')).toBe(address);
     expectOpensInNewTab(link);
   });
@@ -48,7 +55,7 @@ describe('CardSource', () => {
   ])('puts the link on the name written before the address in %s', (source, name, address) => {
     const link = sourceLink(source);
 
-    expect(link?.textContent).toBe(name);
+    expect(withoutNote(link)).toBe(name);
     expect(link?.getAttribute('href')).toBe(address);
     expectOpensInNewTab(link);
   });
@@ -79,8 +86,8 @@ describe('CardSource', () => {
     const { container } = render(<CardSource source={source} />);
     const link = screen.getByRole('link');
 
-    expect(container.textContent).toBe(`Source: ${source}`);
-    expect(link.textContent).toBe(linkText);
+    expect(withoutNote(container)).toBe(`Source: ${source}`);
+    expect(withoutNote(link)).toBe(linkText);
     expect(link.getAttribute('href')).toBe(address);
     expectOpensInNewTab(link);
   });
@@ -88,7 +95,7 @@ describe('CardSource', () => {
   it('keeps brackets that belong to the address and drops the one that closes the source', () => {
     const link = sourceLink('Wikipedia (https://en.wikipedia.org/wiki/Rizal_(disambiguation))');
 
-    expect(link?.textContent).toBe('Wikipedia');
+    expect(withoutNote(link)).toBe('Wikipedia');
     expect(link?.getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Rizal_(disambiguation)');
   });
 

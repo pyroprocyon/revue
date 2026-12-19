@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { PRIVACY_PATH, TERMS_PATH } from '../navigation/paths';
+import { NewTabNote } from './NewTabNote';
 import { SupportLink } from './SupportLink';
 import { textLink, textLinkTarget } from './buttonStyles';
 
@@ -31,7 +32,7 @@ function PolicyLink({ to, newTab, children }: Readonly<{ to: string; newTab: boo
       className={`${textLink} ${textLinkTarget}`}
     >
       {children}
-      {newTab && <span className="sr-only"> (opens in a new tab)</span>}
+      {newTab && <NewTabNote />}
     </Link>
   );
 }
