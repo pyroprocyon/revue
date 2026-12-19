@@ -471,7 +471,8 @@ function DeckUndoNotice({
         const restoredCount = items.filter(({ id }) => pendingIds.has(id)).length;
         onRestored({ title: restoredCount ? deckRestorationTitle(restoredCount) : 'Undo already completed.' });
         if (focused) {
-          requestAnimationFrame(() => {
+          // The query client also shows the updated list from a zero-delay timer, so this one runs after the deck is back.
+          setTimeout(() => {
             if (sessionSnapshot() === session) focusRestoredDeck(deckIds);
           });
         }
@@ -554,7 +555,9 @@ function DeckUndoNotice({
 }
 
 function focusRestoredDeck(deckIds: readonly string[]) {
-  if (document.activeElement !== document.body && !document.activeElement?.closest('.toast-viewport')) return;
+  const active = document.activeElement;
+  // A closing notification sends focus to the page heading.
+  if (active !== document.body && !active?.closest('.toast-viewport, main h1')) return;
   const restored = Array.from(document.querySelectorAll<HTMLElement>('.library-page [data-library-deck]')).find(
     (link) => deckIds.includes(link.dataset.libraryDeck ?? '') && link.getClientRects().length > 0,
   );
