@@ -107,13 +107,15 @@ class SearchPageFilterTests {
     }
 
     @Test
-    void shortLinksCarryTheirSetMetadataButStayOutOfSearch() throws Exception {
+    void shortLinksCarryTheirSetMetadataAndNameThePreviewAsCanonical() throws Exception {
         when(catalog.summaryByShareCode("6")).thenReturn(Optional.of(HISTORY));
 
         var response = send(appFilter(), "/s/6");
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getHeader("X-Robots-Tag")).isEqualTo("noindex");
+        assertThat(response.getHeader("X-Robots-Tag")).isNull();
+        assertThat(response.getHeader("Link"))
+            .isEqualTo("<https://revuetayo.com/sets/philippine-history>; rel=\"canonical\"");
         assertThat(response.getContentAsString()).contains("<title>Philippine History · Revue</title>")
             .containsOnlyOnce("property=\"og:image\"")
             .contains("/api/v1/public-sets/philippine-history/link-image/" + images.version(TEASER) + ".jpg")

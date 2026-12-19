@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
@@ -25,6 +26,21 @@ class BrowserRouteFilterTests {
                 });
 
             assertThat(response.getHeader("X-Robots-Tag")).as(set.setKey()).isNull();
+        }
+    }
+
+    @Test
+    void appDocumentsRequestedByFileNameAreServedOutsideSearch() throws Exception {
+        var filter = appFilter();
+        for (String document : new String[] {"/index.html", "/card-browser.html"}) {
+            var response = new MockHttpServletResponse();
+            var chain = new MockFilterChain();
+
+            filter.doFilter(new MockHttpServletRequest("GET", document), response, chain);
+
+            assertThat(response.getHeader("X-Robots-Tag")).as(document).isEqualTo("noindex");
+            assertThat(response.getForwardedUrl()).as(document).isNull();
+            assertThat(chain.getRequest()).as(document).isNotNull();
         }
     }
 

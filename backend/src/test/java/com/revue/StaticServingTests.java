@@ -157,7 +157,11 @@ class StaticServingTests {
                 var head = send("HEAD", path);
                 assertThat(head.statusCode()).isEqualTo(200);
                 assertThat(head.body()).isEmpty();
-                assertThat(header(head, "X-Robots-Tag")).isEqualTo(path.equals(shortPath) ? "noindex" : "(missing)");
+                assertThat(head.headers().firstValue("X-Robots-Tag")).isEmpty();
+                assertThat(header(head, "Link")).isEqualTo(
+                    path.equals(shortPath)
+                        ? "<https://revuetayo.com" + fullPath + ">; rel=\"canonical\""
+                        : "(missing)");
             }
             jdbc.update("update sets set title = 'Updated reviewer' where id = ?", id);
             assertThat(send("GET", shortPath).body()).contains("content=\"Updated reviewer\"");
@@ -269,6 +273,17 @@ class StaticServingTests {
         assertThat(response.headers().firstValue("Last-Modified")).isEmpty();
         // The page also comes compressed, so caches must keep the plain and compressed answers apart.
         assertThat(vary(response)).containsExactly("Accept-Encoding");
+    }
+
+    @Test
+    void appDocumentsRequestedByFileNameStayOutOfSearch() {
+        HttpResponse<String> response = send("GET", "/index.html");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo(fixture("static/index.html"));
+        assertThat(header(response, "X-Robots-Tag")).isEqualTo("noindex");
+        assertThat(header(send("HEAD", "/index.html"), "X-Robots-Tag")).isEqualTo("noindex");
+        assertThat(sendBytes(ASSET, "identity").headers().firstValue("X-Robots-Tag")).isEmpty();
     }
 
     @Test
