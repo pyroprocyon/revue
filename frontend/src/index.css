@@ -1146,6 +1146,69 @@
   );
   max-height: calc(100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom)));
 }
+
+.deck-actions-dialog[data-action-view='decks']:is([open], .action-sheet-leaving) {
+  display: flex;
+  flex-direction: column;
+  block-size: 44rem;
+}
+
+/* With enlarged text or the keyboard open on a short phone, the whole sheet scrolls instead of squeezing this list. */
+.deck-choices {
+  flex: 1 0 0;
+  min-block-size: 7.5rem;
+  margin-inline: calc(-1 * var(--spacing-compact-gutter));
+  padding: 2px var(--spacing-compact-gutter) 0.75rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.deck-choices .bulk-selection-group {
+  max-block-size: none;
+}
+
+/* Typing scrolls only the text line into view in Chromium, which cut off the top of the field around it. */
+.deck-actions-dialog:has(.pinned-sheet-actions) {
+  scroll-padding-block-start: 1.5rem;
+}
+
+/* Leaves room for the pinned actions below, and none where they scroll with the form. */
+.deck-actions-dialog:not([data-keyboard-open]):has(.pinned-sheet-actions) {
+  --pinned-actions-room: 6rem;
+  scroll-padding-block-end: clamp(0px, calc((100dvh - 34rem) * 100), var(--pinned-actions-room));
+}
+
+.deck-actions-dialog:not([data-keyboard-open]):has(.pinned-sheet-actions [role='alert']) {
+  --pinned-actions-room: 11rem;
+}
+
+/* A sticky element stops at the dialog's padding, so the offset moves it over the padding to the sheet's edge. Below
+   34rem of height, as with 200% text or a landscape phone, the second value lets the actions scroll with the form. A
+   failed save's message made them 561 px tall on a 320 x 568 phone at 200% text, which covered every field. */
+.pinned-sheet-actions {
+  --pinned-at-edge: calc(-1 * var(--sheet-end-padding, var(--spacing-compact-gutter)));
+  position: sticky;
+  inset-block-end: min(var(--pinned-at-edge), calc((100dvh - 34rem) * 100));
+  z-index: var(--layer-sticky);
+  margin-inline: calc(-1 * var(--spacing-compact-gutter));
+  margin-block-end: calc(-1 * var(--sheet-end-padding, var(--spacing-compact-gutter)));
+  padding: 0.75rem var(--spacing-compact-gutter) var(--sheet-end-padding, var(--spacing-compact-gutter));
+  border-block-start: 1px solid var(--color-line);
+  background: var(--color-surface);
+}
+
+.deck-actions-dialog[data-action-view='decks']:not([data-keyboard-open]):has(.pinned-sheet-actions) {
+  scroll-padding-block-end: var(--pinned-actions-room);
+}
+
+.deck-actions-dialog[data-action-view='decks'] .pinned-sheet-actions {
+  inset-block-end: var(--pinned-at-edge);
+}
+
+.deck-actions-dialog[data-keyboard-open] .pinned-sheet-actions {
+  position: static;
+}
+
 /* The open keyboard leaves the layout viewport at full height, so a centered dialog would sit partly behind it. */
 .deck-actions-dialog[data-keyboard-open] {
   --keyboard-dialog-top-gap: max(1rem, env(safe-area-inset-top));
@@ -1166,7 +1229,8 @@
     border-block-end-width: 0;
     border-end-start-radius: 0;
     border-end-end-radius: 0;
-    padding-block: 1.75rem calc(var(--spacing-compact-gutter) + env(safe-area-inset-bottom));
+    --sheet-end-padding: calc(var(--spacing-compact-gutter) + env(safe-area-inset-bottom));
+    padding-block: 1.75rem var(--sheet-end-padding);
     /* Copies of the surface fill the screen edge below the sheet while it is dragged up or settles to a shorter view. */
     box-shadow:
       0 2.5rem 0 var(--color-surface),
@@ -1193,7 +1257,7 @@
     inset-block: calc(var(--keyboard-viewport-top) + var(--sheet-top-room))
       calc(100% - var(--keyboard-viewport-top) - var(--keyboard-viewport-height));
     max-height: calc(var(--keyboard-viewport-height) - var(--sheet-top-room));
-    padding-block-end: var(--spacing-compact-gutter);
+    --sheet-end-padding: var(--spacing-compact-gutter);
   }
 
   .deck-actions-dialog[data-sheet-drag] {
@@ -1201,7 +1265,11 @@
     touch-action: pan-x pinch-zoom;
   }
 
-  .deck-actions-dialog[data-sheet-drag] .bulk-selection-group {
+  .deck-actions-dialog[data-action-view='decks']:is([open], .action-sheet-leaving) {
+    block-size: 100dvh;
+  }
+
+  .deck-actions-dialog[data-sheet-drag] :is(.bulk-selection-group, .deck-choices) {
     touch-action: pan-y;
     touch-action: pan-y pinch-zoom;
   }
@@ -1430,12 +1498,16 @@
   }
 }
 
-.bulk-selection-group {
+/* The exam form's decks row has the list's corners and side padding, but grows with its text instead of scrolling. */
+:is(.bulk-selection-group, .choose-decks-row) {
   --inset-padding: var(--spacing-compact-gutter);
   --bulk-selection-row-gutter: 14px;
   @apply inset-radius;
   border-radius: var(--inset-radius);
   corner-shape: squircle;
+}
+
+.bulk-selection-group {
   max-block-size: min(54dvh, 28rem);
   overflow-y: auto;
   scroll-padding-block-start: min(6rem, 42%);

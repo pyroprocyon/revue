@@ -268,8 +268,168 @@ test('an exam covering one of three decks is edited on an iPhone 12 without scro
   expect(await edit.evaluate((sheet) => sheet.scrollHeight - sheet.clientHeight)).toBe(0);
 });
 
+test('a learner with many decks chooses them in their own step, where only the list scrolls', async ({
+  page,
+  pilot,
+}) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  const learner = await registerLearner(page, pilot.origin);
+  for (const title of ['Algebra', 'Biology 1', 'Chemistry', 'Drama', 'Economics', 'Geometry', 'Health', 'Music'])
+    await addDeck(page, learner, title, 1);
+  for (const title of ['Nutrition', 'Philosophy', 'Statistics', 'Zoology and Cell Biology'])
+    await addDeck(page, learner, title, 1);
+  await page.goto('/today');
+  await page.getByRole('button', { name: /^Add a quiz or exam date/ }).click();
+  const form = page.getByRole('dialog', { name: 'New quiz or exam' });
+  await form.getByLabel('Name').fill('Biology midterm');
+  await form.getByLabel('Date').fill(daysAfter(learner.today, 9));
+  await form.getByText('Exam', { exact: true }).click();
+  await expect(form.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
+  expect(await form.evaluate((sheet) => sheet.scrollHeight - sheet.clientHeight)).toBe(0);
+
+  await form.getByRole('button', { name: 'Choose decks' }).press('Enter');
+  const picker = page.getByRole('dialog', { name: 'Choose decks' });
+  await expect(picker.getByRole('button', { name: 'Back' })).toBeFocused();
+  const last = picker.getByLabel('Zoology and Cell Biology');
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  const search = picker.getByRole('searchbox', { name: 'Search decks' });
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await expect(picker.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
+
+  await search.fill('bio');
+  await expect(picker.getByRole('checkbox')).toHaveCount(2);
+  await picker.getByLabel('Biology 1').check();
+  await last.check();
+  await search.press('Escape');
+  await expect(picker.getByRole('checkbox')).toHaveCount(12);
+
+  const setTextSize = (size: string) =>
+    page.evaluate((fontSize) => void (document.documentElement.style.fontSize = fontSize), size);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await setTextSize('200%');
+  expect(await picker.locator('.deck-choices').evaluate((list) => list.clientHeight)).toBeGreaterThan(200);
+  expect(await picker.evaluate((sheet) => sheet.scrollWidth - sheet.clientWidth)).toBe(0);
+  await setTextSize('');
+  await page.setViewportSize({ width: 390, height: 763 });
+  await search.focus();
+  await page.keyboard.press('Escape');
+  const chosen = form.getByRole('button', { name: '2 decks Biology 1, Zoology and Cell Biology' });
+  await expect(chosen).toBeFocused();
+  await expect(chosen).toHaveCSS('outline-style', 'solid');
+  await expect(chosen).toHaveCSS('outline-offset', '2px');
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await form.getByLabel('Name').focus();
+  await page.route('**/api/v1/me/exams/*', (route) => route.abort());
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByText('What you entered is still here.')).toBeInViewport({ ratio: 1 });
+  await page.unroute('**/api/v1/me/exams/*');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('region', { name: 'Up next' })).toContainText('For Biology midterm');
+});
+
+test('the form shows the number of chosen decks and their long names in full at 200% text', async ({ page, pilot }) => {
+  const learner = await registerLearner(page, pilot.origin);
+  const long = ['Cardiovascular', 'Gastrointestinal', 'Musculoskeletal'].map(
+    (part) => `${part} physiology and anatomy review`,
+  );
+  const covers: string[] = [];
+  for (const title of long) covers.push(`deck-${await addDeck(page, learner, title, 1)}`);
+  for (const title of ['Algebra', 'Biology', 'Chemistry', 'Drama']) await addDeck(page, learner, title, 1);
+  const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+    headers: learner.headers,
+    data: { name: 'Anatomy final', date: learner.today, type: 'EXAM', covers },
+  });
+  await expect(saved).toBeOK();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/today');
+  await page.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
+  await page.getByRole('region', { name: 'Next exam' }).getByRole('button').click();
+  await page
+    .getByRole('dialog', { name: 'Quizzes and exams' })
+    .getByRole('button', { name: /^Anatomy final/ })
+    .click();
+  const row = page.getByRole('dialog', { name: 'Edit exam' }).getByRole('button', { name: /^3 decks/ });
+  await expect(row).toContainText(long.join(', '));
+  expect(await row.evaluate((button) => button.scrollHeight - button.clientHeight)).toBe(0);
+});
+
+test.describe('in a browser set to Filipino', () => {
+  test.use({ locale: 'fil-PH' });
+
+  test('the exam form still lists decks A to Z in English', async ({ page, pilot }) => {
+    const learner = await registerLearner(page, pilot.origin);
+    const titles = ['Engineering Drawing', 'English Grammar', 'Environmental Science', 'Enzymes'];
+    for (const title of titles.toReversed()) await addDeck(page, learner, title, 1);
+    await page.goto('/today');
+    await page.getByRole('button', { name: /^Add a quiz or exam date/ }).click();
+    const decks = page
+      .getByRole('dialog', { name: 'New quiz or exam' })
+      .getByRole('group', { name: /^Decks it covers/ });
+    await expect(decks.locator('label')).toHaveText(titles);
+  });
+});
+
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true });
+
+  test('a changed exam survives a tap above its sheet, and large text never hides its fields', async ({
+    page,
+    pilot,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 763 });
+    const learner = await registerLearner(page, pilot.origin);
+    const covered = await addDeck(page, learner, 'Algebra', 1);
+    for (const title of ['Biology', 'Chemistry', 'Drama', 'Economics', 'Geometry', 'Health'])
+      await addDeck(page, learner, title, 1);
+    const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+      headers: learner.headers,
+      data: { name: 'Biology midterm', date: learner.today, type: 'EXAM', covers: [`deck-${covered}`] },
+    });
+    await expect(saved).toBeOK();
+    await page.goto('/today');
+    await page.getByRole('region', { name: 'Next exam' }).getByRole('button').tap();
+    await page
+      .getByRole('dialog', { name: 'Quizzes and exams' })
+      .getByRole('button', { name: /^Biology midterm/ })
+      .tap();
+    const edit = page.getByRole('dialog', { name: 'Edit exam' });
+    const name = edit.getByLabel('Name');
+    await name.fill('Biology finals');
+    await page.setViewportSize({ width: 568, height: 320 });
+    await edit.getByRole('button', { name: '1 deck Algebra' }).tap();
+    const picker = page.getByRole('dialog', { name: 'Choose decks' });
+    await expect(picker.getByRole('button', { name: 'Back' })).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 390, height: 763 });
+    await picker.getByRole('button', { name: 'Done' }).tap();
+    await expect(edit.getByRole('button', { name: '1 deck Algebra' })).toBeFocused();
+    await expect.poll(() => edit.evaluate((sheet) => sheet.getAnimations({ subtree: true }).length)).toBe(0);
+    await page.touchscreen.tap(195, 12);
+    await expect(name).toHaveValue('Biology finals');
+
+    await page.route('**/api/v1/me/exams/*', (route) => route.abort());
+    await edit.getByRole('button', { name: 'Save changes' }).tap();
+    await expect(edit.getByRole('alert')).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
+    const uncovered = () =>
+      name.evaluate((field) => {
+        const { left, top, width, height } = field.getBoundingClientRect();
+        return document.elementFromPoint(left + width / 2, top + height / 2) === field;
+      });
+    await edit.getByRole('button', { name: 'Close' }).focus();
+    await name.focus();
+    await expect.poll(uncovered).toBe(true);
+    await page.setViewportSize({ width: 320, height: 308 });
+    await expect(edit).toHaveAttribute('data-keyboard-open', '');
+    await name.press('End');
+    await page.keyboard.type('s');
+    await expect(name).toHaveValue('Biology finalss');
+    await expect.poll(uncovered).toBe(true);
+    const roomAboveName = async () => (await name.boundingBox())!.y - (await edit.boundingBox())!.y;
+    await expect.poll(roomAboveName).toBeGreaterThanOrEqual(0);
+  });
 
   test('the date shows once after a tap, and typing shows the part being typed', async ({ page, pilot }) => {
     const learner = await registerLearner(page, pilot.origin);

@@ -1,6 +1,5 @@
 import { CalendarDays, Trash2 } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState, type SubmitEvent } from 'react';
-import { bulkSelectionGroup, bulkSelectionRow, bulkSelectionRows } from '../../../shared/ui/bulkSelectionStyles';
+import { useId, useLayoutEffect, useRef, useState, type Ref, type SubmitEvent } from 'react';
 import {
   confirmationChoiceButton,
   destructiveChoiceButton,
@@ -15,20 +14,20 @@ import { FieldHint } from '../../../shared/ui/FieldLayout';
 import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { FieldWarning, ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { segmentedControl, segmentedRadioOption } from '../../../shared/ui/SegmentedChoice';
-import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
 import { invalidFieldStyle, TextField } from '../../../shared/ui/TextField';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import {
+  choicesByTitle,
   canUseExamDate,
   EXAM_NAME_MAX_LENGTH,
   ExamFailure,
   isSameExam,
   type Exam,
-  type ExamChoice,
   type ExamDraft,
   type ExamOverview,
   type ExamType,
 } from '../application/exams';
+import { ChooseDecks, CoveredDecksField, hasManyDecks } from './ExamDecks';
 import { examDayWithYearText, examNoun, examTypeLabels, savedExamDayText } from './examPresentation';
 import { useRemoveExam, useSaveExam } from './ExamProvider';
 
@@ -56,9 +55,10 @@ export function ExamForm({
   onRemoved,
 }: ExamFormProps) {
   const headingId = useId();
-  const [confirming, setConfirming] = useState(false);
+  const [step, setStep] = useState<'form' | 'decks' | 'remove'>('form');
+  const previousStep = useRef(step);
+  const chooseButton = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
-  const returning = useRef(false);
   const save = useSaveExam(username, onSaved);
   const remove = useRemoveExam(username, () => onRemoved?.());
   const writing = save.isPending || remove.isPending;
@@ -78,19 +78,42 @@ export function ExamForm({
     if (canSave) save.mutate(exam);
   }
 
+  function askToRemove() {
+    save.reset();
+    setStep('remove');
+  }
+
   function keepExam() {
     remove.reset();
-    returning.current = true;
-    setConfirming(false);
+    setStep('form');
   }
 
   useLayoutEffect(() => {
-    if (confirming || !returning.current) return;
-    returning.current = false;
-    removeButton.current?.focus();
-  }, [confirming]);
+    const left = previousStep.current;
+    previousStep.current = step;
+    const openers = { decks: chooseButton, remove: removeButton };
+    if (step === 'form' && left !== 'form') openers[left].current?.focus();
+  }, [step]);
 
-  if (saved && confirming) {
+  const choices = choicesByTitle(overview.choices);
+  const manyDecks = hasManyDecks(choices);
+  if (!manyDecks && step === 'decks') setStep('form');
+  if (manyDecks && step === 'decks') {
+    const backToForm = () => setStep('form');
+    return (
+      <DeckActionModal headingId={headingId} view="decks" onBack={backToForm} onCloseGesture={backToForm}>
+        <ChooseDecks
+          titleId={headingId}
+          choices={choices}
+          covers={covers}
+          onChange={(next) => change({ covers: next })}
+          onDone={backToForm}
+        />
+      </DeckActionModal>
+    );
+  }
+
+  if (saved && step === 'remove') {
     return (
       <DeckActionModal
         headingId={headingId}
@@ -113,7 +136,13 @@ export function ExamForm({
   }
 
   return (
-    <DeckActionModal headingId={headingId} view="exam" onBack={onClose} onCloseGesture={onClose} saving={writing}>
+    <DeckActionModal
+      headingId={headingId}
+      view="exam"
+      onBack={onClose}
+      onCloseGesture={saved && changed ? undefined : onClose}
+      saving={writing}
+    >
       <ExamSheetHeading
         id={headingId}
         title={saved ? `Edit ${examNoun(saved.type)}` : 'New quiz or exam'}
@@ -139,39 +168,64 @@ export function ExamForm({
         />
         <ExamTypeField type={draft.type} onChange={(type) => change({ type })} />
         <CoveredDecksField
-          choices={overview.choices}
+          choices={choices}
           covers={covers}
           lostAll={saved?.covers.length === 0}
+          chooseButton={chooseButton}
           onChange={(next) => change({ covers: next })}
+          onChoose={writing ? undefined : () => setStep('decks')}
         />
-        {save.error && changed && <ProblemMessage>{saveProblem(save.error, overview)}</ProblemMessage>}
-        {!saved && (
-          <div className="grid sm:flex sm:justify-end">
-            <FocusKeepingButton type="submit" className={indigoGlassButton} unavailable={!canSave}>
-              {save.isPending ? 'Saving…' : 'Save'}
-            </FocusKeepingButton>
-          </div>
-        )}
-        {saved && (
-          <div className="flex flex-wrap gap-2">
-            <FocusKeepingButton
-              ref={removeButton}
-              className={`${destructiveGlassOutlineButton} ${pairedButton}`}
-              unavailable={writing}
-              onClick={() => {
-                save.reset();
-                setConfirming(true);
-              }}
-            >
-              Remove
-            </FocusKeepingButton>
-            <FocusKeepingButton type="submit" className={`${indigoGlassButton} ${pairedButton}`} unavailable={!canSave}>
-              {save.isPending ? 'Saving…' : 'Save changes'}
-            </FocusKeepingButton>
-          </div>
-        )}
+        <div className={`grid min-w-0 gap-4 sm:gap-5 ${manyDecks ? 'pinned-sheet-actions' : ''}`}>
+          {save.error && changed && <ProblemMessage>{saveProblem(save.error, overview)}</ProblemMessage>}
+          <ExamFormButtons
+            editing={saved !== undefined}
+            saving={save.isPending}
+            canSave={canSave}
+            removeButton={removeButton}
+            onRemove={writing ? undefined : askToRemove}
+          />
+        </div>
       </form>
     </DeckActionModal>
+  );
+}
+
+function ExamFormButtons({
+  editing,
+  saving,
+  canSave,
+  removeButton,
+  onRemove,
+}: Readonly<{
+  editing: boolean;
+  saving: boolean;
+  canSave: boolean;
+  removeButton: Ref<HTMLButtonElement>;
+  onRemove?: () => void;
+}>) {
+  if (!editing) {
+    return (
+      <div className="grid sm:flex sm:justify-end">
+        <FocusKeepingButton type="submit" className={indigoGlassButton} unavailable={!canSave}>
+          {saving ? 'Saving…' : 'Save'}
+        </FocusKeepingButton>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap gap-2">
+      <FocusKeepingButton
+        ref={removeButton}
+        className={`${destructiveGlassOutlineButton} ${pairedButton}`}
+        unavailable={onRemove === undefined}
+        onClick={onRemove}
+      >
+        Remove
+      </FocusKeepingButton>
+      <FocusKeepingButton type="submit" className={`${indigoGlassButton} ${pairedButton}`} unavailable={!canSave}>
+        {saving ? 'Saving…' : 'Save changes'}
+      </FocusKeepingButton>
+    </div>
   );
 }
 
@@ -303,62 +357,6 @@ function ExamTypeField({ type, onChange }: Readonly<{ type: ExamType | null; onC
       <FieldHint id={hintId} className="mt-2">
         Long tests, midterms and finals count as exams.
       </FieldHint>
-    </fieldset>
-  );
-}
-
-function choiceHint({ savedReviewer, paused }: ExamChoice) {
-  return [savedReviewer && 'Saved reviewer', paused && 'Paused'].filter(Boolean).join(' · ');
-}
-
-/** `lostAll` marks a saved exam whose decks were all deleted or removed from the Library, which Save can't explain. */
-function CoveredDecksField({
-  choices,
-  covers,
-  lostAll,
-  onChange,
-}: Readonly<{
-  choices: readonly ExamChoice[];
-  covers: readonly string[];
-  lostAll: boolean;
-  onChange: (covers: readonly string[]) => void;
-}>) {
-  const ruleId = useId();
-  const lostId = useId();
-  const showsLost = choices.length > 0 && lostAll && covers.length === 0;
-  return (
-    <fieldset className="min-w-0" aria-describedby={showsLost ? `${ruleId} ${lostId}` : ruleId}>
-      <legend className="mb-1 flex w-full flex-wrap items-baseline justify-between gap-x-3 sm:mb-2">
-        <span className="text-label font-semibold">Decks it covers</span>
-        <span id={ruleId} className="text-label text-muted">
-          Choose at least one
-        </span>
-      </legend>
-      {choices.length === 0 && <FieldHint>Create a deck or save a reviewer first.</FieldHint>}
-      {showsLost && (
-        <FieldHint id={lostId} className="mb-2">
-          Its decks aren’t in your Library anymore.
-        </FieldHint>
-      )}
-      <div className={`${bulkSelectionGroup} ${bulkSelectionRows} empty:hidden`}>
-        {choices.map((choice) => {
-          const hint = choiceHint(choice);
-          return (
-            <label key={choice.id} className={`${bulkSelectionRow} py-2 ${hint ? 'list-row-two-line' : ''}`}>
-              <span className="min-w-0 flex-1">
-                <span className="block wrap-anywhere">{choice.title}</span>
-                {hint && <span className="block text-label font-normal text-muted">{hint}</span>}
-              </span>
-              <SelectionCheckbox
-                checked={covers.includes(choice.id)}
-                onChange={(checked) =>
-                  onChange(checked ? [...covers, choice.id] : covers.filter((id) => id !== choice.id))
-                }
-              />
-            </label>
-          );
-        })}
-      </div>
     </fieldset>
   );
 }
