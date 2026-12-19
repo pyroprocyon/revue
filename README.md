@@ -6,9 +6,15 @@ Revue helps you remember what you learn with flashcards. In a five-card trial, a
 
 ## What you can try
 
-Choose one of three Taglish reviewers: Tag-ulan Na on PAGASA wind signals, Totoo Ba Yan? on Philippine nature, or Watawat at Lupang Hinirang on the flag and anthem laws. Rate each attempt and share the reviewer with a classmate. Trial ratings aren’t saved. The example schedule illustrates when a card could return.
+Choose a Taglish reviewer from three groups:
 
-Invited pilot learners can manage saved reviewers in Library. Removing a reviewer keeps its progress. The three public samples are for practice.
+- **Start here:** PAGASA wind signals, Philippine nature, and the flag and anthem laws.
+- **Pinoy Tambayan:** riddles, chat slang, songs, referee calls and student discounts.
+- **Practical Math:** travel time, budgets, splitting a bill and store promos.
+
+Rate each attempt and share the reviewer with a classmate. Trial ratings aren’t saved. The example schedule illustrates when a card could return.
+
+Invited pilot learners can save the Pinoy Tambayan and Practical Math reviewers and manage them in Library. Removing a reviewer keeps its progress. The three Start here reviewers are for practice only.
 
 ## Help and feedback
 
