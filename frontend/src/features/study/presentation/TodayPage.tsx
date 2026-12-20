@@ -1,6 +1,7 @@
 import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { useState } from 'react';
 import { useLocation, useNavigationType, useOutletContext } from 'react-router';
+import { useStartExamsRead } from './ExamProvider';
 import { useTodayOverview } from './ReviewProvider';
 import { pausedReview } from './pausedReview';
 import { pageModule } from '../../../shared/navigation/usePageModule';
@@ -24,6 +25,7 @@ export function TodayPage() {
   const [pausedTopic] = useState(() => pausedReview(username));
   const [justRead] = useState(() => navigationType === 'PUSH' && routeState(location).todayJustRead === true);
   const { query, overview, loading, signedOut } = useTodayOverview(pausedTopic, justRead);
+  useStartExamsRead(username);
   const view = useTodayOverviewModule();
   const waiting = overview ? view === undefined : loading;
   const showLoading = useFirstLoadNotice(waiting);

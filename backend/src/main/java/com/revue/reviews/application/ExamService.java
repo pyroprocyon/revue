@@ -28,7 +28,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** A learner's dated exams on Manila calendar days. Changes run under the learner's lock, like deck changes. */
@@ -128,7 +127,6 @@ public class ExamService {
         @Nullable NextStartDay nextStartDay) {
     }
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Exams exams() {
         return read(learners.current(), today());
     }

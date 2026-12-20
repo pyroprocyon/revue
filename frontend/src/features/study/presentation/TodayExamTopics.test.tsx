@@ -108,6 +108,32 @@ describe('an exam’s topics on Today', () => {
     expect(descriptionOf(row)).toBe('3 new, For Biology midterm');
   });
 
+  it('reads the exams without waiting for the queue', async () => {
+    const server = api(new Promise<Response>(() => {}));
+    renderApp('/today');
+    await waitFor(() => expect(server.queueReads()).toBe(1));
+    await waitFor(() => expect(server.reads('/api/v1/me/exams')).toBe(1));
+  });
+
+  it('brings the exams back after a first load that failed completely', async () => {
+    let online = false;
+    const server = api(onlyNewCards);
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (path, init) => {
+      const isTodayRead = typeof path === 'string' && /\/(me\/exams|cards\/due)/.test(path);
+      return isTodayRead && !online ? jsonResponse(503) : answer(path, init);
+    });
+    renderApp('/today');
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(server.reads('/api/v1/me/exams')).toBe(1);
+
+    online = true;
+    fireEvent.click(retry);
+
+    expect(await screen.findByRole('button', { name: /^Biology midterm/ })).toBeDefined();
+    expect(server.reads('/api/v1/me/exams')).toBe(2);
+  });
+
   it('lists due topics before new ones and names the exam on its own topics', async () => {
     api({ ...onlyNewCards, dueCards: 9, topics: [heredity, chemistry], newTopics: [cells], studyDays: studiedToday });
     renderApp('/today');
