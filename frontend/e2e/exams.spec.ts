@@ -30,6 +30,27 @@ async function addDeck(page: Page, { headers }: Learner, title: string, cards: n
   return id;
 }
 
+async function chooseDeck(page: Page, title: string) {
+  await page.getByRole('button', { name: 'Choose decks' }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose decks' });
+  await picker.getByLabel(title).check();
+  await picker.getByRole('button', { name: 'Done' }).click();
+}
+
+async function expectLastDeckAboveDone(page: Page, title: string) {
+  const picker = page.getByRole('dialog', { name: 'Choose decks' });
+  await picker
+    .locator('label')
+    .first()
+    .hover({ position: { x: 8, y: 8 } });
+  await expect(async () => {
+    await page.mouse.wheel(0, 2000);
+    const deck = (await picker.locator('label', { hasText: title }).boundingBox())!;
+    const actions = (await picker.locator('.pinned-sheet-actions').boundingBox())!;
+    expect(deck.y + deck.height).toBeLessThanOrEqual(actions.y);
+  }).toPass();
+}
+
 function daysAfter(date: string, days: number) {
   const day = new Date(`${date}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() + days);
@@ -47,7 +68,7 @@ test('a learner saves, changes and removes an exam, and focus follows on Today @
 
   await page.getByRole('button', { name: /^Add a quiz or exam date/ }).click();
   const form = page.getByRole('dialog', { name: 'New quiz or exam' });
-  await expect(form.getByLabel('Cell Biology')).toBeChecked();
+  await expect(form.getByRole('button', { name: '1 deck Cell Biology' })).toBeVisible();
   const save = form.getByRole('button', { name: 'Save' });
   await expect(save).toHaveAttribute('aria-disabled', 'true');
   await form.getByLabel('Name').fill('Biology midterm');
@@ -110,7 +131,7 @@ test('saving an exam puts its unstarted deck first on Today, ready to start @stu
   await form.getByLabel('Name').fill('Biology midterm');
   await form.getByLabel('Date').fill(daysAfter(learner.today, 14));
   await form.getByText('Exam', { exact: true }).click();
-  await form.getByLabel('Cell Biology').check();
+  await chooseDeck(page, 'Cell Biology');
   await form.getByRole('button', { name: 'Save' }).click();
   const upNext = page.getByRole('region', { name: 'Up next' });
   await expect(upNext).toContainText('Cell Biology3 new cards · For Biology midterm');
@@ -153,7 +174,16 @@ test('a learner saves an exam with the keyboard alone', async ({ page, pilot }) 
   await form.getByLabel('Quiz').focus();
   await page.keyboard.press('Space');
   await page.keyboard.press('Tab');
-  await expect(form.getByLabel('Cell Biology')).toBeFocused();
+  const decks = form.getByRole('button', { name: '1 deck Cell Biology' });
+  await expect(decks).toBeFocused();
+  await page.keyboard.press('Enter');
+  const picker = page.getByRole('dialog', { name: 'Choose decks' });
+  await expect(picker.getByRole('button', { name: 'Back' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(picker.getByLabel('Cell Biology')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(decks).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(form.getByRole('button', { name: 'Save' })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -246,7 +276,10 @@ test('the import preview counts new cards that fit before tomorrow’s quiz, and
   await expect(note).toHaveText('10 new cards fit before tomorrow’s quiz.Only 1–2 reviews each · 27 waiting');
 });
 
-test('an exam covering one of three decks is edited on an iPhone 12 without scrolling', async ({ page, pilot }) => {
+test('an exam covering one of three decks is edited on an iPhone 12 without scrolling, and large text hides no deck', async ({
+  page,
+  pilot,
+}) => {
   await page.setViewportSize({ width: 390, height: 763 });
   const learner = await registerLearner(page, pilot.origin);
   const deck = await addDeck(page, learner, 'Cell Biology', 1);
@@ -266,6 +299,16 @@ test('an exam covering one of three decks is edited on an iPhone 12 without scro
   const edit = page.getByRole('dialog', { name: 'Edit exam' });
   await expect(edit.getByRole('button', { name: 'Save changes' })).toBeVisible();
   expect(await edit.evaluate((sheet) => sheet.scrollHeight - sheet.clientHeight)).toBe(0);
+  await edit.getByRole('button', { name: '1 deck Cell Biology' }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose decks' });
+  const list = picker.locator('.deck-choices');
+  await expect(picker.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
+  expect(await list.evaluate((decks) => decks.scrollHeight - decks.clientHeight)).toBe(0);
+  expect((await picker.boundingBox())!.height).toBeLessThan(763 / 2);
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
+  await expectLastDeckAboveDone(page, 'Genetics and Heredity');
 });
 
 test('a learner with many decks chooses them in their own step, where only the list scrolls', async ({
@@ -310,6 +353,7 @@ test('a learner with many decks chooses them in their own step, where only the l
   await setTextSize('200%');
   expect(await picker.locator('.deck-choices').evaluate((list) => list.clientHeight)).toBeGreaterThan(200);
   expect(await picker.evaluate((sheet) => sheet.scrollWidth - sheet.clientWidth)).toBe(0);
+  await expectLastDeckAboveDone(page, 'Zoology and Cell Biology');
   await setTextSize('');
   await page.setViewportSize({ width: 390, height: 763 });
   await search.focus();
@@ -358,15 +402,14 @@ test('the form shows the number of chosen decks and their long names in full at 
 test.describe('in a browser set to Filipino', () => {
   test.use({ locale: 'fil-PH' });
 
-  test('the exam form still lists decks A to Z in English', async ({ page, pilot }) => {
+  test('the exam still lists decks A to Z in English', async ({ page, pilot }) => {
     const learner = await registerLearner(page, pilot.origin);
     const titles = ['Engineering Drawing', 'English Grammar', 'Environmental Science', 'Enzymes'];
     for (const title of titles.toReversed()) await addDeck(page, learner, title, 1);
     await page.goto('/today');
     await page.getByRole('button', { name: /^Add a quiz or exam date/ }).click();
-    const decks = page
-      .getByRole('dialog', { name: 'New quiz or exam' })
-      .getByRole('group', { name: /^Decks it covers/ });
+    await page.getByRole('button', { name: 'Choose decks' }).click();
+    const decks = page.getByRole('dialog', { name: 'Choose decks' });
     await expect(decks.locator('label')).toHaveText(titles);
   });
 });
