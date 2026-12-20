@@ -6,7 +6,7 @@ subject: "Practical Math"
 cards:
   - key: "promo-expiry"
     question: "Kailangan mo ng 1 GB kada araw for 4 days. ₱50 yung 5 GB for 3 days. ₱70 yung 4 GB for 7 days. Alin yung aabot hanggang day 4?"
-    answer: "Yung ₱70. May 2 GB ka pang tira sa ₱50 pagkatapos ng day 3, kaso expired na pagdating ng day 4."
+    answer: "Yung ₱70. May 2 GB ka pang tira sa ₱50, kaso expired na pagdating ng day 4."
     source: "Original scenario by Revue. Sample amounts for this round."
   - key: "promo-portal"
     question: "“5 GB” daw. Pagtingin mo, 1 GB all-access, 4 GB pang-video. May 2 GB kang ida-download sa portal. Kasya ba?"

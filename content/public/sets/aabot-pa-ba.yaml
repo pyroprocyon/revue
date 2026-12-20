@@ -6,7 +6,7 @@ subject: "Practical Math"
 cards:
   - key: "aabot-lakad"
     question: "8:00 pasok mo. 18 minutes kung lalakarin mo. Hanggang anong oras ka pwedeng maghintay ng jeep?"
-    answer: "Hanggang 7:42 lang. Pag wala pa ring jeep, lakad ka na. Sakto ka lang sa 8:00 kung 18 minutes nga yung lakad."
+    answer: "Hanggang 7:42 lang. Pag wala pa ring jeep, lakad ka na para sakto ka sa 8:00."
     source: "Original scenario by Revue. Sample travel times for this round."
   - key: "aabot-trike"
     question: "8:00 pasok mo. Sa jeep, 8:10 ka darating. Sa trike, ₱30 dagdag pero 5 minutes lang matitipid mo. Aabot ka ba?"

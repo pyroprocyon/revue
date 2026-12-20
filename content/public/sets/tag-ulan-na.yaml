@@ -17,7 +17,7 @@ subject: "Earth Science"
 cards:
   - key: "signal-1-lead-time"
     question: "Signal No. 1 na kaninang umaga, pero maaraw pa rin. False alarm ba?"
-    answer: "Hindi. Pwedeng abutin ng 36 hours mula nung tinaas yung Signal No. 1 bago dumating ang malakas na hangin."
+    answer: "Hindi. Pwedeng abutin ng 36 hours mula nung tinaas yung signal bago dumating ang malakas na hangin."
     source: "PAGASA, TCWS lead times: https://pagasa.dost.gov.ph/press-release/108"
   - key: "signal-3-lead-time"
     question: "Kakataas lang ng Signal No. 3 sa inyo. Ilang oras na lang bago dumating yung malakas na hangin?"
