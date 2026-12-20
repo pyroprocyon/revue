@@ -213,6 +213,96 @@ describe('saved daily study', () => {
     expect(summaryReads()).toBe(1);
   });
 
+  it('shows Continue review from the summary the finished batch just read', async () => {
+    finishTopic({ ...done, newCards: 2, topicTitle: 'Plant life' }, () => ({
+      ...done,
+      newCards: 2,
+      continuation: { topicTitle: 'Plant life', dueCards: 0, newCards: 2 },
+    }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
+    await waitFor(() => expect(todayReads()).toBe(1));
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Back to Today' }));
+
+    expect(await screen.findByRole('link', { name: 'Continue' })).toHaveProperty('pathname', '/review/set-1/start');
+    expect(screen.getByText('Next batch · 2 cards')).toBeDefined();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(todayReads()).toBe(1);
+  });
+
+  it('reads Today once when the batch finishes a topic that could have continued', async () => {
+    api(ready);
+    renderApp('/review/set-1/start');
+    await rateTheOnlyCard();
+    await waitFor(() => expect(localStorage.getItem('revue.paused-review.learner')).toBeNull());
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Back to Today' }));
+
+    expect(await screen.findByRole('heading', { name: 'All caught up' })).toBeDefined();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(todayReads()).toBe(1);
+  });
+
+  it('reads Today again when the finished review stayed open for a while', async () => {
+    api(ready);
+    renderApp('/review/set-1/start');
+    await rateTheOnlyCard();
+    await waitFor(() => expect(localStorage.getItem('revue.paused-review.learner')).toBeNull());
+
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31_000);
+    try {
+      fireEvent.click(await screen.findByRole('link', { name: 'Back to Today' }));
+      expect(await screen.findByRole('heading', { name: 'All caught up' })).toBeDefined();
+      await waitFor(() => expect(todayReads()).toBe(2));
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('joins the summary read still running when the learner goes back to Today early', async () => {
+    const { fetcher } = api(ready);
+    const respond = fetcher.getMockImplementation()!;
+    let answerSummary: (response: Response) => void = () => {};
+    const summary = new Promise<Response>((resolve) => {
+      answerSummary = resolve;
+    });
+    fetcher.mockImplementation((path: string, init?: RequestInit) =>
+      path.includes('summaryOnly=true') && !path.includes('topic=') ? summary : respond(path, init),
+    );
+    renderApp('/review/set-1/start');
+    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
+    await screen.findByText('Checking your remaining cards…');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    fireEvent.click(screen.getByRole('link', { name: 'Back to Today' }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(todayReads()).toBe(1);
+
+    answerSummary(jsonResponse(200, { ...done, continuation: pausedSummary(done) }));
+    expect(await screen.findByRole('heading', { name: 'All caught up' })).toBeDefined();
+    await waitFor(() => expect(localStorage.getItem('revue.paused-review.learner')).toBeNull());
+    expect(todayReads()).toBe(1);
+  });
+
+  it('gives Library the summary read for a paused topic until a change makes it out of date', async () => {
+    localStorage.setItem('revue.paused-review.learner', 'set-1');
+    api({ ...ready, topicTitle: 'Plant life' });
+    const { queryClient, router } = renderApp('/today');
+    await screen.findByRole('link', { name: 'Continue' });
+    expect(queryClient.getQueryData(reviewKeys.today('learner'))).toBeUndefined();
+    await act(() => router.navigate('/library'));
+    await screen.findByRole('heading', { name: 'Library' });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(todayReads()).toBe(1);
+
+    await act(() => router.navigate('/help'));
+    queryClient.removeQueries({ queryKey: reviewKeys.today('learner'), exact: true });
+    await queryClient.invalidateQueries({ queryKey: reviewKeys.today('learner') });
+    await act(() => router.navigate('/library'));
+    await waitFor(() => expect(todayReads()).toBe(2));
+  });
+
   it('shows the exam card at once after a review, then refreshes it', async () => {
     const { fetcher } = api(ready);
     const respond = fetcher.getMockImplementation()!;
@@ -1194,6 +1284,7 @@ describe('saved daily study', () => {
     await afterTodayAnswers();
     expect(screen.getByRole('link', { name: 'Back to Today' }).getAttribute('href')).toBe('/today');
     expect(screen.queryByText(/^Next review|due in/)).toBeNull();
+    expect(localStorage.getItem('revue.paused-review.learner')).toBeNull();
   });
 
   it('refreshes a stale tab without counting the rejected rating as completed', async () => {
