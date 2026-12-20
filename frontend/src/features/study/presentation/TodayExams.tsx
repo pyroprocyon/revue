@@ -5,6 +5,7 @@ import { toast } from '../../../shared/ui/toast';
 import {
   canAddExam,
   newExamDraft,
+  nearestExamHasNothingDue,
   showsExams,
   nextExams,
   type ExamDraft,
@@ -12,11 +13,16 @@ import {
 } from '../application/exams';
 import { AddExamCard, ExamCountdown } from './ExamCountdown';
 import type { ExamDialogsProps, ExamView } from './ExamDialogs';
+import type { TodayTopic } from './reviewPresentation';
 
 const loadExamDialogs = () => import('./ExamDialogs').then(({ ExamDialogs }) => ExamDialogs);
 
 /** Stays mounted without a card to show, because the last deck can disappear while the form is open. */
-export function TodayExams({ username, overview }: Readonly<{ username: string; overview: ExamOverview }>) {
+export function TodayExams({
+  username,
+  overview,
+  topicsToday,
+}: Readonly<{ username: string; overview: ExamOverview; topicsToday: readonly TodayTopic[] }>) {
   const { exams, choices, nearest } = overview;
   const [Dialogs, setDialogs] = useState<FunctionComponent<ExamDialogsProps>>();
   const [view, setView] = useState<ExamView | null>(null);
@@ -76,6 +82,7 @@ export function TodayExams({ username, overview }: Readonly<{ username: string; 
           sameDay={sameDay}
           today={overview.today}
           facts={nearest}
+          nothingDueToday={nearestExamHasNothingDue(overview, topicsToday)}
           onOpen={openOnClick({ kind: 'list' })}
         />
       ) : (

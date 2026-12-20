@@ -76,7 +76,7 @@ export function TodayOverview({
       {(showsStudyRhythm || exams) && (
         <div className="today-status">
           {showsStudyRhythm && <StudyRhythm days={studyDays} />}
-          {exams && <TodayExams username={username} overview={exams} />}
+          {exams && <TodayExams username={username} overview={exams} topicsToday={[...topics, ...newTopics]} />}
         </div>
       )}
     </div>
