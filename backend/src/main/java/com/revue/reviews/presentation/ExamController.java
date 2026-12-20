@@ -40,11 +40,26 @@ public class ExamController {
         return exams.remove(id);
     }
 
+    @PutMapping("/api/v1/me/exams/{id}/result")
+    ExamService.Exams saveResult(@PathVariable UUID id, @RequestBody ExamService.ResultDraft draft) {
+        return exams.saveResult(id, draft);
+    }
+
+    @DeleteMapping("/api/v1/me/exams/{id}/result")
+    ExamService.Exams removeResult(@PathVariable UUID id) {
+        return exams.removeResult(id);
+    }
+
+    @PutMapping("/api/v1/me/exams/{id}/ask-later")
+    ExamService.Exams askLater(@PathVariable UUID id) {
+        return exams.askLater(id);
+    }
+
     @ExceptionHandler(ExamProblem.class)
     ResponseEntity<ProblemDetail> problem(ExamProblem problem) {
         HttpStatus status = switch (problem.kind()) {
-            case INVALID_EXAM, INVALID_DATE -> HttpStatus.UNPROCESSABLE_CONTENT;
-            case DECK_UNAVAILABLE, EXAM_LIMIT -> HttpStatus.CONFLICT;
+            case INVALID_EXAM, INVALID_DATE, INVALID_RESULT -> HttpStatus.UNPROCESSABLE_CONTENT;
+            case DECK_UNAVAILABLE, EXAM_LIMIT, EXAM_CHANGED -> HttpStatus.CONFLICT;
         };
         var body = ProblemDetail.forStatus(status);
         body.setProperty("reason", problem.kind().name());

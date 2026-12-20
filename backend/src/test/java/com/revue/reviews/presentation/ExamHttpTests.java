@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -871,6 +872,225 @@ class ExamHttpTests {
         assertThat(learner.forecasts(exam)).isEmpty();
     }
 
+    @Test
+    void resultsOpenAtManilaMidnightAfterTheExam() throws Exception {
+        var learner = new Learner();
+        UUID exam = UUID.randomUUID();
+        learner.save(exam, "Midterm", "2026-12-21", "EXAM", learner.deck("Cell Biology", 1));
+        now.set(Instant.parse("2026-12-21T15:59:59Z"));
+        for (var request : List.of(
+            result(exam, "{\"feel\":\"WELL\"}"),
+            delete(EXAMS + "/" + exam + "/result"),
+            put(EXAMS + "/" + exam + "/ask-later"))) {
+            assertRefused(learner.send(request), 409, "EXAM_CHANGED");
+        }
+        assertThat(learner.exams().at("/exams/0/result").isNull()).isTrue();
+
+        now.set(Instant.parse("2026-12-21T16:00:00Z"));
+        assertThat(learner.saveResult(exam, "{\"feel\":\"WELL\"}").at("/exams/0/result")).hasToString("""
+            {"feel":"WELL","score":null,"total":null,"scoreKind":null,"savedOn":"2026-12-22","studyDays":0}\
+            """);
+        now.set(Instant.parse("2026-12-22T16:00:00Z"));
+        assertThat(learner.exams().at("/exams/0/result/studyDays").isNull()).isTrue();
+    }
+
+    @Test
+    void feelingAndScoreEachKeepWhatAnotherDeviceSaved() throws Exception {
+        var learner = new Learner();
+        UUID exam = learner.pastExam(1);
+        assertRefused(learner.send(result(exam, score("42", "50", "POINTS"))), 409, "EXAM_CHANGED");
+        learner.saveResult(exam, "{\"feel\":\"BADLY\"}");
+        learner.saveResult(exam, score("42.5", "50", "POINTS"));
+        var changed = learner.saveResult(exam, "{\"feel\":\"VERY_WELL\"}").at("/exams/0/result");
+        assertThat(changed.get("feel").asString()).isEqualTo("VERY_WELL");
+        assertThat(changed.get("score").decimalValue()).isEqualByComparingTo("42.5");
+        assertThat(changed.get("total").decimalValue()).isEqualByComparingTo("50");
+        assertThat(changed.get("scoreKind").asString()).isEqualTo("POINTS");
+
+        var both = learner.saveResult(exam, "{\"feel\":\"WELL\",\"score\":84,\"total\":100,\"scoreKind\":\"PERCENT\"}");
+        assertThat(both.at("/exams/0/result/feel").asString()).isEqualTo("WELL");
+        assertThat(both.at("/exams/0/result/scoreKind").asString()).isEqualTo("PERCENT");
+        assertRefused(learner.send(result(UUID.randomUUID(), "{\"feel\":\"WELL\"}")), 409, "EXAM_CHANGED");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 50, POINTS", "50, 50, POINTS", "42.5, 50, POINTS", "42.500, 50, POINTS", "84, 100, PERCENT",
+        "9999.99, 9999.99, POINTS"})
+    void savesScoresFromZeroThroughTheTotal(String score, String total, String kind) throws Exception {
+        var learner = new Learner();
+        UUID exam = learner.pastExam(1);
+        learner.saveResult(exam, "{\"feel\":\"WELL\"}");
+        var saved = learner.saveResult(exam, score(score, total, kind)).at("/exams/0/result");
+        assertThat(saved.get("score").decimalValue()).isEqualByComparingTo(score);
+        assertThat(saved.get("total").decimalValue()).isEqualByComparingTo(total);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"feel\":\"WELL\",\"score\":42}", "{\"score\":42,\"total\":50}",
+        "{\"total\":50,\"scoreKind\":\"POINTS\"}", "{\"score\":51,\"total\":50,\"scoreKind\":\"POINTS\"}",
+        "{\"score\":0,\"total\":0,\"scoreKind\":\"POINTS\"}", "{\"score\":1,\"total\":10000,\"scoreKind\":\"POINTS\"}",
+        "{\"score\":-1,\"total\":50,\"scoreKind\":\"POINTS\"}",
+        "{\"score\":42.555,\"total\":50,\"scoreKind\":\"POINTS\"}",
+        "{\"score\":1E-999999999,\"total\":50,\"scoreKind\":\"POINTS\"}",
+        "{\"score\":42,\"total\":50,\"scoreKind\":\"PERCENT\"}"})
+    void refusesAnUnusableScoreAndKeepsTheSavedResult(String unusable) throws Exception {
+        var learner = new Learner();
+        UUID exam = learner.pastExam(1);
+        var saved = learner.saveResult(exam, "{\"feel\":\"WELL\",\"score\":40,\"total\":50,\"scoreKind\":\"POINTS\"}");
+        assertRefused(learner.send(result(exam, unusable)), 422, "INVALID_RESULT");
+        assertThat(learner.exams()).isEqualTo(saved);
+    }
+
+    @Test
+    void logsEachResultChangeOnceWithoutTheAnswerTheScoreOrTheName(CapturedOutput output) throws Exception {
+        var learner = new Learner();
+        UUID exam = learner.pastExam(1);
+        learner.send(put(EXAMS + "/" + exam + "/ask-later"));
+        learner.send(put(EXAMS + "/" + exam + "/ask-later"));
+        learner.saveResult(exam, "{\"feel\":\"NOT_WELL\"}");
+        learner.saveResult(exam, score("42.75", "50", "POINTS"));
+        String saved = learner.examRow(exam);
+        learner.saveResult(exam, score("42.750", "50.0", "POINTS"));
+        assertThat(learner.examRow(exam)).isEqualTo(saved);
+        learner.send(result(exam, score("43.21", "40", "POINTS")));
+        learner.send(delete(EXAMS + "/" + exam + "/result"));
+        String removed = learner.examRow(exam);
+        learner.send(delete(EXAMS + "/" + exam + "/result"));
+        assertThat(learner.examRow(exam)).isEqualTo(removed);
+
+        assertThat(StructuredEvents.named(output, "exam.result_question_hidden")).hasSize(1);
+        assertThat(StructuredEvents.named(output, "exam.result_removed")).hasSize(1);
+        var results = StructuredEvents.named(output, "exam.result_saved");
+        assertThat(results).extracting(event -> event.at("/exam/changed_fields").toString())
+            .containsExactly("[\"feel\"]", "[\"score\"]");
+        assertThat(results).extracting(event -> event.at("/state/from").asString())
+            .containsExactly("absent", "present");
+        assertThat(results).allSatisfy(event -> {
+            assertThat(event.at("/entity/id").asString()).isEqualTo(exam.toString());
+            assertThat(event.at("/actor/id").asString()).isEqualTo(learner.id.toString());
+        });
+        assertThat(output.getAll()).doesNotContainIgnoringCase("NOT_WELL", "42.75", "43.21", "Past midterm");
+    }
+
+    @Test
+    void onlyMovingTheExamClearsTheResult(CapturedOutput output) throws Exception {
+        var learner = new Learner();
+        final String chemistry = learner.deck("Chemistry", 1);
+        UUID exam = learner.pastExam(1);
+        String date = learner.exams().at("/exams/0/date").asString();
+        learner.acceptPrivacyNotice("2026-12");
+        var result = learner.saveResult(exam, "{\"feel\":\"WELL\",\"score\":40,\"total\":50,\"scoreKind\":\"POINTS\"}")
+            .at("/exams/0/result");
+        learner.send(put(EXAMS + "/" + exam + "/ask-later"));
+
+        var renamed = learner.save(exam, "Past quiz", date, "QUIZ", chemistry);
+        assertThat(renamed.at("/exams/0/result/feel")).isEqualTo(result.get("feel"));
+        assertThat(renamed.at("/exams/0/result/score")).isEqualTo(result.get("score"));
+        assertThat(renamed.at("/exams/0/askAfter").isNull()).isFalse();
+
+        var moved = learner.save(exam, "Past quiz", "2026-12-30", "QUIZ", chemistry);
+        assertThat(moved.at("/exams/0/result").isNull()).isTrue();
+        assertThat(learner.resultColumns(exam)).hasSize(7).allSatisfy((_, value) -> assertThat(value).isNull());
+        assertThat(StructuredEvents.named(output, "exam.changed"))
+            .extracting(event -> event.at("/exam/changed_fields").toString())
+            .containsExactly("[\"name\",\"type\",\"decks\"]", "[\"date\",\"result\"]");
+    }
+
+    @Test
+    void studyDaysCountThisExamsCardsThroughItsDay() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 2);
+        String reviewer = learner.savedReviewer(1);
+        String other = learner.deck("Chemistry", 1);
+        UUID exam = UUID.randomUUID();
+        UUID sameDay = UUID.randomUUID();
+        learner.save(exam, "Midterm", "2026-12-18", "EXAM", deck, reviewer);
+        learner.save(sameDay, "Quiz", "2026-12-18", "QUIZ", other);
+        // Again is always due the next day. After Good the interval varies, so the card might not be due on the 19th.
+        learner.rate(learner.cards(deck).getFirst(), "AGAIN");
+        learner.rate(learner.cards(deck).getLast());
+        now.set(Instant.parse("2026-12-17T04:00:00Z"));
+        learner.rate(learner.cards(other).getFirst());
+        long practiced = learner.cards(deck).getFirst();
+        jdbc.update("""
+            insert into practice_reveals(user_id, card_id, practiced_at, content_version, outcome)
+            values (?, ?, ?, 1, 'REVEALED')
+            """, learner.id, practiced, Timestamp.from(now.get()));
+        now.set(Instant.parse("2026-12-18T04:00:00Z"));
+        learner.rate(learner.cards(reviewer).getFirst());
+        now.set(Instant.parse("2026-12-19T04:00:00Z"));
+        learner.rate(learner.cards(deck).getFirst());
+
+        learner.saveResult(exam, "{\"feel\":\"WELL\"}");
+        var exams = learner.saveResult(sameDay, "{\"feel\":\"WELL\"}").get("exams");
+        assertThat(exams.at("/0/result/studyDays").asInt()).isEqualTo(2);
+        assertThat(exams.at("/1/result/studyDays").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void askAfterFollowsWhatWasPutOff() throws Exception {
+        var learner = new Learner();
+        UUID exam = learner.pastExam(3);
+        assertThat(learner.exams().at("/exams/0/askAfter").isNull()).isTrue();
+        assertThat(learner.askLater(exam)).isEqualTo("2026-12-21");
+        assertThat(learner.saveResult(exam, "{\"feel\":\"WELL\"}").at("/exams/0/askAfter").isNull()).isTrue();
+
+        now.set(Instant.parse("2026-12-17T04:00:00Z"));
+        assertThat(learner.askLater(exam)).isEqualTo("2026-12-19");
+        assertThat(learner.saveResult(exam, "{\"feel\":\"BADLY\"}").at("/exams/0/askAfter").asString())
+            .isEqualTo("2026-12-19");
+        var removed = body(learner.send(delete(EXAMS + "/" + exam + "/result")));
+        assertThat(removed.at("/exams/0/result").isNull()).isTrue();
+        assertThat(removed.at("/exams/0/askAfter").asString()).isEqualTo("2026-12-21");
+    }
+
+    @Test
+    void copiesTheAcceptedPrivacyNoticeVersionWithTheResult() throws Exception {
+        var learner = new Learner();
+        UUID exam = learner.pastExam(1);
+        learner.saveResult(exam, "{\"feel\":\"WELL\"}");
+        assertThat(learner.resultColumns(exam).get("result_notice_version")).isNull();
+        learner.acceptPrivacyNotice("2026-12");
+        learner.saveResult(exam, "{\"feel\":\"BADLY\"}");
+        assertThat(learner.resultColumns(exam)).containsEntry("result_notice_version", "2026-12");
+    }
+
+    @Test
+    void resultsStayPrivateAndLeaveEverySchedule() throws Exception {
+        var owner = new Learner();
+        UUID exam = owner.pastExam(1);
+        owner.rate(owner.cards(owner.exams().at("/exams/0/covers/0").asString()).getFirst());
+        final var schedules = owner.schedules();
+        final var saved = owner.saveResult(exam, "{\"feel\":\"WELL\"}");
+        var other = new Learner();
+        for (var request : List.of(
+            result(exam, "{\"feel\":\"BADLY\"}"),
+            delete(EXAMS + "/" + exam + "/result"),
+            put(EXAMS + "/" + exam + "/ask-later"))) {
+            assertRefused(other.send(request), 409, "EXAM_CHANGED");
+        }
+        assertThat(owner.exams()).isEqualTo(saved);
+        assertThat(
+            mvc.perform(result(exam, "{\"feel\":\"BADLY\"}").cookie(owner.session))
+                .andReturn()
+                .getResponse()
+                .getStatus())
+            .isEqualTo(403);
+
+        owner.saveResult(exam, score("40", "50", "POINTS"));
+        owner.askLater(exam);
+        owner.send(delete(EXAMS + "/" + exam + "/result"));
+        assertThat(owner.schedules()).isEqualTo(schedules);
+    }
+
+    private static MockHttpServletRequestBuilder result(UUID exam, String body) {
+        return put(EXAMS + "/" + exam + "/result").contentType("application/json").content(body);
+    }
+
+    private static String score(String score, String total, String kind) {
+        return "{\"score\":%s,\"total\":%s,\"scoreKind\":\"%s\"}".formatted(score, total, kind);
+    }
+
     private static List<String> covers(Map<String, Object> forecast) {
         try {
             return List.of((String[]) ((Array) forecast.get("covers")).getArray());
@@ -970,6 +1190,49 @@ class ExamHttpTests {
 
         JsonNode save(UUID exam, String name, String date, String type, String... covers) throws Exception {
             return body(send(draft(exam, name, date, type, covers)));
+        }
+
+        /** Saves an exam, then moves its date back, because the API refuses a new exam in the past. */
+        UUID pastExam(int daysAgo) throws Exception {
+            UUID exam = UUID.randomUUID();
+            save(exam, "Past midterm", TODAY, "EXAM", deck("Cell Biology", 1));
+            jdbc.update(
+                "update exam_dates set exam_date = ? where user_id = ? and id = ?",
+                LocalDate.parse(TODAY).minusDays(daysAgo),
+                id,
+                exam);
+            return exam;
+        }
+
+        JsonNode saveResult(UUID exam, String result) throws Exception {
+            return body(send(result(exam, result)));
+        }
+
+        String askLater(UUID exam) throws Exception {
+            return body(send(put(EXAMS + "/" + exam + "/ask-later"))).at("/exams/0/askAfter").asString();
+        }
+
+        void acceptPrivacyNotice(String version) {
+            jdbc.update(
+                "update users set privacy_accepted_at = now(), privacy_notice_version = ? where id = ?",
+                version,
+                id);
+        }
+
+        Map<String, Object> resultColumns(UUID exam) {
+            return jdbc.queryForMap("""
+                select result_feel, result_score, result_total, result_score_kind, result_at, result_notice_version,
+                    result_ask_after
+                from exam_dates where user_id = ? and id = ?
+                """, id, exam);
+        }
+
+        String examRow(UUID exam) {
+            return jdbc.queryForObject(
+                "select xmin::text || e::text from exam_dates e where user_id = ? and id = ?",
+                String.class,
+                id,
+                exam);
         }
 
         String deck(String title, int cards) throws Exception {

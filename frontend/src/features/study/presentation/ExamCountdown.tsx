@@ -1,5 +1,5 @@
 import { CalendarDays, CalendarPlus, Check, ChevronRight, type LucideIcon } from 'lucide-react';
-import type { MouseEvent, ReactNode, Ref } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ACCOUNT_PATH } from '../../../shared/navigation/paths';
 import { DAILY_NEW_CARD_LIMITS } from '../../../shared/product/studyRules';
@@ -11,11 +11,10 @@ import { examListTitle, examNoun, savedExamDayText } from './examPresentation';
 
 type Open = (event: MouseEvent<HTMLButtonElement>) => void;
 
-const examCard = 'rounded-card pearl-card p-[min(0.5rem,8px)]';
+export const examCard = 'rounded-card pearl-card p-[min(0.5rem,8px)]';
 const HIGHEST_DAILY_LIMIT = Math.max(...DAILY_NEW_CARD_LIMITS);
 
 export function ExamCountdown({
-  ref,
   exam,
   sameDay,
   today,
@@ -23,7 +22,6 @@ export function ExamCountdown({
   nothingDueToday,
   onOpen,
 }: Readonly<{
-  ref: Ref<HTMLElement>;
   exam: Exam;
   sameDay: readonly Exam[];
   today: string;
@@ -35,7 +33,7 @@ export function ExamCountdown({
   const showsStudyDone = studyDone !== null && studyDone.cards > 0;
   const showsNewCards = newCards !== null && cardsThatWontStart(newCards) > 0;
   return (
-    <section ref={ref} aria-label={`Next ${examNoun(exam.type)}`} className={`@container ${examCard}`}>
+    <section aria-label={`Next ${examNoun(exam.type)}`}>
       <ExamCardRow icon={CalendarDays} onClick={onOpen}>
         <span className="wrap-anywhere">{exam.name}</span>
         {sameDay.length > 0 && (
@@ -102,13 +100,9 @@ function NewCardsThatWontStart({ newCards }: Readonly<{ newCards: ExamNewCards }
 const addCardRow = 'py-1 first:pt-0 last:pb-0';
 
 /** Holds the place on Today that the countdown takes once an exam is saved. */
-export function AddExamCard({
-  ref,
-  onAdd,
-  onOpenList,
-}: Readonly<{ ref: Ref<HTMLElement>; onAdd?: Open; onOpenList?: Open }>) {
+export function AddExamCard({ onAdd, onOpenList }: Readonly<{ onAdd?: Open; onOpenList?: Open }>) {
   return (
-    <section ref={ref} aria-label={examListTitle} className={`${examCard} divide-y divide-line`}>
+    <section aria-label={examListTitle} className={`${examCard} divide-y divide-line`}>
       {onAdd && (
         <div className={addCardRow}>
           <ExamCardRow icon={CalendarPlus} onClick={onAdd}>
@@ -128,7 +122,7 @@ export function AddExamCard({
   );
 }
 
-function ExamCardRow({
+export function ExamCardRow({
   icon: Icon,
   onClick,
   children,

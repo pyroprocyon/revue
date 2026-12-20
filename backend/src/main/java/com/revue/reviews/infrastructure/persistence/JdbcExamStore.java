@@ -3,6 +3,8 @@ package com.revue.reviews.infrastructure.persistence;
 import com.revue.reviews.application.ExamProblem;
 import com.revue.reviews.application.ExamStore;
 import com.revue.reviews.application.ReviewStore;
+import com.revue.reviews.domain.ExamFeel;
+import com.revue.reviews.domain.ExamScore;
 import com.revue.reviews.domain.ExamType;
 import com.revue.reviews.domain.MemoryModel.Memory;
 import com.revue.reviews.domain.NewCardPace;
@@ -12,11 +14,16 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -35,14 +42,22 @@ import org.springframework.stereotype.Repository;
 /** PostgreSQL exam dates. The service's learner lock serializes one learner's changes. */
 @Repository
 public class JdbcExamStore implements ExamStore {
+    private enum ResultField {
+        FEEL,
+        SCORE
+    }
+
     private static final Logger LOG = LoggerFactory.getLogger(JdbcExamStore.class);
     private static final String LEARNER = "learner";
     private static final String EXAM = "exam";
     private static final String COVERS = "covers";
     private static final String ABSENT = "absent";
     private static final String PRESENT = "present";
+    private static final String EXAMS_PARAMETER = "exams";
+    private static final String ASK_AFTER = "askAfter";
     private static final String EXAMS = """
-        select e.id, e.name, e.exam_date, e.exam_type, array(
+        select e.id, e.name, e.exam_date, e.exam_type, e.result_feel, e.result_score, e.result_total,
+            e.result_score_kind, e.result_at, e.result_ask_after, array(
             select coalesce('deck-' || covered.deck_id, 'set-' || covered.set_id)
             from exam_date_collections covered left join decks d on d.id = covered.deck_id
             left join saved_sets saved on saved.user_id = covered.user_id and saved.set_id = covered.set_id
@@ -69,6 +84,11 @@ public class JdbcExamStore implements ExamStore {
         on conflict (user_id, id) do update set name = excluded.name, exam_date = excluded.exam_date,
             exam_type = excluded.exam_type, updated_at = excluded.updated_at
         """;
+    private static final String CLEAR_RESULT = """
+        result_feel = null, result_score = null, result_total = null, result_score_kind = null, result_at = null,
+            result_notice_version = null
+        """;
+    private static final String SAVE_WITH_NEW_DATE = SAVE + ", result_ask_after = null, " + CLEAR_RESULT;
     // Leaves the decks in Recently deleted and the reviewers removed from the Library, which the learner can't see.
     private static final String UNCOVER_LIBRARY = """
         delete from exam_date_collections covered
@@ -130,28 +150,40 @@ public class JdbcExamStore implements ExamStore {
         select count(distinct log.card_id) as cards, count(distinct log.local_review_date) as days
         from covered_cards c join review_logs log on log.user_id = :learner and log.card_id = c.id
         """;
-    // COVERED_CARDS joins every exam on the same day, and a forecast counts only its own exam's cards.
+    // COVERED_CARDS joins every exam on the same day, and these cards belong to one exam each.
     private static final String EXAM_CARDS = """
         with exam_cards as (
-            select c.id, d.archived as paused
+            select covered.exam_id, c.id, d.archived as paused
             from exam_date_collections covered join decks d on d.id = covered.deck_id
             cross join lateral (select id, retired_at from cards where deck_id = d.id offset 0) c
-            where covered.user_id = :learner and covered.exam_id = :exam
+            where covered.user_id = :learner and covered.exam_id in (:exams)
                 and d.deletion_id is null and c.retired_at is null
             union all
-            select c.id, saved.reviews_paused
+            select covered.exam_id, c.id, saved.reviews_paused
             from exam_date_collections covered
             join saved_sets saved on saved.user_id = covered.user_id and saved.set_id = covered.set_id
             cross join lateral (select id, retired_at from cards where set_id = saved.set_id offset 0) c
-            where covered.user_id = :learner and covered.exam_id = :exam and c.retired_at is null
+            where covered.user_id = :learner and covered.exam_id in (:exams) and c.retired_at is null
         )
+        """;
+    private static final String CARD_MEMORY = EXAM_CARDS + """
         select c.paused, coalesce(s.version, 0) > 0 as reviewed,
             case when s.version > 0 and s.scheduler_id = :profile
-                then cast(s.scheduler_state ->> '%1$s' as double precision) end as stability,
+                then cast(s.scheduler_state ->> '""" + FsrsMemoryModel.STABILITY_FIELD + """
+        ' as double precision) end as stability,
             case when s.version > 0 and s.scheduler_id = :profile
-                then cast(s.scheduler_state ->> '%2$s' as timestamptz) end as last_review
+                then cast(s.scheduler_state ->> '""" + FsrsMemoryModel.LAST_REVIEW_FIELD + """
+        ' as timestamptz) end as last_review
         from exam_cards c left join schedules s on s.user_id = :learner and s.card_id = c.id
-        """.formatted(FsrsMemoryModel.STABILITY_FIELD, FsrsMemoryModel.LAST_REVIEW_FIELD);
+        """;
+    private static final String STUDY_DAYS = EXAM_CARDS + """
+        select e.id, count(distinct log.local_review_date) as days
+        from exam_dates e left join exam_cards c on c.exam_id = e.id
+        left join review_logs log on log.user_id = e.user_id and log.card_id = c.id
+            and log.local_review_date <= e.exam_date
+        where e.user_id = :learner and e.id in (:exams)
+        group by e.id
+        """;
     private final NamedParameterJdbcTemplate jdbc;
     private final Clock clock;
 
@@ -161,8 +193,8 @@ public class JdbcExamStore implements ExamStore {
     }
 
     @Override
-    public List<Exam> exams(UUID learner) {
-        return jdbc.query(EXAMS, new MapSqlParameterSource(LEARNER, learner), JdbcExamStore::toExam);
+    public List<SavedExam> exams(UUID learner) {
+        return jdbc.query(EXAMS, new MapSqlParameterSource(LEARNER, learner), JdbcExamStore::toSavedExam);
     }
 
     @Override
@@ -179,8 +211,8 @@ public class JdbcExamStore implements ExamStore {
     }
 
     @Override
-    public void save(UUID learner, Exam exam, Optional<Exam> previous) {
-        Set<ExamField> changes = previous.map(exam::changesFrom).orElse(Set.of());
+    public void save(UUID learner, Exam exam, Optional<SavedExam> previous) {
+        Set<ExamField> changes = previous.map(saved -> changes(saved, exam)).orElse(Set.of());
         if (previous.isPresent() && changes.isEmpty()) {
             return;
         }
@@ -188,7 +220,7 @@ public class JdbcExamStore implements ExamStore {
             .addValue("date", exam.date())
             .addValue("type", exam.type().name())
             .addValue(COVERS, exam.covers());
-        jdbc.update(SAVE, parameters);
+        jdbc.update(changes.contains(ExamField.DATE) ? SAVE_WITH_NEW_DATE : SAVE, parameters);
         jdbc.update(UNCOVER_LIBRARY, parameters);
         if (jdbc.update(COVER, parameters) != exam.covers().size()) {
             throw new ExamProblem(ExamProblem.Kind.DECK_UNAVAILABLE);
@@ -200,11 +232,86 @@ public class JdbcExamStore implements ExamStore {
         }
     }
 
+    private static Set<ExamField> changes(SavedExam saved, Exam exam) {
+        Set<ExamField> changes = exam.changesFrom(saved.exam());
+        if (changes.contains(ExamField.DATE) && saved.result() != null) {
+            changes.add(ExamField.RESULT);
+        }
+        return changes;
+    }
+
+    @Override
+    public void saveResult(UUID learner, SavedExam previous, ExamResult result) {
+        ExamResult saved = previous.result();
+        var changes = EnumSet.noneOf(ResultField.class);
+        if (saved == null || saved.feel() != result.feel()) {
+            changes.add(ResultField.FEEL);
+        }
+        if (!Objects.equals(saved == null ? null : saved.score(), result.score())) {
+            changes.add(ResultField.SCORE);
+        }
+        if (changes.isEmpty()) {
+            return;
+        }
+        ExamScore score = result.score();
+        jdbc.update(
+            """
+                update exam_dates set result_feel = :feel, result_score = :score, result_total = :total,
+                    result_score_kind = :kind, result_at = :changedAt, result_ask_after = :askAfter,
+                    result_notice_version = (select privacy_notice_version from users where id = :learner)
+                where user_id = :learner and id = :exam
+                """,
+            examOf(learner, previous.exam().id()).addValue("feel", result.feel().name())
+                .addValue("score", score == null ? null : score.score(), Types.NUMERIC)
+                .addValue("total", score == null ? null : score.total(), Types.NUMERIC)
+                .addValue("kind", score == null ? null : score.kind().name(), Types.VARCHAR)
+                .addValue("changedAt", result.changedAt().atOffset(ZoneOffset.UTC))
+                .addValue(ASK_AFTER, saved == null ? null : previous.askAfter(), Types.DATE));
+        logAfterCommit(
+            "exam.result_saved",
+            learner,
+            previous.exam().id(),
+            saved == null ? ABSENT : PRESENT,
+            PRESENT,
+            changes);
+    }
+
+    @Override
+    public void removeResult(UUID learner, UUID examId, LocalDate askAfter) {
+        jdbc.update(
+            "update exam_dates set result_ask_after = :askAfter, " + CLEAR_RESULT
+                + " where user_id = :learner and id = :exam",
+            examOf(learner, examId).addValue(ASK_AFTER, askAfter));
+        logAfterCommit("exam.result_removed", learner, examId, PRESENT, ABSENT, Set.of());
+    }
+
+    @Override
+    public void askAfter(UUID learner, SavedExam previous, LocalDate day) {
+        if (day.equals(previous.askAfter())) {
+            return;
+        }
+        UUID examId = previous.exam().id();
+        jdbc.update(
+            "update exam_dates set result_ask_after = :askAfter where user_id = :learner and id = :exam",
+            examOf(learner, examId).addValue(ASK_AFTER, day));
+        logAfterCommit("exam.result_question_hidden", learner, examId, "asking", "hidden", Set.of());
+    }
+
+    @Override
+    public Map<UUID, Long> studyDays(UUID learner, List<UUID> examIds) {
+        var days = new HashMap<UUID, Long>();
+        jdbc.query(
+            STUDY_DAYS,
+            examsOf(learner, examIds),
+            (RowCallbackHandler) row -> days.put(row.getObject("id", UUID.class), row.getLong("days")));
+        return days;
+    }
+
     @Override
     public List<CoveredCard> coveredCards(UUID learner, UUID examId, String schedulerId) {
         return jdbc.query(
-            EXAM_CARDS,
-            examOf(learner, examId).addValue("profile", schedulerId),
+            CARD_MEMORY,
+            examsOf(learner, List.of(examId)).addValue("profile", schedulerId),
             (row, _) -> new CoveredCard(row.getBoolean("paused"), row.getBoolean("reviewed"), memory(row)));
     }
 
@@ -279,11 +386,38 @@ public class JdbcExamStore implements ExamStore {
         return new MapSqlParameterSource(LEARNER, learner).addValue(EXAM, examId);
     }
 
+    private static MapSqlParameterSource examsOf(UUID learner, List<UUID> examIds) {
+        return new MapSqlParameterSource(LEARNER, learner).addValue(EXAMS_PARAMETER, examIds);
+    }
+
     private static MapSqlParameterSource examDays(UUID learner, LocalDate firstDay, LocalDate lastDay) {
         return new MapSqlParameterSource(LEARNER, learner).addValue("firstDay", firstDay).addValue("lastDay", lastDay);
     }
 
-    private static Exam toExam(ResultSet row, int index) throws SQLException {
+    private static SavedExam toSavedExam(ResultSet row, int index) throws SQLException {
+        return new SavedExam(toExam(row), toResult(row), row.getObject("result_ask_after", LocalDate.class));
+    }
+
+    private static @Nullable ExamResult toResult(ResultSet row) throws SQLException {
+        String feel = row.getString("result_feel");
+        if (feel == null) {
+            return null;
+        }
+        Instant changedAt = row.getObject("result_at", OffsetDateTime.class).toInstant();
+        return new ExamResult(ExamFeel.valueOf(feel), toScore(row), changedAt);
+    }
+
+    private static @Nullable ExamScore toScore(ResultSet row) throws SQLException {
+        String kind = row.getString("result_score_kind");
+        return kind == null
+            ? null
+            : new ExamScore(
+                row.getBigDecimal("result_score"),
+                row.getBigDecimal("result_total"),
+                ExamScore.Kind.valueOf(kind));
+    }
+
+    private static Exam toExam(ResultSet row) throws SQLException {
         return new Exam(
             row.getObject("id", UUID.class),
             row.getString("name"),
@@ -298,7 +432,7 @@ public class JdbcExamStore implements ExamStore {
         UUID examId,
         String stateFrom,
         String stateTo,
-        Set<ExamField> changedFields) {
+        Set<? extends Enum<?>> changedFields) {
         AfterCommit.log(() -> {
             var event = LOG.atInfo();
             // HTTP requests already carry operation.id in MDC; ECS rejects duplicate nested fields.

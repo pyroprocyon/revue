@@ -3,11 +3,16 @@ package com.revue.reviews.application;
 import com.revue.reviews.application.ExamStore.CoveredCard;
 import com.revue.reviews.application.ExamStore.Exam;
 import com.revue.reviews.application.ExamStore.ExamField;
+import com.revue.reviews.application.ExamStore.ExamResult;
 import com.revue.reviews.application.ExamStore.Forecast;
+import com.revue.reviews.application.ExamStore.SavedExam;
 import com.revue.reviews.application.ExamStore.WaitingCards;
 import com.revue.reviews.domain.DailyReviewScheduler;
+import com.revue.reviews.domain.ExamFeel;
 import com.revue.reviews.domain.ExamName;
+import com.revue.reviews.domain.ExamScore;
 import com.revue.reviews.domain.ExamType;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -15,6 +20,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -34,6 +40,8 @@ public class ExamService {
     private static final int DAYS_THAT_SHOW_STUDY_DONE = 1;
     /** At the limit the newest forecast is replaced, so the first ones and the current one always stay. */
     private static final int MAX_FORECASTS_PER_EXAM = 20;
+    private static final int DAYS_THAT_ASK = 7;
+    private static final int DAYS_UNTIL_SCORE_IS_ASKED_AGAIN = 2;
     private static final Set<ExamField> FORECAST_FIELDS = Set.of(ExamField.DATE, ExamField.DECKS);
     private final LearnerAccess learners;
     private final ExamStore store;
@@ -55,8 +63,40 @@ public class ExamService {
         @Nullable List<@Nullable String> covers) {
     }
 
-    /** A saved exam with the Manila days until it. The count is negative once the exam has passed. */
-    public record DatedExam(UUID id, String name, LocalDate date, ExamType type, long daysLeft, List<String> covers) {
+    /** A feeling, a score with its total and kind, or both. What is absent keeps its saved value. */
+    public record ResultDraft(
+        @Nullable ExamFeel feel,
+        @Nullable BigDecimal score,
+        @Nullable BigDecimal total,
+        ExamScore.@Nullable Kind scoreKind) {
+    }
+
+    /**
+     * How a past exam went. {@code savedOn} is the Manila day the answer last changed. {@code studyDays} counts the
+     * days with a scheduled review of the exam's own cards, and is present only on {@code savedOn}.
+     */
+    public record DatedResult(
+        ExamFeel feel,
+        @Nullable BigDecimal score,
+        @Nullable BigDecimal total,
+        ExamScore.@Nullable Kind scoreKind,
+        LocalDate savedOn,
+        @Nullable Long studyDays) {
+    }
+
+    /**
+     * A saved exam with the Manila days until it. The count is negative once the exam has passed. {@code askAfter} is
+     * the first day Today may ask about it again.
+     */
+    public record DatedExam(
+        UUID id,
+        String name,
+        LocalDate date,
+        ExamType type,
+        long daysLeft,
+        List<String> covers,
+        @Nullable DatedResult result,
+        @Nullable LocalDate askAfter) {
     }
 
     /** Unstarted cards waiting for the exam, and how many new cards can start before it. */
@@ -105,9 +145,9 @@ public class ExamService {
         UUID learner = learners.lockCurrent();
         Instant now = clock.instant();
         LocalDate today = DailyReviewScheduler.studyDate(now);
-        List<Exam> saved = store.exams(learner);
-        Optional<Exam> previous = saved.stream().filter(other -> other.id().equals(id)).findFirst();
-        boolean keepsDate = previous.map(Exam::date).filter(exam.date()::equals).isPresent();
+        List<SavedExam> saved = store.exams(learner);
+        Optional<SavedExam> previous = withId(saved, id);
+        boolean keepsDate = previous.map(other -> other.exam().date()).filter(exam.date()::equals).isPresent();
         if (!keepsDate && (exam.date().isBefore(today) || exam.date().isAfter(latestDate(today)))) {
             throw new ExamProblem(ExamProblem.Kind.INVALID_DATE);
         }
@@ -116,7 +156,7 @@ public class ExamService {
         }
         store.save(learner, exam, previous);
         boolean needsForecast = previous.isEmpty()
-            || !Collections.disjoint(exam.changesFrom(previous.get()), FORECAST_FIELDS);
+            || !Collections.disjoint(exam.changesFrom(previous.get().exam()), FORECAST_FIELDS);
         if (needsForecast && !exam.date().isBefore(today)) {
             store.addForecast(learner, id, forecast(learner, exam, now), MAX_FORECASTS_PER_EXAM);
         }
@@ -150,8 +190,64 @@ public class ExamService {
         return read(learner, today());
     }
 
+    /** Saves how a past exam went. A score needs a feeling, sent with it or saved before. */
+    @Transactional
+    public Exams saveResult(UUID id, ResultDraft draft) {
+        ExamScore score = checkedScore(draft);
+        UUID learner = learners.lockCurrent();
+        Instant now = clock.instant();
+        LocalDate today = DailyReviewScheduler.studyDate(now);
+        SavedExam exam = pastExam(learner, id, today);
+        ExamResult saved = exam.result();
+        ExamFeel feel = draft.feel() == null && saved != null ? saved.feel() : draft.feel();
+        if (feel == null) {
+            throw new ExamProblem(ExamProblem.Kind.EXAM_CHANGED);
+        }
+        ExamScore keptScore = saved == null ? null : saved.score();
+        store.saveResult(learner, exam, new ExamResult(feel, score == null ? keptScore : score, now));
+        return read(learner, today);
+    }
+
+    /** Removes how a past exam went. The exam list still offers the answer, but Today doesn't ask for it again. */
+    @Transactional
+    public Exams removeResult(UUID id) {
+        UUID learner = learners.lockCurrent();
+        LocalDate today = today();
+        SavedExam exam = pastExam(learner, id, today);
+        if (exam.result() != null) {
+            store.removeResult(learner, id, dayAfterLastQuestion(exam));
+        }
+        return read(learner, today);
+    }
+
+    /** Puts off what Today asks about a past exam: how it went for good, and its score for two days. */
+    @Transactional
+    public Exams askLater(UUID id) {
+        UUID learner = learners.lockCurrent();
+        LocalDate today = today();
+        SavedExam exam = pastExam(learner, id, today);
+        store.askAfter(
+            learner,
+            exam,
+            exam.result() == null ? dayAfterLastQuestion(exam) : today.plusDays(DAYS_UNTIL_SCORE_IS_ASKED_AGAIN));
+        return read(learner, today);
+    }
+
+    private static LocalDate dayAfterLastQuestion(SavedExam exam) {
+        return exam.exam().date().plusDays(DAYS_THAT_ASK + 1L);
+    }
+
+    private SavedExam pastExam(UUID learner, UUID id, LocalDate today) {
+        return withId(store.exams(learner), id).filter(saved -> saved.exam().date().isBefore(today))
+            .orElseThrow(() -> new ExamProblem(ExamProblem.Kind.EXAM_CHANGED));
+    }
+
+    private static Optional<SavedExam> withId(List<SavedExam> exams, UUID id) {
+        return exams.stream().filter(saved -> saved.exam().id().equals(id)).findFirst();
+    }
+
     private Exams read(UUID learner, LocalDate today) {
-        List<DatedExam> exams = store.exams(learner).stream().map(exam -> dated(exam, today)).toList();
+        List<DatedExam> exams = datedExams(learner, today);
         List<LocalDate> days = exams.stream()
             .map(DatedExam::date)
             .filter(day -> !day.isBefore(today))
@@ -210,14 +306,39 @@ public class ExamService {
         return result;
     }
 
-    private static DatedExam dated(Exam exam, LocalDate today) {
+    private List<DatedExam> datedExams(UUID learner, LocalDate today) {
+        List<SavedExam> exams = store.exams(learner);
+        List<UUID> answeredToday = exams.stream()
+            .filter(saved -> saved.result() != null && today.equals(savedOn(saved.result())))
+            .map(saved -> saved.exam().id())
+            .toList();
+        Map<UUID, Long> studyDays = answeredToday.isEmpty() ? Map.of() : store.studyDays(learner, answeredToday);
+        return exams.stream().map(saved -> dated(saved, today, studyDays.get(saved.exam().id()))).toList();
+    }
+
+    private static DatedExam dated(SavedExam saved, LocalDate today, @Nullable Long studyDays) {
+        Exam exam = saved.exam();
         return new DatedExam(
             exam.id(),
             exam.name(),
             exam.date(),
             exam.type(),
             ChronoUnit.DAYS.between(today, exam.date()),
-            exam.covers());
+            exam.covers(),
+            saved.result() == null ? null : dated(saved.result(), studyDays),
+            saved.askAfter());
+    }
+
+    private static DatedResult dated(ExamResult result, @Nullable Long studyDays) {
+        ExamScore score = result.score();
+        LocalDate savedOn = savedOn(result);
+        return score == null
+            ? new DatedResult(result.feel(), null, null, null, savedOn, studyDays)
+            : new DatedResult(result.feel(), score.score(), score.total(), score.kind(), savedOn, studyDays);
+    }
+
+    private static LocalDate savedOn(ExamResult result) {
+        return DailyReviewScheduler.studyDate(result.changedAt());
     }
 
     private static LocalDate latestDate(LocalDate today) {
@@ -233,6 +354,20 @@ public class ExamService {
             return new ExamName(name).value();
         } catch (IllegalArgumentException invalid) {
             throw new ExamProblem(ExamProblem.Kind.INVALID_EXAM, invalid);
+        }
+    }
+
+    private static @Nullable ExamScore checkedScore(ResultDraft draft) {
+        if (draft.score() == null && draft.total() == null && draft.scoreKind() == null && draft.feel() != null) {
+            return null;
+        }
+        if (draft.score() == null || draft.total() == null || draft.scoreKind() == null) {
+            throw new ExamProblem(ExamProblem.Kind.INVALID_RESULT);
+        }
+        try {
+            return new ExamScore(draft.score(), draft.total(), draft.scoreKind());
+        } catch (IllegalArgumentException invalid) {
+            throw new ExamProblem(ExamProblem.Kind.INVALID_RESULT, invalid);
         }
     }
 

@@ -1,0 +1,684 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { jsonResponse, renderApp, requestBodyJson } from '../../../test/renderApp';
+import type { Exam, ExamOverview, ExamResult } from '../application/exams';
+
+const TODAY = '2026-12-16';
+const dateOf = (daysLeft: number) => new Date(Date.parse(TODAY) + daysLeft * 86_400_000).toISOString().slice(0, 10);
+
+function exam(name: string, daysLeft: number, more: Partial<Exam> = {}): Exam {
+  const date = dateOf(daysLeft);
+  return { id: name, name, date, type: 'EXAM', daysLeft, covers: ['deck-1'], result: null, askAfter: null, ...more };
+}
+
+const answered = (more: Partial<ExamResult> = {}): ExamResult => ({
+  feel: 'WELL',
+  score: null,
+  total: null,
+  scoreKind: null,
+  savedOn: '2026-12-14',
+  studyDays: null,
+  ...more,
+});
+const scored = { score: 42, total: 50, scoreKind: 'POINTS' } as const;
+const biology = exam('Biology midterm', -1);
+const english = exam('English midterm', -1);
+const science = exam('Science exam', 1);
+
+type Write = { path: string; method?: string; body?: unknown };
+
+function server(saved: Exam[]) {
+  const state = {
+    exams: saved,
+    refuse: undefined as ((write: Write) => Response | undefined | Promise<Response | undefined>) | undefined,
+    writes: [] as Write[],
+    queueReads: 0,
+    examReads: 0,
+    answeredExamReads: Infinity,
+    readQueue: undefined as Promise<unknown> | undefined,
+  };
+  const overview = (): ExamOverview => {
+    const nearest = state.exams.find(({ daysLeft }) => daysLeft >= 0);
+    return {
+      today: TODAY,
+      latestDate: '2027-12-16',
+      exams: state.exams,
+      choices: [{ id: 'deck-1', title: 'Cell Biology', savedReviewer: false, paused: false, hasCards: true }],
+      nearest: nearest ? { date: nearest.date, newCards: null, studyDone: null } : null,
+      nextStartDay: null,
+    };
+  };
+
+  function apply({ path, method, body }: Write) {
+    const [id, action] = decodeURIComponent(path.slice('/api/v1/me/exams/'.length)).split('/');
+    state.exams = state.exams.map((saved) => {
+      if (saved.id !== id) return saved;
+      if (action === 'ask-later') return { ...saved, askAfter: saved.result ? dateOf(2) : dateOf(saved.daysLeft + 8) };
+      if (action === 'result' && method === 'DELETE')
+        return { ...saved, result: null, askAfter: dateOf(saved.daysLeft + 8) };
+      if (action === 'result') {
+        const result = { ...answered(), ...saved.result, savedOn: TODAY, studyDays: 18, ...(body as object) };
+        return { ...saved, result, askAfter: saved.result ? saved.askAfter : null };
+      }
+      const draft = body as Pick<Exam, 'name' | 'date'>;
+      const moved = draft.date !== saved.date;
+      const daysLeft = (Date.parse(draft.date) - Date.parse(TODAY)) / 86_400_000;
+      return { ...saved, ...draft, daysLeft, result: moved ? null : saved.result };
+    });
+  }
+
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path === '/api/v1/me/exams') {
+      state.examReads += 1;
+      if (state.examReads > state.answeredExamReads) return new Promise(() => {});
+      return jsonResponse(200, overview());
+    }
+    if (path.startsWith('/api/v1/me/exams/')) {
+      const write = { path, method: init?.method, body: init?.body ? requestBodyJson(init) : undefined };
+      state.writes.push(write);
+      const refusal = await state.refuse?.(write);
+      if (refusal) return refusal;
+      apply(write);
+      return jsonResponse(200, overview());
+    }
+    if (path === '/api/v1/auth/session') return jsonResponse(200, { signedIn: true });
+    if (path === '/api/v1/me') return jsonResponse(200, { username: 'learner' });
+    if (path === '/api/v1/auth/csrf')
+      return jsonResponse(200, { token: 'form-token', headerName: 'X-XSRF-TOKEN', username: 'learner' });
+    if (path.startsWith('/api/v1/cards/due')) {
+      state.queueReads += 1;
+      await state.readQueue;
+      return jsonResponse(200, {
+        totalCards: 8,
+        availableCards: 8,
+        dueCards: 8,
+        newCards: 0,
+        nextReviewDate: null,
+        cards: [],
+        topics: [{ id: 'deck-1', title: 'Cell Biology', dueCards: 8 }],
+      });
+    }
+    return jsonResponse(404);
+  });
+  return state;
+}
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const click = (name: string | RegExp) => fireEvent.click(button(name));
+const heading = (name: string) => screen.findByRole('heading', { name });
+const answers = () => screen.getAllByRole('button', { pressed: false });
+
+async function tap(name: string) {
+  const target = await screen.findByRole('button', { name });
+  target.focus();
+  fireEvent.click(target);
+  return target;
+}
+
+/** A mouse click. Testing Library's own click counts as a keyboard press. */
+function press(name: string, clicksInARow = 1) {
+  const target = button(name);
+  fireEvent.pointerDown(target, { pointerType: 'mouse' });
+  fireEvent.click(target, { detail: clicksInARow });
+}
+
+async function refresh() {
+  vi.setSystemTime(Date.now() + 3_600_000);
+  await act(async () => window.dispatchEvent(new Event('visibilitychange')));
+}
+
+async function sayYes() {
+  await tap('Yes');
+  return heading('How did Biology midterm go?');
+}
+
+async function openPast(name: string) {
+  fireEvent.click(await screen.findByRole('button', { name: /^(Quizzes and exams|Science exam|Biology midterm:)/ }));
+  const list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
+  fireEvent.click(list.getByRole('button', { name: new RegExp(`^${name}`) }));
+  return within(await screen.findByRole('dialog', { name }));
+}
+
+const lostAnswer = () => {
+  throw new TypeError('Failed to fetch');
+};
+const refusal = (status: number, reason: string) => () => jsonResponse(status, { reason });
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-16T01:00:00Z') });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe('the question on Today', () => {
+  it('asks above the countdown, and saves one tap with the reply, without reading the queue again', async () => {
+    const api = server([biology, science]);
+    renderApp('/today');
+    expect((await heading('Did you take Biology midterm?')).nextSibling?.textContent).toBe('Tue, Dec 15');
+    expect(within(screen.getByRole('region', { name: 'Next exam' })).getByText('Tomorrow')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Biology midterm?' })).toBeNull();
+
+    const question = await sayYes();
+    expect(document.activeElement).toBe(question);
+    expect(screen.getByText('Good or bad, your answer helps us.')).toBeDefined();
+    expect(api.writes).toEqual([]);
+    const before = api.queueReads;
+    const well = await tap('Well');
+    expect(well.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByText(/Nice work/)).toBeNull();
+
+    expect((await screen.findByText(/Nice work/)).textContent).toBe('Saved.Nice work. You studied for it on 18 days.');
+    expect(screen.getByText('Any score helps, high or low.')).toBeDefined();
+    expect(screen.queryByText('Good or bad, your answer helps us.')).toBeNull();
+    expect(document.activeElement).toBe(well);
+    expect(button('Add your score')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Hide this question' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add your next exam' })).toBeNull();
+    expect(api.writes).toEqual([
+      { path: '/api/v1/me/exams/Biology%20midterm/result', method: 'PUT', body: { feel: 'WELL' } },
+    ]);
+    expect(api.queueReads).toBe(before);
+  });
+
+  it.each([
+    ['Badly', 18, 'Saved.Thank you for telling us. We’re with you for the next one.'],
+    ['Not well', 0, 'Saved.Thank you for telling us. We’re with you for the next one.'],
+    ['Well', 0, 'Saved.Nice work.'],
+    ['Very well', 1, 'Saved.Nice work. You studied for it on 1 day.'],
+  ])('replies to %s after %i study days', async (label, studyDays, reply) => {
+    const api = server([biology]);
+    api.refuse = ({ body }) => {
+      const result = answered({ ...(body as object), savedOn: TODAY, studyDays });
+      api.exams = [{ ...biology, result }];
+      return jsonResponse(500);
+    };
+    renderApp('/today');
+    await sayYes();
+    await tap(label);
+    expect((await screen.findByText('Saved.', { selector: 'span' })).parentElement?.textContent).toBe(reply);
+  });
+
+  it('ignores the second half of a double click on Yes and on an answer that moved when it was saved', async () => {
+    const api = server([biology]);
+    renderApp('/today');
+    await screen.findByRole('button', { name: 'Yes' });
+    press('Yes');
+    press('Not well', 2);
+    press('Badly');
+    await screen.findByText(/Thank you for telling us/);
+    press('Well', 2);
+    press('Very well');
+    await screen.findByText(/Nice work/);
+    expect(api.writes.map(({ body }) => body)).toEqual([{ feel: 'BADLY' }, { feel: 'VERY_WELL' }]);
+  });
+
+  it('ignores the second half of a double click on Hide when the Add card takes its place', async () => {
+    server([biology]);
+    renderApp('/today');
+    await screen.findByRole('button', { name: 'Hide this question' });
+    press('Hide this question');
+    fireEvent.click(await screen.findByRole('button', { name: /^Add a quiz or exam date/ }), { detail: 2 });
+    await act(async () => vi.advanceTimersByTime(100));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    click(/^Add a quiz or exam date/);
+    expect(await screen.findByRole('dialog', { name: 'New quiz or exam' })).toBeDefined();
+  });
+
+  it('counts the test being answered until its answer is saved', async () => {
+    const api = server([biology, english]);
+    let save = () => {};
+    api.refuse = async () => {
+      await new Promise<void>((resolve) => (save = resolve));
+      return undefined;
+    };
+    renderApp('/today');
+    const question = await sayYes();
+    await tap('Well');
+    await waitFor(() => expect(api.writes).toHaveLength(1));
+    expect(question.nextSibling?.textContent).toBe('Tue, Dec 15 · 2 tests to answer');
+    save();
+    await screen.findByText(/Nice work/);
+    expect(question.nextSibling?.textContent).toBe('Tue, Dec 15 · 1 test left to answer');
+  });
+
+  it('keeps the first exam and the focus until Next, then counts and asks about the others', async () => {
+    server([biology, english, exam('Filipino midterm', -1)]);
+    renderApp('/today');
+    expect((await heading('Did you take Biology midterm?')).nextSibling?.textContent).toBe(
+      'Tue, Dec 15 · 3 tests to answer',
+    );
+    const question = await sayYes();
+    const badly = await tap('Badly');
+    const next = await screen.findByRole('button', { name: 'Next: English midterm' });
+    expect(question.nextSibling?.textContent).toBe('Tue, Dec 15 · 2 tests left to answer');
+    expect(document.activeElement).toBe(badly);
+
+    fireEvent.click(next);
+    const nextQuestion = await heading('Did you take English midterm?');
+    expect(nextQuestion.nextSibling?.textContent).toBe('Tue, Dec 15 · 2 tests to answer');
+    await waitFor(() => expect(document.activeElement).toBe(nextQuestion));
+  });
+
+  it('keeps the answers, the message and the focus after a first answer fails, and the next tap saves', async () => {
+    const api = server([biology, english]);
+    api.refuse = () => jsonResponse(500);
+    renderApp('/today');
+    await sayYes();
+    const well = await tap('Well');
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'We couldn’t confirm the save. Check your connection and try again.',
+    );
+    expect(answers()).toHaveLength(4);
+    expect(document.activeElement).toBe(well);
+
+    api.refuse = undefined;
+    fireEvent.click(well);
+    expect(await screen.findByText(/Nice work/)).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('drops the failure once a later read shows the answer was saved', async () => {
+    const api = server([biology]);
+    api.refuse = () => jsonResponse(500);
+    renderApp('/today');
+    await sayYes();
+    await tap('Well');
+    await screen.findByRole('alert');
+    api.exams = [{ ...biology, result: answered({ savedOn: TODAY, studyDays: 2 }) }];
+    await refresh();
+    expect(await screen.findByText(/You studied for it on 2 days/)).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('returns to the saved answer when changing it fails', async () => {
+    const api = server([biology]);
+    renderApp('/today');
+    await sayYes();
+    await tap('Well');
+    await screen.findByText(/Nice work/);
+    api.refuse = () => jsonResponse(500);
+    await tap('Badly');
+    expect(button('Badly').getAttribute('aria-pressed')).toBe('true');
+    await screen.findByRole('alert');
+    expect(button('Well').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Badly').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('ignores a second tap while the first is being saved, and finishes a save whose answer was lost', async () => {
+    const api = server([biology]);
+    let lose = () => {};
+    api.refuse = async () => {
+      await new Promise<void>((resolve) => (lose = resolve));
+      api.exams = [{ ...biology, result: answered({ savedOn: TODAY, studyDays: 2 }) }];
+      return lostAnswer();
+    };
+    renderApp('/today');
+    await sayYes();
+    await tap('Well');
+    await tap('Badly');
+    click('Hide this question');
+    await waitFor(() => expect(api.writes).toHaveLength(1));
+    lose();
+    expect(await screen.findByText(/You studied for it on 2 days/)).toBeDefined();
+    expect(api.writes).toHaveLength(1);
+  });
+
+  it('lets a queue read that is already running finish after an answer', async () => {
+    const api = server([biology]);
+    renderApp('/today');
+    await sayYes();
+    let finish = () => {};
+    api.readQueue = new Promise<void>((resolve) => (finish = resolve));
+    const before = api.queueReads;
+    vi.setSystemTime(new Date('2026-12-16T02:00:00Z'));
+    window.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(api.queueReads).toBe(before + 1));
+    await tap('Well');
+    await screen.findByText(/Nice work/);
+    finish();
+    await waitFor(() => expect(screen.getByRole('link', { name: /Start/ })).toBeDefined());
+    expect(api.queueReads).toBe(before + 1);
+  });
+
+  it('hides the question, says so, and focuses the card that takes its place', async () => {
+    const api = server([biology]);
+    api.refuse = () => jsonResponse(500);
+    renderApp('/today');
+    await tap('Hide this question');
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'We couldn’t hide this question. Check your connection and try again.',
+    );
+    api.refuse = undefined;
+    await tap('Hide this question');
+    expect(await screen.findByText('Question hidden.')).toBeDefined();
+    const add = await screen.findByRole('button', { name: /^Add a quiz or exam date/ });
+    await waitFor(() => expect(document.activeElement).toBe(add));
+    expect(api.writes.at(-1)).toEqual({
+      path: '/api/v1/me/exams/Biology%20midterm/ask-later',
+      method: 'PUT',
+      body: undefined,
+    });
+  });
+
+  it('opens the list from the name, and the date from Not yet, then returns to Today', async () => {
+    const api = server([biology]);
+    renderApp('/today');
+    const name = await tap('Biology midterm?');
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Quizzes and exams' })).getByRole('button', { name: 'Close' }),
+    );
+    await waitFor(() => expect(document.activeElement).toBe(name));
+
+    const notYet = await tap('Not yet');
+    const form = within(await screen.findByRole('dialog', { name: 'Change the date' }));
+    fireEvent.click(form.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(notYet));
+
+    fireEvent.click(notYet);
+    const again = within(await screen.findByRole('dialog', { name: 'Change the date' }));
+    fireEvent.change(again.getByLabelText('Date'), { target: { value: '2026-12-20' } });
+    expect(again.queryByText('A new date removes this result.')).toBeNull();
+    fireEvent.click(again.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByRole('region', { name: 'Next exam' })).toBeDefined();
+    expect(api.writes[0].body).toEqual({
+      name: 'Biology midterm',
+      date: '2026-12-20',
+      type: 'EXAM',
+      covers: ['deck-1'],
+    });
+  });
+
+  it('focuses the next exam’s question after the first one gets a new date', async () => {
+    server([biology, english]);
+    renderApp('/today');
+    await tap('Not yet');
+    const form = within(await screen.findByRole('dialog', { name: 'Change the date' }));
+    fireEvent.change(form.getByLabelText('Date'), { target: { value: '2026-12-20' } });
+    fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
+    const next = await heading('Did you take English midterm?');
+    await waitFor(() => expect(document.activeElement).toBe(next));
+  });
+
+  it('says another device changed the exam, and focuses what took its place', async () => {
+    const api = server([biology]);
+    renderApp('/today');
+    await sayYes();
+    api.exams = [];
+    api.refuse = refusal(409, 'EXAM_CHANGED');
+    api.answeredExamReads = api.examReads + 1;
+    await tap('Well');
+    expect(await screen.findByText('This quiz or exam changed on another device.')).toBeDefined();
+    const add = await screen.findByRole('button', { name: /^Add a quiz or exam date/ });
+    await waitFor(() => expect(document.activeElement).toBe(add));
+    expect(screen.queryByText(/We couldn’t confirm the save/)).toBeNull();
+  });
+
+  it('asks nothing when the server is older and sends no result', async () => {
+    server([exam('Biology midterm', -1, { result: undefined, askAfter: undefined })]);
+    renderApp('/today');
+    expect(await screen.findByRole('button', { name: /^Add a quiz or exam date/ })).toBeDefined();
+    expect(screen.queryByText(/Did you take/)).toBeNull();
+  });
+});
+
+describe('the score', () => {
+  const waiting = exam('Biology midterm', -3, { result: answered({ feel: 'BADLY' }) });
+
+  it.each([
+    [-3, 'We’ll ask again in two days.'],
+    [-6, 'You can add it from Quizzes and exams.'],
+  ])('is put off %i days after the exam', async (daysLeft, message) => {
+    server([{ ...waiting, daysLeft, date: dateOf(daysLeft) }]);
+    renderApp('/today');
+    const card = (await heading('Is your Biology midterm score out?')).closest('section')!;
+    expect(card.textContent).toContain('Any score helps, high or low.');
+    expect(card.textContent).not.toContain('Badly');
+    expect(screen.queryByRole('button', { name: 'Hide this question' })).toBeNull();
+    await tap('Not yet');
+    expect(await screen.findByText(message)).toBeDefined();
+    expect(screen.queryByText(/score out/)).toBeNull();
+  });
+
+  it('is checked, keeps what was typed for each kind, and saves', async () => {
+    const api = server([waiting]);
+    renderApp('/today');
+    await tap('Yes');
+    const dialog = await screen.findByRole('dialog', { name: 'Biology midterm score' });
+    expect(dialog.textContent).not.toContain('Badly');
+    const sheet = within(dialog);
+    const save = sheet.getByRole('button', { name: 'Save score' });
+    const type = (label: string, value: string) => fireEvent.change(sheet.getByLabelText(label), { target: { value } });
+    type('Your score', '51');
+    expect(save.getAttribute('aria-disabled')).toBe('true');
+    type('Total', '50');
+    fireEvent.click(save);
+    const score = sheet.getByLabelText('Your score');
+    expect(document.activeElement).toBe(score);
+    expect(document.getElementById(score.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Enter a score that isn’t above the total.',
+    );
+    expect(api.writes).toEqual([]);
+
+    fireEvent.click(sheet.getByLabelText('Percent', { selector: '[type=radio]' }));
+    expect(save.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(sheet.getByLabelText('Points'));
+    expect((sheet.getByLabelText('Your score') as HTMLInputElement).value).toBe('51');
+    type('Your score', '42.5');
+    api.refuse = refusal(422, 'INVALID_RESULT');
+    fireEvent.click(save);
+    expect((await sheet.findByRole('alert')).textContent).toBe('We couldn’t save this score. Check it and try again.');
+    api.refuse = undefined;
+    fireEvent.click(save);
+    expect(await screen.findByText('Score saved.')).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.writes.at(-1)?.body).toEqual({ score: 42.5, total: 50, scoreKind: 'POINTS' });
+    expect(button(/^Biology midterm: Badly/).textContent).toBe('Biology midterm: Badly42.5 of 50');
+    expect(button('Add your next exam')).toBeDefined();
+  });
+
+  it('ends the Saved card, and focus moves to the next exam’s question', async () => {
+    server([biology, english]);
+    renderApp('/today');
+    await sayYes();
+    await tap('Well');
+    await tap('Add your score');
+    const sheet = within(await screen.findByRole('dialog', { name: 'Biology midterm score' }));
+    fireEvent.click(sheet.getByLabelText('Percent', { selector: '[type=radio]' }));
+    fireEvent.change(sheet.getByRole('textbox', { name: 'Percent' }), { target: { value: '84' } });
+    fireEvent.click(sheet.getByRole('button', { name: 'Save score' }));
+    const next = await heading('Did you take English midterm?');
+    await waitFor(() => expect(document.activeElement).toBe(next));
+  });
+});
+
+describe('a past exam in the list', () => {
+  const scoredQuiz = exam('Chemistry quiz', -12, {
+    type: 'QUIZ',
+    result: answered({ feel: 'VERY_WELL', ...scored }),
+  });
+
+  it('shows each result, and saves an answer without closing or asking on Today', async () => {
+    const api = server([exam('Physics midterm', -30), scoredQuiz]);
+    renderApp('/today');
+    fireEvent.click(await screen.findByRole('button', { name: 'Quizzes and exams' }));
+    const list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
+    expect(list.getByRole('button', { name: /^Chemistry quiz/ }).textContent).toBe(
+      'Chemistry quizFri, Dec 4 · QuizVery well · 42 of 50',
+    );
+    expect(list.getByRole('button', { name: /^Physics midterm/ }).textContent).toContain('Add your result');
+    fireEvent.click(list.getByRole('button', { name: /^Physics midterm/ }));
+
+    const sheet = within(await screen.findByRole('dialog', { name: 'Physics midterm' }));
+    const addScore = sheet.getByRole('button', { name: /^Add your score/ }) as HTMLButtonElement;
+    expect(addScore.disabled).toBe(true);
+    expect(addScore.textContent).toContain('Choose how it went first');
+    expect(sheet.queryByRole('button', { name: 'Remove result' })).toBeNull();
+    fireEvent.click(sheet.getByRole('button', { name: 'Not well' }));
+    expect(await sheet.findByText(/Thank you for telling us/)).toBeDefined();
+    expect(addScore.disabled).toBe(false);
+    expect(api.writes).toHaveLength(1);
+
+    fireEvent.click(sheet.getByRole('button', { name: 'Close' }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Quizzes and exams' })).getByRole('button', { name: 'Close' }),
+    );
+    expect(button('Quizzes and exams')).toBeDefined();
+    expect(screen.queryByText(/Physics midterm/)).toBeNull();
+  });
+
+  it('returns focus to the score and edit rows when their sheets close', async () => {
+    server([scoredQuiz]);
+    renderApp('/today');
+    const sheet = await openPast('Chemistry quiz');
+    fireEvent.click(sheet.getByRole('button', { name: /^Your score/ }));
+    const score = within(await screen.findByRole('dialog', { name: 'Chemistry quiz score' }));
+    expect((score.getByLabelText('Total') as HTMLInputElement).value).toBe('50');
+    fireEvent.click(score.getByRole('button', { name: 'Cancel' }));
+    expect(document.activeElement).toBe(button(/^Your score/));
+    click('Edit quiz');
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Edit quiz' })).getByRole('button', { name: 'Close' }),
+    );
+    expect(document.activeElement).toBe(button('Edit quiz'));
+  });
+
+  it('sends no result with a new name, and says what a new date and Remove do to it', async () => {
+    const api = server([scoredQuiz]);
+    renderApp('/today');
+    const sheet = await openPast('Chemistry quiz');
+    fireEvent.click(sheet.getByRole('button', { name: 'Edit quiz' }));
+    const form = within(await screen.findByRole('dialog', { name: 'Edit quiz' }));
+    fireEvent.change(form.getByLabelText('Date'), { target: { value: '2026-12-20' } });
+    expect(form.getByText('A new date removes this result.')).toBeDefined();
+    fireEvent.change(form.getByLabelText('Date'), { target: { value: scoredQuiz.date } });
+    expect(form.queryByText('A new date removes this result.')).toBeNull();
+    fireEvent.click(form.getByRole('button', { name: 'Remove' }));
+    expect(screen.getByText(/^This removes the quiz, its countdown and its result\./)).toBeDefined();
+    click('Keep');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Chemistry test' } });
+    click('Save changes');
+    expect(await screen.findByText('Changes saved.')).toBeDefined();
+    expect(Object.keys(api.writes[0].body as object)).toEqual(['name', 'date', 'type', 'covers']);
+  });
+
+  it('asks before it removes a result, and reports a removal it can’t confirm', async () => {
+    const api = server([scoredQuiz]);
+    renderApp('/today');
+    const sheet = await openPast('Chemistry quiz');
+    fireEvent.click(sheet.getByRole('button', { name: 'Remove result' }));
+    const confirmation = within(screen.getByRole('dialog', { name: 'Remove result?' }));
+    expect(confirmation.getByRole('listitem').textContent).toBe('Chemistry quizVery well · 42 of 50');
+    fireEvent.click(confirmation.getByRole('button', { name: 'Keep' }));
+    expect(document.activeElement).toBe(button('Remove result'));
+    expect(api.writes).toEqual([]);
+
+    api.refuse = () => jsonResponse(500);
+    click('Remove result');
+    click('Remove');
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'We couldn’t confirm the removal. Check your connection and try again.',
+    );
+    api.refuse = undefined;
+    click('Remove');
+    expect(await screen.findByText('Result removed.')).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows only the confirmation until the removed result’s sheet closes', async () => {
+    vi.useRealTimers();
+    server([scoredQuiz]);
+    renderApp('/today');
+    const sheet = await openPast('Chemistry quiz');
+    fireEvent.click(sheet.getByRole('button', { name: 'Remove result' }));
+    const titles = new Set<string | null | undefined>();
+    const changes = new MutationObserver(() => titles.add(document.querySelector('dialog h2')?.textContent));
+    changes.observe(document.body, { childList: true, subtree: true });
+    click('Remove');
+    await screen.findByText('Result removed.');
+    changes.disconnect();
+    expect(titles).not.toContain('Chemistry quiz');
+  });
+
+  it('keeps the confirmation when another device removes the result, and Keep leaves it', async () => {
+    const api = server([scoredQuiz]);
+    renderApp('/today');
+    const sheet = await openPast('Chemistry quiz');
+    fireEvent.click(sheet.getByRole('button', { name: 'Remove result' }));
+    api.exams = [{ ...scoredQuiz, result: null }];
+    await refresh();
+    await waitFor(() => expect(api.examReads).toBeGreaterThan(1));
+    expect(screen.getByRole('dialog', { name: 'Remove result?' })).toBeDefined();
+    click('Keep');
+    await tap('Well');
+    expect(await screen.findByText(/Nice work/)).toBeDefined();
+    expect(screen.getByRole('dialog', { name: 'Chemistry quiz' })).toBeDefined();
+  });
+
+  it('stays open until an answer is saved, and ignores a double click on answers that moved', async () => {
+    const api = server([exam('Physics midterm', -30)]);
+    let answerSave = () => {};
+    api.refuse = async () => {
+      await new Promise<void>((resolve) => (answerSave = resolve));
+      return jsonResponse(500);
+    };
+    renderApp('/today');
+    const sheet = await openPast('Physics midterm');
+    press('Badly');
+    await waitFor(() => expect(api.writes).toHaveLength(1));
+    for (const name of ['Close', 'Edit exam']) {
+      expect(button(name).getAttribute('aria-disabled')).toBe('true');
+      click(name);
+    }
+    expect(screen.getByRole('dialog', { name: 'Physics midterm' })).toBeDefined();
+    answerSave();
+    expect((await sheet.findByRole('alert')).textContent).toMatch(/^We couldn’t confirm the save\./);
+
+    api.refuse = undefined;
+    press('Badly');
+    await sheet.findByText(/Thank you for telling us/);
+    press('Well', 2);
+    press('Very well');
+    await sheet.findByText(/Nice work/);
+    expect(api.writes.map(({ body }) => body)).toEqual([{ feel: 'BADLY' }, { feel: 'BADLY' }, { feel: 'VERY_WELL' }]);
+  });
+
+  it.each([
+    { sent: 'an answer', go: () => click('Badly') },
+    {
+      sent: 'a score',
+      go: () => {
+        click(/^Your score/);
+        fireEvent.change(screen.getByLabelText('Your score'), { target: { value: '43' } });
+        click('Save score');
+      },
+    },
+    {
+      sent: 'a removal',
+      go: () => {
+        click('Remove result');
+        click('Remove');
+      },
+    },
+  ])('closes at once, without a failure, when another device changed the exam before $sent', async ({ go }) => {
+    vi.useRealTimers();
+    const api = server([scoredQuiz]);
+    renderApp('/today');
+    await openPast('Chemistry quiz');
+    const alerts: (string | null)[] = [];
+    const changes = new MutationObserver(() => {
+      for (const alert of document.querySelectorAll('dialog [role="alert"]')) alerts.push(alert.textContent);
+    });
+    changes.observe(document.body, { childList: true, subtree: true });
+    api.exams = [];
+    api.refuse = refusal(409, 'EXAM_CHANGED');
+    api.readQueue = new Promise(() => {});
+    go();
+    expect(await screen.findByText('This quiz or exam changed on another device.')).toBeDefined();
+    changes.disconnect();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(alerts).toEqual([]);
+  });
+});

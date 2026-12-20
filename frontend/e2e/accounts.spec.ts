@@ -314,7 +314,9 @@ test('public account and policy pages keep one contact route without account coo
 
 test('privacy details and contact remain reachable with a keyboard and enlarged text', async ({ page }) => {
   await page.goto('/privacy');
-  await expect(page.getByText(/study dates and review schedules, your quiz and exam names and dates/)).toBeVisible();
+  await expect(page.getByText(/your quiz and exam names, dates and results/)).toContainText(
+    'Your results improve exam predictions.',
+  );
   const details = page.locator('details');
   await expect(details).not.toHaveAttribute('open');
   await details.locator('summary').focus();

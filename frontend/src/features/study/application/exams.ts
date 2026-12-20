@@ -1,10 +1,29 @@
 import type { NearestExamDay } from '../../../shared/product/nearestExamDay';
 
 export const EXAM_NAME_MAX_LENGTH = 60;
+const DAY_MS = 86_400_000;
 
 export type ExamType = 'QUIZ' | 'EXAM';
 
-/** `covers` holds topic IDs, such as deck-4 or set-2. `daysLeft` counts Manila days and is negative after the exam. */
+export type ExamFeel = 'BADLY' | 'NOT_WELL' | 'WELL' | 'VERY_WELL';
+export type ScoreKind = 'POINTS' | 'PERCENT';
+/** A percent has a total of 100. */
+export type ExamScore = { score: number; total: number; scoreKind: ScoreKind };
+
+/** `savedOn` is the Manila day the answer last changed. `studyDays` is present only on that day. */
+export type ExamResult = {
+  feel: ExamFeel;
+  score: number | null;
+  total: number | null;
+  scoreKind: ScoreKind | null;
+  savedOn: string;
+  studyDays: number | null;
+};
+
+/**
+ * `covers` holds topic IDs, such as deck-4 or set-2. `daysLeft` counts Manila days and is negative after the exam.
+ * A server from before results leaves out `result` and `askAfter`. `askAfter` is the first day Today may ask again.
+ */
 export type Exam = {
   id: string;
   name: string;
@@ -12,6 +31,8 @@ export type Exam = {
   type: ExamType;
   daysLeft: number;
   covers: readonly string[];
+  result?: ExamResult | null;
+  askAfter?: string | null;
 };
 
 export type ExamChoice = {
@@ -47,14 +68,21 @@ export type ExamDraft = {
   covers: readonly string[];
 };
 
+/** What isn't sent keeps its saved value. */
+export type ExamResultDraft = { feel: ExamFeel } | ExamScore;
+
 export interface ExamGateway {
   exams: (username: string, signal?: AbortSignal) => Promise<ExamOverview>;
   /** Saving the same draft again after a lost answer leaves one exam. */
   saveExam: (draft: ExamDraft) => Promise<ExamOverview>;
   removeExam: (id: string) => Promise<ExamOverview>;
+  saveResult: (id: string, result: ExamResultDraft) => Promise<ExamOverview>;
+  removeResult: (id: string) => Promise<ExamOverview>;
+  askLater: (id: string) => Promise<ExamOverview>;
 }
 
-export type ExamFailureReason = 'INVALID_DATE' | 'DECK_UNAVAILABLE' | 'EXAM_LIMIT' | 'unknown';
+export type ExamFailureReason =
+  'INVALID_DATE' | 'INVALID_RESULT' | 'DECK_UNAVAILABLE' | 'EXAM_LIMIT' | 'EXAM_CHANGED' | 'unknown';
 
 export class ExamFailure extends Error {
   constructor(readonly reason: ExamFailureReason) {
@@ -75,6 +103,95 @@ export function upcomingExams(exams: readonly Exam[]) {
 /** Latest day first. Exams on one day keep the server's order. */
 export function pastExams(exams: readonly Exam[]) {
   return exams.filter((exam) => exam.daysLeft < 0).sort((one, other) => other.daysLeft - one.daysLeft);
+}
+
+const LAST_DAY_THAT_ASKS = 7;
+const FIRST_DAY_THAT_ASKS_FOR_THE_SCORE = 3;
+
+export type TodayExamPrompt =
+  | { kind: 'answered'; exam: Exam; testsToAnswer: number; next: Exam | null }
+  | { kind: 'took'; exam: Exam; testsToAnswer: number }
+  | { kind: 'scoreOut'; exam: Exam }
+  | { kind: 'savedToday'; exam: Exam };
+
+/** `saving` keeps the answered exam on Today while a newer read no longer asks about it. */
+export function todayExamPrompt(
+  overview: ExamOverview,
+  justAnswered?: Readonly<{ id: string; saving: boolean }>,
+): TodayExamPrompt | null {
+  const recent = overview.exams.filter((exam) => exam.daysLeft < 0 && exam.daysLeft >= -LAST_DAY_THAT_ASKS);
+  const asking = recent.filter((exam) => !exam.askAfter || exam.askAfter <= overview.today);
+  const unanswered = asking.filter((exam) => exam.result === null);
+  const withoutScore = asking.filter(
+    (exam) =>
+      exam.daysLeft <= -FIRST_DAY_THAT_ASKS_FOR_THE_SCORE && needsScore(exam) && exam.result.savedOn < overview.today,
+  );
+
+  const answered = pastExams(overview.exams).find((exam) => exam.id === justAnswered?.id);
+  if (answered && (justAnswered?.saving || needsScore(answered))) {
+    const others = unanswered.filter((exam) => exam !== answered);
+    return {
+      kind: 'answered',
+      exam: answered,
+      testsToAnswer: others.length + (answered.result ? 0 : 1),
+      next: others.at(0) ?? withoutScore.find((exam) => exam !== answered) ?? null,
+    };
+  }
+  if (unanswered.length > 0) return { kind: 'took', exam: unanswered[0], testsToAnswer: unanswered.length };
+  if (withoutScore.length > 0) return { kind: 'scoreOut', exam: withoutScore[0] };
+  const savedToday = pastExams(recent).find((exam) => exam.result?.savedOn === overview.today);
+  if (savedToday && upcomingExams(overview.exams).length === 0) return { kind: 'savedToday', exam: savedToday };
+  return null;
+}
+
+export function holdsAnswer(result: ExamResult | null | undefined, draft: ExamResultDraft) {
+  if (!result) return false;
+  if ('feel' in draft) return result.feel === draft.feel;
+  return result.score === draft.score && result.total === draft.total && result.scoreKind === draft.scoreKind;
+}
+
+function needsScore(exam: Exam): exam is Exam & { result: ExamResult } {
+  return exam.result?.score === null;
+}
+
+export function asksAgain({ daysLeft, askAfter }: Exam, today: string) {
+  if (!askAfter) return true;
+  const daysUntilAsked = Math.round((Date.parse(askAfter) - Date.parse(today)) / DAY_MS);
+  return daysUntilAsked - daysLeft <= LAST_DAY_THAT_ASKS;
+}
+
+const SCORE_AMOUNT = /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/;
+const LARGEST_TOTAL = 9999.99;
+
+export type ScoreProblem = { field: 'score' | 'total'; message: string };
+
+export function readScore(
+  scoreKind: ScoreKind,
+  typed: Readonly<{ score: string; total: string }>,
+): ExamScore | ScoreProblem {
+  const score = amount(typed.score);
+  if (score === null) return { field: 'score', message: 'Enter a number, with up to two decimals.' };
+  if (scoreKind === 'PERCENT') {
+    if (score > 100) return { field: 'score', message: 'Enter a percent from 0 to 100.' };
+    return { score, total: 100, scoreKind };
+  }
+  const total = amount(typed.total);
+  if (total === null) return { field: 'total', message: 'Enter a number, with up to two decimals.' };
+  if (total === 0 || total > LARGEST_TOTAL) {
+    return { field: 'total', message: 'Enter a total from 0.01 to 9999.99.' };
+  }
+  if (score > total) return { field: 'score', message: 'Enter a score that isn’t above the total.' };
+  return { score, total, scoreKind };
+}
+
+function amount(typed: string) {
+  const text = typed.trim();
+  return SCORE_AMOUNT.test(text) ? Number(text) : null;
+}
+
+/** Holds only what the form edits, so saving it can't send the exam's result. */
+export function draftOf({ id, name, date, type, covers }: Exam): ExamDraft {
+  return { id, name, date, type, covers };
 }
 
 // Filipino sorting puts "ng" after every other "n" pair, so the browser's language would list Engineering after Enzymes.

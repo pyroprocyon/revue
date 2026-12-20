@@ -33,6 +33,8 @@ const RAW_CORNER = 'is a corner without a radius token';
 const ODD_SWITCH = 'switches the layout at a width outside SWITCH_WIDTHS_REM';
 
 const KEPT_VALUES: Record<string, string> = {
+  'ExamFeelQuestion.tsx @min-[15rem]:grid-cols-2':
+    'Two answers share a row from this width. At 200% text on a 320 px phone they broke letter by letter.',
   'DeckContent.tsx p-[1.375rem]': 'The empty deck tiles keep 22 px until their shape is designed again.',
   'PastePreview.tsx px-3.5': 'Keeps the inline editor text 8 px from the selection rail.',
   'SavedReviewerSettings.tsx gap-[min(0.625rem,10px)]': 'The settings row keeps 10 px until it is designed again.',
