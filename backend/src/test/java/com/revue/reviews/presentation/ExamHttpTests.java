@@ -948,11 +948,11 @@ class ExamHttpTests {
         learner.send(put(EXAMS + "/" + exam + "/ask-later"));
         learner.send(put(EXAMS + "/" + exam + "/ask-later"));
         learner.saveResult(exam, "{\"feel\":\"NOT_WELL\"}");
-        learner.saveResult(exam, score("42.75", "50", "POINTS"));
+        learner.saveResult(exam, score("8642.75", "9000", "POINTS"));
         String saved = learner.examRow(exam);
-        learner.saveResult(exam, score("42.750", "50.0", "POINTS"));
+        learner.saveResult(exam, score("8642.750", "9000.0", "POINTS"));
         assertThat(learner.examRow(exam)).isEqualTo(saved);
-        learner.send(result(exam, score("43.21", "40", "POINTS")));
+        learner.send(result(exam, score("8643.21", "40", "POINTS")));
         learner.send(delete(EXAMS + "/" + exam + "/result"));
         String removed = learner.examRow(exam);
         learner.send(delete(EXAMS + "/" + exam + "/result"));
@@ -969,7 +969,7 @@ class ExamHttpTests {
             assertThat(event.at("/entity/id").asString()).isEqualTo(exam.toString());
             assertThat(event.at("/actor/id").asString()).isEqualTo(learner.id.toString());
         });
-        assertThat(output.getAll()).doesNotContainIgnoringCase("NOT_WELL", "42.75", "43.21", "Past midterm");
+        assertThat(output.getAll()).doesNotContainIgnoringCase("NOT_WELL", "8642.75", "8643.21", "Past midterm");
     }
 
     @Test
