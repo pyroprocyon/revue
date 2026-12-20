@@ -17,6 +17,7 @@ async function mockReviewers(page: Page, reviewers: (PublicSet & { subject: stri
     const topics = subjects.get(reviewer.subject) ?? [];
     topics.push(reviewer);
     subjects.set(reviewer.subject, topics);
+    await page.route(`**/api/v1/public-sets/${reviewer.setKey}`, (route) => route.fulfill({ json: reviewer }));
   }
   await page.route('**/api/v1/public-sets/catalog/subjects', (route) =>
     route.fulfill({ json: Array.from(subjects, ([subject, topics]) => ({ subject, topicCount: topics.length })) }),
