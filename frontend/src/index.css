@@ -1150,17 +1150,24 @@
 .deck-actions-dialog[data-action-view='decks']:is([open], .action-sheet-leaving) {
   display: flex;
   flex-direction: column;
+}
+
+/* Searching shortens the list, so a fixed height keeps the sheet from shrinking under the learner's finger. */
+.deck-actions-dialog[data-action-view='decks']:is([open], .action-sheet-leaving):has([type='search']) {
   block-size: 44rem;
 }
 
-/* With enlarged text or the keyboard open on a short phone, the whole sheet scrolls instead of squeezing this list. */
 .deck-choices {
-  flex: 1 0 0;
-  min-block-size: 7.5rem;
   margin-inline: calc(-1 * var(--spacing-compact-gutter));
   padding: 2px var(--spacing-compact-gutter) 0.75rem;
+}
+
+/* With enlarged text or the keyboard open on a short phone, the whole sheet scrolls instead of squeezing this list.
+   A swipe that reaches the list's end must then scroll the sheet, or the pinned actions cover the last decks. */
+.deck-actions-dialog:has([type='search']) .deck-choices {
+  flex: 1 0 0;
+  min-block-size: 7.5rem;
   overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .deck-choices .bulk-selection-group {
@@ -1265,7 +1272,7 @@
     touch-action: pan-x pinch-zoom;
   }
 
-  .deck-actions-dialog[data-action-view='decks']:is([open], .action-sheet-leaving) {
+  .deck-actions-dialog[data-action-view='decks']:is([open], .action-sheet-leaving):has([type='search']) {
     block-size: 100dvh;
   }
 

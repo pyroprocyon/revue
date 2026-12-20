@@ -15,7 +15,7 @@ import { SearchField } from '../../../shared/ui/SearchField';
 import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
 import type { ExamChoice } from '../application/exams';
 
-const DECKS_LISTED_IN_FORM = 6;
+const MAX_DECKS_WITHOUT_SEARCH = 6;
 const DECKS_NAMED_IN_FORM = 3;
 
 type DeckSelection = Readonly<{
@@ -24,43 +24,35 @@ type DeckSelection = Readonly<{
   onChange: (covers: readonly string[]) => void;
 }>;
 
-export function hasManyDecks(choices: readonly ExamChoice[]) {
-  return choices.length > DECKS_LISTED_IN_FORM;
-}
-
 /** `lostAll` marks a saved exam whose decks were all deleted or removed from the Library, which Save can't explain. */
 export function CoveredDecksField({
   choices,
   covers,
   lostAll,
   chooseButton,
-  onChange,
   onChoose,
-}: DeckSelection & Readonly<{ lostAll: boolean; chooseButton: Ref<HTMLButtonElement>; onChoose?: () => void }>) {
+}: Omit<DeckSelection, 'onChange'> &
+  Readonly<{ lostAll: boolean; chooseButton: Ref<HTMLButtonElement>; onChoose?: () => void }>) {
   const ruleId = useId();
   const lostId = useId();
   const showsLost = choices.length > 0 && lostAll && covers.length === 0;
-  const manyDecks = hasManyDecks(choices);
   return (
     <fieldset className="min-w-0" aria-describedby={showsLost ? `${ruleId} ${lostId}` : ruleId}>
       <legend className="mb-1 flex w-full flex-wrap items-baseline justify-between gap-x-3 sm:mb-2">
         <span className="text-label font-semibold">Decks it covers</span>
         <span id={ruleId} className="text-label text-muted">
-          {manyDecks && covers.length > 0 ? null : 'Choose at least one'}
+          {covers.length === 0 && 'Choose at least one'}
         </span>
       </legend>
-      {choices.length === 0 && <FieldHint>Create a deck or save a reviewer first.</FieldHint>}
       {showsLost && (
         <FieldHint id={lostId} className="mb-2">
           Its decks aren’t in your Library anymore.
         </FieldHint>
       )}
-      {manyDecks ? (
+      {choices.length > 0 ? (
         <ChooseDecksButton ref={chooseButton} choices={choices} covers={covers} onChoose={onChoose} />
       ) : (
-        <div className={`${bulkSelectionGroup} ${bulkSelectionRows} empty:hidden`}>
-          <DeckChoiceRows choices={choices} covers={covers} onChange={onChange} />
-        </div>
+        <FieldHint>Create a deck or save a reviewer first.</FieldHint>
       )}
     </fieldset>
   );
@@ -106,6 +98,7 @@ export function ChooseDecks({
   const [search, setSearch] = useState('');
   const searchField = useRef<HTMLInputElement>(null);
   const header = useRef<HTMLElement>(null);
+  const [searchable] = useState(choices.length > MAX_DECKS_WITHOUT_SEARCH);
   const typed = search.trim();
   const term = typed.toLocaleLowerCase();
   const matches = choices.filter(({ title }) => title.toLocaleLowerCase().includes(term));
@@ -137,22 +130,24 @@ export function ChooseDecks({
           {covers.length > 0 && `${covers.length} chosen`}
         </output>
       </header>
-      <SearchField
-        ref={searchField}
-        label="Search decks"
-        clearLabel="Clear deck search"
-        placeholder="Search decks"
-        enterKeyHint="search"
-        containerClassName="mb-3 shrink-0"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        onClear={clearSearch}
-        onKeyDown={(event) => {
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing || !search) return;
-          event.preventDefault();
-          clearSearch();
-        }}
-      />
+      {searchable && (
+        <SearchField
+          ref={searchField}
+          label="Search decks"
+          clearLabel="Clear deck search"
+          placeholder="Search decks"
+          enterKeyHint="search"
+          containerClassName="mb-3 shrink-0"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          onClear={clearSearch}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || event.nativeEvent.isComposing || !search) return;
+            event.preventDefault();
+            clearSearch();
+          }}
+        />
+      )}
       <output className={noMatches ? 'block p-1 text-label wrap-anywhere text-muted' : 'sr-only'}>{result}</output>
       <div key={term} className="deck-choices">
         {!noMatches && (

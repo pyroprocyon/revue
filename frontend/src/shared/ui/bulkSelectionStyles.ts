@@ -1,6 +1,6 @@
 export const bulkSelectionGroup = 'bulk-selection-group min-w-0 border border-line';
 export const bulkSelectionRows = 'divide-y divide-line';
-/** One button in the place of a long list, with the list's corners and side padding. */
+/** One button in the place of a list, with the list's corners and side padding. */
 export const bulkSelectionOpener =
   'pressable choose-decks-row list-row flex w-full min-w-0 items-center justify-between gap-3 border border-line px-[var(--bulk-selection-row-gutter)] py-2 text-left';
 export const bulkSelectionCount = 'status-label max-w-full bg-accent-soft wrap-anywhere text-accent-strong';

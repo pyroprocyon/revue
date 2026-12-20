@@ -27,7 +27,7 @@ import {
   type ExamOverview,
   type ExamType,
 } from '../application/exams';
-import { ChooseDecks, CoveredDecksField, hasManyDecks } from './ExamDecks';
+import { ChooseDecks, CoveredDecksField } from './ExamDecks';
 import { examDayWithYearText, examNoun, examTypeLabels, savedExamDayText } from './examPresentation';
 import { useRemoveExam, useSaveExam } from './ExamProvider';
 
@@ -96,9 +96,9 @@ export function ExamForm({
   }, [step]);
 
   const choices = choicesByTitle(overview.choices);
-  const manyDecks = hasManyDecks(choices);
-  if (!manyDecks && step === 'decks') setStep('form');
-  if (manyDecks && step === 'decks') {
+  const hasChoices = choices.length > 0;
+  if (!hasChoices && step === 'decks') setStep('form');
+  if (hasChoices && step === 'decks') {
     const backToForm = () => setStep('form');
     return (
       <DeckActionModal headingId={headingId} view="decks" onBack={backToForm} onCloseGesture={backToForm}>
@@ -172,10 +172,9 @@ export function ExamForm({
           covers={covers}
           lostAll={saved?.covers.length === 0}
           chooseButton={chooseButton}
-          onChange={(next) => change({ covers: next })}
           onChoose={writing ? undefined : () => setStep('decks')}
         />
-        <div className={`grid min-w-0 gap-4 sm:gap-5 ${manyDecks ? 'pinned-sheet-actions' : ''}`}>
+        <div className="pinned-sheet-actions grid min-w-0 gap-4 sm:gap-5">
           {save.error && changed && <ProblemMessage>{saveProblem(save.error, overview)}</ProblemMessage>}
           <ExamFormButtons
             editing={saved !== undefined}
