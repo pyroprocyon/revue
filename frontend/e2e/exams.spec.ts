@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, registrationHeaders, test, waitForCardTurn } from './fixtures';
 
 type Learner = { headers: Record<string, string>; today: string };
@@ -472,6 +472,53 @@ test.describe('on a touch screen', () => {
     await expect.poll(uncovered).toBe(true);
     const roomAboveName = async () => (await name.boundingBox())!.y - (await edit.boundingBox())!.y;
     await expect.poll(roomAboveName).toBeGreaterThanOrEqual(0);
+  });
+
+  test('a double tap changes the step once, without saving the exam or unticking a deck', async ({ page, pilot }) => {
+    await page.setViewportSize({ width: 390, height: 763 });
+    const learner = await registerLearner(page, pilot.origin);
+    const covers: string[] = [];
+    for (const title of ['Algebra', 'Biology', 'Chemistry'])
+      covers.push(`deck-${await addDeck(page, learner, title, 1)}`);
+    const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+      headers: learner.headers,
+      data: { name: 'Biology midterm', date: learner.today, type: 'EXAM', covers },
+    });
+    await expect(saved).toBeOK();
+    await page.goto('/today');
+    await page.getByRole('region', { name: 'Next exam' }).getByRole('button').tap();
+    await page
+      .getByRole('dialog', { name: 'Quizzes and exams' })
+      .getByRole('button', { name: /^Biology midterm/ })
+      .tap();
+    const edit = page.getByRole('dialog', { name: 'Edit exam' });
+    await edit.getByLabel('Name').fill('Biology finals');
+    const settled = (sheet: Locator) =>
+      expect.poll(() => sheet.evaluate((dialog) => dialog.getAnimations({ subtree: true }).length)).toBe(0);
+    const doubleTapRightSide = async (button: Locator, nextControl: string) => {
+      const box = (await button.boundingBox())!;
+      const finger = { x: box.x + box.width * 0.88, y: box.y + box.height / 2 };
+      await page.touchscreen.tap(finger.x, finger.y);
+      await page.waitForFunction(({ x, y, control }) => document.elementFromPoint(x, y)?.closest(control), {
+        ...finger,
+        control: nextControl,
+      });
+      await page.touchscreen.tap(finger.x, finger.y);
+    };
+
+    await settled(edit);
+    await doubleTapRightSide(edit.getByRole('button', { name: /^3 decks/ }), 'label');
+    const picker = page.getByRole('dialog', { name: 'Choose decks' });
+    await settled(picker);
+    await expect(picker.getByRole('checkbox', { checked: true })).toHaveCount(3);
+
+    await doubleTapRightSide(picker.getByRole('button', { name: 'Done' }), '[type=submit]');
+    await settled(edit);
+    const save = edit.getByRole('button', { name: 'Save changes' });
+    await expect(save).toBeVisible();
+    await expect(save).not.toHaveAttribute('aria-disabled', 'true');
+    await save.press('Enter');
+    await expect(page.getByText('Changes saved.')).toBeVisible();
   });
 
   test('the date shows once after a tap, and typing shows the part being typed', async ({ page, pilot }) => {

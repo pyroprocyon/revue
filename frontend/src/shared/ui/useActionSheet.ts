@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { outsideBulkSelectionRows } from './bulkSelectionStyles';
 import { isTextEntryField } from './textEntryField';
 import { motionDuration } from './motion';
@@ -23,6 +23,8 @@ const SPEED_WINDOW_MS = 90;
 const SPEED_SAMPLES = 12;
 const SCRIM_DRAG_SCALE_MS = 1000;
 const CLICK_AFTER_DRAG_MS = 400;
+const DOUBLE_TAP_MS = 500;
+const DOUBLE_TAP_PX = 48;
 
 type Easing = '--ease-smooth' | '--ease-snappy' | '--ease-standard';
 
@@ -46,6 +48,9 @@ type Drag = {
   samples: { y: number; time: number }[];
 };
 
+type Tap = Readonly<{ control: Element; text: string | null; x: number; y: number; time: number }>;
+
+let lastTap: Tap | null = null;
 let unclaimedLeavingSheet: LeavingSheet | null = null;
 let slidingAwaySheet: LeavingSheet | null = null;
 
@@ -333,6 +338,23 @@ function settleBack(dialog: HTMLDialogElement, offset: number, speed: number, sc
   fadeScrim(dialog, scrim, motionDuration('--duration-spring'));
 }
 
+/** Deck actions puts the confirming Delete where the menu's Delete was, so a double click on it deleted the deck. */
+function repeatsTapThatChangedSheet(event: MouseEvent, sheet: HTMLDialogElement, pointerType: string) {
+  const fromKeyboard = event.detail === 0;
+  if (fromKeyboard || !lastTap) return false;
+  const controlUnchanged = sheet.contains(lastTap.control) && lastTap.control.textContent === lastTap.text;
+  if (controlUnchanged) return false;
+  if (pointerType === 'mouse') return event.detail > 1;
+  const distance = Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y);
+  return event.timeStamp - lastTap.time < DOUBLE_TAP_MS && distance < DOUBLE_TAP_PX;
+}
+
+function rememberTap({ target, clientX, clientY, timeStamp }: MouseEvent) {
+  if (!(target instanceof Element)) return;
+  const control = target.closest('button, a, label, input') ?? target;
+  lastTap = { control, text: control.textContent, x: clientX, y: clientY, time: timeStamp };
+}
+
 export function useActionSheet(
   dialog: RefObject<HTMLDialogElement | null>,
   { view, onCloseGesture }: Readonly<{ view: string; onCloseGesture?: () => void }>,
@@ -404,12 +426,14 @@ export function useActionSheet(
     fit.current();
   });
 
-  useEffect(() => {
+  // A passive effect runs after the sheet is painted, so a quick second click reached its buttons first.
+  useLayoutEffect(() => {
     const element = dialog.current;
     if (!element) return;
     let drag: Drag | null = null;
     let ignoreClicksUntil = 0;
     let pressedAboveSheet = false;
+    let pointerType = '';
 
     const gesturesAllowed = () =>
       closeGesture.current !== undefined &&
@@ -434,6 +458,8 @@ export function useActionSheet(
     };
 
     const onPointerDown = (event: PointerEvent) => {
+      // Playwright's WebKit calls the click after a touch a mouse click, so the press says which one it was.
+      pointerType = event.pointerType;
       releaseSpeedAtClose.current = null;
       ignoreClicksUntil = 0;
       pressedAboveSheet = event.target === element && event.clientY < element.getBoundingClientRect().top;
@@ -491,12 +517,18 @@ export function useActionSheet(
       returnToRest(offset, pulledAboveRest ? 0 : speed * 1000);
     };
 
+    const onMouseDown = (event: MouseEvent) => {
+      // The press alone moves focus to the new button under it.
+      if (repeatsTapThatChangedSheet(event, element, pointerType)) event.preventDefault();
+    };
+
     const onClick = (event: MouseEvent) => {
-      if (performance.now() < ignoreClicksUntil) {
+      if (performance.now() < ignoreClicksUntil || repeatsTapThatChangedSheet(event, element, pointerType)) {
         event.preventDefault();
         event.stopPropagation();
         return;
       }
+      rememberTap(event);
       const tappedAboveSheet =
         pressedAboveSheet &&
         performance.now() >= tapAboveClosesFrom.current &&
@@ -522,6 +554,7 @@ export function useActionSheet(
     element.addEventListener('pointercancel', onPointerEnd);
     element.addEventListener('lostpointercapture', onLostCapture);
     element.addEventListener('touchmove', onTouchMove, { passive: false });
+    element.addEventListener('mousedown', onMouseDown);
     element.addEventListener('click', onClick, { capture: true });
     return () => {
       element.removeEventListener('pointerdown', onPointerDown);
@@ -530,6 +563,7 @@ export function useActionSheet(
       element.removeEventListener('pointercancel', onPointerEnd);
       element.removeEventListener('lostpointercapture', onLostCapture);
       element.removeEventListener('touchmove', onTouchMove);
+      element.removeEventListener('mousedown', onMouseDown);
       element.removeEventListener('click', onClick, { capture: true });
     };
   }, [dialog]);
