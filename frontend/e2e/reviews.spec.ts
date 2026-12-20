@@ -402,17 +402,18 @@ test('Today stacks the study rhythm above the review card on phones and tablets 
   pilot,
 }, info) => {
   const title = 'Cell transport and membrane transport mechanisms';
+  const topics = [
+    { id: 'set-1', title: 'Science quick review', dueCards: 2 },
+    { id: 'deck-1', title, dueCards: 7 },
+    { id: 'deck-2', title: 'History', dueCards: 1 },
+    { id: 'deck-4', title: 'Geometry', dueCards: 4 },
+  ];
   await page.route('**/assets/*.woff2', (route) => route.abort('failed'));
   await signup(page, pilot.signupUrl);
   await page.route('**/api/v1/cards/due*', (route) =>
     route.fulfill({
       json: {
-        topics: [
-          { id: 'set-1', title: 'Science quick review', dueCards: 2 },
-          { id: 'deck-1', title, dueCards: 7 },
-          { id: 'deck-2', title: 'History', dueCards: 1 },
-          { id: 'deck-4', title: 'Geometry', dueCards: 4 },
-        ],
+        topics,
         continuation: new URL(route.request().url()).searchParams.has('pausedTopic')
           ? { topicTitle: 'Data structures and the algorithms that use them every day', dueCards: 0, newCards: 6 }
           : null,
@@ -438,8 +439,6 @@ test('Today stacks the study rhythm above the review card on phones and tablets 
   const others = next.getByRole('list', { name: 'Other topics' });
   await expect(firstAction).toHaveAttribute('href', '/review/set-1');
   await expect(studied).toBeVisible();
-  await expect(others.getByRole('link', { name: title })).toHaveAttribute('href', '/review/deck-1');
-  await expect(others.getByRole('link', { name: 'Science quick review' })).toHaveCount(0);
   const sizes = [
     [320, 568],
     [375, 667],
@@ -463,8 +462,13 @@ test('Today stacks the study rhythm above the review card on phones and tablets 
     }
     await expect(firstAction).toBeInViewport({ ratio: 1 });
     await expect(days.locator('li')).toHaveCount(7);
+    if (width >= 640) await expect(others.getByRole('link')).toHaveCount(1);
+    else await expect(others).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath(`today-${width}.png`), fullPage: true });
+    await next.getByRole('button', { name: `Show ${width >= 640 ? 2 : 3} more topics`, exact: true }).click();
     await expect(others.getByRole('link')).toHaveCount(3);
-    await expect(next.getByRole('button', { name: /more topics/ })).toHaveCount(0);
+    await expect(others.getByRole('link', { name: title })).toHaveAttribute('href', '/review/deck-1');
+    await expect(others.getByRole('link', { name: 'Science quick review' })).toHaveCount(0);
     for (const row of await others.getByRole('link').all())
       expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(48);
     if (width >= 640) {
@@ -472,14 +476,12 @@ test('Today stacks the study rhythm above the review card on phones and tablets 
       expect((await next.getByRole('heading', { name: 'Other topics' }).boundingBox())!.x).toBeCloseTo(listStart, 0);
       expect((await others.getByText(title).boundingBox())!.x).toBeCloseTo(listStart, 0);
     }
-    await page.screenshot({ path: info.outputPath(`today-${width}.png`), fullPage: true });
   }
 
   const { username } = await (await page.request.get('/api/v1/me')).json();
   await page.evaluate((learner) => localStorage.setItem(`revue.paused-review.${learner}`, 'deck-3'), username);
   const continuation = page.getByRole('region', { name: 'Continue review' });
   const upNext = continuation.getByRole('list', { name: 'Up next' });
-  const fold = continuation.getByRole('button', { name: 'Show 2 more topics', exact: true });
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
     await page.reload();
@@ -489,22 +491,14 @@ test('Today stacks the study rhythm above the review card on phones and tablets 
     const resume = continuation.getByRole('link', { name: 'Continue', exact: true });
     await expect(resume).toBeInViewport({ ratio: 1 });
     expect((await resume.boundingBox())!.height).toBe(48);
-    if (width >= 1024) {
-      await expect(upNext.getByRole('link')).toHaveCount(4);
-      await expect(fold).toHaveCount(0);
+    if (width >= 640) {
+      await expect(upNext.getByRole('link')).toHaveCount(1);
+      await expect(continuation.getByRole('button', { name: 'Show 3 more topics', exact: true })).toBeVisible();
     } else {
-      await expect(upNext.getByRole('link')).toHaveCount(2);
-      await expect(fold).toBeVisible();
+      await expect(upNext).toHaveCount(0);
+      await expect(continuation.getByRole('button', { name: 'Show 4 more topics', exact: true })).toBeVisible();
     }
   }
-  await page.setViewportSize({ width: 744, height: 1133 });
-  await expect(upNext.getByRole('link')).toHaveCount(2);
-  await expect(fold).toBeVisible();
-  await fold.focus();
-  await page.setViewportSize({ width: 1032, height: 1376 });
-  await expect(upNext.getByRole('link')).toHaveCount(4);
-  await expect(fold).toHaveCount(0);
-  await expect(upNext.getByRole('link').last()).toBeFocused();
 
   await page.setViewportSize({ width: 320, height: 568 });
   await page.reload();
@@ -512,6 +506,7 @@ test('Today stacks the study rhythm above the review card on phones and tablets 
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%';
   });
+  const fold = continuation.getByRole('button', { name: 'Show 4 more topics', exact: true });
   const folded = continuation.getByRole('link', { name: 'History' });
   await expect(folded).toBeHidden();
   expect((await fold.boundingBox())!.height).toBeGreaterThanOrEqual(48);
@@ -519,11 +514,20 @@ test('Today stacks the study rhythm above the review card on phones and tablets 
   await expect(folded).toBeVisible();
   await expect(folded).toHaveAttribute('href', '/review/deck-2');
   const fewer = continuation.getByRole('button', { name: 'Show fewer topics' });
-  await expect(fewer).toBeFocused();
+  await expect(continuation.getByRole('link', { name: 'Science quick review' })).toBeFocused();
   await expect(fewer).toHaveAttribute('aria-expanded', 'true');
   expect((await fewer.boundingBox())!.y).toBeGreaterThan((await folded.boundingBox())!.y);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.screenshot({ path: info.outputPath('today-320-enlarged.png'), fullPage: true });
+
+  topics.splice(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  const foldOnPhonesOnly = continuation.getByRole('button', { name: 'Show 2 more topics', exact: true });
+  await foldOnPhonesOnly.focus();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(foldOnPhonesOnly).toHaveCount(0);
+  await expect(upNext.getByRole('link').last()).toBeFocused();
 });
 
 const withVisibleScrollbars = test.extend({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
