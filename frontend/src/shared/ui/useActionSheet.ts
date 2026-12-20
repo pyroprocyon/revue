@@ -3,6 +3,7 @@ import { outsideBulkSelectionRows } from './bulkSelectionStyles';
 import { isTextEntryField } from './textEntryField';
 import { motionDuration } from './motion';
 import { springPositions } from './sheetSpring';
+import { isSecondTap, type TapPlace } from './useRepeatedTapGuard';
 
 const PHONE_LAYOUT = '(width < 40rem)';
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
@@ -23,8 +24,6 @@ const SPEED_WINDOW_MS = 90;
 const SPEED_SAMPLES = 12;
 const SCRIM_DRAG_SCALE_MS = 1000;
 const CLICK_AFTER_DRAG_MS = 400;
-const DOUBLE_TAP_MS = 500;
-const DOUBLE_TAP_PX = 48;
 
 type Easing = '--ease-smooth' | '--ease-snappy' | '--ease-standard';
 
@@ -48,7 +47,7 @@ type Drag = {
   samples: { y: number; time: number }[];
 };
 
-type Tap = Readonly<{ control: Element; text: string | null; x: number; y: number; time: number }>;
+type Tap = TapPlace & Readonly<{ control: Element; text: string | null }>;
 
 let lastTap: Tap | null = null;
 let unclaimedLeavingSheet: LeavingSheet | null = null;
@@ -340,13 +339,9 @@ function settleBack(dialog: HTMLDialogElement, offset: number, speed: number, sc
 
 /** Deck actions puts the confirming Delete where the menu's Delete was, so a double click on it deleted the deck. */
 function repeatsTapThatChangedSheet(event: MouseEvent, sheet: HTMLDialogElement, pointerType: string) {
-  const fromKeyboard = event.detail === 0;
-  if (fromKeyboard || !lastTap) return false;
+  if (!lastTap) return false;
   const controlUnchanged = sheet.contains(lastTap.control) && lastTap.control.textContent === lastTap.text;
-  if (controlUnchanged) return false;
-  if (pointerType === 'mouse') return event.detail > 1;
-  const distance = Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y);
-  return event.timeStamp - lastTap.time < DOUBLE_TAP_MS && distance < DOUBLE_TAP_PX;
+  return !controlUnchanged && isSecondTap(event, lastTap, pointerType);
 }
 
 function rememberTap({ target, clientX, clientY, timeStamp }: MouseEvent) {

@@ -6,12 +6,14 @@ import org.jspecify.annotations.Nullable;
 public class ExamProblem extends RuntimeException {
     private final Kind kind;
 
-    /** Distinguishes input the learner can correct from decks and limits that changed elsewhere. */
+    /** Distinguishes input the learner can correct from decks, limits and exams that changed elsewhere. */
     public enum Kind {
         INVALID_EXAM,
         INVALID_DATE,
+        INVALID_RESULT,
         DECK_UNAVAILABLE,
-        EXAM_LIMIT
+        EXAM_LIMIT,
+        EXAM_CHANGED
     }
 
     public ExamProblem(Kind kind) {

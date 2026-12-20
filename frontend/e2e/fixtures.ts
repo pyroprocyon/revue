@@ -28,6 +28,8 @@ type PilotApp = {
   signupUrl: string;
   addSaveableSet: (variant?: SaveableSet) => void;
   retireTestSet: () => void;
+  /** Moves a learner's exams back, because the API refuses a new exam in the past. */
+  moveExamBack: (username: string, days: number) => void;
   /** The stored practice log of one deck, in the order it was written. */
   practiceLog: (deckId: string) => string[];
 };
@@ -164,6 +166,15 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
             fixtureSql("update sets set retired_at = now() where set_key = :'set_key';", [
               `set_key=${saveableSets.retirement.key}`,
             ]);
+          },
+          moveExamBack(username, days) {
+            fixtureSql(
+              `
+            update exam_dates set exam_date = exam_date - :'days'::integer
+            where user_id = (select id from users where username = :'username');
+          `,
+              [`username=${username}`, `days=${days}`],
+            );
           },
         });
       } finally {

@@ -13,9 +13,9 @@ export function PrivacyPage() {
       </PolicySection>
       <PolicySection title="What we do with your study activity">
         <p>
-          We save your reviewers, ratings, study dates and review schedules, your quiz and exam names and dates, and how
-          you use the app. We use this to run Revue, personalize your experience and improve the app. Sharing a reviewer
-          never shares your account.
+          We save your reviewers, ratings, study dates and review schedules, your quiz and exam names, dates and
+          results, and how you use the app. We use this to run Revue, personalize your experience and improve the app.
+          Your results improve exam predictions. Sharing a reviewer never shares your account.
         </p>
         <p>If you remove a saved reviewer, your progress stays. You can pick it up again later.</p>
       </PolicySection>

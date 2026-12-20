@@ -150,6 +150,145 @@ test('saving an exam puts its unstarted deck first on Today, ready to start @stu
   await expect(celebration.getByRole('link', { name: 'Open Library' })).toBeVisible();
 });
 
+test('a learner answers how an exam went, then adds, changes and removes its score @student-journey', async ({
+  page,
+  pilot,
+}) => {
+  const learner = await registerLearner(page, pilot.origin);
+  const deck = await addDeck(page, learner, 'Cell Biology', 1);
+  const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+    headers: learner.headers,
+    data: { name: 'Biology midterm', date: learner.today, type: 'EXAM', covers: [`deck-${deck}`] },
+  });
+  await expect(saved).toBeOK();
+  pilot.moveExamBack(learner.headers['X-Revue-Learner'], 1);
+  await page.goto('/today');
+
+  await expect(page.getByRole('heading', { name: 'Did you take Biology midterm?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Yes' }).click();
+  const answers = page.getByRole('group', { name: 'How did Biology midterm go?' });
+  await expect(page.getByRole('heading', { name: 'How did Biology midterm go?' })).toBeFocused();
+  await answers.getByRole('button', { name: 'Not well' }).click();
+  await expect(page.getByText('Thank you for telling us. We’re with you for the next one.')).toBeVisible();
+  await expect(answers.getByRole('button', { name: 'Not well' })).toBeFocused();
+
+  await page.getByRole('button', { name: 'Add your score' }).click();
+  const score = page.getByRole('dialog', { name: 'Biology midterm score' });
+  await score.getByLabel('Your score').fill('42.5');
+  await score.getByLabel('Total').fill('50');
+  await score.getByRole('button', { name: 'Save score' }).click();
+  await expect(page.getByText('Score saved.')).toBeVisible();
+  const result = page.getByRole('button', { name: /^Biology midterm: Not well/ });
+  await expect(result).toContainText('42.5 of 50');
+
+  await page.reload();
+  await result.click();
+  const list = page.getByRole('dialog', { name: 'Quizzes and exams' });
+  await list.getByRole('button', { name: /Not well · 42.5 of 50/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Biology midterm', exact: true });
+  await sheet.getByRole('button', { name: /^Your score/ }).click();
+  await score.getByText('Percent', { exact: true }).click();
+  await score.getByRole('textbox', { name: 'Percent' }).fill('84');
+  await score.getByRole('button', { name: 'Save score' }).click();
+  await expect(result).toContainText('84%');
+
+  await result.click();
+  await list.getByRole('button', { name: /Not well · 84%/ }).click();
+  await sheet.getByRole('button', { name: 'Remove result' }).click();
+  await page.getByRole('dialog', { name: 'Remove result?' }).getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByText('Result removed.')).toBeVisible();
+  await expect(page.getByText('Did you take')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Quizzes and exams' }).click();
+  await expect(list.getByRole('button', { name: /^Biology midterm/ })).toContainText('Add your result');
+});
+
+test.describe('phone exam result', () => {
+  test.use({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 763 },
+    screen: { width: 390, height: 844 },
+  });
+
+  test('a double tap on Yes answers nothing, and one on an answer keeps it when the answers move', async ({
+    page,
+    pilot,
+  }) => {
+    const learner = await registerLearner(page, pilot.origin);
+    const deck = await addDeck(page, learner, 'Cell Biology', 1);
+    const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+      headers: learner.headers,
+      data: { name: 'Biology midterm', date: learner.today, type: 'EXAM', covers: [`deck-${deck}`] },
+    });
+    await expect(saved).toBeOK();
+    pilot.moveExamBack(learner.headers['X-Revue-Learner'], 1);
+    const answers: unknown[] = [];
+    const overview = await (await page.request.get('/api/v1/me/exams')).json();
+    // A real save can take longer than a double tap on a busy computer.
+    await page.route('**/api/v1/me/exams/*/result', async (route) => {
+      const { feel } = route.request().postDataJSON();
+      answers.push({ feel });
+      const result = { feel, score: null, total: null, scoreKind: null, savedOn: overview.today, studyDays: 1 };
+      await route.fulfill({ json: { ...overview, exams: [{ ...overview.exams[0], result }] } });
+    });
+    await page.goto('/today');
+
+    const doubleTap = async (name: string, heightShare: number, then: string) => {
+      const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+      const finger = { x: box.x + box.width / 2, y: box.y + box.height * heightShare };
+      await page.touchscreen.tap(finger.x, finger.y);
+      await page.waitForFunction(
+        ({ x, y, text }) => document.elementFromPoint(x, y)?.closest('button')?.textContent === text,
+        { ...finger, text: then },
+      );
+      await page.touchscreen.tap(finger.x, finger.y);
+    };
+    await expect(page.getByRole('button', { name: 'Yes' })).toBeVisible();
+    await doubleTap('Yes', 0.9, 'Not well');
+    await expect(page.getByRole('heading', { name: 'How did Biology midterm go?' })).toBeFocused();
+    expect(answers).toEqual([]);
+
+    await doubleTap('Badly', 0.5, 'Well');
+    await expect(page.getByText('Thank you for telling us. We’re with you for the next one.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Badly' })).toHaveAttribute('aria-pressed', 'true');
+    expect(answers).toEqual([{ feel: 'BADLY' }]);
+  });
+});
+
+test('the four answers stay whole at 200% text on the smallest phone', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const learner = await registerLearner(page, pilot.origin);
+  const deck = await addDeck(page, learner, 'Cell Biology', 1);
+  const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+    headers: learner.headers,
+    data: { name: 'Biology midterm', date: learner.today, type: 'EXAM', covers: [`deck-${deck}`] },
+  });
+  await expect(saved).toBeOK();
+  pilot.moveExamBack(learner.headers['X-Revue-Learner'], 1);
+  await page.goto('/today');
+  await page.getByRole('button', { name: 'Yes' }).click();
+  const answers = page.getByRole('group', { name: 'How did Biology midterm go?' });
+  const columns = () =>
+    answers
+      .getByRole('button')
+      .evaluateAll((buttons) => new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().left))).size);
+  expect(await columns()).toBe(2);
+
+  await page.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
+  expect(await columns()).toBe(1);
+  const brokenWords = await answers.locator('button > span').evaluateAll((labels) =>
+    labels
+      .filter((label) => {
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const lines = new Set([...text.getClientRects()].map(({ top }) => Math.round(top)));
+        return lines.size > label.textContent.split(' ').length;
+      })
+      .map((label) => label.textContent),
+  );
+  expect(brokenWords).toEqual([]);
+});
+
 test('a learner saves an exam with the keyboard alone', async ({ page, pilot }) => {
   const learner = await registerLearner(page, pilot.origin);
   await addDeck(page, learner, 'Cell Biology', 2);

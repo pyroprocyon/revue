@@ -2,7 +2,16 @@ import { hashKey, notifyManager, useMutation, useQuery, useQueryClient } from '@
 import { createContext, useContext, type ReactNode } from 'react';
 import { reviewKeys } from '../../../shared/cache/queryKeys';
 import { untilNextStudyDay } from '../../../shared/product/studyRules';
-import { ExamFailure, isSameExam, type ExamDraft, type ExamGateway, type ExamOverview } from '../application/exams';
+import { toast } from '../../../shared/ui/toast';
+import {
+  ExamFailure,
+  holdsAnswer,
+  isSameExam,
+  type ExamDraft,
+  type ExamGateway,
+  type ExamOverview,
+  type ExamResultDraft,
+} from '../application/exams';
 
 const SAVED_CHECK_MS = 4_000;
 
@@ -31,12 +40,29 @@ export function useExams(username: string) {
   });
 }
 
-/** The answer to a change carries the exams after it, so only Today's queue, which they reorder, is read again. */
+type ExamWrite<Input> = Readonly<{
+  write: (gateway: ExamGateway, input: Input) => Promise<ExamOverview>;
+  wentThrough: (overview: ExamOverview, input: Input) => boolean;
+  /** An exam's date and decks decide the order of Today's queue. Its result doesn't. */
+  reordersQueue: boolean;
+  onDone: (overview: ExamOverview, input: Input) => void;
+  /** Runs after another device changed this exam and the exams were read again. */
+  onChangedElsewhere?: () => void;
+}>;
+
+function isChangedElsewhere(error: unknown) {
+  return error instanceof ExamFailure && error.reason === 'EXAM_CHANGED';
+}
+
+/** Another device's change is reported in a toast, because it removes the card or closes the sheet. */
+export function writeUnconfirmed(error: Error | null): error is Error {
+  return error !== null && !isChangedElsewhere(error);
+}
+
+/** The answer to a change carries the exams after it, so at most Today's queue is read again. */
 function useExamWrite<Input>(
   username: string,
-  write: (gateway: ExamGateway, input: Input) => Promise<ExamOverview>,
-  wentThrough: (overview: ExamOverview, input: Input) => boolean,
-  onDone: () => void,
+  { write, wentThrough, reordersQueue, onDone, onChangedElsewhere }: ExamWrite<Input>,
 ) {
   const client = useQueryClient();
   const gateway = useExamGateway();
@@ -47,41 +73,90 @@ function useExamWrite<Input>(
       try {
         return await write(gateway, input);
       } catch (error) {
-        if (error instanceof ExamFailure && error.reason !== 'unknown') throw error;
-        // The change may have been saved and only its answer lost.
+        const answerLost = !(error instanceof ExamFailure) || error.reason === 'unknown';
+        const changedElsewhere = isChangedElsewhere(error);
+        if (!answerLost && !changedElsewhere) throw error;
         // oxlint-disable-next-line revue/browser-support -- Chrome and Edge before 124 name the error differently, and nothing reads the name.
         const timeLimit = AbortSignal.timeout(SAVED_CHECK_MS);
         const overview = await gateway.exams(username, timeLimit).catch(() => null);
-        if (overview && wentThrough(overview, input)) return overview;
+        // The change may have been saved and only its answer lost.
+        if (overview && answerLost && wentThrough(overview, input)) return overview;
+        if (overview && changedElsewhere) client.setQueryData(exams, overview);
         throw error;
       }
     },
-    onSuccess: async (overview) => {
-      await client.cancelQueries(today);
+    onSuccess: async (overview, input) => {
+      await client.cancelQueries({ queryKey: reordersQueue ? today.queryKey : exams });
       client.setQueryData(exams, overview);
-      void client.invalidateQueries({ ...today, predicate: ({ queryHash }) => queryHash !== hashKey(exams) });
+      if (reordersQueue) {
+        void client.invalidateQueries({ ...today, predicate: ({ queryHash }) => queryHash !== hashKey(exams) });
+      }
       // Today redraws first, so the closing sheet returns focus to a button that stays.
-      notifyManager.schedule(onDone);
+      notifyManager.schedule(() => onDone(overview, input));
     },
-    // Today's own read sends a signed-out learner to sign in, and its exams may have changed in another tab.
-    onError: () => void client.invalidateQueries(today),
+    onError: (error) => {
+      // Today's own read sends a signed-out learner to sign in, and its exams may have changed in another tab.
+      void client.invalidateQueries(today);
+      if (!isChangedElsewhere(error)) return;
+      notifyManager.schedule(() => {
+        onChangedElsewhere?.();
+        toast.show({ tone: 'error', title: 'This quiz or exam changed on another device.' });
+      });
+    },
   });
 }
 
 export function useSaveExam(username: string, onSaved: () => void) {
-  return useExamWrite(
-    username,
-    (gateway, draft: ExamDraft) => gateway.saveExam(draft),
-    ({ exams }, draft) => exams.some((exam) => exam.id === draft.id && isSameExam(draft, exam)),
-    onSaved,
-  );
+  return useExamWrite(username, {
+    write: (gateway, draft: ExamDraft) => gateway.saveExam(draft),
+    wentThrough: ({ exams }, draft) => exams.some((exam) => exam.id === draft.id && isSameExam(draft, exam)),
+    reordersQueue: true,
+    onDone: onSaved,
+  });
 }
 
 export function useRemoveExam(username: string, onRemoved: () => void) {
-  return useExamWrite(
-    username,
-    (gateway, id: string) => gateway.removeExam(id),
-    ({ exams }, id) => exams.every((exam) => exam.id !== id),
-    onRemoved,
-  );
+  return useExamWrite(username, {
+    write: (gateway, id: string) => gateway.removeExam(id),
+    wentThrough: ({ exams }, id) => exams.every((exam) => exam.id !== id),
+    reordersQueue: true,
+    onDone: onRemoved,
+  });
+}
+
+type ResultInput = Readonly<{ id: string; draft: ExamResultDraft }>;
+type ResultWriteCallbacks = Readonly<{ onDone?: () => void; onChangedElsewhere?: () => void }>;
+
+export function useSaveExamResult(username: string, { onDone, onChangedElsewhere }: ResultWriteCallbacks) {
+  return useExamWrite(username, {
+    write: (gateway, { id, draft }: ResultInput) => gateway.saveResult(id, draft),
+    wentThrough: ({ exams }, { id, draft }) => exams.some((exam) => exam.id === id && holdsAnswer(exam.result, draft)),
+    reordersQueue: false,
+    onDone: () => onDone?.(),
+    onChangedElsewhere,
+  });
+}
+
+export function useRemoveExamResult(username: string, { onDone, onChangedElsewhere }: ResultWriteCallbacks) {
+  return useExamWrite(username, {
+    write: (gateway, id: string) => gateway.removeResult(id),
+    wentThrough: ({ exams }, id) => exams.some((exam) => exam.id === id && exam.result === null),
+    reordersQueue: false,
+    onDone: () => onDone?.(),
+    onChangedElsewhere,
+  });
+}
+
+export function useAskExamLater(
+  username: string,
+  onDone: (overview: ExamOverview, id: string) => void,
+  onChangedElsewhere: () => void,
+) {
+  return useExamWrite(username, {
+    write: (gateway, id: string) => gateway.askLater(id),
+    wentThrough: ({ exams, today }, id) => exams.some((exam) => exam.id === id && (exam.askAfter ?? '') > today),
+    reordersQueue: false,
+    onDone,
+    onChangedElsewhere,
+  });
 }

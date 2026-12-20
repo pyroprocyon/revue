@@ -37,6 +37,7 @@ type ExamFormProps = Readonly<{
   username: string;
   overview: ExamOverview;
   saved?: Exam;
+  title?: string;
   draft: ExamDraft;
   onDraftChange: (fields: Partial<ExamDraft>) => void;
   onClose: () => void;
@@ -48,6 +49,7 @@ export function ExamForm({
   username,
   overview,
   saved,
+  title = saved ? `Edit ${examNoun(saved.type)}` : 'New quiz or exam',
   draft,
   onDraftChange,
   onClose,
@@ -143,12 +145,7 @@ export function ExamForm({
       onCloseGesture={saved && changed ? undefined : onClose}
       saving={writing}
     >
-      <ExamSheetHeading
-        id={headingId}
-        title={saved ? `Edit ${examNoun(saved.type)}` : 'New quiz or exam'}
-        closing={!writing}
-        onClose={onClose}
-      />
+      <ExamSheetHeading id={headingId} title={title} closing={!writing} onClose={onClose} />
       <form className="grid min-w-0 gap-4 sm:gap-5" aria-busy={writing} onSubmit={submit}>
         <TextField
           label="Name"
@@ -163,6 +160,7 @@ export function ExamForm({
           earliest={overview.today}
           latest={overview.latestDate}
           problem={draft.date !== '' && !dateAllowed}
+          removesResult={Boolean(saved?.result) && draft.date !== saved?.date}
           readOnly={writing}
           onChange={(date) => change({ date })}
         />
@@ -264,6 +262,7 @@ function ExamDateField({
   earliest,
   latest,
   problem,
+  removesResult,
   readOnly,
   onChange,
 }: Readonly<{
@@ -271,6 +270,7 @@ function ExamDateField({
   earliest: string;
   latest: string;
   problem: boolean;
+  removesResult: boolean;
   readOnly: boolean;
   onChange: (date: string) => void;
 }>) {
@@ -310,6 +310,9 @@ function ExamDateField({
       {showsProblem && (
         <FieldWarning id={problemId}>Choose a date from today to {examDayWithYearText(latest)}.</FieldWarning>
       )}
+      <output className="mt-2 block text-label font-semibold empty:hidden">
+        {removesResult && 'A new date removes this result.'}
+      </output>
       <FieldHint id={hintId} className="mt-2">
         Counts down on Today. It doesn’t change when cards come due.
       </FieldHint>
@@ -383,7 +386,7 @@ function RemoveExam({
     <ConfirmationDialogContent
       title={`Remove ${noun}?`}
       titleId={titleId}
-      description={`This removes the ${noun} and its countdown. Your cards and their schedule won’t change.`}
+      description={`This removes the ${noun}${exam.result ? ', its countdown and its result' : ' and its countdown'}. Your cards and their schedule won’t change.`}
       descriptionId={descriptionId}
       items={
         <li>

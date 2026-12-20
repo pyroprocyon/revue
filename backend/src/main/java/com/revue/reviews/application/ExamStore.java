@@ -1,5 +1,7 @@
 package com.revue.reviews.application;
 
+import com.revue.reviews.domain.ExamFeel;
+import com.revue.reviews.domain.ExamScore;
 import com.revue.reviews.domain.ExamType;
 import com.revue.reviews.domain.MemoryModel;
 import com.revue.reviews.domain.NewCardPace;
@@ -8,6 +10,7 @@ import java.time.LocalDate;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
@@ -50,7 +53,16 @@ public interface ExamStore {
         NAME,
         DATE,
         TYPE,
-        DECKS
+        DECKS,
+        RESULT
+    }
+
+    /** How a past exam went, as the learner answered, and when the answer last changed. */
+    record ExamResult(ExamFeel feel, @Nullable ExamScore score, Instant changedAt) {
+    }
+
+    /** {@code askAfter} is the first day Today may ask about the exam again, and null when nothing was put off. */
+    record SavedExam(Exam exam, @Nullable ExamResult result, @Nullable LocalDate askAfter) {
     }
 
     /** One deck or saved reviewer an exam can cover. */
@@ -102,7 +114,7 @@ public interface ExamStore {
      * Every saved exam, earliest first, and exams before quizzes on the same day.
      * Decks in Recently deleted and reviewers removed from the Library are left out of {@code covers}.
      */
-    List<Exam> exams(UUID learner);
+    List<SavedExam> exams(UUID learner);
 
     /** The learner's decks, then their saved reviewers. */
     List<Choice> choices(UUID learner);
@@ -110,10 +122,22 @@ public interface ExamStore {
     /**
      * Creates or replaces the learner's exam with this ID. A covered deck in Recently deleted stays covered, so
      * restoring it brings it back, and so does a covered reviewer removed from the Library when it is saved again.
+     * A new date removes the result, because the result belonged to the old one.
      *
      * @throws ExamProblem with {@code DECK_UNAVAILABLE} when a covered deck or reviewer isn't in the learner's Library
      */
-    void save(UUID learner, Exam exam, Optional<Exam> previous);
+    void save(UUID learner, Exam exam, Optional<SavedExam> previous);
+
+    /** Replaces the result, and copies the privacy notice version the learner has accepted. */
+    void saveResult(UUID learner, SavedExam previous, ExamResult result);
+
+    /** Removes the result and keeps Today from asking again before {@code askAfter}. */
+    void removeResult(UUID learner, UUID examId, LocalDate askAfter);
+
+    void askAfter(UUID learner, SavedExam previous, LocalDate day);
+
+    /** Manila days through exam day with a scheduled review of the exam's own cards, for each of these exams. */
+    Map<UUID, Long> studyDays(UUID learner, List<UUID> examIds);
 
     /** The saved exam's active cards, each once, leaving out decks and reviewers no longer in the Library. */
     List<CoveredCard> coveredCards(UUID learner, UUID examId, String schedulerId);
