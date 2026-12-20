@@ -108,8 +108,8 @@ COPY --from=build /build/extracted/ ./
 # once its beans exist, before the web server starts. The host's build has no database, so the run
 # points at a closed local port and turns off what would connect or wait: Flyway, Hibernate's
 # schema check and metadata lookup, the pool's fail-fast check, the content loader and the
-# account-lock warm-up. Two log levels hide the expected warnings this causes: Spring failing
-# to read the database name, and Hibernate saying the dialect setting isn't needed, which it is
+# account-lock and sign-in warm-ups. Two log levels hide the expected warnings this causes: Spring
+# failing to read the database name, and Hibernate saying the dialect setting isn't needed, which it is
 # here, because the run never reads the database's metadata.
 # The run also draws one link image, so the cache holds the drawing classes and a runtime image
 # that can't load the typeface fails here.
@@ -130,6 +130,7 @@ RUN java -Xlog:aot=error -XX:AOTCacheOutput=app.aot -XX:MaxRAM=512m -Xms64m -XX:
       -Dspring.flyway.enabled=false \
       -Drevue.content.publish=false \
       -Drevue.account-lock.warm-up=false \
+      -Drevue.sign-in.warm-up=false \
       -Drevue.link-image.training=true \
       -Dspring.jpa.hibernate.ddl-auto=none \
       -Dspring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect \
