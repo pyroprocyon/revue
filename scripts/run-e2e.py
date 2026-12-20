@@ -188,10 +188,21 @@ def remove_run_image(image, built):
         return 1
 
 
-def run_tests(command, image):
+def run_tests(command, image, **environment):
     return wait(command, stop_signal=signal.SIGINT,
                 env={**os.environ, "REVUE_APP_IMAGE": image, "REVUE_E2E_RUN_IMAGE": image,
-                     "REVUE_E2E_OWNER": owner_id()})
+                     "REVUE_E2E_OWNER": owner_id(), **environment})
+
+
+def run_tests_on_prebuilt_image(command, image):
+    with image_lease(fcntl.LOCK_SH):
+        if not is_playwright_test(command):
+            return run_tests(command, image)
+        try:
+            return run_tests(command, image, REVUE_E2E_RUNNER_REMOVES_STACKS="1")
+        finally:
+            with defer_signals():
+                remove_stacks_left_on(image)
 
 
 def report_cleanup_problem(message):
@@ -208,7 +219,7 @@ def remove_stacks_left_on(image):
         return
     for project in sorted(set(filter(TEST_STACK_NAME.fullmatch, projects))):
         with contextlib.suppress(OSError):
-            print(f"Removing test stack {project}, left by the stopped browser tests", flush=True)
+            print(f"Removing test stack {project}", flush=True)
         remove_test_stack(project, STACK_CLEANUP_TIMEOUT)
 
 
@@ -245,10 +256,12 @@ def run(command):
         return status or cleanup_status
 
 
+def is_playwright_test(command):
+    return Path(command[0]).name == "playwright" and command[1:2] == ["test"]
+
+
 def playwright_test_options(command):
-    if Path(command[0]).name != "playwright" or command[1:2] != ["test"]:
-        return []
-    return command[2:]
+    return command[2:] if is_playwright_test(command) else []
 
 
 def probe_playwright(options):
@@ -309,8 +322,7 @@ def main(command):
     exit_on_stop_signals()
     with browser_test_turn(command):
         if image:
-            with image_lease(fcntl.LOCK_SH):
-                return run_tests(command, image)
+            return run_tests_on_prebuilt_image(command, image)
         return run(command)
 
 

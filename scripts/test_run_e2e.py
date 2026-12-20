@@ -77,6 +77,15 @@ if os.environ.get("REPORT_OWNER") == "1":
     print(os.environ.get("REVUE_E2E_OWNER", ""))
 sys.exit(int(os.environ.get("TEST_STATUS", "0")))"""
 
+REPORT_STACK_REMOVAL = """import json, os, sys
+with open(os.environ["EVENTS"], "a") as log:
+    print(json.dumps(["runner removes stacks", os.environ.get("REVUE_E2E_RUNNER_REMOVES_STACKS")]), file=log)
+sys.exit(int(os.environ.get("TEST_STATUS", "0")))"""
+
+TWO_STACKS = ["revue-e2e-chromium-0123abcd-456", "revue-e2e-chromium-89abcdef-012"]
+HOSTED_RUN_WITH_TWO_STACKS = {"REVUE_APP_IMAGE": "preview:keep", "GITHUB_ACTIONS": "true",
+                              "REFERENCING_CONTAINERS": "\n".join([*TWO_STACKS, "revue"])}
+
 
 def own_the_terminal():
     signal.signal(signal.SIGHUP, signal.SIG_DFL)
@@ -95,7 +104,8 @@ class ImageLifecycleTests(unittest.TestCase):
         docker.chmod(0o755)
         self.env = {**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "EVENTS": str(self.events),
                     "HOME": str(root)}
-        for name in ("GITHUB_ACTIONS", "REVUE_APP_IMAGE", "REVUE_E2E_RUN_IMAGE"):
+        for name in ("GITHUB_ACTIONS", "REVUE_APP_IMAGE", "REVUE_E2E_RUN_IMAGE",
+                     "REVUE_E2E_RUNNER_REMOVES_STACKS"):
             self.env.pop(name, None)
         self.command = [sys.executable, str(RUNNER), sys.executable, "-c", TEST_COMMAND, "--grep", "one journey"]
 
@@ -125,6 +135,36 @@ class ImageLifecycleTests(unittest.TestCase):
         result = self.run_e2e(REVUE_APP_IMAGE="preview:keep", GITHUB_ACTIONS="true")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls(), [["test", "preview:keep", "--grep", "one journey"]])
+
+    def test_a_hosted_run_removes_only_its_test_stacks_after_the_last_test(self):
+        self.command = self.fake_playwright_runner(REPORT_STACK_REMOVAL)
+        for test_status in ("0", "17"):
+            with self.subTest(test_status=test_status):
+                self.events.write_text("")
+                result = self.run_e2e(**HOSTED_RUN_WITH_TWO_STACKS, TEST_STATUS=test_status)
+                self.assertEqual(result.returncode, int(test_status), result.stderr)
+                test, stack_search, *removals = self.calls()
+                self.assertEqual(test, ["runner removes stacks", "1"])
+                self.assertIn("ancestor=preview:keep", stack_search)
+                self.assertEqual([removal[:4] for removal in removals],
+                                 [["compose", "--project-name", stack, "down"] for stack in TWO_STACKS])
+
+    def test_a_local_run_leaves_stack_removal_to_each_worker(self):
+        self.command = self.fake_playwright_runner(REPORT_STACK_REMOVAL)
+        result = self.run_e2e()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        _build, test, _image_removal = self.calls()
+        self.assertEqual(test, ["runner removes stacks", None])
+
+    def test_stopping_a_hosted_run_still_removes_its_test_stacks(self):
+        command = self.fake_playwright_runner("import time; print('started', flush=True); time.sleep(60)")
+        with subprocess.Popen(command, env={**self.env, **HOSTED_RUN_WITH_TWO_STACKS}, stdout=subprocess.PIPE,
+                              text=True) as run:
+            self.assertEqual(run.stdout.readline(), "started\n")
+            run.terminate()
+            self.assertEqual(run.wait(timeout=HANG_LIMIT_SECONDS), 128 + signal.SIGTERM)
+        self.assertEqual([call[:4] for call in self.calls()[1:]],
+                         [["compose", "--project-name", stack, "down"] for stack in TWO_STACKS])
 
     def test_nested_local_runner_reuses_the_outer_image_and_cleans_it_once(self):
         result = subprocess.run([sys.executable, str(RUNNER), *self.command], env=self.env,
@@ -171,8 +211,11 @@ class ImageLifecycleTests(unittest.TestCase):
     def playwright_runner(self):
         if not shutil.which("node") or not (ROOT / "frontend/node_modules/playwright/package.json").is_file():
             self.skipTest("Playwright CLI parsing requires the repo's Node and frontend npm install")
+        return self.fake_playwright_runner(TEST_COMMAND)
+
+    def fake_playwright_runner(self, script):
         playwright = self.events.parent / "playwright"
-        playwright.write_text(f"#!{sys.executable}\n" + TEST_COMMAND)
+        playwright.write_text(f"#!{sys.executable}\n" + script)
         playwright.chmod(0o755)
         return [sys.executable, str(RUNNER), "playwright", "test"]
 
