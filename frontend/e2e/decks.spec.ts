@@ -860,6 +860,30 @@ test.describe('phone deck rename', () => {
     };
     expect(await rightEdge(saveName)).toBeCloseTo(await rightEdge(name), 0);
   });
+
+  test('a double tap on Delete deck in Deck settings asks first and deletes nothing', async ({ page, pilot }) => {
+    await seedActionDecks(page, pilot.origin);
+    const deletions: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/v1/decks/deletions')) deletions.push(request.method());
+    });
+    await page.getByRole('link', { name: 'Open Philippine geography', exact: true }).tap();
+    await page.getByRole('button', { name: 'Deck settings', exact: true }).tap();
+    const settings = page.getByRole('dialog', { name: 'Deck settings' });
+    const deleteRow = settings.getByRole('button', { name: /^Delete deck/ });
+    await deleteRow.scrollIntoViewIfNeeded();
+    await waitForSheetToSettle(settings);
+    const box = (await deleteRow.boundingBox())!;
+    const finger = { x: box.x + box.width * 0.88, y: box.y + box.height / 2 };
+    await page.touchscreen.tap(finger.x, finger.y);
+    await page.waitForFunction(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent === 'Delete',
+      finger,
+    );
+    await page.touchscreen.tap(finger.x, finger.y);
+    await expect(settings.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
+    expect(deletions).toEqual([]);
+  });
 });
 
 test.describe('phone card screen scroll containment', () => {
@@ -937,6 +961,40 @@ test.describe('phone card screen scroll containment', () => {
     });
     expect(await position()).toEqual(initial);
   });
+});
+
+test('a double click on Delete in the deck menu asks first and deletes nothing', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await seedActionDecks(page, pilot.origin);
+  const deletions: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/v1/decks/deletions')) deletions.push(request.method());
+  });
+  await page.getByRole('button', { name: 'More actions for Philippine geography' }).click();
+  const deleteRow = page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true });
+  const { width, height } = (await deleteRow.boundingBox())!;
+  await deleteRow.dblclick({ position: { x: width * 0.88, y: height / 2 } });
+  const confirmation = page.getByRole('dialog', { name: 'Delete deck?' });
+  await expect(confirmation.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
+  expect(deletions).toEqual([]);
+
+  await confirmation.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
+  await expect(page.getByRole('link', { name: 'Philippine geography' })).toHaveCount(0);
+  expect(deletions).toEqual(['POST']);
+});
+
+test('a double click on Cancel in Rename asks before it discards the typed name', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await seedActionDecks(page, pilot.origin);
+  await page.getByRole('button', { name: 'More actions for Philippine geography' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Rename', exact: true }).click();
+  const rename = page.getByRole('dialog', { name: 'Rename deck' });
+  const name = rename.getByLabel('Name', { exact: true });
+  await name.fill('Philippine landmarks');
+  await rename.getByRole('button', { name: 'Cancel', exact: true }).dblclick();
+  const prompt = page.getByRole('dialog', { name: 'Discard your changes?' });
+  await prompt.getByRole('button', { name: 'Keep editing', exact: true }).press('Enter');
+  await expect(name).toHaveValue('Philippine landmarks');
 });
 
 test('My decks confirms single actions and returns focus to the deck or Library', async ({ page, pilot }) => {
