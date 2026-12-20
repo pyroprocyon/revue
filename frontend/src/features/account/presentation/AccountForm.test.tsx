@@ -251,6 +251,18 @@ describe('pilot account forms', () => {
     expect(gateway.signIn).toHaveBeenLastCalledWith('student', testPassword);
   });
 
+  it('asks for the form token once, when a field first gets focus', () => {
+    const gateway = setup(false, '/sign-in');
+    expect(gateway.prepareWrite).not.toHaveBeenCalled();
+
+    fireEvent.focus(screen.getByLabelText('Username'));
+    expect(gateway.prepareWrite).toHaveBeenCalledTimes(1);
+
+    fireEvent.input(screen.getByLabelText('Username'), { target: { value: 'student' } });
+    fireEvent.focus(screen.getByLabelText('Password'));
+    expect(gateway.prepareWrite).toHaveBeenCalledTimes(1);
+  });
+
   it('clears the current password after a rejected sign-in and accepts a retry', async () => {
     const gateway = setup(false);
     const credentialError = 'Username or password is incorrect';

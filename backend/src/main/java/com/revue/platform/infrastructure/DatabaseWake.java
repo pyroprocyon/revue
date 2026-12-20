@@ -1,5 +1,7 @@
 package com.revue.platform.infrastructure;
 
+import static org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.pathPattern;
+
 import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.HikariPoolMXBean;
 import jakarta.servlet.FilterChain;
@@ -18,38 +20,42 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Starts opening a database connection when a page request carries a session cookie and the pool holds none.
+ * Starts opening a database connection when a page request carries a session cookie, or a page asks for a form token,
+ * and the pool holds none.
  *
- * <p>The hosted database pauses after five idle minutes, and the pool closes idle connections after one. On
+ * <p>The hosted database pauses after five idle minutes, and the pool closes idle connections after four. On
  * December 12, 2026, 31 of the 34 API requests slower than 0.8 seconds arrived in the same minute as a database
  * start. The page itself needs no database, so opening the connection here lets that wait overlap with the browser
- * downloading the app. Crawlers and signed-out visitors send no session cookie, so they still leave the database
- * paused.
+ * downloading the app. The sign-in form asks for its token when a field first gets focus, so there the wait overlaps
+ * with typing or a password manager. Crawlers and visitors who only read public pages do neither, so they still leave
+ * the database paused.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 2)
-class SignedInPageDatabaseWake extends OncePerRequestFilter {
-    private static final Logger LOG = LoggerFactory.getLogger(SignedInPageDatabaseWake.class);
+class DatabaseWake extends OncePerRequestFilter {
+    private static final Logger LOG = LoggerFactory.getLogger(DatabaseWake.class);
 
     private static final String EVENT_NAME = "service.database_wake";
+    private static final RequestMatcher FORM_TOKEN = pathPattern(HttpMethod.GET, "/api/v1/auth/csrf");
 
     private final DataSource dataSource;
     private final CookieSerializer sessionCookies;
     private final AtomicBoolean opening = new AtomicBoolean();
 
-    SignedInPageDatabaseWake(DataSource dataSource, CookieSerializer sessionCookies) {
+    DatabaseWake(DataSource dataSource, CookieSerializer sessionCookies) {
         this.dataSource = dataSource;
         this.sessionCookies = sessionCookies;
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !isPageRequest(request) || sessionCookies.readCookieValues(request).isEmpty();
+        return !FORM_TOKEN.matches(request) && !isSignedInPageRequest(request);
     }
 
     @Override
@@ -61,11 +67,12 @@ class SignedInPageDatabaseWake extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    private static boolean isPageRequest(HttpServletRequest request) {
+    private boolean isSignedInPageRequest(HttpServletRequest request) {
         String accepted = request.getHeader(HttpHeaders.ACCEPT);
         return HttpMethod.GET.matches(request.getMethod())
             && accepted != null
-            && accepted.contains(MediaType.TEXT_HTML_VALUE);
+            && accepted.contains(MediaType.TEXT_HTML_VALUE)
+            && !sessionCookies.readCookieValues(request).isEmpty();
     }
 
     private boolean poolHoldsNoConnection() {
@@ -87,7 +94,7 @@ class SignedInPageDatabaseWake extends OncePerRequestFilter {
                 .addKeyValue("event.name", EVENT_NAME)
                 .addKeyValue("event.outcome", "success")
                 .addKeyValue("event.duration", System.nanoTime() - started)
-                .log("Opened a database connection while a signed-in page loaded");
+                .log("Opened a database connection before a request needed it");
         } catch (SQLException | RuntimeException failure) {
             LOG.atWarn()
                 .addKeyValue("operation.id", operationId)
@@ -95,7 +102,7 @@ class SignedInPageDatabaseWake extends OncePerRequestFilter {
                 .addKeyValue("event.outcome", "failure")
                 .addKeyValue("event.duration", System.nanoTime() - started)
                 .addKeyValue("error.type", failure.getClass().getName())
-                .log("No database connection opened while a signed-in page loaded");
+                .log("No database connection opened before a request needed it");
         } finally {
             opening.set(false);
         }
