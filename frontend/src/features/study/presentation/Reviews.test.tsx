@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { jsonResponse, renderApp, requestBodyJson, requestBodyText } from '../../../test/renderApp';
+import type { Exam, ExamOverview } from '../application/exams';
 import type { RatingRequest, StudyQueue } from '../application/reviews';
 import { lastConfirmedProfile } from '../../account/presentation/confirmedProfile';
 import { focusManager } from '@tanstack/react-query';
@@ -99,6 +100,25 @@ function api(queue = empty, write?: (input: RatingRequest) => Promise<Response>)
   };
 }
 
+function examTomorrow(cardsReviewed: number): ExamOverview {
+  const exam: Exam = {
+    id: '6f1d2c3b-0000-4000-8000-000000000001',
+    name: 'Biology midterm',
+    date: '2026-12-17',
+    type: 'EXAM',
+    daysLeft: 1,
+    covers: ['set-1'],
+  };
+  return {
+    today: '2026-12-16',
+    latestDate: '2027-12-16',
+    exams: [exam],
+    choices: [{ id: 'set-1', title: 'Plant life', savedReviewer: true, paused: false, hasCards: true }],
+    nearest: { date: exam.date, newCards: null, studyDone: { cards: cardsReviewed, days: 2 } },
+    nextStartDay: null,
+  };
+}
+
 type TodayAnswer = StudyQueue | 'fails';
 
 function finishTopic(topicAfter: StudyQueue, todayAfter: TodayAnswer | (() => TodayAnswer)) {
@@ -191,6 +211,32 @@ describe('saved daily study', () => {
     expect(await screen.findByRole('heading', { name: 'All caught up' })).toBeDefined();
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(summaryReads()).toBe(1);
+  });
+
+  it('shows the exam card at once after a review, then refreshes it', async () => {
+    const { fetcher } = api(ready);
+    const respond = fetcher.getMockImplementation()!;
+    let answerSecondRead: (response: Response) => void = () => {};
+    const secondRead = new Promise<Response>((resolve) => {
+      answerSecondRead = resolve;
+    });
+    let examReads = 0;
+    fetcher.mockImplementation((path: string, init?: RequestInit) => {
+      if (path !== '/api/v1/me/exams') return respond(path, init);
+      examReads += 1;
+      return examReads === 1 ? Promise.resolve(jsonResponse(200, examTomorrow(10))) : secondRead;
+    });
+    renderApp('/today');
+    await screen.findByText('10 cards reviewed');
+    fireEvent.click(screen.getByRole('link', { name: 'Review 1 card' }));
+    await rateTheOnlyCard();
+    expect(examReads).toBe(1);
+    fireEvent.click(await screen.findByRole('link', { name: 'Back to Today' }));
+
+    expect(await screen.findByText('10 cards reviewed')).toBeDefined();
+    answerSecondRead(jsonResponse(200, examTomorrow(11)));
+    expect(await screen.findByText('11 cards reviewed')).toBeDefined();
+    expect(examReads).toBe(2);
   });
 
   it('reads Today again when the browser goes back to the Today a finished review opened', async () => {

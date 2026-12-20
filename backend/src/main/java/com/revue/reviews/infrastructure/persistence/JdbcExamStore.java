@@ -107,35 +107,34 @@ public class JdbcExamStore implements ExamStore {
         select :learner, :exam, null, saved.set_id from saved_sets saved
         where saved.user_id = :learner and 'set-' || saved.set_id in (:covers)
         """;
+    // A deck two exams cover waits for the earlier one. Each card is in one deck or reviewer (cards_one_container).
     // OFFSET 0 keeps each covered deck on its index, for the stale statistics described at JdbcReviewStore.QUEUE.
     private static final String COVERED_CARDS = """
-        with day_exams as (
-            select distinct e.exam_date, covered.user_id, covered.deck_id, covered.set_id from exam_dates e
+        with covered_topics as (
+            select min(e.exam_date) as first_day, covered.user_id, covered.deck_id, covered.set_id from exam_dates e
             join exam_date_collections covered on covered.user_id = e.user_id and covered.exam_id = e.id
             where e.user_id = :learner and e.exam_date between :firstDay and :lastDay
+            group by covered.user_id, covered.deck_id, covered.set_id
         ), covered_cards as (
-            select c.id, d.archived as paused, covered.exam_date
-            from day_exams covered join decks d on d.id = covered.deck_id
+            select c.id, d.archived as paused, covered.first_day
+            from covered_topics covered join decks d on d.id = covered.deck_id
             cross join lateral (select id, retired_at from cards where deck_id = d.id offset 0) c
             where d.deletion_id is null and c.retired_at is null
-            union
-            select c.id, saved.reviews_paused, covered.exam_date
-            from day_exams covered
+            union all
+            select c.id, saved.reviews_paused, covered.first_day
+            from covered_topics covered
             join saved_sets saved on saved.user_id = covered.user_id and saved.set_id = covered.set_id
             cross join lateral (select id, retired_at from cards where set_id = saved.set_id offset 0) c
             where c.retired_at is null
         )
         """;
-    // A card two exams cover waits for the earlier one.
     private static final String WAITING_CARDS = COVERED_CARDS + """
         , waiting as (
-            select first_day, count(*) as waiting from (
-                select min(c.exam_date) as first_day from covered_cards c
-                where not c.paused and not exists (
-                    select 1 from schedules s where s.user_id = :learner and s.card_id = c.id and s.version > 0
-                )
-                group by c.id
-            ) cards group by first_day
+            select c.first_day, count(*) as waiting from covered_cards c
+            where not c.paused and not exists (
+                select 1 from schedules s where s.user_id = :learner and s.card_id = c.id and s.version > 0
+            )
+            group by c.first_day
         )
         select pace.daily_limit, pace.left_today, waiting.first_day, waiting.waiting
         from (select (

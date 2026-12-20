@@ -1,4 +1,4 @@
-import { hashKey, notifyManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { notifyManager, useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import { createContext, useContext, type ReactNode } from 'react';
 import { reviewKeys } from '../../../shared/cache/queryKeys';
 import { untilNextStudyDay } from '../../../shared/product/studyRules';
@@ -27,16 +27,33 @@ function useExamGateway() {
   return gateway;
 }
 
-/** Today still works without its exams, so a failed read leaves them out until the next visit or refresh. */
+/** Today still works without its exams, so a failed read shows no error. */
 export function useExams(username: string) {
+  return useExamsRead(username, { refetchOnMount: 'always' });
+}
+
+/** Starts the read before the content that shows the exams, which gets them from `useStartedExamsRead`. */
+export function useStartExamsRead(username: string) {
+  useExamsRead(username, { refetchOnMount: 'always', notifyOnChangeProps: [] });
+}
+
+/** For content inside a page that calls `useStartExamsRead`. It reads again only when the page's read failed. */
+export function useStartedExamsRead(username: string) {
+  return useExamsRead(username, { refetchOnMount: false });
+}
+
+function useExamsRead(
+  username: string,
+  options: Pick<UseQueryOptions<ExamOverview>, 'refetchOnMount' | 'notifyOnChangeProps'>,
+) {
   const gateway = useExamGateway();
   return useQuery({
     queryKey: reviewKeys.exams(username),
     queryFn: ({ signal }) => gateway.exams(username, signal),
     retry: false,
     networkMode: 'always',
-    refetchOnMount: 'always',
     refetchInterval: untilNextStudyDay,
+    ...options,
   });
 }
 
@@ -89,7 +106,7 @@ function useExamWrite<Input>(
       await client.cancelQueries({ queryKey: reordersQueue ? today.queryKey : exams });
       client.setQueryData(exams, overview);
       if (reordersQueue) {
-        void client.invalidateQueries({ ...today, predicate: ({ queryHash }) => queryHash !== hashKey(exams) });
+        void client.invalidateQueries(reviewKeys.todayQueues(username));
       }
       // Today redraws first, so the closing sheet returns focus to a button that stays.
       notifyManager.schedule(() => onDone(overview, input));

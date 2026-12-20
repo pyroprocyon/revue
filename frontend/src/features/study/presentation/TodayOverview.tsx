@@ -2,7 +2,7 @@ import { useId, useRef, useState, type CSSProperties } from 'react';
 import { CalendarCheck, Check, Layers, PartyPopper } from 'lucide-react';
 import { Link } from 'react-router';
 import { ContinueReview } from './ContinueReview';
-import { useExams } from './ExamProvider';
+import { useStartedExamsRead } from './ExamProvider';
 import { TodayExams } from './TodayExams';
 import { TodayRefreshProblem } from './TodayRefreshProblem';
 import { TodayReviewCard } from './TodayReviewCard';
@@ -48,7 +48,7 @@ export function TodayOverview({
   const otherDueTopics = topics.filter(isOther);
   const otherTopics = [...topics, ...newTopics].filter(isOther);
   const showsStudyRhythm = studyDays.some((day) => day.studied);
-  const { data: exams, isPending: examsLoading } = useExams(username);
+  const { data: exams, isPending: examsLoading } = useStartedExamsRead(username);
   const hasExams = exams !== undefined && showsExams(exams);
   // A learner with cards always gets an exam row, so the column waits for it instead of moving the main card.
   const fillsStatusColumn = showsStudyRhythm || hasExams || (examsLoading && overview.totalCards > 0);

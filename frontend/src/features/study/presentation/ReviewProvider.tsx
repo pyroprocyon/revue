@@ -96,7 +96,7 @@ export function useSubmitRating() {
     const today = { queryKey: reviewKeys.today(username) };
     const deckPages = { queryKey: deckKeys.allCardPages(username) };
     const savedPages = { queryKey: libraryKeys.cardPagesOf(username) };
-    queryClient.removeQueries(today);
+    queryClient.removeQueries(reviewKeys.todayQueues(username));
     try {
       return await gateway.rate(cardId, input);
     } finally {

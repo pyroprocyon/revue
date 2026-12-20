@@ -1,3 +1,5 @@
+import { hashKey } from '@tanstack/react-query';
+
 export const pendingLoginKey = ['account', 'pending-login'] as const;
 
 const savedSetCardsOf = (username: string) => ['library', 'cards', username] as const;
@@ -43,6 +45,10 @@ export const reviewKeys = {
   today: (username: string) => ['reviews', username, 'today'] as const,
   /** Every change that refreshes Today also refreshes the exam counts under it. */
   exams: (username: string) => ['reviews', username, 'today', 'exams'] as const,
+  todayQueues: (username: string) => ({
+    queryKey: reviewKeys.today(username),
+    predicate: ({ queryHash }: Readonly<{ queryHash: string }>) => queryHash !== hashKey(reviewKeys.exams(username)),
+  }),
   topic: (username: string, topic: string, includeNew: boolean) =>
     ['reviews', username, 'today', topic, includeNew] as const,
   batch: (username: string, visit: string) => ['reviews', username, 'batch', visit] as const,

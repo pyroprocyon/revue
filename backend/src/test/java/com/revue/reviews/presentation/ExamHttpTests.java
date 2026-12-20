@@ -429,10 +429,11 @@ class ExamHttpTests {
     @Test
     void laterExamsWithinTwoWeeksShareTheRoomForNewCards() throws Exception {
         var learner = new Learner();
-        String quizDeck = learner.deck("Cell Biology", 30);
+        String quizDeck = learner.deck("Cell Biology", 25);
+        String sharedReviewer = learner.savedReviewer(5);
         String examDeck = learner.deck("Genetics", 40);
-        learner.save(UUID.randomUUID(), "Quiz", "2026-12-19", "QUIZ", quizDeck);
-        learner.save(UUID.randomUUID(), "Midterm", "2026-12-20", "EXAM", quizDeck, examDeck);
+        learner.save(UUID.randomUUID(), "Quiz", "2026-12-19", "QUIZ", quizDeck, sharedReviewer);
+        learner.save(UUID.randomUUID(), "Midterm", "2026-12-20", "EXAM", quizDeck, examDeck, sharedReviewer);
         learner.save(UUID.randomUUID(), "Lab practical", "2026-12-28", "EXAM", learner.deck("Anatomy", 5));
         learner.save(UUID.randomUUID(), "Board exam", "2027-01-10", "EXAM", learner.savedReviewer(300));
 
