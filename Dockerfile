@@ -83,7 +83,8 @@ ENV PATH=$JAVA_HOME/bin:$PATH
 COPY --from=java-runtime /java-runtime $JAVA_HOME
 # On Linux, Java reads no font, not even one bundled in the jar, until Fontconfig lists at least
 # one system font. The link-preview typeface is that font.
-RUN apk add --no-cache fontconfig
+# libsodium hashes passwords; SodiumPasswordEncoder records how much time it saves.
+RUN apk add --no-cache fontconfig libsodium
 COPY --from=build /build/target/classes/fonts/*.ttf /usr/share/fonts/inter/
 
 # Run as a dedicated user with no login shell, not as root.
@@ -93,7 +94,9 @@ RUN adduser -S -H -s /sbin/nologin revue
 # for local development, which runs over plain HTTP.
 ENV SPRING_PROFILES_ACTIVE=prod
 # On the half-CPU instance, higher compiler tiers competed with startup and synchronized reviews.
-ENV JDK_JAVA_OPTIONS="-XX:TieredStopAtLevel=1"
+ENV JDK_JAVA_OPTIONS="-XX:TieredStopAtLevel=1 --enable-native-access=ALL-UNNAMED"
+# Stops a build or start whose image lost libsodium.
+ENV REVUE_PASSWORD_HASHER_NATIVE_REQUIRED=true
 
 WORKDIR /app
 # The jar's extracted form: app.jar holds the app's own classes and names the libraries in lib/.
