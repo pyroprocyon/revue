@@ -1,11 +1,11 @@
-import { useId, useLayoutEffect, useRef, useState, type Ref, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type Ref, type RefObject } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router';
 import { textButton } from '../../../shared/ui/buttonStyles';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 import { isNewTopic, topicPath, type TodayTopic } from './reviewPresentation';
 
-const TOPICS_BEFORE_FOLD = 2;
+const TOPICS_BEFORE_FOLD = { phone: 0, wider: 1 };
 const FEWEST_FOLDED_TOPICS = 2;
 const topicRow =
   'pressable list-row flex items-center gap-3 rounded-control py-3 ps-2 pe-1 sm:-ms-2 @min-[34rem]:-ms-2';
@@ -19,28 +19,45 @@ export function TodayTopicList({ heading, topics }: Readonly<{ heading: string; 
   const [expanded, setExpanded] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const buttonLostFocus = useRef(false);
-  const wide = useMediaQuery('(width >= 64rem)');
-  const folds = !wide && topics.length >= TOPICS_BEFORE_FOLD + FEWEST_FOLDED_TOPICS;
-  const shown = folds && !expanded ? topics.slice(0, TOPICS_BEFORE_FOLD) : topics;
-  const hiddenCount = topics.length - TOPICS_BEFORE_FOLD;
+  const toggledByKeyboard = useRef(false);
+  const phone = useMediaQuery('(width < 40rem)');
+  const topicsBeforeFold = phone ? TOPICS_BEFORE_FOLD.phone : TOPICS_BEFORE_FOLD.wider;
+  const hiddenCount = topics.length - topicsBeforeFold;
+  const folds = hiddenCount >= FEWEST_FOLDED_TOPICS;
+  const shown = folds && !expanded ? topics.slice(0, topicsBeforeFold) : topics;
+  const showsRows = shown.length > 0;
   useLayoutEffect(() => {
     if (folds || !buttonLostFocus.current) return;
     buttonLostFocus.current = false;
     list.current?.querySelector<HTMLElement>('li:last-child a')?.focus();
   }, [folds]);
+  useLayoutEffect(() => {
+    if (!expanded || !toggledByKeyboard.current) return;
+    toggledByKeyboard.current = false;
+    list.current?.querySelectorAll('a')[topicsBeforeFold]?.focus();
+  }, [expanded, topicsBeforeFold]);
+  function toggle(event: MouseEvent) {
+    toggledByKeyboard.current = event.detail === 0;
+    setExpanded(!expanded);
+  }
   return (
-    <div className="mt-3 border-t border-line pt-2 @min-[34rem]:ml-12">
-      <h3 id={headingId} className="mx-2 mt-1 mb-0.5 text-label font-semibold text-muted sm:mx-0 @min-[34rem]:mx-0">
-        {heading}
-      </h3>
-      <TopicRows ref={list} id={listId} topics={shown} labelledBy={headingId} />
+    <div className={`mt-3 border-t border-line @min-[34rem]:ml-12 ${showsRows ? 'pt-2' : '-mb-2 pt-1'}`}>
+      {showsRows && (
+        <>
+          <h3 id={headingId} className="mx-2 mt-1 mb-0.5 text-label font-semibold text-muted sm:mx-0 @min-[34rem]:mx-0">
+            {heading}
+          </h3>
+          <TopicRows ref={list} id={listId} topics={shown} labelledBy={headingId} />
+        </>
+      )}
       {folds && (
         <ShowMoreTopics
-          controls={listId}
+          className={showsRows ? 'border-t border-line' : ''}
+          controls={showsRows ? listId : undefined}
           expanded={expanded}
           label={expanded ? 'Show fewer topics' : `Show ${hiddenCount} more topics`}
           lostFocus={buttonLostFocus}
-          onToggle={() => setExpanded(!expanded)}
+          onToggle={toggle}
         />
       )}
     </div>
@@ -48,17 +65,19 @@ export function TodayTopicList({ heading, topics }: Readonly<{ heading: string; 
 }
 
 function ShowMoreTopics({
+  className,
   controls,
   expanded,
   label,
   lostFocus,
   onToggle,
 }: Readonly<{
-  controls: string;
+  className: string;
+  controls?: string;
   expanded: boolean;
   label: string;
   lostFocus: RefObject<boolean>;
-  onToggle: () => void;
+  onToggle: (event: MouseEvent) => void;
 }>) {
   const button = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -69,7 +88,7 @@ function ShowMoreTopics({
     };
   }, [lostFocus]);
   return (
-    <div className="border-t border-line">
+    <div className={className}>
       <button
         ref={button}
         type="button"

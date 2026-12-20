@@ -36,6 +36,32 @@ const ready: StudyQueue = {
   topics: [{ id: 'set-1', title: 'Plant life', dueCards: 1 }],
 };
 const done: StudyQueue = { ...ready, dueCards: 0, cards: [], topics: [], nextReviewDate: '2026-11-14' };
+const plantLife = { id: 'set-1', title: 'Plant life', dueCards: 4 };
+const genetics = { id: 'deck-2', title: 'Genetics', dueCards: 7 };
+const anatomy = { id: 'deck-3', title: 'Anatomy', dueCards: 3 };
+const chemistry = { id: 'deck-4', title: 'Chemistry', dueCards: 5 };
+
+function topicPaths(list: HTMLElement) {
+  return within(list)
+    .getAllByRole('link')
+    .map((link) => link.getAttribute('href'));
+}
+
+function stubPhoneWidth() {
+  let phone = true;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    get matches() {
+      return query === '(width < 40rem)' && phone;
+    },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }));
+  return function leavePhoneWidth() {
+    phone = false;
+    listeners.forEach((listener) => listener());
+  };
+}
 
 function pausedSummary({ topicTitle, dueCards, newCards, unintroducedCards }: StudyQueue) {
   return { topicTitle, dueCards, newCards, unintroducedCards };
@@ -349,120 +375,97 @@ describe('saved daily study', () => {
     );
   });
 
-  it('folds other topics past the second behind Show more topics below 1024 px', async () => {
+  it('shows only Show more topics on phones until the learner opens the list', async () => {
+    stubPhoneWidth();
     localStorage.setItem('revue.paused-review.learner', 'set-1');
     api({
       ...ready,
       continuation: { topicTitle: 'Plant life', dueCards: 4, newCards: 0 },
-      topics: [
-        { id: 'set-1', title: 'Plant life', dueCards: 4 },
-        { id: 'deck-2', title: 'Genetics', dueCards: 7 },
-        { id: 'deck-3', title: 'Anatomy', dueCards: 3 },
-        { id: 'deck-4', title: 'Chemistry', dueCards: 5 },
-        { id: 'deck-5', title: 'Ecology', dueCards: 2 },
-      ],
+      topics: [plantLife, genetics, anatomy, chemistry],
     });
     renderApp('/today');
-    const continuation = await screen.findByRole('region', { name: 'Continue review' });
-    const upNext = within(continuation).getByRole('list', { name: 'Up next' });
-    expect(
-      within(upNext)
-        .getAllByRole('link')
-        .map((link) => link.textContent),
-    ).toEqual(['Genetics7 due', 'Anatomy3 due']);
-    const more = within(continuation).getByRole('button', { name: 'Show 2 more topics' });
+    const continuation = within(await screen.findByRole('region', { name: 'Continue review' }));
+    expect(continuation.getAllByRole('link').map((link) => link.textContent)).toEqual(['Continue']);
+    expect(continuation.queryByRole('heading', { name: 'Up next' })).toBeNull();
+    const more = continuation.getByRole('button', { name: 'Show 3 more topics' });
     expect(more.getAttribute('aria-expanded')).toBe('false');
-    expect(more.getAttribute('aria-controls')).toBe(upNext.id);
+    expect(more.getAttribute('aria-controls')).toBeNull();
+
     fireEvent.click(more);
+    const upNext = continuation.getByRole('list', { name: 'Up next' });
+    expect(topicPaths(upNext)).toEqual(['/review/deck-2', '/review/deck-3', '/review/deck-4']);
     expect(more.textContent).toBe('Show fewer topics');
     expect(more.getAttribute('aria-expanded')).toBe('true');
-    expect(within(upNext).getByRole('link', { name: 'Chemistry' })).toHaveProperty('pathname', '/review/deck-4');
-    expect(within(upNext).getByRole('link', { name: 'Ecology' })).toHaveProperty('pathname', '/review/deck-5');
+    expect(more.getAttribute('aria-controls')).toBe(upNext.id);
+
     fireEvent.click(more);
-    expect(within(upNext).getAllByRole('link')).toHaveLength(2);
-    expect(more.textContent).toBe('Show 2 more topics');
+    expect(upNext.isConnected).toBe(false);
+    expect(more.textContent).toBe('Show 3 more topics');
   });
 
-  it('shows a third other topic as a row instead of folding it alone', async () => {
-    api({
-      ...ready,
-      topics: [
-        { id: 'set-1', title: 'Plant life', dueCards: 4 },
-        { id: 'deck-2', title: 'Genetics', dueCards: 7 },
-        { id: 'deck-3', title: 'Anatomy', dueCards: 3 },
-        { id: 'deck-4', title: 'Chemistry', dueCards: 5 },
-      ],
-    });
+  it('shows one other topic before Show more topics on tablets and desktop', async () => {
+    api({ ...ready, topics: [plantLife, genetics, anatomy, chemistry] });
     renderApp('/today');
-    const next = await screen.findByRole('region', { name: 'Up next' });
-    const others = within(next).getByRole('list', { name: 'Other topics' });
-    expect(
-      within(others)
-        .getAllByRole('link')
-        .map((link) => link.getAttribute('href')),
-    ).toEqual(['/review/deck-2', '/review/deck-3', '/review/deck-4']);
-    expect(within(next).queryByText(/more topic/)).toBeNull();
+    const next = within(await screen.findByRole('region', { name: 'Up next' }));
+    const others = next.getByRole('list', { name: 'Other topics' });
+    expect(topicPaths(others)).toEqual(['/review/deck-2']);
+    const more = next.getByRole('button', { name: 'Show 2 more topics' });
+    expect(more.getAttribute('aria-controls')).toBe(others.id);
+
+    fireEvent.click(more);
+    expect(topicPaths(others)).toEqual(['/review/deck-2', '/review/deck-3', '/review/deck-4']);
+    fireEvent.click(more);
+    expect(topicPaths(others)).toEqual(['/review/deck-2']);
   });
 
-  it('lists every other topic from 1024 px', async () => {
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn((query: string) => ({
-        matches: query === '(width >= 64rem)',
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      })),
+  it.each([
+    { screenSize: 'phones', stubWidth: stubPhoneWidth, firstNewTopic: 'Genetics' },
+    { screenSize: 'tablets and desktop', stubWidth: () => undefined, firstNewTopic: 'Anatomy' },
+  ])('moves keyboard focus to the first new topic on $screenSize', async ({ stubWidth, firstNewTopic }) => {
+    stubWidth();
+    api({ ...ready, topics: [plantLife, genetics, anatomy, chemistry] });
+    renderApp('/today');
+    const next = within(await screen.findByRole('region', { name: 'Up next' }));
+    const toggle = next.getByRole('button', { name: /more topics/ });
+    const keyboardClick = { detail: 0 };
+    const tap = { detail: 1 };
+
+    toggle.focus();
+    fireEvent.click(toggle, keyboardClick);
+    expect(document.activeElement).toBe(next.getByRole('link', { name: firstNewTopic }));
+
+    toggle.focus();
+    fireEvent.click(toggle, keyboardClick);
+    expect(document.activeElement).toBe(toggle);
+
+    fireEvent.click(toggle, tap);
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it.each([
+    { screenSize: 'phones', stubWidth: stubPhoneWidth, otherTopics: [genetics] },
+    { screenSize: 'tablets and desktop', stubWidth: () => undefined, otherTopics: [genetics, anatomy] },
+  ])('never hides a single topic behind the button on $screenSize', async ({ stubWidth, otherTopics }) => {
+    stubWidth();
+    api({ ...ready, topics: [plantLife, ...otherTopics] });
+    renderApp('/today');
+    const next = within(await screen.findByRole('region', { name: 'Up next' }));
+    expect(topicPaths(next.getByRole('list', { name: 'Other topics' }))).toEqual(
+      otherTopics.map(({ id }) => `/review/${id}`),
     );
-    api({
-      ...ready,
-      topics: [
-        { id: 'set-1', title: 'Plant life', dueCards: 4 },
-        { id: 'deck-2', title: 'Genetics', dueCards: 7 },
-        { id: 'deck-3', title: 'Anatomy', dueCards: 3 },
-        { id: 'deck-4', title: 'Chemistry', dueCards: 5 },
-        { id: 'deck-5', title: 'Ecology', dueCards: 2 },
-      ],
-    });
-    renderApp('/today');
-    const next = await screen.findByRole('region', { name: 'Up next' });
-    const others = within(next).getByRole('list', { name: 'Other topics' });
-    expect(within(others).getAllByRole('link')).toHaveLength(4);
-    expect(within(next).queryByText(/more topic/)).toBeNull();
+    expect(next.queryByRole('button', { name: /more topics/ })).toBeNull();
   });
 
-  it('moves focus to the last topic when Show more topics goes away at 1024 px', async () => {
-    let wide = false;
-    const listeners = new Set<() => void>();
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn((query: string) => ({
-        get matches() {
-          return query === '(width >= 64rem)' && wide;
-        },
-        addEventListener: (_: string, listener: () => void) => listeners.add(listener),
-        removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
-      })),
-    );
-    api({
-      ...ready,
-      topics: [
-        { id: 'set-1', title: 'Plant life', dueCards: 4 },
-        { id: 'deck-2', title: 'Genetics', dueCards: 7 },
-        { id: 'deck-3', title: 'Anatomy', dueCards: 3 },
-        { id: 'deck-4', title: 'Chemistry', dueCards: 5 },
-        { id: 'deck-5', title: 'Ecology', dueCards: 2 },
-      ],
-    });
+  it('moves focus to the last topic when a wider screen no longer needs Show more topics', async () => {
+    const leavePhoneWidth = stubPhoneWidth();
+    api({ ...ready, topics: [plantLife, genetics, anatomy] });
     renderApp('/today');
-    const next = await screen.findByRole('region', { name: 'Up next' });
-    const more = within(next).getByRole('button', { name: 'Show 2 more topics' });
+    const next = within(await screen.findByRole('region', { name: 'Up next' }));
+    const more = next.getByRole('button', { name: 'Show 2 more topics' });
     more.focus();
-    act(() => {
-      wide = true;
-      listeners.forEach((listener) => listener());
-    });
+    act(leavePhoneWidth);
     expect(more.isConnected).toBe(false);
-    expect(document.activeElement).toBe(within(next).getByRole('link', { name: 'Ecology' }));
+    expect(document.activeElement).toBe(next.getByRole('link', { name: 'Anatomy' }));
   });
 
   it('shows recent study days when the learner is caught up', async () => {
