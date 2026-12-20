@@ -673,7 +673,10 @@ test('the trial revalidates prefetched cards without downloading the same body t
     .toEqual([200, 304]);
 });
 
-test('typing prepares one form token and signup rotates it before deck creation', async ({ page, pilot }) => {
+test('entering the signup form prepares one form token and signup rotates it before deck creation', async ({
+  page,
+  pilot,
+}) => {
   const tokenPath = '/api/v1/auth/csrf';
   let requests = 0;
   page.on('request', (request) => {
@@ -681,10 +684,11 @@ test('typing prepares one form token and signup rotates it before deck creation'
   });
   await openSignup(page, pilot.signupUrl);
   const username = page.getByLabel('Username', { exact: true });
-  await username.focus();
   expect(requests).toBe(0);
-  await username.fill('form_' + crypto.randomUUID().slice(0, 12));
+  await username.focus();
   await expect.poll(() => requests).toBe(1);
+  await username.fill('form_' + crypto.randomUUID().slice(0, 12));
+  expect(requests).toBe(1);
   const password = crypto.randomUUID();
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByLabel('Confirm password', { exact: true }).fill(password);

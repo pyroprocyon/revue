@@ -38,14 +38,14 @@ import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * A signed-in learner's page request starts the database connection its first API call needs, and no other request
- * does, so crawlers and signed-out visitors leave a paused database paused.
+ * A signed-in learner's page request and a form's token request start the database connection the next API call needs,
+ * and no other request does, so crawlers and visitors to public pages leave a paused database paused.
  */
 @ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
-class SignedInPageDatabaseWakeTests {
+class DatabaseWakeTests {
 
     private static final String WAKE_EVENT = "service.database_wake";
     private static final Duration LONGER_THAN_A_LOCAL_CONNECTION_TAKES = Duration.ofSeconds(1);
@@ -81,8 +81,24 @@ class SignedInPageDatabaseWakeTests {
     }
 
     @Test
+    void signedOutFormTokenRequestOpensOneConnection() throws Exception {
+        mvc.perform(get("/api/v1/auth/csrf")).andExpect(status().isOk());
+
+        await().atMost(CONNECTION_DEADLINE).until(() -> openConnections() > 0);
+    }
+
+    @Test
     void pageRequestWithoutSessionCookieOpensNoConnection() throws Exception {
         mvc.perform(get("/today").accept(MediaType.TEXT_HTML)).andExpect(status().isOk());
+
+        await().during(LONGER_THAN_A_LOCAL_CONNECTION_TAKES)
+            .atMost(CONNECTION_DEADLINE)
+            .until(() -> openConnections() == 0);
+    }
+
+    @Test
+    void signedOutSessionCheckOpensNoConnection() throws Exception {
+        mvc.perform(get("/api/v1/auth/session")).andExpect(status().isOk());
 
         await().during(LONGER_THAN_A_LOCAL_CONNECTION_TAKES)
             .atMost(CONNECTION_DEADLINE)
@@ -116,7 +132,7 @@ class SignedInPageDatabaseWakeTests {
         var unreachable = mock(HikariDataSource.class);
         when(unreachable.unwrap(HikariDataSource.class)).thenReturn(unreachable);
         when(unreachable.getConnection()).thenThrow(new SQLTransientConnectionException("no connection"));
-        var wake = new SignedInPageDatabaseWake(unreachable, sessionCookies);
+        var wake = new DatabaseWake(unreachable, sessionCookies);
 
         assertThat(pageIsServedThrough(wake)).isTrue();
         verify(unreachable, timeout(CONNECTION_DEADLINE.toMillis())).getConnection();
@@ -127,7 +143,7 @@ class SignedInPageDatabaseWakeTests {
         });
     }
 
-    private static boolean pageIsServedThrough(SignedInPageDatabaseWake wake) throws Exception {
+    private static boolean pageIsServedThrough(DatabaseWake wake) throws Exception {
         var request = new MockHttpServletRequest("GET", "/today");
         request.addHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE);
         request.setCookies(sessionCookie());

@@ -173,6 +173,8 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
     >
       <h1 className="public-page-title text-balance">{register ? 'Create your account' : 'Welcome back'}</h1>
       <form
+        // A password manager can submit right after its first input, and the token request also wakes a paused database.
+        onFocus={firstInput}
         onInput={firstInput}
         id="account-form"
         onSubmit={(event) => void submit(event)}
