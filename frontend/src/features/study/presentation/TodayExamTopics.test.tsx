@@ -23,6 +23,7 @@ const onlyNewCards: StudyQueue = {
   cards: [],
   topics: [],
 };
+const cellsChoice = { id: 'deck-1', title: 'Cell Biology', savedReviewer: false, paused: false, hasCards: true };
 const cells = { id: 'deck-1', title: 'Cell Biology', newCards: 10, examName: midterm.name };
 const genetics = { id: 'set-2', title: 'Genetics', newCards: 3, examName: midterm.name };
 const chemistry = { id: 'deck-3', title: 'Chemistry', dueCards: 7, examName: null };
@@ -32,20 +33,24 @@ const nothingLeftToday = { topicTitle: 'Plant life', dueCards: 0, newCards: 0, u
 
 type QueueAnswer = StudyQueue | Promise<Response> | 'fails';
 
-function exams(saved: readonly Exam[]): ExamOverview {
+function exams(saved: readonly Exam[], more: Partial<ExamOverview> = {}): ExamOverview {
   const nearest = saved.length > 0 ? { date: saved[0].date, newCards: null, studyDone: null } : null;
-  const choices = [{ id: 'deck-1', title: 'Cell Biology', savedReviewer: false, paused: false, hasCards: true }];
-  return { today: '2026-12-16', latestDate: '2027-12-16', exams: saved, choices, nearest, nextStartDay: null };
+  const choices = [cellsChoice];
+  return { today: '2026-12-16', latestDate: '2027-12-16', exams: saved, choices, nearest, nextStartDay: null, ...more };
 }
 
-function api(queue: QueueAnswer | ((path: string) => QueueAnswer), savedExams = [midterm]) {
+function api(
+  queue: QueueAnswer | ((path: string) => QueueAnswer),
+  savedExams = [midterm],
+  more: Partial<ExamOverview> = {},
+) {
   let answer = queue;
   const fetcher = vi.fn(async (path: string, init?: RequestInit) => {
     if (path === '/api/v1/auth/session') return jsonResponse(200, { signedIn: true });
     if (path === '/api/v1/me') return jsonResponse(200, { username: 'learner' });
     if (path === '/api/v1/auth/csrf')
       return jsonResponse(200, { token: 'form-token', headerName: 'X-XSRF-TOKEN', username: 'learner' });
-    if (path === '/api/v1/me/exams') return jsonResponse(200, exams(savedExams));
+    if (path === '/api/v1/me/exams') return jsonResponse(200, exams(savedExams, more));
     if (path.startsWith('/api/v1/me/exams/')) {
       return jsonResponse(200, exams(init?.method === 'DELETE' ? [] : savedExams));
     }
@@ -155,6 +160,41 @@ describe('an exam’s topics on Today', () => {
     const unfinished = within(await screen.findByRole('region', { name: 'Continue review' }));
     const upNext = within(unfinished.getByRole('list', { name: 'Up next' })).getAllByRole('link');
     expect(upNext.map((row) => row.getAttribute('href'))).toEqual(['/review/set-2/start']);
+  });
+});
+
+describe('the exam card when its decks aren’t on Today', () => {
+  const chemistryDue = { ...onlyNewCards, dueCards: 7, topics: [chemistry] };
+  const unstarted = { waiting: 4, startable: 50, dailyLimit: 10 };
+  const chemistryQuiz: Exam = { ...midterm, id: 'quiz', name: 'Chemistry quiz', type: 'QUIZ', covers: ['deck-3'] };
+  const readExam = async () => (await screen.findByRole('button', { name: /^Biology midterm/ })).textContent;
+
+  it.each<[string, Partial<ExamOverview>]>([
+    ['every card has started', {}],
+    ['only a later exam has unstarted cards', { nextStartDay: { date: '2026-12-30', newCards: unstarted } }],
+  ])('says no cards are due today when %s', async (_, more) => {
+    api(chemistryDue, [midterm], more);
+    renderApp('/today');
+    expect(await readExam()).toBe('Biology midtermMon, Dec 21 · 5 days leftNo cards due today');
+  });
+
+  it.each<[string, StudyQueue, Exam[], Partial<ExamOverview>]>([
+    ['a deck it covers is due', { ...chemistryDue, topics: [chemistry, { ...cells, dueCards: 2 }] }, [midterm], {}],
+    ['a deck it covers has new cards to start', { ...chemistryDue, newTopics: [cells] }, [midterm], {}],
+    ['another exam that day has a deck due', chemistryDue, [midterm, chemistryQuiz], {}],
+    ['Today lists no topics', { ...onlyNewCards, studyDays: studiedToday }, [midterm], {}],
+    [
+      'its unstarted cards wait for another day',
+      chemistryDue,
+      [midterm],
+      { nextStartDay: { date: midterm.date, newCards: unstarted } },
+    ],
+    ['a deck it covers is paused', chemistryDue, [midterm], { choices: [{ ...cellsChoice, paused: true }] }],
+    ['its deck has no cards', chemistryDue, [midterm], { choices: [{ ...cellsChoice, hasCards: false }] }],
+  ])('doesn’t say so when %s', async (_, queue, saved, more) => {
+    api(queue, saved, more);
+    renderApp('/today');
+    expect(await readExam()).not.toContain('No cards due today');
   });
 });
 

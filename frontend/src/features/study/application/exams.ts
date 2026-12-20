@@ -97,6 +97,19 @@ export function cardsThatWontStart({ waiting, startable }: ExamNewCards) {
   return Math.max(0, waiting - startable);
 }
 
+/** True when Today has topics but misses the nearest exams' decks, only because none of their cards are due. */
+export function nearestExamHasNothingDue(overview: ExamOverview, topicsToday: readonly Readonly<{ id: string }>[]) {
+  const covered = new Set(nextExams(overview.exams).flatMap((exam) => exam.covers));
+  if (topicsToday.length === 0 || topicsToday.some((topic) => covered.has(topic.id))) return false;
+  const decks = overview.choices.filter((choice) => covered.has(choice.id));
+  return decks.some((deck) => deck.hasCards) && !decks.some((deck) => deck.paused) && !hasUnstartedCards(overview);
+}
+
+/** Uses that day's own count, because `nearest.newCards` can include later exams. On exam day, none can start in time. */
+function hasUnstartedCards({ nearest, nextStartDay }: ExamOverview) {
+  return nextStartDay !== null && nextStartDay.date === nearest?.date && nextStartDay.newCards.waiting > 0;
+}
+
 export function newExamDraft(id: string, choices: readonly ExamChoice[]): ExamDraft {
   const active = choices.filter((choice) => !choice.paused);
   return { id, name: '', date: '', type: null, covers: active.length === 1 ? [active[0].id] : [] };

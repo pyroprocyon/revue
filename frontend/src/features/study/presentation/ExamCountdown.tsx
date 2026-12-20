@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarPlus, ChevronRight, type LucideIcon } from 'lucide-react';
+import { CalendarDays, CalendarPlus, Check, ChevronRight, type LucideIcon } from 'lucide-react';
 import type { MouseEvent, ReactNode, Ref } from 'react';
 import { Link } from 'react-router';
 import { ACCOUNT_PATH } from '../../../shared/navigation/paths';
@@ -20,6 +20,7 @@ export function ExamCountdown({
   sameDay,
   today,
   facts,
+  nothingDueToday,
   onOpen,
 }: Readonly<{
   ref: Ref<HTMLElement>;
@@ -27,6 +28,7 @@ export function ExamCountdown({
   sameDay: readonly Exam[];
   today: string;
   facts: NonNullable<ExamOverview['nearest']>;
+  nothingDueToday: boolean;
   onOpen: Open;
 }>) {
   const { newCards, studyDone } = facts;
@@ -47,6 +49,12 @@ export function ExamCountdown({
             <ExamDaysLeft daysLeft={exam.daysLeft} />
           </span>
         </span>
+        {nothingDueToday && (
+          <span className="flex items-start gap-1 text-label font-normal text-muted">
+            <Check aria-hidden="true" className="mt-[0.2em] size-4 shrink-0 text-success" />
+            No cards due today
+          </span>
+        )}
       </ExamCardRow>
       {(showsStudyDone || showsNewCards) && (
         <div className="mx-1 mt-1 grid gap-2 border-t border-line pt-3 pb-1 text-label text-muted sm:mx-2 @min-[34rem]:ms-14">
