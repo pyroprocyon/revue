@@ -1,4 +1,11 @@
-import { test as base, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import {
+  test as base,
+  expect,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+  type WorkerInfo,
+} from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
@@ -163,7 +170,7 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
         try {
           appendFileSync(log, compose(['logs', '--no-color', '--tail', '150']));
         } finally {
-          compose(['down', '--volumes', '--remove-orphans']);
+          if (!runnerRemovesStack(worker)) compose(['down', '--volumes', '--remove-orphans']);
         }
       }
 
@@ -183,6 +190,18 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
     await provide(pilot.origin);
   },
 });
+
+/**
+ * When Docker Engine runs directly on the Linux host, as in CI, starting or stopping a container and adding or removing
+ * a Docker network change the host's network interfaces. Every running Chromium then fails the connections it is
+ * opening with ERR_NETWORK_CHANGED. On December 20, 2026, the first CI worker to finish broke the other worker's
+ * session check this way, so in CI the runner removes the first workers' stacks after the last test. Each failed test
+ * starts another worker with its own stack. Those workers still remove theirs, so at most two stacks per worker run at
+ * once.
+ */
+function runnerRemovesStack({ workerIndex, config }: WorkerInfo) {
+  return process.env.REVUE_E2E_RUNNER_REMOVES_STACKS === '1' && workerIndex < config.workers;
+}
 
 /**
  * On December 12, 2026, Docker Desktop published container ports on 51327 to 64830, which overlaps the 32768 to 60999
