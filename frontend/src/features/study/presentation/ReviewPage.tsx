@@ -18,7 +18,7 @@ import {
 } from '../application/reviews';
 import { useBatchQueue, useSubmitRating, useTodayQueue } from './ReviewProvider';
 import { SavedCard } from './SavedCard';
-import { rememberReview, forgetReview } from './pausedReview';
+import { forgetReview, pausedReview, rememberReview } from './pausedReview';
 import { RatingButtons } from './RatingButtons';
 import type { Rating } from './ratings';
 import { countDueCards, nextReviewText, reviewAction } from './reviewPresentation';
@@ -312,9 +312,10 @@ function ReviewCompletion({
   onReveal: () => void;
   onContinue: () => void;
 }>) {
-  const query = useTodayQueue(selection);
-  const learnerWide = useTodayQueue();
   const { username } = useOutletContext<{ username: string }>();
+  const [pausedTopic] = useState(() => pausedReview(username));
+  const query = useTodayQueue(selection);
+  const learnerWide = useTodayQueue(undefined, true, pausedTopic ?? undefined);
   const requestFocus = useContext(FocusRequestContext);
   const backToToday = useRef<HTMLAnchorElement>(null);
   const currentAction = useRef<HTMLElement>(null);
@@ -336,9 +337,11 @@ function ReviewCompletion({
   const topic = confirmedCompletionQueue(query);
   const remaining = topic ? topic.dueCards + topic.newCards : 0;
   const unfinished = topic ? topic.dueCards + (topic.unintroducedCards ?? topic.newCards) : 0;
+  const topicFinished = topic !== undefined && !query.isFetching && unfinished === 0;
   useEffect(() => {
-    if (topic && !query.isFetching && unfinished === 0) forgetReview(username, selection.topic);
-  }, [topic, query.isFetching, unfinished, username, selection.topic]);
+    // Leaving for Today before the summary answers keeps the topic paused, so Today joins that read.
+    if (topicFinished && !learnerWide.isFetching) forgetReview(username, selection.topic);
+  }, [topicFinished, learnerWide.isFetching, username, selection.topic]);
   const caughtUp = topic !== undefined && remaining === 0;
   const today = caughtUp ? confirmedCompletionQueue(learnerWide) : undefined;
   const otherTopics = today?.topics?.filter((topic) => topic.id !== selection.topic && topic.dueCards > 0) ?? [];

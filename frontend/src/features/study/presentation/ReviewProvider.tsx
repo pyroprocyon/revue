@@ -1,7 +1,13 @@
 import { createContext, useContext, useId, type ReactNode } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
-import { ReviewFailure, type RatingRequest, type ReviewGateway, type ReviewSelection } from '../application/reviews';
+import {
+  ReviewFailure,
+  type RatingRequest,
+  type ReviewGateway,
+  type ReviewSelection,
+  type StudyQueue,
+} from '../application/reviews';
 import { untilNextStudyDay } from '../../../shared/product/studyRules';
 import { deckKeys, libraryKeys, pendingLoginKey, reviewKeys } from '../../../shared/cache/queryKeys';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
@@ -18,8 +24,20 @@ export function useReviewGateway() {
 
 function todayKey(username: string, selection?: ReviewSelection, pausedTopic?: string) {
   if (selection) return reviewKeys.topic(username, selection.topic, selection.includeNew);
-  const today = reviewKeys.today(username);
-  return pausedTopic ? [...today, 'paused', pausedTopic] : today;
+  return pausedTopic ? [...pausedTodayKey(username), pausedTopic] : reviewKeys.today(username);
+}
+
+function pausedTodayKey(username: string) {
+  return [...reviewKeys.today(username), 'paused'];
+}
+
+/** The server adds the paused topic's counts to the same summary, so the answer also serves a page without one. */
+function summaryReadWithPausedTopic(client: QueryClient, username: string) {
+  return client.getQueryCache().find<StudyQueue>({
+    queryKey: pausedTodayKey(username),
+    exact: false,
+    predicate: ({ state }) => state.data !== undefined && !state.isInvalidated,
+  })?.state;
 }
 
 // Every change the learner makes in this tab invalidates Today, so only a change from another tab or device, or a
@@ -52,8 +70,12 @@ function useTodayRead(
 ) {
   const gateway = useReviewGateway();
   const client = useQueryClient();
+  const readsPlainSummary = enabled && !selection && !pausedTopic;
+  const alreadyRead = () => (readsPlainSummary ? summaryReadWithPausedTopic(client, username) : undefined);
   return useQuery({
     queryKey: todayKey(username, selection, pausedTopic),
+    initialData: () => alreadyRead()?.data,
+    initialDataUpdatedAt: () => alreadyRead()?.dataUpdatedAt,
     queryFn: () => gateway.queue(username, selection, true, pausedTopic),
     enabled,
     retry: false,
