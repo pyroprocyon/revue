@@ -37,20 +37,24 @@ public class TestcontainersConfiguration {
     // although PostgreSQL was ready within two seconds. With a container per test context, 16 starts per run, 9 of 15
     // pre-push runs on 2026-12-10 hit a timeout like it. One shared server needs one start, Docker gives a retried
     // container a new host port, and Ryuk removes the server when the test JVM exits.
-    private static final PostgreSQLContainer SERVER = new PostgreSQLContainer(DockerImageName.parse("postgres:18.6"))
-        .withStartupAttempts(2)
-        .waitingFor(
-            // Docker Desktop can open the forwarded host port after that log line. On 2026-12-09, with browser tests
-            // running alongside, Flyway's first connection was refused, so also wait until the host port accepts.
-            new WaitAllStrategy().withStrategy(Wait.forLogMessage(SERVER_READY, SERVER_READY_LINES))
-                .withStrategy(new HostPortAccepts())
-                .withStartupTimeout(Duration.ofMinutes(1)));
+    private static final PostgreSQLContainer SERVER = newServer();
     private static final AtomicInteger CREATED_DATABASES = new AtomicInteger();
     private static RuntimeException serverStartFailure;
 
     @Bean
     DynamicPropertyRegistrar pilotInvite() {
         return registry -> registry.add("revue.signup.invite-code", () -> AccountFixtures.PILOT_INVITE_CODE);
+    }
+
+    static PostgreSQLContainer newServer() {
+        return new PostgreSQLContainer(DockerImageName.parse("postgres:18.6")).withStartupAttempts(2)
+            .waitingFor(
+                // Docker Desktop can open the forwarded host port after that log line. On 2026-12-09, with browser
+                // tests running alongside, Flyway's first connection was refused, so also wait until the host port
+                // accepts.
+                new WaitAllStrategy().withStrategy(Wait.forLogMessage(SERVER_READY, SERVER_READY_LINES))
+                    .withStrategy(new HostPortAccepts())
+                    .withStartupTimeout(Duration.ofMinutes(1)));
     }
 
     // A failed start removes its container, so without this every later test context would spend up to two more minutes
