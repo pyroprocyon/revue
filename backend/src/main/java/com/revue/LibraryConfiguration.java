@@ -4,7 +4,9 @@ import com.revue.identity.application.AccountProblem;
 import com.revue.identity.application.AccountService;
 import com.revue.identity.application.AccountStudyDates;
 import com.revue.identity.application.LoginCommit;
+import com.revue.identity.application.StudyDataErasure;
 import com.revue.reviews.application.LearnerAccess;
+import com.revue.reviews.application.LearnerStudyData;
 import com.revue.reviews.application.LibraryProblem;
 import com.revue.reviews.application.StudyDates;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,6 +20,11 @@ public class LibraryConfiguration {
     @Bean
     StudyDates studyDates(AccountStudyDates dates) {
         return dates::recordStudyDay;
+    }
+
+    @Bean
+    StudyDataErasure studyDataErasure(LearnerStudyData studyData) {
+        return studyData::erase;
     }
 
     @Bean

@@ -157,7 +157,7 @@ class SessionAndPoolSettingsTests {
             .map(CronTask.class::cast)
             .toList();
         assertThat(cronTasks).extracting(CronTask::getExpression)
-            .containsExactlyInAnyOrder("0 0 12 * * *", "0 1 12 * * *");
+            .containsExactlyInAnyOrder("0 0 12 * * *", "0 1 12 * * *", "0 2 12 * * *");
         var sessionTask = cronTasks.stream()
             .filter(task -> task.getExpression().equals("0 0 12 * * *"))
             .findFirst()
