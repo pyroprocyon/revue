@@ -62,7 +62,11 @@ public class AccountService {
         return current();
     }
 
-    /** Verifies credentials and establishes a session for the confirmed account version. */
+    /**
+     * Verifies credentials and establishes a session for the confirmed account version. For an account waiting for
+     * deletion, the browser instead gets a recovery session, and the call fails with
+     * {@link AccountProblem.Kind#DELETION_PENDING}.
+     */
     public Profile signIn(String rawUsername, String password) {
         Username username;
         try {
@@ -80,7 +84,15 @@ public class AccountService {
             }
             account = stored.get().account();
         }
-        session.establish(login.confirm(account.id(), account.credentialVersion()));
+        switch (login.confirmSignIn(account.id(), account.credentialVersion())) {
+            case LoginCommit.SignedIn(var identity) -> session.establish(identity);
+            case LoginCommit.WaitingForDeletion(var recovery) -> {
+                session.openDeletionRecovery(recovery);
+                throw new AccountProblem(
+                    AccountProblem.Kind.DELETION_PENDING,
+                    "This account is waiting to be deleted. To cancel, refresh this page and sign in again.");
+            }
+        }
         return current();
     }
 

@@ -1,7 +1,9 @@
 package com.revue.identity.infrastructure.persistence;
 
 import com.revue.identity.application.StudyDataErasure;
-import com.revue.shared.infrastructure.AfterCommit;
+import com.revue.identity.domain.Account;
+import com.revue.identity.infrastructure.persistence.JdbcDeletionJournal.Entry;
+import com.revue.identity.infrastructure.persistence.JdbcDeletionJournal.Event;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -11,8 +13,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,15 +20,16 @@ import org.springframework.transaction.annotation.Transactional;
 /** Erases accounts past their deletion deadline and keeps the journal that a restored backup needs. */
 @Repository
 class JdbcAccountPurgeStore {
-    private static final Logger LOG = LoggerFactory.getLogger(JdbcAccountPurgeStore.class);
     private static final int PURGE_TIMEOUT_SECONDS = 60;
 
     private final JdbcTemplate jdbc;
     private final StudyDataErasure studyData;
+    private final JdbcDeletionJournal journal;
 
-    JdbcAccountPurgeStore(JdbcTemplate jdbc, StudyDataErasure studyData) {
+    JdbcAccountPurgeStore(JdbcTemplate jdbc, StudyDataErasure studyData, JdbcDeletionJournal journal) {
         this.jdbc = jdbc;
         this.studyData = studyData;
+        this.journal = journal;
     }
 
     record OverdueDeletion(UUID accountId, UUID requestId, OffsetDateTime deadline) {
@@ -54,11 +55,10 @@ class JdbcAccountPurgeStore {
         }
         studyData.eraseStudyData(deletion.accountId());
         jdbc.update("delete from users where id = ?", deletion.accountId());
-        jdbc.update("""
-            insert into account_deletions(user_id, request_id, event, occurred_at, purge_after)
-            values (?, ?, 'PURGED', ?, ?)
-            """, deletion.accountId(), deletion.requestId(), databaseTime(now), deletion.deadline());
-        AfterCommit.log(() -> logPurged(deletion));
+        journal.append(
+            new Entry(Event.PURGED, deletion.accountId(), deletion.requestId(), deletion.deadline().toInstant(), now),
+            Account.Access.DELETION_PENDING.name(),
+            "ABSENT");
         return true;
     }
 
@@ -99,19 +99,5 @@ class JdbcAccountPurgeStore {
 
     private static OffsetDateTime databaseTime(Instant instant) {
         return instant.atOffset(ZoneOffset.UTC);
-    }
-
-    // The request ID and deadline let an operator rebuild a lost journal from the logs.
-    private static void logPurged(OverdueDeletion deletion) {
-        LOG.atInfo()
-            .addKeyValue("event.name", "account.purged")
-            .addKeyValue("event.outcome", "success")
-            .addKeyValue("entity.type", "account")
-            .addKeyValue("entity.id", deletion.accountId().toString())
-            .addKeyValue("deletion.request_id", deletion.requestId().toString())
-            .addKeyValue("deletion.purge_after", deletion.deadline().toInstant().toString())
-            .addKeyValue("state.from", "DELETION_PENDING")
-            .addKeyValue("state.to", "ABSENT")
-            .log("Account and its study data erased");
     }
 }

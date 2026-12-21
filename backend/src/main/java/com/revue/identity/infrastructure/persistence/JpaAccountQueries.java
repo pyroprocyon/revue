@@ -2,6 +2,7 @@ package com.revue.identity.infrastructure.persistence;
 
 import com.revue.identity.application.AccountQueries;
 import com.revue.identity.domain.Account;
+import com.revue.identity.domain.DeletionRequest;
 import com.revue.identity.domain.Username;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -49,6 +50,23 @@ public class JpaAccountQueries implements AccountQueries {
             .optional()
             .filter(account -> account.access() == Account.Access.ACTIVE)
             .map(account -> new Username(account.username()));
+    }
+
+    @Override
+    public Optional<DeletionRequest> pendingDeletion(UUID id, long credentialVersion) {
+        return jdbc.sql("""
+            select deletion_request_id, deletion_requested_at, purge_after
+            from users
+            where id = :id and credential_version = :credentialVersion and deletion_request_id is not null
+            """)
+            .param("id", id)
+            .param("credentialVersion", credentialVersion)
+            .query(
+                (row, _) -> new DeletionRequest(
+                    row.getObject("deletion_request_id", UUID.class),
+                    row.getObject("deletion_requested_at", OffsetDateTime.class).toInstant(),
+                    row.getObject("purge_after", OffsetDateTime.class).toInstant()))
+            .optional();
     }
 
     @Override

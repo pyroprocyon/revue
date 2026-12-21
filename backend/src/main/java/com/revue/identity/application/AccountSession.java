@@ -14,6 +14,14 @@ public interface AccountSession {
 
     void storeSignupGrant(SignupInvites.Grant grant);
 
+    /** Replaces whatever session this browser had, so another learner's sign-in can't remain beside the recovery. */
+    void openDeletionRecovery(DeletionRecovery recovery);
+
+    /** Returns this browser's recovery proof until it expires. */
+    Optional<DeletionRecovery> deletionRecovery();
+
+    void endDeletionRecovery();
+
     /** Invalidates the current authenticated session. */
     void clear();
 

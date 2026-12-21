@@ -1,6 +1,7 @@
 package com.revue.identity.infrastructure;
 
 import com.revue.identity.application.AccountSession;
+import com.revue.identity.application.DeletionRecovery;
 import com.revue.identity.application.SignupInvites;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -34,6 +35,11 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class HttpAccountSession implements AccountSession {
     private static final Logger LOG = LoggerFactory.getLogger(HttpAccountSession.class);
     private static final String SIGNUP_GRANT = HttpAccountSession.class.getName() + ".signupGrant";
+    private static final String DELETION_RECOVERY = HttpAccountSession.class.getName() + ".deletionRecovery";
+    private static final String ACCOUNT_ID = "accountId";
+    private static final String REQUEST_ID = "requestId";
+    private static final String CREDENTIAL_VERSION = "credentialVersion";
+    private static final String EXPIRES_AT = "expiresAt";
 
     private final SecurityContextRepository repository;
     private final SessionAuthenticationStrategy strategy;
@@ -67,9 +73,10 @@ public class HttpAccountSession implements AccountSession {
         SecurityContextHolder.setContext(context);
         repository.saveContext(context, attributes.getRequest(), response(attributes));
         var session = attributes.getRequest().getSession(false);
-        if (session != null && session.getAttribute(SIGNUP_GRANT) != null) {
+        if (session != null && (session.getAttribute(SIGNUP_GRANT) != null || holdsDeletionRecovery(session))) {
             session.setMaxInactiveInterval(sessionTimeoutSeconds);
             session.removeAttribute(SIGNUP_GRANT);
+            session.removeAttribute(DELETION_RECOVERY);
         }
     }
 
@@ -81,10 +88,15 @@ public class HttpAccountSession implements AccountSession {
         }
         var session = attributes().getRequest().getSession(false);
         if (session != null
-            && signupGrant(session).filter(grant -> !clock.instant().isBefore(grant.expiresAt())).isPresent()) {
+            && (hasExpired(signupGrant(session).map(SignupInvites.Grant::expiresAt))
+                || hasExpired(deletionRecovery(session).map(DeletionRecovery::expiresAt)))) {
             session.invalidate();
         }
         return Optional.empty();
+    }
+
+    private boolean hasExpired(Optional<Instant> expiresAt) {
+        return expiresAt.filter(expiry -> !clock.instant().isBefore(expiry)).isPresent();
     }
 
     @Override
@@ -106,22 +118,69 @@ public class HttpAccountSession implements AccountSession {
     public void storeSignupGrant(SignupInvites.Grant grant) {
         var request = attributes().getRequest();
         var session = request.getSession(false);
-        if (session == null) {
+        if (session == null || holdsDeletionRecovery(session)) {
             session = request.getSession();
-            long secondsRemaining = Duration.between(clock.instant(), grant.expiresAt()).toSeconds();
-            session.setMaxInactiveInterval(Math.toIntExact(Math.max(1, secondsRemaining + 1)));
+            session.removeAttribute(DELETION_RECOVERY);
+            session.setMaxInactiveInterval(secondsUntil(grant.expiresAt()));
         }
         session.setAttribute(SIGNUP_GRANT, new SimpleImmutableEntry<>(grant.expiresAt(), grant.revision()));
     }
 
+    private int secondsUntil(Instant expiry) {
+        long secondsRemaining = Duration.between(clock.instant(), expiry).toSeconds();
+        return Math.toIntExact(Math.max(1, secondsRemaining + 1));
+    }
+
+    @Override
+    public void openDeletionRecovery(DeletionRecovery recovery) {
+        endSession();
+        var request = attributes().getRequest();
+        var session = request.getSession();
+        session.setMaxInactiveInterval(secondsUntil(recovery.expiresAt()));
+        session.setAttribute(
+            DELETION_RECOVERY,
+            Map.of(
+                ACCOUNT_ID,
+                recovery.accountId(),
+                REQUEST_ID,
+                recovery.requestId(),
+                CREDENTIAL_VERSION,
+                recovery.credentialVersion(),
+                EXPIRES_AT,
+                recovery.expiresAt()));
+        request.setAttribute(AccountOperationLogFilter.DELETION_RECOVERY_ACCOUNT, recovery.accountId().toString());
+    }
+
+    @Override
+    public Optional<DeletionRecovery> deletionRecovery() {
+        return deletionRecovery(attributes().getRequest().getSession(false))
+            .filter(recovery -> clock.instant().isBefore(recovery.expiresAt()));
+    }
+
+    private static Optional<DeletionRecovery> deletionRecovery(@Nullable HttpSession session) {
+        if (session != null
+            && session.getAttribute(DELETION_RECOVERY) instanceof Map<?, ?> stored
+            && stored.get(ACCOUNT_ID) instanceof UUID accountId
+            && stored.get(REQUEST_ID) instanceof UUID requestId
+            && stored.get(CREDENTIAL_VERSION) instanceof Long version
+            && stored.get(EXPIRES_AT) instanceof Instant expiresAt) {
+            return Optional.of(new DeletionRecovery(accountId, requestId, version, expiresAt));
+        }
+        return Optional.empty();
+    }
+
+    static boolean holdsDeletionRecovery(HttpSession session) {
+        return session.getAttribute(DELETION_RECOVERY) != null;
+    }
+
+    @Override
+    public void endDeletionRecovery() {
+        endSession();
+    }
+
     @Override
     public void clear() {
-        SecurityContextHolder.clearContext();
-        var attributes = attributes();
-        HttpServletRequest request = attributes.getRequest();
-        var session = request.getSession(false);
-        if (session != null) {
-            session.invalidate();
+        if (endSession()) {
             LOG.atInfo()
                 .addKeyValue("event.name", "auth.session_invalidated")
                 .addKeyValue("event.outcome", "success")
@@ -131,7 +190,19 @@ public class HttpAccountSession implements AccountSession {
                 .addKeyValue("state.to", "invalidated")
                 .log("Stale account session invalidated");
         }
+    }
+
+    private boolean endSession() {
+        SecurityContextHolder.clearContext();
+        var attributes = attributes();
+        HttpServletRequest request = attributes.getRequest();
         csrf.saveToken(null, request, response(attributes));
+        var session = request.getSession(false);
+        if (session == null) {
+            return false;
+        }
+        session.invalidate();
+        return true;
     }
 
     @Override

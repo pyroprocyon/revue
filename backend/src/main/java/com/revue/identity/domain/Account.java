@@ -3,6 +3,7 @@ package com.revue.identity.domain;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -107,6 +108,12 @@ public record Account(
             throw new IllegalStateException("Deletion cannot be cancelled");
         }
         return withDeletion(null);
+    }
+
+    /** The deletion that this account's password may still cancel. A restore can require a new password first. */
+    public Optional<DeletionRequest> cancellableDeletionAt(Instant now) {
+        return Optional.ofNullable(deletion)
+            .filter(request -> !credentialResetRequired && now.isBefore(request.purgeAfter()));
     }
 
     /** Checks the deletion and abandoned-email-registration cleanup deadlines. */
