@@ -1,5 +1,5 @@
 import { CloseButton } from './CloseButton';
-import { useContext, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { secondaryButton } from './buttonStyles';
 import { ButtonRow } from './LayoutParts';
 import { InteractionPausedContext } from './FocusRequestContext';
@@ -31,6 +31,8 @@ export function DeckActionModal({
   children: ReactNode;
 }>) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const closedByBrowser = useRef(false);
+  const [reopened, setReopened] = useState(0);
   const keyboard = useSoftwareKeyboard(dialog);
   useFocusWithoutPageScroll(dialog);
   const paused = useContext(InteractionPausedContext);
@@ -69,7 +71,7 @@ export function DeckActionModal({
       stopWaiting();
       cancelAnimationFrame(frame);
     };
-  }, [paused, view, discardPrompt]);
+  }, [paused, view, discardPrompt, reopened]);
 
   useActionSheet(dialog, { view, onCloseGesture: saving ? undefined : onCloseGesture });
 
@@ -93,7 +95,14 @@ export function DeckActionModal({
           : undefined
       }
       onDismiss={(event) => {
+        // The browser closes the dialog itself on a second Back or Escape with no tap or typing between them.
+        closedByBrowser.current = event.target === event.currentTarget && !event.cancelable;
         if (event.target === event.currentTarget && !savesInside(event.currentTarget)) onBack();
+      }}
+      onClose={() => {
+        if (!closedByBrowser.current) return;
+        closedByBrowser.current = false;
+        setReopened((times) => times + 1);
       }}
       className={`deck-actions-dialog outline-none ${frame}`}
     >
