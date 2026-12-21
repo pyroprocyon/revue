@@ -65,7 +65,9 @@ public class SecurityConfig {
             AccountRoutes.SIGNUP_GRANT,
             AccountRoutes.REGISTER,
             AccountRoutes.LOGIN,
-            AccountRoutes.LOGOUT);
+            AccountRoutes.LOGOUT,
+            AccountRoutes.DELETION_STATUS,
+            AccountRoutes.DELETION_CANCEL);
         http.authorizeHttpRequests(
             requests -> requests.requestMatchers(publicRoutes)
                 .permitAll()
@@ -89,8 +91,15 @@ public class SecurityConfig {
                     .clearAuthentication(true)
                     .deleteCookies("SESSION")
                     .addLogoutHandler((request, response, authentication) -> {
-                        if (authentication != null && request.getSession(false) != null) {
-                            request.setAttribute(AccountOperationLogFilter.AUTHENTICATED_LOGOUT, true);
+                        var session = request.getSession(false);
+                        if (session != null && authentication != null) {
+                            request.setAttribute(
+                                AccountOperationLogFilter.SIGNED_OUT_FROM,
+                                AccountOperationLogFilter.AUTHENTICATED);
+                        } else if (session != null && HttpAccountSession.holdsDeletionRecovery(session)) {
+                            request.setAttribute(
+                                AccountOperationLogFilter.SIGNED_OUT_FROM,
+                                AccountOperationLogFilter.DELETION_RECOVERY);
                         }
                     })
                     .logoutSuccessHandler((request, response, authentication) -> response.setStatus(204)))

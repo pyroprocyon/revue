@@ -28,7 +28,7 @@ class JdbcPasswordResetStore implements PasswordResetStore {
             update users
             set password_hash = ?, credential_version = credential_version + 1, credential_reset_required = false
             where id = ? and credential_version = ? and username is not null
-                and suspended_at is null and deletion_request_id is null
+                and suspended_at is null and (purge_after is null or purge_after > clock_timestamp())
             """, replacement.value(), accountId, expectedVersion) == 1;
         if (replaced) {
             AfterCommit.log(

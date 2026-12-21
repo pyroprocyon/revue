@@ -6,6 +6,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Locale;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,15 +20,21 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class AccountOperationLogFilter extends OncePerRequestFilter {
-    static final String AUTHENTICATED_LOGOUT = AccountOperationLogFilter.class.getName() + ".authenticatedLogout";
+    static final String AUTHENTICATED = "authenticated";
+    static final String DELETION_RECOVERY = "deletion_recovery";
+    static final String SIGNED_OUT_FROM = AccountOperationLogFilter.class.getName() + ".signedOutFrom";
+    static final String DELETION_RECOVERY_ACCOUNT = AccountOperationLogFilter.class.getName() + ".deletionRecovery";
     static final String DENIAL_REASON = AccountOperationLogFilter.class.getName() + ".denialReason";
 
     private static final String LOGOUT_EVENT = "auth.logout";
     private static final String INVITE_EVENT = "auth.invite_verify";
+    private static final String DELETION_CANCEL_EVENT = "account.deletion_cancel";
     private static final String EVENT_NAME = "event.name";
     private static final String EVENT_OUTCOME = "event.outcome";
     private static final String EVENT_REASON = "event.reason";
     private static final String ENTITY_TYPE = "entity.type";
+    private static final String STATE_FROM = "state.from";
+    private static final String STATE_TO = "state.to";
     private static final String SESSION = "session";
     private static final String SUCCESS = "success";
     private static final String REJECTED = "rejected";
@@ -67,39 +74,54 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
     }
 
     private static void logCommandResult(HttpServletRequest request, String command, int status) {
+        if (request.getAttribute(DELETION_RECOVERY_ACCOUNT) instanceof String accountId) {
+            logDeletionRecoveryOpened(accountId);
+        }
         if (INVITE_EVENT.equals(command) && status == 204) {
             logCommand(command, SUCCESS, "signup_granted", status);
         } else if (request.getAttribute(AccountProblem.class.getName()) == AccountProblem.Kind.SIGNUP_CLOSED) {
             logCommand(command, REJECTED, "signup_closed", status);
         } else if (status >= 400) {
-            logCommand(command, status < 500 ? REJECTED : FAILURE, reason(status), status);
+            logCommand(command, status < 500 ? REJECTED : FAILURE, refusalReason(request, status), status);
         } else if (status == 200 && !LOGOUT_EVENT.equals(command)) {
             LOG.atInfo()
                 .addKeyValue(EVENT_NAME, command)
                 .addKeyValue(EVENT_OUTCOME, SUCCESS)
                 .addKeyValue(ENTITY_TYPE, SESSION)
-                .addKeyValue("state.from", "unknown")
-                .addKeyValue("state.to", "authenticated")
+                .addKeyValue(STATE_FROM, "unknown")
+                .addKeyValue(STATE_TO, AUTHENTICATED)
                 .log("Authentication session saved");
-        } else if (status == 204 && request.getAttribute(AUTHENTICATED_LOGOUT) != null) {
+        } else if (status == 204 && request.getAttribute(SIGNED_OUT_FROM) instanceof String endedState) {
             LOG.atInfo()
                 .addKeyValue(EVENT_NAME, LOGOUT_EVENT)
                 .addKeyValue(EVENT_OUTCOME, SUCCESS)
                 .addKeyValue(ENTITY_TYPE, SESSION)
-                .addKeyValue("state.from", "authenticated")
-                .addKeyValue("state.to", "signed_out")
-                .log("Authenticated session ended");
+                .addKeyValue(STATE_FROM, endedState)
+                .addKeyValue(STATE_TO, "signed_out")
+                .log("Session ended");
+        } else if (status == 204 && DELETION_CANCEL_EVENT.equals(command)) {
+            logCommand(command, SUCCESS, "account_not_eligible_for_sign_in", status);
         } else if (status == 204) {
             logCommand(command, "no_change", "no_authenticated_session", status);
         }
     }
 
+    private static void logDeletionRecoveryOpened(String accountId) {
+        LOG.atInfo()
+            .addKeyValue(EVENT_NAME, "account.deletion_recovery_opened")
+            .addKeyValue(EVENT_OUTCOME, SUCCESS)
+            .addKeyValue(ENTITY_TYPE, SESSION)
+            .addKeyValue("account.id", accountId)
+            .addKeyValue(STATE_FROM, "unknown")
+            .addKeyValue(STATE_TO, DELETION_RECOVERY)
+            .log("Deletion recovery session saved");
+    }
+
     private static void logAccessDenial(HttpServletRequest request, int status) {
-        var denial = request.getAttribute(DENIAL_REASON) instanceof String known ? known : reason(status);
         LOG.atInfo()
             .addKeyValue(EVENT_NAME, "auth.access_denied")
             .addKeyValue(EVENT_OUTCOME, REJECTED)
-            .addKeyValue(EVENT_REASON, denial)
+            .addKeyValue(EVENT_REASON, refusalReason(request, status))
             .addKeyValue("endpoint.group", AccountRoutes.OPERATIONS.matches(request) ? "operations" : "api")
             .addKeyValue("http.response.status_code", status)
             .log("Access denied");
@@ -113,6 +135,20 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
             .addKeyValue(ENTITY_TYPE, SESSION)
             .addKeyValue("http.response.status_code", status)
             .log("Authentication command finished");
+    }
+
+    private static String refusalReason(HttpServletRequest request, int status) {
+        if (request.getAttribute(DENIAL_REASON) instanceof String known) {
+            return known;
+        }
+        if (request.getAttribute(AccountProblem.class.getName()) instanceof AccountProblem.Kind kind) {
+            return switch (kind) {
+                case WRONG_PASSWORD, DELETION_PENDING, DELETION_RECOVERY_REQUIRED, DELETION_DEADLINE_PASSED ->
+                    kind.name().toLowerCase(Locale.ROOT);
+                default -> reason(status);
+            };
+        }
+        return reason(status);
     }
 
     private static String reason(int status) {
@@ -139,6 +175,12 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         }
         if (AccountRoutes.LOGOUT.matches(request)) {
             return LOGOUT_EVENT;
+        }
+        if (AccountRoutes.DELETION_REQUEST.matches(request)) {
+            return "account.deletion_request";
+        }
+        if (AccountRoutes.DELETION_CANCEL.matches(request)) {
+            return DELETION_CANCEL_EVENT;
         }
         return null;
     }

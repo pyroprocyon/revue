@@ -16,7 +16,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class AccountRequestFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !AccountRoutes.AUTH.matches(request) && !AccountRoutes.PROFILE.matches(request);
+        return !AccountRoutes.AUTH.matches(request)
+            && !AccountRoutes.PROFILE.matches(request)
+            && !AccountRoutes.DELETION_REQUEST.matches(request);
     }
 
     @Override

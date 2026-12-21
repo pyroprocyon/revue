@@ -1,6 +1,7 @@
 package com.revue.identity.application;
 
 import com.revue.identity.domain.Account;
+import com.revue.identity.domain.DeletionRequest;
 import com.revue.identity.domain.PasswordHash;
 import com.revue.identity.domain.Username;
 import java.util.Optional;
@@ -13,6 +14,9 @@ public interface AccountQueries {
 
     /** Finds the username if the account still permits access at the session's credential version. */
     Optional<Username> sessionUsername(UUID id, long credentialVersion);
+
+    /** Finds the deletion the account is waiting for, if its credentials haven't changed since that version. */
+    Optional<DeletionRequest> pendingDeletion(UUID id, long credentialVersion);
 
     /** Locks and returns an account's current credentials within the caller's transaction. */
     Optional<Credentials> lock(UUID id);

@@ -17,6 +17,10 @@ public class AccountProblem extends RuntimeException {
     public enum Kind {
         INVALID_CREDENTIALS,
         UNAVAILABLE_USERNAME,
+        WRONG_PASSWORD,
+        DELETION_PENDING,
+        DELETION_RECOVERY_REQUIRED,
+        DELETION_DEADLINE_PASSED,
         INVITE_INVALID,
         INVITE_REQUIRED,
         SIGNUP_CLOSED,

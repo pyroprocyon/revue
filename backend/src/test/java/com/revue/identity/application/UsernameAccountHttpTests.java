@@ -1,5 +1,7 @@
 package com.revue.identity.application;
 
+import static com.revue.identity.AccountBrowser.login;
+import static com.revue.identity.AccountBrowser.signup;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -16,6 +18,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.revue.StructuredEvents;
 import com.revue.TestcontainersConfiguration;
+import com.revue.identity.AccountBrowser;
 import com.revue.identity.AccountFixtures;
 import com.zaxxer.hikari.HikariDataSource;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -25,9 +28,7 @@ import java.sql.Connection;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,8 +45,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -326,18 +325,15 @@ class UsernameAccountHttpTests {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void operatorResetCannotChangeSuspendedAccountsOrAccountsPendingDeletion(boolean deletionPending) throws Exception {
+    void operatorResetCannotChangeSuspendedAccounts(boolean deletionPending) throws Exception {
         String name = username();
-        Browser learner = new Browser();
-        learner.invite();
-        assertThat(learner.send(signup(name, "kanjii")).getResponse().getStatus()).isEqualTo(200);
+        signedIn(name);
+        jdbc.update("update users set suspended_at = now() where username = ?", name);
         if (deletionPending) {
             jdbc.update(
                 "update users set deletion_request_id = gen_random_uuid(), deletion_requested_at = now(), "
                     + "purge_after = now() + interval '7 days' where username = ?",
                 name);
-        } else {
-            jdbc.update("update users set suspended_at = now() where username = ?", name);
         }
 
         assertThatThrownBy(() -> passwordReset.reset(name, "sampaguita")).isInstanceOf(IllegalStateException.class);
@@ -651,51 +647,13 @@ class UsernameAccountHttpTests {
             sessionId(cookie));
     }
 
-    private MockHttpServletRequestBuilder signup(String username, String password) {
-        return post("/api/v1/auth/register").contentType("application/x-www-form-urlencoded")
-            .param("username", username)
-            .param("password", password);
-    }
-
-    private MockHttpServletRequestBuilder login(String username, String password) {
-        return post("/api/v1/auth/login").contentType("application/x-www-form-urlencoded")
-            .param("username", username)
-            .param("password", password);
-    }
-
     private String username() {
         return UUID.randomUUID().toString().replace("-", "");
     }
 
-    private final class Browser {
-        private final Map<String, Cookie> cookies = new HashMap<>();
-
-        void invite() throws Exception {
-            csrf();
-            assertThat(send(AccountFixtures.verifyInvite()).getResponse().getStatus()).isEqualTo(204);
-        }
-
-        MvcResult csrf() throws Exception {
-            return send(get("/api/v1/auth/csrf"));
-        }
-
-        MvcResult send(MockHttpServletRequestBuilder request) throws Exception {
-            if (!cookies.isEmpty()) {
-                request.cookie(cookies.values().toArray(Cookie[]::new));
-            }
-            Cookie csrf = cookies.get("XSRF-TOKEN");
-            if (csrf != null) {
-                request.header("X-XSRF-TOKEN", csrf.getValue());
-            }
-            MvcResult result = mvc.perform(request).andReturn();
-            for (Cookie cookie : result.getResponse().getCookies()) {
-                if (cookie.getMaxAge() == 0) {
-                    cookies.remove(cookie.getName());
-                } else {
-                    cookies.put(cookie.getName(), cookie);
-                }
-            }
-            return result;
+    private final class Browser extends AccountBrowser {
+        Browser() {
+            super(mvc);
         }
     }
 }

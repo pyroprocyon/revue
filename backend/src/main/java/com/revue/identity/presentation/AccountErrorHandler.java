@@ -3,6 +3,7 @@ package com.revue.identity.presentation;
 import com.revue.identity.application.AccountProblem;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import java.util.Optional;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -11,15 +12,15 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** Translates account failures into safe HTTP problem responses. */
-@RestControllerAdvice(assignableTypes = AccountController.class)
+@RestControllerAdvice(assignableTypes = {AccountController.class, AccountDeletionController.class})
 public class AccountErrorHandler {
     @ExceptionHandler(AccountProblem.class)
     ResponseEntity<ProblemDetail> accountProblem(AccountProblem problem, HttpServletRequest request) {
         HttpStatus status = switch (problem.kind()) {
             case INVALID_CREDENTIALS -> HttpStatus.UNAUTHORIZED;
-            case UNAVAILABLE_USERNAME -> HttpStatus.CONFLICT;
-            case INVITE_INVALID -> HttpStatus.BAD_REQUEST;
-            case INVITE_REQUIRED -> HttpStatus.FORBIDDEN;
+            case UNAVAILABLE_USERNAME, DELETION_PENDING, DELETION_DEADLINE_PASSED -> HttpStatus.CONFLICT;
+            case INVITE_INVALID, WRONG_PASSWORD -> HttpStatus.BAD_REQUEST;
+            case INVITE_REQUIRED, DELETION_RECOVERY_REQUIRED -> HttpStatus.FORBIDDEN;
             case SIGNUP_CLOSED -> HttpStatus.SERVICE_UNAVAILABLE;
             case AUTHENTICATION_BUSY, OVERLOADED -> HttpStatus.TOO_MANY_REQUESTS;
         };
@@ -30,13 +31,22 @@ public class AccountErrorHandler {
                 problem.kind() == AccountProblem.Kind.AUTHENTICATION_BUSY ? "1" : "60");
         }
         var detail = ProblemDetail.forStatusAndDetail(status, problem.getMessage());
-        if (problem.kind() == AccountProblem.Kind.INVITE_REQUIRED) {
-            detail.setType(URI.create("/problems/signup-invite-required"));
-        } else if (problem.kind() == AccountProblem.Kind.SIGNUP_CLOSED) {
-            detail.setType(URI.create("/problems/signup-closed"));
-            request.setAttribute(AccountProblem.class.getName(), problem.kind());
-        }
+        problemType(problem.kind()).map(URI::create).ifPresent(detail::setType);
+        request.setAttribute(AccountProblem.class.getName(), problem.kind());
         return builder.body(detail);
+    }
+
+    private static Optional<String> problemType(AccountProblem.Kind kind) {
+        return switch (kind) {
+            case INVITE_REQUIRED -> Optional.of("/problems/signup-invite-required");
+            case SIGNUP_CLOSED -> Optional.of("/problems/signup-closed");
+            case WRONG_PASSWORD -> Optional.of("/problems/wrong-password");
+            case DELETION_PENDING -> Optional.of("/problems/account-deletion-pending");
+            case DELETION_RECOVERY_REQUIRED -> Optional.of("/problems/deletion-recovery-required");
+            case DELETION_DEADLINE_PASSED -> Optional.of("/problems/deletion-deadline-passed");
+            case INVALID_CREDENTIALS, UNAVAILABLE_USERNAME, INVITE_INVALID, AUTHENTICATION_BUSY, OVERLOADED ->
+                Optional.empty();
+        };
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
