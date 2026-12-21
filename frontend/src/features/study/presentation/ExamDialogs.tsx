@@ -1,11 +1,20 @@
 import { useState } from 'react';
 import { toast } from '../../../shared/ui/toast';
-import { draftOf, type Exam, type ExamDraft, type ExamOverview, type ExamType } from '../application/exams';
+import {
+  decksToPause,
+  draftOf,
+  type Exam,
+  type ExamDraft,
+  type ExamOverview,
+  type ExamType,
+} from '../application/exams';
 import { ExamForm } from './ExamForm';
 import { ExamList, hasResultSheet, type ExamListView } from './ExamList';
 import { examTypeLabels } from './examPresentation';
 import { ExamResultSheet, type ResultSheetButton } from './ExamResultSheet';
 import { ExamScoreSheet } from './ExamScoreSheet';
+import { PauseDecksSheet } from './PauseDecksSheet';
+import type { DueCards } from './pausePresentation';
 
 /** `back` is the sheet that closing without saving returns to, and null for Today. */
 export type ExamView =
@@ -13,11 +22,13 @@ export type ExamView =
   | { kind: 'new'; back: ExamListView | null }
   | { kind: 'edit'; saved: Exam; back: ExamView | null; title?: string }
   | { kind: 'result'; saved: Exam; back: ExamListView; returnFocusTo?: ResultSheetButton }
-  | { kind: 'score'; saved: Exam; back: ExamView | null };
+  | { kind: 'score'; saved: Exam; back: ExamView | null }
+  | { kind: 'pause'; saved: Exam; back: ExamView | null };
 
 export type ExamDialogsProps = Readonly<{
   username: string;
   overview: ExamOverview;
+  dueCards: DueCards;
   view: ExamView;
   onViewChange: (view: ExamView | null) => void;
   newExam: ExamDraft;
@@ -25,7 +36,15 @@ export type ExamDialogsProps = Readonly<{
   onNewExamChange: (draft: ExamDraft | undefined) => void;
 }>;
 
-export function ExamDialogs({ username, overview, view, onViewChange, newExam, onNewExamChange }: ExamDialogsProps) {
+export function ExamDialogs({
+  username,
+  overview,
+  dueCards,
+  view,
+  onViewChange,
+  newExam,
+  onNewExamChange,
+}: ExamDialogsProps) {
   /** Returning to the list would put the message on top of it. */
   function finish(title: string) {
     toast.show({ tone: 'success', title });
@@ -68,18 +87,38 @@ export function ExamDialogs({ username, overview, view, onViewChange, newExam, o
   if (view.kind === 'result') {
     const { saved, back } = view;
     const backTo = (returnFocusTo: ResultSheetButton) => ({ kind: 'result', saved, back, returnFocusTo }) as const;
+    const exam = latest(saved);
+    const canPauseDecks = exam.type === 'EXAM' && exam.pauseAnswered !== undefined;
     return (
       <ExamResultSheet
         key={saved.id}
         username={username}
-        exam={latest(saved)}
+        exam={exam}
         today={overview.today}
+        decks={canPauseDecks ? decksToPause(overview, exam).offered : []}
+        dueCards={dueCards}
         returnFocusTo={view.returnFocusTo}
         onScore={() => onViewChange({ kind: 'score', saved, back: backTo('score') })}
         onEdit={() => onViewChange({ kind: 'edit', saved, back: backTo('edit') })}
+        onChoosePaused={() => onViewChange({ kind: 'pause', saved, back: backTo('pause') })}
+        onPaused={() => onViewChange(null)}
         onRemoved={() => finish('Result removed.')}
         onChangedElsewhere={() => onViewChange(null)}
         onClose={() => onViewChange(back)}
+      />
+    );
+  }
+  if (view.kind === 'pause') {
+    return (
+      <PauseDecksSheet
+        key={view.saved.id}
+        username={username}
+        overview={overview}
+        exam={latest(view.saved)}
+        dueCards={dueCards}
+        onPaused={() => onViewChange(null)}
+        onChangedElsewhere={() => onViewChange(null)}
+        onClose={() => onViewChange(view.back)}
       />
     );
   }

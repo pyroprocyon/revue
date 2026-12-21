@@ -44,12 +44,22 @@ public class ExamService {
     private static final Set<ExamField> FORECAST_FIELDS = Set.of(ExamField.DATE, ExamField.DECKS);
     private final LearnerAccess learners;
     private final ExamStore store;
+    private final DeckStore decks;
+    private final LibraryStore library;
     private final DailyReviewScheduler scheduler;
     private final Clock clock;
 
-    public ExamService(LearnerAccess learners, ExamStore store, DailyReviewScheduler scheduler, Clock clock) {
+    public ExamService(
+        LearnerAccess learners,
+        ExamStore store,
+        DeckStore decks,
+        LibraryStore library,
+        DailyReviewScheduler scheduler,
+        Clock clock) {
         this.learners = learners;
         this.store = store;
+        this.decks = decks;
+        this.library = library;
         this.scheduler = scheduler;
         this.clock = clock;
     }
@@ -70,6 +80,10 @@ public class ExamService {
         ExamScore.@Nullable Kind scoreKind) {
     }
 
+    /** The decks and saved reviewers to pause after an exam, by topic ID. An empty list keeps them all. */
+    public record PauseDraft(@Nullable List<@Nullable String> decks) {
+    }
+
     /**
      * How a past exam went. {@code savedOn} is the Manila day the answer last changed. {@code studyDays} counts the
      * days with a scheduled review of the exam's own cards, and is present only on {@code savedOn}.
@@ -85,7 +99,8 @@ public class ExamService {
 
     /**
      * A saved exam with the Manila days until it. The count is negative once the exam has passed. {@code askAfter} is
-     * the first day Today may ask about it again.
+     * the first day Today may ask about it again. {@code pauseAnswered} is true once the learner chose which of its
+     * decks to pause, or kept them all.
      */
     public record DatedExam(
         UUID id,
@@ -95,7 +110,8 @@ public class ExamService {
         long daysLeft,
         List<String> covers,
         @Nullable DatedResult result,
-        @Nullable LocalDate askAfter) {
+        @Nullable LocalDate askAfter,
+        boolean pauseAnswered) {
     }
 
     /** Unstarted cards waiting for the exam, and how many new cards can start before it. */
@@ -231,6 +247,30 @@ public class ExamService {
         return read(learner, today);
     }
 
+    /** Pauses the chosen decks of a past exam, all or none, and remembers the answer. A paused deck stays paused. */
+    @Transactional
+    public Exams pauseDecks(UUID id, PauseDraft draft) {
+        List<String> chosen = checkedDecks(draft.decks());
+        UUID learner = learners.lockCurrent();
+        LocalDate today = today();
+        SavedExam exam = pastExam(learner, id, today);
+        if (!Set.copyOf(exam.exam().covers()).containsAll(chosen)) {
+            throw new ExamProblem(ExamProblem.Kind.DECK_UNAVAILABLE);
+        }
+        chosen.forEach(topic -> pause(learner, topic));
+        store.savePauseAnswer(learner, exam);
+        return read(learner, today);
+    }
+
+    private void pause(UUID learner, String topic) {
+        long id = Long.parseLong(topic.substring(topic.indexOf('-') + 1));
+        if (topic.startsWith("deck-")) {
+            decks.setArchived(learner, id, true);
+        } else {
+            library.setReviewsPaused(learner, id, true);
+        }
+    }
+
     private static LocalDate dayAfterLastQuestion(SavedExam exam) {
         return exam.exam().date().plusDays(DAYS_THAT_ASK + 1L);
     }
@@ -324,7 +364,8 @@ public class ExamService {
             ChronoUnit.DAYS.between(today, exam.date()),
             exam.covers(),
             saved.result() == null ? null : dated(saved.result(), studyDays),
-            saved.askAfter());
+            saved.askAfter(),
+            saved.pauseAnswered());
     }
 
     private static DatedResult dated(ExamResult result, @Nullable Long studyDays) {
@@ -370,13 +411,20 @@ public class ExamService {
     }
 
     private static List<String> checkedCovers(@Nullable List<@Nullable String> covers) {
-        if (covers == null
-            || covers.isEmpty()
-            || covers.size() > MAX_COVERED
-            || covers.stream().anyMatch(Objects::isNull)
-            || new HashSet<>(covers).size() < covers.size()) {
+        List<String> checked = checkedDecks(covers);
+        if (checked.isEmpty()) {
             throw new ExamProblem(ExamProblem.Kind.INVALID_EXAM);
         }
-        return List.copyOf(covers);
+        return checked;
+    }
+
+    private static List<String> checkedDecks(@Nullable List<@Nullable String> topics) {
+        if (topics == null
+            || topics.size() > MAX_COVERED
+            || topics.stream().anyMatch(Objects::isNull)
+            || new HashSet<>(topics).size() < topics.size()) {
+            throw new ExamProblem(ExamProblem.Kind.INVALID_EXAM);
+        }
+        return List.copyOf(topics);
     }
 }

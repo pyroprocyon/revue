@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   bulkSelectionCount,
   bulkSelectionGroup,
@@ -7,6 +7,7 @@ import {
   bulkSelectionRow,
   bulkSelectionRows,
 } from '../../../shared/ui/bulkSelectionStyles';
+import { BulkSelectAll } from '../../../shared/ui/BulkSelectionControls';
 import { glassIconButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { FieldHint } from '../../../shared/ui/FieldLayout';
 import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
@@ -95,27 +96,13 @@ export function ChooseDecks({
   onChange,
   onDone,
 }: DeckSelection & Readonly<{ titleId: string; onDone: () => void }>) {
-  const [search, setSearch] = useState('');
-  const searchField = useRef<HTMLInputElement>(null);
   const header = useRef<HTMLElement>(null);
-  const [searchable] = useState(choices.length > MAX_DECKS_WITHOUT_SEARCH);
-  const typed = search.trim();
-  const term = typed.toLocaleLowerCase();
-  const matches = choices.filter(({ title }) => title.toLocaleLowerCase().includes(term));
-  const noMatches = matches.length === 0;
-  const found = term === '' ? '' : `Found ${matches.length} of ${choices.length} decks.`;
-  const result = noMatches ? `No decks match “${typed}”.` : found;
 
   useLayoutEffect(() => {
     // This step replaces the form in the same sheet, which keeps the form's scroll position.
     const sheet = header.current?.closest('dialog');
     if (sheet) sheet.scrollTop = 0;
   }, []);
-
-  function clearSearch() {
-    setSearch('');
-    searchField.current?.focus();
-  }
 
   return (
     <>
@@ -130,6 +117,49 @@ export function ChooseDecks({
           {covers.length > 0 && `${covers.length} chosen`}
         </output>
       </header>
+      <DeckChoiceList titleId={titleId} choices={choices} covers={covers} hint={choiceHint} onChange={onChange} />
+      <div className="pinned-sheet-actions grid sm:flex sm:justify-end">
+        <button type="button" className={indigoGlassButton} onClick={onDone}>
+          Done
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** The decks as checkboxes, with a search when they no longer fit a phone screen. */
+export function DeckChoiceList({
+  titleId,
+  choices,
+  covers,
+  hint,
+  selectsAll = false,
+  footnote,
+  onChange,
+}: DeckSelection &
+  Readonly<{
+    titleId: string;
+    hint: (choice: ExamChoice) => string;
+    selectsAll?: boolean;
+    footnote?: ReactNode;
+  }>) {
+  const [search, setSearch] = useState('');
+  const searchField = useRef<HTMLInputElement>(null);
+  const [searchable] = useState(choices.length > MAX_DECKS_WITHOUT_SEARCH);
+  const typed = search.trim();
+  const term = typed.toLocaleLowerCase();
+  const matches = choices.filter(({ title }) => title.toLocaleLowerCase().includes(term));
+  const noMatches = matches.length === 0;
+  const found = term === '' ? '' : `Found ${matches.length} of ${choices.length} decks.`;
+  const result = noMatches ? `No decks match “${typed}”.` : found;
+
+  function clearSearch() {
+    setSearch('');
+    searchField.current?.focus();
+  }
+
+  return (
+    <>
       {searchable && (
         <SearchField
           ref={searchField}
@@ -152,24 +182,36 @@ export function ChooseDecks({
       <div key={term} className="deck-choices">
         {!noMatches && (
           <fieldset aria-labelledby={titleId} className="min-w-0">
-            <div className={`${bulkSelectionGroup} ${bulkSelectionRows}`}>
-              <DeckChoiceRows choices={matches} covers={covers} onChange={onChange} />
+            <div className={bulkSelectionGroup}>
+              {selectsAll && (
+                <BulkSelectAll
+                  items={matches}
+                  selected={new Set(covers)}
+                  noun="deck"
+                  matching={term !== ''}
+                  onSelectionChange={(selected) => onChange([...selected])}
+                />
+              )}
+              <div className={bulkSelectionRows}>
+                <DeckChoiceRows choices={matches} covers={covers} hint={hint} onChange={onChange} />
+              </div>
             </div>
           </fieldset>
         )}
-      </div>
-      <div className="pinned-sheet-actions grid sm:flex sm:justify-end">
-        <button type="button" className={indigoGlassButton} onClick={onDone}>
-          Done
-        </button>
+        {footnote}
       </div>
     </>
   );
 }
 
-function DeckChoiceRows({ choices, covers, onChange }: DeckSelection) {
+function DeckChoiceRows({
+  choices,
+  covers,
+  hint: hintOf,
+  onChange,
+}: DeckSelection & Readonly<{ hint: (choice: ExamChoice) => string }>) {
   return choices.map((choice) => {
-    const hint = choiceHint(choice);
+    const hint = hintOf(choice);
     return (
       <label key={choice.id} className={`${bulkSelectionRow} py-2 ${hint ? 'list-row-two-line' : ''}`}>
         <span className="min-w-0 flex-1">

@@ -685,7 +685,7 @@ test('saved set reviews can pause from Today and resume from Reviewer settings @
   await expect(page.getByRole('link', { name: 'Open Published test set' })).toBeVisible();
   await page.getByRole('link', { name: 'Today', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your review', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'No cards to review yet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your cards are paused' })).toBeVisible();
   await expect(page.getByText('Published test set', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Continue', exact: true })).toHaveCount(0);
 

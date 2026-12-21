@@ -57,7 +57,7 @@ public class JdbcExamStore implements ExamStore {
     private static final String ASK_AFTER = "askAfter";
     private static final String EXAMS = """
         select e.id, e.name, e.exam_date, e.exam_type, e.result_feel, e.result_score, e.result_total,
-            e.result_score_kind, e.result_at, e.result_ask_after, array(
+            e.result_score_kind, e.result_at, e.result_ask_after, e.pause_answered, array(
             select coalesce('deck-' || covered.deck_id, 'set-' || covered.set_id)
             from exam_date_collections covered left join decks d on d.id = covered.deck_id
             left join saved_sets saved on saved.user_id = covered.user_id and saved.set_id = covered.set_id
@@ -88,7 +88,8 @@ public class JdbcExamStore implements ExamStore {
         result_feel = null, result_score = null, result_total = null, result_score_kind = null, result_at = null,
             result_notice_version = null
         """;
-    private static final String SAVE_WITH_NEW_DATE = SAVE + ", result_ask_after = null, " + CLEAR_RESULT;
+    private static final String SAVE_WITH_NEW_DATE = SAVE + ", result_ask_after = null, pause_answered = false, "
+        + CLEAR_RESULT;
     // Leaves the decks in Recently deleted and the reviewers removed from the Library, which the learner can't see.
     private static final String UNCOVER_LIBRARY = """
         delete from exam_date_collections covered
@@ -297,6 +298,18 @@ public class JdbcExamStore implements ExamStore {
     }
 
     @Override
+    public void savePauseAnswer(UUID learner, SavedExam previous) {
+        if (previous.pauseAnswered()) {
+            return;
+        }
+        UUID examId = previous.exam().id();
+        jdbc.update(
+            "update exam_dates set pause_answered = true where user_id = :learner and id = :exam",
+            examOf(learner, examId));
+        logAfterCommit("exam.pause_answered", learner, examId, "asking", "answered", Set.of());
+    }
+
+    @Override
     public Map<UUID, Long> studyDays(UUID learner, List<UUID> examIds) {
         var days = new HashMap<UUID, Long>();
         jdbc.query(
@@ -394,7 +407,11 @@ public class JdbcExamStore implements ExamStore {
     }
 
     private static SavedExam toSavedExam(ResultSet row, int index) throws SQLException {
-        return new SavedExam(toExam(row), toResult(row), row.getObject("result_ask_after", LocalDate.class));
+        return new SavedExam(
+            toExam(row),
+            toResult(row),
+            row.getObject("result_ask_after", LocalDate.class),
+            row.getBoolean("pause_answered"));
     }
 
     private static @Nullable ExamResult toResult(ResultSet row) throws SQLException {

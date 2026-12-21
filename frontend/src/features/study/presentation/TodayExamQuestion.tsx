@@ -2,6 +2,8 @@ import { useState, type MouseEvent } from 'react';
 import { toast } from '../../../shared/ui/toast';
 import {
   asksAgain,
+  decksToPause,
+  examToPauseFor,
   holdsAnswer,
   todayExamPrompt,
   type Exam,
@@ -12,6 +14,7 @@ import {
 import type { ExamView } from './ExamDialogs';
 import { useAskExamLater, useSaveExamResult, writeUnconfirmed } from './ExamProvider';
 import { ExamSavedToday, ExamScoreOut, HowExamWent, TookExam } from './ExamResultPrompt';
+import { usePauseDecks } from './usePauseDecks';
 
 /** Each request is a new object, so the card takes focus again. A removed button leaves focus lost on the page. */
 export type CardFocus = Readonly<{ onlyIfLost: boolean }>;
@@ -145,4 +148,32 @@ export function TodayExamQuestion({
     }
     return !examAhead && onAddExam ? { label: 'Add your next exam', onClick: onAddExam } : undefined;
   }
+}
+
+/** The question about which decks of a past exam to pause, or null when there is nothing to ask. */
+export function usePauseQuestion(
+  username: string,
+  overview: ExamOverview,
+  prompt: TodayExamPrompt | null,
+  onFocusCard: (focus: CardFocus) => void,
+) {
+  const pause = usePauseDecks(username, {
+    onDone: () => onFocusCard({ onlyIfLost: false }),
+    onChangedElsewhere: () => onFocusCard({ onlyIfLost: true }),
+  });
+  const exam = examToPauseFor(overview, prompt);
+  if (!exam) return null;
+  const { offered } = decksToPause(overview, exam);
+  const failed = writeUnconfirmed(pause.error) && pause.variables?.id === exam.id;
+  const answer = (paused: typeof offered) => {
+    if (!pause.isPending) pause.mutate({ id: exam.id, offered, paused });
+  };
+  return {
+    exam,
+    isUnderItsAnswer: prompt?.kind === 'answered' && prompt.exam === exam,
+    decks: offered,
+    failed: failed && (pause.variables?.paused.length ? 'pause' : 'keep'),
+    keepAll: () => answer([]),
+    pauseAll: () => answer(offered),
+  } as const;
 }

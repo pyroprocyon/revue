@@ -41,4 +41,5 @@ export const httpExams: ExamGateway = {
   saveResult: async (id, result) => overview(await sameOriginWrite(`${examPath(id)}/result`, putJson(result))),
   removeResult: async (id) => overview(await sameOriginWrite(`${examPath(id)}/result`, { method: 'DELETE' })),
   askLater: async (id) => overview(await sameOriginWrite(`${examPath(id)}/ask-later`, { method: 'PUT' })),
+  pauseDecks: async (id, decks) => overview(await sameOriginWrite(`${examPath(id)}/paused-decks`, putJson({ decks }))),
 };

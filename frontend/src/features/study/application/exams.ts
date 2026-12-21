@@ -23,6 +23,8 @@ export type ExamResult = {
 /**
  * `covers` holds topic IDs, such as deck-4 or set-2. `daysLeft` counts Manila days and is negative after the exam.
  * A server from before results leaves out `result` and `askAfter`. `askAfter` is the first day Today may ask again.
+ * `pauseAnswered` is true once the learner chose which decks to pause, or kept them all. A server from before that
+ * question leaves it out.
  */
 export type Exam = {
   id: string;
@@ -33,6 +35,7 @@ export type Exam = {
   covers: readonly string[];
   result?: ExamResult | null;
   askAfter?: string | null;
+  pauseAnswered?: boolean;
 };
 
 export type ExamChoice = {
@@ -79,6 +82,8 @@ export interface ExamGateway {
   saveResult: (id: string, result: ExamResultDraft) => Promise<ExamOverview>;
   removeResult: (id: string) => Promise<ExamOverview>;
   askLater: (id: string) => Promise<ExamOverview>;
+  /** Pauses these decks of a past exam, all or none. An empty list keeps every deck in Today. */
+  pauseDecks: (id: string, decks: readonly string[]) => Promise<ExamOverview>;
 }
 
 export type ExamFailureReason =
@@ -144,6 +149,35 @@ export function todayExamPrompt(
   return null;
 }
 
+/** A past exam's active decks. A later test keeps the decks it covers in Today, so those aren't offered. */
+export function decksToPause({ exams, choices }: ExamOverview, exam: Exam) {
+  const ahead = upcomingExams(exams);
+  const active = choices.filter((choice) => exam.covers.includes(choice.id) && choice.hasCards && !choice.paused);
+  const testsAhead = (deck: ExamChoice) => ahead.filter((test) => test.covers.includes(deck.id));
+  const staying = active.filter((deck) => testsAhead(deck).length > 0);
+  return {
+    offered: active.filter((deck) => !staying.includes(deck)),
+    staying,
+    stayingFor: ahead.filter((test) => staying.some((deck) => test.covers.includes(deck.id))),
+  };
+}
+
+/** Today asks one question at a time, so this one waits until every past test has its answer. */
+export function examToPauseFor(overview: ExamOverview, prompt: TodayExamPrompt | null): Exam | null {
+  if (prompt?.kind === 'took' || prompt?.kind === 'scoreOut') return null;
+  if (prompt?.kind === 'answered' && (prompt.next || !prompt.exam.result)) return null;
+  const asking = overview.exams.filter(
+    (exam) =>
+      exam.type === 'EXAM' &&
+      exam.daysLeft < 0 &&
+      exam.daysLeft >= -LAST_DAY_THAT_ASKS &&
+      exam.result &&
+      exam.pauseAnswered === false &&
+      decksToPause(overview, exam).offered.length > 0,
+  );
+  return asking.find((exam) => exam === prompt?.exam) ?? asking.at(0) ?? null;
+}
+
 export function holdsAnswer(result: ExamResult | null | undefined, draft: ExamResultDraft) {
   if (!result) return false;
   if ('feel' in draft) return result.feel === draft.feel;
@@ -204,6 +238,10 @@ export function choicesByTitle(choices: readonly ExamChoice[]) {
 
 export function canAddExam({ choices }: ExamOverview) {
   return choices.some((choice) => choice.hasCards);
+}
+
+export function hasPausedCards({ choices }: ExamOverview) {
+  return choices.some((choice) => choice.paused && choice.hasCards);
 }
 
 export function showsExams(overview: ExamOverview) {

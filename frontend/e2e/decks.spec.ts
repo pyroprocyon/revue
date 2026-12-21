@@ -5483,7 +5483,7 @@ test('a deck with paused reviews stays in Library and its reviews come back afte
   await expect(reviews).toHaveAccessibleDescription('Paused. Your cards and study progress are kept.');
   await expect(page.getByRole('link', { name: 'Start review' })).toHaveCount(0);
   await page.goto('/today');
-  await expect(page.getByRole('heading', { name: 'No cards to review yet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your cards are paused' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Continue', exact: true })).toHaveCount(0);
   await page.goto('/library');
   await expect(page.getByText('Resume one from Paused, or create a deck.')).toBeVisible();

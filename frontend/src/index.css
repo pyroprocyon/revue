@@ -1239,14 +1239,14 @@
     }
   }
 
-  .exam-list:not([data-fills-sheet]) > .pinned-sheet-actions {
-    margin-block-start: 1rem;
-  }
-
   /* The wider side padding would make these corners sharper than in every other sheet. */
   .exam-list .action-group {
     --inset-padding: 1rem;
   }
+}
+
+.exam-list:not([data-fills-sheet]) > .pinned-sheet-actions {
+  margin-block-start: 1rem;
 }
 
 /* Below 34rem of height, as with 200% text or a landscape phone, the search row and the month scroll with the tests. */
