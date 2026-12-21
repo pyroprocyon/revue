@@ -7,7 +7,7 @@ import {
 } from '../application/reviews';
 import { studyQueuePath } from '../../../shared/http/collectionReadPaths';
 import { startupRequestTime } from '../../../shared/http/collectionStartup';
-import { sameOriginLearnerRead, sameOriginWrite } from '../../../shared/http/sameOriginRequest';
+import { prepareCsrfToken, sameOriginLearnerRead, sameOriginWrite } from '../../../shared/http/sameOriginRequest';
 
 async function checked(response: Response) {
   if (response.status === 401) throw new ReviewFailure('signed-out');
@@ -22,6 +22,7 @@ async function checked(response: Response) {
 }
 
 export const httpReviews: ReviewGateway = {
+  prepareRating: prepareCsrfToken,
   async queue(username, selection, summaryOnly, pausedTopic) {
     const appRequestedAt = Date.now();
     const path = studyQueuePath(selection, summaryOnly, pausedTopic);

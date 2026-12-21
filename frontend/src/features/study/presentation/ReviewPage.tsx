@@ -16,7 +16,7 @@ import {
   type StudyCard,
   type StudyQueue,
 } from '../application/reviews';
-import { useBatchQueue, useSubmitRating, useTodayQueue } from './ReviewProvider';
+import { useBatchQueue, useReviewGateway, useSubmitRating, useTodayQueue } from './ReviewProvider';
 import { SavedCard } from './SavedCard';
 import { forgetReview, pausedReview, rememberReview } from './pausedReview';
 import { RatingButtons } from './RatingButtons';
@@ -161,6 +161,8 @@ function ReviewBatch({ cards, finishing, onFinish, onConfirmed }: Readonly<{ car
   const retryButton = useRef<HTMLButtonElement>(null);
   const requestFocus = useContext(FocusRequestContext);
   const submitRating = useSubmitRating();
+  const { prepareRating } = useReviewGateway();
+  useEffect(prepareRating, [prepareRating]);
   useEffect(() => {
     const button = retryButton.current;
     if (status === 'unknown' && button && document.activeElement === document.body) requestFocus(button);

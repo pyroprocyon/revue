@@ -50,6 +50,7 @@ export type ReviewResult = {
   scheduleVersion: number;
 };
 export interface ReviewGateway {
+  prepareRating: (this: void) => void;
   queue: (
     username: string,
     selection?: ReviewSelection,
