@@ -40,6 +40,14 @@ public class ReviewService {
         this.clock = clock;
     }
 
+    /**
+     * Applies the same rules to a learner who isn't signed in through a web request. Spring doesn't wrap the returned
+     * service, so the caller must open the transaction.
+     */
+    public ReviewService withLearner(LearnerAccess learner) {
+        return new ReviewService(learner, store, studyDates, scheduler, scheduleRepair, clock);
+    }
+
     @Transactional(readOnly = true)
     public int dailyNewCardLimit() {
         return store.dailyNewCardLimit(learners.current());

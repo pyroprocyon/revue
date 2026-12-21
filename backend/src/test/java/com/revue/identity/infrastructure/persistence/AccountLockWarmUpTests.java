@@ -16,7 +16,8 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.annotation.DirtiesContext.ClassMode;
 import org.springframework.test.util.ReflectionTestUtils;
 
-@SpringBootTest
+/** The rating warm-up builds the same lock plan, so it is off here. */
+@SpringBootTest(properties = "revue.rating.warm-up=false")
 @Import(TestcontainersConfiguration.class)
 @DirtiesContext(classMode = ClassMode.BEFORE_CLASS)
 class AccountLockWarmUpTests {
