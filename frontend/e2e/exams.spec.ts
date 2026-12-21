@@ -202,6 +202,49 @@ test('a learner answers how an exam went, then adds, changes and removes its sco
   await expect(list.getByRole('button', { name: /^Biology midterm/ })).toContainText('Add your result');
 });
 
+test('a learner pauses two decks after an exam, and Today keeps the one a later test covers @student-journey', async ({
+  page,
+  pilot,
+}) => {
+  const learner = await registerLearner(page, pilot.origin);
+  const biology = await addDeck(page, learner, 'Cell Biology', 1);
+  const genetics = await addDeck(page, learner, 'Genetics', 1);
+  const chemistry = await addDeck(page, learner, 'Chemistry', 1);
+  const covers = [biology, genetics, chemistry].map((deck) => `deck-${deck}`);
+  const saveExam = async (name: string, decks: string[]) => {
+    const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+      headers: learner.headers,
+      data: { name, date: learner.today, type: 'EXAM', covers: decks },
+    });
+    await expect(saved).toBeOK();
+  };
+  await saveExam('Midterm', covers);
+  pilot.moveExamBack(learner.headers['X-Revue-Learner'], 1);
+  await saveExam('Finals', [`deck-${chemistry}`]);
+  await page.goto('/today');
+
+  await page.getByRole('button', { name: 'Yes' }).click();
+  await page.getByRole('button', { name: 'Not well' }).click();
+  await expect(page.getByRole('heading', { name: 'Pause decks from this exam?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Choose decks' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Pause decks' });
+  await expect(sheet.getByText('Chemistry stays in Today for Finals.')).toBeVisible();
+  await sheet.getByText('Select all 2 decks').click();
+  await sheet.getByRole('button', { name: 'Pause 2 decks' }).click();
+  await expect(page.getByText('2 decks paused.')).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Chemistry' })).toBeVisible();
+  await expect(page.getByText('Cell Biology')).toHaveCount(0);
+  await expect(page.getByText(/^Pause decks/)).toHaveCount(0);
+
+  await page.goto('/library');
+  await page.getByRole('button', { name: 'Review status: Active' }).click();
+  await page.getByRole('button', { name: 'Paused 2' }).click();
+  await expect(page.getByRole('link', { name: /Cell Biology/ })).toBeVisible();
+});
+
 test.describe('phone exam result', () => {
   test.use({
     isMobile: true,

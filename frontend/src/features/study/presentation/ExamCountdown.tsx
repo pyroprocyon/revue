@@ -100,9 +100,14 @@ function NewCardsThatWontStart({ newCards }: Readonly<{ newCards: ExamNewCards }
 const addCardRow = 'py-1 first:pt-0 last:pb-0';
 
 /** Holds the place on Today that the countdown takes once an exam is saved. */
-export function AddExamCard({ onAdd, onOpenList }: Readonly<{ onAdd?: Open; onOpenList?: Open }>) {
+export function AddExamCard({
+  question,
+  onAdd,
+  onOpenList,
+}: Readonly<{ question?: ReactNode; onAdd?: Open; onOpenList?: Open }>) {
   return (
-    <section aria-label={examListTitle} className={`${examCard} divide-y divide-line`}>
+    <section aria-label={examListTitle} className={`@container ${examCard} divide-y divide-line`}>
+      {question && <div className={addCardRow}>{question}</div>}
       {onAdd && (
         <div className={addCardRow}>
           <ExamCardRow icon={CalendarPlus} onClick={onAdd}>

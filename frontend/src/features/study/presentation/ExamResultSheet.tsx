@@ -1,4 +1,4 @@
-import { ChevronRight, Gauge, Pencil, Trash2, type LucideIcon } from 'lucide-react';
+import { ChevronRight, Gauge, Pause, Pencil, Trash2, type LucideIcon } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { confirmationChoiceButton, destructiveChoiceButton } from '../../../shared/ui/buttonStyles';
 import { CloseButton } from '../../../shared/ui/CloseButton';
@@ -7,20 +7,27 @@ import { DeckActionModal } from '../../../shared/ui/DeckActionModal';
 import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { useRepeatedTapGuard } from '../../../shared/ui/useRepeatedTapGuard';
-import { holdsAnswer, type Exam } from '../application/exams';
+import { holdsAnswer, type Exam, type ExamChoice } from '../application/exams';
 import { ExamFeelQuestion } from './ExamFeelQuestion';
 import { examDayAndTypeText, examNoun, examResultText, examScoreText } from './examPresentation';
 import { useRemoveExamResult, useSaveExamResult, writeUnconfirmed } from './ExamProvider';
+import { dueTodayText, type DueCards } from './pausePresentation';
+import { usePauseDecks } from './usePauseDecks';
 
-export type ResultSheetButton = 'score' | 'edit';
+export type ResultSheetButton = 'score' | 'edit' | 'pause';
 
 type ExamResultSheetProps = Readonly<{
   username: string;
   exam: Exam;
   today: string;
+  /** The decks this exam can still pause. */
+  decks: readonly ExamChoice[];
+  dueCards: DueCards;
   returnFocusTo?: ResultSheetButton;
   onScore: () => void;
   onEdit: () => void;
+  onChoosePaused: () => void;
+  onPaused: () => void;
   onRemoved: () => void;
   onChangedElsewhere: () => void;
   onClose: () => void;
@@ -30,9 +37,13 @@ export function ExamResultSheet({
   username,
   exam,
   today,
+  decks,
+  dueCards,
   returnFocusTo,
   onScore,
   onEdit,
+  onChoosePaused,
+  onPaused,
   onRemoved,
   onChangedElsewhere,
   onClose,
@@ -43,13 +54,16 @@ export function ExamResultSheet({
   const [focusNext, setFocusNext] = useState<ResultSheetButton | 'remove' | undefined>(returnFocusTo);
   const score = useRef<HTMLButtonElement>(null);
   const edit = useRef<HTMLButtonElement>(null);
+  const pause = useRef<HTMLButtonElement>(null);
   const remove = useRef<HTMLButtonElement>(null);
   const answer = useSaveExamResult(username, { onChangedElsewhere });
   const tapGuard = useRepeatedTapGuard(exam.result?.feel ?? '');
   const removal = useRemoveExamResult(username, { onDone: onRemoved, onChangedElsewhere });
+  const pausing = usePauseDecks(username, { onDone: onPaused, onChangedElsewhere });
+  const writing = answer.isPending || pausing.isPending;
 
   useLayoutEffect(() => {
-    if (!removing && focusNext) ({ score, edit, remove })[focusNext].current?.focus();
+    if (!removing && focusNext) ({ score, edit, pause, remove })[focusNext].current?.focus();
   }, [removing, focusNext]);
 
   if (removing) {
@@ -87,10 +101,10 @@ export function ExamResultSheet({
         id={headingId}
         title={exam.name}
         detail={examDayAndTypeText(exam, today)}
-        closing={!answer.isPending}
+        closing={!writing}
         onClose={onClose}
       />
-      <div {...tapGuard}>
+      <div aria-busy={pausing.isPending} {...tapGuard}>
         <p className={`text-label font-semibold ${exam.result ? 'mb-2' : 'mb-1'}`}>How did it go?</p>
         <div className="grid gap-3">
           <ExamFeelQuestion
@@ -108,7 +122,7 @@ export function ExamResultSheet({
         <div className="action-group">
           <SheetRow
             ref={score}
-            waiting={answer.isPending}
+            waiting={writing}
             icon={Gauge}
             label={savedScore ? 'Your score' : 'Add your score'}
             hint={exam.result ? undefined : 'Choose how it went first'}
@@ -119,18 +133,37 @@ export function ExamResultSheet({
           />
           <SheetRow
             ref={edit}
-            waiting={answer.isPending}
+            waiting={writing}
             icon={Pencil}
             label={`Edit ${examNoun(exam.type)}`}
             opensSheet
             onClick={onEdit}
           />
+          {decks.length > 0 && (
+            <SheetRow
+              ref={pause}
+              waiting={writing}
+              icon={Pause}
+              label={decks.length === 1 ? `Pause ${decks[0].title}` : 'Pause decks'}
+              hint={decks.length === 1 ? dueTodayText(decks, dueCards) : `${decks.length} are still active`}
+              opensSheet={decks.length > 1}
+              onClick={() => {
+                if (decks.length > 1) onChoosePaused();
+                else pausing.mutate({ id: exam.id, offered: decks, paused: decks });
+              }}
+            />
+          )}
         </div>
+        {writeUnconfirmed(pausing.error) && decks.length === 1 && (
+          <ProblemMessage className="mt-3 px-1">
+            Your deck couldn’t be paused. Check your connection and try again.
+          </ProblemMessage>
+        )}
         {exam.result && (
           <div className="action-group">
             <SheetRow
               ref={remove}
-              waiting={answer.isPending}
+              waiting={writing}
               icon={Trash2}
               label="Remove result"
               destructive
@@ -203,7 +236,7 @@ function SheetRow({
       <Icon aria-hidden="true" className="size-[min(1.5rem,24px)] shrink-0" />
       <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
         <span className="grid min-w-0 gap-0.5">
-          <span>{label}</span>
+          <span className="wrap-anywhere">{label}</span>
           {hint && <span className="text-label font-normal text-muted">{hint}</span>}
         </span>
         {value && <span className="text-label font-normal text-muted tabular-nums">{value}</span>}

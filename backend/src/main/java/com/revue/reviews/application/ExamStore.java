@@ -61,8 +61,11 @@ public interface ExamStore {
     record ExamResult(ExamFeel feel, @Nullable ExamScore score, Instant changedAt) {
     }
 
-    /** {@code askAfter} is the first day Today may ask about the exam again, and null when nothing was put off. */
-    record SavedExam(Exam exam, @Nullable ExamResult result, @Nullable LocalDate askAfter) {
+    /**
+     * {@code askAfter} is the first day Today may ask about the exam again, and null when nothing was put off.
+     * {@code pauseAnswered} is true once the learner chose which of its decks to pause, or kept them all.
+     */
+    record SavedExam(Exam exam, @Nullable ExamResult result, @Nullable LocalDate askAfter, boolean pauseAnswered) {
     }
 
     /** One deck or saved reviewer an exam can cover. */
@@ -122,7 +125,7 @@ public interface ExamStore {
     /**
      * Creates or replaces the learner's exam with this ID. A covered deck in Recently deleted stays covered, so
      * restoring it brings it back, and so does a covered reviewer removed from the Library when it is saved again.
-     * A new date removes the result, because the result belonged to the old one.
+     * A new date removes the result and the pause answer, because they belonged to the old one.
      *
      * @throws ExamProblem with {@code DECK_UNAVAILABLE} when a covered deck or reviewer isn't in the learner's Library
      */
@@ -135,6 +138,9 @@ public interface ExamStore {
     void removeResult(UUID learner, UUID examId, LocalDate askAfter);
 
     void askAfter(UUID learner, SavedExam previous, LocalDate day);
+
+    /** Keeps Today from asking again which of the exam's decks to pause. */
+    void savePauseAnswer(UUID learner, SavedExam previous);
 
     /** Manila days through exam day with a scheduled review of the exam's own cards, for each of these exams. */
     Map<UUID, Long> studyDays(UUID learner, List<UUID> examIds);

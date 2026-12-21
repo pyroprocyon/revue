@@ -13,6 +13,7 @@ export const libraryKeys = {
     ['library', 'list', username, after, group] as const,
   savedKeyLists: ['library', 'saved-keys'] as const,
   savedKeys: (username: string) => ['library', 'saved-keys', username] as const,
+  detailsOf: (username: string) => ['library', 'detail', username] as const,
   detail: (username: string, id: string) => ['library', 'detail', username, id] as const,
   cardPagesOf: savedSetCardsOf,
   cardPages: savedSetCards,

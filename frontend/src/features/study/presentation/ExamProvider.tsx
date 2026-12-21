@@ -32,9 +32,12 @@ export function useExams(username: string) {
   return useExamsRead(username, { refetchOnMount: 'always' });
 }
 
-/** Starts the read before the content that shows the exams, which gets them from `useStartedExamsRead`. */
+/**
+ * Starts the read before the content that shows the exams, which gets them from `useStartedExamsRead`. Returns whether
+ * a read has finished, even by failing.
+ */
 export function useStartExamsRead(username: string) {
-  useExamsRead(username, { refetchOnMount: 'always', notifyOnChangeProps: [] });
+  return useExamsRead(username, { refetchOnMount: 'always', notifyOnChangeProps: ['isFetched'] }).isFetched;
 }
 
 /** For content inside a page that calls `useStartExamsRead`. It reads again only when the page's read failed. */
@@ -77,7 +80,7 @@ export function writeUnconfirmed(error: Error | null): error is Error {
 }
 
 /** The answer to a change carries the exams after it, so at most Today's queue is read again. */
-function useExamWrite<Input>(
+export function useExamWrite<Input>(
   username: string,
   { write, wentThrough, reordersQueue, onDone, onChangedElsewhere }: ExamWrite<Input>,
 ) {
@@ -142,7 +145,7 @@ export function useRemoveExam(username: string, onRemoved: () => void) {
 }
 
 type ResultInput = Readonly<{ id: string; draft: ExamResultDraft }>;
-type ResultWriteCallbacks = Readonly<{ onDone?: () => void; onChangedElsewhere?: () => void }>;
+export type ResultWriteCallbacks = Readonly<{ onDone?: () => void; onChangedElsewhere?: () => void }>;
 
 export function useSaveExamResult(username: string, { onDone, onChangedElsewhere }: ResultWriteCallbacks) {
   return useExamWrite(username, {

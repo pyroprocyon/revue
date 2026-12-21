@@ -25,12 +25,14 @@ export function TodayPage() {
   const [pausedTopic] = useState(() => pausedReview(username));
   const [justRead] = useState(() => navigationType === 'PUSH' && routeState(location).todayJustRead === true);
   const { query, overview, loading, signedOut } = useTodayOverview(pausedTopic, justRead);
-  useStartExamsRead(username);
+  const examsRead = useStartExamsRead(username);
   const view = useTodayOverviewModule();
-  const waiting = overview ? view === undefined : loading;
+  // The queue leaves out paused cards, so only the exams' deck list tells a first visit from one with every deck paused.
+  const awaitsDeckList = overview?.totalCards === 0 && !examsRead;
+  const waiting = overview ? view === undefined || awaitsDeckList : loading;
   const showLoading = useFirstLoadNotice(waiting);
   if (signedOut) return <SessionExpiredRedirect returnTo={TODAY_PATH} />;
-  if (overview && view) {
+  if (overview && view && !awaitsDeckList) {
     if ('error' in view) throw view.error;
     const TodayOverview = view.component;
     return (

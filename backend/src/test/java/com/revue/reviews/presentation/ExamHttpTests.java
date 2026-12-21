@@ -882,7 +882,8 @@ class ExamHttpTests {
         for (var request : List.of(
             result(exam, "{\"feel\":\"WELL\"}"),
             delete(EXAMS + "/" + exam + "/result"),
-            put(EXAMS + "/" + exam + "/ask-later"))) {
+            put(EXAMS + "/" + exam + "/ask-later"),
+            pause(exam))) {
             assertRefused(learner.send(request), 409, "EXAM_CHANGED");
         }
         assertThat(learner.exams().at("/exams/0/result").isNull()).isTrue();
@@ -1067,7 +1068,8 @@ class ExamHttpTests {
         for (var request : List.of(
             result(exam, "{\"feel\":\"BADLY\"}"),
             delete(EXAMS + "/" + exam + "/result"),
-            put(EXAMS + "/" + exam + "/ask-later"))) {
+            put(EXAMS + "/" + exam + "/ask-later"),
+            pause(exam))) {
             assertRefused(other.send(request), 409, "EXAM_CHANGED");
         }
         assertThat(owner.exams()).isEqualTo(saved);
@@ -1082,6 +1084,88 @@ class ExamHttpTests {
         owner.askLater(exam);
         owner.send(delete(EXAMS + "/" + exam + "/result"));
         assertThat(owner.schedules()).isEqualTo(schedules);
+    }
+
+    @Test
+    void pausesOnlyTheChosenDecksAndRemembersTheAnswer(CapturedOutput output) throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 1);
+        String kept = learner.deck("Genetics", 1);
+        String reviewer = learner.savedReviewer(1);
+        UUID exam = learner.pastExam(1, deck, kept, reviewer);
+        for (String topic : List.of(deck, kept, reviewer)) {
+            learner.makeDue(topic, 1, TODAY);
+        }
+        final var schedules = learner.schedules();
+        assertThat(learner.exams().at("/exams/0/pauseAnswered").asBoolean()).isFalse();
+
+        var paused = body(learner.send(pause(exam, deck, reviewer)));
+        assertThat(paused.at("/exams/0/pauseAnswered").asBoolean()).isTrue();
+        assertThat(pausedDecks(paused)).containsExactly(deck, reviewer);
+        assertThat(dueTopics(learner.queue())).containsExactly("Genetics: 1, null");
+        assertThat(learner.schedules()).isEqualTo(schedules);
+
+        String saved = learner.examRow(exam);
+        assertThat(body(learner.send(pause(exam, deck, reviewer)))).isEqualTo(paused);
+        assertThat(learner.examRow(exam)).isEqualTo(saved);
+        assertThat(pausedDecks(body(learner.send(pause(exam, kept))))).containsExactly(deck, kept, reviewer);
+
+        var answers = StructuredEvents.named(output, "exam.pause_answered");
+        assertThat(answers).singleElement().satisfies(event -> {
+            assertThat(event.at("/entity/id").asString()).isEqualTo(exam.toString());
+            assertThat(event.at("/actor/id").asString()).isEqualTo(learner.id.toString());
+            assertThat(event.at("/state/to").asString()).isEqualTo("answered");
+        });
+        assertThat(StructuredEvents.named(output, "deck.archived")).hasSize(2);
+        assertThat(StructuredEvents.named(output, "library.set_reviews_paused")).hasSize(1);
+    }
+
+    @Test
+    void keepingEveryDeckIsRememberedUntilTheExamMoves() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 1);
+        UUID exam = learner.pastExam(1, deck);
+        var kept = body(learner.send(pause(exam)));
+        assertThat(kept.at("/exams/0/pauseAnswered").asBoolean()).isTrue();
+        assertThat(pausedDecks(kept)).isEmpty();
+
+        String date = kept.at("/exams/0/date").asString();
+        assertThat(learner.save(exam, "Renamed", date, "EXAM", deck).at("/exams/0/pauseAnswered").asBoolean()).isTrue();
+        assertThat(learner.save(exam, "Renamed", TODAY, "EXAM", deck).at("/exams/0/pauseAnswered").asBoolean())
+            .isFalse();
+    }
+
+    @Test
+    void oneDeckThatCannotBePausedLeavesEveryDeckActive() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 1);
+        String deleted = learner.deck("Genetics", 1);
+        String outside = learner.deck("Chemistry", 1);
+        UUID exam = learner.pastExam(1, deck, deleted);
+        learner.deleteDeck(deleted, "Genetics");
+        final var before = learner.exams();
+        for (String unavailable : List.of(deleted, outside, "deck-0", "Cell Biology")) {
+            assertRefused(learner.send(pause(exam, deck, unavailable)), 409, "DECK_UNAVAILABLE");
+        }
+        assertRefused(learner.send(pause(exam, deck, deck)), 422, "INVALID_EXAM");
+        assertRefused(
+            learner.send(put(EXAMS + "/" + exam + "/paused-decks").contentType("application/json").content("{}")),
+            422,
+            "INVALID_EXAM");
+        assertThat(learner.exams()).isEqualTo(before);
+    }
+
+    private MockHttpServletRequestBuilder pause(UUID exam, String... decks) {
+        return put(EXAMS + "/" + exam + "/paused-decks").contentType("application/json")
+            .content(json.writeValueAsString(Map.of("decks", List.of(decks))));
+    }
+
+    private static List<String> pausedDecks(JsonNode exams) {
+        return exams.get("choices")
+            .valueStream()
+            .filter(choice -> choice.get("paused").asBoolean())
+            .map(choice -> choice.get("id").asString())
+            .toList();
     }
 
     private static MockHttpServletRequestBuilder result(UUID exam, String body) {
@@ -1195,8 +1279,12 @@ class ExamHttpTests {
 
         /** Saves an exam, then moves its date back, because the API refuses a new exam in the past. */
         UUID pastExam(int daysAgo) throws Exception {
+            return pastExam(daysAgo, deck("Cell Biology", 1));
+        }
+
+        UUID pastExam(int daysAgo, String... covers) throws Exception {
             UUID exam = UUID.randomUUID();
-            save(exam, "Past midterm", TODAY, "EXAM", deck("Cell Biology", 1));
+            save(exam, "Past midterm", TODAY, "EXAM", covers);
             jdbc.update(
                 "update exam_dates set exam_date = ? where user_id = ? and id = ?",
                 LocalDate.parse(TODAY).minusDays(daysAgo),

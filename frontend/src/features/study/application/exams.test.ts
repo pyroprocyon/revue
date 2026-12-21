@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   asksAgain,
+  decksToPause,
   draftOf,
+  examToPauseFor,
   nearestExamDay,
   readScore,
   todayExamPrompt,
@@ -209,5 +211,87 @@ describe('a typed score', () => {
       field: 'score',
       message: 'Enter a percent from 0 to 100.',
     });
+  });
+});
+
+describe('the decks to pause after an exam', () => {
+  const deck = (id: string, more = {}) => ({
+    id,
+    title: id,
+    savedReviewer: false,
+    paused: false,
+    hasCards: true,
+    ...more,
+  });
+  const result: ExamResult = {
+    feel: 'WELL',
+    score: null,
+    total: null,
+    scoreKind: null,
+    savedOn: '2026-12-16',
+    studyDays: null,
+  };
+  const past = (name: string, daysLeft: number, more: Partial<Exam> = {}): Exam => ({
+    ...exam(name, `2026-12-${17 + daysLeft}`, daysLeft, 'EXAM'),
+    result,
+    askAfter: '2026-12-30',
+    pauseAnswered: false,
+    ...more,
+  });
+  const withExams = (...exams: Exam[]): ExamOverview => ({ ...overview, exams, choices: [deck('deck-1')] });
+  const asksFor = (...exams: Exam[]) => {
+    const saved = withExams(...exams);
+    return examToPauseFor(saved, todayExamPrompt(saved))?.name;
+  };
+
+  it('leaves out paused, empty and deleted decks, and the ones a later quiz or exam covers', () => {
+    const midterm = past('Midterm', -1, { covers: ['deck-1', 'deck-2', 'deck-3', 'deck-4', 'deck-5', 'deleted'] });
+    const quiz = { ...exam('Quiz', '2026-12-17', 0, 'QUIZ'), covers: ['deck-2'] };
+    const finals = { ...exam('Finals', '2026-12-30', 13, 'EXAM'), covers: ['deck-3', 'deck-6'] };
+    const unrelated = { ...exam('Other', '2026-12-30', 13, 'EXAM'), covers: ['deck-4', 'deck-6'] };
+    const choices = [
+      deck('deck-1'),
+      deck('deck-2'),
+      deck('deck-3'),
+      deck('deck-4', { paused: true }),
+      deck('deck-5', { hasCards: false }),
+      deck('deck-6'),
+    ];
+    const { offered, staying, stayingFor } = decksToPause(
+      { ...overview, exams: [midterm, quiz, finals, unrelated], choices },
+      midterm,
+    );
+    expect(offered.map(({ id }) => id)).toEqual(['deck-1']);
+    expect(staying.map(({ id }) => id)).toEqual(['deck-2', 'deck-3']);
+    expect(stayingFor.map(({ name }) => name)).toEqual(['Quiz', 'Finals']);
+  });
+
+  it('asks about an answered exam for seven days, the oldest one first', () => {
+    expect(asksFor(past('Older', -7), past('Newer', -1))).toBe('Older');
+    expect(asksFor(past('Too old', -8))).toBeUndefined();
+    expect(asksFor(past('Quiz', -1, { type: 'QUIZ' }))).toBeUndefined();
+    expect(asksFor(past('Answered', -1, { pauseAnswered: true }))).toBeUndefined();
+    expect(asksFor(past('Old server', -1, { pauseAnswered: undefined }))).toBeUndefined();
+    expect(asksFor(past('Still needed', -1), exam('Finals', '2026-12-30', 13, 'EXAM'))).toBeUndefined();
+  });
+
+  it('waits until no other past test has a question', () => {
+    expect(asksFor(past('Midterm', -2), past('No result', -1, { result: null, askAfter: null }))).toBeUndefined();
+    expect(asksFor(past('Score out', -4, { askAfter: null }))).toBeUndefined();
+    const oneLeft = withExams(past('No result', -2, { result: null, askAfter: null }), past('Just answered', -1));
+    const prompt = todayExamPrompt(oneLeft, { id: 'Just answered', saving: false });
+    expect(examToPauseFor(oneLeft, prompt)).toBeNull();
+  });
+
+  it('leaves out an exam whose question was hidden without an answer', () => {
+    expect(asksFor(past('Hidden', -1, { result: null }))).toBeUndefined();
+  });
+
+  it('asks about the exam just answered first, once its answer is saved', () => {
+    const saved = withExams(past('Older', -3), past('Newer', -1));
+    const after = (saving: boolean) => examToPauseFor(saved, todayExamPrompt(saved, { id: 'Newer', saving }))?.name;
+    expect(after(false)).toBe('Newer');
+    const unsaved = withExams(past('Newer', -1, { result: null }));
+    expect(examToPauseFor(unsaved, todayExamPrompt(unsaved, { id: 'Newer', saving: true }))).toBeNull();
   });
 });

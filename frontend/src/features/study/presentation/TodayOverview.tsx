@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type CSSProperties } from 'react';
-import { CalendarCheck, Check, Layers, PartyPopper } from 'lucide-react';
+import { CalendarCheck, Check, Layers, PartyPopper, Pause } from 'lucide-react';
 import { Link } from 'react-router';
 import { ContinueReview } from './ContinueReview';
 import { useStartedExamsRead } from './ExamProvider';
@@ -10,7 +10,7 @@ import { TodayTopicList } from './TodayTopicList';
 import { upNextLabel } from './StudyHandoffParts';
 import { StudyEmptyStateContent } from './StudyEmptyStateContent';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
-import { showsExams } from '../application/exams';
+import { hasPausedCards, showsExams } from '../application/exams';
 import type { NewTopic, StudyDay, StudyQueue } from '../application/reviews';
 import type { useTodayOverview } from './ReviewProvider';
 import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
@@ -52,6 +52,8 @@ export function TodayOverview({
   const hasExams = exams !== undefined && showsExams(exams);
   // A learner with cards always gets an exam row, so the column waits for it instead of moving the main card.
   const fillsStatusColumn = showsStudyRhythm || hasExams || (examsLoading && overview.totalCards > 0);
+  const cardsPaused = exams !== undefined && hasPausedCards(exams);
+  const todayTopics = <TodayTopics queue={overview} cardsPaused={cardsPaused} />;
   return (
     <div className={`today-overview loading-reveal ${fillsStatusColumn ? 'today-overview-with-status' : ''}`}>
       <div ref={plan} tabIndex={-1} className="today-plan min-w-0 space-y-4 outline-none">
@@ -61,14 +63,14 @@ export function TodayOverview({
             onFinished={() => setFinished(true)}
             username={username}
             topic={pausedTopic}
-            fallback={<TodayTopics queue={overview} />}
+            fallback={todayTopics}
             otherReviews={otherDueTopics.length > 0 && <NextTopic topics={otherDueTopics} />}
             refreshProblem={refreshProblem}
             upNext={otherTopics.length > 0 && <TodayTopicList heading={upNextLabel} topics={otherTopics} />}
           />
         ) : (
           <>
-            <TodayTopics queue={overview} />
+            {todayTopics}
             {refreshProblem}
           </>
         )}
@@ -83,7 +85,9 @@ export function TodayOverview({
   );
 }
 
-function TodayTopics({ queue }: Readonly<{ queue: StudyQueue }>) {
+type TodayContentProps = Readonly<{ queue: StudyQueue; cardsPaused: boolean }>;
+
+function TodayTopics({ queue, cardsPaused }: TodayContentProps) {
   const { topics = [], newTopics = [] } = queue;
   if (topics.length > 0) return <NextTopic topics={[...topics, ...newTopics]} />;
   const canStartNewCards = queue.newCards > 0;
@@ -100,7 +104,7 @@ function TodayTopics({ queue }: Readonly<{ queue: StudyQueue }>) {
   if (newTopics.length > 0) return <NextTopic topics={newTopics} />;
   return (
     <div className={statusPanel}>
-      <TodayContent queue={queue} />
+      <TodayContent queue={queue} cardsPaused={cardsPaused} />
     </div>
   );
 }
@@ -245,7 +249,8 @@ function TopicDetail({ topic }: Readonly<{ topic: TodayTopic }>) {
   );
 }
 
-function TodayContent({ queue }: Readonly<{ queue: StudyQueue }>) {
+function TodayContent({ queue, cardsPaused }: TodayContentProps) {
+  if (queue.totalCards === 0 && cardsPaused) return <AllCardsPaused />;
   const empty = queue.totalCards === 0;
   const unavailable = !empty && queue.availableCards === 0;
   const Icon = empty || unavailable ? Layers : CalendarCheck;
@@ -266,6 +271,21 @@ function TodayContent({ queue }: Readonly<{ queue: StudyQueue }>) {
           Open Library
         </Link>
       )}
+    </>
+  );
+}
+
+function AllCardsPaused() {
+  return (
+    <>
+      <StudyEmptyStateContent
+        icon={Pause}
+        title="Your cards are paused"
+        description="Resume a deck or saved reviewer in Library to review its cards here."
+      />
+      <Link to={LIBRARY_PATH} className={`${indigoGlassButton} mt-6`}>
+        Open Library
+      </Link>
     </>
   );
 }

@@ -55,6 +55,11 @@ public class ExamController {
         return exams.askLater(id);
     }
 
+    @PutMapping("/api/v1/me/exams/{id}/paused-decks")
+    ExamService.Exams pauseDecks(@PathVariable UUID id, @RequestBody ExamService.PauseDraft draft) {
+        return exams.pauseDecks(id, draft);
+    }
+
     @ExceptionHandler(ExamProblem.class)
     ResponseEntity<ProblemDetail> problem(ExamProblem problem) {
         HttpStatus status = switch (problem.kind()) {
