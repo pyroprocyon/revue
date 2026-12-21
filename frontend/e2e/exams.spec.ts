@@ -255,6 +255,85 @@ test.describe('phone exam result', () => {
   });
 });
 
+test('on a phone, a learner with dozens of tests finds an old one by name and keeps Add in reach', async ({
+  page,
+  pilot,
+}) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  const learner = await registerLearner(page, pilot.origin);
+  const deck = await addDeck(page, learner, 'Cell Biology', 1);
+  const subjects = ['Chemistry', 'Physics', 'Biology', 'History'];
+  for (let index = 0; index < 24; index++) {
+    const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+      headers: learner.headers,
+      data: {
+        name: `${subjects[index % 4]} quiz ${index + 1}`,
+        date: daysAfter(learner.today, index * 12),
+        type: 'QUIZ',
+        covers: [`deck-${deck}`],
+      },
+    });
+    await expect(saved).toBeOK();
+  }
+  pilot.moveExamBack(learner.headers['X-Revue-Learner'], 300);
+  const ahead = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+    headers: learner.headers,
+    data: { name: 'Biology finals', date: daysAfter(learner.today, 3), type: 'EXAM', covers: [`deck-${deck}`] },
+  });
+  await expect(ahead).toBeOK();
+  await page.goto('/today');
+
+  await page.getByRole('region', { name: 'Next exam' }).getByRole('button').click();
+  const list = page.getByRole('dialog', { name: 'Quizzes and exams' });
+  const add = list.getByRole('button', { name: 'Add a quiz or exam' });
+  await expect(list.getByRole('button', { name: 'Upcoming 1' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(add).toBeInViewport({ ratio: 1 });
+
+  await list.getByRole('button', { name: 'Past 24' }).click();
+  await expect(add).toBeInViewport({ ratio: 1 });
+  const close = list.getByRole('button', { name: 'Close' });
+  await list.getByRole('button', { name: /^Chemistry quiz 21\b/ }).scrollIntoViewIfNeeded();
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await expect(add).toBeInViewport({ ratio: 1 });
+  await list.getByRole('button', { name: /^Biology quiz 3\b/ }).click();
+  await page
+    .getByRole('dialog', { name: 'Biology quiz 3', exact: true })
+    .getByRole('button', { name: 'Close' })
+    .click();
+  await expect(list.getByRole('button', { name: /^Biology quiz 3\b/ })).toBeFocused();
+  await expect(list.getByRole('button', { name: /^Biology quiz 3\b/ })).toBeInViewport();
+
+  const top = (name: RegExp) =>
+    list.getByRole('button', { name }).evaluate((row) => Math.round(row.getBoundingClientRect().top));
+  await list.getByRole('button', { name: /^Biology quiz 11\b/ }).scrollIntoViewIfNeeded();
+  const topBeforeSearch = await top(/^Biology quiz 11\b/);
+  const openSearch = list.getByRole('button', { name: 'Search quizzes and exams' });
+  await openSearch.click();
+  const search = list.getByRole('searchbox', { name: 'Search quizzes and exams' });
+  await expect(search).toBeFocused();
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await search.fill('no such test');
+  await expect(list.getByRole('status')).toHaveText('No quizzes or exams match “no such test”.');
+  const sheetHeight = await list.evaluate((sheet: HTMLElement) => sheet.offsetHeight);
+  await search.fill('biology');
+  await expect(list.getByRole('status')).toHaveText('7 tests match');
+  await expect(list.getByRole('listitem').first()).toContainText('Biology finals');
+  await search.fill('chemistry');
+  await expect(list.getByRole('status')).toHaveText('6 tests match');
+  expect(await list.evaluate((sheet: HTMLElement) => sheet.offsetHeight)).toBe(sheetHeight);
+  await list.getByRole('button', { name: /^Chemistry quiz 1\b/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Chemistry quiz 1', exact: true });
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(list.getByRole('searchbox', { name: 'Search quizzes and exams' })).toHaveValue('chemistry');
+  await expect(list.getByRole('listitem')).toHaveCount(6);
+  await expect(add).toBeInViewport({ ratio: 1 });
+
+  await list.getByRole('button', { name: 'Cancel' }).click();
+  await expect(openSearch).toBeFocused();
+  await expect(list.getByRole('listitem')).toHaveCount(24);
+  expect(await top(/^Biology quiz 11\b/)).toBe(topBeforeSearch);
+});
+
 test('the four answers stay whole at 200% text on the smallest phone', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   const learner = await registerLearner(page, pilot.origin);

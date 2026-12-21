@@ -37,22 +37,22 @@ export function examNoun(type: ExamType | null) {
   return type === 'QUIZ' ? 'quiz' : 'exam';
 }
 
+/** Building a formatter for each row took about 90 ms of every letter typed in a search of 100 tests at 6x CPU. */
+function dateFormat(parts: Intl.DateTimeFormatOptions) {
+  const format = new Intl.DateTimeFormat('en', { ...parts, timeZone: REVIEW_TIME_ZONE });
+  return (date: string) => format.format(new Date(`${date}T00:00:00${REVIEW_TIME_ZONE_OFFSET}`));
+}
+
 const weekdayDate = { weekday: 'short', month: 'short', day: 'numeric' } as const;
 
-function dateText(date: string, parts: Intl.DateTimeFormatOptions) {
-  const day = new Date(`${date}T00:00:00${REVIEW_TIME_ZONE_OFFSET}`);
-  return new Intl.DateTimeFormat('en', { ...parts, timeZone: REVIEW_TIME_ZONE }).format(day);
-}
-
 /** "Mon, Dec 21" */
-function examDayText(date: string) {
-  return dateText(date, weekdayDate);
-}
+const examDayText = dateFormat(weekdayDate);
 
 /** "Mon, Dec 21, 2026" */
-export function examDayWithYearText(date: string) {
-  return dateText(date, { ...weekdayDate, year: 'numeric' });
-}
+export const examDayWithYearText = dateFormat({ ...weekdayDate, year: 'numeric' });
+
+/** "December 2026" */
+export const examMonthText = dateFormat({ month: 'long', year: 'numeric' });
 
 /** Names the year only when it isn't this one. */
 export function savedExamDayText(date: string, today: string) {
