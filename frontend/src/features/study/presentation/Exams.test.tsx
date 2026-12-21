@@ -102,6 +102,16 @@ function toggleDeck(title: string) {
   fireEvent.click(picker.getByRole('button', { name: 'Done' }));
 }
 
+/** Long enough away that the exams are read again. */
+async function returnToTheTab() {
+  await act(async () => {
+    vi.setSystemTime(Date.now() + 31_000);
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  focusManager.setFocused(undefined);
+}
+
 const isUnavailable = (button: HTMLElement) => button.getAttribute('aria-disabled') === 'true';
 
 describe('exams on Today', () => {
@@ -181,7 +191,7 @@ describe('exams on Today', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Quizzes and exams' }));
     expect(screen.getByRole('button', { name: /^Add a quiz or exam date/ })).toBeDefined();
     const list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
-    expect(list.getByRole('heading', { name: 'Past' })).toBeDefined();
+    expect(list.getByRole('heading', { name: 'November 2026' })).toBeDefined();
     expect(list.getByRole('button', { name: /^Physics quiz/ }).textContent).toBe('Physics quizMon, Nov 30 · Quiz');
   });
 
@@ -216,8 +226,8 @@ describe('exams on Today', () => {
     renderApp('/today');
 
     fireEvent.click(await screen.findByRole('button', { name: 'Quizzes and exams' }));
-    const past = within(await screen.findByRole('list', { name: 'Past' })).getAllByRole('button');
-    expect(past.map((row) => row.textContent?.match(/^(Older quiz|Physics exam|Physics quiz)/)?.[0])).toEqual([
+    const month = within(await screen.findByRole('list', { name: 'November 2026' })).getAllByRole('button');
+    expect(month.map((row) => row.textContent?.match(/^(Older quiz|Physics exam|Physics quiz)/)?.[0])).toEqual([
       'Physics exam',
       'Physics quiz',
       'Older quiz',
@@ -246,6 +256,254 @@ describe('exams on Today', () => {
 
     expect(await screen.findByRole('link', { name: /Start/ })).toBeDefined();
     expect(screen.queryByRole('button', { name: /^Add a quiz or exam date/ })).toBeNull();
+  });
+});
+
+function pastTests(count: number): Exam[] {
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(Date.UTC(2026, 10, 30 - index * 16)).toISOString().slice(0, 10);
+    const name = index % 2 === 0 ? `Chemistry quiz ${index}` : `Physics quiz ${index}`;
+    return { ...pastQuiz, id: `past-${index}`, name, date, daysLeft: -16 - index * 16, result: null, askAfter: null };
+  });
+}
+
+async function openList(opener: RegExp | string) {
+  fireEvent.click(await screen.findByRole('button', { name: opener }));
+  return within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
+}
+
+const rowNames = (list: ReturnType<typeof within>) =>
+  list.queryAllByRole('listitem').map((row: HTMLElement) => row.querySelector('.wrap-anywhere')?.textContent);
+
+describe('the exam list', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-16T01:00:00Z') });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('opens on the tests ahead, groups past tests by month, and keeps Add in reach in both', async () => {
+    api(overview([midterm, ...pastTests(3)]));
+    renderApp('/today');
+
+    let list = await openList(/^Biology midterm/);
+    expect(list.getByRole('button', { name: 'Upcoming 1' }).getAttribute('aria-pressed')).toBe('true');
+    expect(rowNames(list)).toEqual(['Biology midterm']);
+    expect(list.getByRole('button', { name: 'Add a quiz or exam' })).toBeDefined();
+
+    fireEvent.click(list.getByRole('button', { name: 'Past 3' }));
+    expect(list.getByRole('button', { name: 'Past 3' }).getAttribute('aria-pressed')).toBe('true');
+    expect(list.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
+      'November 2026',
+      'October 2026',
+    ]);
+    expect(within(list.getByRole('list', { name: 'November 2026' })).getAllByRole('listitem')).toHaveLength(2);
+    expect(rowNames(list)).toEqual(['Chemistry quiz 0', 'Physics quiz 1', 'Chemistry quiz 2']);
+    expect(list.queryByRole('searchbox')).toBeNull();
+
+    screen.getByRole('dialog', { name: 'Quizzes and exams' }).scrollTop = 300;
+    fireEvent.click(list.getByRole('button', { name: 'Add a quiz or exam' }));
+    const form = within(await screen.findByRole('dialog', { name: 'New quiz or exam' }));
+    fireEvent.click(form.getByRole('button', { name: 'Close' }));
+    list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
+    expect(list.getByRole('button', { name: 'Past 3' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('dialog', { name: 'Quizzes and exams' }).scrollTop).toBe(300);
+  });
+
+  it('searches every test, and keeps the search after a test is opened', async () => {
+    api(overview([midterm, ...pastTests(7)]));
+    renderApp('/today');
+
+    let list = await openList(/^Biology midterm/);
+    fireEvent.click(list.getByRole('button', { name: 'Past 7' }));
+    fireEvent.click(list.getByRole('button', { name: 'Search quizzes and exams' }));
+    expect(rowNames(list)).toHaveLength(7);
+    fireEvent.change(list.getByRole('searchbox', { name: 'Search quizzes and exams' }), {
+      target: { value: ' CHEM ' },
+    });
+    expect(list.getByRole('status').textContent).toBe('4 tests match');
+    expect(rowNames(list)).toEqual(['Chemistry quiz 0', 'Chemistry quiz 2', 'Chemistry quiz 4', 'Chemistry quiz 6']);
+    expect(list.queryByRole('button', { name: /^(Upcoming|Past) / })).toBeNull();
+
+    fireEvent.click(list.getByRole('button', { name: /^Chemistry quiz 2/ }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Chemistry quiz 2' }));
+    fireEvent.click(sheet.getByRole('button', { name: 'Close' }));
+    list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
+    const search = list.getByRole<HTMLInputElement>('searchbox', { name: 'Search quizzes and exams' });
+    expect(search.value).toBe(' CHEM ');
+    expect(rowNames(list)).toHaveLength(4);
+    expect(document.activeElement).toBe(list.getByRole('button', { name: /^Chemistry quiz 2/ }));
+
+    fireEvent.change(search, { target: { value: 'history' } });
+    expect(list.getByRole('status').textContent).toBe('No quizzes or exams match “history”.');
+    expect(rowNames(list)).toEqual([]);
+
+    search.focus();
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(search.value).toBe('');
+    expect(document.activeElement).toBe(search);
+    expect(rowNames(list)).toHaveLength(7);
+  });
+
+  it.each([
+    ['Cancel', (list: ReturnType<typeof within>) => fireEvent.click(list.getByRole('button', { name: 'Cancel' }))],
+    ['Back', () => fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }))],
+  ])('%s leaves the search where the list was before it', async (_, leave) => {
+    api(overview([midterm, ...pastTests(7)]));
+    renderApp('/today');
+
+    const list = await openList(/^Biology midterm/);
+    fireEvent.click(list.getByRole('button', { name: 'Past 7' }));
+    const area = screen.getByRole('dialog').querySelector('.exam-list-scroll')!;
+    area.scrollTop = 300;
+    fireEvent.click(list.getByRole('button', { name: 'Search quizzes and exams' }));
+    const search = list.getByRole('searchbox', { name: 'Search quizzes and exams' });
+    expect(document.activeElement).toBe(search);
+    expect(list.queryByRole('button', { name: 'Close' })).toBeNull();
+    fireEvent.change(search, { target: { value: 'chem' } });
+    expect(area.scrollTop).toBe(0);
+
+    leave(list);
+    expect(list.queryByRole('searchbox')).toBeNull();
+    expect(document.activeElement).toBe(list.getByRole('button', { name: 'Search quizzes and exams' }));
+    expect(area.scrollTop).toBe(300);
+    expect(rowNames(list)).toHaveLength(7);
+    expect(list.getByRole('button', { name: 'Close' })).toBeDefined();
+  });
+
+  it('finds tests on both sides of today, upcoming first, whichever part was open', async () => {
+    const later = { ...midterm, id: 'later', name: 'Chemistry finals' };
+    api(overview([midterm, later, ...pastTests(7)]));
+    renderApp('/today');
+
+    const list = await openList(/^Biology midterm/);
+    fireEvent.click(list.getByRole('button', { name: 'Search quizzes and exams' }));
+    fireEvent.change(list.getByRole('searchbox'), { target: { value: 'chemistry quiz 0' } });
+    expect(list.getByRole('status').textContent).toBe('1 test matches');
+    expect(list.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
+      'Past · November 2026',
+    ]);
+
+    fireEvent.change(list.getByRole('searchbox'), { target: { value: 'chem' } });
+    expect(list.getByRole('status').textContent).toBe('5 tests match');
+    expect(rowNames(list).slice(0, 2)).toEqual(['Chemistry finals', 'Chemistry quiz 0']);
+    expect(list.getAllByRole('heading', { level: 3 })[0].textContent).toMatch(/^Upcoming · /);
+  });
+
+  it.each([
+    [6, false],
+    [7, true],
+  ])('groups %i upcoming tests by month: %s', async (count, grouped) => {
+    api(overview(Array.from({ length: count }, (_, index) => ({ ...midterm, id: `ahead-${index}` }))));
+    renderApp('/today');
+
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Biology midterm/ }))[0]);
+    const list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
+    expect(list.queryAllByRole('heading', { level: 3 })).toHaveLength(grouped ? 1 : 0);
+    expect(rowNames(list)).toHaveLength(count);
+  });
+
+  it('stays open without the search when the browser closes it on a second Back', async () => {
+    api(overview([midterm, ...pastTests(7)]));
+    renderApp('/today');
+
+    const list = await openList(/^Biology midterm/);
+    fireEvent.click(list.getByRole('button', { name: 'Search quizzes and exams' }));
+    const sheet = screen.getByRole<HTMLDialogElement>('dialog');
+    fireEvent(sheet, new Event('cancel', { cancelable: false }));
+    sheet.close();
+    fireEvent(sheet, new Event('close'));
+
+    await waitFor(() => expect(sheet.open).toBe(true));
+    expect(list.queryByRole('searchbox')).toBeNull();
+    expect(rowNames(list)).toEqual(['Biology midterm']);
+  });
+
+  it('moves to the past tests when the last test ahead is over', async () => {
+    let exams = [midterm, ...pastTests(2)];
+    api(() => overview(exams));
+    renderApp('/today');
+
+    const list = await openList(/^Biology midterm/);
+    fireEvent.click(list.getByRole('button', { name: 'Past 2' }));
+    fireEvent.click(list.getByRole('button', { name: 'Upcoming 1' }));
+    exams = pastTests(2);
+    await returnToTheTab();
+    await waitFor(() => expect(rowNames(list)).toEqual(['Chemistry quiz 0', 'Physics quiz 1']));
+
+    exams = [];
+    await returnToTheTab();
+    await waitFor(() => expect(list.queryByRole('list')).toBeNull());
+    expect(list.getByRole('button', { name: 'Add a quiz or exam' })).toBeDefined();
+  });
+
+  it('keeps an open search when another device removes a test', async () => {
+    let exams = [midterm, ...pastTests(6)];
+    api(() => overview(exams));
+    renderApp('/today');
+
+    const list = await openList(/^Biology midterm/);
+    fireEvent.click(list.getByRole('button', { name: 'Search quizzes and exams' }));
+    const search = list.getByRole<HTMLInputElement>('searchbox');
+    fireEvent.change(search, { target: { value: 'physics' } });
+    exams = exams.slice(0, -1);
+    await returnToTheTab();
+
+    await waitFor(() => expect(list.getByRole('status').textContent).toBe('2 tests match'));
+    expect(search.value).toBe('physics');
+    expect(document.activeElement).toBe(search);
+    fireEvent.click(list.getByRole('button', { name: 'Cancel' }));
+    expect(document.activeElement).toBe(list.getByRole('button', { name: 'Close' }));
+  });
+
+  it('closes an empty search when the learner switches to Upcoming', async () => {
+    api(overview([midterm, ...pastTests(7)]));
+    renderApp('/today');
+
+    const list = await openList(/^Biology midterm/);
+    fireEvent.click(list.getByRole('button', { name: 'Past 7' }));
+    fireEvent.click(list.getByRole('button', { name: 'Search quizzes and exams' }));
+    fireEvent.click(list.getByRole('button', { name: 'Upcoming 1' }));
+    expect(list.queryByRole('searchbox')).toBeNull();
+    fireEvent.click(list.getByRole('button', { name: 'Past 7' }));
+    expect(list.queryByRole('searchbox')).toBeNull();
+  });
+
+  it.each([
+    [5, false],
+    [6, true],
+  ])('offers a search with one test ahead and %i past: %s', async (count, shown) => {
+    api(overview([midterm, ...pastTests(count)]));
+    renderApp('/today');
+
+    const list = await openList(/^Biology midterm/);
+    const offersSearch = () => list.queryByRole('button', { name: 'Search quizzes and exams' }) !== null;
+    expect(offersSearch()).toBe(shown);
+    fireEvent.click(list.getByRole('button', { name: `Past ${count}` }));
+    expect(offersSearch()).toBe(shown);
+  });
+
+  it('shows no switch before a test has passed', async () => {
+    api(overview([midterm]));
+    renderApp('/today');
+
+    const list = await openList(/^Biology midterm/);
+    expect(list.queryByRole('button', { name: /^Upcoming/ })).toBeNull();
+    expect(rowNames(list)).toEqual(['Biology midterm']);
+  });
+
+  it('shows only the past tests, by month, when none is ahead', async () => {
+    api(overview(pastTests(2)));
+    renderApp('/today');
+
+    const list = await openList('Quizzes and exams');
+    expect(list.queryByRole('button', { name: /^(Upcoming|Past)/ })).toBeNull();
+    expect(list.getByRole('heading', { name: 'November 2026' })).toBeDefined();
+    expect(rowNames(list)).toEqual(['Chemistry quiz 0', 'Physics quiz 1']);
+    expect(list.getByRole('button', { name: 'Add a quiz or exam' })).toBeDefined();
   });
 });
 
@@ -549,12 +807,6 @@ describe('the exam form', () => {
     fireEvent.change(search, { target: { value: 'o' } });
     expect(picker.getByText('Found 5 of 7 decks.')).toBeDefined();
 
-    const returnToTheTab = () =>
-      act(async () => {
-        vi.setSystemTime(Date.now() + 31_000);
-        focusManager.setFocused(false);
-        focusManager.setFocused(true);
-      });
     choices = manyChoices.slice(0, 6);
     await returnToTheTab();
     expect(await picker.findByText('Found 4 of 6 decks.')).toBeDefined();
@@ -567,7 +819,6 @@ describe('the exam form', () => {
     await returnToTheTab();
     expect(await form.findByRole('button', { name: 'Choose decks' })).toBeDefined();
     expect(screen.queryByRole('dialog', { name: 'Choose decks' })).toBeNull();
-    focusManager.setFocused(undefined);
   });
 
   it('names the first three chosen decks and counts the rest', async () => {

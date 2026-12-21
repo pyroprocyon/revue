@@ -51,6 +51,8 @@ const KEPT_VALUES: Record<string, string> = {
   'HeaderLinks.tsx text-[1.5rem]': 'The logo keeps its own size.',
   'HeaderLinks.tsx lg:text-[2.1875rem]': 'The logo keeps its own size.',
   'index.css font-size: 2.1875rem': 'The logo keeps its own size.',
+  'index.css font-size: min(var(--text-section), 0.5rem + 3.1vw)':
+    'The exam list title stays on one line beside two buttons on a 320 px phone.',
   'index.css width: 2.5rem': 'The logo keeps its own size.',
   'index.css height: 2.5rem': 'The logo keeps its own size.',
   'study-page.css font-size: 1.25rem': 'Sizes a drawn plus and minus sign, not text.',

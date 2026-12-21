@@ -1157,6 +1157,105 @@
   block-size: 44rem;
 }
 
+.deck-actions-dialog[data-action-view='exams']:is([open], .action-sheet-leaving) {
+  display: flex;
+  flex-direction: column;
+
+  /* Results change the list's length, so the sheet keeps one height while they do. A long list starts at that height. */
+  &:has([data-fills-sheet]) {
+    block-size: 100dvh;
+  }
+}
+
+.exam-list {
+  --exam-list-row-gap: 0.75rem;
+}
+
+/* On a 320-pixel phone the title stays on one line beside the search button and Close. */
+.exam-list-title {
+  font-size: min(var(--text-section), 0.5rem + 3.1vw);
+}
+
+/* The title and Close stay above a long list. The list reaches the sheet's edges, so focus outlines show in full. */
+.exam-list-scroll {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  scroll-padding-block: 2.5rem var(--pinned-actions-room, 0px);
+  margin-inline: calc(-1 * var(--spacing-compact-gutter));
+  margin-block-end: calc(-1 * var(--sheet-end-padding, var(--spacing-compact-gutter)));
+  padding: 0.25rem var(--spacing-compact-gutter) var(--sheet-end-padding, var(--spacing-compact-gutter));
+  border-block-start: 1px solid transparent;
+
+  &[data-fills-sheet] {
+    flex-grow: 1;
+  }
+
+  /* The search row takes the title's place, so the field sits where the buttons were. */
+  &:has(> .exam-list-search) {
+    margin-block-start: calc(-0.25rem - 1px);
+  }
+
+  &[data-scrolled]:not(:has(> .exam-list-search)) {
+    border-block-start-color: var(--color-line);
+  }
+
+  & > * {
+    flex: none;
+  }
+
+  & > .pinned-sheet-actions {
+    margin-block-start: auto;
+  }
+}
+
+/* Below 34rem of height, as with 200% text or a landscape phone, the search row and the month scroll with the tests. */
+.exam-list-search,
+.exam-list-month {
+  --stay-at: -0.25rem;
+  position: sticky;
+  inset-block-start: min(var(--stay-at), calc((100dvh - 34rem) * 100));
+  margin-inline: calc(-1 * var(--spacing-compact-gutter));
+  padding-inline: var(--spacing-compact-gutter);
+  background: var(--color-surface);
+}
+
+.exam-list-search {
+  z-index: calc(var(--layer-sticky) + 1);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  column-gap: 0.25rem;
+  margin-block: -0.25rem 0;
+  padding-block: 0.25rem var(--exam-list-row-gap);
+  border-block-end: 1px solid transparent;
+
+  [data-scrolled] > & {
+    border-block-end-color: var(--color-line);
+  }
+}
+
+.exam-list-month {
+  z-index: 1;
+  margin-block: -0.5rem 0;
+  padding-block: 0.5rem;
+
+  /* Under the search row: its field, the gap below it and its line. */
+  .exam-list-search ~ section > & {
+    --stay-at: calc(var(--spacing-target) + var(--exam-list-row-gap) + 1px);
+  }
+}
+
+/* Room for the search row when a test takes focus. On the list, this room also moved it at each arrow key in the field. */
+.exam-list-search ~ section [data-exam-id] {
+  scroll-margin-block-start: clamp(0px, calc((100dvh - 34rem) * 100), 3.5rem);
+}
+
 .deck-choices {
   margin-inline: calc(-1 * var(--spacing-compact-gutter));
   padding: 2px var(--spacing-compact-gutter) 0.75rem;
@@ -1204,11 +1303,12 @@
   background: var(--color-surface);
 }
 
-.deck-actions-dialog[data-action-view='decks']:not([data-keyboard-open]):has(.pinned-sheet-actions) {
+/* One short button stays pinned even at 200% text, where a long list would leave it out of reach. */
+.deck-actions-dialog:is([data-action-view='decks'], [data-action-view='exams']):not([data-keyboard-open]):has(.pinned-sheet-actions) {
   scroll-padding-block-end: var(--pinned-actions-room);
 }
 
-.deck-actions-dialog[data-action-view='decks'] .pinned-sheet-actions {
+.deck-actions-dialog:is([data-action-view='decks'], [data-action-view='exams']) .pinned-sheet-actions {
   inset-block-end: var(--pinned-at-edge);
 }
 
@@ -1276,7 +1376,7 @@
     block-size: 100dvh;
   }
 
-  .deck-actions-dialog[data-sheet-drag] :is(.bulk-selection-group, .deck-choices) {
+  .deck-actions-dialog[data-sheet-drag] :is(.bulk-selection-group, .deck-choices, .exam-list-scroll) {
     touch-action: pan-y;
     touch-action: pan-y pinch-zoom;
   }

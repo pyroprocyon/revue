@@ -92,7 +92,7 @@ export function TodayExams({
   );
   const [nearestExam, ...sameDay] = nextExams(exams);
   const openList = openOnClick({ kind: 'list' });
-  const addExam = canAddExam(overview) ? openOnClick({ kind: 'new', fromList: false }) : undefined;
+  const addExam = canAddExam(overview) ? openOnClick({ kind: 'new', back: null }) : undefined;
   const countdown = nearestExam && nearest && (
     <ExamCountdown
       exam={nearestExam}
