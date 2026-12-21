@@ -1163,7 +1163,16 @@
 
   /* Results change the list's length, so the sheet keeps one height while they do. A long list starts at that height. */
   &:has([data-fills-sheet]) {
-    block-size: 100dvh;
+    block-size: 44rem;
+
+    @media (width < 40rem) {
+      block-size: 100dvh;
+    }
+  }
+
+  @media (width >= 40rem) {
+    --spacing-compact-gutter: 1.5rem;
+    container: exam-list / inline-size;
   }
 }
 
@@ -1213,6 +1222,33 @@
   }
 }
 
+/* A desktop scrollbar takes its width from this end padding, so the tests and Add still line up with Close. */
+@media (width >= 40rem) {
+  .exam-list-scroll {
+    --end-padding: max(0px, 100% - 100cqi);
+    padding-inline-end: 0;
+
+    & > :not(section),
+    .action-group {
+      margin-inline-end: var(--end-padding);
+    }
+
+    & > :is(.exam-list-search, .pinned-sheet-actions) {
+      margin-inline-end: 0;
+      padding-inline-end: var(--end-padding);
+    }
+  }
+
+  .exam-list:not([data-fills-sheet]) > .pinned-sheet-actions {
+    margin-block-start: 1rem;
+  }
+
+  /* The wider side padding would make these corners sharper than in every other sheet. */
+  .exam-list .action-group {
+    --inset-padding: 1rem;
+  }
+}
+
 /* Below 34rem of height, as with 200% text or a landscape phone, the search row and the month scroll with the tests. */
 .exam-list-search,
 .exam-list-month {
@@ -1244,6 +1280,10 @@
   z-index: 1;
   margin-block: -0.5rem 0;
   padding-block: 0.5rem;
+
+  @media (width >= 40rem) {
+    margin-inline-end: 0;
+  }
 
   /* Under the search row: its field, the gap below it and its line. */
   .exam-list-search ~ section > & {

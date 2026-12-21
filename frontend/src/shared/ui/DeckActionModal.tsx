@@ -36,11 +36,11 @@ export function DeckActionModal({
   const keyboard = useSoftwareKeyboard(dialog);
   useFocusWithoutPageScroll(dialog);
   const paused = useContext(InteractionPausedContext);
-  const menuWidth = view === 'select' ? 'max-w-2xl' : 'max-w-[26rem]';
+  const width = view === 'select' || view === 'exams' ? 'max-w-2xl' : 'max-w-[26rem]';
   const frame =
     view === 'confirm'
       ? 'dialog-frame'
-      : `m-auto overflow-auto overscroll-contain rounded-card border border-line bg-surface p-compact-gutter text-ink shadow-floating backdrop:bg-scrim/25 ${menuWidth}`;
+      : `m-auto overflow-auto overscroll-contain rounded-card border border-line bg-surface p-compact-gutter text-ink shadow-floating backdrop:bg-scrim/25 ${width}`;
 
   useLayoutEffect(() => {
     const element = dialog.current;
