@@ -1469,7 +1469,15 @@
   padding: 1rem;
 
   &:has(.setting-switch-row, .setting-danger-row) {
-    padding-block: 0.75rem;
+    padding: 0;
+  }
+
+  /* The row fills its card, so hover, focus and press follow the card's corners. */
+  :is(.setting-switch-row, .setting-danger-row) {
+    min-block-size: calc(var(--spacing-target) + 1.5rem);
+    padding: 0.75rem 1rem;
+    border-radius: calc(var(--inset-radius) - 1px);
+    corner-shape: squircle;
   }
 }
 
@@ -1521,6 +1529,11 @@
   inline-size: 100%;
   min-block-size: var(--spacing-target);
   text-align: start;
+  --press-scale: 1;
+
+  @variant focus-visible {
+    @apply focus-ring-inset;
+  }
 }
 
 .setting-switch-row {

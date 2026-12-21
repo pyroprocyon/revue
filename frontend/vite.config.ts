@@ -39,10 +39,11 @@ function iconAddresses(): Plugin {
 // A returning learner can reuse this chunk across deploys that change only app code.
 const RARELY_CHANGING_LIBRARIES = /node_modules[\\/](preact|react-router|history|@tanstack)[\\/]/;
 const COMMON_ICONS =
-  /(?:[\\/]icons[\\/](?:plus|chevron-down|play|layers|layers-2|x|party-popper|chevron-left|chevron-right|arrow-right|book-open-text|check|link-2|search|lightbulb|circle-alert)\.mjs|[\\/]FlashcardsIcon\.ts)$/;
+  /[\\/]icons[\\/](?:plus|chevron-down|play|layers|layers-2|x|party-popper|chevron-left|chevron-right|arrow-right|book-open-text|check|link-2|search|lightbulb|circle-alert|clock|trash)\.mjs$/;
+const FLASHCARDS_ICON = /[\\/]FlashcardsIcon\.ts$/;
 const ICON_RUNTIME =
   /[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:createLucideIcon|Icon|context|shared[\\/]src[\\/](?:build|utils)[\\/][^\\/]+)\.mjs$/;
-const DECK_CONTROL_ICONS = /[\\/]icons[\\/](?:circle-pause|clock|ellipsis|pencil|target|trash)\.mjs$/;
+const DECK_CONTROL_ICONS = /[\\/]icons[\\/](?:circle-pause|ellipsis|pencil|target)\.mjs$/;
 const CARD_LIST_CONTROLS =
   /[\\/]catalog[\\/]presentation[\\/](?:ActionRows|CardBrowserParts|CardDeletionNotices|CardListTools|DeckToolbar|DeckSearch|DeckMoreMenu|DeckWriteProblem|DeferredCardActions|DeferredFocusPractice|PracticeEntry|cardBrowserLayout|rowSelection)\.tsx?$/;
 const CARD_LIST_LAYOUT_HOOKS =
@@ -52,8 +53,10 @@ const SAVED_REVIEWER_CONTROLS =
   /[\\/]src[\\/](?:features[\\/]catalog[\\/]presentation[\\/](?:RemoveSetAction|useSetReviewPause)|shared[\\/]ui[\\/]useStillMounted)\.tsx?$/;
 const CATALOG_STARTUP =
   /[\\/]src[\\/]features[\\/]catalog[\\/](?:application[\\/](?:decks|publicContent)\.ts|presentation[\\/]LibraryProvider\.tsx)$/;
+const NAVIGATION_HELPERS =
+  /[\\/]src[\\/]shared[\\/]navigation[\\/](?:learnerBrowserData|paths|publicSession|sessionChanges|signedInHint)\.tsx?$/;
 const APP_HELPERS =
-  /[\\/]src[\\/]shared[\\/](?:randomUuid|navigation[\\/](?:paths|publicSession|sessionChanges|signedInHint)|http[\\/](?:sameOriginRequest|collectionReadPaths|collectionStartup|publicReadPaths|publicStartup|appBuild)|product[\\/]studyRules)\.tsx?$/;
+  /[\\/]src[\\/]shared[\\/](?:randomUuid|http[\\/](?:sameOriginRequest|collectionReadPaths|collectionStartup|publicReadPaths|publicStartup|appBuild)|product[\\/]studyRules)\.tsx?$/;
 const SHARED_UI_HELPERS =
   /[\\/]src[\\/]shared[\\/]ui[\\/](?:BrandMark|buttonStyles|Disclosure|FocusRequestContext|IconButton|InlineConfirmation|InlineWarning|LayoutParts|openModalDialog|SearchField|SearchResultStatus|useActionFrame|useCloseWhenOutside|useFirstLoadNotice|useRepeatedTapGuard|useStillMounted)\.tsx?$/;
 const SHARED_UI_PATTERNS =
@@ -61,7 +64,8 @@ const SHARED_UI_PATTERNS =
 const KEYBOARD_UI =
   /[\\/]src[\\/]shared[\\/]ui[\\/](?:observeTouchPointer|textEntryField|useFocusWithoutPageScroll|useSoftwareKeyboard|useTouchFieldVisibility)\.ts$/;
 const STUDY_LAYOUT_PARTS = /[\\/]src[\\/]features[\\/]study[\\/]presentation[\\/]StudyCompletionPanel\.tsx$/;
-const FORM_FIELDS = /[\\/]src[\\/]shared[\\/]ui[\\/](?:FieldLayout|TextareaMirror|TextField)\.tsx$/;
+const FORM_FIELDS =
+  /[\\/]src[\\/]shared[\\/]ui[\\/](?:FieldLayout|SupportLink|TextareaMirror|TextField|useFirstInput)\.tsx?$/;
 
 // The iOS version in supported-browsers.json is the maintainer's decision, and Tailwind 4 needs Firefox 128 or newer.
 const BUILD_TARGET_NAMES: Partial<Record<string, string>> = { safari_ios: 'ios' };
@@ -98,6 +102,7 @@ export default defineConfig(({ command, mode }) => {
               {
                 name: 'app-helpers',
                 test: (id) =>
+                  NAVIGATION_HELPERS.test(id) ||
                   APP_HELPERS.test(id) ||
                   SHARED_UI_HELPERS.test(id) ||
                   SHARED_UI_PATTERNS.test(id) ||
@@ -105,6 +110,7 @@ export default defineConfig(({ command, mode }) => {
                   STUDY_LAYOUT_PARTS.test(id) ||
                   CATALOG_STARTUP.test(id) ||
                   COMMON_ICONS.test(id) ||
+                  FLASHCARDS_ICON.test(id) ||
                   ICON_RUNTIME.test(id),
                 includeDependenciesRecursively: false,
               },

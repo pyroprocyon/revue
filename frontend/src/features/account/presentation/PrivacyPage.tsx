@@ -20,7 +20,11 @@ export function PrivacyPage() {
         <p>If you remove a saved reviewer, your progress stays. You can pick it up again later.</p>
       </PolicySection>
       <PolicySection title="Fix or remove your data">
-        <p>Email us and we’ll help.</p>
+        <p>
+          To delete your account, open Account and choose Delete account. You have 7 days to sign in and change your
+          mind. After that, we erase your account and study data, usually within a day.
+        </p>
+        <p>If you can’t sign in or something needs fixing, email us and we’ll help.</p>
         <PolicyCrossLink to={`${TERMS_PATH}#help-and-corrections`}>Contact us</PolicyCrossLink>
       </PolicySection>
       <details className="group border-t border-line">
@@ -41,8 +45,12 @@ export function PrivacyPage() {
           </p>
           <p>If you email us, we get your email address and message so we can reply.</p>
           <p>
-            We keep your data while your account exists. If you ask us to remove it, we’ll tell you how long it takes
-            and whether copies stay in backups.
+            We keep your data while your account exists. After you delete it, backups can hold a copy for up to about 23
+            days from your request. If we have to restore a backup, a waiting deletion can take up to a week longer.
+          </p>
+          <p>
+            For 30 days after your account is gone, we keep a random account ID and the times of the deletion, so a
+            restored backup can’t bring your account back.
           </p>
           <p>This notice can change as Revue grows. The latest version is always on this page.</p>
         </div>

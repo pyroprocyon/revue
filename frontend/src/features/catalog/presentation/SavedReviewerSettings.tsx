@@ -80,7 +80,7 @@ export default function SavedReviewerSettings({
           locked={removal.state === 'removing'}
           onToggle={() => pause.mutateAsync(!paused).catch(() => undefined)}
         >
-          {pause.error && <ProblemMessage className="mt-2">{setReviewPauseProblem(pause.error)}</ProblemMessage>}
+          {pause.error && <ProblemMessage>{setReviewPauseProblem(pause.error)}</ProblemMessage>}
         </ReviewSettings>
         <SettingGroup>
           <fieldset disabled={pause.isPending} className="min-w-0">

@@ -14,7 +14,8 @@
     "signIn": "/sign-in",
     "join": "/join",
     "invite": "/i",
-    "register": "/register"
+    "register": "/register",
+    "accountDeletion": "/account-deletion"
   },
   "accountPages": {
     "today": "/today",

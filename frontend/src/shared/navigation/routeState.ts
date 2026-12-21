@@ -14,6 +14,9 @@ export type RouteState = {
   importedCards?: number;
   pastedText?: string;
   todayJustRead?: boolean;
+  deletionScheduledFor?: string;
+  deletionUnconfirmed?: boolean;
+  deletionUsername?: string;
 };
 
 export const OPENED_FROM_LIBRARY: RouteState = { fromLibrary: true };

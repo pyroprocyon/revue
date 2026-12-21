@@ -54,6 +54,9 @@ const { Page: RegisterPage } = deferredPage(() =>
 const SignInPage = deferredPublicPage(() =>
   import('../features/account/presentation/AccountForm').then(({ AccountForm }) => AccountForm),
 );
+const { Page: AccountDeletionPage } = deferredPage(() =>
+  import('../features/account/presentation/AccountDeletionPage').then(({ AccountDeletionPage }) => AccountDeletionPage),
+);
 const { Page: PrivacyPage } = deferredPage(() =>
   import('../features/account/presentation/PrivacyPage').then(({ PrivacyPage }) => PrivacyPage),
 );
@@ -82,6 +85,7 @@ export function PublicRoutes() {
             join: <JoinPage />,
             invite: <LegacyInviteRedirect />,
             register: <RegisterPage />,
+            accountDeletion: <AccountDeletionPage />,
           })}
         </Route>
         <Route path="*" element={<NotFoundPage />} />

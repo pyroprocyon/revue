@@ -136,9 +136,14 @@ export async function sameOriginLearnerRead(path: string, username: string, sign
 
 const outdatedPageRefusals = new WeakSet<Response>();
 
-function refusedForOutdatedPage(): Response {
+/** Shows the outdated-page notice, for a caller that knows its route is missing only on an older server. */
+export function reportOutdatedPage(): void {
   forgetCsrfToken();
   writeOutcomes.dispatchEvent(new Event('outdated'));
+}
+
+function refusedForOutdatedPage(): Response {
+  reportOutdatedPage();
   const refusal = new Response(null, { status: 403 });
   outdatedPageRefusals.add(refusal);
   return refusal;

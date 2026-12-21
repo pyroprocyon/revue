@@ -1,0 +1,15 @@
+export const DECK_UNDO_KEY = 'revue.deck-undo-window';
+
+export function pausedReviewKey(username: string) {
+  return `revue.paused-review.${username}`;
+}
+
+/** Removes what this browser remembers about one learner's study, for a learner who asked to delete their account. */
+export function forgetLearnerBrowserData(username: string) {
+  try {
+    localStorage.removeItem(pausedReviewKey(username));
+    sessionStorage.removeItem(DECK_UNDO_KEY);
+  } catch {
+    // With storage blocked, nothing was saved either.
+  }
+}

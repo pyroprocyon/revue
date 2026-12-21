@@ -30,6 +30,8 @@ type PilotApp = {
   retireTestSet: () => void;
   /** Moves a learner's exams back, because the API refuses a new exam in the past. */
   moveExamBack: (username: string, days: number) => void;
+  /** Ends a learner's seven days now. */
+  passDeletionDeadline: (username: string) => void;
   /** The stored practice log of one deck, in the order it was written. */
   practiceLog: (deckId: string) => string[];
 };
@@ -166,6 +168,9 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
             fixtureSql("update sets set retired_at = now() where set_key = :'set_key';", [
               `set_key=${saveableSets.retirement.key}`,
             ]);
+          },
+          passDeletionDeadline(username) {
+            fixtureSql("update users set purge_after = now() where username = :'username';", [`username=${username}`]);
           },
           moveExamBack(username, days) {
             fixtureSql(

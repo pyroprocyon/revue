@@ -1,3 +1,4 @@
+import { DECK_UNDO_KEY } from '../../../shared/navigation/learnerBrowserData';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 
 const hintChanges = new EventTarget();
@@ -6,8 +7,6 @@ export function onUndoHintChange(listener: () => void) {
   hintChanges.addEventListener('change', listener);
   return () => hintChanges.removeEventListener('change', listener);
 }
-
-const hintKey = 'revue.deck-undo-window';
 
 type UndoHint = {
   session: string;
@@ -19,7 +18,7 @@ type UndoHint = {
 export function readUndoHint(session: string): UndoHint {
   const empty: UndoHint = { session, expiresAt: 0, pending: {} };
   try {
-    const value = JSON.parse(sessionStorage.getItem(hintKey) ?? 'null') as UndoHint | null;
+    const value = JSON.parse(sessionStorage.getItem(DECK_UNDO_KEY) ?? 'null') as UndoHint | null;
     if (value?.session !== session) return empty;
     return { ...value, pending: value.pending ?? {} };
   } catch {
@@ -34,7 +33,7 @@ export function hasDeckUndoRecovery() {
 
 export function writeUndoHint(hint: UndoHint) {
   try {
-    sessionStorage.setItem(hintKey, JSON.stringify(hint));
+    sessionStorage.setItem(DECK_UNDO_KEY, JSON.stringify(hint));
   } catch {
     // Library can discover outstanding deletions from its normal server response.
   }

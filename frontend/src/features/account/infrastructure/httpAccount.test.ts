@@ -193,3 +193,114 @@ describe('session checks while the database wakes', () => {
     ]);
   });
 });
+
+describe('account deletion', () => {
+  const purgeAfter = '2026-12-28T08:12:00Z';
+
+  async function accountAnswering(...answers: (Response | Error)[]) {
+    const waiting = [...answers];
+    const fetcher = vi.fn(async (path: string, _init?: RequestInit) => {
+      if (path === '/api/v1/auth/csrf') return csrfAnswer();
+      const answer = waiting.shift();
+      if (answer instanceof Error || !answer) throw answer ?? new Error(`Unexpected request to ${path}`);
+      return answer;
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const { httpAccount } = await import('./httpAccount');
+    const { sessionSnapshot } = await import('../../../shared/navigation/sessionChanges');
+    const tokenReads = () => fetcher.mock.calls.filter(([path]) => path === '/api/v1/auth/csrf').length;
+    return { httpAccount, fetcher, sessionSnapshot, tokenReads };
+  }
+
+  const problem = (status: number, type: string) => Response.json({ type }, { status });
+
+  it('sends the password in the request body and reports the deadline and the ended session', async () => {
+    const { httpAccount, fetcher, sessionSnapshot } = await accountAnswering(
+      Response.json({ requestId: crypto.randomUUID(), purgeAfter }, { status: 202 }),
+    );
+    const before = sessionSnapshot();
+
+    await expect(httpAccount.requestDeletion(generatedPassword)).resolves.toEqual({ outcome: 'scheduled', purgeAfter });
+
+    const [path, init] = fetcher.mock.calls.at(-1)!;
+    expect(path).toBe('/api/v1/me/deletion');
+    expect(init?.body).toEqual(new URLSearchParams({ password: generatedPassword }));
+    expect(sessionSnapshot()).not.toBe(before);
+  });
+
+  it.each([
+    ['a wrong password', problem(400, '/problems/wrong-password'), 'wrong-password'],
+    ['another refusal', new Response(null, { status: 500 }), 'unconfirmed'],
+    ['a lost connection', new TypeError('Failed to fetch'), 'unconfirmed'],
+    ['an ended session', new Response(null, { status: 401 }), 'signed-out'],
+    ['a server without this route', new Response(null, { status: 404 }), 'outdated-page'],
+  ])('reports %s to the deletion form', async (_, answer, outcome) => {
+    const { httpAccount } = await accountAnswering(answer);
+    await expect(httpAccount.requestDeletion(generatedPassword)).resolves.toEqual({ outcome });
+  });
+
+  it('shows the outdated-page notice when the server has no deletion route', async () => {
+    const { httpAccount } = await accountAnswering(new Response(null, { status: 404 }));
+    const { onOutdatedPage } = await import('../../../shared/http/sameOriginRequest');
+    const outdated = vi.fn();
+    onOutdatedPage(outdated);
+
+    await httpAccount.requestDeletion(generatedPassword);
+
+    expect(outdated).toHaveBeenCalledOnce();
+  });
+
+  it('passes on how long to wait after too many tries', async () => {
+    const { httpAccount } = await accountAnswering(
+      new Response(null, { status: 429, headers: { 'Retry-After': '45' } }),
+    );
+    await expect(httpAccount.requestDeletion(generatedPassword)).resolves.toMatchObject({
+      outcome: 'rate-limited',
+      retryDeadline: { wall: expect.any(Number) },
+    });
+  });
+
+  it('starts over with a new form token when sign-in finds a waiting deletion', async () => {
+    const { httpAccount, sessionSnapshot, tokenReads } = await accountAnswering(
+      problem(409, '/problems/account-deletion-pending'),
+      Response.json({ username: 'student' }),
+    );
+    const { AccountDeletionPendingError } = await import('../application/account');
+    const before = sessionSnapshot();
+
+    await expect(httpAccount.signIn('student', generatedPassword)).rejects.toBeInstanceOf(AccountDeletionPendingError);
+    expect(sessionSnapshot()).not.toBe(before);
+
+    await expect(httpAccount.cancelDeletion()).resolves.toEqual({ outcome: 'kept', username: 'student' });
+    expect(tokenReads()).toBe(2);
+  });
+
+  it.each([
+    ['a suspended account', new Response(null, { status: 204 }), 'suspended'],
+    ['a passed deadline', problem(409, '/problems/deletion-deadline-passed'), 'deadline-passed'],
+    ['an ended recovery', problem(403, '/problems/deletion-recovery-required'), 'recovery-ended'],
+    ['a server problem', new Response(null, { status: 503 }), 'unconfirmed'],
+    ['a lost connection', new TypeError('Failed to fetch'), 'unconfirmed'],
+    ['an answer that stalls', answerWhoseBodyStalls(), 'unconfirmed'],
+  ])('reports %s when the learner keeps the account', async (_, answer, outcome) => {
+    const { httpAccount } = await accountAnswering(answer);
+    await expect(httpAccount.cancelDeletion()).resolves.toEqual({ outcome });
+  });
+
+  it('reads the deadline, and none without a recovery sign-in or on an older server', async () => {
+    const { httpAccount } = await accountAnswering(
+      Response.json({ purgeAfter }),
+      problem(409, '/problems/deletion-deadline-passed'),
+      new Response(null, { status: 403 }),
+      new Response(null, { status: 401 }),
+      new Response(null, { status: 500 }),
+      Response.json({ purgeAfter: 'soon' }),
+    );
+    await expect(httpAccount.deletionDeadline()).resolves.toEqual({ purgeAfter });
+    await expect(httpAccount.deletionDeadline()).resolves.toBe('passed');
+    await expect(httpAccount.deletionDeadline()).resolves.toBeNull();
+    await expect(httpAccount.deletionDeadline()).resolves.toBeNull();
+    await expect(httpAccount.deletionDeadline()).rejects.toThrow();
+    await expect(httpAccount.deletionDeadline()).rejects.toThrow();
+  });
+});

@@ -215,6 +215,7 @@ class AccountDeletionHttpTests {
 
             assertProblem(answer, 409, "/problems/deletion-deadline-passed");
         }
+        assertProblem(send(browser, get("/api/v1/auth/deletion")), 409, "/problems/deletion-deadline-passed");
         assertThat(journal(name)).containsExactly("SCHEDULED");
         assertThat(requestId(name)).isNotNull();
     }

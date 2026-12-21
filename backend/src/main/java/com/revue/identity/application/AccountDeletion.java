@@ -3,6 +3,7 @@ package com.revue.identity.application;
 import com.revue.identity.domain.DeletionRequest;
 import com.revue.identity.domain.PasswordPolicy;
 import com.revue.identity.domain.Username;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +18,7 @@ public class AccountDeletion {
     private final PasswordHasher hasher;
     private final AuthenticationAdmission admission;
     private final AccountSession session;
+    private final Clock clock;
 
     public AccountDeletion(
         AccountQueries accounts,
@@ -24,13 +26,15 @@ public class AccountDeletion {
         DeletionCommit deletion,
         PasswordHasher hasher,
         AuthenticationAdmission admission,
-        AccountSession session) {
+        AccountSession session,
+        Clock clock) {
         this.accounts = accounts;
         this.signedInAccount = signedInAccount;
         this.deletion = deletion;
         this.hasher = hasher;
         this.admission = admission;
         this.session = session;
+        this.clock = clock;
     }
 
     /** Schedules the deletion after a fresh password check and signs this browser out. */
@@ -57,12 +61,15 @@ public class AccountDeletion {
         }
     }
 
-    /** Returns the deletion this browser may cancel. */
+    /** Returns the deletion this browser may cancel, and refuses one past its deadline as the cancellation does. */
     public Pending pending() {
-        return session.deletionRecovery()
+        var waiting = session.deletionRecovery()
             .flatMap(recovery -> accounts.pendingDeletion(recovery.accountId(), recovery.credentialVersion()))
-            .map(deletionRequest -> new Pending(deletionRequest.purgeAfter()))
             .orElseThrow(DeletionCommit::recoveryEnded);
+        if (!clock.instant().isBefore(waiting.purgeAfter())) {
+            throw DeletionCommit.deadlinePassed();
+        }
+        return new Pending(waiting.purgeAfter());
     }
 
     /** Cancels the deletion and signs in, unless the account was also suspended. */

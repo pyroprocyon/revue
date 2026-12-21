@@ -10,11 +10,25 @@ export class SignupInviteRequiredError extends Error {}
 
 export class InviteCodeError extends Error {}
 
+/** The password was right, but the account is waiting to be deleted. This browser can now see or cancel the deletion. */
+export class AccountDeletionPendingError extends Error {}
+
 export class AccountRateLimitedError extends Error {
   constructor(readonly retryDeadline: AccountRetryDeadline | null) {
     super('Please wait a moment and try again.');
   }
 }
+
+export type DeletionRequestResult =
+  | { outcome: 'scheduled'; purgeAfter: string }
+  | { outcome: 'rate-limited'; retryDeadline: AccountRetryDeadline | null }
+  | { outcome: 'wrong-password' | 'signed-out' | 'session-changed' | 'outdated-page' | 'unconfirmed' };
+
+export type DeletionDeadline = { purgeAfter: string } | 'passed';
+
+export type DeletionCancelResult =
+  | { outcome: 'kept'; username: string }
+  | { outcome: 'suspended' | 'deadline-passed' | 'recovery-ended' | 'unconfirmed' };
 
 export interface AccountGateway {
   prepareWrite: (this: void) => void;
@@ -27,4 +41,8 @@ export interface AccountGateway {
   register: (input: Signup) => Promise<AccountProfile>;
   signIn: (username: string, password: string) => Promise<AccountProfile>;
   signOut: () => Promise<void>;
+  requestDeletion: (password: string) => Promise<DeletionRequestResult>;
+  /** The deadline this browser may see after a recovery sign-in, whether it passed, or null without a recovery. */
+  deletionDeadline: (signal?: AbortSignal) => Promise<DeletionDeadline | null>;
+  cancelDeletion: () => Promise<DeletionCancelResult>;
 }
