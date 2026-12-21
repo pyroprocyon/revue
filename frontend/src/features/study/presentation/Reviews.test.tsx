@@ -869,6 +869,22 @@ describe('saved daily study', () => {
     expect(screen.getByLabelText('Your answer (optional)')).toHaveProperty('value', '');
   });
 
+  it('fetches the form token once the cards show, so the first rating goes out without waiting for it', async () => {
+    const { fetcher } = api(ready);
+    const requests = (path: string) => fetcher.mock.calls.filter(([requested]) => requested === path).length;
+    renderApp('/review/set-1/start');
+    await screen.findByRole('button', { name: 'Show answer' });
+    await waitFor(() => expect(requests('/api/v1/auth/csrf')).toBe(1));
+    expect(requests('/api/v1/reviews/23')).toBe(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
+    await screen.findByRole('heading', { name: '1 card reviewed' });
+
+    expect(requests('/api/v1/reviews/23')).toBe(1);
+    expect(requests('/api/v1/auth/csrf')).toBe(1);
+  });
+
   it('starts a fresh batch on Continue while keeping the total confirmed reviews', async () => {
     const { fetcher } = api(ready);
     const respond = fetcher.getMockImplementation()!;
