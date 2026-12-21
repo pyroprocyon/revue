@@ -20,7 +20,9 @@ export function TermsPage() {
         <p>We may change Revue and these terms as it grows. If you keep using Revue after a change, you accept it.</p>
       </PolicySection>
       <PolicySection id="help-and-corrections" title="Help and corrections">
-        <p>Email us about a card mistake, account help or removal.</p>
+        <p>
+          Email us about a card mistake or account help. To delete your account, open Account and choose Delete account.
+        </p>
         <SupportLink className="inline-flex min-h-target max-w-full items-center wrap-anywhere" />
       </PolicySection>
     </PolicyPageLayout>

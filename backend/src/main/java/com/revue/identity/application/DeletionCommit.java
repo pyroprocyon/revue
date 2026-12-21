@@ -49,9 +49,7 @@ public class DeletionCommit {
             .orElseThrow(DeletionCommit::recoveryEnded);
         Instant now = databasePrecisionNow();
         if (account.purgeEligibleAt(now)) {
-            throw new AccountProblem(
-                AccountProblem.Kind.DELETION_DEADLINE_PASSED,
-                "The time to cancel has passed, so this account can’t be recovered.");
+            throw deadlinePassed();
         }
         Account restored = account.cancelDeletion(recovery.requestId(), recovery.credentialVersion(), now);
         store.saveCancelled(account, restored, now);
@@ -70,6 +68,12 @@ public class DeletionCommit {
         return new AccountProblem(
             AccountProblem.Kind.DELETION_RECOVERY_REQUIRED,
             "Sign in again to see or cancel your account deletion.");
+    }
+
+    static AccountProblem deadlinePassed() {
+        return new AccountProblem(
+            AccountProblem.Kind.DELETION_DEADLINE_PASSED,
+            "The time to cancel has passed, so this account can’t be recovered.");
     }
 
     // PostgreSQL keeps microseconds, so a finer time would show a different deadline now than when it is read back.

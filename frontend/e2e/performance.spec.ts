@@ -2,7 +2,7 @@ import { test, expect, openSignup, registrationHeaders, chooseFromMoreActions } 
 import { historyCards } from '../src/test/fixtures';
 import type { PublicSet } from '../src/features/catalog/application/publicContent';
 import { LAST_LEARNER_KEY, SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
-import { pausedReviewKey } from '../src/features/study/presentation/pausedReviewKey';
+import { pausedReviewKey } from '../src/shared/navigation/learnerBrowserData';
 
 test('Home starts without downloading the deck controls', async ({ page }) => {
   const scripts: string[] = [];

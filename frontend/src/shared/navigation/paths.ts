@@ -48,6 +48,7 @@ export function pathWithReturnTo(path: string, returnTo?: string | null): string
 
 export const REGISTER_PATH = browserRoutes.guestPages.register;
 export const JOIN_PATH = browserRoutes.guestPages.join;
+export const ACCOUNT_DELETION_PATH = browserRoutes.guestPages.accountDeletion;
 export const ACCOUNT_PATH = browserRoutes.accountPages.account;
 export const HELP_PATH = browserRoutes.publicPages.help;
 export const PRIVACY_PATH = browserRoutes.publicPages.privacy;

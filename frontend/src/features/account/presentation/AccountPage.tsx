@@ -5,6 +5,7 @@ import { useNavigate, useOutletContext } from 'react-router';
 import type { AccountProfile } from '../application/account';
 import { AppearanceSetting } from './AppearanceSetting';
 import { DailyNewCardSettings } from './DailyNewCardSettings';
+import { DeleteAccount } from './DeleteAccount';
 import { InstallRevue } from './InstallRevue';
 import { useAccountGateway } from './AccountProvider';
 import {
@@ -28,7 +29,8 @@ export function AccountPage() {
   const profile = useOutletContext<AccountProfile>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [question, setQuestion] = useState<'sign-out' | 'delete' | null>(null);
+  const confirming = question === 'sign-out';
   const trigger = useRef<HTMLButtonElement>(null);
   const stay = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
@@ -45,10 +47,17 @@ export function AccountPage() {
     }
   }, [confirming]);
 
+  // A request reports its result inside its own question, so the other question waits until it finishes.
+  function ask(next: 'sign-out' | 'delete') {
+    if (busy) return;
+    setError('');
+    setQuestion(next);
+  }
+
   function closeConfirmation() {
     if (busy) return;
     returnFocus.current = true;
-    setConfirming(false);
+    setQuestion(null);
   }
 
   function closeOnEscape(event: KeyboardEvent<HTMLButtonElement>) {
@@ -132,12 +141,10 @@ export function AccountPage() {
           <div className="flex justify-end px-2 py-1 sm:px-3">
             <button
               type="button"
-              className={`${textButton} ${signOutScrollMargin}`}
+              className={`${textButton} aria-disabled:text-muted ${signOutScrollMargin}`}
               ref={trigger}
-              onClick={() => {
-                setError('');
-                setConfirming(true);
-              }}
+              aria-disabled={busy}
+              onClick={() => ask('sign-out')}
             >
               <LogOut aria-hidden="true" className="size-4 shrink-0" />
               Sign out
@@ -146,6 +153,15 @@ export function AccountPage() {
         )}
       </div>
       <InstallRevue />
+      <DeleteAccount
+        key={`delete-${profile.username}`}
+        username={profile.username}
+        open={question === 'delete'}
+        busy={busy}
+        onBusyChange={setBusy}
+        onOpen={() => ask('delete')}
+        onClose={() => setQuestion(null)}
+      />
     </WorkspacePage>
   );
 }

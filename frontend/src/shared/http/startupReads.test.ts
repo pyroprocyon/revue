@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isPositiveLongId, isReviewTopic } from '../navigation/paths';
-import { pausedReviewKey } from '../../features/study/presentation/pausedReviewKey';
+import { pausedReviewKey } from '../navigation/learnerBrowserData';
 import { LAST_LEARNER_KEY, SESSION_REVISION_KEY, SIGNED_IN_HINT_KEY } from '../navigation/signedInHint';
 import {
   ACCOUNT_PROFILE_PATH,

@@ -1,45 +1,35 @@
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { FieldHint, FieldLayout } from '../../../shared/ui/FieldLayout';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
-import { useQueryClient } from '@tanstack/react-query';
-import { deckKeys, libraryKeys, pendingLoginKey, reviewKeys } from '../../../shared/cache/queryKeys';
-import { publicSessionKey, usePublicSession } from '../../../shared/navigation/publicSession';
-import { saveSignedInHint } from '../../../shared/navigation/signedInHint';
-import { Eye, EyeOff } from 'lucide-react';
+import { usePublicSession } from '../../../shared/navigation/publicSession';
+import { forgetLearnerBrowserData } from '../../../shared/navigation/learnerBrowserData';
+import type { RouteState } from '../../../shared/navigation/routeState';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { AccountRateLimitedError, SignupInviteRequiredError, type AccountRetryDeadline } from '../application/account';
+import {
+  AccountDeletionPendingError,
+  AccountRateLimitedError,
+  SignupInviteRequiredError,
+} from '../application/account';
 import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 import { useAccountGateway } from './AccountProvider';
-import { forgetConfirmedProfile } from './confirmedProfile';
+import { PasswordInput } from './PasswordInput';
+import { useOpenWorkspace } from './useOpenWorkspace';
+import { useRetryWait } from './useRetryWait';
 import { PolicyLinks } from '../../../shared/ui/PolicyLinks';
 import { HomeLink } from '../../../shared/ui/HeaderLinks';
 import { SupportLink } from '../../../shared/ui/SupportLink';
 import { FormLayout } from '../../../shared/ui/FormLayout';
 import { indigoGlassButton, textLink, textLinkTarget } from '../../../shared/ui/buttonStyles';
-import { JOIN_PATH, TODAY_PATH, pathWithReturnTo, signInPath } from '../../../shared/navigation/paths';
+import {
+  ACCOUNT_DELETION_PATH,
+  JOIN_PATH,
+  TODAY_PATH,
+  pathWithReturnTo,
+  signInPath,
+} from '../../../shared/navigation/paths';
 
 const PASSWORD_MISMATCH = 'Passwords don’t match.';
-
-const RETRY_UNITS = [
-  { name: 'day', milliseconds: 86_400_000 },
-  { name: 'hour', milliseconds: 3_600_000 },
-  { name: 'minute', milliseconds: 60_000 },
-];
-const RETRY_SECOND = { name: 'second', milliseconds: 1000 };
-
-function waitUntil(deadline: AccountRetryDeadline | null) {
-  if (deadline === null) return null;
-  const remainingMs = Math.min(deadline.elapsed - performance.now(), deadline.wall - Date.now());
-  if (remainingMs <= 0) return null;
-  const unit = RETRY_UNITS.find(({ milliseconds }) => remainingMs > 2 * milliseconds) ?? RETRY_SECOND;
-  const amount = Math.ceil(remainingMs / unit.milliseconds);
-  return {
-    deadline,
-    label: `${amount}\u00a0${unit.name}${amount === 1 ? '' : 's'}`,
-    updateAfterMs: Math.ceil(remainingMs - (amount - 1) * unit.milliseconds),
-  };
-}
 
 function submitButtonLabel(
   readyAction: string,
@@ -67,49 +57,26 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
   const checking = usePublicSession() === 'checking';
   const firstInput = useFirstInput(gateway.prepareWrite);
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
+  const openWorkspace = useOpenWorkspace();
   const [search] = useSearchParams();
   const returnPath = safeAccountReturnPath(search.get('returnTo'));
   const signInLink = signInPath(returnPath);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmation, setShowConfirmation] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | AccountRateLimitedError>('');
-  const [retryWait, setRetryWait] = useState<ReturnType<typeof waitUntil>>(null);
-  const retryDeadline = retryWait?.deadline ?? null;
+  const { waitLabel, startWait } = useRetryWait();
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (error) errorRef.current?.focus();
   }, [error]);
-  useEffect(() => {
-    if (retryDeadline === null) return;
-    let timer: number | undefined;
-    const updateCountdown = () => {
-      window.clearTimeout(timer);
-      const wait = waitUntil(retryDeadline);
-      setRetryWait(wait);
-      if (wait) timer = window.setTimeout(updateCountdown, wait.updateAfterMs);
-    };
-    document.addEventListener('visibilitychange', updateCountdown);
-    window.addEventListener('focus', updateCountdown);
-    window.addEventListener('pageshow', updateCountdown);
-    updateCountdown();
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', updateCountdown);
-      window.removeEventListener('focus', updateCountdown);
-      window.removeEventListener('pageshow', updateCountdown);
-    };
-  }, [retryDeadline]);
 
   const rateLimited = error instanceof AccountRateLimitedError;
   const idleAction = register ? 'Create account' : 'Sign in';
   const readyAction = rateLimited ? 'Try again' : idleAction;
-  const actionLabel = submitButtonLabel(readyAction, { busy, checking, waitLabel: retryWait?.label });
-  const submitDisabled = busy || checking || retryWait !== null;
+  const actionLabel = submitButtonLabel(readyAction, { busy, checking, waitLabel });
+  const submitDisabled = busy || checking || waitLabel !== undefined;
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -126,24 +93,23 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
         : await gateway.signIn(username, password);
       setPassword('');
       setPasswordConfirmation('');
-      await queryClient.cancelQueries({ queryKey: publicSessionKey, exact: true });
-      queryClient.removeQueries({ queryKey: libraryKeys.all });
-      queryClient.removeQueries({ queryKey: reviewKeys.all });
-      queryClient.removeQueries({ queryKey: deckKeys.all });
-      forgetConfirmedProfile(queryClient);
-      queryClient.setQueryData(pendingLoginKey, profile.username);
-      queryClient.setQueryData(publicSessionKey, true);
-      // Leaving this page can skip the public layout's own update, so save the hint here too.
-      saveSignedInHint(true);
-      await navigate(returnPath ?? TODAY_PATH, { replace: true });
+      await openWorkspace(profile.username, returnPath ?? TODAY_PATH);
     } catch (error_) {
       if (register && error_ instanceof SignupInviteRequiredError) {
         await navigate(pathWithReturnTo(JOIN_PATH, returnPath), { replace: true });
         return;
       }
+      if (error_ instanceof AccountDeletionPendingError) {
+        // The server ignores case and outer spaces in a username, so match the stored one.
+        const deletionUsername = username.trim().toLowerCase();
+        forgetLearnerBrowserData(deletionUsername);
+        const state: RouteState = { deletionUsername };
+        await navigate(ACCOUNT_DELETION_PATH, { replace: true, state });
+        return;
+      }
       if (error_ instanceof AccountRateLimitedError) {
         setError(error_);
-        setRetryWait(waitUntil(error_.retryDeadline));
+        startWait(error_.retryDeadline);
         return;
       }
       setPassword('');
@@ -162,7 +128,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
   const confirmationMismatch = error === PASSWORD_MISMATCH;
   const warning = error && (
     <ProblemMessage id="account-error" ref={errorRef} tabIndex={-1} className="rounded-inset focus-visible:focus-ring">
-      {rateLimited ? retryMessage(register, retryWait !== null) : error}
+      {rateLimited ? retryMessage(register, waitLabel !== undefined) : error}
     </ProblemMessage>
   );
 
@@ -203,29 +169,19 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
           )}
         </FieldLayout>
         <FieldLayout htmlFor={passwordId} label="Password">
-          <div className="relative mt-2">
-            <input
-              id={passwordId}
-              className="text-entry-field block pr-[calc(var(--spacing-target-fixed)+8px)]"
-              name="password"
-              type={showPassword ? 'text' : 'password'}
-              required
-              minLength={6}
-              autoComplete={register ? 'new-password' : 'current-password'}
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                clearPasswordMismatch();
-              }}
-              aria-describedby={register ? 'password-help' : undefined}
-            />
-            <PasswordVisibilityToggle
-              fieldId={passwordId}
-              label="password"
-              show={showPassword}
-              onToggle={() => setShowPassword(!showPassword)}
-            />
-          </div>
+          <PasswordInput
+            id={passwordId}
+            name="password"
+            required
+            minLength={6}
+            autoComplete={register ? 'new-password' : 'current-password'}
+            value={password}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              clearPasswordMismatch();
+            }}
+            aria-describedby={register ? 'password-help' : undefined}
+          />
           {register && (
             <FieldHint as="span" id="password-help" className="mt-1 block">
               6–64 characters. Spaces are welcome.
@@ -234,30 +190,21 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
         </FieldLayout>
         {register && (
           <FieldLayout htmlFor="confirm-password" label="Confirm password">
-            <div className="relative mt-2">
-              <input
-                id="confirm-password"
-                className="text-entry-field block pr-[calc(var(--spacing-target-fixed)+8px)]"
-                name="passwordConfirmation"
-                type={showConfirmation ? 'text' : 'password'}
-                autoComplete="new-password"
-                required
-                minLength={6}
-                value={passwordConfirmation}
-                onChange={(event) => {
-                  setPasswordConfirmation(event.target.value);
-                  clearPasswordMismatch();
-                }}
-                aria-invalid={confirmationMismatch || undefined}
-                aria-describedby={confirmationMismatch ? 'account-error' : undefined}
-              />
-              <PasswordVisibilityToggle
-                fieldId="confirm-password"
-                label="confirmation password"
-                show={showConfirmation}
-                onToggle={() => setShowConfirmation(!showConfirmation)}
-              />
-            </div>
+            <PasswordInput
+              id="confirm-password"
+              name="passwordConfirmation"
+              toggleName="confirmation password"
+              autoComplete="new-password"
+              required
+              minLength={6}
+              value={passwordConfirmation}
+              onChange={(event) => {
+                setPasswordConfirmation(event.target.value);
+                clearPasswordMismatch();
+              }}
+              aria-invalid={confirmationMismatch || undefined}
+              aria-describedby={confirmationMismatch ? 'account-error' : undefined}
+            />
             {confirmationMismatch && <div className="mt-3">{warning}</div>}
           </FieldLayout>
         )}
@@ -280,36 +227,5 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
         </div>
       )}
     </FormLayout>
-  );
-}
-
-function PasswordVisibilityToggle({
-  fieldId,
-  label,
-  show,
-  onToggle,
-}: Readonly<{
-  fieldId: string;
-  label: string;
-  show: boolean;
-  onToggle: () => void;
-}>) {
-  const action = show ? 'Hide' : 'Show';
-  const Icon = show ? EyeOff : Eye;
-  return (
-    <button
-      type="button"
-      aria-label={`${action} ${label}`}
-      aria-controls={fieldId}
-      onClick={onToggle}
-      className="group/visibility-toggle absolute inset-y-0 right-0 inline-flex min-h-target w-target-fixed items-center justify-center text-muted focus-visible:outline-none"
-    >
-      <span
-        aria-hidden="true"
-        className="grid size-[36px] place-items-center rounded-full group-hover/visibility-toggle:bg-ink/8 group-active/visibility-toggle:bg-ink/10 group-focus-visible/visibility-toggle:focus-ring"
-      >
-        <Icon size={20} />
-      </span>
-    </button>
   );
 }

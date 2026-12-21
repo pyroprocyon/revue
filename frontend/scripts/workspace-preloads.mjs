@@ -40,7 +40,7 @@ import {
   studyQueuePath,
 } from '../src/shared/http/collectionReadPaths.ts';
 import { SAVED_SET_LIMIT } from '../src/features/catalog/application/savedSetLimit.ts';
-import { pausedReviewKey } from '../src/features/study/presentation/pausedReviewKey.ts';
+import { pausedReviewKey } from '../src/shared/navigation/learnerBrowserData.ts';
 import { startCollectionReads } from '../src/shared/http/collectionStartup.ts';
 import { PUBLIC_SESSION_PATH, REVIEWER_PREVIEW_META, trialCardsPath } from '../src/shared/http/publicReadPaths.ts';
 import { startPublicReads } from '../src/shared/http/publicStartup.ts';

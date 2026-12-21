@@ -47,10 +47,20 @@ type DangerRowProps = {
   titleId: string;
   label: string;
   hint: string;
+  className?: string;
+  unavailable?: boolean;
   onClick: () => void;
 };
 
-export function SettingDangerRow({ ref, titleId, label, hint, onClick }: Readonly<DangerRowProps>) {
+export function SettingDangerRow({
+  ref,
+  titleId,
+  label,
+  hint,
+  className = '',
+  unavailable,
+  onClick,
+}: Readonly<DangerRowProps>) {
   const hintId = useId();
   return (
     <button
@@ -58,8 +68,9 @@ export function SettingDangerRow({ ref, titleId, label, hint, onClick }: Readonl
       type="button"
       aria-describedby={hintId}
       aria-labelledby={titleId}
-      className="setting-danger-row pressable"
-      onClick={onClick}
+      aria-disabled={unavailable}
+      className={`setting-danger-row pressable ${className}`}
+      onClick={unavailable ? undefined : onClick}
     >
       <Trash2 aria-hidden="true" className="size-6 shrink-0" />
       <span className="min-w-0">

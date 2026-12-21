@@ -332,6 +332,7 @@ class StaticServingTests {
             "/join",
             "/i",
             "/register",
+            "/account-deletion",
             "/privacy",
             "/terms",
             "/today",

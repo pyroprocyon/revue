@@ -1,5 +1,5 @@
 import { isReviewTopic } from '../../../shared/navigation/paths';
-import { pausedReviewKey } from './pausedReviewKey';
+import { pausedReviewKey } from '../../../shared/navigation/learnerBrowserData';
 
 /**
  * The learner's latest continuation in this open app. Browser storage can refuse a write, for example when it is

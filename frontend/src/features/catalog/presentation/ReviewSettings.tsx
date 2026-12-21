@@ -49,7 +49,7 @@ export function ReviewSettings({
           busy={busy}
           onChange={(next) => void toggle(next)}
         />
-        {children}
+        <div className="px-4 pt-1 pb-3 empty:hidden">{children}</div>
       </section>
     </SettingGroup>
   );

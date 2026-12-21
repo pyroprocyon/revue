@@ -53,7 +53,7 @@ export function InlineDeckDelete({ deck, deleting, deleteBlocked, problem, onOpe
 
   return (
     <SettingGroup>
-      <section aria-labelledby={titleId}>
+      <section aria-labelledby={titleId} className="scroll-mb-8">
         {target ? (
           <>
             <InlineConfirmationHeading
@@ -73,7 +73,7 @@ export function InlineDeckDelete({ deck, deleting, deleteBlocked, problem, onOpe
               }}
             >
               <div className="mb-3 empty:hidden">{problem}</div>
-              <InlineConfirmationActions className="scroll-mb-4" endAligned>
+              <InlineConfirmationActions className="scroll-mb-8" endAligned>
                 <FocusKeepingButton
                   ref={keep}
                   aria-describedby={warningId}

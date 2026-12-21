@@ -31,6 +31,15 @@ async function register(page: Page, name: string) {
   return result;
 }
 
+async function askToDelete(page: Page, password = PASSWORD) {
+  const trigger = page.getByRole('button', { name: /^Delete account/ });
+  const question = page.getByRole('region', { name: 'Delete account?' });
+  if (await trigger.isVisible()) await trigger.click();
+  await question.getByLabel('Password', { exact: true }).fill(password);
+  await question.getByRole('button', { name: 'Delete', exact: true }).click();
+  return question;
+}
+
 async function signIn(page: Page, name: string, password = PASSWORD) {
   await page.getByRole('textbox', { name: 'Username' }).fill(name);
   await page.getByLabel(/^Password/).fill(password);
@@ -227,6 +236,74 @@ test('inline sign-out stays open while pending and can be retried after an error
   await failed;
   await expect(prompt.getByRole('alert')).toContainText('Please try again.');
   await prompt.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test('a learner asks to delete their account, keeps it, asks again and misses the deadline @student-journey', async ({
+  page,
+  browser,
+  pilot,
+}) => {
+  const name = username();
+  await openSignup(page, pilot.signupUrl);
+  await register(page, name);
+  const otherDevice = await browser.newContext({ baseURL: pilot.origin });
+  const otherPage = await otherDevice.newPage();
+  await otherPage.goto('/sign-in');
+  await signIn(otherPage, name);
+
+  const question = await askToDelete(page, 'not-my-password');
+  await expect(question.getByRole('alert')).toHaveText('That password isn’t right.');
+  await expect(question.getByLabel('Password', { exact: true })).toBeFocused();
+  await askToDelete(page);
+  const scheduled = page.getByRole('heading', { name: 'Your account will be deleted' });
+  await expect(scheduled).toBeFocused();
+  await expect(page.getByText(/^Until \w{3}, \w{3}\s\d{1,2}, \d{1,2}:\d{2}\s[AP]M$/)).toBeVisible();
+  expect((await otherPage.request.get('/api/v1/me')).status()).toBe(401);
+  await otherDevice.close();
+  await page.reload();
+  await expect(scheduled).toBeVisible();
+
+  await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+  await signIn(page, name);
+  await expect(page.getByRole('heading', { name: 'Keep your account?' })).toBeFocused();
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  expect((await page.request.get('/api/v1/me')).status()).toBe(401);
+  await page.reload();
+  await page.getByRole('button', { name: 'Keep my account' }).click();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(page.getByText('You kept your account')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  await askToDelete(page);
+  await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+  await signIn(page, name);
+  await expect(page.getByRole('heading', { name: 'Keep your account?' })).toBeVisible();
+  pilot.passDeletionDeadline(name);
+  await page.getByRole('button', { name: 'Keep my account' }).click();
+  await expect(page.getByRole('heading', { name: 'This account can’t be kept' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'This account can’t be kept' })).toBeVisible();
+});
+
+test('a deletion request whose answer is lost asks the learner to sign in', async ({ page, pilot }) => {
+  await openSignup(page, pilot.signupUrl);
+  const name = username();
+  await register(page, name);
+  await page.route(
+    '**/api/v1/me/deletion',
+    async (route) => {
+      await route.fetch();
+      await route.abort('failed');
+    },
+    { times: 1 },
+  );
+  await askToDelete(page);
+  await expect(page.getByRole('heading', { name: 'Sign in to check your account' })).toBeVisible();
+  await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+  await signIn(page, name);
+  await expect(page.getByRole('heading', { name: 'Keep your account?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
 });
 
