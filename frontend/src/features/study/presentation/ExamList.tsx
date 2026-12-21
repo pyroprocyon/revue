@@ -180,7 +180,7 @@ export function ExamList({
           <ExamRows labelledBy={headingId} exams={shown} {...rows} />
         )}
         {canAddExam(overview) && (
-          <div className="pinned-sheet-actions grid">
+          <div className="pinned-sheet-actions grid sm:flex sm:justify-end">
             <button
               type="button"
               className={secondaryButton}
@@ -241,7 +241,7 @@ function ListSearch({
       />
       <button
         type="button"
-        className={`${textButton} -me-2`}
+        className={`${textButton} -me-2 sm:me-0`}
         data-deck-dialog-focus=""
         // Leaving the field closes the phone keyboard, and the list would move from under this tap.
         onPointerDown={(event) => event.preventDefault()}
@@ -264,7 +264,7 @@ function ListSwitch({
   return (
     <fieldset
       ref={frame}
-      className={`${segmentedControl} mb-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))]`}
+      className={`${segmentedControl} mb-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] sm:max-w-[22rem]`}
     >
       <legend className="sr-only">Show</legend>
       <SegmentedChoice className={switchChoice} selected={showing === 'upcoming'} onClick={() => onChange('upcoming')}>
@@ -333,14 +333,14 @@ function ExamRows({ labelledBy, exams, today, onOpen }: RowsProps & Readonly<{ l
               data-exam-id={exam.id}
               onClick={() => onOpen(exam)}
             >
-              <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+              <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 @min-[32rem]/exam-list:flex-nowrap @min-[32rem]/exam-list:gap-x-6">
                 <span className="grid min-w-0 gap-0.5">
                   <span className={`wrap-anywhere ${past ? 'text-muted' : ''}`}>{exam.name}</span>
                   <span className="text-label font-normal text-muted">{examDayAndTypeText(exam, today)}</span>
                 </span>
                 {hasResultSheet(exam) && <PastResult exam={exam} />}
                 {!past && (
-                  <span className="text-label font-normal text-muted">
+                  <span className="@min-[32rem]/exam-list:shrink-0 text-label font-normal text-muted">
                     <ExamDaysLeft daysLeft={exam.daysLeft} />
                   </span>
                 )}
@@ -355,6 +355,13 @@ function ExamRows({ labelledBy, exams, today, onOpen }: RowsProps & Readonly<{ l
 }
 
 function PastResult({ exam }: Readonly<{ exam: Exam }>) {
-  if (!exam.result) return <span className="text-label font-semibold text-accent">Add your result</span>;
-  return <span className="text-label font-normal text-ink tabular-nums">{examResultText(exam.result)}</span>;
+  if (!exam.result)
+    return (
+      <span className="@min-[32rem]/exam-list:shrink-0 text-label font-semibold text-accent">Add your result</span>
+    );
+  return (
+    <span className="@min-[32rem]/exam-list:shrink-0 text-label font-normal text-ink tabular-nums">
+      {examResultText(exam.result)}
+    </span>
+  );
 }

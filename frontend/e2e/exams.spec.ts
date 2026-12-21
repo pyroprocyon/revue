@@ -334,6 +334,60 @@ test('on a phone, a learner with dozens of tests finds an old one by name and ke
   expect(await top(/^Biology quiz 11\b/)).toBe(topBeforeSearch);
 });
 
+const withVisibleScrollbars = test.extend({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+
+withVisibleScrollbars(
+  'on a desktop, a long exam list stays shorter than the screen and in line beside its scrollbar',
+  async ({ page, pilot }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const learner = await registerLearner(page, pilot.origin);
+    const deck = await addDeck(page, learner, 'Cell Biology', 1);
+    for (let index = 0; index < 12; index++) {
+      const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+        headers: learner.headers,
+        data: {
+          name: `Pathophysiology and Clinical Correlation quiz ${index + 1}`,
+          date: daysAfter(learner.today, index),
+          type: 'QUIZ',
+          covers: [`deck-${deck}`],
+        },
+      });
+      await expect(saved).toBeOK();
+    }
+    await page.goto('/today');
+    await page.getByRole('region', { name: /^Next/ }).getByRole('button').click();
+    // Classic Windows scrollbars are 17 px wide, and Linux's are 2 px narrower.
+    await page.addStyleTag({ content: '.exam-list-scroll::-webkit-scrollbar { width: 17px; }' });
+    const list = page.getByRole('dialog', { name: 'Quizzes and exams' });
+    const box = async (part: Locator) => (await part.boundingBox())!;
+    const right = async (part: Locator) => {
+      const { x, width } = await box(part);
+      return Math.round(x + width);
+    };
+    const rows = list.getByRole('list').first();
+    const add = list.getByRole('button', { name: 'Add a quiz or exam' });
+
+    const area = list.locator('.exam-list-scroll');
+    expect(await area.evaluate((element: HTMLElement) => element.offsetWidth - element.clientWidth)).toBe(17);
+    const { width, height } = await box(list);
+    expect([width, height]).toEqual([672, 704]);
+    const closeRight = await right(list.getByRole('button', { name: 'Close' }));
+    expect([await right(rows), await right(add)]).toEqual([closeRight, closeRight]);
+
+    await list.getByRole('button', { name: 'Search quizzes and exams' }).click();
+    const search = list.getByRole('searchbox');
+    await search.fill('quiz');
+    await expect(list.getByRole('status')).toHaveText('12 tests match');
+    expect(await area.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+    expect([await right(rows), await right(add)]).toEqual([closeRight, closeRight]);
+
+    await search.fill('quiz 1');
+    await expect(list.getByRole('status')).toHaveText('4 tests match');
+    expect((await box(list)).height).toBe(height);
+    expect([await right(rows), await right(add)]).toEqual([closeRight, closeRight]);
+  },
+);
+
 test('the four answers stay whole at 200% text on the smallest phone', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   const learner = await registerLearner(page, pilot.origin);
