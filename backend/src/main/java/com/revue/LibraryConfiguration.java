@@ -8,15 +8,23 @@ import com.revue.identity.application.StudyDataErasure;
 import com.revue.reviews.application.LearnerAccess;
 import com.revue.reviews.application.LearnerStudyData;
 import com.revue.reviews.application.LibraryProblem;
+import com.revue.reviews.application.ReviewService;
 import com.revue.reviews.application.StudyDates;
+import com.revue.reviews.domain.MemoryModel;
+import com.revue.reviews.infrastructure.RatingWarmUp;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionOperations;
 
 /** Composes the identity-owned eligibility check with the reviews-owned learner port. */
 @Configuration(proxyBeanMethods = false)
 public class LibraryConfiguration {
+    private static final long NEW_ACCOUNT_CREDENTIAL_VERSION = 0;
+
     @Bean
     StudyDates studyDates(AccountStudyDates dates) {
         return dates::recordStudyDay;
@@ -53,5 +61,21 @@ public class LibraryConfiguration {
                 throw new LibraryProblem(LibraryProblem.Kind.UNAUTHENTICATED);
             }
         };
+    }
+
+    @Bean
+    @ConditionalOnBooleanProperty(name = "revue.rating.warm-up", matchIfMissing = true)
+    RatingWarmUp ratingWarmUp(
+        LoginCommit login,
+        ReviewService reviews,
+        MemoryModel memoryModel,
+        JdbcTemplate jdbc,
+        TransactionOperations transactions) {
+        return new RatingWarmUp(
+            learner -> login.confirm(learner, NEW_ACCOUNT_CREDENTIAL_VERSION).accountId(),
+            reviews,
+            memoryModel,
+            jdbc,
+            transactions);
     }
 }
