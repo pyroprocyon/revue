@@ -1,4 +1,4 @@
-@reference "../../../index.css";
+@reference "../../index.css";
 
 
 .help-directory-row {
@@ -38,25 +38,6 @@
 
 .help-directory-links > a + a::before {
   inset-inline: 3.625rem 0.75rem;
-}
-
-.help-install-card {
-  --help-install-padding: 0.5rem;
-  --help-install-edge: color-mix(in srgb, var(--color-accent) 18%, var(--color-surface));
-  padding: var(--help-install-padding);
-  border-color: var(--help-install-edge);
-  background: color-mix(in srgb, var(--color-accent-soft) 64%, var(--color-surface));
-}
-
-.help-install-card > :is(.help-directory-row, .help-install-steps) {
-  --inset-outer-radius: var(--radius-control);
-  --inset-padding: var(--help-install-padding);
-  @apply inset-radius;
-  border-radius: var(--inset-radius);
-}
-
-.help-install-steps {
-  border-color: var(--help-install-edge);
 }
 
 @container help (width < 16rem) {

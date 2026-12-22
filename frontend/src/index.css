@@ -1524,7 +1524,8 @@
 }
 
 .setting-switch-row,
-.setting-danger-row {
+.setting-danger-row,
+.setting-disclosure-row {
   display: flex;
   inline-size: 100%;
   min-block-size: var(--spacing-target);
@@ -1550,6 +1551,46 @@
   align-items: center;
   gap: 1rem;
   color: var(--color-destructive);
+}
+
+.setting-disclosure {
+  --setting-icon-size: 1.5rem;
+  --setting-row-gap: min(1rem, 16px);
+  scroll-margin-block-end: calc(var(--workspace-action-rail-base, 0.5rem) + 0.5rem);
+}
+
+.setting-disclosure-row {
+  align-items: center;
+  gap: var(--setting-row-gap);
+  padding: 0.5rem var(--account-divider-inset);
+  @apply list-row;
+}
+
+.setting-disclosure-content {
+  padding: 0 var(--account-divider-inset) var(--account-divider-inset);
+}
+
+.setting-disclosure-choice {
+  display: grid;
+  gap: 0.75rem;
+}
+
+@container (width < 12rem) {
+  .setting-disclosure {
+    --setting-row-gap: 4px;
+  }
+}
+
+@container (width >= 34rem) {
+  .setting-disclosure-content {
+    padding-inline-start: calc(var(--account-divider-inset) + var(--setting-icon-size) + var(--setting-row-gap));
+  }
+
+  .setting-disclosure-choice {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+    align-items: center;
+    gap: 1.25rem;
+  }
 }
 
 .setting-switch {

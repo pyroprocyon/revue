@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { LogOut, UserRound } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { useNavigate, useOutletContext } from 'react-router';
+import { useLocation, useNavigate, useOutletContext } from 'react-router';
 import type { AccountProfile } from '../application/account';
 import { AppearanceSetting } from './AppearanceSetting';
 import { DailyNewCardSettings } from './DailyNewCardSettings';
@@ -14,7 +14,7 @@ import {
   neutralGlassOutlineButton,
   textButton,
 } from '../../../shared/ui/buttonStyles';
-import { SIGN_IN_PATH } from '../../../shared/navigation/paths';
+import { DAILY_NEW_CARDS_ID, SIGN_IN_PATH } from '../../../shared/navigation/paths';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { InlineConfirmationActions, InlineConfirmationHeading } from '../../../shared/ui/InlineConfirmation';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
@@ -22,15 +22,20 @@ import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 const signOutScrollMargin = 'scroll-mb-24 sm:scroll-mb-4';
 const confirmationButton = `${signOutScrollMargin} ${pairedButton}`;
 
+type AccountItem = 'daily-new-cards' | 'appearance' | 'install' | 'sign-out' | 'delete';
+
 export function AccountPage() {
   const gateway = useAccountGateway();
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const queryClient = useQueryClient();
   const profile = useOutletContext<AccountProfile>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [question, setQuestion] = useState<'sign-out' | 'delete' | null>(null);
-  const confirming = question === 'sign-out';
+  const [openItem, setOpenItem] = useState<AccountItem | null>(
+    hash === `#${DAILY_NEW_CARDS_ID}` ? 'daily-new-cards' : null,
+  );
+  const confirming = openItem === 'sign-out';
   const trigger = useRef<HTMLButtonElement>(null);
   const stay = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
@@ -47,17 +52,22 @@ export function AccountPage() {
     }
   }, [confirming]);
 
-  // A request reports its result inside its own question, so the other question waits until it finishes.
-  function ask(next: 'sign-out' | 'delete') {
+  // A request reports its result inside its own question, so nothing else opens until it finishes.
+  function show(item: AccountItem | null) {
     if (busy) return;
     setError('');
-    setQuestion(next);
+    setOpenItem(item);
+  }
+
+  function settingRow(item: AccountItem) {
+    const open = openItem === item;
+    return { open, unavailable: busy, onPress: () => show(open ? null : item) };
   }
 
   function closeConfirmation() {
     if (busy) return;
     returnFocus.current = true;
-    setQuestion(null);
+    setOpenItem(null);
   }
 
   function closeOnEscape(event: KeyboardEvent<HTMLButtonElement>) {
@@ -83,21 +93,31 @@ export function AccountPage() {
 
   return (
     <WorkspacePage title="Your account" className="settings-page">
-      <div className="account-settings-group screen-enter rounded-card pearl-card">
-        <div className="p-4 sm:p-5">
-          <div className="flex min-w-0 flex-wrap items-center gap-3">
+      <div className="account-settings-group screen-enter @container rounded-card pearl-card">
+        <div className="flex flex-wrap items-center gap-3 p-4 sm:p-5">
+          <div className="flex min-w-[min(100%,9rem)] flex-auto flex-wrap items-center gap-3">
             <span className="grid size-13 shrink-0 place-items-center rounded-inset bg-accent-soft text-accent">
               <UserRound aria-hidden="true" className="size-6" />
             </span>
-            <dl className="min-w-0 flex-1 basis-24">
+            <dl className="min-w-0 flex-1 basis-20">
               <dt className="text-label text-muted">Username</dt>
               <dd className="text-section font-bold tracking-tight wrap-anywhere">{profile.username}</dd>
             </dl>
           </div>
+          {!confirming && (
+            <button
+              type="button"
+              className={`${textButton} -me-2 ms-auto aria-disabled:text-muted ${signOutScrollMargin}`}
+              ref={trigger}
+              aria-disabled={busy}
+              onClick={() => show('sign-out')}
+            >
+              <LogOut aria-hidden="true" className="size-4 shrink-0" />
+              Sign out
+            </button>
+          )}
         </div>
-        <DailyNewCardSettings key={profile.username} username={profile.username} />
-        <AppearanceSetting />
-        {confirming ? (
+        {confirming && (
           <section
             aria-labelledby="sign-out-title"
             aria-describedby="sign-out-description"
@@ -114,7 +134,7 @@ export function AccountPage() {
               You’ll need to sign in again to continue studying with this account.
             </InlineConfirmationHeading>
             {error && <ProblemMessage className="mt-3">{error}</ProblemMessage>}
-            <InlineConfirmationActions className="mt-4">
+            <InlineConfirmationActions className="mt-4 @min-[34rem]:ms-auto @min-[34rem]:max-w-80">
               <button
                 ref={stay}
                 type="button"
@@ -137,30 +157,25 @@ export function AccountPage() {
               </button>
             </InlineConfirmationActions>
           </section>
-        ) : (
-          <div className="flex justify-end px-2 py-1 sm:px-3">
-            <button
-              type="button"
-              className={`${textButton} aria-disabled:text-muted ${signOutScrollMargin}`}
-              ref={trigger}
-              aria-disabled={busy}
-              onClick={() => ask('sign-out')}
-            >
-              <LogOut aria-hidden="true" className="size-4 shrink-0" />
-              Sign out
-            </button>
-          </div>
         )}
       </div>
-      <InstallRevue />
+      <div className="account-settings-group screen-enter @container mt-3 rounded-card pearl-card">
+        <DailyNewCardSettings key={profile.username} username={profile.username} {...settingRow('daily-new-cards')} />
+        <AppearanceSetting {...settingRow('appearance')} />
+        <InstallRevue
+          open={openItem === 'install'}
+          unavailable={busy}
+          onOpenChange={(open) => show(open ? 'install' : null)}
+        />
+      </div>
       <DeleteAccount
         key={`delete-${profile.username}`}
         username={profile.username}
-        open={question === 'delete'}
+        open={openItem === 'delete'}
         busy={busy}
         onBusyChange={setBusy}
-        onOpen={() => ask('delete')}
-        onClose={() => setQuestion(null)}
+        onOpen={() => show('delete')}
+        onClose={() => setOpenItem(null)}
       />
     </WorkspacePage>
   );

@@ -1,15 +1,11 @@
 import { Check, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
 import { useId, useRef } from 'react';
-import { APPEARANCES, saveAppearance, type Appearance } from './appearance';
+import { APPEARANCE_LABELS, APPEARANCES, saveAppearance, type Appearance } from './appearance';
 import { segmentedControl } from './SegmentedChoice';
 import { useActionFrame } from './useActionFrame';
 import { useAppearance } from './useAppearance';
 
-const APPEARANCE_OPTIONS: Record<Appearance, { label: string; icon: LucideIcon }> = {
-  system: { label: 'System', icon: Monitor },
-  light: { label: 'Light', icon: Sun },
-  dark: { label: 'Dark', icon: Moon },
-};
+const APPEARANCE_ICONS: Record<Appearance, LucideIcon> = { system: Monitor, light: Sun, dark: Moon };
 
 type AppearanceLayout = 'segmented' | 'stacked' | 'list';
 
@@ -54,7 +50,7 @@ export function AppearanceChoice({
       className={`${FRAME_CLASSES[layout]} min-w-0 max-w-full ${className}`}
     >
       {APPEARANCES.map((option) => {
-        const { label, icon: Icon } = APPEARANCE_OPTIONS[option];
+        const Icon = APPEARANCE_ICONS[option];
         const selected = appearance === option;
         return (
           <label key={option} className={OPTION_CLASSES[layout]}>
@@ -67,7 +63,7 @@ export function AppearanceChoice({
               onChange={() => saveAppearance(option)}
             />
             <Icon aria-hidden="true" className="size-4 shrink-0" />
-            <span className="min-w-0 wrap-anywhere">{label}</span>
+            <span className="min-w-0 wrap-anywhere">{APPEARANCE_LABELS[option]}</span>
             {list && selected && <Check aria-hidden="true" className="ms-auto size-4 shrink-0 text-accent" />}
           </label>
         );

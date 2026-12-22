@@ -1,21 +1,24 @@
+import { Moon } from 'lucide-react';
 import { AppearanceChoice } from '../../../shared/ui/AppearanceChoice';
-import { SettingHint, SettingTitle } from '../../../shared/ui/SettingLabel';
+import { APPEARANCE_LABELS } from '../../../shared/ui/appearance';
+import { useAppearance } from '../../../shared/ui/useAppearance';
+import { SettingDisclosure } from './SettingDisclosure';
 
-export function AppearanceSetting() {
+type AppearanceSettingProps = { open: boolean; unavailable: boolean; onPress: () => void };
+
+export function AppearanceSetting(row: Readonly<AppearanceSettingProps>) {
+  const appearance = useAppearance();
   return (
-    <section
-      className="p-4 sm:p-5 @min-[34rem]:grid @min-[34rem]:grid-cols-2 @min-[34rem]:items-center @min-[34rem]:gap-5"
-      aria-labelledby="appearance-label"
+    <SettingDisclosure
+      {...row}
+      icon={Moon}
+      label="Appearance"
+      labelId="appearance-label"
+      value={APPEARANCE_LABELS[appearance]}
+      hint="System matches this device."
+      hintId="appearance-hint"
     >
-      <div>
-        <SettingTitle id="appearance-label">Appearance</SettingTitle>
-        <SettingHint id="appearance-hint">Match your device, or always use light or dark.</SettingHint>
-      </div>
-      <AppearanceChoice
-        labelledBy="appearance-label"
-        describedBy="appearance-hint"
-        className="mt-4 @min-[34rem]:mt-0 @min-[34rem]:w-full @min-[34rem]:max-w-64 @min-[34rem]:justify-self-end"
-      />
-    </section>
+      <AppearanceChoice labelledBy="appearance-label" describedBy="appearance-hint" className="w-full" />
+    </SettingDisclosure>
   );
 }

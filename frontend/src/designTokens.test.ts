@@ -47,7 +47,6 @@ const KEPT_VALUES: Record<string, string> = {
     'Lines the first confetti piece up with the text, because that piece sits 15 px in.',
   'FlashCard.tsx size-7': 'A 28 px tile whose padding leaves a 16 px icon.',
   'FlashCard.tsx p-1.5': 'The padding that leaves a 16 px icon in its 28 px tile.',
-  'InstallRevue.tsx size-9': 'A 36 px tile whose padding leaves a 20 px icon.',
   'HeaderLinks.tsx text-[1.5rem]': 'The logo keeps its own size.',
   'HeaderLinks.tsx lg:text-[2.1875rem]': 'The logo keeps its own size.',
   'index.css font-size: 2.1875rem': 'The logo keeps its own size.',

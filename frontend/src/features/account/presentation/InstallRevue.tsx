@@ -1,10 +1,10 @@
-import './install.css';
 import { SegmentedChoice, segmentedControl, segmentedOption } from '../../../shared/ui/SegmentedChoice';
-import { ChevronDown, Download, Share } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Download, Share } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { installRevue, useInstallOffer } from './homeScreenInstall';
+import { SettingDisclosure } from './SettingDisclosure';
 
 type Phone = 'iPhone' | 'Android';
 
@@ -54,9 +54,11 @@ function PhoneInstructions({ phone }: Readonly<{ phone: Phone }>) {
   );
 }
 
-export function InstallRevue() {
+type InstallRevueProps = { open: boolean; unavailable: boolean; onOpenChange: (open: boolean) => void };
+
+export function InstallRevue({ open, unavailable, onOpenChange }: Readonly<InstallRevueProps>) {
+  const labelId = useId();
   const offer = useInstallOffer();
-  const [open, setOpen] = useState(false);
   const [error, setError] = useState(false);
   const detectedPhone = phoneFromAgent(navigator.userAgent);
   const [selectedPhone, setSelectedPhone] = useState<Phone>();
@@ -70,68 +72,58 @@ export function InstallRevue() {
 
   async function openSetup() {
     if (!offer) {
-      setOpen(!open);
+      onOpenChange(!open);
       return;
     }
-    setOpen(false);
+    onOpenChange(false);
     setError(false);
     try {
       await installRevue();
     } catch {
       setError(true);
-      setOpen(true);
+      onOpenChange(true);
     }
   }
 
   return (
-    <div
-      className={`help-install-card @container/help mt-3 rounded-control border text-accent ${!offer && !error ? 'lg:pointer-fine:hidden' : ''}`}
+    <SettingDisclosure
+      icon={Download}
+      label="Install Revue"
+      labelId={labelId}
+      open={offer ? undefined : open}
+      unavailable={unavailable || offer === 'prompting'}
+      onPress={() => void openSetup()}
+      className={!offer && !error ? 'lg:pointer-fine:hidden' : ''}
     >
-      <button
-        type="button"
-        onClick={() => void openSetup()}
-        aria-expanded={offer ? undefined : open}
-        aria-disabled={offer === 'prompting'}
-        className="help-directory-row pressable"
-      >
-        <Download
-          aria-hidden="true"
-          className="size-9 shrink-0 rounded-inset bg-accent-soft p-2 @max-[16rem]/help:hidden"
-        />
-        <span className="flex-1">Install Revue</span>
-        {!offer && <ChevronDown aria-hidden="true" className={`size-4 shrink-0 ${open ? 'rotate-180' : ''}`} />}
-      </button>
-      {open && !offer && (
-        <div className="help-install-steps mt-2 space-y-3 rounded-control border bg-surface p-3 text-label text-ink @max-[16rem]/help:p-2">
-          {error && (
-            <output className="block">
-              <InlineWarning>The installer couldn’t open. You can use the browser menu instead.</InlineWarning>
-            </output>
-          )}
-          {!detectedPhone && (
-            <>
-              <p>Choose your phone for setup instructions.</p>
-              <fieldset
-                ref={phoneChoice}
-                className={`${segmentedControl} grid max-w-80 grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))]`}
-                aria-label="Phone instructions"
-              >
-                {(['iPhone', 'Android'] as const).map((option) => (
-                  <SegmentedChoice
-                    key={option}
-                    selected={option === phone}
-                    onClick={() => setSelectedPhone(option)}
-                    className={`pressable ${segmentedOption}`}
-                  >
-                    {option}
-                  </SegmentedChoice>
-                ))}
-              </fieldset>
-            </>
-          )}
-          {phone && <PhoneInstructions phone={phone} />}
-        </div>
-      )}
-    </div>
+      <div className="space-y-3 text-label">
+        {error && (
+          <output className="block">
+            <InlineWarning>The installer couldn’t open. You can use the browser menu instead.</InlineWarning>
+          </output>
+        )}
+        {!detectedPhone && (
+          <>
+            <p>Choose your phone for setup instructions.</p>
+            <fieldset
+              ref={phoneChoice}
+              className={`${segmentedControl} grid max-w-80 grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))]`}
+              aria-label="Phone instructions"
+            >
+              {(['iPhone', 'Android'] as const).map((option) => (
+                <SegmentedChoice
+                  key={option}
+                  selected={option === phone}
+                  onClick={() => setSelectedPhone(option)}
+                  className={`pressable ${segmentedOption}`}
+                >
+                  {option}
+                </SegmentedChoice>
+              ))}
+            </fieldset>
+          </>
+        )}
+        {phone && <PhoneInstructions phone={phone} />}
+      </div>
+    </SettingDisclosure>
   );
 }
