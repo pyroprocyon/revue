@@ -1,4 +1,5 @@
 -- Run ONLY on a restored, isolated database BEFORE any app instance can reach it.
+-- For a real recovery, fill restored_sign_in_details first, because this script overwrites those details.
 -- Recovery keeps all accounts closed until current deletion requests and credential resets are reconciled.
 -- Clear REVUE_PILOT_INVITE_CODE during recovery. Set a fresh code before reopening pilot signup.
 -- The shared invite code is configured outside the database, so this script cannot rotate it.

@@ -34,11 +34,15 @@ public final class EmailLearner {
 
     /** The same learner on another device, for requests sent at the same time. */
     public EmailLearner onAnotherDevice() throws Exception {
-        var device = new EmailLearner(mvc, name);
-        device.browser.csrf();
-        assertThat(device.send(AccountBrowser.login(name, PASSWORD)).getStatus()).isEqualTo(200);
-        device.browser.csrf();
-        return device;
+        return signedIn(mvc, name);
+    }
+
+    public static EmailLearner signedIn(MockMvc mvc, String name) throws Exception {
+        var learner = new EmailLearner(mvc, name);
+        learner.browser.csrf();
+        assertThat(learner.send(AccountBrowser.login(name, PASSWORD)).getStatus()).isEqualTo(200);
+        learner.browser.csrf();
+        return learner;
     }
 
     public String address(String label) {
