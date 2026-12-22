@@ -1,19 +1,20 @@
-import { useId, useRef, useState, type CSSProperties } from 'react';
-import { CalendarCheck, Check, Layers, PartyPopper, Pause } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
+import { CalendarCheck, Layers, PartyPopper, Pause } from 'lucide-react';
 import { Link } from 'react-router';
 import { ContinueReview } from './ContinueReview';
 import { useStartedExamsRead } from './ExamProvider';
 import { TodayExams } from './TodayExams';
+import { TodayPath } from './TodayPath';
+import { useLargeText } from './useLargeText';
 import { TodayRefreshProblem } from './TodayRefreshProblem';
 import { TodayReviewCard } from './TodayReviewCard';
 import { TodayTopicList } from './TodayTopicList';
 import { upNextLabel } from './StudyHandoffParts';
 import { StudyEmptyStateContent } from './StudyEmptyStateContent';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
-import { hasPausedCards, showsExams } from '../application/exams';
-import type { NewTopic, StudyDay, StudyQueue } from '../application/reviews';
+import { hasPausedCards, nextExams } from '../application/exams';
+import type { NewTopic, StudyQueue } from '../application/reviews';
 import type { useTodayOverview } from './ReviewProvider';
-import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
 import { cardNoun } from '../../../shared/ui/cardCount';
 import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { LIBRARY_PATH, NEW_DECK_PATH } from '../../../shared/navigation/paths';
@@ -26,8 +27,6 @@ import {
   topicPath,
   type TodayTopic,
 } from './reviewPresentation';
-
-const weekday = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: REVIEW_TIME_ZONE });
 
 export function TodayOverview({
   query,
@@ -47,15 +46,18 @@ export function TodayOverview({
   const isOther = (topic: TodayTopic) => topic.id !== pausedTopic;
   const otherDueTopics = topics.filter(isOther);
   const otherTopics = [...topics, ...newTopics].filter(isOther);
-  const showsStudyRhythm = studyDays.some((day) => day.studied);
   const { data: exams, isPending: examsLoading } = useStartedExamsRead(username);
-  const hasExams = exams !== undefined && showsExams(exams);
-  // A learner with cards always gets an exam row, so the column waits for it instead of moving the main card.
-  const fillsStatusColumn = showsStudyRhythm || hasExams || (examsLoading && overview.totalCards > 0);
+  const [holdsStatusColumn] = useState(examsLoading && overview.totalCards > 0);
+  const largeText = useLargeText(plan);
+  const showsPath =
+    overview.totalCards > 0 ||
+    studyDays.some((day) => day.studied) ||
+    Boolean(exams && nextExams(exams.exams).length > 0);
+  const path = showsPath ? { days: studyDays, dueCards: overview.dueCards } : null;
   const cardsPaused = exams !== undefined && hasPausedCards(exams);
   const todayTopics = <TodayTopics queue={overview} cardsPaused={cardsPaused} />;
   return (
-    <div className={`today-overview loading-reveal ${fillsStatusColumn ? 'today-overview-with-status' : ''}`}>
+    <div className="today-overview loading-reveal">
       <div ref={plan} tabIndex={-1} className="today-plan min-w-0 space-y-4 outline-none">
         {pausedTopic && !finished ? (
           <ContinueReview
@@ -75,11 +77,20 @@ export function TodayOverview({
           </>
         )}
       </div>
-      {(showsStudyRhythm || exams) && (
-        <div className="today-status">
-          {showsStudyRhythm && <StudyRhythm days={studyDays} />}
-          {exams && <TodayExams username={username} overview={exams} topicsToday={[...topics, ...newTopics]} />}
-        </div>
+      {exams ? (
+        <TodayExams
+          username={username}
+          overview={exams}
+          topicsToday={[...topics, ...newTopics]}
+          path={path}
+          largeText={largeText}
+          holdsColumn={holdsStatusColumn}
+        />
+      ) : (
+        <>
+          {path && <TodayPath {...path} largeText={largeText} examsLoading={examsLoading} />}
+          {holdsStatusColumn && <div className="today-status" data-holds-column />}
+        </>
       )}
     </div>
   );
@@ -164,63 +175,6 @@ function celebrationText(canStartNewCards: boolean, examTopic?: NewTopic) {
   return canStartNewCards
     ? 'Scheduled reviews complete. Start new cards if you’d like.'
     : 'Today’s reviews are complete.';
-}
-
-const STUDY_WINDOW_DAYS = 30;
-const WEEK_LENGTH = 7;
-
-function StudyRhythm({ days }: Readonly<{ days: readonly StudyDay[] }>) {
-  const studiedCount = days.filter((day) => day.studied).length;
-  const studiedShare = studiedCount / STUDY_WINDOW_DAYS;
-  const dayLabel = studiedCount === 1 ? 'day' : 'days';
-  const week = days.slice(-WEEK_LENGTH);
-  return (
-    <section
-      aria-label="Study rhythm"
-      className="study-rhythm rounded-card border border-line bg-accent-soft p-compact-gutter sm:p-6"
-    >
-      <span
-        aria-hidden="true"
-        className={ringClass(studiedShare)}
-        style={{ '--study-ring-share': studiedShare } as CSSProperties}
-      >
-        <span className="study-ring-fill" />
-        <b className="study-ring-count">{studiedCount}</b>
-      </span>
-      <div className="study-rhythm-text">
-        <h2 aria-label={`${studiedCount} ${dayLabel} studied`}>{dayLabel} studied</h2>
-        <p>in the past {STUDY_WINDOW_DAYS} days</p>
-      </div>
-      <ol aria-label="Recent study days" className="study-week">
-        {week.map((day, index) => {
-          const isToday = index === week.length - 1;
-          const dayName = weekday.format(new Date(`${day.date}T00:00:00${REVIEW_TIME_ZONE_OFFSET}`));
-          return (
-            <li
-              key={day.date}
-              aria-current={isToday ? 'date' : undefined}
-              aria-label={`${nextReviewText(day.date)}, ${day.studied ? 'studied' : 'no reviews'}`}
-            >
-              <span
-                aria-hidden="true"
-                className="study-day grid justify-items-center gap-1 text-micro font-semibold text-muted"
-              >
-                {isToday ? 'Today' : dayName.slice(0, 2)}
-                <span className={day.studied ? 'study-marker study-marker-complete' : 'study-marker'}>
-                  {day.studied && <Check size={16} strokeWidth={2.75} />}
-                </span>
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
-}
-
-function ringClass(studiedShare: number) {
-  if (studiedShare < 1 / 3) return 'study-ring study-ring-few';
-  return studiedShare < 2 / 3 ? 'study-ring study-ring-some' : 'study-ring';
 }
 
 function NextTopic({ topics }: Readonly<{ topics: readonly TodayTopic[] }>) {

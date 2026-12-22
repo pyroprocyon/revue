@@ -1,6 +1,6 @@
-import { REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
 import type { Exam, ExamFeel, ExamResult, ExamType } from '../application/exams';
 import type { Rating } from '../domain/ratings';
+import { dateFormat } from './dateFormat';
 
 export const examTypeLabels: Record<ExamType, string> = { QUIZ: 'Quiz', EXAM: 'Exam' };
 export const examListTitle = 'Quizzes and exams';
@@ -37,12 +37,6 @@ export function examNoun(type: ExamType | null) {
   return type === 'QUIZ' ? 'quiz' : 'exam';
 }
 
-/** Building a formatter for each row took about 90 ms of every letter typed in a search of 100 tests at 6x CPU. */
-function dateFormat(parts: Intl.DateTimeFormatOptions) {
-  const format = new Intl.DateTimeFormat('en', { ...parts, timeZone: REVIEW_TIME_ZONE });
-  return (date: string) => format.format(new Date(`${date}T00:00:00${REVIEW_TIME_ZONE_OFFSET}`));
-}
-
 const weekdayDate = { weekday: 'short', month: 'short', day: 'numeric' } as const;
 
 /** "Mon, Dec 21" */
@@ -57,4 +51,24 @@ export const examMonthText = dateFormat({ month: 'long', year: 'numeric' });
 /** Names the year only when it isn't this one. */
 export function savedExamDayText(date: string, today: string) {
   return date.slice(0, 4) === today.slice(0, 4) ? examDayText(date) : examDayWithYearText(date);
+}
+
+export function daysLeftText(daysLeft: number) {
+  if (daysLeft === 0) return 'Today';
+  return daysLeft === 1 ? 'Tomorrow' : `${daysLeft} days left`;
+}
+
+export function sameDayText(others: readonly Exam[]) {
+  return others.length === 1 ? `and ${others[0].name}` : `and ${others.length} more`;
+}
+
+const NAMED_SAME_DAY_EXAMS = 3;
+
+export function sameDayNamesText(others: readonly Exam[]) {
+  const names = others
+    .slice(0, NAMED_SAME_DAY_EXAMS)
+    .map(({ name }) => name)
+    .join(' · ');
+  const unnamed = others.length - NAMED_SAME_DAY_EXAMS;
+  return unnamed > 0 ? `${names} and ${unnamed} more` : names;
 }

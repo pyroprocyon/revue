@@ -17,14 +17,16 @@ html:has(.page-framing) {
   background: linear-gradient(180deg, var(--page-framing-top) 14%, #f1eeff 48%, #e4e0ff);
 
   &::before {
-    --rings-size: min(24svw + 52svh, 98svh);
+    --rings-size: min(24svw + 52svh, 98svh, var(--rings-room, 98svh));
     content: '';
     position: absolute;
     right: calc(var(--rings-size) * -.06);
     bottom: calc(var(--rings-size) * -.09);
     width: var(--rings-size);
     height: var(--rings-size);
-    background: url('./assets/rings-light.svg?inline') center / contain no-repeat;
+    background:
+      url('./assets/rings-light.svg?inline') center / contain no-repeat,
+      url('./assets/ring-sweep-light.svg?inline') center / contain no-repeat;
     opacity: 0.75;
   }
 
@@ -32,7 +34,7 @@ html:has(.page-framing) {
     background: linear-gradient(180deg, var(--page-framing-top) 12%, #120f3e 48%, #1d1656);
 
     &::before {
-      background-image: url('./assets/rings-dark.svg?inline');
+      background-image: url('./assets/rings-dark.svg?inline'), url('./assets/ring-sweep-dark.svg?inline');
     }
   }
 
@@ -42,6 +44,25 @@ html:has(.page-framing) {
     &::before {
       content: none;
     }
+  }
+}
+
+/* Today's hills are see-through, so any ring behind them would show. The two lit rings rise 55% of the picture's size
+   above the bottom of the screen. */
+[data-rings-below-path] :is(.page-framing, .pinned-backdrop)::before {
+  background-size: contain, 0;
+
+  @media (width >= 40rem) {
+    --today-path-top: 18rem;
+    --rings-room: calc((100svh - var(--today-path-top) - var(--today-path-height)) / .55);
+  }
+
+  @media (width >= 64rem) {
+    --today-path-top: 13.25rem;
+  }
+
+  @media (height < 30rem), (width >= 40rem) and (height < 35rem) {
+    content: none;
   }
 }
 

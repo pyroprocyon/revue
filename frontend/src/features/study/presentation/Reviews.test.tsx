@@ -616,9 +616,9 @@ describe('saved daily study', () => {
     ];
     api({ ...done, studyDays });
     renderApp('/today');
-    await screen.findByRole('heading', { name: '2 days studied' });
+    await screen.findByText('2 days studied');
     expect(screen.getByRole('heading', { name: 'All caught up' })).toBeDefined();
-    expect(screen.getAllByRole('listitem', { name: /, studied$/ })).toHaveLength(2);
+    expect(screen.getAllByText(/, studied$/)).toHaveLength(2);
   });
 
   it('counts study days over the past 30 days and shows the last seven', async () => {
@@ -628,9 +628,9 @@ describe('saved daily study', () => {
     }));
     api({ ...done, studyDays });
     renderApp('/today');
-    await screen.findByRole('heading', { name: '15 days studied' });
+    await screen.findByText('15 days studied');
     expect(screen.getByText('in the past 30 days')).toBeDefined();
-    expect(screen.getAllByRole('listitem', { name: /, studied$/ })).toHaveLength(3);
+    expect(screen.getAllByText(/, studied$/)).toHaveLength(3);
   });
 
   it.each(['2026-11-14', null])('celebrates completed reviews with next date %s', async (nextReviewDate) => {

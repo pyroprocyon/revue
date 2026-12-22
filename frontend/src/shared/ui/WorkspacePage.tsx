@@ -84,6 +84,7 @@ export function WorkspacePage({
 }
 
 const PINNED_BELOW_HEADER = '.library-search-row, .browse-subject-heading';
+const PLACED_BY_HEADER_HEIGHT = `${PINNED_BELOW_HEADER}, .browse-subject-pane`;
 
 function usePinnedHeader(pinned: boolean, headerRef: Ref<HTMLDivElement> | undefined) {
   return useCallback(
@@ -94,7 +95,9 @@ function usePinnedHeader(pinned: boolean, headerRef: Ref<HTMLDivElement> | undef
       const root = document.documentElement;
       const rowsSetTheirOwnMargin = header.classList.contains('deck-heading');
       const measure = () => {
-        page.style.setProperty('--workspace-page-header-height', `${header.offsetHeight}px`);
+        // Every element inherits it, so setting it restyles the whole page: 6 ms on Today at 4x CPU, where nothing uses it.
+        if (page.querySelector(PLACED_BY_HEADER_HEIGHT))
+          page.style.setProperty('--workspace-page-header-height', `${header.offsetHeight}px`);
         const cardsHeader = page.querySelector<HTMLElement>('.deck-cards-header');
         if (cardsHeader) page.style.setProperty('--deck-cards-header-height', `${cardsHeader.offsetHeight}px`);
         if (!rowsSetTheirOwnMargin)

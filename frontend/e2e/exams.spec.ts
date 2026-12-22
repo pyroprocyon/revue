@@ -51,6 +51,10 @@ async function expectLastDeckAboveDone(page: Page, title: string) {
   }).toPass();
 }
 
+function examOnPath(page: Page) {
+  return page.getByRole('region', { name: 'Study days and next exam' }).getByRole('button');
+}
+
 function daysAfter(date: string, days: number) {
   const day = new Date(`${date}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() + days);
@@ -63,7 +67,7 @@ test('a learner saves, changes and removes an exam, and focus follows on Today @
 }) => {
   const learner = await registerLearner(page, pilot.origin);
   await addDeck(page, learner, 'Cell Biology', 25);
-  const nextExam = page.getByRole('region', { name: 'Next exam' });
+  const nextExam = examOnPath(page);
   await page.goto('/today');
 
   await page.getByRole('button', { name: /^Add a quiz or exam date/ }).click();
@@ -77,11 +81,13 @@ test('a learner saves, changes and removes an exam, and focus follows on Today @
   await save.click();
   await expect(form).toBeHidden();
   await expect(nextExam).toContainText('2 days left');
-  await expect(nextExam).toContainText('5 cards won’t start in time');
-  await expect(nextExam.getByRole('button')).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Next exam', exact: true })).toContainText(
+    '5 cards won’t start in time',
+  );
+  await expect(nextExam).toBeFocused();
 
   await page.reload();
-  await nextExam.getByRole('button').click();
+  await nextExam.click();
   await page
     .getByRole('dialog', { name: 'Quizzes and exams' })
     .getByRole('button', { name: /^Biology midterm/ })
@@ -93,8 +99,8 @@ test('a learner saves, changes and removes an exam, and focus follows on Today @
   const list = page.getByRole('dialog', { name: 'Quizzes and exams' });
   await expect(page.getByText('Changes saved.')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(nextExam.getByRole('button')).toBeFocused();
-  await nextExam.getByRole('button').click();
+  await expect(nextExam).toBeFocused();
+  await nextExam.click();
   await list.getByRole('button', { name: /^Biology finals/ }).click();
   await edit.getByRole('button', { name: 'Remove' }).click();
   const confirmation = page.getByRole('dialog', { name: 'Remove exam?' });
@@ -104,15 +110,14 @@ test('a learner saves, changes and removes an exam, and focus follows on Today @
   await edit.getByRole('button', { name: 'Close' }).click();
   await list.getByRole('button', { name: 'Close' }).click();
   await expect(nextExam).toContainText('Today');
-  await expect(nextExam).not.toContainText('won’t start');
-  await expect(nextExam.getByRole('button')).toBeFocused();
+  await expect(page.getByText(/won’t start in time/)).toHaveCount(0);
+  await expect(nextExam).toBeFocused();
 
-  await nextExam.getByRole('button').click();
+  await nextExam.click();
   await list.getByRole('button', { name: /^Biology finals/ }).click();
   await edit.getByRole('button', { name: 'Remove' }).click();
   await confirmation.getByRole('button', { name: 'Remove' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(nextExam).toBeHidden();
   await expect(page.getByRole('button', { name: /^Add a quiz or exam date/ })).toBeFocused();
 });
 
@@ -135,7 +140,7 @@ test('saving an exam puts its unstarted deck first on Today, ready to start @stu
   await form.getByRole('button', { name: 'Save' }).click();
   const upNext = page.getByRole('region', { name: 'Up next' });
   await expect(upNext).toContainText('Cell Biology3 new cards · For Biology midterm');
-  await expect(page.getByRole('region', { name: 'Next exam' }).getByRole('button')).toBeFocused();
+  await expect(examOnPath(page)).toBeFocused();
 
   await upNext.getByRole('link', { name: 'Start 3 new cards' }).click();
   for (const number of [1, 2, 3]) {
@@ -277,7 +282,9 @@ test.describe('phone exam result', () => {
     await page.goto('/today');
 
     const doubleTap = async (name: string, heightShare: number, then: string) => {
-      const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+      const button = page.getByRole('button', { name, exact: true });
+      await button.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      const box = (await button.boundingBox())!;
       const finger = { x: box.x + box.width / 2, y: box.y + box.height * heightShare };
       await page.touchscreen.tap(finger.x, finger.y);
       await page.waitForFunction(
@@ -326,7 +333,7 @@ test('on a phone, a learner with dozens of tests finds an old one by name and ke
   await expect(ahead).toBeOK();
   await page.goto('/today');
 
-  await page.getByRole('region', { name: 'Next exam' }).getByRole('button').click();
+  await examOnPath(page).click();
   const list = page.getByRole('dialog', { name: 'Quizzes and exams' });
   const add = list.getByRole('button', { name: 'Add a quiz or exam' });
   await expect(list.getByRole('button', { name: 'Upcoming 1' })).toHaveAttribute('aria-pressed', 'true');
@@ -398,7 +405,7 @@ withVisibleScrollbars(
       await expect(saved).toBeOK();
     }
     await page.goto('/today');
-    await page.getByRole('region', { name: /^Next/ }).getByRole('button').click();
+    await examOnPath(page).click();
     // Classic Windows scrollbars are 17 px wide, and Linux's are 2 px narrower.
     await page.addStyleTag({ content: '.exam-list-scroll::-webkit-scrollbar { width: 17px; }' });
     const list = page.getByRole('dialog', { name: 'Quizzes and exams' });
@@ -503,8 +510,8 @@ test('a learner saves an exam with the keyboard alone', async ({ page, pilot }) 
   await expect(form.getByRole('button', { name: 'Save' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByText('Quiz saved.')).toBeVisible();
-  const nextQuiz = page.getByRole('region', { name: 'Next quiz' });
-  await expect(nextQuiz).toContainText('Biology quiz');
+  await expect(examOnPath(page)).toContainText('Biology quiz');
+  await expect(examOnPath(page)).toBeFocused();
 
   await page.keyboard.press('Enter');
   await page
@@ -529,7 +536,7 @@ test('Change to 20 a day opens the daily limit, and the count follows the new li
   });
   await expect(saved).toBeOK();
   await page.goto('/today');
-  const nextExam = page.getByRole('region', { name: 'Next exam' });
+  const nextExam = page.getByRole('region', { name: 'Next exam', exact: true });
   await expect(nextExam).toContainText('25 cards won’t start in time');
 
   await nextExam.getByRole('link', { name: 'Change to 20 a day' }).click();
@@ -540,7 +547,7 @@ test('Change to 20 a day opens the daily limit, and the count follows the new li
   await limit.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Daily limit saved.')).toBeVisible();
   await page.goBack();
-  await expect(nextExam).toContainText('2 days left5 cards won’t start in time at 20 a day');
+  await expect(nextExam).toContainText('For Biology midterm5 cards won’t start in time at 20 a day');
   await expect(nextExam.getByRole('link')).toHaveCount(0);
 });
 
@@ -559,8 +566,8 @@ test('Today names two exams on the same day and counts their cards together', as
   await save('Biology midterm', 'EXAM', cells);
   await page.goto('/today');
 
-  const nextExam = page.getByRole('region', { name: 'Next exam' });
-  await expect(nextExam.getByRole('button')).toContainText('Biology midtermand Genetics quiz');
+  const nextExam = page.getByRole('region', { name: 'Next exam', exact: true });
+  await expect(examOnPath(page)).toContainText('Biology midterm and Genetics quiz');
   await expect(nextExam).toContainText('5 cards won’t start in time at 10 a day');
 });
 
@@ -606,7 +613,7 @@ test('an exam covering one of three decks is edited on an iPhone 12 without scro
   });
   await expect(saved).toBeOK();
   await page.goto('/today');
-  await page.getByRole('region', { name: 'Next exam' }).getByRole('button').click();
+  await examOnPath(page).click();
   await page
     .getByRole('dialog', { name: 'Quizzes and exams' })
     .getByRole('button', { name: /^Biology midterm/ })
@@ -704,7 +711,7 @@ test('the form shows the number of chosen decks and their long names in full at 
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/today');
   await page.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
-  await page.getByRole('region', { name: 'Next exam' }).getByRole('button').click();
+  await page.getByRole('region', { name: 'Next exam', exact: true }).getByRole('button').click();
   await page
     .getByRole('dialog', { name: 'Quizzes and exams' })
     .getByRole('button', { name: /^Anatomy final/ })
@@ -747,7 +754,7 @@ test.describe('on a touch screen', () => {
     });
     await expect(saved).toBeOK();
     await page.goto('/today');
-    await page.getByRole('region', { name: 'Next exam' }).getByRole('button').tap();
+    await examOnPath(page).tap();
     await page
       .getByRole('dialog', { name: 'Quizzes and exams' })
       .getByRole('button', { name: /^Biology midterm/ })
@@ -801,7 +808,7 @@ test.describe('on a touch screen', () => {
     });
     await expect(saved).toBeOK();
     await page.goto('/today');
-    await page.getByRole('region', { name: 'Next exam' }).getByRole('button').tap();
+    await examOnPath(page).tap();
     await page
       .getByRole('dialog', { name: 'Quizzes and exams' })
       .getByRole('button', { name: /^Biology midterm/ })

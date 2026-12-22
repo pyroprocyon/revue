@@ -57,7 +57,7 @@ const KEPT_VALUES: Record<string, string> = {
   'study-page.css font-size: 1.25rem': 'Sizes a drawn plus and minus sign, not text.',
   'flash-card.css font-size: var(--review-fitted-answer-size, 1.25rem)': 'The answer shrinks to fit the study card.',
   'flash-card.css font-size: var(--review-fitted-answer-size, 1rem)': 'The answer shrinks to fit the study card.',
-  'TodayOverview.tsx strokeWidth={2.75}': 'The check on a studied day must read at a glance.',
+  'TodayPath.tsx strokeWidth={3}': 'The check on a studied day must read at a glance.',
   'SelectionCheckbox.tsx strokeWidth={3.3}': 'The check in a checkbox must read at a glance.',
   'index.css --card-flip-edge-on: 132ms': 'The moment the turning card is edge-on, which follows from its curve.',
   'flash-card.css transition: opacity 1ms linear var(--card-flip-edge-on)':
@@ -73,7 +73,7 @@ const OWN_COLORS: Record<string, number> = {
   './features/study/presentation/flash-card.css': 3,
   './features/study/presentation/review-result.css': 1,
   './features/study/presentation/study-page.css': 1,
-  './index.css': 32,
+  './index.css': 21,
   './shared/ui/appearance.ts': 2,
   './shared/ui/public-page.css': 10,
   './shared/ui/surface-finishes.css': 38,

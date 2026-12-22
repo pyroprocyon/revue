@@ -3354,7 +3354,7 @@ test('a learner creates a private deck, starts its first review from the deck an
   await page.reload();
   const celebration = page.getByRole('region', { name: 'Nice work today!' });
   await expect(celebration).toBeVisible();
-  await expect(page.getByRole('heading', { name: '1 day studied', exact: true })).toBeVisible();
+  await expect(page.getByText('1 day studied', { exact: true })).toBeVisible();
   await expect(celebration.locator('time')).toBeVisible();
 
   await page.getByRole('link', { name: 'Library', exact: true }).click();

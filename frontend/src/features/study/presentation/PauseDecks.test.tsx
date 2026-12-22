@@ -340,10 +340,10 @@ describe('Today with no active cards', () => {
     await act(async () => vi.advanceTimersByTime(1_000));
     expect(screen.getByText('Loading your review…')).toBe(loading);
     expect(screen.queryByText('No cards to review yet')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Study rhythm' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Study days and next exam' })).toBeNull();
     answer();
     await heading('Your cards are paused');
-    expect(screen.getByRole('region', { name: 'Study rhythm' })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Study days and next exam' })).toBeDefined();
   });
 
   it('keeps the first-deck message while a failed read of the decks is retried', async () => {
@@ -362,7 +362,7 @@ describe('Today with no active cards', () => {
 
 describe('a past exam in the list', () => {
   async function openMidterm() {
-    fireEvent.click(await screen.findByRole('button', { name: /^(Quizzes and exams|Finals)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Quizzes and exams|Finals/ }));
     const list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
     fireEvent.click(list.getByRole('button', { name: /^Past/ }));
     fireEvent.click(list.getByRole('button', { name: /^Midterm/ }));

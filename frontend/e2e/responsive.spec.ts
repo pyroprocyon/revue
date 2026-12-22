@@ -254,6 +254,38 @@ test('Privacy and Terms scroll independently of their backdrop', async ({ page }
   }
 });
 
+test('phone headings stay exactly where they rest when the page scrolls', async ({ page }) => {
+  await openSignup(page, '/register');
+  await page.getByLabel('Username').fill(`headings_${randomUUID().slice(0, 16)}`);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByLabel('Confirm password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(page).toHaveURL(/\/today$/);
+  await page.setViewportSize({ width: 390, height: 763 });
+  for (const [path, title] of [
+    ['/today', 'Your review'],
+    ['/library', 'Library'],
+    ['/published', 'Reviewers'],
+    ['/help', 'Help'],
+    ['/privacy', 'Privacy'],
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    await page.addStyleTag({ content: '.workspace-page, main { min-height: 200vh; }' });
+    const header = page.locator('.workspace-page-header, .phone-page-header');
+    const headerTop = () => header.evaluate((element) => element.getBoundingClientRect().top);
+    const topAtRest = await headerTop();
+    expect(topAtRest, `${path} at rest`).toBeGreaterThan(0);
+    for (const scrolled of [6, 300]) {
+      await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), scrolled);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrolled);
+      expect(await headerTop(), `${path} scrolled ${scrolled} px`).toBe(topAtRest);
+    }
+    const fill = (await header.locator('> .pinned-fill').boundingBox())!;
+    expect(fill.y, `${path} covers the strip above the heading`).toBe(0);
+  }
+});
+
 test('the sticky phone header shows the backdrop behind it in both themes', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -307,11 +339,89 @@ test('the backdrop rings stay round in the lower right corner at every size and 
   await expect.poll(picture).not.toBe(lightPicture);
 });
 
+test('only Today leaves out the large ring, and its other rings start below the path', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
+  await page.route('**/api/v1/me/exams', (route) =>
+    route.fulfill({
+      json: {
+        today: '2026-11-30',
+        latestDate: '2027-11-30',
+        exams: [],
+        choices: [{ id: 'deck-1', title: 'Cells', savedReviewer: false, paused: false, hasCards: true }],
+        nearest: null,
+        nextStartDay: null,
+      },
+    }),
+  );
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      json: {
+        topics: [{ id: 'deck-1', title: 'Cells', dueCards: 5 }],
+        studyDays: [{ date: '2026-11-30', studied: true }],
+        cards: [],
+        totalCards: 5,
+        availableCards: 5,
+        dueCards: 5,
+        newCards: 0,
+        nextReviewDate: null,
+      },
+    }),
+  );
+  const path = page.getByRole('region', { name: 'Study days and next exam' });
+  const rings = () =>
+    page.locator('.page-framing').evaluate((element) => {
+      const { content, height, bottom, backgroundSize } = getComputedStyle(element, '::before');
+      const size = Number.parseFloat(height);
+      const largestLitRing = (size * 384) / 600;
+      return {
+        size,
+        shown: content !== 'none',
+        showsLargeRing: !backgroundSize.includes('0px'),
+        top: window.innerHeight - Number.parseFloat(bottom) - largestLitRing,
+      };
+    });
+  await page.goto('/today');
+  await expect(path).toBeVisible();
+  for (const [width, height] of [
+    [320, 568],
+    [375, 548],
+    [390, 763],
+    [744, 1089],
+    [800, 600],
+    [1024, 768],
+    [1032, 1332],
+    [1280, 720],
+    [1366, 650],
+    [1376, 988],
+    [1440, 900],
+    [1920, 1000],
+    [2560, 1269],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const { shown, showsLargeRing } = await rings();
+    expect([shown, showsLargeRing], `${width} x ${height}`).toEqual([true, false]);
+    const roomAboveRings = async () => {
+      const { y, height: pathHeight } = (await path.boundingBox())!;
+      return (await rings()).top - (y + pathHeight);
+    };
+    await expect.poll(roomAboveRings, `${width} x ${height}`).toBeGreaterThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 844, height: 390 });
+  expect((await rings()).shown).toBe(false);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('link', { name: 'Library', exact: true }).click();
+  await expect(path).toHaveCount(0);
+  const onLibrary = await rings();
+  expect(onLibrary.showsLargeRing).toBe(true);
+  expect(onLibrary.size).toBeCloseTo(0.24 * 1440 + 0.52 * 900, 0);
+});
+
 async function expectBarShowsBackdrop(bar: Locator, context: string) {
   const fill = bar.locator('> .pinned-fill');
   await expect(fill, context).toBeVisible();
   const [barBox, fillBox] = [await bar.boundingBox(), await fill.boundingBox()];
-  expect(fillBox, context).toEqual(barBox);
+  expect(fillBox, context).toEqual({ ...barBox!, y: 0, height: barBox!.y + barBox!.height });
   const copy = await fill.locator('.pinned-backdrop').evaluate((element) => {
     const { x, y, width, height } = element.getBoundingClientRect();
     const backdrop = document.querySelector('.page-framing')!;
@@ -2044,13 +2154,13 @@ test('desktop workspace keeps the tabs in a rail on the left, level with the pag
     box(navigation),
     box(heading),
   ]);
-  expect(nav.x).toBeCloseTo(32, 0);
+  expect(nav.x).toBeCloseTo(144, 0);
   expect(title.x).toBeCloseTo(nav.x + nav.width + 24, 0);
   expect(nav.y - title.y).toBeCloseTo(6, 0);
   expect(today.x).toBeCloseTo(account.x, 0);
   expect(account.y).toBeGreaterThan(today.y + today.height);
   expect(help.y + help.height / 2).toBeCloseTo(mark.y + mark.height / 2, 0);
-  expect(help.x + help.width).toBeCloseTo(1408, 0);
+  expect(help.x + help.width).toBeCloseTo(1296, 0);
   await page.setViewportSize({ width: 1440, height: 500 });
   await page.evaluate(() => window.scrollTo(0, 400));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(400);
@@ -2088,6 +2198,7 @@ test('desktop workspace keeps the tabs in a rail on the left, level with the pag
   await page.evaluate(() => document.fonts.ready);
   const publicLogo = await box(logo);
   expect((await box(logo.locator('svg'))).width).toBeCloseTo(mark.width, 0);
+  expect(publicLogo.x).toBeCloseTo(workspaceLogo.x, 0);
   expect(publicLogo.width).toBeCloseTo(workspaceLogo.width, 0);
   expect(publicLogo.height).toBeCloseTo(workspaceLogo.height, 0);
 });

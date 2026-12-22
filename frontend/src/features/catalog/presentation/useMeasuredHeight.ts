@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
+import { watchSizes } from '../../../shared/ui/watchSizes';
 
 export function useMeasuredHeight() {
   const [element, setElement] = useState<HTMLElement | null>(null);
@@ -7,16 +8,9 @@ export function useMeasuredHeight() {
     if (!element) return;
     const measure = () => setHeight(element.getBoundingClientRect().height);
     measure();
-    let nextFrame = 0;
-    // WebKit reports a ResizeObserver loop when the re-render this starts resizes the element in the same frame.
-    const sizeChanges = new ResizeObserver(() => {
-      cancelAnimationFrame(nextFrame);
-      nextFrame = requestAnimationFrame(measure);
-    });
-    sizeChanges.observe(element);
+    const stopWatching = watchSizes([element], measure);
     return () => {
-      cancelAnimationFrame(nextFrame);
-      sizeChanges.disconnect();
+      stopWatching();
       setHeight(null);
     };
   }, [element]);
