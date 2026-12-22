@@ -7,13 +7,14 @@ import {
   openAnswerField,
   revealAndCheckTapsOnMissed,
   waitForCardTurn,
+  PASSWORD,
 } from './fixtures';
 
 async function signup(page: import('@playwright/test').Page, signupUrl: string) {
   await openSignup(page, signupUrl);
   await page.getByLabel('Username', { exact: true }).fill(`review_${randomUUID().slice(0, 16)}`);
-  await page.getByLabel('Password', { exact: true }).fill('kanjii');
-  await page.getByLabel('Confirm password', { exact: true }).fill('kanjii');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page).toHaveURL(/\/today$/);
   await expect(page.getByRole('heading', { name: 'No cards to review yet' })).toBeVisible();

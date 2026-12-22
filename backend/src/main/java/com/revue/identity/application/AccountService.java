@@ -52,7 +52,7 @@ public class AccountService {
                 "Verify an invite code to create an account.");
         }
         Username username = new Username(rawUsername);
-        PasswordPolicy.validate(password);
+        PasswordPolicy.validateNew(username, password);
         PasswordHash hash;
         try (var _ = admission.enter(username.value())) {
             hash = hasher.encode(password);
@@ -71,7 +71,7 @@ public class AccountService {
         Username username;
         try {
             username = new Username(rawUsername);
-            PasswordPolicy.validateLength(password);
+            PasswordPolicy.validateExisting(password);
         } catch (IllegalArgumentException _) {
             throw LoginCommit.rejected();
         }

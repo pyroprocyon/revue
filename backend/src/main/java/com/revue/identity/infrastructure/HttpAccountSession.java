@@ -73,7 +73,7 @@ public class HttpAccountSession implements AccountSession {
         SecurityContextHolder.setContext(context);
         repository.saveContext(context, attributes.getRequest(), response(attributes));
         var session = attributes.getRequest().getSession(false);
-        if (session != null && (session.getAttribute(SIGNUP_GRANT) != null || holdsDeletionRecovery(session))) {
+        if (session != null) {
             session.setMaxInactiveInterval(sessionTimeoutSeconds);
             session.removeAttribute(SIGNUP_GRANT);
             session.removeAttribute(DELETION_RECOVERY);

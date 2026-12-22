@@ -48,7 +48,7 @@ public class AccountDeletion {
     /** Uses the sign-in limit, so a stolen session can't guess the password faster than the sign-in form can. */
     private long provePassword(Username username, String password) {
         try {
-            PasswordPolicy.validateLength(password);
+            PasswordPolicy.validateExisting(password);
         } catch (IllegalArgumentException _) {
             throw wrongPassword();
         }

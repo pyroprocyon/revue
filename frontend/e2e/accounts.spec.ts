@@ -4,14 +4,13 @@ import {
   test,
   expect,
   signOut,
+  PASSWORD,
   PILOT_INVITE_CODE,
   openSignup,
   lowercaseOffsetBelowMiddle,
   moveClockPastSessionReuse,
 } from './fixtures';
 
-// Synthetic credentials exist only in the disposable test database.
-const PASSWORD = 'kanjii';
 const username = () => `learner_${randomUUID().replaceAll('-', '').slice(0, 24)}`;
 
 async function register(page: Page, name: string) {
@@ -86,7 +85,7 @@ test('opening home with an existing session never flashes the public landing at 
   }
 });
 
-test('a learner registers with six characters, reloads, signs out and signs back in @student-journey', async ({
+test('a learner registers with eight characters, reloads, signs out and signs back in @student-journey', async ({
   page,
   context,
   pilot,

@@ -7,6 +7,7 @@ import {
   openSignup,
   revealAndCheckTapsOnMissed,
   waitForCardTurn,
+  PASSWORD,
 } from './fixtures';
 import { historyCards, historySet } from '../src/test/fixtures';
 
@@ -349,8 +350,8 @@ withVisibleScrollbars(
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openSignup(page, pilot.signupUrl);
     await page.getByLabel('Username').fill(`study_layout_${randomUUID().slice(0, 16)}`);
-    await page.getByLabel('Password', { exact: true }).fill('mango42');
-    await page.getByLabel('Confirm password').fill('mango42');
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await page.getByLabel('Confirm password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
     await expect(page).toHaveURL(/\/today$/);
     await page.goto('/sets/published-test-set');

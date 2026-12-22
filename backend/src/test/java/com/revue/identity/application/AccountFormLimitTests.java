@@ -71,7 +71,8 @@ class AccountFormLimitTests {
             String csrf = csrf(client, cookies);
             for (boolean chunked : new boolean[] {false, true}) {
                 String username = UUID.randomUUID().toString().replace("-", "");
-                String form = "username=" + username + "&password=kanjii&padding=" + "x".repeat(10_000);
+                String form = "username=" + username + "&password=" + AccountFixtures.PASSWORD + "&padding="
+                    + "x".repeat(10_000);
                 var body = chunked
                     ? HttpRequest.BodyPublishers
                         .ofInputStream(() -> new ByteArrayInputStream(form.getBytes(StandardCharsets.UTF_8)))
@@ -101,7 +102,7 @@ class AccountFormLimitTests {
         var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
         try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
             String username = UUID.randomUUID().toString().replace("-", "");
-            String credentials = "username=" + username + "&password=kanjii";
+            String credentials = "username=" + username + "&password=" + AccountFixtures.PASSWORD;
             String csrf = csrf(client, cookies);
             assertThat(post(client, "/api/v1/auth/invite", csrf, "code=" + AccountFixtures.PILOT_INVITE_CODE))
                 .isEqualTo(204);

@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
-import { expect, registrationHeaders, test, waitForCardTurn } from './fixtures';
+import { expect, PASSWORD, registrationHeaders, test, waitForCardTurn } from './fixtures';
 
 type Learner = { headers: Record<string, string>; today: string };
 
 async function registerLearner(page: Page, origin: string): Promise<Learner> {
   const username = `exam_${randomUUID().slice(0, 16)}`;
   const registration = await page.request.post(`${origin}/api/v1/auth/register`, {
-    form: { username, password: 'kanjii' },
+    form: { username, password: PASSWORD },
     headers: await registrationHeaders(page.request, origin),
   });
   await expect(registration).toBeOK();

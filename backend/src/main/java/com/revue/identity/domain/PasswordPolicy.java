@@ -3,48 +3,57 @@ package com.revue.identity.domain;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 
-/** Defines the pilot password length and common-password restrictions. */
+/** Decides which passwords an account may get, and which ones are worth comparing with a stored hash. */
 public final class PasswordPolicy {
-    private static final Set<String> COMMON = Set.of(
-        "123456",
-        "1234567",
-        "12345678",
-        "123456789",
-        "1234567890",
-        "password",
-        "password1",
-        "password123",
-        "qwerty",
-        "qwerty123",
-        "abc123",
-        "abcdef",
-        "111111",
-        "000000",
-        "letmein",
-        "welcome",
-        "iloveyou",
-        "admin123");
+    private static final int SHORTEST_NEW = 8;
+    private static final int SHORTEST_EXISTING = 6;
+    private static final int LONGEST = 64;
+    private static final String PRODUCT_NAME = "revuetayo";
+    private static final Set<String> COMMON = CommonPasswords.read();
+    private static final Pattern DIGIT_SEPARATORS = Pattern.compile("[ /-]");
+    private static final Pattern REPEATED_SHORT_PIECE = Pattern.compile("(.{1,7})\\1+", Pattern.DOTALL);
 
     private PasswordPolicy() {
     }
 
-    /** Checks password length, Unicode validity and the common-password blocklist. */
-    public static void validate(String password) {
-        validateLength(password);
-        if (COMMON.contains(password.toLowerCase(Locale.ROOT))) {
-            throw new IllegalArgumentException("Choose a less common password");
+    /** Checks a password that an account is about to get, at signup or a reset. */
+    public static void validateNew(Username username, String password) {
+        if (!hasLength(password, SHORTEST_NEW)) {
+            throw new IllegalArgumentException("Use a password of 8–64 characters");
+        }
+        if (isOnlyDigits(password)) {
+            throw new IllegalArgumentException("Numbers alone are easy to guess. Add a word.");
+        }
+        if (isGuessedEarly(username, password.toLowerCase(Locale.ROOT))) {
+            throw new IllegalArgumentException("That password is too common. Add a word or two.");
         }
     }
 
-    /** Checks the password's Unicode code-point length without changing its characters. */
-    public static void validateLength(String password) {
-        Objects.requireNonNull(password, "Password is required");
-        if (password.length() > 128
-            || password.codePointCount(0, password.length()) < 6
-            || password.codePointCount(0, password.length()) > 64
-            || password.codePoints().anyMatch(point -> point >= 0xD800 && point <= 0xDFFF)) {
+    /** Checks a password that a learner is proving. Accounts from the pilot can still have one of 6 or 7 characters. */
+    public static void validateExisting(String password) {
+        if (!hasLength(password, SHORTEST_EXISTING)) {
             throw new IllegalArgumentException("Use a password of 6–64 characters");
         }
+    }
+
+    private static boolean hasLength(String password, int shortest) {
+        Objects.requireNonNull(password, "Password is required");
+        int characters = password.codePointCount(0, password.length());
+        boolean validUnicode = password.codePoints().noneMatch(point -> point >= 0xD800 && point <= 0xDFFF);
+        return characters >= shortest && characters <= LONGEST && validUnicode;
+    }
+
+    private static boolean isOnlyDigits(String password) {
+        String withoutSeparators = DIGIT_SEPARATORS.matcher(password).replaceAll("");
+        return !withoutSeparators.isEmpty() && withoutSeparators.codePoints().allMatch(Character::isDigit);
+    }
+
+    private static boolean isGuessedEarly(Username username, String lowerCased) {
+        return COMMON.contains(lowerCased)
+            || lowerCased.equals(PRODUCT_NAME)
+            || lowerCased.equals(username.value())
+            || REPEATED_SHORT_PIECE.matcher(lowerCased).matches();
     }
 }

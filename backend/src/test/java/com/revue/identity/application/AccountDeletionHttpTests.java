@@ -2,6 +2,7 @@ package com.revue.identity.application;
 
 import static com.revue.identity.AccountBrowser.login;
 import static com.revue.identity.AccountBrowser.signup;
+import static com.revue.identity.AccountFixtures.PASSWORD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
@@ -53,8 +54,7 @@ import tools.jackson.databind.json.JsonMapper;
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class AccountDeletionHttpTests {
-    private static final String PASSWORD = "kanjii";
-    private static final int SEVEN_DAYS_IN_SECONDS = 604_800;
+    private static final int THIRTY_DAYS_IN_SECONDS = 2_592_000;
 
     @Autowired
     private MockMvc mvc;
@@ -154,7 +154,7 @@ class AccountDeletionHttpTests {
         assertThat(json(answer).get("username").asString()).isEqualTo(name);
         assertThat(status(browser, get("/api/v1/me"))).isEqualTo(200);
         assertThat(status(browser, get("/api/v1/auth/deletion"))).isEqualTo(403);
-        assertThat(idleTimeout(browser)).isEqualTo(SEVEN_DAYS_IN_SECONDS);
+        assertThat(idleTimeout(browser)).isEqualTo(THIRTY_DAYS_IN_SECONDS);
         assertThat(requestId(name)).isNull();
         assertThat(journal(name)).containsExactly("SCHEDULED", "CANCELLED");
         assertDeletionEvent(output, "account.deletion_cancelled", name, request, deadline);
@@ -181,7 +181,7 @@ class AccountDeletionHttpTests {
         assertThat(status(browser, login(classmate, PASSWORD))).isEqualTo(200);
 
         assertThat(status(browser, get("/api/v1/auth/deletion"))).isEqualTo(403);
-        assertThat(idleTimeout(browser)).isEqualTo(SEVEN_DAYS_IN_SECONDS);
+        assertThat(idleTimeout(browser)).isEqualTo(THIRTY_DAYS_IN_SECONDS);
     }
 
     @Test
@@ -255,7 +255,8 @@ class AccountDeletionHttpTests {
         assertThat(expired.getStatus()).isEqualTo(401);
         assertThat(expired.getContentAsString()).isEqualTo(unknown.getContentAsString());
         assertThat(browser.cookies).doesNotContainKey("SESSION");
-        assertThatThrownBy(() -> passwordReset.reset(name, "sampaguita")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> passwordReset.reset(name, "sampaguita garland"))
+            .isInstanceOf(IllegalStateException.class);
         assertThat(credentialVersion(name)).isEqualTo(version);
     }
 
@@ -280,13 +281,13 @@ class AccountDeletionHttpTests {
         final Instant deadline = deadline(name);
         final UUID request = requestId(name);
 
-        passwordReset.reset(name, "sampaguita");
+        passwordReset.reset(name, "sampaguita garland");
 
         assertThat(deadline(name)).isEqualTo(deadline);
         assertThat(requestId(name)).isEqualTo(request);
         assertThat(status(browser, cancel())).isEqualTo(403);
         assertThat(status(browser, login(name, PASSWORD))).isEqualTo(401);
-        assertThat(status(browser, login(name, "sampaguita"))).isEqualTo(409);
+        assertThat(status(browser, login(name, "sampaguita garland"))).isEqualTo(409);
         browser.csrf();
         assertThat(status(browser, cancel())).isEqualTo(200);
     }
@@ -483,6 +484,23 @@ class AccountDeletionHttpTests {
             .extracting(event -> event.at("/event/reason").asString())
             .containsExactly("authentication_required_or_rejected", "learner_mismatch", "request_too_large");
         assertThat(StructuredEvents.named(output, "auth.access_denied")).isEmpty();
+    }
+
+    @Test
+    void sixCharacterPasswordsStillSignInAndDeleteTheirAccounts() throws Exception {
+        String sixCharacters = "kanjii";
+        String name = username();
+        signedUp(name);
+        jdbc.update(
+            "update users set password_hash = ? where username = ?",
+            hasher.encode(sixCharacters).value(),
+            name);
+        var browser = new AccountBrowser(mvc);
+        browser.csrf();
+
+        assertThat(status(browser, login(name, sixCharacters))).isEqualTo(200);
+        browser.csrf();
+        assertThat(status(browser, requestDeletion(sixCharacters))).isEqualTo(202);
     }
 
     private AccountBrowser signedUp(String name) throws Exception {

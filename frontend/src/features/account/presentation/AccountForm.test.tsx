@@ -7,7 +7,7 @@ import { httpAccount } from '../infrastructure/httpAccount';
 import { AccountProvider } from './AccountProvider';
 import { AccountForm } from './AccountForm';
 
-const testPassword = crypto.randomUUID().slice(0, 6);
+const testPassword = crypto.randomUUID().slice(0, 8);
 
 function setup(register = true, entry = '/register') {
   const gateway: AccountGateway = {
@@ -66,7 +66,19 @@ async function submitRateLimitedSignup(retryAfter: string | null) {
 }
 
 describe('pilot account forms', () => {
-  it('registers with a six-character password and navigates on confirmation', async () => {
+  it('asks for at least 8 characters in both signup passwords', () => {
+    setup();
+    expect((screen.getByLabelText('Password') as HTMLInputElement).minLength).toBe(8);
+    expect((screen.getByLabelText('Confirm password') as HTMLInputElement).minLength).toBe(8);
+    expect(screen.getByText('8–64 characters. Spaces are welcome.')).toBeTruthy();
+  });
+
+  it('lets an older password of 6 characters sign in', () => {
+    setup(false);
+    expect((screen.getByLabelText('Password') as HTMLInputElement).minLength).toBe(6);
+  });
+
+  it('registers with an eight-character password and navigates on confirmation', async () => {
     const gateway = setup();
     const username = screen.getByRole('textbox', { name: /Username/ });
     const password = screen.getByLabelText(/^Password/);

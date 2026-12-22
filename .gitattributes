@@ -15,3 +15,6 @@
 # Precompressed test fixtures
 *.br binary
 *.gz binary
+
+# The list holds slurs. GitHub leaves generated files out of code search and folds them in pull requests.
+backend/src/main/resources/passwords/common-passwords.txt linguist-generated

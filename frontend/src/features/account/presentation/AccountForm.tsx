@@ -30,6 +30,8 @@ import {
 } from '../../../shared/navigation/paths';
 
 const PASSWORD_MISMATCH = 'Passwords don’t match.';
+const SHORTEST_NEW_PASSWORD = 8;
+const SHORTEST_EXISTING_PASSWORD = 6;
 
 function submitButtonLabel(
   readyAction: string,
@@ -173,7 +175,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
             id={passwordId}
             name="password"
             required
-            minLength={6}
+            minLength={register ? SHORTEST_NEW_PASSWORD : SHORTEST_EXISTING_PASSWORD}
             autoComplete={register ? 'new-password' : 'current-password'}
             value={password}
             onChange={(event) => {
@@ -184,7 +186,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
           />
           {register && (
             <FieldHint as="span" id="password-help" className="mt-1 block">
-              6–64 characters. Spaces are welcome.
+              8–64 characters. Spaces are welcome.
             </FieldHint>
           )}
         </FieldLayout>
@@ -196,7 +198,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
               toggleName="confirmation password"
               autoComplete="new-password"
               required
-              minLength={6}
+              minLength={SHORTEST_NEW_PASSWORD}
               value={passwordConfirmation}
               onChange={(event) => {
                 setPasswordConfirmation(event.target.value);

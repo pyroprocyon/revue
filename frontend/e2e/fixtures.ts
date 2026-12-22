@@ -17,6 +17,8 @@ import { SESSION_FRESH_MS } from '../src/features/account/presentation/confirmed
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const PILOT_INVITE_CODE = 'synthetic-pilot-invite';
+// Synthetic credentials exist only in the disposable test database.
+export const PASSWORD = 'kanji-ok';
 const saveableSets = {
   primary: { key: 'published-test-set', title: 'Published test set', cardKey: 'published-test-card' },
   secondary: { key: 'second-test-set', title: 'Second test reviewer', cardKey: 'second-test-card' },

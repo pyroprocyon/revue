@@ -18,17 +18,6 @@ class UsernamePolicyTests {
     }
 
     @Test
-    void sixCharactersAreEnoughWithoutCompositionRules() {
-        PasswordPolicy.validate("kanjii");
-        PasswordPolicy.validate(" " + "a".repeat(5));
-        PasswordPolicy.validate("語".repeat(64));
-        PasswordPolicy.validate("😀".repeat(6));
-        for (String invalid : new String[] {"five!", "a".repeat(65), "123456", "password", "\ud800abcde"}) {
-            assertThatIllegalArgumentException().isThrownBy(() -> PasswordPolicy.validate(invalid));
-        }
-    }
-
-    @Test
     void usernameAccountsNeedNoEmailAndNeverExpireAsUnverifiedRegistrations() {
         Instant now = Instant.parse("2026-11-09T00:00:00Z");
         Account account = Account.registerUsername(UUID.randomUUID(), new Username("kanji_student"), now);
