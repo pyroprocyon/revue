@@ -18,6 +18,7 @@ public class AccountRequestFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return !AccountRoutes.AUTH.matches(request)
             && !AccountRoutes.PROFILE.matches(request)
+            && !AccountRoutes.PASSWORD_CHANGE.matches(request)
             && !AccountRoutes.DELETION_REQUEST.matches(request);
     }
 

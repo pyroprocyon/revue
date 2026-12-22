@@ -8,6 +8,12 @@ public interface AccountSession {
     /** Rotates authentication state and records the confirmed account identity. */
     void establish(Identity identity);
 
+    /**
+     * Ends this browser's session and establishes a new one. Once the credential version changes, a request from
+     * another tab deletes the old session, and a reused one would be lost with it.
+     */
+    void restart(Identity identity);
+
     Optional<Identity> current();
 
     Optional<SignupInvites.Grant> signupGrant();

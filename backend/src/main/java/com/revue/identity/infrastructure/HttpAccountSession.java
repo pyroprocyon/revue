@@ -81,6 +81,12 @@ public class HttpAccountSession implements AccountSession {
     }
 
     @Override
+    public void restart(Identity identity) {
+        endSession();
+        establish(identity);
+    }
+
+    @Override
     public Optional<Identity> current() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.getPrincipal() instanceof Principal(var accountId, var version)) {
