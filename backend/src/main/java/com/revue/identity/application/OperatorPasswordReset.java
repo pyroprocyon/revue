@@ -35,7 +35,11 @@ public class OperatorPasswordReset {
         if (hasher.matches(password, credentials.hash())) {
             throw new IllegalArgumentException("Choose a password different from the current one");
         }
-        if (!store.replace(account.id(), account.credentialVersion(), hasher.encode(password))) {
+        if (!store.replace(
+            account.id(),
+            account.credentialVersion(),
+            hasher.encode(password),
+            PasswordResetStore.ReplacedBy.OPERATOR)) {
             throw new IllegalStateException(
                 "The account changed or its deletion deadline passed. Verify its state before retrying");
         }

@@ -12,6 +12,7 @@ final class AccountRoutes {
     static final RequestMatcher REGISTER = pathPattern(HttpMethod.POST, "/api/v1/auth/register");
     static final RequestMatcher LOGIN = pathPattern(HttpMethod.POST, "/api/v1/auth/login");
     static final RequestMatcher LOGOUT = pathPattern(HttpMethod.POST, "/api/v1/auth/logout");
+    static final RequestMatcher PASSWORD_CHANGE = pathPattern(HttpMethod.POST, "/api/v1/me/password");
     static final RequestMatcher DELETION_REQUEST = pathPattern(HttpMethod.POST, "/api/v1/me/deletion");
     static final RequestMatcher DELETION_STATUS = pathPattern(HttpMethod.GET, "/api/v1/auth/deletion");
     static final RequestMatcher DELETION_CANCEL = pathPattern(HttpMethod.POST, "/api/v1/auth/deletion/cancel");

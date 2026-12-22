@@ -18,7 +18,7 @@ public final class PasswordPolicy {
     private PasswordPolicy() {
     }
 
-    /** Checks a password that an account is about to get, at signup or a reset. */
+    /** Checks a password that an account is about to get, at signup, a change or a reset. */
     public static void validateNew(Username username, String password) {
         if (!hasLength(password, SHORTEST_NEW)) {
             throw new IllegalArgumentException("Use a password of 8–64 characters");

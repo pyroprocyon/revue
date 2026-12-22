@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +29,7 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
 
     private static final String LOGOUT_EVENT = "auth.logout";
     private static final String INVITE_EVENT = "auth.invite_verify";
+    private static final String PASSWORD_CHANGE_EVENT = "account.password_change";
     private static final String DELETION_CANCEL_EVENT = "account.deletion_cancel";
     private static final String EVENT_NAME = "event.name";
     private static final String EVENT_OUTCOME = "event.outcome";
@@ -39,6 +41,11 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
     private static final String SUCCESS = "success";
     private static final String REJECTED = "rejected";
     private static final String FAILURE = "failure";
+
+    private static final Map<String, String> NO_CONTENT_SUCCESSES = Map.ofEntries(
+        Map.entry(INVITE_EVENT, "signup_granted"),
+        Map.entry(PASSWORD_CHANGE_EVENT, "session_renewed"),
+        Map.entry(DELETION_CANCEL_EVENT, "account_not_eligible_for_sign_in"));
 
     private static final Logger LOG = LoggerFactory.getLogger(AccountOperationLogFilter.class);
 
@@ -77,8 +84,8 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         if (request.getAttribute(DELETION_RECOVERY_ACCOUNT) instanceof String accountId) {
             logDeletionRecoveryOpened(accountId);
         }
-        if (INVITE_EVENT.equals(command) && status == 204) {
-            logCommand(command, SUCCESS, "signup_granted", status);
+        if (status == 204 && NO_CONTENT_SUCCESSES.containsKey(command)) {
+            logCommand(command, SUCCESS, NO_CONTENT_SUCCESSES.get(command), status);
         } else if (request.getAttribute(AccountProblem.class.getName()) == AccountProblem.Kind.SIGNUP_CLOSED) {
             logCommand(command, REJECTED, "signup_closed", status);
         } else if (status >= 400) {
@@ -99,8 +106,6 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
                 .addKeyValue(STATE_FROM, endedState)
                 .addKeyValue(STATE_TO, "signed_out")
                 .log("Session ended");
-        } else if (status == 204 && DELETION_CANCEL_EVENT.equals(command)) {
-            logCommand(command, SUCCESS, "account_not_eligible_for_sign_in", status);
         } else if (status == 204) {
             logCommand(command, "no_change", "no_authenticated_session", status);
         }
@@ -143,8 +148,8 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         }
         if (request.getAttribute(AccountProblem.class.getName()) instanceof AccountProblem.Kind kind) {
             return switch (kind) {
-                case WRONG_PASSWORD, DELETION_PENDING, DELETION_RECOVERY_REQUIRED, DELETION_DEADLINE_PASSED ->
-                    kind.name().toLowerCase(Locale.ROOT);
+                case WRONG_PASSWORD, PASSWORD_NOT_ACCEPTED, DELETION_PENDING, DELETION_RECOVERY_REQUIRED,
+                    DELETION_DEADLINE_PASSED -> kind.name().toLowerCase(Locale.ROOT);
                 default -> reason(status);
             };
         }
@@ -175,6 +180,9 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         }
         if (AccountRoutes.LOGOUT.matches(request)) {
             return LOGOUT_EVENT;
+        }
+        if (AccountRoutes.PASSWORD_CHANGE.matches(request)) {
+            return PASSWORD_CHANGE_EVENT;
         }
         if (AccountRoutes.DELETION_REQUEST.matches(request)) {
             return "account.deletion_request";

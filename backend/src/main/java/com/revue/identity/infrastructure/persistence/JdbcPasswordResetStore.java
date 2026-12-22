@@ -23,7 +23,7 @@ class JdbcPasswordResetStore implements PasswordResetStore {
 
     @Override
     @Transactional(timeout = 5)
-    public boolean replace(UUID accountId, long expectedVersion, PasswordHash replacement) {
+    public boolean replace(UUID accountId, long expectedVersion, PasswordHash replacement, ReplacedBy replacedBy) {
         boolean replaced = jdbc.update("""
             update users
             set password_hash = ?, credential_version = credential_version + 1, credential_reset_required = false
@@ -33,14 +33,21 @@ class JdbcPasswordResetStore implements PasswordResetStore {
         if (replaced) {
             AfterCommit.log(
                 () -> LOG.atInfo()
-                    .addKeyValue("event.name", "account.password_reset")
+                    .addKeyValue("event.name", eventName(replacedBy))
                     .addKeyValue("event.outcome", "success")
                     .addKeyValue("entity.type", "account_credential_version")
                     .addKeyValue("entity.id", accountId.toString())
                     .addKeyValue("state.from", expectedVersion)
                     .addKeyValue("state.to", expectedVersion + 1)
-                    .log("Password reset committed and prior credential versions invalidated"));
+                    .log("Password replacement committed and prior credential versions invalidated"));
         }
         return replaced;
+    }
+
+    private static String eventName(ReplacedBy replacedBy) {
+        return switch (replacedBy) {
+            case LEARNER -> "account.password_changed";
+            case OPERATOR -> "account.password_reset";
+        };
     }
 }
