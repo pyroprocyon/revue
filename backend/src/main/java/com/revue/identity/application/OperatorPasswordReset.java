@@ -25,7 +25,7 @@ public class OperatorPasswordReset {
      */
     public void reset(String rawUsername, String password) {
         Username username = new Username(rawUsername);
-        PasswordPolicy.validate(password);
+        PasswordPolicy.validateNew(username, password);
         var credentials = accounts.byUsername(username)
             .orElseThrow(() -> new IllegalStateException("No account matches that username"));
         Account account = credentials.account();

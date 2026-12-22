@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component;
 /**
  * Under a local copy of the hosted service's 0.15 CPU limit, the first sign-in after a start took about 0.9 seconds,
  * because most of its code had never run, and 0.45 seconds with this. It refuses one sign-in before the server accepts
- * requests. A failure here only leaves that first sign-in slower, so it never stops the server. The image's training
- * run has no database, so it turns this off.
+ * requests. A database failure here only leaves that first sign-in slower, so it doesn't stop the server. The image's
+ * training run has no database, so it turns this off.
  */
 @Component
 @ConditionalOnBooleanProperty(name = "revue.sign-in.warm-up", matchIfMissing = true)

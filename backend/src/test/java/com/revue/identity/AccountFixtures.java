@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 /** Authenticate through the actual pilot flow rather than bypassing account/version checks. */
 public final class AccountFixtures {
     public static final String PILOT_INVITE_CODE = "synthetic-pilot-invite";
+    public static final String PASSWORD = "kanji-ok";
 
     private AccountFixtures() {
     }
@@ -32,7 +33,7 @@ public final class AccountFixtures {
                     .cookie(csrf, grant)
                     .header("X-XSRF-TOKEN", csrf.getValue())
                     .param("username", UUID.randomUUID().toString().replace("-", ""))
-                    .param("password", "kanjii"))
+                    .param("password", PASSWORD))
             .andReturn()
             .getResponse();
         assertThat(response.getStatus()).isEqualTo(200);

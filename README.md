@@ -24,4 +24,4 @@ For questions, card corrections, account help, or privacy requests, email [revue
 
 All rights reserved. This repository has no open-source license.
 
-Study cards credit their sources. The [Inter font license](frontend/public/fonts/inter-LICENSE.txt) is included. The Java style configuration is adapted from [Checkstyle's Google profile](https://checkstyle.org/google-style.html).
+Study cards credit their sources. The [Inter font license](frontend/public/fonts/inter-LICENSE.txt) is included. The list of common passwords that signup refuses comes from [SecLists](https://github.com/danielmiessler/SecLists), under its [MIT License](backend/src/main/resources/passwords/SecLists-LICENSE.txt). The Java style configuration is adapted from [Checkstyle's Google profile](https://checkstyle.org/google-style.html).

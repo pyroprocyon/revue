@@ -9,14 +9,15 @@ import {
   lowercaseOffsetBelowMiddle,
   moveClockPastSessionReuse,
   chooseFromMoreActions,
+  PASSWORD,
 } from './fixtures';
 
 async function signup(page: Page, signupUrl: string) {
   await openSignup(page, signupUrl);
   const username = `deck_${randomUUID().slice(0, 16)}`;
   await page.getByLabel('Username', { exact: true }).fill(username);
-  await page.getByLabel('Password', { exact: true }).fill('kanjii');
-  await page.getByLabel('Confirm password', { exact: true }).fill('kanjii');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page).toHaveURL(/\/today$/);
   return username;
@@ -26,7 +27,7 @@ async function registerDeckLearner(page: Page, origin: string) {
   const headers = await registrationHeaders(page.request, origin);
   const username = `deck_${randomUUID().slice(0, 16)}`;
   const registration = await page.request.post(`${origin}/api/v1/auth/register`, {
-    form: { username, password: 'kanjii' },
+    form: { username, password: PASSWORD },
     headers,
   });
   await expect(registration).toBeOK();
@@ -4709,7 +4710,7 @@ test('sign-in returns to the requested private deck or new-deck form', async ({ 
     await page.goto(path);
     await expect(page).toHaveURL(new RegExp(`/sign-in\\?returnTo=${encodeURIComponent(path)}$`));
     await page.getByLabel('Username', { exact: true }).fill(username);
-    await page.getByLabel('Password', { exact: true }).fill('kanjii');
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(
@@ -4949,7 +4950,7 @@ test('a deck read after session expiry returns to the same deck after sign-in', 
   await deck.click();
   await expect(page).toHaveURL((url) => url.pathname === '/sign-in' && url.searchParams.get('returnTo') === path);
   await page.getByLabel('Username', { exact: true }).fill(username);
-  await page.getByLabel('Password', { exact: true }).fill('kanjii');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === path);
   await expect(page.getByRole('heading', { name: 'Biology notes', level: 1 })).toBeVisible();
@@ -4979,7 +4980,7 @@ test('an expired deck creation keeps the editable name before sign-in', async ({
   await discard.getByRole('button', { name: 'Discard changes' }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get('returnTo') === '/library/decks/new');
   await page.getByLabel('Username', { exact: true }).fill(username);
-  await page.getByLabel('Password', { exact: true }).fill('kanjii');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(/\/library\/decks\/new$/);
   await expect(name).toHaveValue('');

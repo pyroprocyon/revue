@@ -97,7 +97,7 @@ class SessionAndPoolSettingsTests {
         String id = savedSession(primarySessions);
         jdbc.update(
             "update spring_session set last_access_time = ? where session_id = ?",
-            Instant.now().minus(Duration.ofDays(8)).toEpochMilli(),
+            Instant.now().minus(Duration.ofDays(31)).toEpochMilli(),
             id);
 
         assertThat(primarySessions.findById(id)).isNull();
@@ -129,10 +129,10 @@ class SessionAndPoolSettingsTests {
     }
 
     @Test
-    void theSessionEndsAfterSevenIdleDays() {
+    void theSessionEndsAfterThirtyIdleDays() {
         Session session = sessions.createSession();
 
-        assertThat(session.getMaxInactiveInterval()).isEqualTo(Duration.ofDays(7));
+        assertThat(session.getMaxInactiveInterval()).isEqualTo(Duration.ofDays(30));
     }
 
     @Test

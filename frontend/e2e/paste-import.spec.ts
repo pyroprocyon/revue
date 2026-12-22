@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { test, expect, signOut, openSignup, chooseFromMoreActions } from './fixtures';
+import { test, expect, signOut, openSignup, chooseFromMoreActions, PASSWORD } from './fixtures';
 
 const MIXED_PASTE = `What is an archipelago?
 A group of islands.
@@ -14,8 +14,8 @@ async function signup(page: Page, signupUrl: string) {
   await openSignup(page, signupUrl);
   const username = `paste_${randomUUID().slice(0, 16)}`;
   await page.getByLabel('Username', { exact: true }).fill(username);
-  await page.getByLabel('Password', { exact: true }).fill('kanjii');
-  await page.getByLabel('Confirm password', { exact: true }).fill('kanjii');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page).toHaveURL(/\/today$/);
   return username;
@@ -76,7 +76,7 @@ test('an expired paste destination offers sign-in and keeps the draft until disc
   await confirmation.getByRole('button', { name: 'Discard changes' }).click();
   await expect(page).toHaveURL((url) => url.pathname === '/sign-in' && url.searchParams.get('returnTo') === path);
   await page.getByLabel('Username', { exact: true }).fill(username);
-  await page.getByLabel('Password', { exact: true }).fill('kanjii');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === path);
   await expect(page.getByLabel('Questions and answers')).toHaveValue('');
@@ -979,7 +979,7 @@ test('a sign-in in another tab hides the preview from the new learner at once an
   await other.goto('/account');
   await signOut(other);
   await other.getByLabel('Username', { exact: true }).fill(first);
-  await other.getByLabel('Password', { exact: true }).fill('kanjii');
+  await other.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await other.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(other).toHaveURL(/\/today$/);
   expect(await deckCardCount(other)).toEqual([0]);

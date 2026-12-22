@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect, registrationHeaders, iconAndLabelOffsetBelowMiddle } from './fixtures';
+import { test, expect, registrationHeaders, iconAndLabelOffsetBelowMiddle, PASSWORD } from './fixtures';
 
 test('the page head applies the device appearance before any app script runs', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -52,7 +52,7 @@ test('Account keeps the appearance chosen on this device', async ({ page, pilot 
   await page.emulateMedia({ colorScheme: 'dark' });
   const headers = await registrationHeaders(page.request, pilot.origin);
   const registration = await page.request.post(`${pilot.origin}/api/v1/auth/register`, {
-    form: { username: `look_${randomUUID().slice(0, 16)}`, password: 'kanjii' },
+    form: { username: `look_${randomUUID().slice(0, 16)}`, password: PASSWORD },
     headers,
   });
   await expect(registration).toBeOK();

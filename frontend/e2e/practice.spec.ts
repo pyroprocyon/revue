@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, registrationHeaders } from './fixtures';
+import { test, expect, registrationHeaders, PASSWORD } from './fixtures';
 
 const cards = Array.from({ length: 8 }, (_, index) => ({
   question: `Practice question ${index + 1}?`,
   answer: `Practice answer ${index + 1}.`,
 }));
-const PASSWORD = 'kanjii';
 
 async function seedRatedDeck(
   page: Page,

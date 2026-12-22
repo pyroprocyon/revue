@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect, signOut, openSignup, lowercaseOffsetBelowMiddle } from './fixtures';
+import { test, expect, signOut, openSignup, lowercaseOffsetBelowMiddle, PASSWORD } from './fixtures';
 
 const savedSetsPath = (url: URL) => url.pathname === '/api/v1/me/saved-sets';
 
@@ -8,8 +8,8 @@ async function register(page: Page, signupUrl: string) {
   const username = `library_${randomUUID().replaceAll('-', '').slice(0, 20)}`;
   await openSignup(page, signupUrl);
   await page.getByRole('textbox', { name: 'Username' }).fill(username);
-  await page.getByLabel('Password', { exact: true }).fill('kanjii');
-  await page.getByLabel('Confirm password', { exact: true }).fill('kanjii');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page).toHaveURL(/\/today$/);
   await page.getByRole('link', { name: 'Account', exact: true }).click();
@@ -19,7 +19,7 @@ async function register(page: Page, signupUrl: string) {
 
 async function signIn(page: Page, username: string) {
   await page.getByRole('textbox', { name: 'Username' }).fill(username);
-  await page.getByLabel('Password', { exact: true }).fill('kanjii');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
 

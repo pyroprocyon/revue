@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page, Request } from '@playwright/test';
-import { test, expect, registrationHeaders } from './fixtures';
+import { test, expect, registrationHeaders, PASSWORD } from './fixtures';
 
 const NEW_BUILD = 'ffffffffffffffff';
 
@@ -22,7 +22,7 @@ async function answerWithBuild(page: Page, build: (request: Request) => string |
 async function signUpWithDeck(page: Page, origin: string) {
   const username = `deck_${randomUUID().slice(0, 16)}`;
   const registration = await page.request.post(`${origin}/api/v1/auth/register`, {
-    form: { username, password: 'kanjii' },
+    form: { username, password: PASSWORD },
     headers: await registrationHeaders(page.request, origin),
   });
   await expect(registration).toBeOK();

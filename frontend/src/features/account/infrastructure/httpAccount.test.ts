@@ -29,8 +29,8 @@ describe('account connection recovery', () => {
       .mockResolvedValueOnce(Response.json({ username: 'student' }));
     vi.stubGlobal('fetch', request);
     const { httpAccount } = await import('./httpAccount');
-    await expect(httpAccount.signIn('student', 'kanjii')).rejects.toThrow('Check your connection');
-    await expect(httpAccount.signIn('student', 'kanjii')).resolves.toEqual({ username: 'student' });
+    await expect(httpAccount.signIn('student', 'kanji-ok')).rejects.toThrow('Check your connection');
+    await expect(httpAccount.signIn('student', 'kanji-ok')).resolves.toEqual({ username: 'student' });
   });
 
   it('gives the same guidance when sign-in times out, and sends each request with a timeout', async () => {
@@ -40,7 +40,7 @@ describe('account connection recovery', () => {
       .mockRejectedValueOnce(new DOMException('Timed out', 'TimeoutError'));
     vi.stubGlobal('fetch', request);
     const { httpAccount } = await import('./httpAccount');
-    await expect(httpAccount.signIn('student', 'kanjii')).rejects.toThrow('Check your connection');
+    await expect(httpAccount.signIn('student', 'kanji-ok')).rejects.toThrow('Check your connection');
     for (const [, init] of request.mock.calls) expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 

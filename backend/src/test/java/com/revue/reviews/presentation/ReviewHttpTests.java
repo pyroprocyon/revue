@@ -1095,7 +1095,7 @@ class ReviewHttpTests {
             var result = send(
                 post("/api/v1/auth/register").contentType("application/x-www-form-urlencoded")
                     .param("username", username)
-                    .param("password", "kanjii"));
+                    .param("password", AccountFixtures.PASSWORD));
             assertThat(result.getResponse().getStatus()).isEqualTo(200);
             id = jdbc.queryForObject("select id from users where username = ?", UUID.class, username);
             send(get("/api/v1/auth/csrf"));
