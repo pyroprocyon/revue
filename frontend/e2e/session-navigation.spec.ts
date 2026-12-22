@@ -248,7 +248,7 @@ test('a guest sees the homepage at once while the session check is still pending
     await expect(page.getByRole('link', { name: 'Start studying' })).toBeVisible();
     await expect(page.getByRole('status')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Create account' }).filter({ visible: true })).toHaveCount(0);
-    const sample = page.getByRole('figure', { name: 'Sample card' });
+    const sample = page.getByRole('list', { name: /^Sample questions/ });
     const pendingBox = await sample.boundingBox();
     await page.screenshot({ path: info.outputPath('guest-home-pending.png'), fullPage: true });
     release();

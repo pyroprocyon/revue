@@ -40,6 +40,8 @@
 /* Small, short phones such as the iPhone SE (375 x 667) and 360 x 640 Androids, where saved Review compacts its card. */
 @custom-variant short-phone (@media (width < 40rem) and (height < 44rem));
 
+@custom-variant tall-tablet (@media (40rem <= width < 80rem) and (height >= 60rem) and (orientation: portrait));
+
 .settings-page:not(.workspace-page) {
   width: 100%;
   max-inline-size: var(--container-page);
@@ -3511,13 +3513,6 @@ html:has(.reviewer-groups) {
 
   .reviewer-choice-text {
     grid-area: 2 / 1 / auto / -1;
-  }
-}
-
-@media (width >= 80rem) {
-  .reviewer-groups {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: start;
   }
 }
 

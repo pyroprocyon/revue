@@ -42,7 +42,7 @@ export function PasteWaitingPane() {
   return (
     <section
       aria-labelledby={headingId}
-      className="grid min-w-0 content-start gap-4 rounded-card border-[1.5px] border-dashed border-line p-6 text-muted"
+      className="grid min-w-0 content-start gap-4 rounded-card border-[1.5px] border-dashed border-line p-6 text-muted-on-page"
     >
       <h2 id={headingId} className="text-label font-semibold text-ink">
         Your cards show up here

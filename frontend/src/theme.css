@@ -55,6 +55,7 @@
     --color-line: #2c3366;
     --color-ink: #eef0ff;
     --color-muted: #aab1d6;
+    --color-muted-on-page: color-mix(in srgb, var(--color-ink) 85%, var(--color-muted));
     --color-field: #171b42;
     --color-field-edge: #4a5288;
     --color-scrim: #000;
@@ -94,6 +95,7 @@
   --color-line: var(--oc-gray-3);
   --color-ink: var(--revue-ink);
   --color-muted: var(--revue-slate);
+  --color-muted-on-page: var(--color-muted);
   --color-field: var(--color-surface);
   --color-field-edge: var(--color-line);
   --color-scrim: var(--oc-gray-9);

@@ -1,0 +1,93 @@
+@reference "../../../index.css";
+
+.reviewer-tiles {
+  --icon-tile-size: 2.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+}
+
+.reviewer-tile {
+  --focus-ring-color: var(--color-saved-set);
+  color: var(--color-ink);
+}
+
+.reviewer-tile-surface {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  align-content: start;
+  gap: .75rem;
+  min-height: 4.5rem;
+  padding: 1rem;
+}
+
+.reviewer-tile-arrow {
+  grid-area: 1 / 2;
+  align-self: center;
+}
+
+.reviewer-tile-text {
+  grid-area: 2 / 1 / auto / -1;
+}
+
+@media (width < 40rem) {
+  @container (width >= 16rem) {
+    .reviewer-tile-surface {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      padding-block: .75rem;
+    }
+
+    .reviewer-tile-surface > .collection-icon {
+      align-self: start;
+    }
+
+    .reviewer-tile-text {
+      grid-area: 1 / 2;
+    }
+
+    .reviewer-tile-arrow {
+      grid-area: 1 / 3;
+    }
+  }
+}
+
+@media (width >= 40rem) {
+  .reviewer-tiles {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .reviewer-tile-arrow {
+    display: none;
+  }
+
+  .reviewer-tiles > li {
+    grid-column: span 4;
+  }
+
+  .reviewer-tiles[data-tiles-left-over='1'] > :nth-last-child(-n + 4),
+  .reviewer-tiles[data-tiles-left-over='2'] > :nth-last-child(-n + 2) {
+    grid-column: span 6;
+  }
+}
+
+@media (64rem <= width < 70rem) {
+  .reviewer-tiles[data-one-row][data-tiles-left-over='1'] > li {
+    grid-column: span 3;
+  }
+}
+
+@media (width >= 70rem) {
+  .reviewer-tile-surface {
+    padding-block: .75rem;
+  }
+
+  .reviewer-tiles[data-one-row] {
+    grid-template-columns: repeat(var(--tiles-in-row), minmax(0, 1fr));
+  }
+
+  .reviewer-tiles[data-one-row] > :nth-child(n) {
+    grid-column: auto;
+  }
+}

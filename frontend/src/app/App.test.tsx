@@ -171,17 +171,26 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Reviewers' })).toBeDefined();
   });
 
-  it('shows an illustrative card, rating and schedule with nothing to press', async () => {
+  it('lets a visitor turn a sample card to its answer and back with the focus on the side that shows', async () => {
     stubFetch(200, [historySet, natureSet]);
     renderApp('/');
 
-    const sample = await screen.findByRole('figure', { name: 'Sample card' });
-    expect(within(sample).getByText('Why do we see lightning before hearing thunder?')).toBeDefined();
-    expect(within(sample).getByText('Light travels much faster than sound.')).toBeDefined();
-    expect(sample.textContent).toContain('Hard: Right, with effort');
-    expect(sample.textContent).toContain('Comes back');
-    expect(sample.textContent).toContain('Example schedule');
-    expect(sample.querySelectorAll('a, button, input')).toHaveLength(0);
+    const samples = await screen.findByRole('list', { name: 'Sample questions. Turn a card to check your answer.' });
+    const cards = within(samples).getAllByRole('listitem');
+    expect(cards).toHaveLength(7);
+    const card = cards.find((item) => within(item).queryByText('Law of demand'))!;
+    const [question, answer] = [...card.querySelectorAll('button')];
+    expect(question.textContent).toContain('Anong law yan?');
+    const hiddenSides = () => [question, answer].filter((side) => side.hasAttribute('inert'));
+    expect(hiddenSides()).toEqual([answer]);
+
+    fireEvent.click(question);
+    expect(hiddenSides()).toEqual([question]);
+    expect(document.activeElement).toBe(answer);
+
+    fireEvent.click(answer);
+    expect(hiddenSides()).toEqual([answer]);
+    expect(document.activeElement).toBe(question);
   });
 
   it('shows a not-found page for an unknown route', async () => {

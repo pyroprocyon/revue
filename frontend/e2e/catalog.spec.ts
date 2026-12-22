@@ -780,21 +780,21 @@ test('the public list groups every reviewer with its own icon, across previews a
   await expect.poll(hrefs).toEqual(listed);
 });
 
-test('Back returns to the last reviewer row in the first frame, without sliding down the list', async ({ page }) => {
+test('Back returns to the last reviewer tile in the first frame, without sliding down the list', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/sets');
-  const lastRow = page.getByRole('main').getByRole('list').getByRole('link').last();
-  await lastRow.scrollIntoViewIfNeeded();
+  const lastTile = page.getByRole('main').getByRole('list').getByRole('link').last();
+  await lastTile.scrollIntoViewIfNeeded();
   const position = await page.evaluate(() => scrollY);
   expect(position).toBeGreaterThan(0);
-  await lastRow.click();
+  await lastTile.click();
   await expect(page.getByRole('link', { name: 'Try 5 cards' })).toBeVisible();
   const firstListFrame = page.evaluate(
     () =>
       new Promise<number>((resolve) => {
         function observeFrame() {
-          if (document.querySelector('.reviewer-choice')) resolve(scrollY);
+          if (document.querySelector('.reviewer-tile')) resolve(scrollY);
           else requestAnimationFrame(observeFrame);
         }
         requestAnimationFrame(observeFrame);
@@ -807,28 +807,39 @@ test('Back returns to the last reviewer row in the first frame, without sliding 
 for (const { width, height, textSize = 100, columns } of [
   { width: 320, height: 568, columns: 1 },
   { width: 390, height: 763, textSize: 200, columns: 1 },
-  { width: 744, height: 1089, columns: 1 },
+  { width: 744, height: 1089, columns: 3 },
   { width: 1376, height: 988, columns: 3 },
 ]) {
-  test(`reviewer rows fit at ${width}px with ${textSize}% text`, async ({ page }) => {
+  test(`reviewer tiles fit at ${width}px with ${textSize}% text`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/sets');
     await page.addStyleTag({ content: `html { font-size: ${textSize}%; }` });
-    const rows = page.getByRole('main').getByRole('list').getByRole('link');
-    await expect(rows.first()).toBeVisible();
-    const clipped = await rows.evaluateAll(
+    const tiles = page.getByRole('main').getByRole('list').getByRole('link');
+    await expect(tiles.first()).toBeVisible();
+    const clipped = await tiles.evaluateAll(
       (links) =>
         links.filter((link) => link.scrollWidth > link.clientWidth || link.getBoundingClientRect().height < 48).length,
     );
     expect(clipped).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-    const groupEdges = await page
-      .getByRole('main')
-      .getByRole('region')
-      .evaluateAll((groups) => groups.map((group) => Math.round(group.getBoundingClientRect().left)));
-    expect(new Set(groupEdges).size).toBe(columns);
+    const tileEdges = await page
+      .getByRole('region', { name: 'Start here' })
+      .getByRole('listitem')
+      .evaluateAll((tiles) => tiles.map((tile) => Math.round(tile.getBoundingClientRect().left)));
+    expect(new Set(tileEdges).size).toBe(columns);
   });
 }
+
+test('two reviewers keep the tile width of a full row on a wide screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route('**/api/v1/public-sets/catalog/groups', (route) => route.fulfill({ json: reviewerGroups }));
+  await page.goto('/sets');
+  const list = page.getByRole('main').getByRole('list');
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  const row = (await list.boundingBox())!;
+  for (const tile of await list.getByRole('listitem').all())
+    expect((await tile.boundingBox())!.width / row.width).toBeLessThan(0.34);
+});
 
 for (const layout of ['stack'] as const) {
   test(`returning to a topic ${layout} restores selection and scroll before the first rendered frame`, async ({

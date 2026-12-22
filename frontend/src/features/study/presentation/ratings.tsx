@@ -1,7 +1,6 @@
-// The four recall ratings, shared by the trial's rating buttons and the landing page's sample.
+// The four recall ratings, shared by the trial's rating buttons and the How it works page.
 // They are the grades the scheduler uses, from weakest to strongest recall; "Again" shows as Missed.
 
-import type { LucideIcon } from 'lucide-react';
 import { RATING_MEANINGS, type Rating } from '../domain/ratings';
 export type { Rating } from '../domain/ratings';
 
@@ -49,21 +48,5 @@ export function RecallMeter({ rating }: Readonly<{ rating: Rating }>) {
         />
       ))}
     </svg>
-  );
-}
-
-export function RatingTag({ rating, icon: Icon }: Readonly<{ rating: Rating; icon?: LucideIcon }>) {
-  const { label, meaning, paletteClass } = RATINGS[rating];
-  return (
-    <p
-      className={`inline-flex items-center gap-2 rounded-control bg-(--rating-tint) px-2 py-1 max-lg:text-label lg:gap-3 lg:px-3 lg:py-2 ${paletteClass}`}
-    >
-      {Icon ? <Icon aria-hidden="true" className="size-6 shrink-0" /> : <RecallMeter rating={rating} />}
-      <span>
-        <span className="sr-only">Rated </span>
-        <span className="font-bold">{label}</span>
-        <span className="text-muted">: {meaning}</span>
-      </span>
-    </p>
   );
 }

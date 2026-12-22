@@ -1,4 +1,4 @@
-/* A classic scrollbar narrows the page, so one that comes and goes shifts the backdrop's curves between pages. */
+/* A classic scrollbar narrows the page, so one that comes and goes shifts centered content between pages. */
 html:has(.page-framing) {
   overflow-y: scroll;
 }
@@ -14,65 +14,39 @@ html:has(.page-framing) {
   z-index: -1;
   overflow: clip;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 49% 55% at 101% 80%, #eaeaff, transparent 90%),
-    linear-gradient(146deg, var(--page-framing-top) 30%, #fdfcff 70%, #f6f7ff);
-
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 47svh 0 0;
-    z-index: -1;
-    pointer-events: none;
-  }
+  background: linear-gradient(180deg, var(--page-framing-top) 14%, #f1eeff 48%, #e4e0ff);
 
   &::before {
-    background: linear-gradient(137deg, #e9efff 8%, #c7d9fa 58%, #a3bdf2);
-    clip-path: polygon(14% 100%, 38% 83%, 59% 56%, 76% 23%, 92% 4%, 100% 7%, 100% 100%);
-    clip-path: shape(from 14% 100%, curve to 100% 7% with 59% 100% / 80% -10%, line to 100% 100%, close);
-  }
-
-  &[data-page-framing='soft']::before {
-    opacity: 0.68;
-  }
-
-  &::after {
-    background:
-      radial-gradient(ellipse 25% 66% at 75% 71%, #fff0e6 8%, #f3d7ed 25%, transparent 76%),
-      linear-gradient(131deg, #f1edff 26%, #e5ddfb 60%, #cddcf9);
-    clip-path: polygon(0 71%, 22% 79%, 44% 100%, 61% 100%, 82% 69%, 100% 44%, 100% 100%, 0 100%);
-    clip-path: shape(from 0 71%, curve to 48% 100% with 15% 73% / 29% 100%, curve to 100% 44% with 79% 108% / 83% 55%, line to 100% 100%, line to 0 100%, close);
+    --rings-size: min(24svw + 52svh, 98svh);
+    content: '';
+    position: absolute;
+    right: calc(var(--rings-size) * -.06);
+    bottom: calc(var(--rings-size) * -.09);
+    width: var(--rings-size);
+    height: var(--rings-size);
+    background: url('./assets/rings-light.svg?inline') center / contain no-repeat;
+    opacity: 0.75;
   }
 
   @variant dark {
-    background:
-      radial-gradient(ellipse 55% 45% at 76% 36%, rgb(92 80 230 / 15%), transparent 70%),
-      linear-gradient(180deg, var(--page-framing-top), #090b26 60%, #0b0e2c);
+    background: linear-gradient(180deg, var(--page-framing-top) 12%, #120f3e 48%, #1d1656);
 
     &::before {
-      background: linear-gradient(180deg, rgb(92 132 240 / 44%) 4%, rgb(52 86 190 / 20%) 32%, rgb(20 34 90 / 0%) 88%);
-    }
-
-    &::after {
-      background:
-        radial-gradient(ellipse 25% 66% at 75% 71%, rgb(214 120 190 / 20%) 8%, rgb(150 110 230 / 10%) 30%, transparent 76%),
-        linear-gradient(180deg, transparent 40%, rgb(150 122 245 / 30%) 46%, rgb(100 80 200 / 10%) 75%, transparent);
+      background-image: url('./assets/rings-dark.svg?inline');
     }
   }
 
-  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  @variant plain-surfaces {
     background: var(--color-page);
-    &::before,
-    &::after {
+
+    &::before {
       content: none;
     }
   }
 }
 
-/* Pinned bars show a screen-fixed copy of the backdrop, because the dark backdrop's glow reaches behind them and a
-   flat fill shows as a dark box. iPadOS Safari ignores background-attachment: fixed, so the copy is a clipped
-   fixed element. */
+/* Pinned bars show a screen-fixed copy of the backdrop, because a flat fill shows as a box on its gradient. iPadOS
+   Safari ignores background-attachment: fixed, so the copy is a clipped fixed element. */
 .pinned-fill {
   display: none;
   position: absolute;
