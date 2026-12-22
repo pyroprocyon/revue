@@ -35,18 +35,19 @@ test('practice preview arranges the sample and actions for phone, tablet and des
   const tabletTrial = (await trial.boundingBox())!;
   const tabletSample = (await sample.boundingBox())!;
   const tabletDescription = (await description.boundingBox())!;
-  const introCard = (await page.locator('.set-detail-header').boundingBox())!;
+  const tabletTitle = (await page.locator('.set-detail-header h1').boundingBox())!;
   const sampleCard = (await page.locator('.set-detail-sample').boundingBox())!;
-  expect(introCard.x).toBe(32);
+  expect(tabletTitle.x).toBe(32);
   expect(640 - sampleCard.x - sampleCard.width).toBe(32);
-  expect(sampleCard.x).toBe(introCard.x);
-  expect(sampleCard.width).toBe(introCard.width);
+  expect(sampleCard.x).toBe(tabletTitle.x);
   expect(tabletSample.y).toBeGreaterThan(tabletDescription.y + tabletDescription.height);
   expect(tabletTrial.y - (sampleCard.y + sampleCard.height)).toBeCloseTo(34, 0);
   await expectSampleStackOnCard(page);
   const tabletShare = (await share.boundingBox())!;
   const tabletCopy = (await copy.boundingBox())!;
-  expect(tabletTrial.y + tabletTrial.height / 2).toBeCloseTo(tabletCopy.y + tabletCopy.height / 2);
+  expect(tabletCopy.x + tabletCopy.width).toBeCloseTo(sampleCard.x + sampleCard.width, 0);
+  expect(tabletCopy.y + tabletCopy.height).toBeLessThan(tabletDescription.y);
+  expect(tabletTrial.x + tabletTrial.width).toBeCloseTo(sampleCard.x + sampleCard.width, 0);
   expect(tabletShare.y).toBe(tabletCopy.y);
   expect(tabletShare.width).toBeCloseTo(tabletCopy.width);
   expect(tabletCopy.height).toBe(48);
@@ -69,26 +70,28 @@ test('practice preview arranges the sample and actions for phone, tablet and des
   }
   const sampleStack = page.locator('.set-detail-sample-stack');
   await expect(sampleStack).toBeVisible();
-  const wideIntro = (await page.locator('.set-detail-header').boundingBox())!;
+  const wideTitle = (await page.locator('.set-detail-header h1').boundingBox())!;
   const wideSample = (await page.locator('.set-detail-sample').boundingBox())!;
   const wideCopy = (await copy.boundingBox())!;
   const wideTrial = (await trial.boundingBox())!;
-  expect(wideTrial.x).toBe((await share.boundingBox())!.x);
-  expect(wideTrial.y).toBeGreaterThan(wideCopy.y + wideCopy.height);
-  expect(wideSample.x).toBeGreaterThan(wideIntro.x + wideIntro.width);
-  expect(wideSample.width).toBeCloseTo(608, 0);
+  expect(wideCopy.y + wideCopy.height).toBeLessThan(wideTitle.y);
+  expect(wideTrial.y).toBeGreaterThan(wideTitle.y + wideTitle.height);
+  expect(wideTrial.x + wideTrial.width).toBeCloseTo(wideCopy.x + wideCopy.width, 0);
+  expect(wideSample.x).toBeGreaterThan(wideCopy.x + wideCopy.width);
+  expect(wideSample.width).toBeCloseTo(576, 0);
   const contentTop = await page.getByRole('main').evaluate((main) => {
     return main.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(main).paddingTop);
   });
-  expect(wideIntro.y).toBeCloseTo(contentTop + 8, 0);
-  expect(wideSample.y).toBeCloseTo(wideIntro.y, 0);
+  expect(wideCopy.y).toBeCloseTo(contentTop + 8, 0);
+  expect(wideSample.y).toBeCloseTo(wideCopy.y, 0);
   await expectSampleStackOnCard(page);
 
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%';
   });
   const doubledSample = (await page.locator('.set-detail-sample').boundingBox())!;
-  expect(doubledSample.x).toBeGreaterThan((await copy.boundingBox())!.x + (await copy.boundingBox())!.width);
+  const doubledCopy = (await copy.boundingBox())!;
+  expect(doubledCopy.y + doubledCopy.height).toBeLessThan(doubledSample.y);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1440);
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '300%';
@@ -138,6 +141,65 @@ test('practice preview arranges the sample and actions for phone, tablet and des
   await expect(dock).toHaveCSS('backdrop-filter', 'none');
   await copy.scrollIntoViewIfNeeded();
   await expect(copy).toBeInViewport({ ratio: 1 });
+});
+
+test('Copy link keeps its place for any details, copy result or missing trial, and the wide card ends with the study buttons', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    let copies = 0;
+    const writeText = () => (++copies === 1 ? Promise.resolve() : Promise.reject(new Error('blocked')));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText } });
+  });
+  const copy = page.locator('.set-detail-actions button').last();
+  const card = page.locator('.set-detail-sample');
+  const trial = page.getByRole('link', { name: 'Try 5 cards' });
+  const showDetails = async (title: string, description: string) => {
+    await page.locator('.set-detail-header h1').evaluate((element, text) => (element.textContent = text), title);
+    await page
+      .locator('.set-detail-header > :last-child')
+      .evaluate((element, text) => (element.textContent = text), description);
+    await expectSampleStackOnCard(page);
+  };
+
+  for (const viewport of [
+    { width: 1133, height: 700 },
+    { width: 744, height: 1089 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/sets/watawat-at-lupang-hinirang');
+    await expect(page.getByRole('region', { name: /^More/ })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const place = await copy.boundingBox();
+
+    for (const [title, description] of [
+      ['Flags', 'Five moments.'],
+      ['Rainy season '.repeat(7), 'Flood safety. '.repeat(21)],
+    ] as const) {
+      await showDetails(title, description);
+      expect(await copy.boundingBox()).toEqual(place);
+      if (viewport.width < viewport.height) continue;
+      const cardBox = (await card.boundingBox())!;
+      const trialBox = (await trial.boundingBox())!;
+      expect(cardBox.y + cardBox.height).toBeCloseTo(trialBox.y + trialBox.height, 0);
+      expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(viewport.width);
+    }
+
+    await copy.click();
+    await expect(copy).toHaveText('Copied');
+    expect(await copy.boundingBox()).toEqual(place);
+    await copy.click();
+    await expect(page.getByText(/^Couldn’t copy the link/)).toBeVisible();
+    expect(await copy.boundingBox()).toEqual(place);
+
+    await page.route('**/demo-cards', (route) => route.fulfill({ status: 404 }));
+    await page.reload();
+    await expect(page.getByText('This trial is unavailable right now.')).toBeVisible();
+    await expect(page.getByRole('region', { name: /^More/ })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await copy.boundingBox()).toEqual(place);
+    await page.unroute('**/demo-cards');
+  }
 });
 
 async function expectSampleStackOnCard(page: Page) {
