@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.revue.TestcontainersConfiguration;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -145,5 +146,36 @@ class AccountMigrationTests {
             assertThatThrownBy(() -> jdbc.update("update users set " + invalid + " where id = ?", id))
                 .isInstanceOf(DataIntegrityViolationException.class);
         }
+    }
+
+    @Test
+    void databaseKeepsAnAddressOnlyOnVerificationCodesAndAtMostFiveTries() {
+        UUID account = UUID.randomUUID();
+        jdbc.update(
+            "insert into users (id, username, password_hash, created_at) values (?, ?, '{test}encoded', now())",
+            account,
+            account.toString().replace("-", ""));
+        insertCode(account, "'VERIFY_EMAIL', 'ana@example.com', 5");
+        insertCode(account, "'RESET_PASSWORD', null, 0");
+        jdbc.update("update auth_challenges set consumed_at = created_at where user_id = ?", account);
+
+        for (String invalid : List.of(
+            "'VERIFY_EMAIL', null, 0",
+            "'RESET_PASSWORD', 'ana@example.com', 0",
+            "'RESET_PASSWORD', null, 6",
+            "'RESET_PASSWORD', null, -1")) {
+            assertThatThrownBy(() -> insertCode(account, invalid)).as(invalid)
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("auth_challenges_");
+        }
+    }
+
+    private void insertCode(UUID account, String purposeAddressAndTries) {
+        jdbc.update(
+            "insert into auth_challenges (id, user_id, token_hash, credential_version, created_at, expires_at, "
+                + "purpose, email, failed_attempts) values (gen_random_uuid(), ?, "
+                + "encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 0, now(), now() + interval '1 day', "
+                + purposeAddressAndTries + ")",
+            account);
     }
 }

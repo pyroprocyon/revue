@@ -46,9 +46,11 @@ class RecoveryDrillCheck {
     void restorePreservesCatalogAndQuarantineDisablesRestoredAuthentication() throws Exception {
         loader.load(PublicContent.readAndCheck());
         jdbc.update(
-            "INSERT INTO users (id, username, password_hash, created_at) VALUES"
-                + " ('00000000-0000-0000-0000-000000000001', 'synthetic-user', 'synthetic-not-a-password',"
-                + " clock_timestamp())");
+            "INSERT INTO users (id, username, email, email_verified_at, password_hash, created_at) VALUES"
+                + " ('00000000-0000-0000-0000-000000000001', 'synthetic-user', 'since-replaced@example.com',"
+                + " clock_timestamp(), 'synthetic-not-a-password', clock_timestamp()),"
+                + " ('00000000-0000-0000-0000-000000000006', NULL, 'before-usernames@example.com',"
+                + " clock_timestamp(), 'synthetic-not-a-password', clock_timestamp())");
         jdbc.update(
             "INSERT INTO spring_session (primary_id, session_id, creation_time, last_access_time,"
                 + " max_inactive_interval, expiry_time) VALUES ('00000000-0000-0000-0000-000000000002',"
@@ -81,6 +83,12 @@ class RecoveryDrillCheck {
             runScript(recovered, "quarantine-restored-database.sql");
             assertThat(recovered.queryForObject("SELECT count(*) FROM spring_session", Integer.class)).isZero();
             assertThat(recovered.queryForObject("SELECT count(*) FROM auth_challenges", Integer.class)).isZero();
+            assertThat(
+                recovered.queryForList(
+                    "SELECT email FROM users WHERE email IS NOT NULL OR email_verified_at IS NOT NULL",
+                    String.class))
+                .as("only an account without a username keeps its address")
+                .containsExactly("before-usernames@example.com");
             assertThat(
                 recovered.queryForObject("SELECT count(*) FROM signup_invites WHERE revoked_at IS NULL", Integer.class))
                 .isZero();

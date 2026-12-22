@@ -105,12 +105,11 @@ class RegistrationCommitTests {
     }
 
     @Test
-    void removingAccountClearsLegacyChallenges() {
+    void removingAccountClearsItsCodes() {
         var result = registration.registerUsername(usernamePrepared(username()));
-        // Retain deletion compatibility with the shipped challenge table, without creating email accounts.
         jdbc.update(
             "insert into auth_challenges (id, user_id, purpose, token_hash, credential_version, created_at, "
-                + "expires_at) values (?, ?, 'VERIFY_EMAIL', ?, 0, now(), now() + interval '1 hour')",
+                + "expires_at) values (?, ?, 'RESET_PASSWORD', ?, 0, now(), now() + interval '1 hour')",
             UUID.randomUUID(),
             result.accountId(),
             "a".repeat(64));

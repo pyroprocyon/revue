@@ -38,7 +38,7 @@ TOOLING_INPUT_FOLDERS = ("scripts/", ".githooks/", ".github/", "backend/config/r
 TOOLING_INPUT_FILES = {"Makefile", "Dockerfile", ".dockerignore", "compose.yaml", "sonar-project.properties",
                        ".gitguardian.yaml", ".nvmrc", "frontend/package.json", "frontend/package-lock.json",
                        "frontend/playwright.config.ts", "frontend/e2e/compose.yaml", "frontend/e2e/app-role.sql",
-                       "frontend/e2e/build-test-image.ts", "frontend/e2e/fixtures.ts"}
+                       "frontend/e2e/build-test-image.ts", "frontend/e2e/fixtures.ts", "frontend/e2e/fake-inbox.ts"}
 IDE_SCAN = ("bash", "scripts/with-node.sh", "bash", "scripts/scan-sonar-ide.sh")
 BROWSER_STOP_SECONDS = 60
 

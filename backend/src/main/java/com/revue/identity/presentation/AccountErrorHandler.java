@@ -13,28 +13,33 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** Translates account failures into safe HTTP problem responses. */
 @RestControllerAdvice(assignableTypes = {AccountController.class, PasswordChangeController.class,
-    AccountDeletionController.class})
+    RecoveryEmailController.class, AccountDeletionController.class})
 public class AccountErrorHandler {
     @ExceptionHandler(AccountProblem.class)
     ResponseEntity<ProblemDetail> accountProblem(AccountProblem problem, HttpServletRequest request) {
         HttpStatus status = switch (problem.kind()) {
             case INVALID_CREDENTIALS -> HttpStatus.UNAUTHORIZED;
-            case UNAVAILABLE_USERNAME, DELETION_PENDING, DELETION_DEADLINE_PASSED -> HttpStatus.CONFLICT;
-            case INVITE_INVALID, WRONG_PASSWORD, PASSWORD_NOT_ACCEPTED -> HttpStatus.BAD_REQUEST;
+            case UNAVAILABLE_USERNAME, EMAIL_IN_USE, DELETION_PENDING, DELETION_DEADLINE_PASSED -> HttpStatus.CONFLICT;
+            case INVITE_INVALID, WRONG_PASSWORD, PASSWORD_NOT_ACCEPTED, CODE_NOT_ACCEPTED, CODE_ENDED ->
+                HttpStatus.BAD_REQUEST;
             case INVITE_REQUIRED, DELETION_RECOVERY_REQUIRED -> HttpStatus.FORBIDDEN;
-            case SIGNUP_CLOSED -> HttpStatus.SERVICE_UNAVAILABLE;
-            case AUTHENTICATION_BUSY, OVERLOADED -> HttpStatus.TOO_MANY_REQUESTS;
+            case SIGNUP_CLOSED, EMAIL_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case AUTHENTICATION_BUSY, OVERLOADED, TOO_MANY_CODES, EMAIL_LIMIT_REACHED -> HttpStatus.TOO_MANY_REQUESTS;
         };
         var builder = ResponseEntity.status(status);
         if (status == HttpStatus.TOO_MANY_REQUESTS) {
-            builder.header(
-                HttpHeaders.RETRY_AFTER,
-                problem.kind() == AccountProblem.Kind.AUTHENTICATION_BUSY ? "1" : "60");
+            builder.header(HttpHeaders.RETRY_AFTER, retryAfterSeconds(problem));
         }
         var detail = ProblemDetail.forStatusAndDetail(status, problem.getMessage());
         problemType(problem.kind()).map(URI::create).ifPresent(detail::setType);
         request.setAttribute(AccountProblem.class.getName(), problem.kind());
         return builder.body(detail);
+    }
+
+    private static String retryAfterSeconds(AccountProblem problem) {
+        return problem.retryAfter()
+            .map(wait -> Long.toString(wait.plusSeconds(1).minusNanos(1).toSeconds()))
+            .orElse(problem.kind() == AccountProblem.Kind.AUTHENTICATION_BUSY ? "1" : "60");
     }
 
     private static Optional<String> problemType(AccountProblem.Kind kind) {
@@ -46,6 +51,12 @@ public class AccountErrorHandler {
             case DELETION_PENDING -> Optional.of("/problems/account-deletion-pending");
             case DELETION_RECOVERY_REQUIRED -> Optional.of("/problems/deletion-recovery-required");
             case DELETION_DEADLINE_PASSED -> Optional.of("/problems/deletion-deadline-passed");
+            case EMAIL_UNAVAILABLE -> Optional.of("/problems/email-unavailable");
+            case EMAIL_IN_USE -> Optional.of("/problems/email-in-use");
+            case EMAIL_LIMIT_REACHED -> Optional.of("/problems/email-limit-reached");
+            case TOO_MANY_CODES -> Optional.of("/problems/too-many-codes");
+            case CODE_NOT_ACCEPTED -> Optional.of("/problems/code-not-accepted");
+            case CODE_ENDED -> Optional.of("/problems/code-ended");
             case INVALID_CREDENTIALS, UNAVAILABLE_USERNAME, INVITE_INVALID, AUTHENTICATION_BUSY, OVERLOADED ->
                 Optional.empty();
         };

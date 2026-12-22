@@ -19,6 +19,7 @@ public class AccountRequestFilter extends OncePerRequestFilter {
         return !AccountRoutes.AUTH.matches(request)
             && !AccountRoutes.PROFILE.matches(request)
             && !AccountRoutes.PASSWORD_CHANGE.matches(request)
+            && !AccountRoutes.EMAIL.matches(request)
             && !AccountRoutes.DELETION_REQUEST.matches(request);
     }
 

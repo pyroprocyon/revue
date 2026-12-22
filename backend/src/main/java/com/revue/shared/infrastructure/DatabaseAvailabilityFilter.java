@@ -24,6 +24,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Order(SessionRepositoryFilter.DEFAULT_ORDER - 1)
 public abstract class DatabaseAvailabilityFilter extends OncePerRequestFilter {
     private static final Logger LOG = LoggerFactory.getLogger(DatabaseAvailabilityFilter.class);
+    private static final String ANSWERED = DatabaseAvailabilityFilter.class.getName() + ".answered";
 
     private final RequestMatcher requests;
     private final String endpointGroup;
@@ -33,6 +34,11 @@ public abstract class DatabaseAvailabilityFilter extends OncePerRequestFilter {
         this.requests = requests;
         this.endpointGroup = endpointGroup;
         this.unavailable = unavailable;
+    }
+
+    /** Whether this filter answered the request, so the log already holds a warning about it. */
+    public static boolean answered(HttpServletRequest request) {
+        return request.getAttribute(ANSWERED) != null;
     }
 
     @Override
@@ -51,6 +57,7 @@ public abstract class DatabaseAvailabilityFilter extends OncePerRequestFilter {
                 throw failure;
             }
             unavailable.increment();
+            request.setAttribute(ANSWERED, true);
             LOG.atWarn()
                 .addKeyValue("event.name", "service.database_unavailable")
                 .addKeyValue("event.outcome", "failure")

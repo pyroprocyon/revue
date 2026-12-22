@@ -13,6 +13,13 @@ final class AccountRoutes {
     static final RequestMatcher LOGIN = pathPattern(HttpMethod.POST, "/api/v1/auth/login");
     static final RequestMatcher LOGOUT = pathPattern(HttpMethod.POST, "/api/v1/auth/logout");
     static final RequestMatcher PASSWORD_CHANGE = pathPattern(HttpMethod.POST, "/api/v1/me/password");
+    static final RequestMatcher EMAIL = pathPattern("/api/v1/me/email/**");
+    static final RequestMatcher EMAIL_STATE = pathPattern(HttpMethod.GET, "/api/v1/me/email");
+    static final RequestMatcher EMAIL_PROPOSAL = pathPattern(HttpMethod.POST, "/api/v1/me/email");
+    static final RequestMatcher EMAIL_RESEND = pathPattern(HttpMethod.POST, "/api/v1/me/email/resend");
+    static final RequestMatcher EMAIL_CONFIRM = pathPattern(HttpMethod.POST, "/api/v1/me/email/confirm");
+    static final RequestMatcher EMAIL_CANCEL = pathPattern(HttpMethod.POST, "/api/v1/me/email/cancel");
+    static final RequestMatcher EMAIL_REMOVAL = pathPattern(HttpMethod.POST, "/api/v1/me/email/removal");
     static final RequestMatcher DELETION_REQUEST = pathPattern(HttpMethod.POST, "/api/v1/me/deletion");
     static final RequestMatcher DELETION_STATUS = pathPattern(HttpMethod.GET, "/api/v1/auth/deletion");
     static final RequestMatcher DELETION_CANCEL = pathPattern(HttpMethod.POST, "/api/v1/auth/deletion/cancel");

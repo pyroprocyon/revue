@@ -1,0 +1,63 @@
+package com.revue.identity.infrastructure.email;
+
+import com.revue.identity.application.AccountEmails.Notice;
+
+/** The words of one email. The code stays out of the subject, so a lock screen is less likely to show it. */
+record EmailText(String subject, String html, String plain) {
+    private static final int DIGITS_BEFORE_THE_GAP = 4;
+
+    static EmailText verification(String code) {
+        String use = "Type this code in Revue to confirm this address as your recovery email. It works for 24 hours, "
+            + "or until you ask for a new one.";
+        String safety = "Revue never asks you for this code in a message or a call. If you didn’t ask for it, you can "
+            + "ignore this email.";
+        return new EmailText(
+            "Confirm your recovery email for Revue",
+            page(paragraph(use) + codeLine(code) + paragraph(safety)),
+            String.join("\n\n", use, code, safety));
+    }
+
+    static EmailText notice(Notice notice) {
+        return switch (notice) {
+            case PASSWORD_CHANGED -> notice(
+                "Your Revue password was changed",
+                "The password of your Revue account was changed, and every other device was signed out.");
+            case EMAIL_REPLACED -> notice(
+                "Your Revue recovery email was changed",
+                "Your Revue account now has a different recovery email. Revue won’t send codes to this address "
+                    + "anymore.");
+            case EMAIL_REMOVED -> notice(
+                "Your Revue recovery email was removed",
+                "This address was removed from your Revue account. Revue won’t send codes to it anymore.");
+        };
+    }
+
+    private static EmailText notice(String subject, String change) {
+        String help = "If this was you, there’s nothing else to do. If it wasn’t, reply to this email right away.";
+        return new EmailText(subject, page(paragraph(change) + paragraph(help)), change + "\n\n" + help);
+    }
+
+    // Styling makes the gap, so a long press still selects all eight digits. Philippine landline numbers also have
+    // eight digits, so the page asks mail apps not to turn the code into a phone link.
+    private static String codeLine(String code) {
+        return "<p style=\"margin:24px 0;font-size:32px;line-height:40px;font-weight:700\">"
+            + "<span style=\"margin-right:12px\">" + code.substring(0, DIGITS_BEFORE_THE_GAP) + "</span><span>"
+            + code.substring(DIGITS_BEFORE_THE_GAP) + "</span></p>";
+    }
+
+    private static String paragraph(String text) {
+        return "<p style=\"margin:0 0 16px\">" + text + "</p>";
+    }
+
+    private static String page(String body) {
+        return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            + "<meta name=\"format-detection\" content=\"telephone=no\"></head>"
+            + "<body style=\"margin:0;padding:24px;font-family:Arial,sans-serif;font-size:16px;line-height:24px\">"
+            + body + "</body></html>";
+    }
+
+    @Override
+    public String toString() {
+        return "EmailText[redacted]";
+    }
+}
