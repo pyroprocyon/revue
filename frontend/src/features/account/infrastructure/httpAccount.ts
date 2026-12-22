@@ -12,6 +12,9 @@ import {
   type AccountRetryDeadline,
   type DeletionCancelResult,
   type DeletionRequestResult,
+  type NewPassword,
+  type PasswordChangeResult,
+  type PasswordRequestRefusal,
   type Signup,
   type StudySettings,
 } from '../application/account';
@@ -36,6 +39,7 @@ const REGISTER_PATH = '/api/v1/auth/register';
 const SIGN_IN_PATH = '/api/v1/auth/login';
 const SIGN_OUT_PATH = '/api/v1/auth/logout';
 const INVITE_PATH = '/api/v1/auth/invite';
+const PASSWORD_PATH = '/api/v1/me/password';
 const DELETION_REQUEST_PATH = '/api/v1/me/deletion';
 const DELETION_RECOVERY_PATH = '/api/v1/auth/deletion';
 const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
@@ -114,8 +118,10 @@ function sessionReplaced() {
   announceSessionChange();
 }
 
-async function readProblem(response: Response): Promise<{ type?: string; detail?: string } | null> {
-  return (await response.json().catch(() => null)) as { type?: string; detail?: string } | null;
+type Problem = { type?: string; detail?: string };
+
+async function readProblem(response: Response): Promise<Problem | null> {
+  return (await response.json().catch(() => null)) as Problem | null;
 }
 
 async function readPurgeAfter(response: Response): Promise<string> {
@@ -136,18 +142,38 @@ async function requestDeletion(password: string): Promise<DeletionRequestResult>
     sessionReplaced();
     return { outcome: 'scheduled', purgeAfter: await readPurgeAfter(response) };
   }
+  return passwordRequestRefusal(response, await readProblem(response));
+}
+
+async function changePassword(passwords: NewPassword): Promise<PasswordChangeResult> {
+  const response = await sameOriginWrite(PASSWORD_PATH, {
+    method: 'POST',
+    headers: FORM,
+    body: new URLSearchParams(passwords),
+  });
+  if (response.status === 204) {
+    sessionReplaced();
+    return { outcome: 'changed' };
+  }
+  const problem = await readProblem(response);
+  if (problem?.type === '/problems/password-not-accepted') {
+    return { outcome: 'not-accepted', reason: problem.detail?.slice(0, 240) ?? 'Choose a different password.' };
+  }
+  return passwordRequestRefusal(response, problem);
+}
+
+function passwordRequestRefusal(response: Response, problem: Problem | null): PasswordRequestRefusal {
   if (response.status === 429) {
     return { outcome: 'rate-limited', retryDeadline: readRetryDeadline(response.headers.get('Retry-After')) };
   }
   if (isOutdatedPageRefusal(response)) return { outcome: 'outdated-page' };
-  // Every server that has this route answers it, so a missing one is an older release during a deploy or a rollback.
+  // Every server that has these routes answers them, so a missing one is an older release during a deploy or a rollback.
   if (response.status === 404) {
     reportOutdatedPage();
     return { outcome: 'outdated-page' };
   }
   if (response.status === 401) return { outcome: 'signed-out' };
   if (response.status === 403) return { outcome: 'session-changed' };
-  const problem = await readProblem(response);
   return { outcome: problem?.type === '/problems/wrong-password' ? 'wrong-password' : 'unconfirmed' };
 }
 
@@ -194,6 +220,22 @@ async function readProfile(response: Response): Promise<AccountProfile> {
   return { username: profile.username };
 }
 
+let passwordChange: Promise<unknown> | null = null;
+
+/** A change replaces this browser's session, so a check that left just before it can get a 401 while signed in. */
+async function readCurrentProfile(signal?: AbortSignal): Promise<AccountProfile | null> {
+  const response = await readRetryingUnavailable(() => sameOriginRequest(ACCOUNT_PROFILE_PATH, { signal }), signal);
+  if (response.status === 401) {
+    if (!passwordChange) return null;
+    await passwordChange;
+    return readCurrentProfile(signal);
+  }
+  if (!response.ok) throw new Error(ACCOUNT_LOAD_FAILED);
+  const profile = (await response.json()) as Partial<AccountProfile> | null;
+  if (typeof profile?.username !== 'string') throw new Error(ACCOUNT_LOAD_FAILED);
+  return { username: profile.username };
+}
+
 export const httpAccount: AccountGateway = {
   prepareWrite: prepareCsrfToken,
   async signedIn(signal) {
@@ -203,14 +245,7 @@ export const httpAccount: AccountGateway = {
     if (typeof status?.signedIn !== 'boolean') throw new Error(SESSION_CHECK_FAILED);
     return status.signedIn;
   },
-  async current(signal) {
-    const response = await readRetryingUnavailable(() => sameOriginRequest(ACCOUNT_PROFILE_PATH, { signal }), signal);
-    if (response.status === 401) return null;
-    if (!response.ok) throw new Error(ACCOUNT_LOAD_FAILED);
-    const profile = (await response.json()) as Partial<AccountProfile> | null;
-    if (typeof profile?.username !== 'string') throw new Error(ACCOUNT_LOAD_FAILED);
-    return { username: profile.username };
-  },
+  current: readCurrentProfile,
   async studySettings(signal) {
     return readStudySettings(await sameOriginRequest(STUDY_SETTINGS_PATH, { signal }));
   },
@@ -261,6 +296,13 @@ export const httpAccount: AccountGateway = {
   },
   async signOut() {
     await post(SIGN_OUT_PATH);
+  },
+  changePassword(passwords) {
+    const change = orUnconfirmed(changePassword(passwords)).finally(() => {
+      passwordChange = null;
+    });
+    passwordChange = change;
+    return change;
   },
   requestDeletion: (password) => orUnconfirmed(requestDeletion(password)),
   async deletionDeadline(signal) {

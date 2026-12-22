@@ -52,7 +52,7 @@ const { Page: RegisterPage } = deferredPage(() =>
   import('../features/account/presentation/RegisterPage').then(({ RegisterPage }) => RegisterPage),
 );
 const SignInPage = deferredPublicPage(() =>
-  import('../features/account/presentation/AccountForm').then(({ AccountForm }) => AccountForm),
+  import('../features/account/presentation/AccountForm').then(({ SignInPage }) => SignInPage),
 );
 const { Page: AccountDeletionPage } = deferredPage(() =>
   import('../features/account/presentation/AccountDeletionPage').then(({ AccountDeletionPage }) => AccountDeletionPage),

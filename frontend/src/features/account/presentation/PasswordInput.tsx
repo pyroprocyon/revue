@@ -5,16 +5,31 @@ type PasswordInputProps = Omit<ComponentPropsWithRef<'input'>, 'type' | 'classNa
   id: string;
   /** Names the password in "Show password" and "Hide password". */
   toggleName?: string;
+  /** Shows the text from the first character. The field starts hidden, so password managers recognize it. */
+  showsTyping?: boolean;
 };
 
-export function PasswordInput({ toggleName = 'password', ...input }: Readonly<PasswordInputProps>) {
-  const [shown, setShown] = useState(false);
+export function PasswordInput({
+  toggleName = 'password',
+  showsTyping = false,
+  onChange,
+  ...input
+}: Readonly<PasswordInputProps>) {
+  const [shown, setShown] = useState(showsTyping);
+  const [typed, setTyped] = useState(false);
   const Icon = shown ? EyeOff : Eye;
   return (
     <div className="relative mt-2">
       <input
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
         {...input}
-        type={shown ? 'text' : 'password'}
+        type={shown && (typed || !showsTyping) ? 'text' : 'password'}
+        onChange={(event) => {
+          setTyped(true);
+          onChange?.(event);
+        }}
         className="text-entry-field block pr-[calc(var(--spacing-target-fixed)+8px)]"
       />
       <button

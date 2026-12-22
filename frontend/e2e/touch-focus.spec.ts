@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { test, expect } from './fixtures';
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
@@ -183,4 +184,42 @@ test('daily limit choices show a ring for keyboard selection and use the selecte
   await expect(previous).toBeFocused();
   await expect(previous).toBeChecked();
   await expect(previous.locator('..')).toHaveCSS('outline-style', 'solid');
+});
+
+test('Change password stays above the phone keyboard with either field and with a problem', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.route('**/api/v1/me/study-settings', (route) => route.fulfill({ json: { dailyNewCardLimit: 10 } }));
+  await page.route('**/api/v1/auth/csrf', (route) =>
+    route.fulfill({ json: { headerName: 'X-XSRF-TOKEN', token: 'token', username: 'focus_learner' } }),
+  );
+  await page.route('**/api/v1/me/password', (route) => route.abort('failed'));
+  await page.goto('/account');
+  await page.getByRole('button', { name: 'Password', exact: true }).tap();
+  const visibleHeight = 315;
+  const expectAboveKeyboard = async (locator: Locator) => {
+    const bounds = () =>
+      locator.evaluate((element) => {
+        const { top, bottom } = element.getBoundingClientRect();
+        return { top, bottom };
+      });
+    await expect.poll(async () => (await bounds()).bottom).toBeLessThanOrEqual(visibleHeight);
+    expect((await bounds()).top).toBeGreaterThanOrEqual(0);
+  };
+  const change = page.getByRole('button', { name: 'Change', exact: true });
+  for (const name of ['Current password', 'New password']) {
+    const field = page.getByLabel(name, { exact: true });
+    await field.tap();
+    await page.evaluate((height) => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, 'height', { configurable: true, value: height });
+      viewport.dispatchEvent(new Event('resize'));
+    }, visibleHeight);
+    await expectAboveKeyboard(change);
+    await expectAboveKeyboard(field);
+    await field.fill('kape at tsokolate');
+  }
+  await page.getByLabel('New password', { exact: true }).press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Your account hasn’t changed.');
+  await expectAboveKeyboard(change);
+  await expectAboveKeyboard(page.getByRole('alert'));
 });

@@ -5,6 +5,8 @@ import { followsSoftwareKeyboard, visibleViewportEdges } from './useSoftwareKeyb
 
 const FIELD_CLEARANCE = 8;
 const KEYBOARD_ROOM = '--touch-field-scroll-room';
+/** Marks a form's main button, which stays above the keyboard with the focused field when both fit there. */
+const KEPT_WITH_FIELD = '[data-kept-with-field]';
 
 type FieldScope = 'page' | 'pane' | 'pinnedPane';
 
@@ -60,10 +62,8 @@ function trackFields(scope: HTMLElement, mode: FieldScope, scrollRoom: HTMLEleme
   };
 
   const paneResize = new ResizeObserver(schedule);
-  if (mode !== 'page') {
-    scope.addEventListener('click', revealDisclosure);
-    paneResize.observe(scope);
-  }
+  if (mode !== 'page') scope.addEventListener('click', revealDisclosure);
+  if (mode !== 'page' || scope.querySelector(KEPT_WITH_FIELD)) paneResize.observe(scope);
   scope.addEventListener('focusin', schedule);
   scope.addEventListener('focusout', schedule);
   scope.addEventListener('input', onInput);
@@ -115,7 +115,7 @@ function keepFieldVisible(
   const headerBounds = header?.getBoundingClientRect();
   const top =
     headerBounds && headerBounds.top <= viewportTop + 1 ? Math.max(viewportTop, headerBounds.bottom) : viewportTop;
-  scrollFieldIntoView(window, target, top, viewportBottom, followEnd);
+  scrollFieldIntoView(window, target, top, viewportBottom, followEnd, scope.querySelector(KEPT_WITH_FIELD));
 }
 
 function focusedTextField(scope: HTMLElement) {
@@ -129,13 +129,16 @@ function scrollFieldIntoView(
   top: number,
   bottom: number,
   followEnd: boolean,
+  keptWithField?: Element | null,
 ) {
   if (bottom <= top) return;
   const field = target.getBoundingClientRect();
   const label = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ? target.labels?.[0] : null;
   const start = Math.min(field.top, label?.getBoundingClientRect().top ?? field.top) - FIELD_CLEARANCE;
+  const keptEnd = (keptWithField?.getBoundingClientRect().bottom ?? field.bottom) + FIELD_CLEARANCE;
+  const end = keptEnd - start <= bottom - top ? keptEnd : field.bottom + FIELD_CLEARANCE;
   const above = start - top;
-  const below = field.bottom + FIELD_CLEARANCE - bottom;
+  const below = end - bottom;
   const fieldFits = field.bottom + FIELD_CLEARANCE - start <= bottom - top;
   let distance = above < 0 ? above : Math.min(above, Math.max(0, below));
   if (!fieldFits && target instanceof HTMLTextAreaElement && field.bottom > top && field.top < bottom) {

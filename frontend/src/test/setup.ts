@@ -61,6 +61,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   localStorage.clear();
+  sessionStorage.clear();
   forgetCsrfToken();
   bindWritesTo(null);
 });
