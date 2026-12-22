@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { historyCards, historySet, reviewerGroups } from '../../../test/fixtures';
+import { historyCards, historySet, natureSet, reviewerGroups } from '../../../test/fixtures';
 import { jsonResponse, renderApp, stubFetch } from '../../../test/renderApp';
 import { publicContentKeys } from '../application/publicContentQueries';
 
@@ -16,6 +16,27 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'clipboard');
   Reflect.deleteProperty(navigator, 'share');
 });
+
+const GROUPS_API = '/api/v1/public-sets/catalog/groups';
+const otherHistorySet = { ...natureSet, setKey: 'rizal', title: 'Rizal', subject: 'History' };
+
+function stubScreen(hasRoom: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: hasRoom && query.includes('min-height'),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+}
+
+function stubReviewer(groupsResponse: () => Response) {
+  const fetchMock = vi.fn(async (path: string) => {
+    if (path === GROUPS_API) return groupsResponse();
+    if (path === `${SET_API}/demo-cards`) return jsonResponse(200, historyCards);
+    return jsonResponse(200, { ...historySet, subject: 'History' });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
 
 describe('Set preview', () => {
   it('opens a short share link and preserves the intended trial destination', async () => {
@@ -65,6 +86,7 @@ describe('Set preview', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Watawat at Lupang Hinirang' })).toBeDefined();
     expect(screen.queryByText('Loading the reviewer…')).toBeNull();
+    expect(screen.queryByRole('region', { name: /^More/ })).toBeNull();
   });
 
   it('turns off the trial and says why when fewer than five cards are available', async () => {
@@ -180,6 +202,64 @@ describe('Set preview', () => {
       expect(await screen.findByRole('heading', { name: question })).toBeDefined();
     },
   );
+
+  it('offers other reviewers on the same subject where the screen has room', async () => {
+    stubScreen(true);
+    stubReviewer(() => jsonResponse(200, [{ title: 'History', reviewers: [historySet, natureSet, otherHistorySet] }]));
+    renderApp(SET_PAGE);
+
+    const more = within(await screen.findByRole('region', { name: 'More in History' }));
+    expect(more.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/sets/rizal']);
+  });
+
+  it('asks for the other reviewers only after the trial check answers', async () => {
+    stubScreen(true);
+    let answerTrial!: () => void;
+    const fetchMock = stubReviewer(() => jsonResponse(200, reviewerGroups));
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (path: string) => {
+      if (path === `${SET_API}/demo-cards`) await new Promise<void>((resolve) => (answerTrial = resolve));
+      return answer(path);
+    });
+    renderApp(SET_PAGE);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`${SET_API}/demo-cards`, expect.anything()));
+    expect(fetchMock).not.toHaveBeenCalledWith(GROUPS_API, expect.anything());
+    answerTrial();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(GROUPS_API, expect.anything()));
+  });
+
+  it('opens another reviewer as a new page', async () => {
+    stubScreen(true);
+    stubReviewer(() => jsonResponse(200, [{ title: 'History', reviewers: [historySet, otherHistorySet] }]));
+    renderApp(SET_PAGE);
+
+    const main = await screen.findByRole('main');
+    fireEvent.click(await screen.findByRole('link', { name: /^Rizal/ }));
+
+    await waitFor(() => expect(main.isConnected).toBe(false));
+    expect(screen.getByRole('main')).toBeDefined();
+  });
+
+  it('leaves the other reviewers out, unrequested, on a phone', async () => {
+    stubScreen(false);
+    const fetchMock = stubReviewer(() => jsonResponse(200, reviewerGroups));
+    renderApp(SET_PAGE);
+
+    await screen.findByText(historyCards.cards[1]!.question);
+    expect(screen.queryByRole('region', { name: /^More/ })).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalledWith(GROUPS_API, expect.anything());
+  });
+
+  it('keeps the trial usable when the other reviewers cannot load', async () => {
+    stubScreen(true);
+    stubReviewer(() => jsonResponse(500));
+    const { queryClient } = renderApp(SET_PAGE);
+
+    await waitFor(() => expect(queryClient.getQueryState(publicContentKeys.groups)?.status).toBe('error'));
+    expect(await screen.findByRole('link', { name: 'Try 5 cards' })).toBeDefined();
+    expect(screen.queryByRole('region', { name: /^More/ })).toBeNull();
+  });
 
   it('retries the sample when the catalog is busy', async () => {
     let attempts = 0;

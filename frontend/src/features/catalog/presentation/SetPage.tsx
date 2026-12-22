@@ -1,4 +1,5 @@
 import './reviewer-preview.css';
+import { MoreReviewers } from './MoreReviewers';
 import { SaveSetAction } from './SaveSetAction';
 import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { ArrowRight, Layers2, BookOpen } from 'lucide-react';
@@ -70,7 +71,8 @@ export function SetPage({ preloadTrialPage }: Readonly<{ preloadTrialPage: () =>
     );
   }
   return (
-    <div className="reviewer-preview">
+    // A new page for each reviewer, so after a link in the list below, Tab starts at the top as on any other page.
+    <div key={previewQuery.queryKey[1]} className="reviewer-preview">
       <PageLayout top={<SetPreviewNavigation />}>
         {publicSet.isPending ? (
           <WhenSlow>
@@ -155,76 +157,79 @@ function SetDetails({
   }, [recheckTrial, refetchTrial]);
 
   return (
-    <article className="set-detail" data-loading-slot={checkingTrial ? 'trial-availability' : undefined}>
-      <header className="set-detail-header">
-        <p className="flex items-center gap-2 text-label font-semibold text-saved-set">
-          <ReviewerSubjectIcon subject={publicSet.subject} setKey={publicSet.setKey} />
-          {publicSet.saveAllowed ? 'Reviewer' : 'Practice only'}
-        </p>
-        <h1 className="public-page-title mt-3 wrap-anywhere">{publicSet.title}</h1>
-        <FactLine
-          facts={[`Published by ${publicSet.publisherName}`, cardCountLabel(publicSet.cardCount)]}
-          className="mt-2 text-label font-medium text-muted"
-        />
-        {publicSet.description && <p className="mt-3 max-w-[54ch] text-body text-muted">{publicSet.description}</p>}
-      </header>
-      {showSample && (
-        <div className="set-detail-sample-frame">
-          <div aria-hidden="true" className="set-detail-sample-stack">
-            <span className="sample-leaf sample-leaf-blue" />
-            <span className="sample-leaf sample-leaf-lavender" />
-          </div>
-          <section className="set-detail-sample pearl-card rounded-card">
-            <h2
-              id={sampleHeadingId}
-              className="set-detail-sample-label flex items-center gap-2 text-label font-semibold text-saved-set"
-            >
-              <Layers2 aria-hidden="true" className="size-4 shrink-0" />
-              Sample question
-            </h2>
-            {question ? (
-              <section
-                aria-labelledby={sampleHeadingId}
-                className="set-detail-question loading-reveal text-section font-bold"
-              >
-                <p className="whitespace-pre-wrap wrap-anywhere">{question}</p>
-              </section>
-            ) : (
-              <div data-loading-slot="sample" className="set-detail-question flex min-h-[1lh] items-center">
-                <WhenSlow>
-                  <span className="loading-bar" data-loading-indicator aria-hidden="true" />
-                  <output className="sr-only">Loading the sample question…</output>
-                </WhenSlow>
-              </div>
-            )}
-          </section>
-        </div>
-      )}
-      <div className={`set-detail-actions ${waitingForSample ? 'invisible' : ''}`} inert={waitingForSample}>
-        {!trialAvailable && (
-          <p id="trial-unavailable-note" className="pt-1 pb-3 text-label text-muted">
-            {publicSet.trialAvailable
-              ? 'This trial is unavailable right now.'
-              : `The trial needs ${TRIAL_CARD_COUNT} cards, and this reviewer has ${cardCountLabel(publicSet.cardCount)} right now.`}
+    <>
+      <article className="set-detail" data-loading-slot={checkingTrial ? 'trial-availability' : undefined}>
+        <header className="set-detail-header">
+          <p className="flex items-center gap-2 text-label font-semibold text-saved-set">
+            <ReviewerSubjectIcon subject={publicSet.subject} setKey={publicSet.setKey} />
+            {publicSet.saveAllowed ? 'Reviewer' : 'Practice only'}
           </p>
-        )}
-        <ShareLinks key={publicSet.shareCode} title={publicSet.title} path={setSharePath(publicSet.shareCode)} />
-      </div>
-      <fieldset ref={actionFrame} className="set-detail-study">
-        <legend className="sr-only">Reviewer actions</legend>
-        {publicSet.saveAllowed && (
-          <div className="min-h-target">
-            <SaveSetAction key={publicSet.setKey} shareCode={publicSet.shareCode} setKey={publicSet.setKey} />
+          <h1 className="public-page-title mt-3 wrap-anywhere">{publicSet.title}</h1>
+          <FactLine
+            facts={[`Published by ${publicSet.publisherName}`, cardCountLabel(publicSet.cardCount)]}
+            className="mt-2 text-label font-medium text-muted"
+          />
+          {publicSet.description && <p className="mt-3 max-w-[54ch] text-body text-muted">{publicSet.description}</p>}
+          {!trialAvailable && (
+            <p id="trial-unavailable-note" className="mt-4 text-label text-muted">
+              {publicSet.trialAvailable
+                ? 'This trial is unavailable right now.'
+                : `The trial needs ${TRIAL_CARD_COUNT} cards, and this reviewer has ${cardCountLabel(publicSet.cardCount)} right now.`}
+            </p>
+          )}
+        </header>
+        {showSample && (
+          <div className="set-detail-sample-frame">
+            <div aria-hidden="true" className="set-detail-sample-stack">
+              <span className="sample-leaf sample-leaf-blue" />
+              <span className="sample-leaf sample-leaf-lavender" />
+            </div>
+            <section className="set-detail-sample pearl-card rounded-card">
+              <h2
+                id={sampleHeadingId}
+                className="set-detail-sample-label flex items-center gap-2 text-label font-semibold text-saved-set"
+              >
+                <Layers2 aria-hidden="true" className="size-4 shrink-0" />
+                Sample question
+              </h2>
+              {question ? (
+                <section
+                  aria-labelledby={sampleHeadingId}
+                  className="set-detail-question loading-reveal text-section font-bold"
+                >
+                  <p className="whitespace-pre-wrap wrap-anywhere">{question}</p>
+                </section>
+              ) : (
+                <div data-loading-slot="sample" className="set-detail-question flex min-h-[1lh] items-center">
+                  <WhenSlow>
+                    <span className="loading-bar" data-loading-indicator aria-hidden="true" />
+                    <output className="sr-only">Loading the sample question…</output>
+                  </WhenSlow>
+                </div>
+              )}
+            </section>
           </div>
         )}
-        <TrialAction
-          setKey={publicSet.setKey}
-          available={trialAvailable}
-          previewKey={previewKey}
-          preloadTrialPage={preloadTrialPage}
-        />
-      </fieldset>
-    </article>
+        <div className={`set-detail-actions ${waitingForSample ? 'invisible' : ''}`} inert={waitingForSample}>
+          <ShareLinks key={publicSet.shareCode} title={publicSet.title} path={setSharePath(publicSet.shareCode)} />
+        </div>
+        <fieldset ref={actionFrame} className="set-detail-study">
+          <legend className="sr-only">Reviewer actions</legend>
+          {publicSet.saveAllowed && (
+            <div className="min-h-target">
+              <SaveSetAction key={publicSet.setKey} shareCode={publicSet.shareCode} setKey={publicSet.setKey} />
+            </div>
+          )}
+          <TrialAction
+            setKey={publicSet.setKey}
+            available={trialAvailable}
+            previewKey={previewKey}
+            preloadTrialPage={preloadTrialPage}
+          />
+        </fieldset>
+      </article>
+      <MoreReviewers publicSet={publicSet} ready={!checkingTrial} />
+    </>
   );
 }
 
