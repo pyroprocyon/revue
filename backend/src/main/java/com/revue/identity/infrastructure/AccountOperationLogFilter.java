@@ -1,6 +1,7 @@
 package com.revue.identity.infrastructure;
 
 import com.revue.identity.application.AccountProblem;
+import com.revue.shared.infrastructure.DatabaseAvailabilityFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,6 +31,11 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
     private static final String LOGOUT_EVENT = "auth.logout";
     private static final String INVITE_EVENT = "auth.invite_verify";
     private static final String PASSWORD_CHANGE_EVENT = "account.password_change";
+    private static final String EMAIL_PROPOSAL_EVENT = "account.email_proposal";
+    private static final String EMAIL_RESEND_EVENT = "account.email_resend";
+    private static final String EMAIL_CONFIRM_EVENT = "account.email_confirm";
+    private static final String EMAIL_CANCEL_EVENT = "account.email_cancel";
+    private static final String EMAIL_REMOVAL_EVENT = "account.email_removal";
     private static final String DELETION_CANCEL_EVENT = "account.deletion_cancel";
     private static final String EVENT_NAME = "event.name";
     private static final String EVENT_OUTCOME = "event.outcome";
@@ -46,6 +52,14 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         Map.entry(INVITE_EVENT, "signup_granted"),
         Map.entry(PASSWORD_CHANGE_EVENT, "session_renewed"),
         Map.entry(DELETION_CANCEL_EVENT, "account_not_eligible_for_sign_in"));
+
+    /** Each reason says what is true after the request, because cancelling or removing nothing also succeeds. */
+    private static final Map<String, String> EMAIL_SUCCESSES = Map.ofEntries(
+        Map.entry(EMAIL_PROPOSAL_EVENT, "code_made"),
+        Map.entry(EMAIL_RESEND_EVENT, "code_made"),
+        Map.entry(EMAIL_CONFIRM_EVENT, "address_verified"),
+        Map.entry(EMAIL_CANCEL_EVENT, "no_address_waiting"),
+        Map.entry(EMAIL_REMOVAL_EVENT, "no_verified_address"));
 
     private static final Logger LOG = LoggerFactory.getLogger(AccountOperationLogFilter.class);
 
@@ -86,10 +100,11 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         }
         if (status == 204 && NO_CONTENT_SUCCESSES.containsKey(command)) {
             logCommand(command, SUCCESS, NO_CONTENT_SUCCESSES.get(command), status);
-        } else if (request.getAttribute(AccountProblem.class.getName()) == AccountProblem.Kind.SIGNUP_CLOSED) {
-            logCommand(command, REJECTED, "signup_closed", status);
+        } else if (status < 300 && EMAIL_SUCCESSES.containsKey(command)) {
+            logCommand(command, SUCCESS, EMAIL_SUCCESSES.get(command), status);
         } else if (status >= 400) {
-            logCommand(command, status < 500 ? REJECTED : FAILURE, refusalReason(request, status), status);
+            boolean refused = status < 500 || isTurnedOff(request) || DatabaseAvailabilityFilter.answered(request);
+            logCommand(command, refused ? REJECTED : FAILURE, refusalReason(request, status), status);
         } else if (status == 200 && !LOGOUT_EVENT.equals(command)) {
             LOG.atInfo()
                 .addKeyValue(EVENT_NAME, command)
@@ -109,6 +124,11 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         } else if (status == 204) {
             logCommand(command, "no_change", "no_authenticated_session", status);
         }
+    }
+
+    private static boolean isTurnedOff(HttpServletRequest request) {
+        Object problem = request.getAttribute(AccountProblem.class.getName());
+        return problem == AccountProblem.Kind.SIGNUP_CLOSED || problem == AccountProblem.Kind.EMAIL_UNAVAILABLE;
     }
 
     private static void logDeletionRecoveryOpened(String accountId) {
@@ -137,19 +157,23 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         event.addKeyValue(EVENT_NAME, command)
             .addKeyValue(EVENT_OUTCOME, outcome)
             .addKeyValue(EVENT_REASON, reason)
-            .addKeyValue(ENTITY_TYPE, SESSION)
+            .addKeyValue(ENTITY_TYPE, EMAIL_SUCCESSES.containsKey(command) ? "account_email" : SESSION)
             .addKeyValue("http.response.status_code", status)
-            .log("Authentication command finished");
+            .log("Account command finished");
     }
 
     private static String refusalReason(HttpServletRequest request, int status) {
         if (request.getAttribute(DENIAL_REASON) instanceof String known) {
             return known;
         }
+        if (DatabaseAvailabilityFilter.answered(request)) {
+            return "database_unavailable";
+        }
         if (request.getAttribute(AccountProblem.class.getName()) instanceof AccountProblem.Kind kind) {
             return switch (kind) {
-                case WRONG_PASSWORD, PASSWORD_NOT_ACCEPTED, DELETION_PENDING, DELETION_RECOVERY_REQUIRED,
-                    DELETION_DEADLINE_PASSED -> kind.name().toLowerCase(Locale.ROOT);
+                case WRONG_PASSWORD, PASSWORD_NOT_ACCEPTED, SIGNUP_CLOSED, DELETION_PENDING, DELETION_RECOVERY_REQUIRED,
+                    DELETION_DEADLINE_PASSED, EMAIL_UNAVAILABLE, EMAIL_IN_USE, EMAIL_LIMIT_REACHED, TOO_MANY_CODES,
+                    CODE_NOT_ACCEPTED, CODE_ENDED -> kind.name().toLowerCase(Locale.ROOT);
                 default -> reason(status);
             };
         }
@@ -183,6 +207,21 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         }
         if (AccountRoutes.PASSWORD_CHANGE.matches(request)) {
             return PASSWORD_CHANGE_EVENT;
+        }
+        if (AccountRoutes.EMAIL_PROPOSAL.matches(request)) {
+            return EMAIL_PROPOSAL_EVENT;
+        }
+        if (AccountRoutes.EMAIL_RESEND.matches(request)) {
+            return EMAIL_RESEND_EVENT;
+        }
+        if (AccountRoutes.EMAIL_CONFIRM.matches(request)) {
+            return EMAIL_CONFIRM_EVENT;
+        }
+        if (AccountRoutes.EMAIL_CANCEL.matches(request)) {
+            return EMAIL_CANCEL_EVENT;
+        }
+        if (AccountRoutes.EMAIL_REMOVAL.matches(request)) {
+            return EMAIL_REMOVAL_EVENT;
         }
         if (AccountRoutes.DELETION_REQUEST.matches(request)) {
             return "account.deletion_request";

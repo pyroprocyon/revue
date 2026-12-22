@@ -24,6 +24,7 @@ const saveableSets = {
   secondary: { key: 'second-test-set', title: 'Second test reviewer', cardKey: 'second-test-card' },
   retirement: { key: 'retirement-test-set', title: 'Test reviewer to retire', cardKey: 'retirement-test-card' },
 };
+const PRINT_INBOX = `fetch('http://127.0.0.1:8025/messages').then((response) => response.text()).then(console.log)`;
 type SaveableSet = keyof typeof saveableSets;
 type PilotApp = {
   origin: string;
@@ -34,6 +35,8 @@ type PilotApp = {
   moveExamBack: (username: string, days: number) => void;
   /** Ends a learner's seven days now. */
   passDeletionDeadline: (username: string) => void;
+  /** The emails the app sent to one address, newest first. */
+  emailsTo: (address: string) => { subject: string; text: string }[];
   /** The stored practice log of one deck, in the order it was written. */
   practiceLog: (deckId: string) => string[];
 };
@@ -134,6 +137,12 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
         await provide({
           origin,
           signupUrl: `${origin}/register`,
+          emailsTo(address) {
+            const messages: { to: string; subject: string; text: string }[] = JSON.parse(
+              compose(['exec', '-T', 'inbox', 'node', '-e', PRINT_INBOX]),
+            );
+            return messages.filter(({ to }) => to === address);
+          },
           addSaveableSet(variant = 'primary') {
             const { key, title, cardKey } = saveableSets[variant];
             if (addedSets.has(key)) return;

@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Rechecks account eligibility and the proved credential version under a database lock. */
@@ -21,11 +22,13 @@ public class LoginCommit {
     /** Confirms that the account is still active at the exact credential version proved before this transaction. */
     @Transactional
     public AccountSession.Identity confirm(UUID accountId, long provedVersion) {
-        Account account = lockAtVersion(accountId, provedVersion);
-        if (account.accessAt(clock.instant()) != Account.Access.ACTIVE) {
-            throw rejected();
-        }
-        return new AccountSession.Identity(account.id(), provedVersion);
+        return new AccountSession.Identity(lockActiveAtVersion(accountId, provedVersion).id(), provedVersion);
+    }
+
+    /** Locks the account for the caller's transaction if this session may still change it. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Account lockActive(AccountSession.Identity session) {
+        return lockActiveAtVersion(session.accountId(), session.credentialVersion());
     }
 
     /**
@@ -42,6 +45,14 @@ public class LoginCommit {
         var deletion = account.cancellableDeletionAt(now).orElseThrow(LoginCommit::rejected);
         return new WaitingForDeletion(
             new DeletionRecovery(account.id(), deletion.id(), provedVersion, now.plus(DeletionRecovery.LIFETIME)));
+    }
+
+    private Account lockActiveAtVersion(UUID accountId, long provedVersion) {
+        Account account = lockAtVersion(accountId, provedVersion);
+        if (account.accessAt(clock.instant()) != Account.Access.ACTIVE) {
+            throw rejected();
+        }
+        return account;
     }
 
     private Account lockAtVersion(UUID accountId, long provedVersion) {

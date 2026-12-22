@@ -1,9 +1,12 @@
 package com.revue.identity.infrastructure.persistence;
 
 import com.revue.identity.application.PasswordResetStore;
+import com.revue.identity.domain.EmailAddress;
 import com.revue.identity.domain.PasswordHash;
 import com.revue.shared.infrastructure.AfterCommit;
+import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,14 +26,21 @@ class JdbcPasswordResetStore implements PasswordResetStore {
 
     @Override
     @Transactional(timeout = 5)
-    public boolean replace(UUID accountId, long expectedVersion, PasswordHash replacement, ReplacedBy replacedBy) {
-        boolean replaced = jdbc.update("""
+    public Optional<Replaced> replace(
+        UUID accountId,
+        long expectedVersion,
+        PasswordHash replacement,
+        ReplacedBy replacedBy) {
+        Optional<Replaced> replaced = jdbc.query("""
             update users
             set password_hash = ?, credential_version = credential_version + 1, credential_reset_required = false
             where id = ? and credential_version = ? and username is not null
                 and suspended_at is null and (purge_after is null or purge_after > clock_timestamp())
-            """, replacement.value(), accountId, expectedVersion) == 1;
-        if (replaced) {
+            returning email
+            """, (row, _) -> replaced(row.getString("email")), replacement.value(), accountId, expectedVersion)
+            .stream()
+            .findFirst();
+        if (replaced.isPresent()) {
             AfterCommit.log(
                 () -> LOG.atInfo()
                     .addKeyValue("event.name", eventName(replacedBy))
@@ -42,6 +52,10 @@ class JdbcPasswordResetStore implements PasswordResetStore {
                     .log("Password replacement committed and prior credential versions invalidated"));
         }
         return replaced;
+    }
+
+    private static Replaced replaced(@Nullable String email) {
+        return new Replaced(email == null ? null : new EmailAddress(email));
     }
 
     private static String eventName(ReplacedBy replacedBy) {

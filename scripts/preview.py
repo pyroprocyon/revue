@@ -28,6 +28,7 @@ PREVIEW_NAME = re.compile(r"[a-z0-9][a-z0-9-]{2,30}")
 PROJECT_PREFIX = "revue-preview-"
 CADDY_IMAGE = "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
 PHONE_PORT = 8443
+INBOX_PORT = 8025
 BUILD_TIMEOUT = 600
 READY_TIMEOUT = 120
 STACK_LABELS = "    labels: *stack-labels"
@@ -62,13 +63,14 @@ def yaml_string(value):
     return json.dumps(str(value))
 
 
-def overlay(project, image, owner, *, port=None, phone=None, caddyfile=None):
+def overlay(project, image, owner, *, inbox_port, port=None, phone=None, caddyfile=None):
     labels = (f"      {OWNER_LABEL}: {yaml_string(owner)}\n"
               f"      {STACK_LABEL}: {yaml_string(project)}\n")
     lines = [f"name: {yaml_string(project)}", "services:",
              "  db:", "    labels: &stack-labels", labels.rstrip("\n"),
              "  app-role:", STACK_LABELS,
              "  publisher:", f"    image: {yaml_string(image)}", STACK_LABELS,
+             "  inbox:", STACK_LABELS, "    ports:", f"      - {yaml_string(f'127.0.0.1:{inbox_port}:{INBOX_PORT}')}",
              "  app:", f"    image: {yaml_string(image)}", STACK_LABELS]
     if phone:
         lines += ["    environment:", "      SERVER_FORWARD_HEADERS_STRATEGY: framework"]
@@ -174,15 +176,23 @@ def port_is_free(port):
     return True
 
 
-def desktop_port(project, state, requested=None):
+def loopback_origin(project, state, service, port):
+    address = published_address(project, state, service, port)
+    host, _, published_port = address.rpartition(":")
+    if host != "127.0.0.1" or not published_port.isdigit():
+        raise SystemExit(f"The preview {service} must publish only on 127.0.0.1, not {address or 'nothing'}.")
+    return f"http://127.0.0.1:{published_port}"
+
+
+def desktop_port(project, state, requested=None, *, service="app", container_port=8080, taken=()):
     if requested:
         return requested
-    running = published_address(project, state, "app", 8080).rpartition(":")[2]
-    if running.isdigit() and int(running) in DESKTOP_PORTS:
+    running = published_address(project, state, service, container_port).rpartition(":")[2]
+    if running.isdigit() and int(running) in DESKTOP_PORTS and int(running) not in taken:
         return int(running)
     for _ in range(FREE_PORT_TRIES):
         port = secrets.choice(DESKTOP_PORTS)
-        if port_is_free(port):
+        if port not in taken and port_is_free(port):
             return port
     raise SystemExit(f"No free loopback port from {DESKTOP_PORTS.start} to {DESKTOP_PORTS.stop - 1}. "
                      "Pass one with --port.")
@@ -219,13 +229,14 @@ def launch(name, project, owner, port, phone):
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     settings = read_settings(state / ".env")
     port = desktop_port(project, state, port)
+    inbox_port = desktop_port(project, state, service="inbox", container_port=INBOX_PORT, taken=(port,))
     if phone:
         write_private(state / "Caddyfile", caddyfile(phone))
         if docker("volume", "inspect", PHONE_CA_VOLUME, capture_output=True, timeout=30).returncode != 0:
             docker_output("volume", "create", PHONE_CA_VOLUME)
             print(f"Created a new phone CA in {PHONE_CA_VOLUME}. Install its root certificate on the phone.")
-    write_private(state / "compose.yaml", overlay(project, image, owner, port=port, phone=phone,
-                                                  caddyfile=state / "Caddyfile"))
+    write_private(state / "compose.yaml", overlay(project, image, owner, inbox_port=inbox_port, port=port,
+                                                  phone=phone, caddyfile=state / "Caddyfile"))
     previous = image_id(image)
     print(f"Building {image} from {ROOT}", flush=True)
     build = docker("buildx", "build", "--load", "--label", f"{OWNER_LABEL}={owner}",
@@ -238,13 +249,10 @@ def launch(name, project, owner, port, phone):
         raise SystemExit(started.returncode)
     if previous and previous != image_id(image):
         docker("image", "rm", "--no-prune", previous, capture_output=True, timeout=60)
-    address = published_address(project, state, "app", 8080)
-    host, _, published_port = address.rpartition(":")
-    if host != "127.0.0.1" or not published_port.isdigit():
-        raise SystemExit(f"The preview app must publish only on 127.0.0.1, not {address or 'nothing'}.")
+    origin = loopback_origin(project, state, "app", 8080)
+    inbox = loopback_origin(project, state, "inbox", INBOX_PORT)
     if phone and published_address(project, state, "https", PHONE_PORT) != f"{phone}:{PHONE_PORT}":
         raise SystemExit(f"Docker didn't publish {phone}:{PHONE_PORT} for the phone. Another container may hold it.")
-    origin = f"http://127.0.0.1:{published_port}"
     password = learner_password(state / "learner-password")
     try:
         ensure_learner(origin, name, password, settings["REVUE_E2E_PILOT_INVITE_CODE"])
@@ -254,7 +262,7 @@ def launch(name, project, owner, port, phone):
                 "The preview is limiting sign-in attempts. Wait a minute, then run start again.") from error
         raise SystemExit(f"Signing in or signing up {name} failed with HTTP {error.code}. "
                          f"`scripts/preview.py stop {name}` resets the preview and its database.") from error
-    return origin
+    return origin, inbox
 
 
 def discard(project, owner):
@@ -294,13 +302,14 @@ def start(name, port, phone):
         fresh = project not in stacks(owner) and not docker_output(
             "volume", "ls", "--quiet", *owned_filters(owner, project))
         try:
-            origin = launch(name, project, owner, port, phone)
+            origin, inbox = launch(name, project, owner, port, phone)
         except BaseException:
             if fresh:
                 discard(project, owner)
             raise
     print(f"Preview {project} is running.")
     print(f"  Desktop: {origin}")
+    print(f"  Inbox:   {inbox} (shows the emails that this preview would send)")
     if phone:
         print(f"  Phone:   https://{phone}:{PHONE_PORT}")
     print(f"  Learner: {name}, password saved in {STACK_STATE / project / 'learner-password'}")

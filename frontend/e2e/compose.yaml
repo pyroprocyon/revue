@@ -49,6 +49,13 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${REVUE_E2E_DB_PASSWORD}
       SPRING_FLYWAY_USER: e2e
       SPRING_FLYWAY_PASSWORD: ${REVUE_E2E_DB_PASSWORD}
+  # Receives the app's emails in place of Resend, so tests and previews never send real ones.
+  inbox:
+    image: node:26.13.0-bookworm-slim
+    command: ["node", "/fake-inbox.ts"]
+    init: true
+    volumes:
+      - ./fake-inbox.ts:/fake-inbox.ts:ro
   app:
     image: ${REVUE_APP_IMAGE:-}
     build:
@@ -60,6 +67,8 @@ services:
       publisher:
         condition: service_completed_successfully
     environment:
+      REVUE_EMAIL_API_KEY: synthetic-email-key
+      REVUE_EMAIL_API_URL: http://inbox:8025
       REVUE_PILOT_INVITE_CODE: ${REVUE_E2E_PILOT_INVITE_CODE:-}
       SPRING_PROFILES_ACTIVE: local
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/e2e

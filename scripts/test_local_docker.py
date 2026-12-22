@@ -301,9 +301,11 @@ class PreviewStartTests(unittest.TestCase):
         (state / "learner-password").write_text("synthetic-password\n")
         output = io.StringIO()
         with patch.object(local_docker, "docker", FakeDocker()), patch.object(preview, "STACK_STATE", state.parent), \
-                patch.object(preview, "launch", return_value="http://127.0.0.1:4180"), redirect_stdout(output):
+                patch.object(preview, "launch", return_value=("http://127.0.0.1:4180", "http://127.0.0.1:4181")), \
+                redirect_stdout(output):
             self.assertEqual(preview.start("demo", None, None), 0)
         self.assertIn(str(state / "learner-password"), output.getvalue())
+        self.assertIn("http://127.0.0.1:4181", output.getvalue())
         self.assertNotIn("synthetic-password", output.getvalue())
 
     def test_a_failed_first_start_removes_what_it_created(self):
@@ -338,10 +340,10 @@ class PreviewStartTests(unittest.TestCase):
 
 
 class PreviewPortTests(unittest.TestCase):
-    def desktop_port(self, running_address, choices=()):
+    def desktop_port(self, running_address, choices=(), **options):
         with patch.object(preview, "published_address", return_value=running_address), \
                 patch.object(preview.secrets, "choice", side_effect=choices) as choice:
-            return preview.desktop_port("revue-preview-demo", Path("unused")), choice.call_count
+            return preview.desktop_port("revue-preview-demo", Path("unused"), **options), choice.call_count
 
     def held_and_free_ports(self):
         held = socket.socket()
@@ -375,6 +377,18 @@ class PreviewPortTests(unittest.TestCase):
         self.assertFalse(preview.port_is_free(held))
         self.assertEqual(self.desktop_port("", [held, free]), (free, 2))
 
+    def test_the_inbox_never_takes_the_port_chosen_for_the_app(self):
+        _, free = self.held_and_free_ports()
+        other = next(port for port in preview.DESKTOP_PORTS if port > free and preview.port_is_free(port))
+        self.assertEqual(self.desktop_port("", [free, other], service="inbox", taken=(free,)), (other, 2))
+        self.assertEqual(self.desktop_port(f"127.0.0.1:{free}", [other], service="inbox", taken=(free,)), (other, 1))
+
+    def test_a_service_open_beyond_this_computer_stops_the_preview(self):
+        for address in ("0.0.0.0:23456", ""):
+            with self.subTest(address=address), patch.object(preview, "published_address", return_value=address), \
+                    self.assertRaisesRegex(SystemExit, "inbox must publish only on 127.0.0.1"):
+                preview.loopback_origin("revue-preview-demo", Path("unused"), "inbox", preview.INBOX_PORT)
+
 
 class PreviewOverlayTests(unittest.TestCase):
     def test_every_resource_carries_the_owner_and_stack_labels(self):
@@ -385,7 +399,7 @@ class PreviewOverlayTests(unittest.TestCase):
             state = Path(temporary)
             (state / ".env").write_text("REVUE_E2E_DB_PASSWORD=synthetic\nREVUE_E2E_PILOT_INVITE_CODE=synthetic\n")
             (state / "compose.yaml").write_text(preview.overlay(
-                "revue-preview-demo", "revue-preview:demo", OWNER, port=4180, phone="192.0.2.10",
+                "revue-preview-demo", "revue-preview:demo", OWNER, inbox_port=4181, port=4180, phone="192.0.2.10",
                 caddyfile=state / "Caddyfile"))
             merged = json.loads(preview.compose("revue-preview-demo", state, "config", "--format", "json",
                                                 capture_output=True, check=True, timeout=30).stdout)
@@ -395,6 +409,9 @@ class PreviewOverlayTests(unittest.TestCase):
                 self.assertLessEqual(labels.items(), service["labels"].items())
         self.assertEqual([(port["host_ip"], port["published"]) for port in merged["services"]["app"]["ports"]],
                          [("127.0.0.1", "4180")])
+        self.assertEqual([(port["host_ip"], port["published"]) for port in merged["services"]["inbox"]["ports"]],
+                         [("127.0.0.1", "4181")])
+        self.assertEqual(merged["services"]["app"]["environment"]["REVUE_EMAIL_API_URL"], "http://inbox:8025")
         self.assertEqual(merged["services"]["https"]["ports"][0]["host_ip"], "192.0.2.10")
         self.assertEqual(merged["volumes"]["data"]["labels"], labels)
         self.assertEqual(merged["volumes"]["caddy-config"]["labels"], labels)
@@ -402,7 +419,7 @@ class PreviewOverlayTests(unittest.TestCase):
         self.assertEqual(merged["networks"]["default"]["labels"], labels)
 
     def test_desktop_preview_has_no_phone_proxy_or_forwarded_headers(self):
-        text = preview.overlay("revue-preview-demo", "revue-preview:demo", OWNER)
+        text = preview.overlay("revue-preview-demo", "revue-preview:demo", OWNER, inbox_port=4181)
         self.assertNotIn("https:", text)
         self.assertNotIn("SERVER_FORWARD_HEADERS_STRATEGY", text)
         self.assertNotIn("!override", text)
