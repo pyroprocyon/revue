@@ -7,9 +7,10 @@ import { accentSecondaryButton } from '../../../shared/ui/buttonStyles';
 import { cardNoun, countText } from '../../../shared/ui/cardCount';
 import { cardsThatWontStart, type Exam, type ExamNewCards, type ExamOverview } from '../application/exams';
 import { ExamDaysLeft } from './ExamDaysLeft';
-import { examListTitle, examNoun, savedExamDayText } from './examPresentation';
+import { examListTitle, examNoun, sameDayText, savedExamDayText } from './examPresentation';
 
 type Open = (event: MouseEvent<HTMLButtonElement>) => void;
+type NearestFacts = NonNullable<ExamOverview['nearest']>;
 
 export const examCard = 'rounded-card pearl-card p-[min(0.5rem,8px)]';
 const HIGHEST_DAILY_LIMIT = Math.max(...DAILY_NEW_CARD_LIMITS);
@@ -25,21 +26,16 @@ export function ExamCountdown({
   exam: Exam;
   sameDay: readonly Exam[];
   today: string;
-  facts: NonNullable<ExamOverview['nearest']>;
+  facts: NearestFacts;
   nothingDueToday: boolean;
   onOpen: Open;
 }>) {
-  const { newCards, studyDone } = facts;
-  const showsStudyDone = studyDone !== null && studyDone.cards > 0;
-  const showsNewCards = newCards !== null && cardsThatWontStart(newCards) > 0;
   return (
     <section aria-label={`Next ${examNoun(exam.type)}`}>
       <ExamCardRow icon={CalendarDays} onClick={onOpen}>
         <span className="wrap-anywhere">{exam.name}</span>
         {sameDay.length > 0 && (
-          <span className="text-label font-normal wrap-anywhere text-muted">
-            and {sameDay.length === 1 ? sameDay[0].name : `${sameDay.length} more`}
-          </span>
+          <span className="text-label font-normal wrap-anywhere text-muted">{sameDayText(sameDay)}</span>
         )}
         <span className="text-label font-normal text-muted">
           <span className="inline-block max-w-full">{savedExamDayText(exam.date, today)}</span> ·{' '}
@@ -47,20 +43,54 @@ export function ExamCountdown({
             <ExamDaysLeft daysLeft={exam.daysLeft} />
           </span>
         </span>
-        {nothingDueToday && (
-          <span className="flex items-start gap-1 text-label font-normal text-muted">
-            <Check aria-hidden="true" className="mt-[0.2em] size-4 shrink-0 text-success" />
-            No cards due today
-          </span>
-        )}
+        {nothingDueToday && <NothingDueToday />}
       </ExamCardRow>
-      {(showsStudyDone || showsNewCards) && (
+      {hasStudyFacts(facts) && (
         <div className="mx-1 mt-1 grid gap-2 border-t border-line pt-3 pb-1 text-label text-muted sm:mx-2 @min-[34rem]:ms-14">
-          {showsStudyDone && <StudyDone {...studyDone} />}
-          {showsNewCards && <NewCardsThatWontStart newCards={newCards} />}
+          <StudyFacts facts={facts} />
         </div>
       )}
     </section>
+  );
+}
+
+export function ExamFacts({
+  exam,
+  sameDay,
+  facts,
+  nothingDueToday,
+}: Readonly<{ exam: Exam; sameDay: readonly Exam[]; facts: NearestFacts; nothingDueToday: boolean }>) {
+  return (
+    <section aria-label={`Next ${examNoun(exam.type)}`} className="grid gap-2 p-2 text-label text-muted sm:p-3">
+      <p className="wrap-anywhere">
+        For {exam.name}
+        {sameDay.length > 0 && ` ${sameDayText(sameDay)}`}
+      </p>
+      {nothingDueToday && <NothingDueToday />}
+      <StudyFacts facts={facts} />
+    </section>
+  );
+}
+
+export function hasStudyFacts({ newCards, studyDone }: NearestFacts) {
+  return (studyDone?.cards ?? 0) > 0 || (newCards !== null && cardsThatWontStart(newCards) > 0);
+}
+
+function StudyFacts({ facts: { newCards, studyDone } }: Readonly<{ facts: NearestFacts }>) {
+  return (
+    <>
+      {studyDone !== null && studyDone.cards > 0 && <StudyDone {...studyDone} />}
+      {newCards !== null && cardsThatWontStart(newCards) > 0 && <NewCardsThatWontStart newCards={newCards} />}
+    </>
+  );
+}
+
+function NothingDueToday() {
+  return (
+    <span className="flex items-start gap-1 text-label font-normal text-muted">
+      <Check aria-hidden="true" className="mt-[0.2em] size-4 shrink-0 text-success" />
+      No cards due today
+    </span>
   );
 }
 
@@ -102,6 +132,7 @@ export function AddExamCard({
   onAdd,
   onOpenList,
 }: Readonly<{ question?: ReactNode; onAdd?: Open; onOpenList?: Open }>) {
+  if (!question && !onAdd && !onOpenList) return null;
   return (
     <section aria-label={examListTitle} className={`@container ${examCard} divide-y divide-line`}>
       {question && <div className={addCardRow}>{question}</div>}

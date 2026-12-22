@@ -157,7 +157,7 @@ describe('the question on Today', () => {
     const api = server([biology, science]);
     renderApp('/today');
     expect((await heading('Did you take Biology midterm?')).nextSibling?.textContent).toBe('Tue, Dec 15');
-    expect(within(screen.getByRole('region', { name: 'Next exam' })).getByText('Tomorrow')).toBeDefined();
+    expect(screen.getByRole('button', { name: /^Tomorrow/ })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Biology midterm?' })).toBeNull();
 
     const question = await sayYes();
@@ -214,16 +214,16 @@ describe('the question on Today', () => {
     expect(api.writes.map(({ body }) => body)).toEqual([{ feel: 'BADLY' }, { feel: 'VERY_WELL' }]);
   });
 
-  it('ignores the second half of a double click on Hide when the Add card takes its place', async () => {
+  it('ignores the second half of a double click on Hide when the list row takes its place', async () => {
     server([biology]);
     renderApp('/today');
     await screen.findByRole('button', { name: 'Hide this question' });
     press('Hide this question');
-    fireEvent.click(await screen.findByRole('button', { name: /^Add a quiz or exam date/ }), { detail: 2 });
+    fireEvent.click(await screen.findByRole('button', { name: 'Quizzes and exams' }), { detail: 2 });
     await act(async () => vi.advanceTimersByTime(100));
     expect(screen.queryByRole('dialog')).toBeNull();
-    click(/^Add a quiz or exam date/);
-    expect(await screen.findByRole('dialog', { name: 'New quiz or exam' })).toBeDefined();
+    click('Quizzes and exams');
+    expect(await screen.findByRole('dialog', { name: 'Quizzes and exams' })).toBeDefined();
   });
 
   it('counts the test being answered until its answer is saved', async () => {
@@ -353,8 +353,8 @@ describe('the question on Today', () => {
     api.refuse = undefined;
     await tap('Hide this question');
     expect(await screen.findByText('Question hidden.')).toBeDefined();
-    const add = await screen.findByRole('button', { name: /^Add a quiz or exam date/ });
-    await waitFor(() => expect(document.activeElement).toBe(add));
+    const list = await screen.findByRole('button', { name: 'Quizzes and exams' });
+    await waitFor(() => expect(document.activeElement).toBe(list));
     expect(api.writes.at(-1)).toEqual({
       path: '/api/v1/me/exams/Biology%20midterm/ask-later',
       method: 'PUT',
@@ -382,7 +382,7 @@ describe('the question on Today', () => {
     fireEvent.change(again.getByLabelText('Date'), { target: { value: '2026-12-20' } });
     expect(again.queryByText('A new date removes this result.')).toBeNull();
     fireEvent.click(again.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByRole('region', { name: 'Next exam' })).toBeDefined();
+    expect(await screen.findByRole('button', { name: /days left.*Biology midterm/ })).toBeDefined();
     expect(api.writes[0].body).toEqual({
       name: 'Biology midterm',
       date: '2026-12-20',

@@ -35,16 +35,7 @@ export function LoadingPlaceholder({
       data-loading-blue={blue || undefined}
     >
       {showField && (kind === 'collection' || kind === 'deck') && <div className="loading-field" aria-hidden="true" />}
-      {kind === 'today' && (
-        <div className="loading-card loading-week" aria-hidden="true">
-          <span className="loading-bar" />
-          <div className="loading-week-days">
-            {Array.from({ length: 7 }, (_, index) => (
-              <span key={index} />
-            ))}
-          </div>
-        </div>
-      )}
+      {kind === 'today' && <div className="loading-card loading-path" aria-hidden="true" />}
       <div className="loading-card loading-content">
         {(kind === 'collection' || kind === 'preview') && <span className="loading-icon" aria-hidden="true" />}
         {kind === 'study' && <span className="loading-bar" aria-hidden="true" />}

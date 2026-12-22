@@ -36,13 +36,13 @@ export function TodayPage() {
     if ('error' in view) throw view.error;
     const TodayOverview = view.component;
     return (
-      <WorkspacePage title="Your review">
+      <WorkspacePage title="Your review" pinnedHeader>
         <TodayOverview query={query} overview={overview} username={username} pausedTopic={pausedTopic} />
       </WorkspacePage>
     );
   }
   return (
-    <WorkspacePage title="Your review">
+    <WorkspacePage title="Your review" pinnedHeader>
       {waiting ? (
         showLoading && <LoadingPlaceholder kind="today">Loading your review…</LoadingPlaceholder>
       ) : (

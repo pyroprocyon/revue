@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <defs>
+    <radialGradient id="rim0" gradientUnits="userSpaceOnUse" cx="600" cy="600" r="600"><stop offset=".407" stop-color="#fff" stop-opacity="0"/><stop offset=".598" stop-color="#fff" stop-opacity=".15"/><stop offset=".759" stop-color="#fff" stop-opacity=".52"/><stop offset=".876" stop-color="#fff" stop-opacity=".86"/><stop offset=".924" stop-color="#fff" stop-opacity=".92"/><stop offset=".956" stop-color="#fff" stop-opacity=".66"/><stop offset=".984" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <mask id="ring0" maskUnits="userSpaceOnUse" style="mask-type:alpha" x="0" y="0" width="600" height="600"><path d="M0 0h600v600H0z" fill="url(#rim0)"/></mask>
+    <radialGradient id="line0" gradientUnits="userSpaceOnUse" cx="477.9" cy="370.4" r="560"><stop stop-color="#4a47e0" stop-opacity=".3"/><stop offset=".4" stop-color="#4a47e0" stop-opacity=".28"/><stop offset=".7" stop-color="#4a47e0" stop-opacity=".13"/><stop offset="1" stop-color="#4a47e0" stop-opacity="0"/></radialGradient>
+    <radialGradient id="violet0" gradientUnits="userSpaceOnUse" cx="375.2" cy="43.7" r="468"><stop stop-color="#8f74ff" stop-opacity=".36"/><stop offset=".45" stop-color="#8f74ff" stop-opacity=".22"/><stop offset="1" stop-color="#8f74ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="pink0" gradientUnits="userSpaceOnUse" cx="495.8" cy="9.1" r="252"><stop stop-color="#ffa8a8" stop-opacity=".05"/><stop offset=".45" stop-color="#ffa8a8" stop-opacity=".03"/><stop offset="1" stop-color="#ffa8a8" stop-opacity="0"/></radialGradient>
+  </defs>
+  <g mask="url(#ring0)"><path d="M0 0h600v600H0z" fill="url(#line0)"/><path d="M0 0h600v600H0z" fill="url(#violet0)"/><path d="M0 0h600v600H0z" fill="url(#pink0)"/></g>
+</svg>

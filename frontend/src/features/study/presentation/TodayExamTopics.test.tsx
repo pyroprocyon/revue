@@ -95,6 +95,33 @@ afterEach(() => {
 });
 
 describe('an exam’s topics on Today', () => {
+  it('keeps a saved exam on the path when its cards are gone and nothing was studied', async () => {
+    api({ ...onlyNewCards, totalCards: 0, availableCards: 0, newCards: 0, unintroducedCards: 0 });
+    renderApp('/today');
+
+    const path = within(await screen.findByRole('region', { name: 'Study days and next exam' }));
+    expect(await path.findByRole('button', { name: /5 days left.*Biology midterm/ })).toBeDefined();
+  });
+
+  it('draws no path for a learner with no cards, no study days and only past exams', async () => {
+    const result = {
+      feel: 'WELL',
+      score: 40,
+      total: 50,
+      scoreKind: 'POINTS',
+      savedOn: '2026-12-11',
+      studyDays: 0,
+    } as const;
+    const past = { ...midterm, date: '2026-12-10', daysLeft: -6, result };
+    api({ ...onlyNewCards, totalCards: 0, availableCards: 0, newCards: 0, unintroducedCards: 0 }, [past], {
+      nearest: null,
+    });
+    renderApp('/today');
+
+    expect(await screen.findByRole('button', { name: /^Add a quiz or exam date/ })).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Study days and next exam' })).toBeNull();
+  });
+
   it('starts the exam’s first new topic when nothing is due and nothing was studied today', async () => {
     api({ ...onlyNewCards, newTopics: [cells, genetics] });
     renderApp('/today');
@@ -130,7 +157,7 @@ describe('an exam’s topics on Today', () => {
     online = true;
     fireEvent.click(retry);
 
-    expect(await screen.findByRole('button', { name: /^Biology midterm/ })).toBeDefined();
+    expect(await screen.findByRole('button', { name: /Biology midterm/ })).toBeDefined();
     expect(server.reads('/api/v1/me/exams')).toBe(2);
   });
 
@@ -193,7 +220,10 @@ describe('the exam card when its decks aren’t on Today', () => {
   const chemistryDue = { ...onlyNewCards, dueCards: 7, topics: [chemistry] };
   const unstarted = { waiting: 4, startable: 50, dailyLimit: 10 };
   const chemistryQuiz: Exam = { ...midterm, id: 'quiz', name: 'Chemistry quiz', type: 'QUIZ', covers: ['deck-3'] };
-  const readExam = async () => (await screen.findByRole('button', { name: /^Biology midterm/ })).textContent;
+  const examFacts = async () => {
+    await screen.findByRole('button', { name: /days left.*Biology midterm/ });
+    return screen.queryByRole('region', { name: 'Next exam' })?.textContent;
+  };
 
   it.each<[string, Partial<ExamOverview>]>([
     ['every card has started', {}],
@@ -201,7 +231,7 @@ describe('the exam card when its decks aren’t on Today', () => {
   ])('says no cards are due today when %s', async (_, more) => {
     api(chemistryDue, [midterm], more);
     renderApp('/today');
-    expect(await readExam()).toBe('Biology midtermMon, Dec 21 · 5 days leftNo cards due today');
+    expect(await examFacts()).toBe('For Biology midtermNo cards due today');
   });
 
   it.each<[string, StudyQueue, Exam[], Partial<ExamOverview>]>([
@@ -220,7 +250,7 @@ describe('the exam card when its decks aren’t on Today', () => {
   ])('doesn’t say so when %s', async (_, queue, saved, more) => {
     api(queue, saved, more);
     renderApp('/today');
-    expect(await readExam()).not.toContain('No cards due today');
+    expect(await examFacts()).toBeUndefined();
   });
 });
 
@@ -269,7 +299,7 @@ describe('the paused review’s check beside an exam’s new topics', () => {
 
 describe('Today’s queue after an exam changes', () => {
   async function openSavedExam() {
-    fireEvent.click(await screen.findByRole('button', { name: /^Biology midterm/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Biology midterm/ }));
     const list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
     fireEvent.click(list.getByRole('button', { name: /^Biology midterm/ }));
     return within(await screen.findByRole('dialog', { name: 'Edit exam' }));

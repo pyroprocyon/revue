@@ -164,12 +164,13 @@
   @container (width >= 20rem) {
     .phone-page-header {
       position: sticky;
-      inset-block-start: max(var(--standalone-top-clearance), min(var(--page-top-gutter), var(--phone-edge-gutter)));
+      inset-block-start: var(--page-top-gutter);
       z-index: calc(var(--layer-sticky) + 5);
     }
 
     .phone-page-header > .pinned-fill {
       display: block;
+      inset-block-start: calc(-1 * var(--page-top-gutter));
     }
 
     :has(> .phone-page-header):has(:is(input, textarea):focus) > .phone-page-header {
@@ -182,9 +183,13 @@
   }
 
   @container workspace (20rem <= width < 40rem) {
+    .workspace-layout {
+      --phone-heading-top: calc(var(--standalone-top-clearance) + var(--workspace-header-inset));
+    }
+
     :is([data-main-tab], [data-help-page]) .workspace-page-header {
       position: sticky;
-      inset-block-start: var(--workspace-sticky-inset);
+      inset-block-start: var(--phone-heading-top);
       display: flow-root;
       z-index: var(--layer-sticky);
     }
@@ -192,6 +197,11 @@
     :is([data-main-tab], [data-help-page]) .workspace-page-header > .pinned-fill,
     .workspace-layout[data-heading-help] .workspace-chrome .workspace-help > .pinned-fill {
       display: block;
+      inset-block-start: calc(-1 * var(--phone-heading-top));
+    }
+
+    :is([data-main-tab], [data-help-page]) .workspace-page-header > .pinned-fill {
+      inset-inline: calc(50% - var(--workspace-width) / 2 - var(--content-off-center)) calc(50% - var(--workspace-width) / 2 + var(--content-off-center));
     }
 
     .workspace-layout[data-heading-help] .workspace-chrome .workspace-help {
@@ -199,7 +209,7 @@
       grid-column: 2;
       grid-row: 1 / -1;
       align-self: start;
-      inset-block-start: var(--workspace-sticky-inset);
+      inset-block-start: var(--phone-heading-top);
       inset-inline-end: auto;
       z-index: calc(var(--layer-sticky) + 1);
 
@@ -287,11 +297,18 @@
   container: workspace / inline-size;
 }
 
+/* Registered, so it keeps the width of the whole workspace inside nested containers. */
+@property --workspace-width {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
 .workspace-layout {
+  --workspace-width: 100cqi;
   --workspace-header-inset: max(0.75rem, var(--phone-edge-gutter), env(safe-area-inset-top));
   --workspace-sticky-inset: max(var(--status-area-top), var(--phone-edge-gutter));
   min-height: var(--page-height);
-  max-width: 90rem;
   margin-inline: auto;
 }
 
@@ -360,6 +377,9 @@
 
 .workspace-content {
   --workspace-end-space: max(2rem, env(safe-area-inset-bottom));
+  --content-off-center: calc(
+    (max(var(--page-gutter-default), var(--phone-left-inset)) - max(var(--page-gutter-default), var(--phone-right-inset))) / 2
+  );
   min-width: 0;
   padding-block: 1.5rem var(--workspace-end-space);
 }
@@ -887,10 +907,17 @@
       overflow-y: auto;
     }
     .workspace-page-pinned :is(.library-search-row, .deck-cards-header),
-    .workspace-page-pinned:not(:has(.library-search-row)) > .workspace-page-header:not(.deck-heading) {
+    .workspace-page-pinned:not(:has(.library-search-row, .today-overview)) > .workspace-page-header:not(.deck-heading) {
       animation: pinned-edge linear both;
       animation-timeline: scroll(root);
       animation-range: 0 1px;
+    }
+    .workspace-page-pinned > .workspace-page-header:has(+ .today-overview) {
+      @variant plain-surfaces {
+        animation: pinned-edge linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 1px;
+      }
     }
     .workspace-layout:has(.workspace-page-pinned) .deck-heading {
       --deck-heading-top: calc(var(--workspace-pinned-header-top) + var(--workspace-content-top));
@@ -932,6 +959,49 @@
   }
 }
 
+/* Without a scroll timeline, or with reduced motion, the edge stays inside the header. If it always reached lower, it
+   would wash out the exam's date before any scrolling. */
+.workspace-page-header:has(+ .today-overview) > .pinned-fill {
+  --pinned-fade: 1rem;
+  --pinned-fade-reach: 2.5rem;
+  mask-image: linear-gradient(
+    to top,
+    transparent,
+    color-mix(in srgb, var(--oc-white) 18%, transparent) calc(var(--pinned-fade) * 0.24),
+    color-mix(in srgb, var(--oc-white) 52%, transparent) calc(var(--pinned-fade) * 0.5),
+    color-mix(in srgb, var(--oc-white) 84%, transparent) calc(var(--pinned-fade) * 0.8),
+    var(--oc-white) var(--pinned-fade)
+  );
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: scroll()) {
+      --pinned-fade: calc(var(--pinned-fade-reach) + 0.5rem);
+      animation: pinned-fade-reach linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 var(--pinned-fade-reach);
+    }
+  }
+
+  @media (width >= 40rem) {
+    --pinned-fade-reach: 3.5rem;
+  }
+
+  @variant plain-surfaces {
+    animation: none;
+    mask-image: none;
+  }
+}
+
+.today-overview :is(a, button) {
+  scroll-margin-block-start: 3.5rem;
+}
+
+@keyframes pinned-fade-reach {
+  to {
+    inset-block-end: calc(-1 * var(--pinned-fade-reach));
+  }
+}
+
 @keyframes pinned-edge {
   to {
     box-shadow: 0 10px 12px -10px rgb(0 0 0 / 18%);
@@ -944,7 +1014,7 @@
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     column-gap: 1.5rem;
-    max-width: 90rem;
+    max-width: calc(var(--container-content) + 2 * var(--spacing-tablet-gutter));
     padding-left: max(var(--spacing-tablet-gutter), var(--phone-left-inset));
     padding-right: max(var(--spacing-tablet-gutter), var(--phone-right-inset));
   }
@@ -1833,9 +1903,6 @@
   .workspace-content {
     --workspace-end-space: max(4rem, env(safe-area-inset-bottom));
   }
-  .settings-page.workspace-page {
-    max-inline-size: var(--container-wide);
-  }
 }
 
 @media (forced-colors: active) {
@@ -2024,6 +2091,7 @@
   --status-area-top: calc(var(--standalone-top-clearance) + env(safe-area-inset-top, 0px));
   --page-top-gutter: calc(4px + var(--standalone-top-clearance));
   --page-height: calc(100dvh - var(--page-top-gutter));
+  --today-path-height: clamp(204px, 100svh - 27rem, 340px);
   --control-gradient-angle: 148deg;
   --tonal-control-gradient: linear-gradient(
     var(--control-gradient-angle),
@@ -2047,6 +2115,22 @@
       transparent 52%,
       rgb(0 0 0 / 12%)
     );
+  }
+}
+
+@media (width >= 40rem) {
+  :root {
+    --today-path-height: clamp(230px, 100svh - 40rem, 380px);
+  }
+}
+@media (width < 64rem) and (height < 38.75rem) {
+  :root {
+    --today-path-height: 140px;
+  }
+}
+@media (width >= 64rem) {
+  :root {
+    --today-path-height: clamp(230px, 100svh - 29rem, 400px);
   }
 }
 
@@ -2933,237 +3017,367 @@
   flex-direction: column;
   gap: 1rem;
 }
-.today-status {
-  display: contents;
+.today-status:empty {
+  display: none;
 }
-.today-status > .study-rhythm {
+@media (width >= 64rem) {
+  .today-overview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 0;
+  }
+  .today-status {
+    width: 21rem;
+    margin-inline-start: 1rem;
+  }
+  .today-status[data-holds-column] {
+    display: block;
+  }
+}
+
+.today-path {
+  --today-path-line: var(--revue-indigo-ink);
+  order: -1;
+  position: relative;
+  margin-inline: calc(50% - var(--workspace-width) / 2 - var(--content-off-center)) calc(50% - var(--workspace-width) / 2 + var(--content-off-center));
+  padding-inline: calc(var(--workspace-width) / 2 - 50% + var(--content-off-center)) calc(var(--workspace-width) / 2 - 50% - var(--content-off-center));
+
+  @variant dark {
+    --today-path-line: var(--oc-white);
+  }
+
+  @media (width >= 64rem) {
+    grid-column: 1 / -1;
+    margin-inline: -24px;
+    padding-inline: 24px;
+  }
+
+  @media (width < 64rem) and (height < 38.75rem) {
+    margin-block-end: -8px;
+
+    &[data-nothing-due] {
+      margin-block-end: -12px;
+    }
+  }
+
+  &[data-large-text] {
+    --today-path-height: 120px;
+  }
+
+  @variant plain-surfaces {
+    --today-path-line: var(--color-ink);
+  }
+
+  @variant forced-colors {
+    --today-path-line: CanvasText;
+  }
+}
+.today-path-space {
+  display: block;
+  height: var(--today-path-height);
+}
+.today-path-drawing {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.today-hills {
+  mask-image: linear-gradient(var(--oc-white) 55%, transparent);
+
+  @media (width >= 64rem) {
+    mask-image:
+      linear-gradient(var(--oc-white) 55%, transparent),
+      linear-gradient(to right, transparent, var(--oc-white) 64px calc(100% - 64px), transparent);
+    mask-composite: intersect;
+  }
+
+  @variant plain-surfaces {
+    display: none;
+  }
+}
+.today-walked,
+.today-ahead {
+  fill: none;
+  stroke: var(--today-path-line);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.today-ahead {
+  stroke-dasharray: 1 9;
+
+  &[data-adds-exam] {
+    opacity: 0.6;
+  }
+}
+.today-past-day {
+  fill: var(--color-surface);
+  stroke: var(--today-path-line);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 3.5 3;
+
+  &[data-studied] {
+    fill: var(--color-study-day-complete);
+    stroke: var(--oc-white);
+    stroke-dasharray: none;
+  }
+}
+.today-day-ahead {
+  fill: var(--oc-white);
+  stroke: var(--revue-indigo-ink);
+  stroke-width: 2;
+}
+.today-path-exam {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 80%;
+  min-height: var(--spacing-target-fixed);
+  padding: 4px 8px 0;
+  --today-exam-highlight: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  text-align: end;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  @apply rounded-control;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--today-exam-reach);
+  }
+
+  &::after {
+    inset: 0 -4px var(--today-exam-highlight-end, -4px) auto;
+    width: calc(var(--today-exam-text-width) + 24px);
+    background: transparent;
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    &:hover::after {
+      background: var(--today-exam-highlight);
+    }
+  }
+
+  &:active::after {
+    background: var(--today-exam-highlight);
+  }
+
+  @variant focus-visible {
+    outline: none;
+
+    &::after {
+      background: var(--today-exam-highlight);
+      @apply focus-ring-inset;
+    }
+  }
+
+  @media (width < 64rem) and (height < 38.75rem) {
+    --today-exam-highlight-end: -2px;
+  }
+
+  > b {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  svg {
+    flex-shrink: 0;
+    color: var(--color-muted);
+  }
+}
+.today-path-studied {
+  position: absolute;
+}
+.today-path-exam,
+.today-path-studied {
+  @apply text-label;
+  color: color-mix(in srgb, var(--color-ink) 60%, var(--color-muted));
+
+  > b {
+    @apply text-body font-bold;
+    color: var(--color-ink);
+  }
+}
+@media (width < 23rem) {
+  .today-path-exam {
+    max-width: 84%;
+    @apply text-caption;
+
+    > b {
+      @apply text-label;
+    }
+  }
+  .today-path-studied {
+    @apply text-micro;
+
+    > b {
+      @apply text-caption;
+    }
+  }
+}
+.today-path-exam[data-countdown-leads] {
+  align-items: flex-start;
+  text-align: start;
+
+  &::before {
+    inset: var(--today-flag-from-exam-y) auto auto var(--today-flag-from-exam-x);
+    width: calc(var(--today-flag-size) + 8px);
+    height: calc(var(--today-flag-size) + 8px);
+    transform: translate(-50%, -50%);
+  }
+
+  &::after {
+    inset-inline: -4px auto;
+  }
+
+  @media (width >= 40rem) and (height >= 38.75rem), (width >= 64rem) {
+    > b {
+      @apply text-title-sm;
+    }
+  }
+}
+.today-path-caption {
+  position: absolute;
+  transform: translateX(-50%);
+  padding: 0.25rem 0.75rem;
+  border-radius: 1rem;
+  background: var(--color-surface);
+  font-weight: 600;
+  white-space: nowrap;
+  @apply text-label;
+
+  @media (width < 64rem) and (height < 38.75rem) {
+    padding-block: 2px;
+    @apply text-caption;
+  }
+}
+.today-path-flag {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--oc-white);
+  color: var(--revue-indigo-ink);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--color-elevation) 25%, transparent);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+
+  @variant forced-colors {
+    border: 1px solid CanvasText;
+  }
+}
+.today-marker {
+  position: absolute;
+  width: var(--today-marker-size);
+  height: var(--today-marker-size);
+  transform: translate(-50%, -50%);
+}
+.today-marker-face {
+  position: relative;
+  display: grid;
+  height: 100%;
+  place-items: center;
+  border: calc(var(--today-marker-size) / 16) solid var(--logo-indigo-start);
+  border-radius: 50%;
+  background: var(--color-surface);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--oc-white) var(--today-marker-halo), transparent),
+    0 6px 18px color-mix(in srgb, var(--color-elevation) 35%, transparent);
+  font-size: calc(var(--today-marker-size) * 0.4);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  --today-marker-halo: 55%;
+
+  @variant dark {
+    --today-marker-halo: 22%;
+  }
+
+  &[data-digits='5'] {
+    font-size: calc(var(--today-marker-size) * 0.265);
+  }
+
+  &[data-digits='6'] {
+    font-size: calc(var(--today-marker-size) * 0.215);
+  }
+
+  &[data-state='done'] {
+    border-color: var(--oc-white);
+    background: var(--color-study-day-complete);
+    color: var(--color-on-study-day-complete);
+  }
+
+  &[data-state='rest'] {
+    border-color: var(--color-line);
+
+    &::after {
+      content: '';
+      width: 14px;
+      height: 3px;
+      border-radius: 2px;
+      background: var(--color-muted);
+    }
+  }
+
+  &[data-changed] {
+    animation: today-marker-change var(--duration-leave) var(--ease-enter);
+  }
+}
+.today-marker-badge {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 2px solid var(--oc-white);
+  border-radius: 50%;
+  background: var(--color-study-day-complete);
+  color: var(--color-on-study-day-complete);
+
+  > svg {
+    width: 65%;
+    height: 65%;
+  }
+}
+.today-marker-face > svg,
+.today-path-flag > svg {
+  width: 50%;
+  height: 50%;
+}
+.today-path-due {
   order: -1;
 }
 @media (width >= 64rem) {
-  .today-overview-with-status {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 21rem;
-    align-items: start;
-  }
-  .today-overview-with-status > .today-status {
-    display: grid;
-    gap: 1rem;
-    align-content: start;
-  }
-  .today-status > .study-rhythm {
-    grid-template-columns: auto minmax(0, 1fr);
-    padding: var(--spacing-compact-gutter);
-  }
-  .today-status .study-week {
+  .today-overview > p {
     grid-column: 1 / -1;
-    grid-row: 2;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    justify-content: stretch;
-    gap: 0.125rem;
-    margin-block-start: 0.5rem;
   }
 }
-.study-rhythm {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 1rem;
-  row-gap: 0.25rem;
-  --study-ring-size: 3.5rem;
-  border-color: color-mix(in srgb, var(--color-accent) 14%, var(--color-line));
-  background-image:
-    radial-gradient(ellipse at 9% 0%, rgb(255 255 255 / 85%), transparent 65%),
-    linear-gradient(
-      148deg,
-      var(--color-accent-soft),
-      color-mix(in srgb, var(--color-accent-soft) 90%, var(--color-surface))
-    );
-  box-shadow:
-    inset 0 1px 0 var(--edge-highlight),
-    var(--shadow-raised);
-
-  @variant dark {
-    background-image: linear-gradient(148deg, color-mix(in srgb, var(--color-accent-fill) 16%, var(--color-surface)), var(--color-surface));
+@keyframes today-marker-change {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
   }
 }
-.study-ring {
-  position: relative;
-  display: grid;
-  grid-row: 1 / span 2;
-  place-items: center;
-  width: var(--study-ring-size);
-  height: var(--study-ring-size);
-  --study-ring-inset: calc(var(--study-ring-size) * 0.026);
-  --study-ring-width: calc(var(--study-ring-size) * 0.115);
-  --study-ring-from: color-mix(in srgb, var(--color-study-day-complete) 45%, #c8f56a);
-  --study-ring-to: var(--color-study-day-complete);
-}
-.study-ring-some {
-  --study-ring-from: #ffd27a;
-  --study-ring-to: #e0901a;
-}
-.study-ring-few {
-  --study-ring-from: #f2a7a0;
-  --study-ring-to: var(--color-badge);
-}
-.study-ring::before,
-.study-ring-fill {
-  position: absolute;
-  inset: var(--study-ring-inset);
-  border-radius: 50%;
-  mask: radial-gradient(
-    closest-side,
-    transparent calc(100% - var(--study-ring-width)),
-    #000 calc(100% - var(--study-ring-width) + 0.5px)
-  );
-}
-.study-ring::before {
-  content: '';
-  background: color-mix(in srgb, var(--study-ring-to) 17%, transparent);
-}
-.study-ring-fill {
-  background: conic-gradient(
-    var(--study-ring-from),
-    var(--study-ring-to) calc(var(--study-ring-share) * 100%),
-    transparent 0
-  );
-}
-.study-ring-fill::before,
-.study-ring-fill::after {
-  content: '';
-  position: absolute;
-  inset-block-start: 0;
-  left: calc(50% - var(--study-ring-width) / 2);
-  width: var(--study-ring-width);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--study-ring-from);
-}
-.study-ring-fill::after {
-  background: var(--study-ring-to);
-  filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 40%));
-  transform-origin: 50% calc(var(--study-ring-size) / 2 - var(--study-ring-inset));
-  transform: rotate(calc(var(--study-ring-share) * 1turn));
-}
-.study-ring-count {
-  font-size: calc(var(--study-ring-size) * 0.4);
-  font-weight: 700;
-  line-height: 1;
-}
-.study-rhythm-text {
-  grid-column: 2;
-  grid-row: 1;
-}
-.study-rhythm-text h2 {
-  @apply text-section font-bold;
-  letter-spacing: -0.01em;
-}
-.study-rhythm-text p {
-  @apply text-label font-semibold;
-  color: var(--color-muted);
-}
-.study-week {
-  display: grid;
-  grid-column: 2;
-  grid-row: 2;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.125rem;
-  margin-block-start: 0.25rem;
-}
-.study-marker {
-  display: grid;
-  width: 1.625rem;
-  max-width: 100%;
-  aspect-ratio: 1;
-  place-items: center;
-  border-radius: 50%;
-  border: 1.5px dashed color-mix(in srgb, var(--color-muted) 55%, transparent);
-}
-@container workspace (width < 20rem) {
-  .study-rhythm {
-    --study-ring-size: 2.5rem;
-  }
-  .study-ring {
-    grid-row: 1;
-  }
-  .study-week {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    margin-block-start: 0.5rem;
-  }
-  .study-day {
-    grid-template-columns: minmax(0, 1fr);
+@keyframes today-marker-fade {
+  from {
+    opacity: 0;
   }
 }
-@container workspace (width < 18rem) {
-  .study-week {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    row-gap: 0.5rem;
+@media (prefers-reduced-motion: reduce) {
+  .today-marker-face[data-changed] {
+    animation: today-marker-fade var(--duration-fade) ease-out !important;
   }
-}
-@container workspace (width >= 40rem) {
-  .study-rhythm {
-    --study-ring-size: 4.25rem;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    column-gap: 1.25rem;
-    row-gap: 0;
-  }
-  .study-rhythm-text h2 {
-    @apply text-title-sm;
-  }
-  .study-day {
-    gap: 0.5rem;
-    @apply text-caption;
-  }
-  .study-marker svg {
-    width: 1rem;
-    height: 1rem;
-  }
-  .study-ring {
-    grid-row: 1;
-  }
-  .study-week {
-    grid-column: 3;
-    grid-row: 1;
-    grid-template-columns: repeat(7, 3rem);
-    justify-content: end;
-    gap: 0.25rem;
-    margin-block-start: 0;
-  }
-  .study-marker {
-    width: 2.25rem;
-  }
-}
-.study-marker-complete {
-  border: 0;
-  background-color: var(--color-study-day-complete);
-  color: var(--color-on-study-day-complete);
-  background-image:
-    radial-gradient(ellipse at 24% -5%, rgb(255 255 255 / 22%), transparent 67%),
-    linear-gradient(145deg, transparent 37%, rgb(15 48 31 / 19%));
-  box-shadow:
-    inset 0 1px 0 var(--edge-highlight-on-fill),
-    inset 0 0 0 1px rgb(14 69 40 / 19%),
-    var(--shadow-raised);
-
-  @variant dark {
-    background-image: radial-gradient(ellipse at 24% -5%, rgb(255 255 255 / 14%), transparent 67%);
-    box-shadow:
-      inset 0 1px 0 var(--edge-highlight-on-fill),
-      var(--shadow-raised);
-  }
-}
-[aria-current='date'] .study-marker {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-[aria-current='date'] .study-marker:not(.study-marker-complete) {
-  outline: none;
-  border: 2px solid var(--color-accent);
-  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-}
-.study-week [aria-current='date'] > span {
-  color: var(--color-accent-strong);
 }
 .result-panel {
   border: 1px solid var(--color-line);

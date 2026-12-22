@@ -1,7 +1,8 @@
-import { REVIEW_BATCH_SIZE, REVIEW_TIME_ZONE, REVIEW_TIME_ZONE_OFFSET } from '../../../shared/product/studyRules';
+import { REVIEW_BATCH_SIZE } from '../../../shared/product/studyRules';
 import { cardNoun } from '../../../shared/ui/cardCount';
 import { reviewTopicPath } from '../../../shared/navigation/paths';
 import type { NewTopic, ReviewTopic } from '../application/reviews';
+import { dateFormat } from './dateFormat';
 
 export type TodayTopic = ReviewTopic | NewTopic;
 
@@ -34,12 +35,5 @@ export function newCardsText({ newCards }: NewTopic) {
   return `${newCards} new ${cardNoun(newCards)}`;
 }
 
-export function nextReviewText(date: string) {
-  const parsed = new Date(`${date}T00:00:00${REVIEW_TIME_ZONE_OFFSET}`);
-  return new Intl.DateTimeFormat('en', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-    timeZone: REVIEW_TIME_ZONE,
-  }).format(parsed);
-}
+/** "Monday, Dec 21" */
+export const nextReviewText = dateFormat({ weekday: 'long', month: 'short', day: 'numeric' });
