@@ -78,10 +78,12 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
             {policies[page].title}
           </h1>
         </header>
-        <div className="mt-(--public-page-gap) space-y-4 text-body text-muted sm:space-y-6">{children}</div>
-        <nav aria-label="Policy navigation" className="mt-3 flex justify-end border-t border-line">
-          <PolicyCrossLink to={other.path}>{other.title}</PolicyCrossLink>
-        </nav>
+        <div className="pearl-card mt-(--public-page-gap) rounded-card p-(--public-card-padding) pb-2!">
+          <div className="space-y-4 text-body text-muted sm:space-y-6">{children}</div>
+          <nav aria-label="Policy navigation" className="mt-3 flex justify-end border-t border-line pt-2">
+            <PolicyCrossLink to={other.path}>{other.title}</PolicyCrossLink>
+          </nav>
+        </div>
       </article>
     </PageLayout>
   );

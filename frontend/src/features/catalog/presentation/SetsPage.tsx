@@ -11,7 +11,7 @@ import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { PageLayout } from '../../../shared/ui/PageLayout';
 import { usePageTitle } from '../../../shared/ui/usePageTitle';
 import { usePublicSession } from '../../../shared/navigation/publicSession';
-import { ReviewerRows } from './ReviewerRows';
+import { ReviewerTiles } from './ReviewerTiles';
 
 /** "Browse reviewers" opens this list of every public reviewer. Each one opens its preview, where the trial starts. */
 export function SetsPage() {
@@ -53,7 +53,7 @@ export function SetsPage() {
         )}
         <div
           aria-busy={reviewerGroups.isPending}
-          className={`reviewer-groups mt-(--public-page-gap) grid gap-x-5 gap-y-8 ${groups.length > 0 ? 'loading-reveal' : ''}`}
+          className={`reviewer-groups mt-(--public-page-gap) grid gap-8 xl:gap-7 ${groups.length > 0 ? 'loading-reveal' : ''}`}
         >
           {groups.map((group) => (
             <ReviewerGroupSection key={group.title} group={group} titled={groups.length > 1} />
@@ -73,7 +73,7 @@ function ReviewerGroupSection({ group, titled }: Readonly<{ group: ReviewerGroup
           {group.title}
         </h2>
       )}
-      <ReviewerRows reviewers={group.reviewers} />
+      <ReviewerTiles reviewers={group.reviewers} />
     </section>
   );
 }

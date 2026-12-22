@@ -62,11 +62,13 @@ const KEPT_VALUES: Record<string, string> = {
   'index.css --card-flip-edge-on: 132ms': 'The moment the turning card is edge-on, which follows from its curve.',
   'flash-card.css transition: opacity 1ms linear var(--card-flip-edge-on)':
     'Swaps the card faces at once; only the delay is visible.',
+  'landing.css transition: transform var(--duration-spring) var(--ease-bouncy), opacity 1ms linear var(--card-flip-edge-on)':
+    'Swaps the sample card faces at once; only the delay is visible.',
 };
 const OWN_TEXT_SIZES = './app/pages/landing.css';
 /** Colors written outside theme.css, mostly in drawn backdrops, card edges and washes. These counts only go down. */
 const OWN_COLORS: Record<string, number> = {
-  './app/pages/landing.css': 17,
+  './app/pages/landing.css': 10,
   './features/catalog/presentation/paste-cards.css': 1,
   './features/study/presentation/flash-card.css': 3,
   './features/study/presentation/review-result.css': 1,
@@ -74,7 +76,7 @@ const OWN_COLORS: Record<string, number> = {
   './index.css': 32,
   './shared/ui/appearance.ts': 2,
   './shared/ui/public-page.css': 10,
-  './shared/ui/surface-finishes.css': 55,
+  './shared/ui/surface-finishes.css': 38,
   './shared/ui/toast-viewport.css': 1,
 };
 const RAW_COLOR =

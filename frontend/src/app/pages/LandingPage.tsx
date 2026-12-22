@@ -15,7 +15,6 @@ import {
 import { useEffect, useId, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import { usePublicContentQueries } from '../../features/catalog/presentation/PublicContentProvider';
-import { SampleCard } from '../../features/study/presentation/SampleCard';
 import { HOW_IT_WORKS_PATH, JOIN_PATH, SETS_PATH, TODAY_PATH } from '../../shared/navigation/paths';
 import { usePublicSession } from '../../shared/navigation/publicSession';
 import { shouldWaitForSession } from '../../shared/navigation/signedInHint';
@@ -25,6 +24,7 @@ import { AccountHeaderLink, HomeLink } from '../../shared/ui/HeaderLinks';
 import { roundIconButton } from '../../shared/ui/IconButton';
 import { SessionCheckScreen } from '../../shared/ui/MessageScreen';
 import { LandingLayout } from './LandingLayout';
+import { SampleCards } from './SampleCards';
 
 const STUDY_BENEFITS = [
   {
@@ -78,11 +78,11 @@ export function LandingPage() {
               Start studying
               <ArrowRight aria-hidden="true" className="shrink-0" size={20} />
             </Link>
-            <p className="landing-microcopy text-muted">Try 5 cards. No account needed.</p>
+            <p className="landing-microcopy text-muted-on-page">Try 5 cards. No account needed.</p>
           </div>
         </div>
-        <SampleCard />
       </section>
+      <SampleCards />
       <ul aria-label="Study with Revue" className="landing-benefits">
         {STUDY_BENEFITS.map(({ title, description, icon: Icon, illustration }) => (
           <li key={title}>
@@ -94,7 +94,7 @@ export function LandingPage() {
             </span>
             <div>
               <p className="font-bold">{title}</p>
-              <p className="landing-benefit-description mt-1 text-muted">{description}</p>
+              <p className="landing-benefit-description mt-1 text-muted-on-page">{description}</p>
             </div>
           </li>
         ))}

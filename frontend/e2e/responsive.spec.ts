@@ -267,6 +267,46 @@ test('the sticky phone header shows the backdrop behind it in both themes', asyn
   }
 });
 
+test('the backdrop rings stay round in the lower right corner at every size and screen', async ({ page }) => {
+  for (const [width, height] of [
+    [320, 568],
+    [390, 763],
+    [844, 390],
+    [744, 1089],
+    [1000, 1000],
+    [1032, 1332],
+    [1440, 500],
+    [1440, 900],
+    [2560, 1269],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const path of ['/', '/sets/watawat-at-lupang-hinirang/try', '/sign-in']) {
+      await page.goto(path);
+      const rings = await page.locator('.page-framing').evaluate((element) => {
+        const { width, height, right, bottom, backgroundImage } = getComputedStyle(element, '::before');
+        const { overflow } = getComputedStyle(element);
+        const px = Object.fromEntries(
+          Object.entries({ width, height, right, bottom }).map(([side, value]) => [side, Number.parseFloat(value)]),
+        ) as Record<'width' | 'height' | 'right' | 'bottom', number>;
+        return { ...px, backgroundImage, overflow };
+      });
+      const context = `${path} at ${width} x ${height}`;
+      expect(rings.backgroundImage, context).toContain('data:image/svg+xml');
+      expect(rings.overflow, context).toBe('clip');
+      expect(rings.width, context).toBeCloseTo(rings.height, 1);
+      expect(rings.width, context).toBeCloseTo(Math.min(0.24 * width + 0.52 * height, 0.98 * height), 0);
+      expect(rings.right / rings.width, context).toBeCloseTo(-0.06, 2);
+      expect(rings.bottom / rings.height, context).toBeCloseTo(-0.09, 2);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), context).toBe(width);
+    }
+  }
+  const picture = () =>
+    page.locator('.page-framing').evaluate((element) => getComputedStyle(element, '::before').backgroundImage);
+  const lightPicture = await picture();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(picture).not.toBe(lightPicture);
+});
+
 async function expectBarShowsBackdrop(bar: Locator, context: string) {
   const fill = bar.locator('> .pinned-fill');
   await expect(fill, context).toBeVisible();
@@ -290,20 +330,34 @@ async function expectBarShowsBackdrop(bar: Locator, context: string) {
   expect(copy.background, context).toBe(copy.backdropBackground);
 }
 
-async function colorStepAtBottomEdge(page: Page, bar: Locator) {
+async function fillDifferenceFromBackdrop(page: Page, bar: Locator) {
   const bottom = await bar.evaluate((element) => Math.round(element.getBoundingClientRect().bottom));
   const gutterX = (page.viewportSize()?.width ?? 0) - 6;
-  const column = await page.screenshot({ clip: { x: gutterX, y: bottom - 3, width: 1, height: 6 } });
-  return page.evaluate(async (png) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${png}`;
-    await image.decode();
-    const canvas = new OffscreenCanvas(1, 6);
-    const context = canvas.getContext('2d')!;
-    context.drawImage(image, 0, 0);
-    const pixels = context.getImageData(0, 0, 1, 6).data;
-    return Math.max(...[0, 1, 2].map((channel) => Math.abs(pixels[channel] - pixels[20 + channel])));
-  }, column.toString('base64'));
+  const columnAboveEdge = async () => {
+    const png = await page.screenshot({ clip: { x: gutterX, y: bottom - 6, width: 1, height: 6 } });
+    return png.toString('base64');
+  };
+  const fill = bar.locator('> .pinned-fill');
+  const withFill = await columnAboveEdge();
+  await fill.evaluate((element) => (element.style.visibility = 'hidden'));
+  const withoutFill = await columnAboveEdge();
+  await fill.evaluate((element) => element.style.removeProperty('visibility'));
+  return page.evaluate(
+    async (columns) => {
+      const [filled, bare] = await Promise.all(
+        columns.map(async (png) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${png}`;
+          await image.decode();
+          const context = new OffscreenCanvas(1, 6).getContext('2d')!;
+          context.drawImage(image, 0, 0);
+          return context.getImageData(0, 0, 1, 6).data;
+        }),
+      );
+      return Math.max(...filled!.map((channel, index) => Math.abs(channel - bare![index]!)));
+    },
+    [withFill, withoutFill],
+  );
 }
 
 test('tablet trial keeps recall and rating controls close to the card', async ({ page }) => {
@@ -313,8 +367,6 @@ test('tablet trial keeps recall and rating controls close to the card', async ({
   const controls = page.locator('.active-review-card > .review-dock');
   await expect(check).toBeVisible();
   expect(Math.abs(await lowercaseOffsetBelowMiddle(check))).toBeLessThanOrEqual(0.5);
-  const backdrop = page.locator('.page-framing');
-  expect(await backdrop.evaluate((element) => getComputedStyle(element, '::before').opacity)).toBe('0.68');
   await expect(check).toHaveCSS('background-color', 'rgb(24, 100, 171)');
   await expect(page.getByRole('button', { name: 'Exit trial' })).toHaveCSS('color', 'rgb(24, 100, 171)');
   const hint = page.getByText('Say the answer to yourself.');
@@ -414,9 +466,6 @@ withVisibleScrollbars(
           dockShadow: getComputedStyle(dock).boxShadow,
           answerGradient: getComputedStyle(answer).backgroundImage,
           circles,
-          backdropWaves: [...document.querySelectorAll('.page-framing')].map(
-            (backdrop) => getComputedStyle(backdrop, '::before').opacity,
-          ),
         };
       });
     };
@@ -432,7 +481,6 @@ withVisibleScrollbars(
       expect(trial.dockWidth).toBe(cardWidth);
       expect(trial.actionGap).toBeCloseTo(24, 0);
       expect(trial.dockShadow).not.toBe('none');
-      expect(trial.backdropWaves).toEqual(['0.68']);
       const [inner, outer] = trial.circles;
       for (const circle of [inner!, outer!]) {
         expect(circle.content).toBe('""');
@@ -462,7 +510,11 @@ function menuCorners(action: Locator) {
   });
 }
 
-test('the phone landing page fits the sample and offers a keyboard-accessible menu', async ({ page }) => {
+function sampleCards(page: Page) {
+  return page.getByRole('list', { name: 'Sample questions. Turn a card to check your answer.' }).getByRole('listitem');
+}
+
+test('the phone landing page fits a sample card and offers a keyboard-accessible menu', async ({ page }) => {
   for (const [width, height] of [
     [320, 568],
     [360, 640],
@@ -474,15 +526,11 @@ test('the phone landing page fits the sample and offers a keyboard-accessible me
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
     await expect(page.getByRole('link', { name: 'Start studying' })).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole('figure', { name: 'Sample card' })).toBeInViewport({ ratio: 1 });
+    await expect(sampleCards(page).filter({ hasText: 'Economics' })).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
 
-  await expect(page.getByRole('figure', { name: 'Sample card' })).toHaveCSS(
-    'background-clip',
-    'padding-box, border-box',
-  );
   const menu = page.getByRole('button', { name: 'Menu', exact: true });
   const navigation = page.getByRole('navigation', { name: 'Menu' });
   await menu.focus();
@@ -526,77 +574,253 @@ test('the phone landing page fits the sample and offers a keyboard-accessible me
     document.documentElement.style.removeProperty('font-size');
   });
 
+  await page.emulateMedia({ forcedColors: 'active' });
+  for (const dot of await page.locator('.landing-cards-dots > span').all())
+    await expect(dot).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+  await page.emulateMedia({ forcedColors: null });
+
   await menu.click();
   await navigation.getByRole('link', { name: 'How it works' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'How spaced repetition works' })).toBeVisible();
 });
 
-test('the landing page centers on tablet and starts near the desktop header', async ({ page }) => {
-  for (const [width, height] of [
-    [820, 1180],
-    [1280, 800],
-    [1440, 900],
-    [1440, 1000],
-    [2560, 1269],
+test('sample cards scroll to the middle, turn, and keep the keyboard on the side that shows', async ({
+  browser,
+  pilot,
+}) => {
+  const context = await browser.newContext({
+    baseURL: pilot.origin,
+    viewport: { width: 390, height: 763 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto('/');
+    const cards = sampleCards(page);
+    const middleOf = async (index: number) => {
+      const { x, width } = (await cards.nth(index).boundingBox())!;
+      return x + width / 2;
+    };
+    const [economics, biology] = [cards.nth(3), cards.nth(4)];
+    expect(await middleOf(3)).toBeCloseTo(195, 0);
+
+    const devtools = await context.newCDPSession(page);
+    const box = (await economics.boundingBox())!;
+    const y = box.y + box.height / 2;
+    const touch = (
+      type: 'touchStart' | 'touchMove' | 'touchEnd',
+      ...touchPoints: { x: number; y: number; id: number }[]
+    ) => devtools.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const tapSlidingBy = async (distance: number) => {
+      await touch('touchStart', { x: 195, y, id: 1 });
+      await touch('touchMove', { x: 195 + distance, y, id: 1 });
+      await touch('touchEnd');
+    };
+    await tapSlidingBy(8);
+    await expect(economics.getByRole('button', { name: /Law of demand/ })).toBeFocused();
+    await tapSlidingBy(-12);
+    await expect(economics.getByRole('button', { name: /Anong law yan/ })).toBeFocused();
+    await expect.poll(() => middleOf(3)).toBeCloseTo(195, 0);
+
+    const side = (await biology.boundingBox())!;
+    await page.touchscreen.tap(Math.min(side.x + 24, 385), side.y + side.height / 2);
+    await expect.poll(() => middleOf(4)).toBeCloseTo(195, 0);
+    await expect(biology.getByRole('button', { name: /Show answer/ })).toBeVisible();
+
+    await biology.getByRole('button', { name: /Show answer/ }).tap();
+    const answer = biology.getByRole('button', { name: /Saging/ });
+    await expect(answer).toBeFocused();
+    await expect(biology.locator('button:not([inert])')).toHaveCount(1);
+    await answer.tap();
+    await expect(biology.getByRole('button', { name: /Alin ang totoong berry/ })).toBeFocused();
+
+    await page.keyboard.press('Shift+Tab');
+    await expect(economics.getByRole('button', { name: /Anong law yan/ })).toBeFocused();
+    await expect.poll(() => middleOf(3)).toBeCloseTo(195, 0);
+    await page.keyboard.press('Shift+Tab');
+    await expect.poll(() => middleOf(2)).toBeCloseTo(195, 0);
+    await page.keyboard.press('Tab');
+    await expect.poll(() => middleOf(3)).toBeCloseTo(195, 0);
+    await page.keyboard.press('Enter');
+    await expect(economics.getByRole('button', { name: /Law of demand/ })).toBeFocused();
+
+    await page.setViewportSize({ width: 1376, height: 988 });
+    await expect.poll(async () => (await cards.nth(1).boundingBox())!.x).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 390, height: 763 });
+    await expect.poll(() => middleOf(3)).toBeCloseTo(195, 0);
+
+    const secondFinger = { x: 100, y: y + 40, id: 2 };
+    await touch('touchStart', { x: 195, y, id: 1 });
+    for (const x of [215, 235, 255]) await touch('touchMove', { x, y, id: 1 });
+    await expect.poll(() => middleOf(3)).toBeCloseTo(235, -1);
+    await touch('touchStart', { x: 255, y, id: 1 }, secondFinger);
+    await touch('touchEnd', secondFinger);
+    await touch('touchMove', { x: 275, y, id: 1 });
+    await expect.poll(() => middleOf(3)).toBeCloseTo(255, -1);
+  } finally {
+    await context.close();
+  }
+});
+
+for (const [width, height] of [
+  [744, 1089],
+  [1257, 1000],
+  [1440, 900],
+  [1920, 1080],
+] as const) {
+  test(`a mouse moves the looping sample cards at ${width} × ${height}, and only a click turns one`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    const cards = sampleCards(page);
+    await expect(cards).toHaveCount(7);
+    const center = width / 2;
+    const middleOf = async (index: number) => {
+      const { x, width: cardWidth } = (await cards.nth(index).boundingBox())!;
+      return x + cardWidth / 2;
+    };
+    const { y, height: cardHeight } = (await cards.nth(3).boundingBox())!;
+    const cardMiddle = y + cardHeight / 2;
+    const drag = async (distance: number) => {
+      await page.mouse.move(center, cardMiddle);
+      await page.mouse.down();
+      await page.mouse.move(center + distance, cardMiddle, { steps: 8 });
+    };
+    expect(await middleOf(3)).toBeCloseTo(center, -1);
+
+    await drag(-100);
+    await expect.poll(() => middleOf(3)).toBeLessThan(center - 80);
+    await page.mouse.up();
+    await expect.poll(() => middleOf(4)).toBeCloseTo(center, -1);
+    await drag(100);
+    await page.mouse.up();
+    await expect.poll(() => middleOf(3)).toBeCloseTo(center, -1);
+
+    await page.mouse.move(center, cardMiddle);
+    for (const next of [4, 5, 6, 0, 1, 2, 3]) {
+      await page.mouse.wheel(0, 100);
+      await expect.poll(() => middleOf(next)).toBeCloseTo(center, -1);
+    }
+    await page.mouse.wheel(0, -100);
+    await expect.poll(() => middleOf(2)).toBeCloseTo(center, -1);
+    await page.mouse.wheel(0, 100);
+    await expect.poll(() => middleOf(3)).toBeCloseTo(center, -1);
+    await expect(cards.locator('button:not([inert])').filter({ hasText: 'Back to question' })).toHaveCount(0);
+
+    await cards.nth(3).locator('button:not([inert])').click();
+    const answer = cards.nth(3).getByRole('button', { name: /Law of demand/ });
+    await expect(answer).toBeFocused();
+
+    await drag(-10);
+    await page.mouse.move(center, 20, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(() => middleOf(3)).toBeCloseTo(center, -1);
+    await answer.press('Enter');
+    await expect(cards.nth(3).getByRole('button', { name: /Anong law yan/ })).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  });
+}
+
+test('the scroll wheel scrolls a short landing page before it moves the sample cards', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 560 });
+  await page.goto('/');
+  const card = sampleCards(page).nth(3);
+  const box = (await card.boundingBox())!;
+  await page.mouse.move(720, box.y + 60);
+  await page.mouse.wheel(0, 40);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  const moved = (await card.boundingBox())!;
+  expect(moved.x + moved.width / 2).toBeCloseTo(720, -1);
+});
+
+test('a gentle touchpad swipe moves the sample cards by one', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const cards = sampleCards(page);
+  await expect(cards).toHaveCount(7);
+  await cards.nth(3).evaluate(async (card) => {
+    for (const deltaY of [4, 12, 30, 40, 32, 20, 11, 6, 3]) {
+      card.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }));
+      await new Promise(requestAnimationFrame);
+    }
+  });
+  await expect
+    .poll(async () => {
+      const { x, width } = (await cards.nth(4).boundingBox())!;
+      return x + width / 2;
+    })
+    .toBeCloseTo(720, 0);
+});
+
+test('the landing page keeps one centered layout on tablets and every wide screen', async ({ page }) => {
+  for (const [width, height, wholeCards] of [
+    [744, 1089, 3],
+    [820, 1180, 3],
+    [1032, 1332, 3],
+    [1024, 768, 5],
+    [1133, 744, 5],
+    [1257, 1215, 5],
+    [1280, 800, 5],
+    [1329, 1216, 5],
+    [1440, 900, 5],
+    [1536, 730, 5],
+    [1920, 1080, 7],
+    [2560, 1269, 7],
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
-    const hero = await page.getByRole('heading', { level: 1 }).boundingBox();
-    const header = await page.getByRole('banner').boundingBox();
-    const benefits = await page.getByRole('list', { name: 'Study with Revue' }).boundingBox();
-    const sampleCard = page.getByRole('figure', { name: 'Sample card' });
-    const sample = await sampleCard.boundingBox();
-    const signInLink = page.getByRole('link', { name: 'Sign in', exact: true });
-    const createAccountLink = page.getByRole('link', { name: 'Create account', exact: true });
-    await expect(signInLink).toHaveCSS('background-color', 'rgb(55, 48, 163)');
-    await expect(createAccountLink).toHaveCSS('color', 'rgb(47, 42, 138)');
-    const signIn = await signInLink.boundingBox();
-    const create = await createAccountLink.boundingBox();
-    expect(hero).not.toBeNull();
-    expect(header).not.toBeNull();
-    expect(benefits).not.toBeNull();
-    expect(sample).not.toBeNull();
-    expect(signIn).not.toBeNull();
-    expect(create).not.toBeNull();
-    const deckBottom = await sampleCard.evaluate((card) =>
-      Math.max(
-        card.getBoundingClientRect().bottom,
-        ...Array.from(card.querySelectorAll('.landing-sample-leaf'), (leaf) => leaf.getBoundingClientRect().bottom),
-      ),
+    const context = `${width} x ${height}`;
+    const hero = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
+    const header = (await page.getByRole('banner').boundingBox())!;
+    const benefits = (await page.getByRole('list', { name: 'Study with Revue' }).boundingBox())!;
+    const cards = await sampleCards(page).evaluateAll((items) =>
+      items.map((item) => item.querySelector('button')!.getBoundingClientRect()),
     );
-    expect(benefits!.y - deckBottom).toBeGreaterThanOrEqual(8);
-    const scheduleCorners = await sampleCard.locator('.landing-sample-schedule').evaluate((element) => {
-      const card = element.closest('figure')!;
-      return {
-        gap: card.getBoundingClientRect().right - element.getBoundingClientRect().right,
-        radiusDifference:
-          parseFloat(getComputedStyle(card).borderBottomRightRadius) -
-          parseFloat(getComputedStyle(element).borderBottomRightRadius),
-      };
-    });
-    expect(scheduleCorners.radiusDifference).toBeCloseTo(scheduleCorners.gap, 0);
+    const whole = cards.filter(({ left, right }) => left >= 0 && right <= width);
+    expect(whole, context).toHaveLength(wholeCards);
+    const middle = whole[(wholeCards - 1) / 2]!;
+    expect(middle.left + middle.width / 2, context).toBeCloseTo(width / 2, 0);
+    expect(hero.x + hero.width / 2, context).toBeCloseTo(width / 2, 0);
+    const aboveBenefits = whole.filter(({ left, right }) => right > benefits.x && left < benefits.x + benefits.width);
+    expect(benefits.y - Math.max(...aboveBenefits.map(({ bottom }) => bottom)), context).toBeGreaterThanOrEqual(8);
 
-    const spaceAbove = hero!.y - (header!.y + header!.height);
-    const spaceBelow = height - (benefits!.y + benefits!.height);
-    expect(signIn!.y).toBeCloseTo(create!.y);
-    expect(signIn!.x).toBeGreaterThan(create!.x + create!.width);
+    const spaceAbove = hero.y - (header.y + header.height);
+    const spaceBelow = height - (benefits.y + benefits.height);
     await expect(page.locator('a[href="/sets"]')).toHaveCount(1);
+    if (width >= 768) {
+      const signInLink = page.getByRole('link', { name: 'Sign in', exact: true });
+      const createAccountLink = page.getByRole('link', { name: 'Create account', exact: true });
+      await expect(signInLink).toHaveCSS('background-color', 'rgb(55, 48, 163)');
+      await expect(createAccountLink).toHaveCSS('color', 'rgb(47, 42, 138)');
+      const signIn = (await signInLink.boundingBox())!;
+      const create = (await createAccountLink.boundingBox())!;
+      expect(signIn.y).toBeCloseTo(create.y);
+      expect(signIn.x).toBeGreaterThan(create.x + create.width);
+    }
     if (width === 820) {
-      expect(Math.abs(spaceAbove - spaceBelow)).toBeLessThan(2);
-      expect(sample!.x + sample!.width / 2).toBeCloseTo(width / 2);
+      expect(Math.abs(spaceAbove - spaceBelow)).toBeLessThan(24);
       const menu = page.getByRole('button', { name: 'Menu', exact: true });
       await menu.click();
       const navigation = page.getByRole('navigation', { name: 'Menu' });
       await expect(navigation.getByRole('link', { name: 'How it works' })).toBeVisible();
-    } else {
-      expect(sample!.x).toBeGreaterThan(hero!.x + hero!.width);
-      if (height <= 900) {
-        expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
-      } else {
-        expect(spaceAbove).toBeGreaterThanOrEqual(48);
-        expect(spaceAbove).toBeLessThanOrEqual(80);
-      }
+    } else if (width > height) {
+      expect(spaceAbove, context).toBeGreaterThanOrEqual(4);
+      expect(Math.abs(spaceAbove - spaceBelow), context).toBeLessThan(24);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight), context).toBe(height);
+      await expect(page.getByRole('link', { name: 'How it works' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeHidden();
+      const title = page.getByRole('heading', { level: 1 });
+      const lineHeight = await title.evaluate((element) => Number.parseFloat(getComputedStyle(element).lineHeight));
+      expect((await title.boundingBox())!.height, context).toBeLessThan(lineHeight * 1.9);
+      const spareWidth = await title.evaluate((element) => {
+        const text = document.createRange();
+        text.selectNodeContents(element);
+        return element.clientWidth / text.getBoundingClientRect().width;
+      });
+      expect(spareWidth, `${context} title fits Safari's wider letters`).toBeGreaterThan(1.07);
     }
   }
   await page.setViewportSize({ width: 768, height: 800 });
@@ -627,7 +851,8 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
   const title = page.getByRole('heading', { name: 'Get that ‘I know this’ feeling.' });
   await expectWordOnOneLine(title, 'Get');
   await expectWordOnOneLine(title, 'feeling.');
-  await expectWordOnOneLine(page.getByText('Tomorrow', { exact: true }), 'Tomorrow');
+  const sample = sampleCards(page).filter({ hasText: 'Economics' });
+  await expectWordOnOneLine(sample.getByText('Nagmahal yung milk tea'), 'bumibili.');
   const start = page.getByRole('link', { name: 'Start studying' });
   const backdrop = page.locator('.page-framing');
   const viewportBounds = { x: 0, y: 0, width: 320, height: 568 };
@@ -1391,24 +1616,28 @@ test('compact account controls remain reachable at supported widths', async ({ p
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 });
 
-test('the home page sample card and the sign-in card glow in light and dark', async ({ page }) => {
+test('the middle sample card and the sign-in card glow in light and dark', async ({ page }) => {
   const glows = [
     ['light', /rgba\(110, 92, 255, 0\.22\) 0px 0px 22px -4px/],
     ['dark', /rgba\(110, 92, 255, 0\.45\) 0px 0px 22px -4px/],
   ] as const;
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/sign-in');
   const signIn = page
     .locator('.pearl-card-elevated')
     .filter({ has: page.getByRole('heading', { name: 'Welcome back' }) });
-  for (const [path, card] of [
-    ['/', page.getByRole('figure', { name: 'Sample card' })],
-    ['/sign-in', signIn],
-  ] as const) {
-    await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto(path);
-    for (const [colorScheme, glow] of glows) {
-      await page.emulateMedia({ colorScheme });
-      await expect(card).toHaveCSS('box-shadow', glow);
-    }
+  for (const [colorScheme, glow] of glows) {
+    await page.emulateMedia({ colorScheme });
+    await expect(signIn).toHaveCSS('box-shadow', glow);
+  }
+  await page.goto('/');
+  await expect(sampleCards(page)).toHaveCount(7);
+  for (const [colorScheme, glow] of glows) {
+    await page.emulateMedia({ colorScheme });
+    const cardGlows = page.locator('.landing-card-glow');
+    await expect(cardGlows.nth(3)).toHaveCSS('box-shadow', glow);
+    const strengths = await cardGlows.evaluateAll((items) => items.map((item) => getComputedStyle(item).opacity));
+    expect(strengths).toEqual(['0', '0', '0', '1', '0', '0', '0']);
   }
 });
 
@@ -1617,8 +1846,8 @@ test('on tall tablets and wider, the logo, tabs and Library controls stay while 
     if (pinned) {
       const searchRow = page.locator('.library-search-row');
       expect(
-        await colorStepAtBottomEdge(page, searchRow),
-        `${width}x${height} seam below the pinned bars`,
+        await fillDifferenceFromBackdrop(page, searchRow),
+        `${width}x${height} pinned bars against the backdrop`,
       ).toBeLessThanOrEqual(3);
     }
   }
@@ -1726,7 +1955,7 @@ test('from 1024 px, the Library shelves, filter and search share one row that wo
         expect((await box(control)).y).toBeCloseTo(pinned ? shelfBox.y : shelfBox.y - 300, 0);
       }
       if (pinned) {
-        expect(await colorStepAtBottomEdge(page, page.locator('.workspace-page-header'))).toBeLessThanOrEqual(3);
+        expect(await fillDifferenceFromBackdrop(page, page.locator('.workspace-page-header'))).toBeLessThanOrEqual(3);
         await page.getByRole('button', { name: 'Library actions', exact: true }).dispatchEvent('click');
         await expect(page.getByRole('button', { name: /^Select decks/ })).toBeVisible();
         const blankHeader = { x: shelfBox.x + shelfBox.width / 2, y: shelfBox.y - 8 };
@@ -1934,8 +2163,6 @@ test('public header and content share gutters at narrow and wide sizes', async (
       const backdrop = page.locator('.page-framing');
       await expect(backdrop).toHaveAttribute('aria-hidden', 'true');
       expect(await backdrop.boundingBox()).toEqual({ x: 0, y: 0, width, height });
-      const waveOpacity = await backdrop.evaluate((element) => getComputedStyle(element, '::before').opacity);
-      expect(waveOpacity).toBe(isTrial ? '0.68' : '1');
       const header = page.getByRole('banner');
       const main = page.getByRole('main');
       for (const region of [header, main]) {
