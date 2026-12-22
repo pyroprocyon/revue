@@ -8,46 +8,22 @@ import type { RouteState } from '../../../shared/navigation/routeState';
 import { useSessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { announceSessionChange } from '../../../shared/navigation/sessionChanges';
 import { saveSignedInHint } from '../../../shared/navigation/signedInHint';
-import { destructiveChoiceButton, keepChoiceButton, textLinkTarget } from '../../../shared/ui/buttonStyles';
+import { destructiveChoiceButton, keepChoiceButton } from '../../../shared/ui/buttonStyles';
 import { FieldLayout } from '../../../shared/ui/FieldLayout';
 import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { InlineConfirmationActions } from '../../../shared/ui/InlineConfirmation';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { SettingDangerRow } from '../../../shared/ui/SettingSwitch';
-import { SupportLink } from '../../../shared/ui/SupportLink';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 import { requestAccountDeletion } from '../application/accountDeletion';
 import { useAccountGateway } from './AccountProvider';
 import { BEFORE_REQUEST, DeletionTimeline } from './DeletionTimeline';
 import { PasswordInput } from './PasswordInput';
+import { ForgottenPassword, passwordProblemText, type PasswordFormProblem } from './passwordProblems';
 import { useRetryWait } from './useRetryWait';
-
-type Problem = 'wrong-password' | 'rate-limited' | 'session-changed' | 'outdated-page' | 'unchanged' | 'unconfirmed';
-
-function problemText(problem: Problem, waitLabel: string | undefined) {
-  switch (problem) {
-    case 'wrong-password':
-      return 'That password isn’t right.';
-    case 'rate-limited':
-      if (!waitLabel) return 'You can try again now. Your account hasn’t changed.';
-      // Hidden from screen readers, which would otherwise read the alert again every second.
-      return (
-        <>
-          Too many tries. You can try again <span aria-hidden="true">in {waitLabel}</span>
-          <span className="sr-only">soon</span>. Your account hasn’t changed.
-        </>
-      );
-    case 'session-changed':
-      return 'Your sign-in changed in another tab, so nothing was deleted. Try again.';
-    case 'outdated-page':
-      return 'Revue changed while this page was open, so nothing was deleted. Go to Today, then try again later.';
-    case 'unchanged':
-      return 'We couldn’t reach Revue. Your account hasn’t changed. Check your connection and try again.';
-    case 'unconfirmed':
-      return 'We couldn’t confirm the request. Check your connection and try again.';
-  }
-}
+import { noteUnconfirmedPasswordChange } from './unconfirmedPasswordChange';
+import { useVisibleActions } from './useVisibleActions';
 
 const openCard = 'p-4 sm:p-5 scroll-mb-[calc(var(--workspace-action-rail-base,0.5rem)+0.5rem)]';
 const actionsScrollMargin = 'scroll-mb-[calc(var(--workspace-action-rail-base,0rem)+1.5rem)]';
@@ -116,7 +92,7 @@ function DeleteAccountForm({
   const signInAgain = useSessionExpiredRedirect();
   const firstInput = useFirstInput(gateway.prepareWrite);
   const [password, setPassword] = useState('');
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const [problem, setProblem] = useState<PasswordFormProblem | null>(null);
   const { waitLabel, startWait } = useRetryWait();
   const answerWasLost = useRef(false);
   const form = useRef<HTMLFormElement>(null);
@@ -131,15 +107,7 @@ function DeleteAccountForm({
     keep.current?.focus({ preventScroll: true });
   }, []);
 
-  // A problem adds lines above the buttons, which can push them below the screen.
-  useLayoutEffect(() => {
-    const card = form.current?.closest('section');
-    if (!card) return;
-    // Only one scroll can run, because a second smooth scroll cancels the first.
-    const room = window.innerHeight - Number.parseFloat(getComputedStyle(card).scrollMarginBottom || '0');
-    const target = card.offsetHeight <= room ? card : keep.current?.parentElement;
-    target?.scrollIntoView?.({ block: 'nearest' });
-  }, [problem]);
+  useVisibleActions(keep, problem);
 
   useEffect(() => {
     if (problem === 'wrong-password') passwordField.current?.focus({ preventScroll: true });
@@ -171,9 +139,10 @@ function DeleteAccountForm({
     const result = await requestAccountDeletion(gateway, password);
     switch (result.outcome) {
       case 'scheduled':
+        noteUnconfirmedPasswordChange(false);
         await leaveAccount({ deletionScheduledFor: result.purgeAfter });
         return;
-      case 'maybe-scheduled':
+      case 'session-ended':
         await leaveUnconfirmed();
         return;
       case 'signed-out':
@@ -236,15 +205,10 @@ function DeleteAccountForm({
           </FieldLayout>
           {problem && (
             <ProblemMessage id={problemId} className="mt-3">
-              {problemText(problem, waitLabel)}
+              {passwordProblemText(problem, { waitLabel, nothingDone: 'nothing was deleted' })}
             </ProblemMessage>
           )}
-          {problem === 'wrong-password' && (
-            <p className="-mb-2 flex flex-wrap items-center gap-x-2 text-label text-muted">
-              Forgot your password?
-              <SupportLink className={`${textLinkTarget} -mx-2`}>Contact support</SupportLink>
-            </p>
-          )}
+          {problem === 'wrong-password' && <ForgottenPassword className="-mb-2" />}
           <InlineConfirmationActions className={`mt-4 ${actionsScrollMargin}`} endAligned>
             <FocusKeepingButton
               ref={keep}

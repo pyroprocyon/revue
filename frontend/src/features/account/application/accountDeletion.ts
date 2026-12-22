@@ -1,23 +1,11 @@
-import type { AccountGateway, DeletionCancelResult, DeletionRequestResult } from './account';
-
-type RequestResult =
-  | Exclude<DeletionRequestResult, { outcome: 'unconfirmed' }>
-  | { outcome: 'unconfirmed' | 'unchanged' | 'maybe-scheduled' };
+import type { AccountGateway, DeletionCancelResult } from './account';
+import { checkLostAnswer } from './lostAnswer';
 
 type CancelResult = DeletionCancelResult | { outcome: 'unchanged' | 'maybe-kept' };
 
-/**
- * Asks to delete the signed-in account. When the answer is lost, the session shows what happened: a scheduled deletion
- * ends it.
- */
-export async function requestAccountDeletion(gateway: AccountGateway, password: string): Promise<RequestResult> {
+export async function requestAccountDeletion(gateway: AccountGateway, password: string) {
   const result = await gateway.requestDeletion(password);
-  if (result.outcome !== 'unconfirmed') return result;
-  try {
-    return { outcome: (await gateway.current()) === null ? 'maybe-scheduled' : 'unchanged' };
-  } catch {
-    return { outcome: 'unconfirmed' };
-  }
+  return result.outcome === 'unconfirmed' ? checkLostAnswer(gateway) : result;
 }
 
 /**

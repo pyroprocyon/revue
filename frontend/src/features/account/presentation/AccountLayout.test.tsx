@@ -28,6 +28,7 @@ function setup(
     current,
     studySettings: vi.fn().mockResolvedValue({ dailyNewCardLimit: 10 }),
     saveStudySettings: vi.fn(),
+    changePassword: vi.fn(),
     requestDeletion: vi.fn(),
     deletionDeadline: vi.fn(),
     cancelDeletion: vi.fn(),

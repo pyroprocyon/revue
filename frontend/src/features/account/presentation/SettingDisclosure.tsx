@@ -1,5 +1,5 @@
-import { ChevronDown, type LucideIcon } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Check, ChevronDown, type LucideIcon } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
 
 type SettingDisclosureProps = {
   icon: LucideIcon;
@@ -7,12 +7,14 @@ type SettingDisclosureProps = {
   labelId: string;
   value?: string;
   valueIsProblem?: boolean;
+  valueIsDone?: boolean;
   hint?: string;
   hintId?: string;
   /** Leave out for a row whose tap runs an action instead of opening its content. */
   open?: boolean;
   unavailable?: boolean;
   className?: string;
+  buttonRef?: Ref<HTMLButtonElement>;
   onPress: () => void;
   children?: ReactNode;
 };
@@ -23,11 +25,13 @@ export function SettingDisclosure({
   labelId,
   value,
   valueIsProblem = false,
+  valueIsDone = false,
   hint,
   hintId,
   open,
   unavailable = false,
   className = '',
+  buttonRef,
   onPress,
   children,
 }: Readonly<SettingDisclosureProps>) {
@@ -43,6 +47,7 @@ export function SettingDisclosure({
     <section ref={section} aria-labelledby={labelId} className={`setting-disclosure ${className}`}>
       <h2>
         <button
+          ref={buttonRef}
           type="button"
           aria-labelledby={labelId}
           aria-describedby={value ? valueId : undefined}
@@ -62,6 +67,7 @@ export function SettingDisclosure({
                 id={valueId}
                 className={`block text-label font-normal ${valueIsProblem ? 'text-destructive' : 'text-muted'}`}
               >
+                {valueIsDone && <Check aria-hidden="true" className="me-1 inline size-4 align-[-3px] text-success" />}
                 {value}
               </span>
             )}

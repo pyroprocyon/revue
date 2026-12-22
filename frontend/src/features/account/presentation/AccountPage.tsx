@@ -7,6 +7,7 @@ import { AppearanceSetting } from './AppearanceSetting';
 import { DailyNewCardSettings } from './DailyNewCardSettings';
 import { DeleteAccount } from './DeleteAccount';
 import { InstallRevue } from './InstallRevue';
+import { PasswordSetting } from './PasswordSetting';
 import { useAccountGateway } from './AccountProvider';
 import {
   destructiveGlassOutlineButton,
@@ -22,7 +23,7 @@ import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 const signOutScrollMargin = 'scroll-mb-24 sm:scroll-mb-4';
 const confirmationButton = `${signOutScrollMargin} ${pairedButton}`;
 
-type AccountItem = 'daily-new-cards' | 'appearance' | 'install' | 'sign-out' | 'delete';
+type AccountItem = 'daily-new-cards' | 'appearance' | 'install' | 'password' | 'sign-out' | 'delete';
 
 export function AccountPage() {
   const gateway = useAccountGateway();
@@ -166,6 +167,16 @@ export function AccountPage() {
           open={openItem === 'install'}
           unavailable={busy}
           onOpenChange={(open) => show(open ? 'install' : null)}
+        />
+      </div>
+      <div className="account-settings-group screen-enter @container mt-3 rounded-card pearl-card">
+        <PasswordSetting
+          key={profile.username}
+          username={profile.username}
+          busy={busy}
+          onBusyChange={setBusy}
+          onClose={() => setOpenItem(null)}
+          {...settingRow('password')}
         />
       </div>
       <DeleteAccount

@@ -4,6 +4,7 @@ import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { usePublicSession } from '../../../shared/navigation/publicSession';
 import { forgetLearnerBrowserData } from '../../../shared/navigation/learnerBrowserData';
 import type { RouteState } from '../../../shared/navigation/routeState';
+import { KeyRound } from 'lucide-react';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
@@ -14,12 +15,14 @@ import {
 import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 import { useAccountGateway } from './AccountProvider';
 import { PasswordInput } from './PasswordInput';
+import { hasUnconfirmedPasswordChange, noteUnconfirmedPasswordChange } from './unconfirmedPasswordChange';
 import { useOpenWorkspace } from './useOpenWorkspace';
 import { useRetryWait } from './useRetryWait';
 import { PolicyLinks } from '../../../shared/ui/PolicyLinks';
 import { HomeLink } from '../../../shared/ui/HeaderLinks';
 import { SupportLink } from '../../../shared/ui/SupportLink';
 import { FormLayout } from '../../../shared/ui/FormLayout';
+import { MessageScreen } from '../../../shared/ui/MessageScreen';
 import { indigoGlassButton, textLink, textLinkTarget } from '../../../shared/ui/buttonStyles';
 import {
   ACCOUNT_DELETION_PATH,
@@ -52,6 +55,31 @@ function unconfirmedSubmit(register: boolean) {
   return register
     ? 'We couldn’t confirm your new account. Try signing in with it.'
     : 'We couldn’t confirm your sign-in. Try again.';
+}
+
+export function SignInPage() {
+  const [checkPassword, setCheckPassword] = useState(hasUnconfirmedPasswordChange);
+  if (!checkPassword) return <AccountForm />;
+  return (
+    <MessageScreen
+      icon={KeyRound}
+      title="Sign in to check your password"
+      action={
+        <button
+          type="button"
+          className={indigoGlassButton}
+          onClick={() => {
+            noteUnconfirmedPasswordChange(false);
+            setCheckPassword(false);
+          }}
+        >
+          Sign in
+        </button>
+      }
+    >
+      The connection dropped before we got an answer. Try your new password first. If it doesn’t work, use your old one.
+    </MessageScreen>
+  );
 }
 
 export function AccountForm({ register = false }: Readonly<{ register?: boolean }>) {

@@ -21,6 +21,7 @@ function setup(register = true, entry = '/register') {
     current: vi.fn().mockResolvedValue(null),
     studySettings: vi.fn().mockResolvedValue({ dailyNewCardLimit: 10 }),
     saveStudySettings: vi.fn(),
+    changePassword: vi.fn(),
     requestDeletion: vi.fn(),
     deletionDeadline: vi.fn(),
     cancelDeletion: vi.fn(),

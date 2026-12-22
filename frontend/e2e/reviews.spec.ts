@@ -946,6 +946,74 @@ test('a stale tab refreshes after another tab saves without claiming a second re
   await expect(second.getByRole('heading', { name: 'Nice work today!', exact: true })).toBeVisible();
 });
 
+for (const { moment, cookieArrived } of [
+  { moment: 'when only its form token is old', cookieArrived: true },
+  { moment: 'when its session was just replaced', cookieArrived: false },
+]) {
+  test(`a rating from another tab during a password change saves once ${moment} @student-journey`, async ({
+    page,
+    context,
+    playwright,
+    pilot,
+  }) => {
+    await signup(page, pilot.signupUrl);
+    const { username } = await (await page.request.get('/api/v1/me')).json();
+    const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
+    const headers = { [headerName]: token, 'X-Revue-Learner': username };
+    const deck = await page.request.post('/api/v1/decks', { headers, data: { title: 'Two tabs' } });
+    const { id } = await deck.json();
+    const imported = await page.request.post(`/api/v1/decks/${id}/import`, {
+      headers: { ...headers, 'Idempotency-Key': randomUUID() },
+      data: { cards: ['First', 'Second'].map((question) => ({ question, answer: `${question} answer` })) },
+    });
+    expect(imported.status()).toBe(201);
+    const statuses: number[] = [];
+    page.on('response', (response) => {
+      if (response.url().includes('/api/v1/reviews/')) statuses.push(response.status());
+    });
+    await page.goto(`/review/deck-${id}/start`);
+    await page.getByRole('button', { name: 'Show answer' }).click();
+
+    const account = await context.newPage();
+    await account.goto(`${pilot.origin}/account`);
+    let saved!: () => void;
+    const changeSaved = new Promise<void>((resolve) => (saved = resolve));
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await account.route('**/api/v1/me/password', async (route) => {
+      // The browser's own requests share its cookies, so only a request from outside keeps the new one away until release.
+      const outside = await playwright.request.newContext({ storageState: await context.storageState() });
+      const response = cookieArrived ? await route.fetch() : await outside.fetch(route.request());
+      saved();
+      await held;
+      await route.fulfill({ response });
+      await outside.dispose();
+    });
+    await account.getByRole('button', { name: 'Password', exact: true }).click();
+    await account.getByLabel('Current password', { exact: true }).fill(PASSWORD);
+    await account.getByLabel('New password', { exact: true }).fill('kape at tsokolate');
+    await account.getByRole('button', { name: 'Change', exact: true }).click();
+    await changeSaved;
+
+    await page.getByRole('button', { name: /^Good:/ }).click();
+    const retry = page.getByRole('button', { name: 'Retry rating' });
+    await expect(cookieArrived ? retry : page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+    release();
+    await expect(account.getByText('Password changed')).toBeVisible();
+    if (cookieArrived) {
+      await retry.click();
+    } else {
+      // The sign-in page finds the new session and goes back to the same card, which has no rating yet.
+      await page.getByRole('button', { name: 'Show answer' }).click();
+      await page.getByRole('button', { name: /^Good:/ }).click();
+    }
+    await page.getByRole('button', { name: 'Show answer' }).click();
+    await page.getByRole('button', { name: /^Good:/ }).click();
+    await expect(page.getByRole('heading', { name: '2 cards reviewed', exact: true })).toBeVisible();
+    expect(statuses).toEqual([cookieArrived ? 403 : 401, 200, 200]);
+  });
+}
+
 test('Today resumes a fresh review after Finish for now and a reload @student-journey', async ({
   page,
   pilot,

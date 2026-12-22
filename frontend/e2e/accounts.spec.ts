@@ -39,6 +39,15 @@ async function askToDelete(page: Page, password = PASSWORD) {
   return question;
 }
 
+async function fillPasswordChange(page: Page, currentPassword: string, newPassword: string) {
+  const row = page.getByRole('button', { name: 'Password', exact: true });
+  if ((await row.getAttribute('aria-expanded')) === 'false') await row.click();
+  await page.getByLabel('Current password', { exact: true }).fill(currentPassword);
+  const field = page.getByLabel('New password', { exact: true });
+  await field.fill('');
+  await field.pressSequentially(newPassword);
+}
+
 async function signIn(page: Page, name: string, password = PASSWORD) {
   await page.getByRole('textbox', { name: 'Username' }).fill(name);
   await page.getByLabel(/^Password/).fill(password);
@@ -304,6 +313,91 @@ test('a deletion request whose answer is lost asks the learner to sign in', asyn
   await expect(page.getByRole('heading', { name: 'Keep your account?' })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test('a learner changes their password, stays signed in here and signs out every other device @student-journey', async ({
+  page,
+  browser,
+  pilot,
+}) => {
+  const name = username();
+  const newPassword = 'kape at tsokolate';
+  await openSignup(page, pilot.signupUrl);
+  await register(page, name);
+  const otherDevice = await browser.newContext({ baseURL: pilot.origin });
+  const otherPage = await otherDevice.newPage();
+  await otherPage.goto('/sign-in');
+  await signIn(otherPage, name);
+
+  const row = page.getByRole('button', { name: 'Password', exact: true });
+  const form = page.getByRole('region', { name: 'Password', exact: true });
+  const change = form.getByRole('button', { name: 'Change', exact: true });
+  await fillPasswordChange(page, 'not-my-password', newPassword);
+  const newField = form.getByLabel('New password', { exact: true });
+  await expect(newField).toHaveValue(newPassword);
+  await expect(newField).toHaveAttribute('type', 'text');
+  const navigation = (await page.getByRole('navigation', { name: 'Your workspace' }).boundingBox())!;
+  const changeEnd = () => change.evaluate((button) => button.getBoundingClientRect().bottom);
+  await page.evaluate(
+    (distance) => window.scrollBy({ top: distance, behavior: 'instant' }),
+    (await changeEnd()) - navigation.y + 8,
+  );
+  await newField.press('Enter');
+  await expect(form.getByRole('alert')).toHaveText('That password isn’t right.');
+  await expect(form.getByLabel('Current password', { exact: true })).toBeFocused();
+  await expect.poll(changeEnd, 'the problem must not push Change under the navigation').toBeLessThan(navigation.y);
+
+  await fillPasswordChange(page, PASSWORD, PASSWORD);
+  await change.click();
+  await expect(form.getByRole('alert')).toHaveText('That’s your current password. Choose a different one.');
+  await expect(newField).toBeFocused();
+
+  await fillPasswordChange(page, PASSWORD, newPassword);
+  await change.click();
+  await expect(page.getByText('Your other devices are signed out.')).toBeVisible();
+  await expect(row).toHaveAccessibleDescription('Changed just now');
+  await expect(row).toBeFocused();
+  expect((await otherPage.request.get('/api/v1/me')).status()).toBe(401);
+  await otherDevice.close();
+
+  await page.reload();
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await expect(row).toHaveAccessibleDescription('');
+  await signOut(page);
+  expect((await signIn(page, name)).status()).toBe(401);
+  await signIn(page, name, newPassword);
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
+});
+
+test('a password change whose answer is lost asks for a sign-in with the new password', async ({
+  page,
+  context,
+  playwright,
+  pilot,
+}) => {
+  const name = username();
+  const newPassword = 'kape at tsokolate';
+  await openSignup(page, pilot.signupUrl);
+  await register(page, name);
+  await page.route(
+    '**/api/v1/me/password',
+    async (route) => {
+      // Sent from outside the browser, so the new session's cookie is lost with the answer.
+      const outside = await playwright.request.newContext({ storageState: await context.storageState() });
+      const answer = await outside.fetch(route.request());
+      expect(answer.status()).toBe(204);
+      await outside.dispose();
+      await route.abort('failed');
+    },
+    { times: 1 },
+  );
+  await fillPasswordChange(page, PASSWORD, newPassword);
+  await page.getByRole('button', { name: 'Change', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in to check your password' })).toBeFocused();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await signIn(page, name, newPassword);
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
 });
 
 test('existing learners keep their shared-set destination when switching to sign-in', async ({ page, pilot }) => {

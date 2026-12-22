@@ -15,6 +15,7 @@ import {
   rememberConfirmedProfile,
   withinSessionWindow,
 } from './confirmedProfile';
+import { noteUnconfirmedPasswordChange } from './unconfirmedPasswordChange';
 import {
   bindWritesTo,
   forgetCsrfToken,
@@ -174,6 +175,7 @@ export function AccountLayout({
         if (profile !== null) {
           rememberConfirmedProfile(queryClient, profile, revision);
           rememberLastLearner(profile.username);
+          noteUnconfirmedPasswordChange(false);
         }
         setSession(profile === null ? { status: 'signed-out', revision } : { status: 'ready', profile });
       } catch {
