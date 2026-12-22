@@ -1,6 +1,6 @@
 import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { BookOpen, ChevronRight, Trash2 } from 'lucide-react';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import type { SavedSet } from '../application/library';
 import { SettingsPaneHeading } from './CardBrowserParts';
@@ -14,7 +14,6 @@ import { reloadPage } from '../../../shared/navigation/pageLoads';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { InlineConfirmationActions, InlineConfirmationHeading } from '../../../shared/ui/InlineConfirmation';
-import { SettingActions } from '../../../shared/ui/SettingLabel';
 import { SettingDangerRow, SettingGroup } from '../../../shared/ui/SettingSwitch';
 import {
   destructiveChoiceButton,
@@ -90,6 +89,10 @@ export default function SavedReviewerSettings({
       </div>
     </>
   );
+}
+
+function SettingActions({ children }: Readonly<{ children: ReactNode }>) {
+  return <div className="mt-3 flex flex-wrap justify-end gap-2">{children}</div>;
 }
 
 function RemoveSetAction({ action }: Readonly<{ action: ReturnType<typeof useRemoveSetAction> }>) {

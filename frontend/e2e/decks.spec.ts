@@ -3142,7 +3142,10 @@ test('the Account daily allowance updates the deck pill and survives a reload', 
   const ten = page.getByRole('radio', { name: '10 per day' });
   const twenty = page.getByRole('radio', { name: '20 per day' });
   const save = page.getByRole('button', { name: 'Save', exact: true });
+  const row = page.getByRole('button', { name: 'Daily new cards' });
   await account.click();
+  await expect(row).toHaveAccessibleDescription('10 per day');
+  await row.click();
   await expect(ten).toBeChecked();
   await expect(save).toHaveCount(0);
   await ten.press('ArrowRight');
@@ -3193,6 +3196,8 @@ test('the Account daily allowance updates the deck pill and survives a reload', 
 
   await account.click();
   await page.reload();
+  await expect(row).toHaveAccessibleDescription('20 per day');
+  await row.click();
   await expect(twenty).toBeChecked();
   await expect(save).toHaveCount(0);
   await page.getByText('10 per day', { exact: true }).click();
@@ -3200,6 +3205,16 @@ test('the Account daily allowance updates the deck pill and survives a reload', 
   await expect(page.getByText('Daily limit saved.')).toBeVisible();
   await expect(ten).toBeChecked();
   await expect(save).toHaveCount(0);
+
+  await page.route('**/api/v1/me/study-settings', (route) => route.abort('failed'));
+  await page.getByText('20 per day', { exact: true }).click();
+  await save.click();
+  await expect(row).toHaveAccessibleDescription('Not confirmed');
+  const [label, value] = await Promise.all(
+    ['Daily new cards', 'Not confirmed'].map((text) => row.getByText(text, { exact: true }).boundingBox()),
+  );
+  expect(value!.y).toBeGreaterThanOrEqual(label!.y + label!.height);
+  expect(value!.x).toBeCloseTo(label!.x, 0);
 });
 
 test('a refreshed search preserves a draft after another tab changes the matching card', async ({

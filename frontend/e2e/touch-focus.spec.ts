@@ -156,6 +156,7 @@ test('reviewer search uses a frosted edge and keeps a stronger ring in high cont
 test('daily limit choices show a ring for keyboard selection and use the selected style on touch', async ({ page }) => {
   await page.route('**/api/v1/me/study-settings', (route) => route.fulfill({ json: { dailyNewCardLimit: 10 } }));
   await page.goto('/account');
+  await page.getByRole('button', { name: 'Daily new cards' }).tap();
   const choices = page.getByRole('group', { name: 'Daily new cards' });
   const limit = page.getByRole('radio', { name: '20 per day' });
   const label = limit.locator('..');

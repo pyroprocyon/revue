@@ -1,7 +1,7 @@
 import { CalendarDays, CalendarPlus, Check, ChevronRight, type LucideIcon } from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ACCOUNT_PATH } from '../../../shared/navigation/paths';
+import { DAILY_NEW_CARDS_PATH } from '../../../shared/navigation/paths';
 import { DAILY_NEW_CARD_LIMITS } from '../../../shared/product/studyRules';
 import { accentSecondaryButton } from '../../../shared/ui/buttonStyles';
 import { cardNoun, countText } from '../../../shared/ui/cardCount';
@@ -86,10 +86,7 @@ function NewCardsThatWontStart({ newCards }: Readonly<{ newCards: ExamNewCards }
         at {newCards.dailyLimit} a day
       </p>
       {newCards.dailyLimit < HIGHEST_DAILY_LIMIT && (
-        <Link
-          to={`${ACCOUNT_PATH}#daily-new-cards-label`}
-          className={`${accentSecondaryButton} grow @min-[34rem]:grow-0`}
-        >
+        <Link to={DAILY_NEW_CARDS_PATH} className={`${accentSecondaryButton} grow @min-[34rem]:grow-0`}>
           Change to {HIGHEST_DAILY_LIMIT} a day
         </Link>
       )}

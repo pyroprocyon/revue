@@ -166,6 +166,7 @@ test.describe('Android Home screen', () => {
     expect(await offerInstall(page, 'dismissed')).toBe(true);
     await page.getByRole('link', { name: 'Account', exact: true }).tap();
     const install = page.getByRole('button', { name: setupName });
+    await expect(install).not.toHaveAttribute('aria-expanded');
     await install.tap();
     await expect(install).toHaveAttribute('aria-disabled', 'true');
     await expect(install).toBeFocused();

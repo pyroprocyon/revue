@@ -1,4 +1,4 @@
-import '../../features/account/presentation/install.css';
+import './help-directory.css';
 import { pageTitle } from '../../shared/ui/LayoutParts';
 import { useCallback, useRef, type Ref } from 'react';
 import { Link, useLocation } from 'react-router';

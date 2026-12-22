@@ -1317,6 +1317,9 @@ test('compact account controls remain reachable at supported widths', async ({ p
   await page.getByRole('link', { name: 'Account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your account', exact: true })).toBeVisible();
   const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
+  const prompt = page.getByRole('region', { name: 'Sign out of Revue?' });
+  const daily = page.getByRole('button', { name: 'Daily new cards' });
+  await daily.click();
   const library = page.getByRole('link', { name: 'Library', exact: true });
   const help = page.getByRole('link', { name: 'Help', exact: true });
   const brand = page.getByRole('link', { name: 'Revue', exact: true });
@@ -1332,6 +1335,7 @@ test('compact account controls remain reachable at supported widths', async ({ p
       document.documentElement.style.fontSize = size;
     }, textSize);
     await expectTouchTarget(signOut);
+    await expectTouchTarget(daily);
     await expectTouchTarget(library);
     await expect(help.getByText('Help', { exact: true })).toBeVisible();
     await expect(help.locator(':scope > svg')).toBeVisible();
@@ -1354,6 +1358,18 @@ test('compact account controls remain reachable at supported widths', async ({ p
           .evaluate((choices) => choices.getBoundingClientRect().right),
       ]);
       expect(signOutTextEnd).toBeCloseTo(choicesEnd, 0);
+
+      const choices = (await page.getByRole('group', { name: 'Daily new cards' }).boundingBox())!;
+      await signOut.click();
+      const [stay, leave] = await Promise.all(
+        ['Stay signed in', 'Sign out'].map((name) => prompt.getByRole('button', { name }).boundingBox()),
+      );
+      expect(stay!.x).toBeCloseTo(choices.x, 0);
+      expect(leave!.x + leave!.width).toBeCloseTo(choices.x + choices.width, 0);
+      expect(stay!.width).toBeCloseTo(leave!.width, 0);
+      expect(stay!.y).toBeCloseTo(leave!.y, 0);
+      await page.keyboard.press('Escape');
+      await daily.click();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
@@ -1366,7 +1382,6 @@ test('compact account controls remain reachable at supported widths', async ({ p
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your account', exact: true })).toBeVisible();
   await signOut.press('Enter');
-  const prompt = page.getByRole('region', { name: 'Sign out of Revue?' });
   await expect(prompt.getByRole('button', { name: 'Stay signed in' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(signOut).toBeFocused();
@@ -1502,10 +1517,11 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
         await signOut.scrollIntoViewIfNeeded();
         await expect(signOut).toBeInViewport({ ratio: 1 });
         if (width >= 768 && textSize === '100%') {
-          const daily = page.getByRole('heading', { name: 'Daily new cards' });
+          await page.getByRole('button', { name: 'Daily new cards' }).click();
+          const hint = page.getByText('For all your decks and reviewers.');
           const choices = page.getByRole('group', { name: 'Daily new cards' });
           await expect(choices).toBeVisible();
-          const [label, control] = await Promise.all([daily.boundingBox(), choices.boundingBox()]);
+          const [label, control] = await Promise.all([hint.boundingBox(), choices.boundingBox()]);
           expect(control!.x).toBeGreaterThanOrEqual(label!.x + label!.width);
           expect(control!.y).toBeLessThan(label!.y + label!.height);
         }

@@ -59,8 +59,11 @@ test('Account keeps the appearance chosen on this device', async ({ page, pilot 
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/account');
   const root = page.locator('html');
+  const row = page.getByRole('button', { name: 'Appearance' });
+  await expect(row).toHaveAccessibleDescription('System');
+  await row.click();
   const choice = page.getByRole('group', { name: 'Appearance' });
-  await expect(choice).toHaveAccessibleDescription('Match your device, or always use light or dark.');
+  await expect(choice).toHaveAccessibleDescription('System matches this device.');
   await expect(choice.getByRole('radio', { name: 'System' })).toBeChecked();
   await expect(root).toHaveAttribute('data-theme', 'dark');
   const options = await choice
@@ -75,7 +78,10 @@ test('Account keeps the appearance chosen on this device', async ({ page, pilot 
   await choice.getByRole('radio', { name: 'System' }).press('ArrowRight');
   await expect(choice.getByRole('radio', { name: 'Light' })).toBeChecked();
   await expect(root).toHaveAttribute('data-theme', 'light');
+  await expect(row).toHaveAccessibleDescription('Light');
   await page.reload();
+  await expect(row).toHaveAccessibleDescription('Light');
+  await row.click();
   await expect(choice.getByRole('radio', { name: 'Light' })).toBeChecked();
   await expect(root).toHaveAttribute('data-theme', 'light');
 });
