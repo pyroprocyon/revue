@@ -1,4 +1,4 @@
-import { Check, Flag, Gauge, Pause, Plus, type LucideIcon } from 'lucide-react';
+import { Check, Flag, Gauge, Pause, type LucideIcon } from 'lucide-react';
 import { useId, type MouseEvent, type ReactNode } from 'react';
 import {
   accentSecondaryButton,
@@ -6,7 +6,6 @@ import {
   pairedButton,
   quietGlassOutline,
   secondaryButton,
-  textLink,
 } from '../../../shared/ui/buttonStyles';
 import { CloseButton } from '../../../shared/ui/CloseButton';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
@@ -29,7 +28,7 @@ function Question({
   children,
 }: Readonly<{
   icon?: LucideIcon;
-  title: ReactNode;
+  title: string;
   detail: string;
   onHide?: () => void;
   children: ReactNode;
@@ -83,7 +82,6 @@ export function TookExam({
   today,
   testsToAnswer,
   hideFailed,
-  onOpenList,
   onHide,
   onNotYet,
   onYes,
@@ -92,7 +90,6 @@ export function TookExam({
   today: string;
   testsToAnswer: number;
   hideFailed: boolean;
-  onOpenList?: Open;
   onHide: () => void;
   onNotYet: Open;
   onYes: Open;
@@ -100,23 +97,7 @@ export function TookExam({
   return (
     <Question
       detail={dayText(exam, today, testsToAnswer > 1 && `${testsToAnswer} tests to answer`)}
-      title={
-        <>
-          Did you take{' '}
-          {onOpenList ? (
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              className="-my-4 max-w-full rounded-inset py-4 text-start wrap-anywhere focus-visible:focus-ring"
-              onClick={onOpenList}
-            >
-              <span className={textLink}>{exam.name}</span>?
-            </button>
-          ) : (
-            `${exam.name}?`
-          )}
-        </>
-      }
+      title={`Did you take ${exam.name}?`}
       onHide={onHide}
     >
       <NotYetOrYes onNotYet={onNotYet} onYes={onYes} />
@@ -124,8 +105,6 @@ export function TookExam({
     </Question>
   );
 }
-
-type LastAction = Readonly<{ label: string; onClick: Open }>;
 
 export function HowExamWent({
   exam,
@@ -137,7 +116,8 @@ export function HowExamWent({
   onPick,
   onHide,
   onAddScore,
-  lastAction,
+  next,
+  onShowNext,
 }: Readonly<{
   exam: Exam;
   today: string;
@@ -149,7 +129,8 @@ export function HowExamWent({
   onPick: (feel: ExamFeel) => void;
   onHide: () => void;
   onAddScore: Open;
-  lastAction?: LastAction;
+  next: Exam | null;
+  onShowNext: () => void;
 }>) {
   const question = `How did ${exam.name} go?`;
   return (
@@ -173,22 +154,22 @@ export function HowExamWent({
           onPick={onPick}
         />
         {exam.result && (
-          <div className={lastAction ? 'flex flex-wrap gap-2' : 'grid sm:flex sm:justify-end'}>
+          <div className={next ? 'flex flex-wrap gap-2' : 'grid sm:flex sm:justify-end'}>
             <button
               type="button"
               aria-haspopup="dialog"
-              className={`${secondaryButton} ${lastAction ? pairedButton : ''}`}
+              className={`${secondaryButton} ${next ? pairedButton : ''}`}
               onClick={onAddScore}
             >
               Add your score
             </button>
-            {lastAction && (
+            {next && (
               <button
                 type="button"
                 className={`${accentSecondaryButton} ${pairedButton} wrap-anywhere`}
-                onClick={lastAction.onClick}
+                onClick={onShowNext}
               >
-                {lastAction.label}
+                Next: {next.name}
               </button>
             )}
           </div>
@@ -279,8 +260,7 @@ export function ExamSavedToday({
   today,
   onOpenList,
   onAddScore,
-  onAddExam,
-}: Readonly<{ exam: Exam; today: string; onOpenList: Open; onAddScore: Open; onAddExam?: Open }>) {
+}: Readonly<{ exam: Exam; today: string; onOpenList: Open; onAddScore: Open }>) {
   if (!exam.result) return null;
   const score = examScoreText(exam.result);
   return (
@@ -297,13 +277,6 @@ export function ExamSavedToday({
         <div className={laterRow}>
           <ExamCardRow icon={Gauge} onClick={onAddScore}>
             Add your score
-          </ExamCardRow>
-        </div>
-      )}
-      {onAddExam && (
-        <div className={laterRow}>
-          <ExamCardRow icon={Plus} onClick={onAddExam}>
-            Add your next exam
           </ExamCardRow>
         </div>
       )}

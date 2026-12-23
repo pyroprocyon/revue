@@ -2,6 +2,7 @@ import {
   type ComponentProps,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FunctionComponent,
@@ -11,7 +12,6 @@ import {
 import { randomUuid } from '../../../shared/randomUuid';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { toast } from '../../../shared/ui/toast';
-import { useRepeatedTapGuard } from '../../../shared/ui/useRepeatedTapGuard';
 import {
   canAddExam,
   newExamDraft,
@@ -21,8 +21,9 @@ import {
   type ExamDraft,
   type ExamOverview,
 } from '../application/exams';
-import { AddExamCard, examCard, ExamCountdown, ExamFacts, hasStudyFacts } from './ExamCountdown';
+import { examCard, ExamCountdown, ExamEntryRow, ExamFacts, hasStudyFacts, type ExamEntry } from './ExamCountdown';
 import type { ExamDialogsProps, ExamView } from './ExamDialogs';
+import { examEntryText } from './examPresentation';
 import { laterRow, PauseDecks } from './ExamResultPrompt';
 import type { DueCards } from './pausePresentation';
 import { isNewTopic, type TodayTopic } from './reviewPresentation';
@@ -45,22 +46,27 @@ function ExamCard({
   question,
   answeredToday,
   pauseQuestion,
-  countdown,
-}: Readonly<{ question: ReactNode; answeredToday: boolean; pauseQuestion: ReactNode; countdown: ReactNode }>) {
-  if (!question && !pauseQuestion && !countdown) return null;
+  ahead,
+}: Readonly<{ question: ReactNode; answeredToday: boolean; pauseQuestion: ReactNode; ahead: ReactNode }>) {
+  if (!question && !pauseQuestion && !ahead) return null;
   return (
     <div className={`@container ${examCard}`}>
       {question}
       {question && pauseQuestion && !answeredToday && line}
       {pauseQuestion && <div className={answeredToday ? laterRow : undefined}>{pauseQuestion}</div>}
-      {(question || pauseQuestion) && countdown && line}
-      {countdown}
+      {(question || pauseQuestion) && ahead && !answeredToday && line}
+      {ahead && <div className={answeredToday ? laterRow : undefined}>{ahead}</div>}
     </div>
   );
 }
 
 function factsBesidePath(facts: ComponentProps<typeof ExamFacts>) {
   return facts.nothingDueToday || hasStudyFacts(facts.facts) ? <ExamFacts {...facts} /> : null;
+}
+
+function examEntry(overview: ExamOverview, openView: (view: ExamView) => ExamEntry['onOpen']): ExamEntry | undefined {
+  const text = examEntryText(overview.exams.length > 0, canAddExam(overview));
+  return text && { ...text, onOpen: openView(text.opens === 'list' ? { kind: 'list' } : { kind: 'new', back: null }) };
 }
 
 const loadExamDialogs = () => import('./ExamDialogs').then(({ ExamDialogs }) => ExamDialogs);
@@ -73,6 +79,7 @@ export function TodayExams({
   path,
   largeText,
   holdsColumn,
+  onQuestionChange,
 }: Readonly<{
   username: string;
   overview: ExamOverview;
@@ -80,6 +87,8 @@ export function TodayExams({
   path: Pick<TodayPathProps, 'days' | 'dueCards'> | null;
   largeText: boolean;
   holdsColumn: boolean;
+  /** Hiding a question can move the review card under the pointer, so Today guards itself against a second tap. */
+  onQuestionChange: (shown: string) => void;
 }>) {
   const { exams, choices, nearest } = overview;
   const [Dialogs, setDialogs] = useState<FunctionComponent<ExamDialogsProps>>();
@@ -140,12 +149,13 @@ export function TodayExams({
 
   const { prompt } = result;
   const pause = usePauseQuestion(username, overview, prompt, setCardFocus);
-  const tapGuard = useRepeatedTapGuard(
-    [
-      prompt && [prompt.kind, prompt.exam.id, result.said(prompt.exam), prompt.exam.result?.feel].join(' '),
-      pause?.exam.id,
-    ].join(' '),
-  );
+  const shownQuestion = [
+    prompt && [prompt.kind, prompt.exam.id, result.said(prompt.exam), prompt.exam.result?.feel].join(' '),
+    pause?.exam.id,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  useLayoutEffect(() => onQuestionChange(shownQuestion), [onQuestionChange, shownQuestion]);
   const dueCards: DueCards = new Map(topicsToday.map((topic) => [topic.id, isNewTopic(topic) ? 0 : topic.dueCards]));
   const pauseQuestion = pause && (
     <PauseDecks
@@ -161,7 +171,7 @@ export function TodayExams({
   );
   const [nearestExam, ...sameDay] = nextExams(exams);
   const openList = openOnClick({ kind: 'list' });
-  const addExam = canAddExam(overview) ? openOnClick({ kind: 'new', back: null }) : undefined;
+  const entry = examEntry(overview, openOnClick);
   const pathShowsExam = path !== null && !largeText;
   const nothingDue = nearestExamHasNothingDue(overview, topicsToday);
   const facts = nearestExam && nearest && { exam: nearestExam, sameDay, facts: nearest };
@@ -172,6 +182,7 @@ export function TodayExams({
     ) : (
       <ExamCountdown {...facts} today={overview.today} nothingDueToday={nothingDue} onOpen={openList} />
     ));
+  const entryRow = entry && !nearestExam && !pathShowsExam && <ExamEntryRow entry={entry} />;
   return (
     <>
       {path && (
@@ -179,36 +190,21 @@ export function TodayExams({
           {...path}
           largeText={largeText}
           exam={nearestExam && { exam: nearestExam, sameDay, today: overview.today }}
-          onOpenExam={nearestExam ? openList : addExam}
+          entry={entry}
           examButton={examOnPath}
         />
       )}
-      <div ref={area} className="today-status" data-holds-column={holdsColumn || undefined} {...tapGuard}>
-        {prompt || nearestExam ? (
-          <ExamCard
-            question={
-              prompt && (
-                <TodayExamQuestion
-                  prompt={prompt}
-                  today={overview.today}
-                  examAhead={nearestExam !== undefined}
-                  result={result}
-                  openView={openOnClick}
-                  onAddExam={addExam}
-                />
-              )
-            }
-            answeredToday={prompt?.kind === 'savedToday'}
-            pauseQuestion={pauseQuestion}
-            countdown={countdown}
-          />
-        ) : (
-          <AddExamCard
-            question={pauseQuestion}
-            onAdd={pathShowsExam ? undefined : addExam}
-            onOpenList={exams.length > 0 ? openList : undefined}
-          />
-        )}
+      <div ref={area} className="today-status" data-holds-column={holdsColumn || undefined}>
+        <ExamCard
+          question={
+            prompt && (
+              <TodayExamQuestion prompt={prompt} today={overview.today} result={result} openView={openOnClick} />
+            )
+          }
+          answeredToday={prompt?.kind === 'savedToday'}
+          pauseQuestion={pauseQuestion}
+          ahead={countdown ?? entryRow}
+        />
       </div>
       {view && Dialogs && (
         <Dialogs

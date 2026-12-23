@@ -2124,7 +2124,9 @@
   --status-area-top: calc(var(--standalone-top-clearance) + env(safe-area-inset-top, 0px));
   --page-top-gutter: calc(4px + var(--standalone-top-clearance));
   --page-height: calc(100dvh - var(--page-top-gutter));
-  --today-path-height: clamp(204px, 100svh - 27rem, 340px);
+  /* 33.25rem is the measured height of the rest of Today with a two-line title, one other topic and the exam's card
+     with one line of study facts, so that card rests above the navigation from an iPhone 12 up. */
+  --today-path-height: clamp(204px, 100svh - var(--status-area-top) - var(--phone-dock-inset) - 33.25rem, 340px);
   --control-gradient-angle: 148deg;
   --tonal-control-gradient: linear-gradient(
     var(--control-gradient-angle),

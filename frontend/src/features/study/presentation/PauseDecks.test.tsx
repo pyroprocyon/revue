@@ -292,15 +292,15 @@ describe('the pause question on Today', () => {
     expect(screen.getByRole('heading', { name: 'Pause decks from Midterm?' })).toBeDefined();
   });
 
-  it('shows with no test ahead, and moves focus to the card once answered', async () => {
+  it('shows with no test ahead, and moves focus to the path once answered', async () => {
     server([midterm], [biology, genetics]);
     renderApp('/today');
     await heading('Pause decks from Midterm?');
     click('Keep all');
     await screen.findByText('Both decks stay in Today.');
     await act(async () => {});
-    const card = screen.getByRole('region', { name: 'Quizzes and exams' });
-    expect(card.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Quizzes and exams/ }));
+    expect(screen.queryByRole('region', { name: 'Quizzes and exams' })).toBeNull();
   });
 });
 

@@ -16,6 +16,7 @@ import { hasPausedCards, nextExams } from '../application/exams';
 import type { NewTopic, StudyQueue } from '../application/reviews';
 import type { useTodayOverview } from './ReviewProvider';
 import { cardNoun } from '../../../shared/ui/cardCount';
+import { useRepeatedTapGuard } from '../../../shared/ui/useRepeatedTapGuard';
 import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { LIBRARY_PATH, NEW_DECK_PATH } from '../../../shared/navigation/paths';
 import {
@@ -41,6 +42,8 @@ export function TodayOverview({
 }>) {
   const [finished, setFinished] = useState(false);
   const plan = useRef<HTMLDivElement>(null);
+  const [shownQuestion, setShownQuestion] = useState('');
+  const tapGuard = useRepeatedTapGuard(shownQuestion);
   const refreshProblem = <TodayRefreshProblem query={query} focusAfterRetry={plan} />;
   const { studyDays = [], topics = [], newTopics = [] } = overview;
   const isOther = (topic: TodayTopic) => topic.id !== pausedTopic;
@@ -57,7 +60,7 @@ export function TodayOverview({
   const cardsPaused = exams !== undefined && hasPausedCards(exams);
   const todayTopics = <TodayTopics queue={overview} cardsPaused={cardsPaused} />;
   return (
-    <div className="today-overview loading-reveal">
+    <div className="today-overview loading-reveal" {...tapGuard}>
       <div ref={plan} tabIndex={-1} className="today-plan min-w-0 space-y-4 outline-none">
         {pausedTopic && !finished ? (
           <ContinueReview
@@ -85,6 +88,7 @@ export function TodayOverview({
           path={path}
           largeText={largeText}
           holdsColumn={holdsStatusColumn}
+          onQuestionChange={setShownQuestion}
         />
       ) : (
         <>

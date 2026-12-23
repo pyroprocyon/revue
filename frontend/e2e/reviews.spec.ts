@@ -387,6 +387,61 @@ async function overlapsOnPath(path: import('@playwright/test').Locator) {
   });
 }
 
+test('the exam’s card rests above the navigation on an iPhone 12', async ({ page }) => {
+  let topics = ['Design Patterns and Clean Code', 'Networking', 'Databases', 'Statistics'];
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      json: {
+        topics: topics.map((title, index) => ({ id: `deck-${index}`, title, dueCards: 3 })),
+        studyDays: [{ date: '2026-11-30', studied: true }],
+        cards: [],
+        totalCards: 40,
+        availableCards: 40,
+        dueCards: 3 * topics.length,
+        newCards: 0,
+        nextReviewDate: null,
+      },
+    }),
+  );
+  await page.route('**/api/v1/me/exams', (route) =>
+    route.fulfill({
+      json: {
+        today: '2026-11-30',
+        latestDate: '2027-11-30',
+        exams: [
+          {
+            id: '00000000-0000-4000-8000-000000000000',
+            name: 'Software Engineering midterm',
+            date: '2026-12-10',
+            type: 'EXAM',
+            daysLeft: 10,
+            covers: ['deck-0'],
+          },
+        ],
+        choices: [{ id: 'deck-0', title: topics[0], savedReviewer: false, paused: false, hasCards: true }],
+        nearest: { date: '2026-12-10', newCards: null, studyDone: { cards: 41, days: 6 } },
+        nextStartDay: null,
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.goto('/today');
+  const navigation = page.getByRole('navigation', { name: 'Your workspace' });
+  const examCard = page.locator('.today-status > *');
+  const roomAboveNavigation = async () => {
+    const [card, tabs] = await boundsInOneFrame(examCard, navigation);
+    return tabs.y - card.y - card.height;
+  };
+  await expect(page.getByRole('button', { name: 'Show 3 more topics' })).toBeVisible();
+  await expect.poll(roomAboveNavigation, 'with the other topics folded').toBeGreaterThan(0);
+  topics = topics.slice(0, 2);
+  await page.reload();
+  await expect(page.getByText('Networking')).toBeVisible();
+  await expect.poll(roomAboveNavigation, 'with one more topic listed').toBeGreaterThan(0);
+});
+
 test('nothing on Today’s path overlaps from a small phone to a tablet, and Continue stays in view', async ({
   page,
 }) => {

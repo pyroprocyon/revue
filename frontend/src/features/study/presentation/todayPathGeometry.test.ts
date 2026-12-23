@@ -10,6 +10,7 @@ const phone: PathSpace = {
   studiedWidth: 134,
   studiedHeight: 42,
   captionWidth: 138,
+  captionHeight: 28,
 };
 const days = Array.from({ length: 30 }, (_, index) => ({
   date: `2026-11-${String(index + 1).padStart(2, '0')}`,
@@ -123,6 +124,11 @@ describe('Today’s path', () => {
     const daysUnderLabel = pastDays.filter(({ x }) => x < studied.left + phone.studiedWidth);
     expect(daysUnderLabel.length).toBeGreaterThan(0);
     for (const day of daysUnderLabel) expect(studied.top + phone.studiedHeight).toBeLessThan(day.y - 11);
+  });
+
+  it.each([204, 223, 331])('ends below the caption before the first day studied on a %i px path', (height) => {
+    const path = pathGeometry({ ...phone, height }, { ...content, days: [], daysLeft: null });
+    expect(path.height).toBeGreaterThanOrEqual(path.caption.y + phone.captionHeight);
   });
 
   it('keeps the caption clear of the last day before today', () => {

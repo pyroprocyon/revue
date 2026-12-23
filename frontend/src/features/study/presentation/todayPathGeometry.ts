@@ -10,6 +10,7 @@ export type PathSpace = {
   studiedWidth: number;
   studiedHeight: number;
   captionWidth: number;
+  captionHeight: number;
 };
 
 export type PathDay = { date: string; studied: boolean };
@@ -82,7 +83,6 @@ function drawPath(
   const daysIntoLastWeek = daysLeft === null ? 0 : Math.max(0, LAST_WEEK_DAYS - daysLeft);
   const today = usualToday + (sizes.examDayAt - usualToday) * (daysIntoLastWeek / LAST_WEEK_DAYS);
   const marker = pointAt(today);
-  const height = Math.max(space.height, bottom + sizes.foot);
 
   const past = days.slice(-1 - sizes.pastDays, -1);
   const pastDays = past.map((day, index) => ({
@@ -91,6 +91,8 @@ function drawPath(
   }));
 
   const studied = studiedLabel();
+  const caption = captionPlace();
+  const height = Math.max(space.height, bottom + sizes.foot, caption.y + space.captionHeight);
 
   return {
     height,
@@ -107,7 +109,7 @@ function drawPath(
     pastDays,
     dayDots: dotsForDaysBetween(),
     marker,
-    caption: captionPlace(),
+    caption,
     studied,
     flag: hasDestination ? pointAt(1) : null,
     exam: {

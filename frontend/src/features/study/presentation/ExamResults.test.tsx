@@ -30,6 +30,7 @@ type Write = { path: string; method?: string; body?: unknown };
 function server(saved: Exam[]) {
   const state = {
     exams: saved,
+    cards: 8,
     refuse: undefined as ((write: Write) => Response | undefined | Promise<Response | undefined>) | undefined,
     writes: [] as Write[],
     queueReads: 0,
@@ -89,13 +90,13 @@ function server(saved: Exam[]) {
       state.queueReads += 1;
       await state.readQueue;
       return jsonResponse(200, {
-        totalCards: 8,
-        availableCards: 8,
-        dueCards: 8,
+        totalCards: state.cards,
+        availableCards: state.cards,
+        dueCards: state.cards,
         newCards: 0,
         nextReviewDate: null,
         cards: [],
-        topics: [{ id: 'deck-1', title: 'Cell Biology', dueCards: 8 }],
+        topics: state.cards > 0 ? [{ id: 'deck-1', title: 'Cell Biology', dueCards: state.cards }] : [],
       });
     }
     return jsonResponse(404);
@@ -158,7 +159,6 @@ describe('the question on Today', () => {
     renderApp('/today');
     expect((await heading('Did you take Biology midterm?')).nextSibling?.textContent).toBe('Tue, Dec 15');
     expect(screen.getByRole('button', { name: /^Tomorrow/ })).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Biology midterm?' })).toBeNull();
 
     const question = await sayYes();
     expect(document.activeElement).toBe(question);
@@ -175,7 +175,6 @@ describe('the question on Today', () => {
     expect(document.activeElement).toBe(well);
     expect(button('Add your score')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Hide this question' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Add your next exam' })).toBeNull();
     expect(api.writes).toEqual([
       { path: '/api/v1/me/exams/Biology%20midterm/result', method: 'PUT', body: { feel: 'WELL' } },
     ]);
@@ -214,15 +213,26 @@ describe('the question on Today', () => {
     expect(api.writes.map(({ body }) => body)).toEqual([{ feel: 'BADLY' }, { feel: 'VERY_WELL' }]);
   });
 
-  it('ignores the second half of a double click on Hide when the list row takes its place', async () => {
+  it('ignores the second half of a double click on Hide when the review button takes its place', async () => {
     server([biology]);
     renderApp('/today');
     await screen.findByRole('button', { name: 'Hide this question' });
     press('Hide this question');
-    fireEvent.click(await screen.findByRole('button', { name: 'Quizzes and exams' }), { detail: 2 });
+    await screen.findByText('Question hidden.');
+    const review = screen.getByRole('link', { name: /Start/ });
+    fireEvent.click(review, { detail: 2 });
+    expect(screen.getByRole('link', { name: /Start/ })).toBe(review);
+  });
+
+  it('ignores the second half of a double click on Hide when the list row takes its place', async () => {
+    server([biology]).cards = 0;
+    renderApp('/today');
+    await screen.findByRole('button', { name: 'Hide this question' });
+    press('Hide this question');
+    fireEvent.click(await screen.findByRole('button', { name: /^Quizzes and exams/ }), { detail: 2 });
     await act(async () => vi.advanceTimersByTime(100));
     expect(screen.queryByRole('dialog')).toBeNull();
-    click('Quizzes and exams');
+    click(/^Quizzes and exams/);
     expect(await screen.findByRole('dialog', { name: 'Quizzes and exams' })).toBeDefined();
   });
 
@@ -298,9 +308,11 @@ describe('the question on Today', () => {
     await sayYes();
     await tap('Well');
     await screen.findByText(/Nice work/);
-    api.refuse = () => jsonResponse(500);
+    let fail = () => {};
+    api.refuse = () => new Promise((resolve) => (fail = () => resolve(jsonResponse(500))));
     await tap('Badly');
-    expect(button('Badly').getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => expect(button('Badly').getAttribute('aria-pressed')).toBe('true'));
+    fail();
     await screen.findByRole('alert');
     expect(button('Well').getAttribute('aria-pressed')).toBe('true');
     expect(button('Badly').getAttribute('aria-pressed')).toBe('false');
@@ -342,8 +354,12 @@ describe('the question on Today', () => {
     expect(api.queueReads).toBe(before + 1);
   });
 
-  it('hides the question, says so, and focuses the card that takes its place', async () => {
+  it.each([
+    ['the path', 8],
+    ['the card that takes its place, without a path', 0],
+  ])('hides the question, says so, and focuses %s', async (_, cards) => {
     const api = server([biology]);
+    api.cards = cards;
     api.refuse = () => jsonResponse(500);
     renderApp('/today');
     await tap('Hide this question');
@@ -353,7 +369,7 @@ describe('the question on Today', () => {
     api.refuse = undefined;
     await tap('Hide this question');
     expect(await screen.findByText('Question hidden.')).toBeDefined();
-    const list = await screen.findByRole('button', { name: 'Quizzes and exams' });
+    const list = await screen.findByRole('button', { name: /^Quizzes and exams/ });
     await waitFor(() => expect(document.activeElement).toBe(list));
     expect(api.writes.at(-1)).toEqual({
       path: '/api/v1/me/exams/Biology%20midterm/ask-later',
@@ -362,15 +378,65 @@ describe('the question on Today', () => {
     });
   });
 
-  it('opens the list from the name, and the date from Not yet, then returns to Today', async () => {
+  it.each([
+    ['on the path', 8],
+    ['in the card, without a path', 0],
+  ])('keeps one way to the list %s, from the question to the saved result', async (_, cards) => {
+    server([biology]).cards = cards;
+    renderApp('/today');
+    const isTheOnlyEntry = () => {
+      const [entry, ...others] = screen.getAllByRole('button', { name: /^(Quizzes and exams|Add )(?!your score)/ });
+      expect(entry.textContent).toBe('Quizzes and examsAdd your next date');
+      expect(entry.closest('.today-status') === null).toBe(cards > 0);
+      expect(others).toEqual([]);
+    };
+    await heading('Did you take Biology midterm?');
+    isTheOnlyEntry();
+    await sayYes();
+    isTheOnlyEntry();
+    await tap('Well');
+    await screen.findByText(/Nice work/);
+    isTheOnlyEntry();
+
+    const entry = button(/^Quizzes and exams/);
+    entry.focus();
+    fireEvent.click(entry);
+    const list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
+    fireEvent.click(list.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(document.activeElement).toBe(entry));
+  });
+
+  it.each(['scoreOut', 'savedToday'])('keeps the way to the list in the card at large text: %s', async (kind) => {
+    const saved = answered({ savedOn: kind === 'savedToday' ? TODAY : '2026-12-13' });
+    server([exam('Biology midterm', -3, { result: saved, askAfter: null })]);
+    document.documentElement.style.fontSize = '32px';
+    try {
+      renderApp('/today');
+      const card = await screen.findByRole('button', { name: /^Quizzes and exams/ });
+      expect(card.closest('.today-status')).not.toBeNull();
+      expect(kind === 'savedToday' ? button(/^Biology midterm: Well/) : button('Not yet')).toBeDefined();
+    } finally {
+      document.documentElement.style.fontSize = '';
+    }
+  });
+
+  it('opens the form from the card at large text when no test was ever saved', async () => {
+    server([]);
+    document.documentElement.style.fontSize = '32px';
+    try {
+      renderApp('/today');
+      const add = await screen.findByRole('button', { name: /^Add a quiz or exam date/ });
+      expect(add.closest('.today-status')).not.toBeNull();
+      fireEvent.click(add);
+      expect(await screen.findByRole('dialog', { name: 'New quiz or exam' })).toBeDefined();
+    } finally {
+      document.documentElement.style.fontSize = '';
+    }
+  });
+
+  it('opens the date from Not yet, then returns to Today', async () => {
     const api = server([biology]);
     renderApp('/today');
-    const name = await tap('Biology midterm?');
-    fireEvent.click(
-      within(await screen.findByRole('dialog', { name: 'Quizzes and exams' })).getByRole('button', { name: 'Close' }),
-    );
-    await waitFor(() => expect(document.activeElement).toBe(name));
-
     const notYet = await tap('Not yet');
     const form = within(await screen.findByRole('dialog', { name: 'Change the date' }));
     fireEvent.click(form.getByRole('button', { name: 'Close' }));
@@ -419,7 +485,7 @@ describe('the question on Today', () => {
   it('asks nothing when the server is older and sends no result', async () => {
     server([exam('Biology midterm', -1, { result: undefined, askAfter: undefined })]);
     renderApp('/today');
-    expect(await screen.findByRole('button', { name: /^Add a quiz or exam date/ })).toBeDefined();
+    expect(await screen.findByRole('button', { name: /^Quizzes and exams/ })).toBeDefined();
     expect(screen.queryByText(/Did you take/)).toBeNull();
   });
 });
@@ -476,7 +542,7 @@ describe('the score', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(api.writes.at(-1)?.body).toEqual({ score: 42.5, total: 50, scoreKind: 'POINTS' });
     expect(button(/^Biology midterm: Badly/).textContent).toBe('Biology midterm: Badly42.5 of 50');
-    expect(button('Add your next exam')).toBeDefined();
+    expect(button(/^Quizzes and exams/).textContent).toBe('Quizzes and examsAdd your next date');
   });
 
   it('ends the Saved card, and focus moves to the next exam’s question', async () => {
@@ -503,7 +569,7 @@ describe('a past exam in the list', () => {
   it('shows each result, and saves an answer without closing or asking on Today', async () => {
     const api = server([exam('Physics midterm', -30), scoredQuiz]);
     renderApp('/today');
-    fireEvent.click(await screen.findByRole('button', { name: 'Quizzes and exams' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Quizzes and exams/ }));
     const list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
     expect(list.getByRole('button', { name: /^Chemistry quiz/ }).textContent).toBe(
       'Chemistry quizFri, Dec 4 · QuizVery well · 42 of 50',
@@ -525,7 +591,7 @@ describe('a past exam in the list', () => {
     fireEvent.click(
       within(await screen.findByRole('dialog', { name: 'Quizzes and exams' })).getByRole('button', { name: 'Close' }),
     );
-    expect(button('Quizzes and exams')).toBeDefined();
+    expect(button(/^Quizzes and exams/)).toBeDefined();
     expect(screen.queryByText(/Physics midterm/)).toBeNull();
   });
 
