@@ -2032,12 +2032,15 @@
   --layer-system: 50;
   --layer-toast: 90;
 
-  --animate-review-actions-in: review-actions-in calc(var(--duration-flip) / 2) var(--ease-standard);
+  --animate-review-actions-in: review-actions-in var(--duration-flip) var(--ease-standard);
   --animate-review-actions-out: review-actions-out calc(var(--card-flip-edge-on) / 2) var(--ease-standard) both;
+  /* The ratings are fully visible halfway. Dropping the fade's compositor layer at that point repainted the dock while
+     the card still turned and cost Chromium a frame at 4× CPU, so the layer stays until the turn ends. */
   @keyframes review-actions-in {
     from {
       opacity: 0;
     }
+    50%,
     to {
       opacity: 1;
     }

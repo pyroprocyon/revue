@@ -305,22 +305,7 @@
     transition: opacity var(--duration-leave) ease-out !important;
   }
   .review-ratings-reveal {
-    animation: review-actions-in var(--duration-leave) ease-out !important;
-  }
-}
-/* Saved review's dock is otherwise still, so dropping the fade's compositor layer at 300 ms repainted it
-   while the card turned and cost Chromium a frame at 4× CPU. The ratings fade in over 300 ms,
-   and the layer goes when the turn ends. */
-.saved-review-card .review-ratings-reveal {
-  animation: review-ratings-held-fade-in var(--duration-flip) var(--ease-standard);
-}
-@keyframes review-ratings-held-fade-in {
-  from {
-    opacity: 0;
-  }
-  50%,
-  to {
-    opacity: 1;
+    animation: review-actions-in calc(var(--duration-leave) * 2) ease-out !important;
   }
 }
 
