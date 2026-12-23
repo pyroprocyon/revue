@@ -6,7 +6,6 @@ import com.revue.identity.domain.CodeUsage;
 import com.revue.identity.domain.PasswordHash;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.concurrent.locks.LockSupport;
 import org.springframework.stereotype.Service;
 
 /**
@@ -99,8 +98,16 @@ public class PasswordReset {
                 return new Proved(owner.get(), replacementFor(owner.get(), newPassword));
             }
         }
-        LockSupport.parkNanos(REFUSED_CODE_ANSWER_TIME.toNanos() - (System.nanoTime() - started));
+        sleep(REFUSED_CODE_ANSWER_TIME.minusNanos(System.nanoTime() - started));
         throw codeRefused();
+    }
+
+    private static void sleep(Duration time) {
+        try {
+            Thread.sleep(time);
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private PasswordHash replacementFor(CountedTry owner, String newPassword) {
