@@ -1,10 +1,9 @@
 import { test, expect } from './fixtures';
 
-for (const [dockMove, textSize] of [
-  ['slides up', '100%'],
-  ['grows', '200%'],
-] as const) {
-  test(`keyboard focus while the rating dock ${dockMove} keeps the first rating fully in view`, async ({ page }) => {
+for (const textSize of ['100%', '200%']) {
+  test(`keyboard focus while the rating dock slides keeps the first rating fully in view at ${textSize} text`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.route('**/*.woff2', (route) => route.abort());
