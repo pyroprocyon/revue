@@ -47,48 +47,48 @@
     --logo-indigo-end: #7a3cff;
     --logo-coral-start: #ff7a68;
     --logo-coral-end: #ff5577;
-    --oc-violet-0: #20245a;
-    --oc-gray-6: #aab1d6;
+    --oc-violet-0: #2d2c40;
+    --oc-gray-6: #b6b6bf;
     --today-hill-violet: #a45cff;
     --today-hill-pink: #e45cf0;
-    --page-framing-top: #070920;
+    --page-framing-top: #141416;
     --edge-highlight: rgb(255 255 255 / 8%);
     --edge-highlight-on-fill: rgb(255 255 255 / 18%);
 
     --color-page: var(--page-framing-top);
-    --color-surface: #12163a;
-    --color-subtle: #1b2048;
-    --color-line: #2c3366;
-    --color-ink: #eef0ff;
-    --color-muted: #aab1d6;
+    --color-surface: #212124;
+    --color-subtle: #2b2b2f;
+    --color-line: #3c3c42;
+    --color-ink: #f3f3f7;
+    --color-muted: #b6b6bf;
     --color-muted-on-page: color-mix(in srgb, var(--color-ink) 85%, var(--color-muted));
-    --color-field: #171b42;
-    --color-field-edge: #4a5288;
+    --color-field: #28282c;
+    --color-field-edge: #717179;
     --color-scrim: #000;
     --color-elevation: #000;
 
     --color-accent-fill: #4743c4;
     --color-saved-set: #8cc4ff;
-    --color-saved-set-soft: #142650;
+    --color-saved-set-soft: #1c2b40;
     --color-saved-set-fill: #1854ad;
-    --color-highlight-soft: #3a1f48;
+    --color-highlight-soft: #41262f;
     --color-highlight-strong: #ffa8a8;
     --color-due: #ff8a8a;
     --color-destructive: #ff8f8f;
     --color-success: #6fdcbc;
-    --color-success-soft: #103038;
+    --color-success-soft: #1b322c;
     --color-warning: #ffa94d;
-    --color-warning-soft: #33262c;
+    --color-warning-soft: #382b1c;
     --color-study-day-complete: #2f9e55;
 
     --color-missed: #ff8f8f;
-    --color-missed-soft: #351c33;
+    --color-missed-soft: #3c2529;
     --color-hard: #ffa94d;
-    --color-hard-soft: #33262c;
+    --color-hard-soft: #382b1c;
     --color-good: #a9e34b;
-    --color-good-soft: #1f3030;
+    --color-good-soft: #29311b;
     --color-easy: #63e6be;
-    --color-easy-soft: #103038;
+    --color-easy-soft: #1b322c;
   }
 }
 
@@ -157,8 +157,8 @@
 
   :root {
     @variant dark {
-      --color-muted: #b2badf;
-      --color-line: #5f6aa2;
+      --color-muted: #c0c0c9;
+      --color-line: #74747c;
       --color-field-edge: var(--oc-gray-6);
       --color-destructive: #fe9a99;
       --color-missed: #fe9a99;

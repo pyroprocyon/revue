@@ -52,7 +52,7 @@ describe('applyAppearance', () => {
   it('follows the device when nothing is saved', () => {
     devicePrefersDark(true);
     applyAppearance(appearanceSettings);
-    expect(shownTheme()).toEqual({ theme: 'dark', themeColor: '#070920' });
+    expect(shownTheme()).toEqual({ theme: 'dark', themeColor: '#141416' });
 
     devicePrefersDark(false);
     applyAppearance(appearanceSettings);
@@ -95,7 +95,7 @@ describe('appearance startup script', () => {
     expect(shownTheme().theme).toBe('light');
 
     devicePrefersDark(true);
-    expect(shownTheme()).toEqual({ theme: 'dark', themeColor: '#070920' });
+    expect(shownTheme()).toEqual({ theme: 'dark', themeColor: '#141416' });
 
     localStorage.setItem(storageKey, 'light');
     storageChange('another.key');
@@ -139,7 +139,7 @@ describe('saveAppearance', () => {
     });
     expect(() => saveAppearance('dark')).not.toThrow();
     expect(savedAppearance()).toBe('dark');
-    expect(shownTheme()).toEqual({ theme: 'dark', themeColor: '#070920' });
+    expect(shownTheme()).toEqual({ theme: 'dark', themeColor: '#141416' });
     devicePrefersDark(false);
     applyAppearance(appearanceSettings);
     expect(shownTheme().theme).toBe('dark');

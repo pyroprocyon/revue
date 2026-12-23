@@ -11,7 +11,7 @@ export type AppearanceSettings = {
 export const appearanceSettings: AppearanceSettings = {
   storageKey: 'revue.appearance',
   darkQuery: '(prefers-color-scheme: dark)',
-  themeColors: { light: '#ffffff', dark: '#070920' },
+  themeColors: { light: '#ffffff', dark: '#141416' },
 };
 
 /**

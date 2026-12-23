@@ -2,7 +2,7 @@
 @import './theme.css';
 @import './loading.css';
 @import './shared/ui/surface-finishes.css';
-@import './shared/ui/backdrop-rings.css';
+@import './shared/ui/backdrop-glow.css';
 @import './shared/ui/public-page.css';
 
 /* Class names in tests are samples, so they stay out of the app's style sheet. */
@@ -2014,7 +2014,7 @@
   --radius-control: 1.375rem;
   --radius-inset: 0.875rem;
 
-  /* Raised is for cards, buttons and fields. Floating is for what sits over moving content: bars, menus and dialogs. Glow is only for the home page sample card and the sign-in, create account and join card. */
+  /* Raised is for cards, buttons and fields. Floating is for what sits over moving content: bars, menus and dialogs. Glow is only for the home page sample card, the sign-in, create account and join card, and, in dark, the review card on Today. */
   --shadow-*: initial;
   --shadow-raised: 0 2px 8px color-mix(in srgb, var(--color-elevation) 9%, transparent);
   --shadow-floating: 0 4px 24px color-mix(in srgb, var(--color-elevation) 7%, transparent);
@@ -2654,7 +2654,7 @@
     --floating-control-edge: #667487;
 
     @variant dark {
-      --floating-control-edge: #8f98c4;
+      --floating-control-edge: #a0a0aa;
     }
   }
 
@@ -3077,6 +3077,15 @@
   flex-direction: column;
   gap: 1rem;
 }
+.today-review-card {
+  @variant dark {
+    box-shadow: var(--shadow-glow);
+  }
+
+  @variant plain-surfaces {
+    box-shadow: none;
+  }
+}
 .today-status:empty {
   display: none;
 }
@@ -3264,14 +3273,6 @@
   > b {
     @apply text-body font-bold;
     color: var(--color-ink);
-  }
-}
-/* A bright ring sits behind this line here, where its usual color measured 3.5:1. */
-@media (width >= 40rem) and (height < 38.75rem) {
-  .today-path-exam-text {
-    @variant dark {
-      color: var(--oc-white);
-    }
   }
 }
 @media (width < 23rem) {
