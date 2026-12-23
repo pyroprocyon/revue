@@ -91,7 +91,7 @@ export function DeckSettings({
   const deleting = deleteWrite.saving;
 
   return (
-    <fieldset className="min-w-0" aria-labelledby={headingId}>
+    <fieldset className={inSheet ? 'contents' : 'min-w-0'} aria-labelledby={headingId}>
       <fieldset className="min-w-0" disabled={archiving || renaming || deleting}>
         <SettingsPaneHeading
           id={headingId}
@@ -102,66 +102,68 @@ export function DeckSettings({
           inSheet={inSheet}
         />
       </fieldset>
-      <fieldset className="min-w-0" disabled={archiving || deleting}>
-        <SettingGroup>
-          <DeckTitleForm
-            title={titleDraft}
-            onTitleChange={onTitleDraftChange}
-            saveOnlyWhenChanged
-            prepareWrite={gateway.prepareWrite}
-            initialTitle={initialTitle}
-            saveLabel="Save name"
-            saving={renaming}
-            problem={<DeckWriteProblem state={renameWrite.state} namingDeck />}
-            onSave={(title) =>
-              void renameWrite.run(
-                () => gateway.rename(deck.id, title, initialTitle),
-                () => onChanged('Deck renamed.'),
-              )
+      <div className={inSheet ? 'dialog-scroll' : undefined}>
+        <fieldset className="min-w-0" disabled={archiving || deleting}>
+          <SettingGroup>
+            <DeckTitleForm
+              title={titleDraft}
+              onTitleChange={onTitleDraftChange}
+              saveOnlyWhenChanged
+              prepareWrite={gateway.prepareWrite}
+              initialTitle={initialTitle}
+              saveLabel="Save name"
+              saving={renaming}
+              problem={<DeckWriteProblem state={renameWrite.state} namingDeck />}
+              onSave={(title) =>
+                void renameWrite.run(
+                  () => gateway.rename(deck.id, title, initialTitle),
+                  () => onChanged('Deck renamed.'),
+                )
+              }
+            />
+          </SettingGroup>
+        </fieldset>
+        <ReviewSettings
+          collection="deck"
+          paused={deck.archived}
+          saving={archiving}
+          locked={renaming || deleting}
+          onToggle={() => onArchiveChange(!deck.archived)}
+        >
+          <DeckWriteProblem state={archiveState} />
+        </ReviewSettings>
+        <fieldset className="min-w-0" disabled={archiving || renaming}>
+          <InlineDeckDelete
+            deck={deck}
+            deleting={deleting}
+            deleteBlocked={
+              deleteWrite.state.status === 'failed' &&
+              ['stale-deck', 'not-found', 'outdated'].includes(deleteWrite.state.reason)
             }
+            problem={<DeckWriteProblem state={deleteWrite.state} />}
+            onOpen={() => {
+              deletionRequest.current ??= randomUuid();
+              gateway.prepareWrite();
+              deleteWrite.clearProblem();
+            }}
+            onDelete={(target) => {
+              const requestId = (deletionRequest.current ??= randomUuid());
+              const session = sessionSnapshot();
+              void deleteWrite
+                .run(
+                  () => {
+                    pendingDeletion.current = { key: requestId, session };
+                    return requestDeckDeletion(gateway, username, [target], requestId, session);
+                  },
+                  (deletion) => confirmDeleted(deletion, session),
+                )
+                .finally(() => {
+                  pendingDeletion.current = null;
+                });
+            }}
           />
-        </SettingGroup>
-      </fieldset>
-      <ReviewSettings
-        collection="deck"
-        paused={deck.archived}
-        saving={archiving}
-        locked={renaming || deleting}
-        onToggle={() => onArchiveChange(!deck.archived)}
-      >
-        <DeckWriteProblem state={archiveState} />
-      </ReviewSettings>
-      <fieldset className="min-w-0" disabled={archiving || renaming}>
-        <InlineDeckDelete
-          deck={deck}
-          deleting={deleting}
-          deleteBlocked={
-            deleteWrite.state.status === 'failed' &&
-            ['stale-deck', 'not-found', 'outdated'].includes(deleteWrite.state.reason)
-          }
-          problem={<DeckWriteProblem state={deleteWrite.state} />}
-          onOpen={() => {
-            deletionRequest.current ??= randomUuid();
-            gateway.prepareWrite();
-            deleteWrite.clearProblem();
-          }}
-          onDelete={(target) => {
-            const requestId = (deletionRequest.current ??= randomUuid());
-            const session = sessionSnapshot();
-            void deleteWrite
-              .run(
-                () => {
-                  pendingDeletion.current = { key: requestId, session };
-                  return requestDeckDeletion(gateway, username, [target], requestId, session);
-                },
-                (deletion) => confirmDeleted(deletion, session),
-              )
-              .finally(() => {
-                pendingDeletion.current = null;
-              });
-          }}
-        />
-      </fieldset>
+        </fieldset>
+      </div>
     </fieldset>
   );
 }

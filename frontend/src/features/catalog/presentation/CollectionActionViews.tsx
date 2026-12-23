@@ -35,7 +35,7 @@ export function CollectionActionMenu({
         onClose={onClose}
       />
       {!available && <output className="mt-1 block pl-2 text-label text-muted">{unavailableMessage}</output>}
-      {children}
+      <div className="dialog-scroll">{children}</div>
     </>
   );
 }

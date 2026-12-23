@@ -1216,7 +1216,9 @@ function PhoneCardScreen({
         onCloseGesture={back.settings}
         saving={settingsSaving}
       >
-        <div id={settingsId}>{settings}</div>
+        <div id={settingsId} className="dialog-column">
+          {settings}
+        </div>
       </DeckActionModal>
     );
   }

@@ -52,40 +52,42 @@ export default function SavedReviewerSettings({
         closeLabel="Close reviewer settings"
         onClose={onClose}
       />
-      <div className="@container/settings mt-3">
-        {!set.retired && (
-          <Link
-            className="pressable grid min-h-target grid-cols-[minmax(0,1fr)_auto] items-center gap-[min(0.625rem,10px)] rounded-control border border-saved-set/20 bg-saved-set-soft/60 px-[min(0.75rem,12px)] py-3 text-saved-set @min-[14rem]/settings:grid-cols-[auto_minmax(0,1fr)_auto]"
-            to={setPath(set.setKey)}
-            state={OPENED_FROM_LIBRARY}
-            aria-label={`Public preview: ${set.title}`}
-            aria-describedby={previewDescription}
+      <div className={inSheet ? 'dialog-scroll' : undefined}>
+        <div className="@container/settings mt-3">
+          {!set.retired && (
+            <Link
+              className="pressable grid min-h-target grid-cols-[minmax(0,1fr)_auto] items-center gap-[min(0.625rem,10px)] rounded-control border border-saved-set/20 bg-saved-set-soft/60 px-[min(0.75rem,12px)] py-3 text-saved-set @min-[14rem]/settings:grid-cols-[auto_minmax(0,1fr)_auto]"
+              to={setPath(set.setKey)}
+              state={OPENED_FROM_LIBRARY}
+              aria-label={`Public preview: ${set.title}`}
+              aria-describedby={previewDescription}
+            >
+              <span className="hidden size-[min(2.25rem,36px)] place-items-center rounded-inset bg-saved-set-soft @min-[14rem]/settings:grid">
+                <BookOpen aria-hidden="true" className="size-4" />
+              </span>
+              <LinkedRowText
+                title="Public preview"
+                description="Open the shareable page for this reviewer."
+                descriptionId={previewDescription}
+              />
+              <ChevronRight aria-hidden="true" className="size-[min(1rem,20px)]" />
+            </Link>
+          )}
+          <ReviewSettings
+            collection="reviewer"
+            paused={paused}
+            saving={pause.isPending}
+            locked={removal.state === 'removing'}
+            onToggle={() => pause.mutateAsync(!paused).catch(() => undefined)}
           >
-            <span className="hidden size-[min(2.25rem,36px)] place-items-center rounded-inset bg-saved-set-soft @min-[14rem]/settings:grid">
-              <BookOpen aria-hidden="true" className="size-4" />
-            </span>
-            <LinkedRowText
-              title="Public preview"
-              description="Open the shareable page for this reviewer."
-              descriptionId={previewDescription}
-            />
-            <ChevronRight aria-hidden="true" className="size-[min(1rem,20px)]" />
-          </Link>
-        )}
-        <ReviewSettings
-          collection="reviewer"
-          paused={paused}
-          saving={pause.isPending}
-          locked={removal.state === 'removing'}
-          onToggle={() => pause.mutateAsync(!paused).catch(() => undefined)}
-        >
-          {pause.error && <ProblemMessage>{setReviewPauseProblem(pause.error)}</ProblemMessage>}
-        </ReviewSettings>
-        <SettingGroup>
-          <fieldset disabled={pause.isPending} className="min-w-0">
-            <RemoveSetAction action={removal} />
-          </fieldset>
-        </SettingGroup>
+            {pause.error && <ProblemMessage>{setReviewPauseProblem(pause.error)}</ProblemMessage>}
+          </ReviewSettings>
+          <SettingGroup>
+            <fieldset disabled={pause.isPending} className="min-w-0">
+              <RemoveSetAction action={removal} />
+            </fieldset>
+          </SettingGroup>
+        </div>
       </div>
     </>
   );

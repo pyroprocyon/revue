@@ -97,7 +97,9 @@ export function LibraryActionsMenu({
             closeLabel="Close Library actions"
             onClose={close}
           />
-          <ActionGroup>{rows}</ActionGroup>
+          <div className="dialog-scroll">
+            <ActionGroup>{rows}</ActionGroup>
+          </div>
         </DeckActionModal>
       )}
     </div>

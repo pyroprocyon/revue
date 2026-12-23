@@ -328,13 +328,14 @@ describe('the exam list', () => {
     expect(rowNames(list)).toEqual(['Chemistry quiz 0', 'Physics quiz 1', 'Chemistry quiz 2']);
     expect(list.queryByRole('searchbox')).toBeNull();
 
-    screen.getByRole('dialog', { name: 'Quizzes and exams' }).scrollTop = 300;
+    const listArea = () => screen.getByRole('dialog').querySelector('.exam-list-scroll')!;
+    listArea().scrollTop = 300;
     fireEvent.click(list.getByRole('button', { name: 'Add a quiz or exam' }));
     const form = within(await screen.findByRole('dialog', { name: 'New quiz or exam' }));
     fireEvent.click(form.getByRole('button', { name: 'Close' }));
     list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
     expect(list.getByRole('button', { name: 'Past 3' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('dialog', { name: 'Quizzes and exams' }).scrollTop).toBe(300);
+    expect(listArea().scrollTop).toBe(300);
   });
 
   it('searches every test, and keeps the search after a test is opened', async () => {

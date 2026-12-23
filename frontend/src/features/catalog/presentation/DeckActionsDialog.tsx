@@ -317,7 +317,7 @@ export function DeckActionsDialog({
               </div>
             </>
           ) : (
-            <>
+            <div className="dialog-scroll">
               {renameChanged && (
                 <output className="mb-3 block text-label text-muted">
                   {latestDeck
@@ -342,7 +342,7 @@ export function DeckActionsDialog({
                 onCancel={backToStart}
               />
               {checkProblem}
-            </>
+            </div>
           )}
         </>
       )}

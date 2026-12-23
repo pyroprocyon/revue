@@ -104,7 +104,7 @@ export function ExamResultSheet({
         closing={!writing}
         onClose={onClose}
       />
-      <div aria-busy={pausing.isPending} {...tapGuard}>
+      <div aria-busy={pausing.isPending} className="dialog-scroll" {...tapGuard}>
         <p className={`text-label font-semibold ${exam.result ? 'mb-2' : 'mb-1'}`}>How did it go?</p>
         <div className="grid gap-3">
           <ExamFeelQuestion

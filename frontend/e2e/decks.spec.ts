@@ -813,7 +813,7 @@ test.describe('phone deck rename', () => {
     const reviews = settings.getByRole('switch', { name: 'Reviews' });
     await expect(reviews).toBeVisible();
     await waitForSheetToSettle(settings);
-    await expect(settings).not.toHaveAttribute('data-sheet-drag');
+    const close = settings.getByRole('button', { name: 'Close deck settings' });
     if (browserName === 'chromium') {
       const touch = await page.context().newCDPSession(page);
       const finger = (y: number) => [{ x: 284, y }];
@@ -822,7 +822,11 @@ test.describe('phone deck rename', () => {
         await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: finger(y) });
       }
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await expect.poll(() => settings.evaluate((sheet) => sheet.scrollTop)).toBeGreaterThan(40);
+      await expect
+        .poll(() => settings.locator('.dialog-scroll').evaluate((area) => area.scrollTop))
+        .toBeGreaterThan(40);
+      expect(await settings.evaluate((sheet) => sheet.scrollTop)).toBe(0);
+      await expect(close).toBeInViewport({ ratio: 1 });
     }
 
     await page.setViewportSize({ width: 390, height: 763 });

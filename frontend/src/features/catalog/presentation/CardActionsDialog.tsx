@@ -257,7 +257,7 @@ function CardActionsDialog({
             <DeckActionCloseButton label="Close card actions" onClose={onClose} />
           </div>
           {menuCard && (
-            <>
+            <div className="dialog-scroll">
               <ActionGroup>
                 <ActionRow icon={Pencil} label="Edit card" onClick={() => onEdit(menuCard.id)} />
                 <ActionRow icon={SquareCheck} label="Select more" onClick={() => setView('select')} />
@@ -270,7 +270,7 @@ function CardActionsDialog({
                   onClick={() => onRemove([menuCard.id])}
                 />
               </ActionGroup>
-            </>
+            </div>
           )}
         </>
       )}
@@ -428,7 +428,7 @@ function CardDeletionProblem({
   }
   if (checkState !== 'idle') {
     return (
-      <div className="mb-3">
+      <div className="mt-3">
         <output className="block">
           <InlineWarning>{deletionStatus[checkState]}</InlineWarning>
         </output>
@@ -449,7 +449,7 @@ function CardDeletionProblem({
   }
   if (state?.status === 'failed' && state.reason === 'stale-card') {
     return (
-      <ProblemMessage className="mb-3">
+      <ProblemMessage className="mt-3">
         A selected card changed. Close this dialog and check the cards before deleting.
       </ProblemMessage>
     );

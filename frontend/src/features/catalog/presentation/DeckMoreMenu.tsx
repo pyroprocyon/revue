@@ -60,33 +60,35 @@ export function DeckMoreMenu({
             closeLabel="Close more actions"
             onClose={close}
           />
-          <ActionGroup>
-            {onFocusPractice && (
+          <div className="dialog-scroll">
+            <ActionGroup>
+              {onFocusPractice && (
+                <ActionRow
+                  icon={Target}
+                  label="Focus practice"
+                  hint="Practice only. Your schedule won’t change."
+                  opensDialog
+                  onClick={() => closeThen(onFocusPractice)}
+                />
+              )}
+              {onSelectCards && (
+                <ActionRow
+                  icon={SquareCheckBig}
+                  label="Select cards"
+                  hint="Delete several at once"
+                  opensDialog
+                  onClick={() => closeThen(onSelectCards)}
+                />
+              )}
               <ActionRow
-                icon={Target}
-                label="Focus practice"
-                hint="Practice only. Your schedule won’t change."
+                icon={SlidersHorizontal}
+                label="Deck settings"
+                hint="Name, reviews and delete"
                 opensDialog
-                onClick={() => closeThen(onFocusPractice)}
+                onClick={() => closeThen(onOpenSettings)}
               />
-            )}
-            {onSelectCards && (
-              <ActionRow
-                icon={SquareCheckBig}
-                label="Select cards"
-                hint="Delete several at once"
-                opensDialog
-                onClick={() => closeThen(onSelectCards)}
-              />
-            )}
-            <ActionRow
-              icon={SlidersHorizontal}
-              label="Deck settings"
-              hint="Name, reviews and delete"
-              opensDialog
-              onClick={() => closeThen(onOpenSettings)}
-            />
-          </ActionGroup>
+            </ActionGroup>
+          </div>
         </DeckActionModal>
       )}
     </>

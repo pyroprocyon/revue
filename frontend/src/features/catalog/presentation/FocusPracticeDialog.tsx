@@ -120,7 +120,6 @@ export default function FocusPracticeDialog({
       ) : (
         <BulkSelectionLayout
           {...layout}
-          toolsAboveList
           description={
             <p className="mb-3 text-label text-muted">
               Revue picked cards you missed or found hard. Practice won’t change your schedule.
@@ -198,7 +197,6 @@ function ChooseCards({
   return (
     <BulkSelectionLayout
       {...layout}
-      toolsAboveList
       description={
         <>
           <p className="mb-3 text-label text-muted">

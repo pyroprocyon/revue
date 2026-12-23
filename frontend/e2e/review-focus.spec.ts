@@ -879,9 +879,10 @@ test('Card details stays on the answer face and opens the combined details modal
         'color',
         'rgb(24, 100, 171)',
       );
-      await detailsDialog.evaluate((element) => {
-        element.scrollTop = element.scrollHeight;
-      });
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('End');
+      await expect(detailsDialog.getByRole('link', { name: 'Biology notes' })).toBeInViewport({ ratio: 1 });
+      expect(await detailsDialog.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
       await expect(detailsDialog.getByRole('button', { name: 'Close card details' })).toBeInViewport({ ratio: 1 });
       expect(await cardFrame.evaluate((element) => element.clientHeight)).toBe(Math.round(frame.height));
       await detailsDialog.getByRole('button', { name: 'Close card details' }).press('Enter');

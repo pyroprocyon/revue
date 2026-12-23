@@ -444,3 +444,18 @@ export async function revealAndCheckTapsOnMissed(page: Page) {
     return { beforeFadeEnds, afterFadeEnds: tapReaches() };
   }, RATINGS_FADE_MS);
 }
+
+export async function swipe(page: Page, on: Locator, distance: number) {
+  const box = (await on.boundingBox())!;
+  const at = (moved: number) => [{ x: box.x + 40, y: box.y + box.height / 2 + moved }];
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+  for (let step = 1; step <= 6; step++)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at((distance * step) / 6) });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await touch.detach();
+}
+
+export async function expectSheetToSettle(sheet: Locator) {
+  await expect.poll(() => sheet.evaluate((dialog) => dialog.getAnimations({ subtree: true }).length)).toBe(0);
+}

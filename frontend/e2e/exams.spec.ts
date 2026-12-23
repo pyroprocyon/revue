@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
-import { expect, PASSWORD, registrationHeaders, test, waitForCardTurn } from './fixtures';
+import { expect, expectSheetToSettle, PASSWORD, registrationHeaders, swipe, test, waitForCardTurn } from './fixtures';
 
 type Learner = { headers: Record<string, string>; today: string };
 
@@ -49,6 +49,11 @@ async function expectLastDeckAboveDone(page: Page, title: string) {
     const actions = (await picker.locator('.pinned-sheet-actions').boundingBox())!;
     expect(deck.y + deck.height).toBeLessThanOrEqual(actions.y);
   }).toPass();
+}
+
+async function expectToFit(sheet: Locator) {
+  for (const part of [sheet, sheet.locator('.dialog-scroll')])
+    expect(await part.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
 }
 
 function examOnPath(page: Page) {
@@ -302,6 +307,44 @@ test.describe('phone exam result', () => {
     await expect(page.getByText('Thank you for telling us. We’re with you for the next one.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Badly' })).toHaveAttribute('aria-pressed', 'true');
     expect(answers).toEqual([{ feel: 'BADLY' }]);
+  });
+
+  test('a swipe moves only the decks to pause, and a drag on the title or in a short menu closes the sheet', async ({
+    page,
+    pilot,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    const learner = await registerLearner(page, pilot.origin);
+    const covers: string[] = [];
+    for (const title of ['Algebra', 'Biology', 'Chemistry', 'Drama', 'Economics', 'Geometry'])
+      covers.push(`deck-${await addDeck(page, learner, title, 1)}`);
+    const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+      headers: learner.headers,
+      data: { name: 'Midterm', date: learner.today, type: 'EXAM', covers },
+    });
+    await expect(saved).toBeOK();
+    pilot.moveExamBack(learner.headers['X-Revue-Learner'], 1);
+    await page.goto('/today');
+    for (const name of ['Yes', 'Not well', 'Choose decks']) await page.getByRole('button', { name }).press('Enter');
+
+    const sheet = page.getByRole('dialog', { name: 'Pause decks' });
+    const title = sheet.getByRole('heading', { name: 'Pause decks' });
+    await expect(sheet.getByText('Select all 6 decks')).toBeVisible();
+    await expectSheetToSettle(sheet);
+    const titleTop = (await title.boundingBox())!.y;
+    await swipe(page, sheet.getByText('Drama'), -200);
+    await expect(sheet.getByText('Geometry')).toBeInViewport({ ratio: 1 });
+    expect((await title.boundingBox())!.y).toBe(titleTop);
+    expect(await sheet.evaluate((dialog) => dialog.scrollHeight - dialog.clientHeight)).toBe(0);
+    await swipe(page, title, 400);
+    await expect(sheet).toHaveCount(0);
+
+    await page.goto('/library');
+    await page.getByRole('button', { name: 'Library actions' }).tap();
+    const menu = page.getByRole('dialog', { name: 'Library' });
+    await expectSheetToSettle(menu);
+    await swipe(page, menu.getByRole('link', { name: 'Recently deleted' }), 200);
+    await expect(menu).toHaveCount(0);
   });
 });
 
@@ -620,7 +663,7 @@ test('an exam covering one of three decks is edited on an iPhone 12 without scro
     .click();
   const edit = page.getByRole('dialog', { name: 'Edit exam' });
   await expect(edit.getByRole('button', { name: 'Save changes' })).toBeVisible();
-  expect(await edit.evaluate((sheet) => sheet.scrollHeight - sheet.clientHeight)).toBe(0);
+  await expectToFit(edit);
   await edit.getByRole('button', { name: '1 deck Cell Biology' }).click();
   const picker = page.getByRole('dialog', { name: 'Choose decks' });
   const list = picker.locator('.deck-choices');
@@ -650,7 +693,7 @@ test('a learner with many decks chooses them in their own step, where only the l
   await form.getByLabel('Date').fill(daysAfter(learner.today, 9));
   await form.getByText('Exam', { exact: true }).click();
   await expect(form.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
-  expect(await form.evaluate((sheet) => sheet.scrollHeight - sheet.clientHeight)).toBe(0);
+  await expectToFit(form);
 
   await form.getByRole('button', { name: 'Choose decks' }).press('Enter');
   const picker = page.getByRole('dialog', { name: 'Choose decks' });
@@ -815,8 +858,6 @@ test.describe('on a touch screen', () => {
       .tap();
     const edit = page.getByRole('dialog', { name: 'Edit exam' });
     await edit.getByLabel('Name').fill('Biology finals');
-    const settled = (sheet: Locator) =>
-      expect.poll(() => sheet.evaluate((dialog) => dialog.getAnimations({ subtree: true }).length)).toBe(0);
     const doubleTapRightSide = async (button: Locator, nextControl: string) => {
       const box = (await button.boundingBox())!;
       const finger = { x: box.x + box.width * 0.88, y: box.y + box.height / 2 };
@@ -828,14 +869,14 @@ test.describe('on a touch screen', () => {
       await page.touchscreen.tap(finger.x, finger.y);
     };
 
-    await settled(edit);
+    await expectSheetToSettle(edit);
     await doubleTapRightSide(edit.getByRole('button', { name: /^3 decks/ }), 'label');
     const picker = page.getByRole('dialog', { name: 'Choose decks' });
-    await settled(picker);
+    await expectSheetToSettle(picker);
     await expect(picker.getByRole('checkbox', { checked: true })).toHaveCount(3);
 
     await doubleTapRightSide(picker.getByRole('button', { name: 'Done' }), '[type=submit]');
-    await settled(edit);
+    await expectSheetToSettle(edit);
     const save = edit.getByRole('button', { name: 'Save changes' });
     await expect(save).toBeVisible();
     await expect(save).not.toHaveAttribute('aria-disabled', 'true');

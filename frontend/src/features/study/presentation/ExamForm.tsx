@@ -146,33 +146,35 @@ export function ExamForm({
       saving={writing}
     >
       <ExamSheetHeading id={headingId} title={title} closing={!writing} onClose={onClose} />
-      <form className="grid min-w-0 gap-4 sm:gap-5" aria-busy={writing} onSubmit={submit}>
-        <TextField
-          label="Name"
-          placeholder="Biology midterm"
-          value={draft.name}
-          onChange={(name) => change({ name })}
-          maxLength={EXAM_NAME_MAX_LENGTH}
-          readOnly={writing}
-        />
-        <ExamDateField
-          date={draft.date}
-          earliest={overview.today}
-          latest={overview.latestDate}
-          problem={draft.date !== '' && !dateAllowed}
-          removesResult={Boolean(saved?.result) && draft.date !== saved?.date}
-          readOnly={writing}
-          onChange={(date) => change({ date })}
-        />
-        <ExamTypeField type={draft.type} onChange={(type) => change({ type })} />
-        <CoveredDecksField
-          choices={choices}
-          covers={covers}
-          lostAll={saved?.covers.length === 0}
-          chooseButton={chooseButton}
-          onChoose={writing ? undefined : () => setStep('decks')}
-        />
-        <div className="pinned-sheet-actions grid min-w-0 gap-4 sm:gap-5">
+      <form className="dialog-column" aria-busy={writing} onSubmit={submit}>
+        <div className="dialog-scroll grid gap-4 sm:gap-5">
+          <TextField
+            label="Name"
+            placeholder="Biology midterm"
+            value={draft.name}
+            onChange={(name) => change({ name })}
+            maxLength={EXAM_NAME_MAX_LENGTH}
+            readOnly={writing}
+          />
+          <ExamDateField
+            date={draft.date}
+            earliest={overview.today}
+            latest={overview.latestDate}
+            problem={draft.date !== '' && !dateAllowed}
+            removesResult={Boolean(saved?.result) && draft.date !== saved?.date}
+            readOnly={writing}
+            onChange={(date) => change({ date })}
+          />
+          <ExamTypeField type={draft.type} onChange={(type) => change({ type })} />
+          <CoveredDecksField
+            choices={choices}
+            covers={covers}
+            lostAll={saved?.covers.length === 0}
+            chooseButton={chooseButton}
+            onChoose={writing ? undefined : () => setStep('decks')}
+          />
+        </div>
+        <div className="pinned-sheet-actions grid min-w-0 gap-4 sm:mt-1 sm:gap-5">
           {save.error && changed && <ProblemMessage>{saveProblem(save.error, overview)}</ProblemMessage>}
           <ExamFormButtons
             editing={saved !== undefined}

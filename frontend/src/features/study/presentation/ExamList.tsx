@@ -25,8 +25,6 @@ export type ExamListView = Readonly<{
 
 /** The same limit as Choose decks: a search and months help once the tests no longer fit a phone screen. */
 const MAX_WITHOUT_SEARCH = 6;
-/** A list this short fits, so the whole sheet stays free to be dragged down to close it. */
-const MAX_WITHOUT_OWN_SCROLL = 3;
 const searchLabel = 'Search quizzes and exams';
 const switchChoice = `pressable flex-wrap ${segmentedOption}`;
 
@@ -72,11 +70,10 @@ export function ExamList({
   const typed = search?.text.trim() ?? '';
   const hasBoth = upcoming.length > 0 && past.length > 0;
   const fillsSheet = searching || shown.length > MAX_WITHOUT_SEARCH;
-  const hasOwnScroll = searching || shown.length > MAX_WITHOUT_OWN_SCROLL;
 
   // DeckActionModal is a child, so its own layout effect has already opened the sheet and focused Close or Cancel.
   useLayoutEffect(() => {
-    const area = scrollingPart(listArea);
+    const area = listArea.current;
     if (!area) return;
     if (returnTo) {
       area.scrollTop = returnTo.scrollTop;
@@ -98,7 +95,7 @@ export function ExamList({
   // A shorter list can move back to its top without a scroll event.
   useLayoutEffect(markScrolled);
 
-  const scrollTop = () => scrollingPart(listArea)?.scrollTop ?? 0;
+  const scrollTop = () => listArea.current?.scrollTop ?? 0;
 
   function openExam(exam: Exam) {
     onOpen(exam, { ...view, returnTo: { scrollTop: scrollTop(), focusOn: { examId: exam.id } } });
@@ -111,8 +108,7 @@ export function ExamList({
   function changeSearch(text: string) {
     if (!search) return;
     onViewChange({ ...view, search: { ...search, text } });
-    const area = scrollingPart(listArea);
-    if (area) area.scrollTop = 0;
+    if (listArea.current) listArea.current.scrollTop = 0;
   }
 
   function cancelSearch() {
@@ -151,7 +147,7 @@ export function ExamList({
       )}
       <div
         ref={listArea}
-        className={`exam-list ${hasOwnScroll ? 'exam-list-scroll' : ''}`}
+        className="exam-list exam-list-scroll"
         data-fills-sheet={fillsSheet || undefined}
         onScroll={markScrolled}
       >
@@ -194,11 +190,6 @@ export function ExamList({
       </div>
     </DeckActionModal>
   );
-}
-
-/** A long list scrolls under the title. A short one scrolls with the whole sheet when large text makes it too tall. */
-function scrollingPart(listArea: RefObject<HTMLElement | null>) {
-  return listArea.current?.closest<HTMLElement>('.exam-list-scroll, dialog');
 }
 
 function findRow(area: HTMLElement, examId: string | undefined) {

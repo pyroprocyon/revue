@@ -487,17 +487,19 @@ function DeckAddMenu({
       {menuOpen && (
         <DeckActionModal headingId={headingId} view="menu" onBack={close} onCloseGesture={close}>
           <DeckActionMenuHeading headingId={headingId} title="Add cards" closeLabel="Close add cards" onClose={close} />
-          <ActionGroup>
-            <ActionRow
-              icon={Plus}
-              label="Add card"
-              onClick={() => {
-                setMenuOpen(false);
-                onAdd();
-              }}
-            />
-            <ActionRowLink icon={ClipboardPaste} label="Paste cards" to={pasteCardsPath(deckId)} />
-          </ActionGroup>
+          <div className="dialog-scroll">
+            <ActionGroup>
+              <ActionRow
+                icon={Plus}
+                label="Add card"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onAdd();
+                }}
+              />
+              <ActionRowLink icon={ClipboardPaste} label="Paste cards" to={pasteCardsPath(deckId)} />
+            </ActionGroup>
+          </div>
         </DeckActionModal>
       )}
     </>

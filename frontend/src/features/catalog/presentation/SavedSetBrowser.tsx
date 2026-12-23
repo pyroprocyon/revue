@@ -245,7 +245,7 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
           onCloseGesture={settings.close}
           saving={pause.isPending || removal.state === 'removing'}
         >
-          <div id={settings.control.id}>
+          <div id={settings.control.id} className="dialog-column">
             <Suspense
               fallback={
                 <>
