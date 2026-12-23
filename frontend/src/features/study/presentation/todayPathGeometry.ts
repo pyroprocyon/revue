@@ -7,8 +7,6 @@ export type PathSpace = {
   gutter: number;
   examHeight: number;
   examTextWidth: number;
-  studiedWidth: number;
-  studiedHeight: number;
   captionWidth: number;
   captionHeight: number;
 };
@@ -18,6 +16,8 @@ export type PathDay = { date: string; studied: boolean };
 export type PathContent = {
   layout: PathLayout;
   shortScreen: boolean;
+  /** A tablet or a desktop window with room for the bigger circle, flag and words. */
+  roomy: boolean;
   days: readonly PathDay[];
   cardsAreDue: boolean;
   hasDestination: boolean;
@@ -27,18 +27,22 @@ export type PathContent = {
 type Point = { x: number; y: number };
 
 const layouts = {
-  phone: { pastDays: 3, lastGap: 1, todayAt: 0.54, examDayAt: 0.78 },
+  phone: { pastDays: 3, lastGap: 1, todayAt: 0.54, examDayAt: 0.73 },
   tablet: { pastDays: 5, lastGap: 0.5, todayAt: 0.54, examDayAt: 0.84 },
   desktop: { pastDays: 6, lastGap: 0.35, todayAt: 0.46, examDayAt: 0.84 },
 } as const;
-const fullSize = { marker: 64, flag: 40, startAt: 0.24, labelGap: 8, captionGap: 9, drop: 70, foot: 36 };
-const shortSize = { marker: 56, flag: 36, startAt: 0.5, labelGap: 3, captionGap: 6, drop: 58, foot: 30 };
+const phoneSize = { marker: 64, flag: 40, day: 1, startAt: 0.24, labelGap: 16, captionGap: 9, drop: 70, foot: 36 };
+const wideSize = { marker: 92, flag: 56, day: 1.4, startAt: 0.24, labelGap: 16, captionGap: 12, drop: 96, foot: 44 };
+const shortSize = { marker: 56, flag: 36, day: 1, startAt: 0.5, labelGap: 8, captionGap: 6, drop: 58, foot: 30 };
 const SHORT_DROP_WITH_NOTHING_DUE = 44;
+
+/** Where the far and the middle hills start and dip, as shares of the height. Higher hills fill the space beside the label. */
+const phoneHills = { far: [0.7, 0.4, 0.44], middle: [0.66, 0.4, 0.66] } as const;
+const wideHills = { far: [0.42, 0.1, 0.42], middle: [0.6, 0.3, 0.68] } as const;
 
 const LOW_SCENE_PX = 230;
 const LAST_WEEK_DAYS = 7;
 const SMALLEST_DAY_DOT_GAP_PX = 14;
-const PAST_DAY_REACH_PX = 14;
 const LABEL_GAP_PX = 8;
 const BADGE_REACH_PX = 4;
 
@@ -53,10 +57,12 @@ export function pathGeometry(space: PathSpace, content: PathContent) {
 
 function drawPath(
   space: PathSpace,
-  { layout, shortScreen, days, cardsAreDue, hasDestination, daysLeft }: PathContent,
+  { layout, shortScreen, roomy, days, cardsAreDue, hasDestination, daysLeft }: PathContent,
   pushedDown: number,
 ) {
-  const sizes = { ...layouts[layout], ...(shortScreen ? shortSize : fullSize) };
+  const usualSize = roomy ? wideSize : phoneSize;
+  const sizes = { ...layouts[layout], ...(shortScreen ? shortSize : usualSize) };
+  const hillShares = roomy ? wideHills : phoneHills;
   const { width, gutter } = space;
   const markerRadius = sizes.marker / 2;
   const flagRadius = sizes.flag / 2;
@@ -76,8 +82,6 @@ function drawPath(
   const shareAt = (x: number) => (x - left) / (right - left);
 
   const isExamDay = daysLeft === 0;
-  const countdownLeads = daysLeft !== null;
-  const examEdge = gutter - 8;
   const hasStudied = days.length > 0;
   const usualToday = hasStudied || !hasDestination ? sizes.todayAt : sizes.startAt;
   const daysIntoLastWeek = daysLeft === null ? 0 : Math.max(0, LAST_WEEK_DAYS - daysLeft);
@@ -90,7 +94,6 @@ function drawPath(
     ...pointAt((today * index) / (past.length + sizes.lastGap)),
   }));
 
-  const studied = studiedLabel();
   const caption = captionPlace();
   const height = Math.max(space.height, bottom + sizes.foot, caption.y + space.captionHeight);
 
@@ -99,9 +102,10 @@ function drawPath(
     labelOverlap: examBottom > 0 ? examBottom - highestBelowExam() : 0,
     markerSize: sizes.marker,
     flagSize: sizes.flag,
+    dayScale: sizes.day,
     hills: {
-      far: hill(height * 0.7, height * 0.4, height * 0.44, Math.max(height * 0.12, top - height * 0.26)),
-      middle: hill(height * 0.66, height * 0.4, height * 0.66, top + height * 0.18),
+      far: hill(hillShares.far, Math.max(height * 0.12, top - height * 0.26)),
+      middle: hill(hillShares.middle, top + height * 0.18),
       near: `M0 ${bottom}L${curve(0, 1)}L${width} ${top}V${height}H0Z`,
     },
     walked: walkedLine(),
@@ -110,19 +114,16 @@ function drawPath(
     dayDots: dotsForDaysBetween(),
     marker,
     caption,
-    studied,
     flag: hasDestination ? pointAt(1) : null,
     exam: {
-      countdownLeads,
       hasRoomForNames: layout !== 'phone' && !shortScreen,
-      place: { top: 0, [countdownLeads ? 'left' : 'right']: examEdge },
+      place: { top: 0, right: gutter - 8 },
       reach: top + flagRadius,
-      flagFromExam: { x: right - examEdge, y: top },
     },
   };
 
-  function hill(start: number, rise: number, dip: number, finish: number) {
-    return `M0 ${start}C${width * 0.25} ${rise} ${width * 0.5} ${dip} ${width} ${finish}V${height}H0Z`;
+  function hill([start, rise, dip]: readonly [number, number, number], finish: number) {
+    return `M0 ${height * start}C${width * 0.25} ${height * rise} ${width * 0.5} ${height * dip} ${width} ${finish}V${height}H0Z`;
   }
 
   /** `yAt` is a cubic in `share` and `xAt` is linear, so one Bézier segment draws any part of the curve exactly. */
@@ -168,24 +169,8 @@ function drawPath(
   }
 
   function highestBelowExam() {
-    const labelsShareWidth =
-      countdownLeads || gutter + space.studiedWidth + LABEL_GAP_PX > width - gutter - space.examTextWidth;
-    const markerReach = markerRadius + BADGE_REACH_PX;
-    const markerIsUnderExam = countdownLeads && marker.x - markerReach < gutter + space.examTextWidth;
-    return Math.min(
-      hasStudied && labelsShareWidth ? studied.top : Infinity,
-      markerIsUnderExam ? marker.y - markerReach : Infinity,
-    );
-  }
-
-  function studiedLabel() {
-    const labelEnd = gutter + space.studiedWidth;
-    const lineUnderEnd = yAt(Math.min(today, Math.max(0, shareAt(labelEnd + 4)))) - 5;
-    const daysUnder = pastDays.filter((day) => day.x - PAST_DAY_REACH_PX < labelEnd).map((day) => day.y - 16);
-    return {
-      left: gutter,
-      top: Math.min(lineUnderEnd, ...daysUnder) - space.studiedHeight,
-      maxWidth: marker.x - markerRadius - 10 - gutter,
-    };
+    const markerReach = markerRadius + BADGE_REACH_PX + sizes.labelGap / 2;
+    const markerIsUnderExam = marker.x + markerReach > width - gutter - space.examTextWidth;
+    return markerIsUnderExam ? marker.y - markerReach : Infinity;
   }
 }

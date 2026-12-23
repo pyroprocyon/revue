@@ -91,7 +91,20 @@ function useTodayRead(
   });
 }
 
-function sessionExpired(error: Error | null) {
+export function useAces() {
+  const { username } = useOutletContext<{ username: string }>();
+  const gateway = useReviewGateway();
+  return useQuery({
+    queryKey: reviewKeys.aces(username),
+    queryFn: ({ signal }) => gateway.aces(username, signal),
+    retry: false,
+    networkMode: 'always',
+    refetchOnMount: 'always',
+    refetchInterval: untilNextStudyDay,
+  });
+}
+
+export function sessionExpired(error: Error | null) {
   return error instanceof ReviewFailure && error.kind === 'signed-out';
 }
 

@@ -4,6 +4,7 @@ import { pausedReviewKey } from '../navigation/learnerBrowserData';
 import { LAST_LEARNER_KEY, SESSION_REVISION_KEY, SIGNED_IN_HINT_KEY } from '../navigation/signedInHint';
 import {
   ACCOUNT_PROFILE_PATH,
+  ACES_READ_PATH,
   DECK_LIST_PATH,
   EXAMS_PATH,
   LEARNER_HEADER,
@@ -49,6 +50,8 @@ function startAccountReads() {
       savedSetLimit: 50,
       todayPath: '/today',
       examsPath: EXAMS_PATH,
+      acesPath: '/you',
+      acesReadPath: ACES_READ_PATH,
       reviewPattern: '^/review/([^/]+)$',
       startPattern: '^/review/([^/]+)/start$',
     },
@@ -196,6 +199,15 @@ describe('startup reads', () => {
     expect(fetcher.mock.calls.map(([url, init]) => [url, init.headers])).toEqual(
       [ACCOUNT_PROFILE_PATH, ...collectionReads, studyQueuePath(undefined, true)].map((url) => [url, undefined]),
     );
+  });
+
+  it('sends the Aces read before the account answers', () => {
+    history.replaceState(null, '', '/you');
+    localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+    const { fetcher } = stubFetch();
+    startAccountReads();
+
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([ACCOUNT_PROFILE_PATH, ACES_READ_PATH]);
   });
 
   it.each([

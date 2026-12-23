@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import {
   test,
@@ -6,6 +6,7 @@ import {
   signOut,
   PASSWORD,
   PILOT_INVITE_CODE,
+  openAccount,
   openSignup,
   skipRecoveryEmail,
   lowercaseOffsetBelowMiddle,
@@ -26,7 +27,7 @@ async function register(page: Page, name: string) {
   if (result.ok()) await skipRecoveryEmail(page);
   if (result.ok() && !returnTo) {
     await expect(page).toHaveURL(/\/today$/);
-    await page.getByRole('link', { name: 'Account', exact: true }).click();
+    await openAccount(page);
   }
   return result;
 }
@@ -62,7 +63,7 @@ async function signIn(page: Page, name: string, password = PASSWORD) {
   const result = await response;
   if (result.ok() && !returnTo) {
     await expect(page).toHaveURL(/\/today$/);
-    await page.getByRole('link', { name: 'Account', exact: true }).click();
+    await openAccount(page);
   }
   return result;
 }
@@ -143,7 +144,7 @@ test('a learner registers with eight characters, reloads, signs out and signs ba
   await expect(page.getByRole('heading', { name: 'Library', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Today', exact: true }).click();
   await expect(page).toHaveURL(/\/today$/);
-  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  await openAccount(page);
   await expect(page.getByText(name, { exact: true })).toBeVisible();
   expect((await context.cookies()).find((cookie) => cookie.name === 'SESSION')?.value).toBe(firstSession?.value);
   await page.reload();
@@ -285,7 +286,7 @@ test('a learner asks to delete their account, keeps it, asks again and misses th
   await expect(page).toHaveURL(/\/today$/);
   await expect(page.getByText('You kept your account')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  await openAccount(page);
   await askToDelete(page);
   await page.getByRole('link', { name: 'Sign in', exact: true }).click();
   await signIn(page, name);
@@ -368,6 +369,7 @@ test('a learner changes their password, stays signed in here and signs out every
   await expect(row).toHaveAccessibleDescription('');
   await signOut(page);
   expect((await signIn(page, name)).status()).toBe(401);
+  await expect(page.locator('#account-error')).toBeFocused();
   await signIn(page, name, newPassword);
   await expect(page.getByText(name, { exact: true })).toBeVisible();
 });
@@ -593,11 +595,12 @@ test.describe('workspace touch navigation', () => {
     const tabs = page.locator('nav[aria-label="Your workspace"]');
     try {
       await page.goto('/library');
-      await tabs.locator('a[href="/account"]').tap();
-      await expect(page).toHaveURL('/account');
-      await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+      await tabs.locator('a[href="/you"]').tap();
+      await expect(page).toHaveURL('/you');
+      const title = page.getByRole('heading', { name: 'You', exact: true });
+      await expect(title).toHaveCount(0);
       release();
-      await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+      await expect(title).toBeVisible();
       expect(checks).toBe(1);
       await page.goto('/library#my-decks-heading');
       await expect(page.getByRole('heading', { name: 'Library', exact: true })).toBeVisible();
@@ -649,6 +652,55 @@ test.describe('settings rows on a phone', () => {
     await expect(keep).toBeInViewport({ ratio: 1 });
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(scrollAtTap);
     expect(await highestScroll.evaluate(({ y }) => y)).toBe(scrollAtTap);
+  });
+});
+
+test.describe('the pinned title on Account', () => {
+  test.use({ hasTouch: true });
+
+  test('never covers the field being typed in, or pushes the form buttons under the tab bar', async ({ page }) => {
+    await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+    await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'typing_learner' } }));
+    await page.route('**/api/v1/me/study-settings', (route) => route.fulfill({ json: { dailyNewCardLimit: 10 } }));
+    await page.route('**/api/v1/me/password', (route) => route.fulfill({ status: 503 }));
+    const header = page.locator('.workspace-page-header');
+    const current = page.getByLabel('Current password', { exact: true });
+    const isOnTop = (target: Locator) =>
+      target.evaluate((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return [y + 1, y + height - 1].every((edge) =>
+          element.contains(document.elementFromPoint(x + width / 2, edge)),
+        );
+      });
+
+    for (const [width, height, keyboard] of [
+      [1133, 700, 400],
+      [1376, 988, 480],
+    ]) {
+      const context = `${width} x ${height}`;
+      await page.setViewportSize({ width, height });
+      await page.goto('/account');
+      await expect(header, context).toHaveCSS('position', 'sticky');
+      await page.getByRole('button', { name: 'Password', exact: true }).tap();
+      await current.tap();
+      await page.evaluate((visibleHeight) => {
+        const viewport = window.visualViewport!;
+        Object.defineProperty(viewport, 'height', { configurable: true, value: visibleHeight });
+        viewport.dispatchEvent(new Event('resize'));
+      }, height - keyboard);
+      await expect(header, context).not.toHaveCSS('position', 'sticky');
+      await expect.poll(() => isOnTop(current), context).toBe(true);
+    }
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/account');
+    await page.getByRole('button', { name: 'Password', exact: true }).tap();
+    await current.fill(PASSWORD);
+    await page.getByLabel('New password', { exact: true }).fill('kape at tsokolate');
+    const change = page.getByRole('button', { name: 'Change', exact: true });
+    await change.click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect.poll(() => isOnTop(change)).toBe(true);
   });
 });
 
@@ -893,7 +945,8 @@ test('a signed-in learner can visit public pages and complete an unsaved trial',
   await page.getByRole('link', { name: 'Go to Today' }).click();
   await expect(page.getByRole('heading', { name: 'Your review', exact: true })).toBeVisible();
   for (const destination of ['Account', 'Library']) {
-    await page.getByRole('link', { name: destination, exact: true }).click();
+    if (destination === 'Account') await openAccount(page);
+    else await page.getByRole('link', { name: destination, exact: true }).click();
     await expect(page.getByRole('link', { name: 'Privacy', exact: true })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Terms', exact: true })).toHaveCount(0);
     if (destination === 'Library') {
@@ -934,6 +987,6 @@ test('a signed-in learner can visit public pages and complete an unsaved trial',
   expect((await (await page.request.get('/api/v1/me/saved-sets')).json()).items).toHaveLength(0);
   await page.getByRole('link', { name: 'Revue', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your review', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  await openAccount(page);
   await expect(account).toBeVisible();
 });

@@ -1,0 +1,435 @@
+package com.revue.reviews.presentation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.revue.TestcontainersConfiguration;
+import com.revue.identity.AccountFixtures;
+import com.revue.reviews.domain.DailyReviewScheduler;
+import com.revue.reviews.infrastructure.persistence.ExpiredDeckCleanup;
+import jakarta.servlet.http.Cookie;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest(properties = "revue.content.publish=false")
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class AceHttpTests {
+    private static final String ACES = "/api/v1/me/aces";
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 16);
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    JdbcTemplate jdbc;
+    @Autowired
+    ExpiredDeckCleanup deckCleanup;
+    @MockitoBean
+    Clock clock;
+    private final JsonMapper json = JsonMapper.builder().build();
+    private final AtomicReference<Instant> now = new AtomicReference<>();
+
+    @BeforeEach
+    void setTime() {
+        now.set(Instant.parse("2026-12-16T04:00:00Z"));
+        when(clock.instant()).thenAnswer(_ -> now.get());
+    }
+
+    @Test
+    void countsCardsWhoseNextReviewIsMonthAway() throws Exception {
+        var learner = new Learner();
+        long card = learner.cards(learner.deck("Cell Biology", 1)).getFirst();
+        LocalDate reviewedOn;
+        LocalDate nextReview;
+        int daysStudied = 0;
+        do {
+            assertThat(learner.aces().get("count").asInt()).isZero();
+            reviewedOn = DailyReviewScheduler.studyDate(now.get());
+            nextReview = learner.rate(card);
+            daysStudied++;
+            now.set(nextReview.atTime(4, 0).toInstant(ZoneOffset.UTC));
+        } while (nextReview.isBefore(reviewedOn.plusDays(30)));
+
+        var aces = learner.aces();
+        assertThat(aces.get("count").asInt()).isEqualTo(1);
+        assertThat(aces.get("cardsStarted").asInt()).isEqualTo(1);
+        assertThat(aces.get("daysStudied").asInt()).isEqualTo(daysStudied);
+        assertThat(milestones(aces)).isEqualTo("1 on " + reviewedOn);
+    }
+
+    @Test
+    void keepsAcesAndTheirFirstDayAfterMisses() throws Exception {
+        var learner = new Learner();
+        var cards = learner.cards(learner.deck("Cell Biology", 3));
+        learner.reviewed(cards.get(0), TODAY.minusDays(60), 29);
+        learner.reviewed(cards.get(1), TODAY.minusDays(50), 30);
+        learner.reviewed(cards.get(1), TODAY.minusDays(20), 1);
+        learner.reviewed(cards.get(1), TODAY.minusDays(19), 45);
+
+        var aces = learner.aces();
+        assertThat(aces.get("count").asInt()).isEqualTo(1);
+        assertThat(aces.get("cardsStarted").asInt()).isEqualTo(2);
+        assertThat(aces.get("daysStudied").asInt()).isEqualTo(4);
+        assertThat(milestones(aces)).isEqualTo("1 on " + TODAY.minusDays(50));
+        assertThat(milestones(new Learner().aces())).isEmpty();
+    }
+
+    @Test
+    void deletingDecksLowersTheCountsButKeepsTheMilestones() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 10);
+        for (long card : learner.cards(deck)) {
+            learner.reviewed(card, TODAY.minusDays(40), 30);
+        }
+        long keptCard = learner.cards(learner.deck("Ecology", 1)).getFirst();
+        learner.reviewed(keptCard, TODAY.minusDays(3), 31);
+        String reached = "1 on " + TODAY.minusDays(40) + ", 10 on " + TODAY.minusDays(40);
+
+        final UUID deletion = learner.deleteDeck(deck, "Cell Biology");
+        assertThat(learner.aces().get("count").asInt()).isEqualTo(1);
+        assertThat(learner.aces().get("cardsStarted").asInt()).isEqualTo(1);
+        assertThat(milestones(learner.aces())).isEqualTo(reached);
+
+        learner.read(post("/api/v1/decks/deletions/" + deletion + "/undo"));
+        assertThat(learner.aces().get("count").asInt()).isEqualTo(11);
+
+        learner.deleteDeck(deck, "Cell Biology");
+        endUndoWindows();
+        assertThat(learner.aces().get("daysStudied").asInt()).isEqualTo(1);
+        deckCleanup.purgeExpired();
+        assertThat(learner.cards(deck)).isEmpty();
+        assertThat(learner.aces().get("count").asInt()).isEqualTo(1);
+        assertThat(learner.aces().get("daysStudied").asInt()).isEqualTo(1);
+        assertThat(milestones(learner.aces())).isEqualTo(reached);
+
+        learner.reviewed(keptCard, TODAY.minusDays(1), 31);
+        assertThat(longestMemory(learner.aces())).as("ten Aces were reached before the cards were erased")
+            .isEqualTo("Question 0 after 2");
+    }
+
+    @Test
+    void laterCleanupsKeepTheFirstMilestoneDates() throws Exception {
+        var learner = new Learner();
+        for (LocalDate reviewDay : List.of(TODAY.minusDays(40), TODAY)) {
+            String deck = learner.deck("Cell Biology", 1);
+            learner.reviewed(learner.cards(deck).getFirst(), reviewDay, 30);
+            learner.deleteDeck(deck, "Cell Biology");
+            endUndoWindows();
+            deckCleanup.purgeExpired();
+            assertThat(learner.cards(deck)).isEmpty();
+        }
+        assertThat(milestones(learner.aces())).isEqualTo("1 on " + TODAY.minusDays(40));
+    }
+
+    @Test
+    void erasingDeletedCardsKeepsTheMilestones() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 1);
+        learner.reviewed(learner.cards(deck).getFirst(), TODAY.minusDays(5), 30);
+        var cards = learner.read(get("/api/v1/decks/" + deck + "/cards")).get("items");
+
+        learner.read(
+            post("/api/v1/decks/" + deck + "/cards/deletions").contentType("application/json")
+                .header("Idempotency-Key", UUID.randomUUID())
+                .content(json.writeValueAsString(Map.of("cards", cards))));
+        assertThat(learner.aces().get("count").asInt()).isZero();
+        endUndoWindows();
+        deckCleanup.purgeExpired();
+
+        assertThat(learner.cards(deck)).isEmpty();
+        assertThat(milestones(learner.aces())).isEqualTo("1 on " + TODAY.minusDays(5));
+    }
+
+    @Test
+    void showsTheJokerWithManyMissesAndLongGap() throws Exception {
+        var learner = new Learner();
+        assertThat(learner.aces().get("jokersCaught").asInt()).isZero();
+        assertThat(learner.aces().get("bestJoker").isNull()).isTrue();
+        assertThat(longestMemory(learner.aces())).isNull();
+
+        var cards = learner.cards(learner.deck("Databases", 5));
+        for (int daysAgo : List.of(60, 59, 58)) {
+            learner.missed(cards.get(0), TODAY.minusDays(daysAgo));
+        }
+        learner.reviewed(cards.get(0), TODAY.minusDays(57), 20);
+        learner.reviewed(cards.get(0), TODAY.minusDays(37), 30);
+        learner.missed(cards.get(1), TODAY.minusDays(50));
+        learner.reviewed(cards.get(1), TODAY.minusDays(10), 30);
+        learner.missed(cards.get(2), TODAY.minusDays(5));
+        learner.reviewed(cards.get(3), TODAY.minusDays(90), 30);
+        learner.reviewed(cards.get(3), TODAY.minusDays(20), 30);
+        learner.reviewed(cards.get(4), TODAY, 3);
+
+        var aces = learner.aces();
+        assertThat(aces.get("jokersCaught").asInt()).isEqualTo(2);
+        assertThat(longestMemory(aces)).isNull();
+
+        learner.reachTenAces();
+        assertThat(longestMemory(learner.aces())).isEqualTo("Question 3 after 70");
+        assertThat(bestJoker(aces)).isEqualTo("Question 0 missed 3, caught " + TODAY.minusDays(37) + " after 20");
+    }
+
+    @Test
+    void countsJokersOnlyOnLaterDays() throws Exception {
+        var learner = new Learner();
+        long card = learner.cards(learner.deck("Databases", 1)).getFirst();
+        learner.missed(card, TODAY.minusDays(4));
+        learner.reviewed(card, TODAY.minusDays(4), 4);
+        assertThat(learner.aces().get("jokersCaught").asInt()).isZero();
+        assertThat(learner.aces().get("bestJoker").isNull()).isTrue();
+
+        learner.reviewed(card, TODAY, 10);
+        assertThat(learner.aces().get("jokersCaught").asInt()).isEqualTo(1);
+        assertThat(bestJoker(learner.aces())).isEqualTo("Question 0 missed 1, caught " + TODAY + " after 4");
+    }
+
+    @Test
+    void leavesOutJokersThatWereMissedAgainEditedOrDeleted() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Databases", 3);
+        var cards = learner.cards(deck);
+        learner.missed(cards.get(0), TODAY.minusDays(60));
+        learner.reviewed(cards.get(0), TODAY.minusDays(20), 10);
+        learner.missed(cards.get(0), TODAY.minusDays(10));
+        learner.missed(cards.get(1), TODAY.minusDays(40));
+        learner.reviewed(cards.get(1), TODAY.minusDays(30), 10, "GOOD", 2);
+        jdbc.update("update cards set content_version = 2 where id = ?", cards.get(1));
+        assertThat(learner.aces().get("jokersCaught").asInt()).isEqualTo(1);
+        assertThat(learner.aces().get("bestJoker").isNull()).isTrue();
+
+        learner.missed(cards.get(2), TODAY.minusDays(9));
+        learner.reviewed(cards.get(2), TODAY.minusDays(7), 10);
+        assertThat(bestJoker(learner.aces()))
+            .isEqualTo("Question 2 missed 1, caught " + TODAY.minusDays(7) + " after 2");
+
+        learner.deleteDeck(deck, "Databases");
+        assertThat(learner.aces().get("jokersCaught").asInt()).isZero();
+        assertThat(learner.aces().get("bestJoker").isNull()).isTrue();
+        assertThat(longestMemory(learner.aces())).isNull();
+    }
+
+    @Test
+    void picksTheLongestMemoryThatStillHolds() throws Exception {
+        var learner = new Learner();
+        var cards = learner.cards(learner.deck("Databases", 4));
+        learner.reviewed(cards.get(0), TODAY.minusDays(100), 30);
+        learner.reviewed(cards.get(0), TODAY.minusDays(10), 30);
+        learner.missed(cards.get(0), TODAY.minusDays(5));
+        learner.reviewed(cards.get(1), TODAY.minusDays(90), 30);
+        learner.reviewed(cards.get(1), TODAY.minusDays(10), 30);
+        jdbc.update("update cards set content_version = 2 where id = ?", cards.get(1));
+        learner.reviewed(cards.get(2), TODAY.minusDays(80), 30);
+        learner.missed(cards.get(2), TODAY.minusDays(10));
+        learner.reachTenAces();
+        assertThat(longestMemory(learner.aces())).isNull();
+
+        learner.reviewed(cards.get(3), TODAY.minusDays(40), 30);
+        learner.reviewed(cards.get(3), TODAY.minusDays(20), 3);
+        learner.reviewed(cards.get(3), TODAY.minusDays(17), 30);
+        assertThat(longestMemory(learner.aces())).isEqualTo("Question 3 after 20");
+    }
+
+    @Test
+    void neverShowsTheSameCardAsJokerAndLongestMemory() throws Exception {
+        var learner = new Learner();
+        learner.reachTenAces();
+        var cards = learner.cards(learner.deck("Databases", 2));
+        learner.missed(cards.get(0), TODAY.minusDays(60));
+        learner.reviewed(cards.get(0), TODAY.minusDays(10), 10);
+        assertThat(bestJoker(learner.aces())).startsWith("Question 0");
+        assertThat(longestMemory(learner.aces())).isNull();
+
+        learner.missed(cards.get(1), TODAY.minusDays(9));
+        learner.reviewed(cards.get(1), TODAY.minusDays(7), 10);
+        assertThat(bestJoker(learner.aces())).startsWith("Question 1");
+        assertThat(longestMemory(learner.aces())).isEqualTo("Question 0 after 50");
+    }
+
+    @Test
+    void showsTheBestJokerWhileTheLongestMemoryWaitsForTenAces() throws Exception {
+        var learner = new Learner();
+        var cards = learner.cards(learner.deck("Databases", 2));
+        learner.missed(cards.get(0), TODAY.minusDays(60));
+        learner.reviewed(cards.get(0), TODAY.minusDays(10), 10);
+        learner.missed(cards.get(1), TODAY.minusDays(9));
+        learner.reviewed(cards.get(1), TODAY.minusDays(7), 10);
+        assertThat(bestJoker(learner.aces())).startsWith("Question 0");
+        assertThat(longestMemory(learner.aces())).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"29, true", "30, false"})
+    void expectsTheFirstAceForThirtyDaysAfterTheFirstReview(int daysSinceFirstReview, boolean expected)
+        throws Exception {
+        var learner = new Learner();
+        assertThat(learner.aces().get("firstAceExpected").asBoolean()).isTrue();
+
+        long card = learner.cards(learner.deck("Ecology", 1)).getFirst();
+        learner.reviewed(card, TODAY.minusDays(daysSinceFirstReview), 3);
+        assertThat(learner.aces().get("firstAceExpected").asBoolean()).isEqualTo(expected);
+    }
+
+    @Test
+    void signedOutReadersGetNoAces() throws Exception {
+        assertThat(mvc.perform(get(ACES)).andReturn().getResponse().getStatus()).isEqualTo(401);
+    }
+
+    private void endUndoWindows() {
+        now.updateAndGet(time -> time.plus(Duration.ofHours(25)));
+    }
+
+    private static String bestJoker(JsonNode aces) {
+        var joker = aces.get("bestJoker");
+        return joker.get("question").asString() + " missed " + joker.get("timesMissed").asInt() + ", caught "
+            + joker.get("caughtOn").asString() + " after " + joker.get("daysBetweenReviews").asInt();
+    }
+
+    private static @Nullable String longestMemory(JsonNode aces) {
+        var memory = aces.get("longestMemory");
+        return memory.isNull() ? null : memory.get("question").asString() + " after " + memory.get("days").asInt();
+    }
+
+    private static String milestones(JsonNode aces) {
+        return String.join(
+            ", ",
+            aces.get("milestones")
+                .valueStream()
+                .map(milestone -> milestone.get("aces").asInt() + " on " + milestone.get("reachedOn").asString())
+                .toList());
+    }
+
+    private final class Learner {
+        private final Cookie session = AccountFixtures.signedIn(mvc)[0];
+        private final Cookie csrf = mvc.perform(get("/api/v1/auth/csrf").cookie(session))
+            .andReturn()
+            .getResponse()
+            .getCookie("XSRF-TOKEN");
+        private final UUID id = jdbc.queryForObject(
+            "select id from users where username = ?",
+            UUID.class,
+            read(get("/api/v1/me")).get("username").asString());
+
+        Learner() throws Exception {
+        }
+
+        JsonNode read(MockHttpServletRequestBuilder request) throws Exception {
+            MvcResult result = mvc.perform(request.cookie(session, csrf).header("X-XSRF-TOKEN", csrf.getValue()))
+                .andReturn();
+            assertThat(result.getResponse().getStatus()).isBetween(200, 299);
+            return json.readTree(result.getResponse().getContentAsString());
+        }
+
+        JsonNode aces() throws Exception {
+            return read(get(ACES));
+        }
+
+        String deck(String title, int cards) throws Exception {
+            String deck = read(
+                post("/api/v1/decks").contentType("application/json")
+                    .content(json.writeValueAsString(Map.of("title", title))))
+                .get("id")
+                .asString();
+            var drafts = IntStream.range(0, cards)
+                .mapToObj(number -> Map.of("question", "Question " + number, "answer", "Answer"))
+                .toList();
+            read(
+                post("/api/v1/decks/" + deck + "/import").contentType("application/json")
+                    .header("Idempotency-Key", UUID.randomUUID())
+                    .content(json.writeValueAsString(Map.of("cards", drafts))));
+            return deck;
+        }
+
+        List<Long> cards(String deck) {
+            return jdbc
+                .queryForList("select id from cards where deck_id = ? order by id", Long.class, Long.parseLong(deck));
+        }
+
+        UUID deleteDeck(String deck, String title) throws Exception {
+            UUID deletion = UUID.randomUUID();
+            var selection = Map.of("id", deck, "title", title, "archived", false);
+            read(
+                post("/api/v1/decks/deletions").contentType("application/json")
+                    .header("Idempotency-Key", deletion)
+                    .content(json.writeValueAsString(Map.of("action", "DELETE", "decks", List.of(selection)))));
+            return deletion;
+        }
+
+        LocalDate rate(long card) throws Exception {
+            read(get("/api/v1/cards/due"));
+            long version = jdbc.queryForObject(
+                "select version from schedules where user_id = ? and card_id = ?",
+                Long.class,
+                id,
+                card);
+            var rating = Map.of(
+                "rating",
+                "GOOD",
+                "attemptMode",
+                "ANSWERED",
+                "requestId",
+                UUID.randomUUID(),
+                "expectedVersion",
+                version,
+                "contentVersion",
+                1);
+            var saved = read(
+                post("/api/v1/reviews/" + card).contentType("application/json")
+                    .content(json.writeValueAsString(rating)));
+            return LocalDate.parse(saved.get("nextReviewDate").asString());
+        }
+
+        void reachTenAces() throws Exception {
+            for (long card : cards(deck("Ten Aces", 10))) {
+                reviewed(card, TODAY.minusDays(3), 30);
+            }
+        }
+
+        void missed(long card, LocalDate day) {
+            reviewed(card, day, 1, "AGAIN", 1);
+        }
+
+        void reviewed(long card, LocalDate day, int daysUntilNextReview) {
+            reviewed(card, day, daysUntilNextReview, "GOOD", 1);
+        }
+
+        void reviewed(long card, LocalDate day, int daysUntilNextReview, String rating, int contentVersion) {
+            int version = jdbc.queryForObject(
+                "select count(*) from review_logs where user_id = ? and card_id = ?",
+                Integer.class,
+                id,
+                card);
+            var nextReview = day.plusDays(daysUntilNextReview);
+            jdbc.update("""
+                insert into review_logs(user_id, card_id, request_id, review_contract, rating, attempt_mode,
+                    expected_schedule_version, reviewed_content_version, reviewed_at, local_review_date, scheduler_id,
+                    recommended_review_date, next_review_date, schedule_version_after)
+                values (?, ?, gen_random_uuid(), 'mvp-1', ?, 'ANSWERED', ?, ?, now(), ?, 'test', ?, ?, ?)
+                """, id, card, rating, version, contentVersion, day, nextReview, nextReview, version + 1);
+        }
+    }
+}

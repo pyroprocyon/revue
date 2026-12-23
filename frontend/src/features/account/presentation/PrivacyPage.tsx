@@ -22,8 +22,8 @@ export function PrivacyPage() {
       </PolicySection>
       <PolicySection title="Delete your account">
         <p>
-          Open Account and choose Delete account. You have 7 days to sign in and change your mind. Then we erase your
-          account and study data, usually within a day.
+          Open You, then Account, and choose Delete account. You have 7 days to sign in and change your mind. Then we
+          erase your account and study data, usually within a day.
         </p>
         <p>Can’t sign in, or need your data fixed? Email us.</p>
         <PolicyCrossLink to={`${TERMS_PATH}#help-and-corrections`}>Contact us</PolicyCrossLink>

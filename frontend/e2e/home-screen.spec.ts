@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { Resvg } from '@resvg/resvg-js';
-import { expect, test, openSignup, skipRecoveryEmail } from './fixtures';
+import { expect, test, openAccount, openSignup, skipRecoveryEmail } from './fixtures';
 
 const setupName = 'Install Revue';
 const android = 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36';
@@ -164,7 +164,7 @@ test.describe('Android Home screen', () => {
   }) => {
     await registerLearner(page, pilot.signupUrl);
     expect(await offerInstall(page, 'dismissed')).toBe(true);
-    await page.getByRole('link', { name: 'Account', exact: true }).tap();
+    await openAccount(page);
     const install = page.getByRole('button', { name: setupName });
     await expect(install).not.toHaveAttribute('aria-expanded');
     await install.tap();
@@ -203,7 +203,7 @@ test.describe('iPhone Home Screen', () => {
     await help.tap();
     await expect(page.getByRole('link', { name: 'Privacy notice' })).toBeVisible();
     await expect(page.getByRole('button', { name: setupName })).toHaveCount(0);
-    await page.getByRole('link', { name: 'Account', exact: true }).tap();
+    await openAccount(page);
     const install = page.getByRole('button', { name: setupName });
     await expect(install.locator(revueLogo)).toHaveCount(0);
     await install.tap();

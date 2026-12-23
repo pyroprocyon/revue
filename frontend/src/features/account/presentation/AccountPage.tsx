@@ -20,7 +20,7 @@ import {
 import { DAILY_NEW_CARDS_ID, RECOVERY_EMAIL_HASH, SIGN_IN_PATH } from '../../../shared/navigation/paths';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { InlineConfirmationActions, InlineConfirmationHeading } from '../../../shared/ui/InlineConfirmation';
-import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
+import { SteadyHeight } from '../../../shared/ui/SteadyHeight';
 
 const signOutScrollMargin = 'scroll-mb-24 sm:scroll-mb-4';
 const confirmationButton = `${signOutScrollMargin} ${pairedButton}`;
@@ -99,7 +99,8 @@ export function AccountPage() {
   }
 
   return (
-    <WorkspacePage title="Your account" className="settings-page" steadyHeight>
+    <SteadyHeight>
+      <h2 className="sr-only">Your account</h2>
       <div className="account-settings-group screen-enter @container rounded-card pearl-card">
         <div className="flex flex-wrap items-center gap-3 p-4 sm:p-5">
           <div className="flex min-w-[min(100%,9rem)] flex-auto flex-wrap items-center gap-3">
@@ -202,6 +203,6 @@ export function AccountPage() {
         onOpen={() => show('delete')}
         onClose={() => setOpenItem(null)}
       />
-    </WorkspacePage>
+    </SteadyHeight>
   );
 }

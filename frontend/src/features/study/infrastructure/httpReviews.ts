@@ -1,3 +1,4 @@
+import type { Aces } from '../application/aces';
 import {
   ReviewFailure,
   type ReviewGateway,
@@ -5,7 +6,7 @@ import {
   type StudyCard,
   type StudyQueue,
 } from '../application/reviews';
-import { studyQueuePath } from '../../../shared/http/collectionReadPaths';
+import { ACES_READ_PATH, studyQueuePath } from '../../../shared/http/collectionReadPaths';
 import { startupRequestTime } from '../../../shared/http/collectionStartup';
 import { prepareCsrfToken, sameOriginLearnerRead, sameOriginWrite } from '../../../shared/http/sameOriginRequest';
 
@@ -23,6 +24,10 @@ async function checked(response: Response) {
 
 export const httpReviews: ReviewGateway = {
   prepareRating: prepareCsrfToken,
+  async aces(username, signal) {
+    const response = await checked(await sameOriginLearnerRead(ACES_READ_PATH, username, signal));
+    return (await response.json()) as Aces;
+  },
   async queue(username, selection, summaryOnly, pausedTopic) {
     const appRequestedAt = Date.now();
     const path = studyQueuePath(selection, summaryOnly, pausedTopic);

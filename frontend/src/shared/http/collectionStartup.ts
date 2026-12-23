@@ -21,6 +21,8 @@ type StartupConfig = {
   savedSetLimit: number;
   todayPath: string;
   examsPath: string;
+  acesPath: string;
+  acesReadPath: string;
   reviewPattern: string;
   startPattern: string;
 };
@@ -65,6 +67,8 @@ export function startCollectionReads(
     savedSetLimit,
     todayPath,
     examsPath,
+    acesPath,
+    acesReadPath,
     reviewPattern,
     startPattern,
   }: StartupConfig,
@@ -85,7 +89,8 @@ export function startCollectionReads(
   const libraryShelf = pathname === libraryPath && saved === null;
   const collectionReads = libraryShelf || (!!id && paths.validId(id));
   const queuePath = studyQueuePath();
-  if ((!collectionReads && !queuePath) || document.visibilityState !== 'visible') return;
+  const showsAces = pathname === acesPath;
+  if ((!collectionReads && !queuePath && !showsAces) || document.visibilityState !== 'visible') return;
 
   const href = location.href;
   const requests = new Map<string, StartupRead>();
@@ -190,6 +195,7 @@ export function startCollectionReads(
   for (const path of collectionReads ? learnerReadPaths() : []) read(path);
   if (queuePath) read(queuePath);
   if (pathname === todayPath) read(examsPath);
+  if (showsAces) read(acesReadPath);
 
   let handedOffLearner: string | undefined;
   window.revueCollectionStartup = (path, username) => {

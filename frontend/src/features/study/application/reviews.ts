@@ -1,3 +1,5 @@
+import type { Aces } from './aces';
+
 export type StudyCard = {
   id: string;
   question: string;
@@ -50,6 +52,7 @@ export type ReviewResult = {
   scheduleVersion: number;
 };
 export interface ReviewGateway {
+  aces: (username: string, signal?: AbortSignal) => Promise<Aces>;
   prepareRating: (this: void) => void;
   queue: (
     username: string,

@@ -67,6 +67,8 @@ const KEPT_VALUES: Record<string, string> = {
   'landing.css transition: transform var(--duration-spring) var(--ease-bouncy), opacity 1ms linear var(--card-flip-edge-on)':
     'Swaps the sample card faces at once; only the delay is visible.',
 };
+/** Files whose job is to name colors. The Aces' metals are apart because only the screens that show them load them. */
+const PALETTES = ['./theme.css', './features/study/presentation/ace-finishes.css'];
 const OWN_TEXT_SIZES = './app/pages/landing.css';
 /** Colors written outside theme.css, mostly in drawn backdrops, card edges and washes. These counts only go down. */
 const OWN_COLORS: Record<string, number> = {
@@ -253,7 +255,7 @@ describe('design tokens', () => {
 
   it('name every new color in theme.css', () => {
     const counts = Object.entries(sources)
-      .filter(([file]) => file !== './theme.css')
+      .filter(([file]) => !PALETTES.includes(file))
       .map(([file, source]) => [file, rawColors(source).length] as const)
       .filter(([, count]) => count > 0);
     const advice = 'Name a new color in theme.css, and lower the count of a file that lost one';

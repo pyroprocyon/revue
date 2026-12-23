@@ -46,9 +46,12 @@ export const reviewKeys = {
   today: (username: string) => ['reviews', username, 'today'] as const,
   /** Every change that refreshes Today also refreshes the exam counts under it. */
   exams: (username: string) => ['reviews', username, 'today', 'exams'] as const,
+  /** Every change that refreshes Today can also change the Aces. */
+  aces: (username: string) => ['reviews', username, 'today', 'aces'] as const,
   todayQueues: (username: string) => ({
     queryKey: reviewKeys.today(username),
-    predicate: ({ queryHash }: Readonly<{ queryHash: string }>) => queryHash !== hashKey(reviewKeys.exams(username)),
+    predicate: ({ queryHash }: Readonly<{ queryHash: string }>) =>
+      queryHash !== hashKey(reviewKeys.exams(username)) && queryHash !== hashKey(reviewKeys.aces(username)),
   }),
   topic: (username: string, topic: string, includeNew: boolean) =>
     ['reviews', username, 'today', topic, includeNew] as const,

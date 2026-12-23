@@ -519,11 +519,11 @@ test('a slow account chunk keeps the workspace in place and a repeated failure o
     if (request.isNavigationRequest() && new URL(request.url()).pathname === '/account') accountDocuments++;
   });
   const nav = page.getByRole('navigation', { name: 'Your workspace' });
-  const heading = page.getByRole('heading', { name: 'Your account', exact: true });
+  const heading = page.getByRole('heading', { name: 'You', exact: true });
   let loadingHeading: Awaited<ReturnType<typeof heading.boundingBox>>;
   try {
     await page.goto('/account', { waitUntil: 'domcontentloaded' });
-    await expect(nav.getByRole('link', { name: 'Account' })).toHaveAttribute('aria-current', 'page');
+    await expect(nav.getByRole('link', { name: 'You' })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByText('Loading this page…')).toBeVisible();
     loadingHeading = await heading.boundingBox();
   } finally {
@@ -541,6 +541,7 @@ test('a slow account chunk keeps the workspace in place and a repeated failure o
 test('a slow tab keeps the header steady and fades in the content once it arrives', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'transition_learner' } }));
+  await page.route('**/api/v1/me/aces', (route) => route.fulfill({ status: 503 }));
   await page.route('**/api/v1/me/saved-sets?*', (route) => route.fulfill({ json: { items: [], nextCursor: null } }));
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
@@ -569,7 +570,7 @@ test('a slow tab keeps the header steady and fades in the content once it arrive
     await expect(page.getByText('Loading your Library…')).toHaveCount(0);
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await nav.getByRole('link', { name: 'Account' }).click();
+    await nav.getByRole('link', { name: 'You' }).click();
     await library.click();
     await expect(page.getByText('Cell Biology', { exact: true })).toBeVisible();
     await expect(page.locator('.library-collections')).toHaveCSS('animation-name', 'none');

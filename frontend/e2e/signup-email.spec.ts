@@ -1,6 +1,15 @@
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect, codeSentTo, longestAddress, openSignup, registrationHeaders, PASSWORD } from './fixtures';
+import {
+  test,
+  expect,
+  codeSentTo,
+  longestAddress,
+  openAccount,
+  openSignup,
+  registrationHeaders,
+  PASSWORD,
+} from './fixtures';
 
 const newUsername = () => `ask_${randomUUID().slice(0, 12)}`;
 const question = (page: Page) => page.getByRole('heading', { name: 'Add a recovery email' });
@@ -67,7 +76,7 @@ test('a new learner can skip the question, and skip the code without losing it',
   await press(page, 'Skip');
   await expect(page).toHaveURL('/library');
 
-  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  await openAccount(page);
   const row = page.getByRole('button', { name: 'Recovery email', exact: true });
   await expect(row).toHaveAccessibleDescription('Enter code');
   await row.click();

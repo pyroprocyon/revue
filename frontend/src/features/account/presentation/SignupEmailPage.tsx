@@ -184,13 +184,13 @@ function noFirstCodeNotice(refusal: CodeNotSent): ToastMessage {
     return {
       tone: 'info',
       title: 'We can’t send emails right now',
-      detail: 'You can add your email in Account later.',
+      detail: 'You can add your email later in You, then Account.',
     };
   }
   return {
     tone: 'info',
     title: 'No more codes today',
-    detail: `Add your email in Account after ${nextCodeTime(refusal.retryDeadline)}.`,
+    detail: `After ${nextCodeTime(refusal.retryDeadline)}, add your email in You, then Account.`,
   };
 }
 

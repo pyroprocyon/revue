@@ -153,6 +153,9 @@ test('saved review survives a lost response, exact retry, reload and removal @st
   await page.getByRole('link', { name: 'Back to Today', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Nice work today!', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'You', exact: true }).click();
+  await expect(page.getByText('1 card started')).toBeVisible();
+  await expect(page.getByText('Your first Ace goes here')).toBeVisible();
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   await page.getByRole('link', { name: 'Open Published test set' }).click();
   await page.getByRole('button', { name: 'Reviewer settings' }).click();
@@ -356,7 +359,7 @@ test('review completion keeps one centered card and a focused exit while the nex
 
 async function overlapsOnPath(path: import('@playwright/test').Locator) {
   return path.evaluate((scene) => {
-    const lines = [...scene.querySelectorAll('.today-path-exam > *, .today-path-studied > *, .today-path-caption')];
+    const lines = [...scene.querySelectorAll('.today-path-exam > *, .today-path-caption')];
     const words = lines.flatMap((line) => {
       const text = document.createRange();
       text.selectNodeContents(line);
@@ -519,9 +522,6 @@ test('nothing on Today’s path overlaps from a small phone to a tablet, and Con
         const wordsEnd = Math.max(...words.map((line) => line.right));
         return [wordsStart - start, start + Number.parseFloat(highlight.width) - wordsEnd].map(Math.round);
       });
-    const examLine = (await path.locator('.today-path-exam-text').boundingBox())!;
-    const studiedLine = (await path.getByText('29 days studied').boundingBox())!;
-    expect(examLine.x, `countdown starts on the left on ${width} × ${height}`).toBeCloseTo(studiedLine.x, 0);
     await expect.poll(highlightBesideExam, `highlight on ${width} × ${height}`).toEqual([12, 12]);
     await path.locator('.today-path-flag').scrollIntoViewIfNeeded();
     const flag = (await path.locator('.today-path-flag').boundingBox())!;
@@ -707,6 +707,207 @@ test('Start stays in view under Nice work today! with the longest names on short
   }
 });
 
+test('the You page fits every screen, keeps its title and switch in place, and its shelf follows a drag, the arrows and the keys', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'aces_learner' } }));
+  await page.route('**/api/v1/me/study-settings', (route) => route.fulfill({ json: { dailyNewCardLimit: 10 } }));
+  await page.route('**/api/v1/me/aces', (route) =>
+    route.fulfill({
+      json: {
+        today: '2026-11-30',
+        count: 5021,
+        cardsStarted: 5180,
+        daysStudied: 1096,
+        firstAceExpected: false,
+        milestones: [1, 10, 25, 50, 100, 250, 500, 1000, 2000, 3000, 4000, 5000].map((aces) => ({
+          aces,
+          reachedOn: '2025-11-30',
+        })),
+        jokersCaught: 2140,
+        bestJoker: {
+          question: 'Which stage of cellular respiration makes the most energy, and where in the cell does it happen?',
+          timesMissed: 12,
+          caughtOn: '2025-11-09',
+          daysBetweenReviews: 1041,
+        },
+        longestMemory: {
+          question: 'What is the difference between mitosis and meiosis, and how many cells does each one make?',
+          days: 1064,
+        },
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/you');
+  const shelf = page.getByRole('region', { name: 'Milestones' });
+  const nameplate = shelf.getByText('5,021 and counting');
+  const front = shelf.locator('.ace-card:not([data-behind])');
+  const joker = page.getByRole('heading', { name: 'One of 2,140 Jokers caught' });
+  const switcher = page.getByRole('navigation', { name: 'You', exact: true });
+  const inPlace = [
+    page.getByRole('link', { name: 'Revue', exact: true }),
+    page.getByRole('heading', { level: 1, name: 'You' }),
+    switcher,
+  ];
+  const tops = () => Promise.all(inPlace.map(async (part) => (await part.boundingBox())!.y));
+  for (const [width, height] of [
+    [320, 568],
+    [390, 763],
+    [844, 390],
+    [744, 1089],
+    [1032, 1332],
+    [1280, 720],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const context = `${width} x ${height}`;
+    if (height > 400) await expect(nameplate, context).toBeInViewport({ ratio: 1 });
+    if (width >= 390 && height > 600) await expect(joker, context).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), context).toBe(width);
+    if (height > 400) {
+      const atRest = await tops();
+      const tall = await page.addStyleTag({ content: '.workspace-page { min-height: 200vh; }' });
+      await page.evaluate(() => window.scrollTo({ top: 200, behavior: 'instant' }));
+      await expect.poll(() => page.evaluate(() => window.scrollY), context).toBe(200);
+      expect(await tops(), `${context} scrolled`).toEqual(atRest);
+      await tall.evaluate((style) => style.parentNode!.removeChild(style));
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    }
+  }
+
+  await page.setViewportSize({ width: 390, height: 763 });
+  const earlier = shelf.getByRole('button', { name: 'Earlier milestone' });
+  const later = shelf.getByRole('button', { name: 'Later milestone' });
+  await expect(front).toContainText('5,000');
+  await earlier.click();
+  await expect(front).toContainText('4,000');
+  await earlier.press('Home');
+  await expect(earlier).toHaveAttribute('aria-disabled', 'true');
+  await expect(front.locator('b')).toHaveText('1');
+  await later.press('End');
+  await expect(front).toContainText('5,000');
+  await shelf.locator('.ace-card', { hasText: '3k' }).click({ position: { x: 12, y: 40 } });
+  await expect(front).toContainText('3,000');
+  await later.press('End');
+  await expect(front).toContainText('5,000');
+  const hand = (await shelf.locator('.ace-hand').boundingBox())!;
+  await page.mouse.move(hand.x + hand.width / 2, hand.y + hand.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hand.x + hand.width / 2 + 120, hand.y + hand.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(front).not.toContainText('5,000');
+  await expect(front).toHaveCount(1);
+
+  await earlier.press('Home');
+  for (let card = 0; card < 5; card++) await later.click();
+  await expect(front).toContainText('250');
+  const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
+  await expect.poll(pageWidth, 'cards waiting past the edge must not widen the page').toBe(390);
+  await later.press('End');
+  await expect(front).toContainText('5,000');
+  await page.mouse.move(hand.x + hand.width - 40, hand.y + hand.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hand.x - 160, hand.y + hand.height / 2, { steps: 8 });
+  await expect(front, 'the last card keeps its words when pulled too far').toContainText('5,000');
+  await page.mouse.up();
+  await page.mouse.move(hand.x + hand.width / 2, hand.y + hand.height / 2);
+  await expect(later).toHaveAttribute('aria-disabled', 'true');
+  await shelf.evaluate((element) => {
+    element.addEventListener('wheel', () =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame((drawnAt) => {
+          element.dataset.nudges = `${Number(element.dataset.nudges ?? 0) + 1}`;
+          element.dataset.nudgedAt = `${drawnAt}`;
+        }),
+      ),
+    );
+  });
+  const nudgeAndPause = async (nudge: number) => {
+    await page.mouse.wheel(-40, 0);
+    await expect(shelf).toHaveAttribute('data-nudges', `${nudge}`);
+    const pauseIsOver = (element: HTMLElement) => performance.now() - Number(element.dataset.nudgedAt) > 300;
+    await expect.poll(() => shelf.evaluate(pauseIsOver)).toBe(true);
+  };
+  await nudgeAndPause(1);
+  await nudgeAndPause(2);
+  await expect(later, 'an old nudge must not add to a new one').toHaveAttribute('aria-disabled', 'true');
+  await Promise.all([page.mouse.wheel(-40, 0), page.mouse.wheel(-40, 0)]);
+  await expect(later, 'two nudges in a row show the card before').toHaveAttribute('aria-disabled', 'false');
+  await later.press('End');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await later.press('Home');
+  await expect(front.locator('b')).toHaveText('1');
+  const jumped = await later.evaluate(async (button: HTMLElement) => {
+    const shown = () => document.querySelector<HTMLElement>('.ace-card:not([data-behind])')!.style.transform;
+    button.click();
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    const atOnce = shown();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return atOnce === shown();
+  });
+  expect(jumped, 'jumps to the next card with reduced motion').toBe(true);
+  await expect(front.locator('b')).toHaveText('10');
+
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await switcher.getByRole('link', { name: 'Account' }).click();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('a very long number stays on its card, and a second failed try keeps the focus on Try again', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'aces_learner' } }));
+  let answers = false;
+  let reads = 0;
+  await page.route('**/api/v1/me/aces', (route) => {
+    reads++;
+    return answers
+      ? route.fulfill({
+          json: {
+            today: '2026-11-30',
+            count: 57_021,
+            cardsStarted: 58_000,
+            daysStudied: 1096,
+            firstAceExpected: false,
+            milestones: [{ aces: 57_000, reachedOn: '2026-11-30' }],
+            jokersCaught: 0,
+            bestJoker: null,
+            longestMemory: null,
+          },
+        })
+      : route.fulfill({ status: 503 });
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/you');
+  const tryAgain = page.getByRole('button', { name: 'Try again' });
+  await tryAgain.press('Enter');
+  await expect.poll(() => reads).toBe(2);
+  await expect(tryAgain).toBeFocused();
+  answers = true;
+  await tryAgain.press('Enter');
+  const number = page.locator('.ace-card-front b');
+  await expect(number).toHaveText('57,000');
+  for (const [width, height] of [
+    [320, 568],
+    [390, 763],
+    [844, 390],
+    [1280, 720],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const room = () =>
+      number.evaluate((words) => {
+        const text = document.createRange();
+        text.selectNodeContents(words);
+        return words.closest('.ace-card')!.getBoundingClientRect().right - text.getBoundingClientRect().right;
+      });
+    await expect.poll(room, `${width} x ${height}`).toBeGreaterThanOrEqual(8);
+  }
+});
+
 test('Today puts the path above the review card, and the review card fills the row when nothing sits beside it', async ({
   page,
   pilot,
@@ -747,7 +948,6 @@ test('Today puts the path above the review card, and the review card fills the r
   const next = page.getByRole('region', { name: 'Up next' });
   const others = next.getByRole('list', { name: 'Other topics' });
   await expect(firstAction).toHaveAttribute('href', '/review/set-1');
-  await expect(path.getByText('3 days studied')).toBeVisible();
 
   await page.setViewportSize({ width: 1376, height: 988 });
   let answerExams = () => {};
@@ -771,6 +971,8 @@ test('Today puts the path above the review card, and the review card fills the r
   answerExams();
   await expect(path.getByRole('button', { name: /^Add a quiz or exam date/ })).toBeVisible();
   expect(await firstAction.boundingBox(), 'stays in place when the exams arrive late').toEqual(beforeExams);
+  const [lateCard, lateScene] = await boundsInOneFrame(next, path);
+  expect(lateCard.width + 48, 'fills the row when the exams arrive late').toBe(lateScene.width);
   await page.unroute('**/api/v1/me/exams');
 
   const sizes = [
@@ -1415,8 +1617,8 @@ test('Today refreshes study history when a deletion recovery window expires', as
   await expect.poll(() => requests).toBe(1);
   await page.clock.fastForward(6_000);
   release();
-  const studied = page.getByText('1 day studied', { exact: true });
-  await expect(studied).toBeVisible();
+  const studied = page.getByText(/, studied$/);
+  await expect(studied).toHaveCount(1);
   await page.clock.fastForward(1_100);
   await expect(studied).toHaveCount(0);
 });

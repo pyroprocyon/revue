@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { minifySync } from 'rolldown/utils';
 import {
   ACCOUNT_PATH,
+  ACES_PATH,
   DECK_ROUTE,
   FORGOT_PASSWORD_PATH,
   HELP_PATH,
@@ -31,6 +32,7 @@ import {
 import { LAST_LEARNER_KEY, SESSION_REVISION_KEY, SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint.ts';
 import {
   ACCOUNT_PROFILE_PATH,
+  ACES_READ_PATH,
   DECK_LIST_PATH,
   EXAMS_PATH,
   LEARNER_HEADER,
@@ -49,6 +51,7 @@ import { startPublicReads } from '../src/shared/http/publicStartup.ts';
 
 const workspacePages = {
   [ACCOUNT_PATH]: 'features/account/presentation/AccountPage',
+  [ACES_PATH]: 'features/study/presentation/AcesPage',
   [LIBRARY_PATH]: 'features/catalog/presentation/LibraryPage',
   [NEW_DECK_PATH]: 'features/catalog/presentation/NewDeckPage',
   [PUBLISHED_PATH]: 'features/catalog/presentation/PublishedPage',
@@ -165,6 +168,8 @@ export async function writeRoutePreloader(dist, manifest) {
     savedSetLimit: SAVED_SET_LIMIT,
     todayPath: TODAY_PATH,
     examsPath: EXAMS_PATH,
+    acesPath: ACES_PATH,
+    acesReadPath: ACES_READ_PATH,
     reviewPattern: parameterPattern(REVIEW_TOPIC_ROUTE),
     startPattern: parameterPattern(START_TOPIC_ROUTE),
   };

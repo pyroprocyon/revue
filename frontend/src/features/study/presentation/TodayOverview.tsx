@@ -5,6 +5,7 @@ import { ContinueReview } from './ContinueReview';
 import { useStartedExamsRead } from './ExamProvider';
 import { TodayExams } from './TodayExams';
 import { TodayPath } from './TodayPath';
+import { examCardWasShown } from './examCardMemory';
 import { useLargeText } from './useLargeText';
 import { TodayRefreshProblem } from './TodayRefreshProblem';
 import { TodayReviewCard } from './TodayReviewCard';
@@ -52,7 +53,7 @@ export function TodayOverview({
   const otherDueTopics = topics.filter(isOther);
   const otherTopics = [...topics, ...newTopics].filter(isOther);
   const { data: exams, isPending: examsLoading, isFetched: examsAnswered } = useStartedExamsRead(username);
-  const [holdsStatusColumn] = useState(examsLoading && overview.totalCards > 0);
+  const [holdsStatusColumn] = useState(() => examsLoading && overview.totalCards > 0 && examCardWasShown(username));
   const largeText = useLargeText(plan);
   const showsPath =
     overview.totalCards > 0 ||
@@ -235,18 +236,25 @@ function TopicDetail({ topic, examsRead }: Readonly<{ topic: TodayTopic; examsRe
   const cards = isNewTopic(topic) ? newCardsText(topic) : `${topic.dueCards} ${cardNoun(topic.dueCards)} due`;
   if (!topic.examName) return cards;
   return (
-    <>
-      <span className="inline-block">{cards} ·</span> <TopicExam topic={topic} {...examsRead} />
-    </>
+    // A dot that would start a line is clipped at the edge.
+    <span className="block overflow-x-clip">
+      <span className="-ml-3 flex flex-wrap">
+        <span className="pl-3">{cards}</span>
+        <TopicExam topic={topic} {...examsRead} />
+      </span>
+    </span>
   );
 }
 
 function TopicExam({ topic, ...examsRead }: ExamsRead & Readonly<{ topic: TodayTopic }>) {
   const shortPhone = useMediaQuery('(width < 40rem) and (height < 38.75rem)');
-  if (!shortPhone) return <span className="inline-block max-w-full wrap-anywhere">For {topic.examName}</span>;
+  const holdsPlace = shortPhone && examsRead.firstExamsLoad;
   return (
-    <span className={`block wrap-anywhere ${examsRead.firstExamsLoad ? 'invisible' : ''}`}>
-      For {examWords(topic, examsRead)}
+    <span className={`flex max-w-full ${shortPhone ? 'basis-full' : ''}`}>
+      <span className="w-3 shrink-0 text-center"> · </span>
+      <span className={`min-w-0 wrap-anywhere ${holdsPlace ? 'invisible' : ''}`}>
+        For {shortPhone ? examWords(topic, examsRead) : topic.examName}
+      </span>
     </span>
   );
 }

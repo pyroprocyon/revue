@@ -1,0 +1,84 @@
+/* The colors of the Aces and their characters, kept out of theme.css so that only screens that show them download them. */
+[data-finish] {
+  --ace-ink: #fff;
+  --ace-edge: #ffffff45;
+  --ace-face: linear-gradient(160deg, #3c4396, #262b6b 50%, #181b49);
+}
+[data-finish='bright-indigo'] {
+  --ace-face: linear-gradient(160deg, #4f5bf2, #3a42cc 50%, #23287f);
+}
+[data-finish='silver'] {
+  --ace-ink: #10162e;
+  --ace-edge: #ffffffb0;
+  --ace-face:
+    linear-gradient(118deg, transparent 28%, #ffffffb8 42%, transparent 56%),
+    linear-gradient(160deg, #eef2fa, #b3bdd0 48%, #919db5);
+}
+[data-finish='gold'] {
+  --ace-ink: #2b1a04;
+  --ace-edge: #fff3c4c0;
+  --ace-face:
+    linear-gradient(118deg, transparent 26%, #fffbe3c7 41%, transparent 55%),
+    linear-gradient(160deg, #ffe28a, #eab53a 46%, #c4851a);
+}
+[data-finish='diamond'] {
+  --ace-ink: #121a45;
+  --ace-edge: #fff;
+  --ace-face:
+    linear-gradient(118deg, transparent 24%, #ffffffd9 38%, transparent 50%),
+    linear-gradient(135deg, #d5f6ff, #a4d8ff 24%, #c9b8ff 48%, #ffc6ea 68%, #b8f0ff 88%);
+}
+[data-finish^='onyx'],
+[data-finish='spectrum'] {
+  --ace-edge: transparent;
+  --ace-face:
+    linear-gradient(118deg, transparent 30%, #b9a6ff2e 44%, transparent 58%),
+    linear-gradient(160deg, #2b2a45, #0c0b18 60%, #000);
+}
+[data-finish='onyx-violet'] {
+  --ace-colored-edge: linear-gradient(135deg, #8f7bff, #e3dcff 40%, #6f5bd8 70%, #cfc3ff);
+}
+[data-finish='onyx-cyan'] {
+  --ace-colored-edge: linear-gradient(135deg, #2ec9d6, #d3fbff 40%, #1a93a8 70%, #a5f1f7);
+}
+[data-finish='onyx-pink'] {
+  --ace-colored-edge: linear-gradient(135deg, #ff6fae, #ffe0ee 40%, #cf3d83 70%, #ffc0dc);
+}
+[data-finish='spectrum'] {
+  --ace-spectrum-cyan: #7ff0ff;
+  --ace-spectrum-violet: #b18cff;
+  --ace-spectrum-pink: #ff8ad1;
+  --ace-spectrum-amber: #ffd27a;
+  --ace-spectrum-green: #7dffcf;
+  --ace-colored-edge: linear-gradient(
+    135deg,
+    var(--ace-spectrum-cyan),
+    var(--ace-spectrum-violet) 30%,
+    var(--ace-spectrum-pink) 52%,
+    var(--ace-spectrum-amber) 74%,
+    var(--ace-spectrum-green)
+  );
+  --ace-face:
+    linear-gradient(118deg, transparent 30%, #ffffff24 44%, transparent 58%),
+    linear-gradient(160deg, #25243d, #0a0914 60%, #000);
+}
+.ace-card-light {
+  --ace-moving-light: linear-gradient(112deg, transparent 42%, #ffffff70 50%, transparent 58%);
+}
+.ace-card-shade {
+  --ace-shade: #060818;
+}
+.ace-record-card {
+  --ace-record-face: linear-gradient(160deg, #fffaf5, #ffe3e6 55%, #d9d6ff);
+  --ace-record-edge: #ffffffb0;
+}
+.ace-character {
+  --ace-character-indigo: #5b5bff;
+  --ace-character-periwinkle: #8a8dff;
+  --ace-character-violet: #9a4dff;
+  --ace-character-coral: #ff6b7d;
+  --ace-character-gold: #ffd25c;
+  --ace-character-cream: #fff3ea;
+  --ace-character-skin: #f3bf98;
+  --ace-character-ink: #17134a;
+}

@@ -29,7 +29,7 @@ const libraryTile = '[data-library-deck], .deck-carousel-card';
 const tabs = [
   { name: 'Today', heading: 'Your review', content: 'main h2' },
   { name: 'Browse', heading: 'Reviewers', content: '.reviewer-collections' },
-  { name: 'Account', heading: 'Your account', content: '.account-settings-group' },
+  { name: 'You', heading: 'You', content: '.ace-shelf' },
   { name: 'Library', heading: 'Library', content: libraryTile },
 ];
 

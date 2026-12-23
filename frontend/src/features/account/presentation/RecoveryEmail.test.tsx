@@ -300,7 +300,7 @@ describe('entering the code', () => {
     expect(reloaded.router.state.location.hash).toBe('');
   });
 
-  it('adds no step for Back when the learner presses Account in the navigation', async () => {
+  it('adds no step for Back when the learner presses Account again', async () => {
     serve({ waiting: ana });
     const { router } = renderApp(['/library', '/account']);
     await openRow('Enter code');
