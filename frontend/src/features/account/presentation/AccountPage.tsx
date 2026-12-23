@@ -97,7 +97,7 @@ export function AccountPage() {
   }
 
   return (
-    <WorkspacePage title="Your account" className="settings-page">
+    <WorkspacePage title="Your account" className="settings-page" steadyHeight>
       <div className="account-settings-group screen-enter @container rounded-card pearl-card">
         <div className="flex flex-wrap items-center gap-3 p-4 sm:p-5">
           <div className="flex min-w-[min(100%,9rem)] flex-auto flex-wrap items-center gap-3">

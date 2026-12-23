@@ -620,6 +620,35 @@ test.describe('workspace touch navigation', () => {
   });
 });
 
+test.describe('settings rows on a phone', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 763 } });
+
+  test('opening Delete account while Password is open never scrolls the page up', async ({ page }) => {
+    await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'phone_learner' } }));
+    await page.route('**/api/v1/me/study-settings', (route) => route.fulfill({ json: { dailyNewCardLimit: 10 } }));
+    await page.goto('/account');
+    await page.getByRole('button', { name: 'Password', exact: true }).tap();
+    await expect(page.getByLabel('New password', { exact: true })).toBeVisible();
+    const scrollAtTap = await page.evaluate(() => {
+      scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+      return scrollY;
+    });
+    expect(scrollAtTap).toBeGreaterThan(0);
+    const highestScroll = await page.evaluateHandle(() => {
+      const highest = { y: scrollY };
+      addEventListener('scroll', () => (highest.y = Math.min(highest.y, scrollY)));
+      return highest;
+    });
+
+    await page.getByRole('button', { name: 'Delete account', exact: true }).tap();
+    const keep = page.getByRole('button', { name: 'Keep', exact: true });
+    await expect(keep).toBeFocused();
+    await expect(keep).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(scrollAtTap);
+    expect(await highestScroll.evaluate(({ y }) => y)).toBe(scrollAtTap);
+  });
+});
+
 test('a fresh tab follows sign-out and account switches in another tab @student-journey', async ({
   page,
   context,
