@@ -1388,6 +1388,16 @@
   .exam-list-search ~ section > & {
     --stay-at: calc(var(--spacing-target) + var(--exam-list-row-gap) + 1px);
   }
+
+  /* With only the title or the search row above it, the first month starts where it sticks. If it started higher,
+     sticking would move it down over its first test. */
+  output:first-child:empty + section > & {
+    margin-block-start: var(--stay-at);
+  }
+
+  .exam-list-search + output:empty + section > & {
+    margin-block-start: 0;
+  }
 }
 
 /* Room for the search row when a test takes focus. On the list, this room also moved it at each arrow key in the field. */
