@@ -3,6 +3,7 @@ import { useCallback, type ReactNode, type Ref } from 'react';
 import { useFocusOnMount } from './useFocusOnMount';
 import { assignRef } from './assignRef';
 import { PinnedFill } from './PinnedFill';
+import { SteadyHeight } from './SteadyHeight';
 
 type WorkspacePageProps = {
   title?: string;
@@ -18,6 +19,7 @@ type WorkspacePageProps = {
   headerControls?: ReactNode;
   pinnedHeader?: boolean;
   focusHeading?: boolean;
+  steadyHeight?: boolean;
   children: ReactNode;
 };
 
@@ -36,6 +38,7 @@ export function WorkspacePage({
   headerControls,
   pinnedHeader = false,
   focusHeading = true,
+  steadyHeight = false,
   children,
 }: Readonly<WorkspacePageProps>) {
   const headingFocus = useFocusOnMount<HTMLHeadingElement>(focusHeading);
@@ -78,7 +81,7 @@ export function WorkspacePage({
           <PinnedFill />
         </div>
       )}
-      {children}
+      {steadyHeight ? <SteadyHeight>{children}</SteadyHeight> : children}
     </section>
   );
 }
