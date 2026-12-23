@@ -295,12 +295,17 @@ test('the sticky phone header shows the backdrop behind it in both themes', asyn
       await page.goto(path);
       const header = page.locator('.phone-page-header');
       await expect(header).toHaveCSS('position', 'sticky');
-      await expectBarShowsBackdrop(header, `${path} in ${colorScheme}`);
+      const context = `${path} in ${colorScheme}`;
+      if (colorScheme === 'light') {
+        await expectBarShowsBackdrop(header, context);
+      } else {
+        await expectFlatFillMatchesBackdrop(page, header, context);
+      }
     }
   }
 });
 
-test('the backdrop rings stay round in the lower right corner at every size and screen', async ({ page }) => {
+test('the backdrop glow stays round in the lower right corner at every size and screen', async ({ page }) => {
   for (const [width, height] of [
     [320, 568],
     [390, 763],
@@ -315,7 +320,7 @@ test('the backdrop rings stay round in the lower right corner at every size and 
     await page.setViewportSize({ width, height });
     for (const path of ['/', '/sets/watawat-at-lupang-hinirang/try', '/sign-in']) {
       await page.goto(path);
-      const rings = await page.locator('.page-framing').evaluate((element) => {
+      const glow = await page.locator('.page-framing').evaluate((element) => {
         const { width, height, right, bottom, backgroundImage } = getComputedStyle(element, '::before');
         const { overflow } = getComputedStyle(element);
         const px = Object.fromEntries(
@@ -324,12 +329,12 @@ test('the backdrop rings stay round in the lower right corner at every size and 
         return { ...px, backgroundImage, overflow };
       });
       const context = `${path} at ${width} x ${height}`;
-      expect(rings.backgroundImage, context).toContain('data:image/avif');
-      expect(rings.overflow, context).toBe('clip');
-      expect(rings.width, context).toBeCloseTo(rings.height, 1);
-      expect(rings.width, context).toBeCloseTo(Math.min(0.24 * width + 0.52 * height, 0.98 * height), 0);
-      expect(rings.right / rings.width, context).toBeCloseTo(-0.06, 2);
-      expect(rings.bottom / rings.height, context).toBeCloseTo(-0.09, 2);
+      expect(glow.backgroundImage, context).toContain('data:image/avif');
+      expect(glow.overflow, context).toBe('clip');
+      expect(glow.width, context).toBeCloseTo(glow.height, 1);
+      expect(glow.width, context).toBeCloseTo(Math.min(0.24 * width + 0.52 * height, 0.98 * height), 0);
+      expect(glow.right / glow.width, context).toBeCloseTo(-0.06, 2);
+      expect(glow.bottom / glow.height, context).toBeCloseTo(-0.09, 2);
       expect(await page.evaluate(() => document.documentElement.scrollWidth), context).toBe(width);
     }
   }
@@ -340,7 +345,41 @@ test('the backdrop rings stay round in the lower right corner at every size and 
   await expect.poll(picture).not.toBe(lightPicture);
 });
 
-test('the backdrop rings stay in place when a learner goes from Today to Library', async ({ page }) => {
+test('the backdrop glow stays in place when a learner goes from Today to Library', async ({ page }) => {
+  await showTodayWithDueCards(page);
+  const glowAtEverySize = async () => {
+    const glow: Record<string, object> = {};
+    for (const [width, height] of [
+      [320, 568],
+      [390, 763],
+      [844, 390],
+      [744, 1089],
+      [1032, 1332],
+      [1366, 650],
+      [1376, 988],
+      [2000, 996],
+    ]) {
+      await page.setViewportSize({ width, height });
+      glow[`${width} x ${height}`] = await page.locator('.page-framing').evaluate((element) => {
+        const { content, width, height, right, bottom, opacity, backgroundImage, backgroundSize } = getComputedStyle(
+          element,
+          '::before',
+        );
+        return { content, width, height, right, bottom, opacity, backgroundImage, backgroundSize };
+      });
+      expect(glow[`${width} x ${height}`], `${width} x ${height}`).toMatchObject({ content: '""' });
+    }
+    return glow;
+  };
+  await page.goto('/today');
+  await expect(page.getByRole('region', { name: 'Study days and next exam' })).toBeVisible();
+  const onToday = await glowAtEverySize();
+  await page.getByRole('link', { name: 'Library', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Library', level: 1 })).toBeVisible();
+  expect(await glowAtEverySize()).toEqual(onToday);
+});
+
+async function showTodayWithDueCards(page: Page) {
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
   await page.route('**/api/v1/me/exams', (route) =>
@@ -373,37 +412,7 @@ test('the backdrop rings stay in place when a learner goes from Today to Library
   await page.route('**/api/v1/me/saved-sets?*', (route) =>
     route.fulfill({ json: { items: [], nextCursor: null, counts: { active: 0, paused: 0 } } }),
   );
-  const ringsAtEverySize = async () => {
-    const rings: Record<string, object> = {};
-    for (const [width, height] of [
-      [320, 568],
-      [390, 763],
-      [844, 390],
-      [744, 1089],
-      [1032, 1332],
-      [1366, 650],
-      [1376, 988],
-      [2000, 996],
-    ]) {
-      await page.setViewportSize({ width, height });
-      rings[`${width} x ${height}`] = await page.locator('.page-framing').evaluate((element) => {
-        const { content, width, height, right, bottom, opacity, backgroundImage, backgroundSize } = getComputedStyle(
-          element,
-          '::before',
-        );
-        return { content, width, height, right, bottom, opacity, backgroundImage, backgroundSize };
-      });
-      expect(rings[`${width} x ${height}`], `${width} x ${height}`).toMatchObject({ content: '""' });
-    }
-    return rings;
-  };
-  await page.goto('/today');
-  await expect(page.getByRole('region', { name: 'Study days and next exam' })).toBeVisible();
-  const onToday = await ringsAtEverySize();
-  await page.getByRole('link', { name: 'Library', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Library', level: 1 })).toBeVisible();
-  expect(await ringsAtEverySize()).toEqual(onToday);
-});
+}
 
 async function expectBarShowsBackdrop(bar: Locator, context: string) {
   const fill = bar.locator('> .pinned-fill');
@@ -412,34 +421,48 @@ async function expectBarShowsBackdrop(bar: Locator, context: string) {
   expect(fillBox, context).toEqual({ ...barBox!, y: 0, height: barBox!.y + barBox!.height });
   const copy = await fill.locator('.pinned-backdrop').evaluate((element) => {
     const { x, y, width, height } = element.getBoundingClientRect();
-    const backdrop = document.querySelector('.page-framing')!;
+    const paint = (painted: Element) => {
+      const { backgroundColor, backgroundImage } = getComputedStyle(painted);
+      const { content, backgroundImage: glow } = getComputedStyle(painted, '::before');
+      return { backgroundColor, backgroundImage, content, glow };
+    };
     return {
       x,
       y,
       width,
       height,
       viewport: [document.documentElement.clientWidth, window.innerHeight],
-      background: getComputedStyle(element).backgroundImage,
-      backdropBackground: getComputedStyle(backdrop).backgroundImage,
+      paint: paint(element),
+      backdropPaint: paint(document.querySelector('.page-framing')!),
     };
   });
   expect([copy.x, copy.y, copy.width, copy.height], context).toEqual([0, 0, ...copy.viewport]);
-  expect(copy.background, context).not.toBe('none');
-  expect(copy.background, context).toBe(copy.backdropBackground);
+  const seeThrough = copy.paint.backgroundImage === 'none' && copy.paint.backgroundColor === 'rgba(0, 0, 0, 0)';
+  expect(seeThrough, context).toBe(false);
+  expect(copy.paint, context).toMatchObject({ content: '""', glow: expect.stringContaining('data:image/avif') });
+  expect(copy.paint, context).toEqual(copy.backdropPaint);
+}
+
+async function expectFlatFillMatchesBackdrop(page: Page, bar: Locator, context: string) {
+  const fill = bar.locator('> .pinned-fill');
+  await expect(fill, context).toHaveCSS('background-color', 'rgb(20, 20, 22)');
+  await expect(fill.locator('.pinned-backdrop'), context).toBeHidden();
+  expect(await fillDifferenceFromBackdrop(page, bar), context).toBeLessThanOrEqual(1);
 }
 
 async function fillDifferenceFromBackdrop(page: Page, bar: Locator) {
-  const bottom = await bar.evaluate((element) => Math.round(element.getBoundingClientRect().bottom));
-  const gutterX = (page.viewportSize()?.width ?? 0) - 6;
-  const columnAboveEdge = async () => {
-    const png = await page.screenshot({ clip: { x: gutterX, y: bottom - 6, width: 1, height: 6 } });
+  const { right, bottom } = await bar.locator('> .pinned-fill').evaluate((element) => {
+    const { right, bottom } = element.getBoundingClientRect();
+    return { right: Math.round(right), bottom: Math.round(bottom) };
+  });
+  const columnAboveEdge = async (style?: string) => {
+    const png = await page.screenshot({ clip: { x: right - 6, y: bottom - 6, width: 1, height: 6 }, style });
     return png.toString('base64');
   };
-  const fill = bar.locator('> .pinned-fill');
   const withFill = await columnAboveEdge();
-  await fill.evaluate((element) => (element.style.visibility = 'hidden'));
-  const withoutFill = await columnAboveEdge();
-  await fill.evaluate((element) => element.style.removeProperty('visibility'));
+  const withoutFill = await columnAboveEdge(
+    '* { visibility: hidden !important; } .page-framing { visibility: visible !important; }',
+  );
   return page.evaluate(
     async (columns) => {
       const [filled, bare] = await Promise.all(
@@ -1896,6 +1919,43 @@ test('the middle sample card and the sign-in card glow in light and dark', async
   }
 });
 
+test('Today lights its review card and finished card only in dark, and not with Increase Contrast', async ({
+  page,
+}) => {
+  await showTodayWithDueCards(page);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/today');
+  const upNext = page.getByRole('region', { name: 'Up next' });
+  await expect(upNext).toHaveCSS('box-shadow', /rgba\(110, 92, 255, 0\.45\) 0px 0px 22px -4px/);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(upNext).not.toHaveCSS('box-shadow', /110, 92, 255/);
+  await page.emulateMedia({ colorScheme: 'dark', contrast: 'more' });
+  await expect(upNext).toHaveCSS('box-shadow', 'none');
+
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      json: {
+        topics: [],
+        studyDays: [{ date: '2026-11-30', studied: true }],
+        cards: [],
+        totalCards: 5,
+        availableCards: 5,
+        dueCards: 0,
+        newCards: 0,
+        nextReviewDate: null,
+      },
+    }),
+  );
+  await page.reload();
+  const finished = page.getByRole('region', { name: 'Nice work today!' });
+  await expect(finished).toHaveCSS('border-color', 'rgb(116, 116, 124)');
+  await page.emulateMedia({ colorScheme: 'dark', contrast: 'no-preference' });
+  await expect(finished).toHaveCSS('border-color', /\/ 0\.25\)$/);
+  await expect(finished).not.toHaveCSS('box-shadow', /110, 92, 255/);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(finished).toHaveCSS('border-color', 'rgb(222, 226, 230)');
+});
+
 test('workspace navigation stays unique and reachable across layouts and enlarged text', async ({ page, pilot }) => {
   await openSignup(page, pilot.signupUrl);
   await page.getByLabel('Username').fill(`workspace_${randomUUID().slice(0, 16)}`);
@@ -2041,21 +2101,9 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
 test('on tall tablets and wider, the logo, tabs and Library controls stay while only the decks scroll', async ({
   page,
 }) => {
-  const decks = Array.from({ length: 30 }, (_, index) => ({
-    id: String(index + 1),
-    title: `Deck ${index + 1}`,
-    cardCount: 20,
-    archived: false,
-  }));
-  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'pinned_learner' } }));
-  await page.route('**/api/v1/decks', (route) =>
-    route.fulfill({ json: { items: decks, undoableDeletions: [], serverTime: new Date().toISOString() } }),
-  );
-  await page.route('**/api/v1/me/saved-sets?**', (route) =>
-    route.fulfill({ json: { items: [], nextCursor: null, counts: { active: 0, paused: 0 } } }),
-  );
+  await showLibraryWithThirtyDecks(page);
   const box = async (locator: Locator) => (await locator.boundingBox())!;
-  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.emulateMedia({ colorScheme: 'light' });
   for (const [width, height, pinned] of [
     [744, 1089, true],
     [1376, 988, true],
@@ -2107,6 +2155,53 @@ test('on tall tablets and wider, the logo, tabs and Library controls stay while 
     }
   }
 });
+
+test('in dark, pinned Library bars match the page: flat on tall screens, a copy of the backdrop on wide ones', async ({
+  page,
+}) => {
+  await showLibraryWithThirtyDecks(page);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const searchRow = page.locator('.library-search-row');
+  const openScrolled = async (width: number, height: number) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/library');
+    await expect(page.locator('.collection-grid > li').first()).toBeVisible();
+    await page.evaluate(() => window.scrollTo({ top: 300, behavior: 'instant' }));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(300);
+  };
+  for (const [width, height] of [
+    [693, 832],
+    [744, 1089],
+    [1032, 1332],
+  ] as const) {
+    await openScrolled(width, height);
+    await expectFlatFillMatchesBackdrop(page, searchRow, `${width}x${height}`);
+  }
+  for (const [width, height] of [
+    [832, 832],
+    [1440, 900],
+  ] as const) {
+    await openScrolled(width, height);
+    await expect(searchRow.locator('.pinned-backdrop'), `${width}x${height}`).toBeVisible();
+    expect(await fillDifferenceFromBackdrop(page, searchRow), `${width}x${height}`).toBeLessThanOrEqual(1);
+  }
+});
+
+async function showLibraryWithThirtyDecks(page: Page) {
+  const decks = Array.from({ length: 30 }, (_, index) => ({
+    id: String(index + 1),
+    title: `Deck ${index + 1}`,
+    cardCount: 20,
+    archived: false,
+  }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'pinned_learner' } }));
+  await page.route('**/api/v1/decks', (route) =>
+    route.fulfill({ json: { items: decks, undoableDeletions: [], serverTime: new Date().toISOString() } }),
+  );
+  await page.route('**/api/v1/me/saved-sets?**', (route) =>
+    route.fulfill({ json: { items: [], nextCursor: null, counts: { active: 0, paused: 0 } } }),
+  );
+}
 
 test('from 1024 px, the Library shelves, filter and search share one row that works by touch, keyboard and rotation', async ({
   page,

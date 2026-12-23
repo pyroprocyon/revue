@@ -15,7 +15,7 @@
   @variant dark {
     --color-accent: #b7adff;
     --color-accent-strong: #d6d0ff;
-    --color-accent-soft: #221f5c;
+    --color-accent-soft: var(--oc-violet-0);
   }
 }
 
@@ -711,7 +711,7 @@
     background: linear-gradient(145deg, var(--color-accent-soft), #f5effb);
 
     @variant dark {
-      background: linear-gradient(145deg, var(--color-accent-soft), #2a2262);
+      background: var(--color-accent-soft);
     }
   }
 

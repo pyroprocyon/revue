@@ -17,19 +17,19 @@ html:has(.page-framing) {
   background: linear-gradient(180deg, var(--page-framing-top) 14%, #f1eeff 48%, #e4e0ff);
 
   &::before {
-    --rings-size: min(24svw + 52svh, 98svh);
+    --glow-size: min(24svw + 52svh, 98svh);
     content: '';
     position: absolute;
-    right: calc(var(--rings-size) * -.06);
-    bottom: calc(var(--rings-size) * -.09);
-    width: var(--rings-size);
-    height: var(--rings-size);
+    right: calc(var(--glow-size) * -.06);
+    bottom: calc(var(--glow-size) * -.09);
+    width: var(--glow-size);
+    height: var(--glow-size);
     background-size: contain;
     background-repeat: no-repeat;
   }
 
   @variant dark {
-    background: linear-gradient(180deg, var(--page-framing-top) 12%, #120f3e 48%, #1d1656);
+    background: var(--page-framing-top);
   }
 
   @variant plain-surfaces {
@@ -41,8 +41,11 @@ html:has(.page-framing) {
   }
 }
 
-/* Pinned bars show a screen-fixed copy of the backdrop, because a flat fill shows as a box on its gradient. iPadOS
-   Safari ignores background-attachment: fixed, so the copy is a clipped fixed element. */
+/* Pinned bars show a screen-fixed copy of the backdrop, because a flat fill shows as a box on its gradient or glow. iPadOS
+   Safari ignores background-attachment: fixed, so the copy is a clipped fixed element. In dark, on
+   screens this tall for their width, the glow starts below the pinned bars at normal text size, so a flat fill matches the
+   page. It saves the screen-sized layers the copies cost: on an upright iPad Pro, a scrolling deck page drew 41% less layer
+   area in Chromium (measured December 23, 2026). */
 .pinned-fill {
   display: none;
   position: absolute;
@@ -50,6 +53,24 @@ html:has(.page-framing) {
   z-index: -1;
   clip-path: inset(0);
   pointer-events: none;
+
+  @variant dark {
+    @media (max-aspect-ratio: 5/6) {
+      background: var(--page-framing-top);
+
+      > .pinned-backdrop {
+        display: none;
+      }
+    }
+  }
+
+  @variant plain-surfaces {
+    background: var(--color-page);
+
+    > .pinned-backdrop {
+      display: none;
+    }
+  }
 }
 
 @custom-variant plain-surfaces {
@@ -64,10 +85,10 @@ html:has(.page-framing) {
   @variant dark {
     --pearl-card-edge: linear-gradient(
       160deg,
-      rgb(176 168 255 / 46%),
-      rgb(120 120 220 / 16%) 30%,
-      rgb(80 90 180 / 10%) 70%,
-      rgb(130 140 230 / 26%)
+      rgb(176 168 255 / 52%),
+      rgb(130 124 230 / 20%) 30%,
+      rgb(110 104 200 / 12%) 70%,
+      rgb(150 140 240 / 32%)
     );
   }
 }
@@ -192,7 +213,7 @@ html:has(.page-framing) {
     background:
       radial-gradient(ellipse 88% 70% at 107% -4%, var(--pearl-card-wash), transparent 78%),
       radial-gradient(ellipse 80% 58% at 106% 119%, var(--pearl-card-wash), transparent 79%),
-      linear-gradient(141deg, var(--color-surface) 37%, #1a1f4a),
+      linear-gradient(141deg, var(--color-surface) 37%, var(--color-subtle)),
       var(--color-surface);
     box-shadow:
       inset 0 0 0 1px color-mix(in srgb, var(--study-card-edge-light) 34%, var(--color-surface)),

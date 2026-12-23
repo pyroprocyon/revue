@@ -134,7 +134,7 @@ function TodayCelebration({
   return (
     <StudyCompletionPanel
       labelledBy={heading}
-      className="grid justify-items-center gap-2 rounded-card border border-line bg-linear-to-br from-accent-soft to-surface to-80% px-4 py-6 text-center wrap-anywhere shadow-raised short-phone:py-4 sm:px-6"
+      className="grid justify-items-center gap-2 rounded-card border border-line dark:border-accent/25 plain-surfaces:border-line bg-linear-to-br from-accent-soft to-surface to-80% px-4 py-6 text-center wrap-anywhere shadow-raised short-phone:py-4 sm:px-6"
       summary={
         <>
           <span className="mb-2 grid size-15 place-items-center rounded-full border border-accent/20 bg-surface text-accent short-phone:size-12">
