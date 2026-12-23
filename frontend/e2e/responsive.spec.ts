@@ -2502,7 +2502,7 @@ test('Android phone page edges line up across public, study, and workspace scree
     await expect(page.locator('.review-card-frame')).toBeInViewport({ ratio: 1 });
     await expect(ratings.getByRole('button')).toHaveCount(4);
     for (const button of await ratings.getByRole('button').all()) await expectTouchTarget(button);
-    await expectWordOnOneLine(ratings.getByRole('button', { name: /^Missed:/ }), 'Missed');
+    await expectWordOnOneLine(ratings.getByText('Missed', { exact: true }), 'Missed');
     await page.setViewportSize({ width: 390, height: 844 });
 
     await openSignup(page, pilot.signupUrl);

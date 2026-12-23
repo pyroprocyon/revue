@@ -337,6 +337,40 @@ export async function openSignup(page: Page, signupUrl: string) {
   await page.goto(signupUrl);
 }
 
+export type Learner = { headers: Record<string, string>; today: string };
+
+export async function registerLearner(page: Page, origin: string): Promise<Learner> {
+  const username = `learner_${randomUUID().slice(0, 16)}`;
+  const registration = await page.request.post(`${origin}/api/v1/auth/register`, {
+    form: { username, password: PASSWORD },
+    headers: await registrationHeaders(page.request, origin),
+  });
+  await expect(registration).toBeOK();
+  const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
+  const { today } = await (await page.request.get('/api/v1/me/exams')).json();
+  return { headers: { [headerName]: token, 'X-Revue-Learner': username }, today };
+}
+
+export async function addDeck(page: Page, { headers }: Learner, title: string, cards: number) {
+  const deck = await page.request.post('/api/v1/decks', { headers, data: { title } });
+  expect(deck.status()).toBe(201);
+  const { id }: { id: string } = await deck.json();
+  const imported = await page.request.post(`/api/v1/decks/${id}/import`, {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() },
+    data: {
+      cards: Array.from({ length: cards }, (_, index) => ({ question: `${title} ${index + 1}?`, answer: 'Answer' })),
+    },
+  });
+  expect(imported.status()).toBe(201);
+  return id;
+}
+
+export function daysAfter(date: string, days: number) {
+  const day = new Date(`${date}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
+}
+
 export { expect } from '@playwright/test';
 
 async function labelOffsetsBelowMiddle(control: Locator) {
