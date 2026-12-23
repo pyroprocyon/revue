@@ -33,8 +33,10 @@ async function register(page: Page, name: string) {
 async function askToDelete(page: Page, password = PASSWORD) {
   const trigger = page.getByRole('button', { name: /^Delete account/ });
   const question = page.getByRole('region', { name: 'Delete account?' });
+  const passwordField = question.getByLabel('Password', { exact: true });
+  await expect(trigger.or(passwordField)).toBeVisible();
   if (await trigger.isVisible()) await trigger.click();
-  await question.getByLabel('Password', { exact: true }).fill(password);
+  await passwordField.fill(password);
   await question.getByRole('button', { name: 'Delete', exact: true }).click();
   return question;
 }
