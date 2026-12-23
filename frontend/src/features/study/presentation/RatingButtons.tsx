@@ -18,18 +18,17 @@ export function RatingButtons({ onRate }: Readonly<{ onRate: (rating: Rating) =>
             key={rating}
             type="button"
             onClick={() => onRate(rating)}
-            // A direct name, so screen readers don't run the label into the meaning.
-            aria-label={`${RATINGS[rating].label}: ${RATINGS[rating].meaning}`}
             className={`review-rating-tile pressable flex min-h-target min-w-0 flex-col items-start gap-1 rounded-control p-3 text-left ${RATINGS[rating].paletteClass}`}
           >
+            <span className="sr-only">{RATINGS[rating].label}:</span>{' '}
             <span className="review-rating-heading flex w-full items-center justify-between gap-2">
-              <span className="min-w-0 text-body font-bold wrap-anywhere">{RATINGS[rating].label}</span>
+              <span aria-hidden="true" className="min-w-0 text-body font-bold wrap-anywhere">
+                {RATINGS[rating].label}
+              </span>
               <RecallMeter rating={rating} />
             </span>
             <span className="review-rating-meaning text-caption text-muted">{RATINGS[rating].meaning}</span>
-            <span aria-hidden="true" className="review-rating-compact text-micro text-muted">
-              {compactMeanings[rating]}
-            </span>
+            <span className="review-rating-compact text-micro text-muted">{compactMeanings[rating]}</span>
           </button>
         ))}
       </div>

@@ -1,0 +1,129 @@
+import { AxeBuilder } from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { addDeck, daysAfter, expect, registerLearner, test, waitForCardTurn, type Learner } from './fixtures';
+
+const PUBLIC_REVIEWER = '/sets/watawat-at-lupang-hinirang';
+const THEMES = ['light', 'dark'] as const;
+const PHONE = { width: 390, height: 763 };
+const DESKTOP = { width: 1440, height: 900 };
+const SCREENS = [
+  { name: 'phone', viewport: PHONE },
+  { name: 'desktop', viewport: DESKTOP },
+];
+
+test.use({ reducedMotion: 'reduce' });
+
+async function finishTransitions(page: Page) {
+  await page.evaluate(() => {
+    const endsByItself = ({ timeline, effect }: Animation) =>
+      timeline === document.timeline && effect?.getComputedTiming().endTime !== Infinity;
+    return Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(endsByItself)
+        .map((animation) => animation.finished),
+    );
+  });
+}
+
+async function seriousViolations(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  return violations
+    .filter(({ impact }) => impact === 'serious' || impact === 'critical')
+    .flatMap(({ id, impact, nodes }) =>
+      nodes.map(({ target, failureSummary }) => `${impact} ${id} at ${target.join(' ')}: ${failureSummary}`),
+    );
+}
+
+async function expectAccessible(page: Page, state: string) {
+  for (const { name, viewport } of SCREENS) {
+    await page.setViewportSize(viewport);
+    for (const theme of THEMES) {
+      await page.emulateMedia({ colorScheme: theme });
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await finishTransitions(page);
+      expect.soft(await seriousViolations(page), `${state}, ${name}, ${theme}`).toEqual([]);
+    }
+  }
+}
+
+async function addExamTomorrow(page: Page, { headers, today }: Learner, deckId: string) {
+  const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+    headers,
+    data: { name: 'Biology midterm', date: daysAfter(today, 1), type: 'EXAM', covers: [`deck-${deckId}`] },
+  });
+  await expect(saved).toBeOK();
+}
+
+async function expectCardAccessibleOnBothSides(page: Page, state: string) {
+  const show = page.getByRole('button', { name: 'Show answer', exact: true });
+  await expect(show).toBeVisible();
+  await expectAccessible(page, `${state} before Show answer`);
+  await show.click();
+  await expect(page.getByRole('button', { name: /^Missed:/ })).toBeVisible();
+  await waitForCardTurn(page);
+  await expectAccessible(page, `${state} after Show answer`);
+}
+
+test('the public pages have no serious accessibility violation', async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto('/');
+  const account = page.getByRole('navigation', { name: 'Account' });
+  await expect(account.getByRole('link', { name: 'Create account' })).toBeVisible();
+  await expectAccessible(page, 'landing');
+
+  await page.setViewportSize(DESKTOP);
+  await page.goto(PUBLIC_REVIEWER);
+  await expect(page.getByRole('link', { name: /^Try / }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^More (reviewers|in )/ })).toBeVisible();
+  await expectAccessible(page, 'reviewer preview');
+
+  await page.goto('/sign-in');
+  await expect(page.getByLabel('Username', { exact: true })).toBeVisible();
+  await expectAccessible(page, 'sign-in');
+});
+
+test('the trial card has no serious accessibility violation on either side', async ({ page }) => {
+  await page.goto(`${PUBLIC_REVIEWER}/try`);
+  await expectCardAccessibleOnBothSides(page, 'trial');
+});
+
+test('a rating button is named by the words it shows at each size', async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto(`${PUBLIC_REVIEWER}/try`);
+  await page.getByRole('button', { name: 'Show answer', exact: true }).click();
+  const missed = page.getByRole('button', { name: /^Missed:/ });
+  await expect(missed).toHaveAccessibleName('Missed: Wrong or a guess');
+  await page.setViewportSize(PHONE);
+  await expect(missed).toHaveAccessibleName('Missed: Wrong or guessed');
+});
+
+test('Today and the review card have no serious accessibility violation', async ({ page, pilot }) => {
+  const learner = await registerLearner(page, pilot.origin);
+  const deckId = await addDeck(page, learner, 'Cell Biology', 25);
+  await addExamTomorrow(page, learner, deckId);
+  await page.goto('/today');
+  await expect(page.getByRole('region', { name: 'Next exam', exact: true })).toBeVisible();
+  await expectAccessible(page, 'Today');
+
+  await page.goto(`/review/deck-${deckId}/start`);
+  await expectCardAccessibleOnBothSides(page, 'review');
+});
+
+test('paste import has no serious accessibility violation in the paste and preview steps', async ({ page, pilot }) => {
+  const learner = await registerLearner(page, pilot.origin);
+  const deckId = await addDeck(page, learner, 'Geography', 1);
+  await page.goto(`/library/decks/${deckId}/paste`);
+  const text = page.getByLabel('Questions and answers');
+  await expect(text).toBeVisible();
+  await expectAccessible(page, 'paste');
+
+  await text.fill(
+    'What is an archipelago?\nA group of islands.\n\nWhat is a strait?\n\nQ: What is an isthmus?\nA: A narrow strip of land.',
+  );
+  await page.setViewportSize(PHONE);
+  await page.getByRole('button', { name: 'Preview 3 cards' }).click();
+  await expect(page.getByRole('heading', { name: 'Preview cards', level: 1 })).toBeFocused();
+  await expectAccessible(page, 'paste preview');
+});

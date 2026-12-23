@@ -71,14 +71,12 @@ describe('Five-card trial', () => {
     expect(details.getByText('Grade 6 book, page 45')).toBeDefined();
     click('Close card details');
     expect(screen.getByText('Published by Revue')).toBeDefined();
-    const ratings = within(screen.getByRole('group', { name: 'Rate your answer' }))
-      .getAllByRole('button')
-      .map((button) => button.getAttribute('aria-label'));
-    expect(ratings).toEqual([
-      'Missed: Wrong or a guess',
-      'Hard: Right, with effort',
-      'Good: Right, with a pause',
-      'Easy: Right, instantly',
+    const ratings = within(screen.getByRole('group', { name: 'Rate your answer' }));
+    expect(ratings.getAllByRole('button')).toEqual([
+      ratings.getByRole('button', { name: /^Missed: Wrong or a guess/ }),
+      ratings.getByRole('button', { name: /^Hard: Right, with effort/ }),
+      ratings.getByRole('button', { name: /^Good: Right, with a pause/ }),
+      ratings.getByRole('button', { name: /^Easy: Right, instantly/ }),
     ]);
   });
 

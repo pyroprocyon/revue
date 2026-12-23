@@ -1,34 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
-import { expect, expectSheetToSettle, PASSWORD, registrationHeaders, swipe, test, waitForCardTurn } from './fixtures';
-
-type Learner = { headers: Record<string, string>; today: string };
-
-async function registerLearner(page: Page, origin: string): Promise<Learner> {
-  const username = `exam_${randomUUID().slice(0, 16)}`;
-  const registration = await page.request.post(`${origin}/api/v1/auth/register`, {
-    form: { username, password: PASSWORD },
-    headers: await registrationHeaders(page.request, origin),
-  });
-  await expect(registration).toBeOK();
-  const { headerName, token } = await (await page.request.get('/api/v1/auth/csrf')).json();
-  const { today } = await (await page.request.get('/api/v1/me/exams')).json();
-  return { headers: { [headerName]: token, 'X-Revue-Learner': username }, today };
-}
-
-async function addDeck(page: Page, { headers }: Learner, title: string, cards: number) {
-  const deck = await page.request.post('/api/v1/decks', { headers, data: { title } });
-  expect(deck.status()).toBe(201);
-  const { id }: { id: string } = await deck.json();
-  const imported = await page.request.post(`/api/v1/decks/${id}/import`, {
-    headers: { ...headers, 'Idempotency-Key': randomUUID() },
-    data: {
-      cards: Array.from({ length: cards }, (_, index) => ({ question: `${title} ${index + 1}?`, answer: 'Answer' })),
-    },
-  });
-  expect(imported.status()).toBe(201);
-  return id;
-}
+import {
+  addDeck,
+  daysAfter,
+  expect,
+  expectSheetToSettle,
+  registerLearner,
+  swipe,
+  test,
+  waitForCardTurn,
+} from './fixtures';
 
 async function chooseDeck(page: Page, title: string) {
   await page.getByRole('button', { name: 'Choose decks' }).click();
@@ -58,12 +39,6 @@ async function expectToFit(sheet: Locator) {
 
 function examOnPath(page: Page) {
   return page.getByRole('region', { name: 'Study days and next exam' }).getByRole('button');
-}
-
-function daysAfter(date: string, days: number) {
-  const day = new Date(`${date}T00:00:00Z`);
-  day.setUTCDate(day.getUTCDate() + days);
-  return day.toISOString().slice(0, 10);
 }
 
 test('a learner saves, changes and removes an exam, and focus follows on Today @student-journey', async ({
