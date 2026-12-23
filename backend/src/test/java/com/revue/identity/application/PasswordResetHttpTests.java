@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.locks.LockSupport;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -347,6 +348,8 @@ class PasswordResetHttpTests {
         String code = resetCode(ana, verified(ana));
 
         for (String name : List.of(ana.name, "nobody-has-this")) {
+            // Earlier work on a server thread can leave this behind, and it ends a single park at once.
+            LockSupport.unpark(Thread.currentThread());
             long started = System.nanoTime();
             assertCodeRefused(guest.confirm(name, otherThan(code), NEW_PASSWORD));
             assertThat(Duration.ofNanos(System.nanoTime() - started)).as(name)
