@@ -1252,6 +1252,26 @@ test('rapid flip reversals start at the current angle on a narrow phone', async 
   expect(Math.abs((await angleAt(0)) - turningToQuestion)).toBeLessThan(2);
 });
 
+test('the edge of the widest study card moves at most 60 px a frame while it turns', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
+  await page.getByRole('button', { name: 'Show answer' }).press('Enter');
+  const { cardWidth, longestMove } = await page.locator('[data-card-frame]').evaluate((card: HTMLElement) => {
+    const [turn] = card.getAnimations();
+    turn.pause();
+    const edges = Array.from({ length: 36 }, (_, frame) => {
+      turn.currentTime = (frame * 1000) / 60;
+      return card.getBoundingClientRect().left;
+    });
+    const moves = edges.slice(1).map((edge, frame) => Math.abs(edge - edges[frame]));
+    return { cardWidth: card.offsetWidth, longestMove: Math.max(...moves) };
+  });
+  expect(cardWidth).toBe(640);
+  expect(longestMove).toBeGreaterThan(0);
+  expect(longestMove).toBeLessThan(60);
+});
+
 test('a turn shows only the face toward the viewer, also when reversed after the faces swap', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -1279,7 +1299,7 @@ test('a turn shows only the face toward the viewer, also when reversed after the
     await new Promise(requestAnimationFrame);
     const reveal = card.getAnimations({ subtree: true });
     for (const animation of reveal) animation.pause();
-    stepThrough('reveal', reveal, 150, 2);
+    stepThrough('reveal', reveal, 180, 2);
     press('Back to question');
     await new Promise(requestAnimationFrame);
     const reversal = card.getAnimations({ subtree: true });
@@ -1322,7 +1342,7 @@ test('the side toward the viewer darkens next to edge-on and is clear facing the
     await new Promise(requestAnimationFrame);
     const reveal = card.getAnimations({ subtree: true });
     for (const animation of reveal) animation.pause();
-    stepThrough('reveal', reveal, 150);
+    stepThrough('reveal', reveal, 180);
     press('Back to question');
     await new Promise(requestAnimationFrame);
     const reversal = card.getAnimations({ subtree: true });
