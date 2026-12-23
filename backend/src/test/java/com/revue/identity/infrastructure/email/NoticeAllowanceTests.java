@@ -14,13 +14,16 @@ class NoticeAllowanceTests {
     private final NoticeAllowance notices = new NoticeAllowance(clock);
 
     @Test
-    void eachAccountGetsThreeAndEveryoneTogetherEightAutcDay() {
+    void repeatsStopAtFourAndEveryoneTogetherGetsEightAutcDay() {
         when(clock.instant()).thenReturn(Instant.parse("2026-12-22T23:59:59Z"));
         UUID ana = UUID.randomUUID();
         UUID ben = UUID.randomUUID();
-        assertThat(taken(ana, 4)).isEqualTo(3);
-        assertThat(taken(ben, 4)).isEqualTo(3);
-        assertThat(taken(UUID.randomUUID(), 3)).isEqualTo(2);
+        assertThat(taken(ana, 2)).isEqualTo(2);
+        assertThat(taken(ben, 4)).isEqualTo(2);
+        assertThat(taken(ana, 1)).isZero();
+        for (int other = 1; other <= 4; other++) {
+            assertThat(taken(UUID.randomUUID(), 4)).isEqualTo(1);
+        }
         assertThat(taken(UUID.randomUUID(), 1)).isZero();
 
         when(clock.instant()).thenReturn(Instant.parse("2026-12-23T00:00:00Z"));

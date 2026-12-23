@@ -387,6 +387,26 @@ class RecoveryEmailHttpTests {
     }
 
     @Test
+    void repeatedChangesOfOthersDoNotSilenceAnotherLearnersNotice() throws Exception {
+        for (int account = 1; account <= 3; account++) {
+            var other = EmailLearner.signedUp(mvc);
+            verified(other, "other");
+            String current = PASSWORD;
+            for (int change = 1; change <= 3; change++) {
+                String next = "sampaguita garland " + change;
+                assertThat(other.changePassword(current, next).getStatus()).isEqualTo(204);
+                current = next;
+            }
+        }
+        var ana = EmailLearner.signedUp(mvc);
+        String address = verified(ana, "ana");
+
+        ana.changePassword("sampaguita garland");
+
+        assertThat(resend.awaitEmail(address, 2).subject()).isEqualTo("Your Revue password was changed");
+    }
+
+    @Test
     void waitingEmailIsNotSentOnceItsCodeOrAccountIsGone(CapturedOutput output) throws Exception {
         var ana = EmailLearner.signedUp(mvc);
         var ben = EmailLearner.signedUp(mvc);
