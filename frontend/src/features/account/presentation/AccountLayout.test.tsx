@@ -13,6 +13,7 @@ import { toast } from '../../../shared/ui/toast';
 import { AccountProvider } from './AccountProvider';
 import { AccountLayout } from './AccountLayout';
 import { AccountPage } from './AccountPage';
+import { lastResetCodeRequest, noteResetCodeRequest } from './resetCodeRequest';
 
 function setup(
   draft = false,
@@ -29,6 +30,8 @@ function setup(
     studySettings: vi.fn().mockResolvedValue({ dailyNewCardLimit: 10 }),
     saveStudySettings: vi.fn(),
     changePassword: vi.fn(),
+    requestResetCode: vi.fn(),
+    resetPassword: vi.fn(),
     recoveryEmail: vi.fn().mockResolvedValue({ available: true, verified: null, waiting: null }),
     proposeRecoveryEmail: vi.fn(),
     resendEmailCode: vi.fn(),
@@ -498,6 +501,7 @@ describe('signed-in layout', () => {
     const { gateway, client } = setup();
     await screen.findByRole('heading', { name: 'Your account' });
     client.setQueryData(['private-library'], ['private']);
+    noteResetCodeRequest('student');
     vi.mocked(gateway.signOut).mockRejectedValueOnce(new Error('offline'));
     const trigger = () => screen.getByRole('button', { name: 'Sign out' });
     fireEvent.click(trigger());
@@ -512,6 +516,7 @@ describe('signed-in layout', () => {
     fireEvent.click(prompt().getByRole('button', { name: 'Sign out' }));
     await screen.findByRole('heading', { name: 'Sign in again' });
     expect(client.getQueryData(['private-library'])).toBeUndefined();
+    expect(lastResetCodeRequest()).toBeNull();
   });
 
   it('keeps an in-flight sign-out open and prevents another request', async () => {

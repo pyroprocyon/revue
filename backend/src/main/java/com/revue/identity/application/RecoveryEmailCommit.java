@@ -4,7 +4,6 @@ import com.revue.identity.domain.Account;
 import com.revue.identity.domain.CodePurpose;
 import com.revue.identity.domain.CodeUsage;
 import com.revue.identity.domain.EmailAddress;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,13 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RecoveryEmailCommit {
     private static final Duration CODE_LIFETIME = Duration.ofHours(24);
-    private static final int CODES_OF_EIGHT_DIGITS = 100_000_000;
 
     private final LoginCommit login;
     private final RecoveryEmailStore store;
     private final CodeHasher hasher;
     private final Clock clock;
-    private final SecureRandom random = new SecureRandom();
 
     public RecoveryEmailCommit(LoginCommit login, RecoveryEmailStore store, CodeHasher hasher, Clock clock) {
         this.login = login;
@@ -56,15 +53,12 @@ public class RecoveryEmailCommit {
     private VerificationCode replaceCode(Account account, EmailAddress address) {
         store.lockCodeUsage();
         Instant now = clock.instant();
-        store.codeUsage(account.id(), address, CodeUsage.startOfDay(now))
-            .verificationRefusalAt(now)
-            .ifPresent(RecoveryEmailCommit::refuse);
+        var refusal = store.codeUsage(account.id(), address, CodeUsage.startOfDay(now)).verificationRefusalAt(now);
+        if (refusal.isPresent()) {
+            throw limitReached(refusal.get());
+        }
         store.endCodes(account.id(), CodePurpose.VERIFY_EMAIL, now);
-        var code = new VerificationCode(
-            UUID.randomUUID(),
-            account.id(),
-            address,
-            "%08d".formatted(random.nextInt(CODES_OF_EIGHT_DIGITS)));
+        var code = new VerificationCode(UUID.randomUUID(), account.id(), address, CodeDigits.random());
         store.saveVerificationCode(
             code,
             hasher.hash(code.challengeId(), code.digits()),
@@ -110,8 +104,8 @@ public class RecoveryEmailCommit {
         return new AccountProblem(AccountProblem.Kind.CODE_ENDED, "That code has ended. Send a new one.");
     }
 
-    private static void refuse(CodeUsage.Refusal refusal) {
-        throw switch (refusal.limit()) {
+    static AccountProblem limitReached(CodeUsage.Refusal refusal) {
+        return switch (refusal.limit()) {
             case LEARNER -> new AccountProblem(
                 AccountProblem.Kind.TOO_MANY_CODES,
                 "You can’t send another code yet. Try again later.",

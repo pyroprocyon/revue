@@ -16,9 +16,9 @@ public record CodeUsage(
     int verificationForAccount,
     int verificationToAddress,
     @Nullable Instant newestToAddress) {
-    private static final int ALL_CODES_A_DAY = 80;
+    static final int ALL_CODES_A_DAY = 80;
     private static final int VERIFICATION_CODES_A_DAY = 60;
-    private static final int CODES_A_DAY_EACH = 5;
+    static final int CODES_A_DAY_EACH = 5;
     private static final Duration PAUSE_BETWEEN_CODES = Duration.ofSeconds(60);
 
     /** The start of the UTC day, as Resend counts it. */
@@ -28,14 +28,21 @@ public record CodeUsage(
 
     /** The limit that stops another verification code, or nothing when one may be made. */
     public Optional<Refusal> verificationRefusalAt(Instant now) {
-        Duration untilTomorrow = Duration.between(now, startOfDay(now).plus(1, ChronoUnit.DAYS));
         if (all >= ALL_CODES_A_DAY || verification >= VERIFICATION_CODES_A_DAY) {
-            return Optional.of(new Refusal(Limit.WHOLE_APP, untilTomorrow));
+            return Optional.of(new Refusal(Limit.WHOLE_APP, untilTomorrow(now)));
         }
         if (verificationForAccount >= CODES_A_DAY_EACH || verificationToAddress >= CODES_A_DAY_EACH) {
-            return Optional.of(new Refusal(Limit.LEARNER, untilTomorrow));
+            return Optional.of(new Refusal(Limit.LEARNER, untilTomorrow(now)));
         }
-        return Optional.ofNullable(newestToAddress)
+        return pauseAfter(newestToAddress, now);
+    }
+
+    static Duration untilTomorrow(Instant now) {
+        return Duration.between(now, startOfDay(now).plus(1, ChronoUnit.DAYS));
+    }
+
+    static Optional<Refusal> pauseAfter(@Nullable Instant newestCode, Instant now) {
+        return Optional.ofNullable(newestCode)
             .map(newest -> Duration.between(now, newest.plus(PAUSE_BETWEEN_CODES)))
             .filter(Duration::isPositive)
             .map(pause -> new Refusal(Limit.LEARNER, pause));

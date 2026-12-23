@@ -12,6 +12,7 @@
   },
   "guestPages": {
     "signIn": "/sign-in",
+    "forgotPassword": "/forgot-password",
     "join": "/join",
     "invite": "/i",
     "register": "/register",

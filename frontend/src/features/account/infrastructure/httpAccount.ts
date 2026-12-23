@@ -21,7 +21,11 @@ import {
   type NewPassword,
   type PasswordChangeResult,
   type PasswordRequestRefusal,
+  type PasswordReset,
+  type PasswordResetResult,
   type RecoveryEmail,
+  type ResetCodeResult,
+  type ResetRefusal,
   type SessionRefusal,
   type Signup,
   type StudySettings,
@@ -49,6 +53,7 @@ const SIGN_IN_PATH = '/api/v1/auth/login';
 const SIGN_OUT_PATH = '/api/v1/auth/logout';
 const INVITE_PATH = '/api/v1/auth/invite';
 const PASSWORD_PATH = '/api/v1/me/password';
+const PASSWORD_RESET_PATH = '/api/v1/auth/password-reset';
 const RECOVERY_EMAIL_PATH = '/api/v1/me/email';
 const DELETION_REQUEST_PATH = '/api/v1/me/deletion';
 const DELETION_RECOVERY_PATH = '/api/v1/auth/deletion';
@@ -111,7 +116,7 @@ async function post(path: string, values?: Record<string, string>): Promise<Resp
     const problem = await readProblem(response);
     if (problem?.type === '/problems/account-deletion-pending') {
       sessionReplaced();
-      throw new AccountDeletionPendingError(problem.detail);
+      throw new AccountDeletionPendingError(problem.detail, problem.username);
     }
     throw new Error(problem?.detail?.slice(0, 240) ?? 'Please wait a moment and try again.');
   }
@@ -124,7 +129,7 @@ function sessionReplaced() {
   announceSessionChange();
 }
 
-type Problem = { type?: string; detail?: string };
+type Problem = { type?: string; detail?: string; username?: string };
 
 async function readProblem(response: Response): Promise<Problem | null> {
   return (await response.json().catch(() => null)) as Problem | null;
@@ -162,10 +167,63 @@ async function changePassword(passwords: NewPassword): Promise<PasswordChangeRes
     return { outcome: 'changed' };
   }
   const problem = await readProblem(response);
-  if (problem?.type === '/problems/password-not-accepted') {
-    return { outcome: 'not-accepted', reason: problem.detail?.slice(0, 240) ?? 'Choose a different password.' };
+  return refusedNewPassword(problem) ?? passwordRequestRefusal(response, problem);
+}
+
+function refusedNewPassword(problem: Problem | null) {
+  if (problem?.type !== '/problems/password-not-accepted') return null;
+  return { outcome: 'not-accepted', reason: problem.detail?.slice(0, 240) ?? 'Choose a different password.' } as const;
+}
+
+/** Safe to repeat while the database wakes: the server sends one code a minute, and a second try costs one of five. */
+function postReset(
+  action: string,
+  values: Record<string, string>,
+  isWaking: (response: Response) => boolean | Promise<boolean> = isDatabaseWaking,
+): Promise<Response> {
+  const send = () =>
+    sameOriginWrite(`${PASSWORD_RESET_PATH}${action}`, {
+      method: 'POST',
+      headers: FORM,
+      body: new URLSearchParams(values),
+    });
+  return readRetryingUnavailable(send, undefined, isWaking);
+}
+
+async function requestResetCode(name: string): Promise<ResetCodeResult> {
+  const response = await postReset('', { name });
+  return response.status === 202 ? { outcome: 'accepted' } : resetRefusal(response, await readProblem(response));
+}
+
+async function resetPassword(reset: PasswordReset): Promise<PasswordResetResult> {
+  // Without a form token nothing is sent, so only a failure after this leaves the result unknown.
+  await csrfToken();
+  const response = await postReset('/confirm', reset, saysWhenToRetry).catch(() => null);
+  if (response?.status === 204) return { outcome: 'changed' };
+  const problem = response && (await readProblem(response));
+  const serverAnswered = response && (response.status < 500 || saysWhenToRetry(response) || isEmailOff(problem));
+  if (!serverAnswered) {
+    forgetCsrfToken();
+    return { outcome: 'answer-lost' };
   }
-  return passwordRequestRefusal(response, problem);
+  if (problem?.type === '/problems/code-not-accepted') return { outcome: 'wrong-code' };
+  return refusedNewPassword(problem) ?? resetRefusal(response, problem);
+}
+
+/** The 503 of a waking database always does, and it comes before the new password is saved. */
+function saysWhenToRetry({ status, headers }: Response) {
+  return status === 503 && headers.has('Retry-After');
+}
+
+function resetRefusal(response: Response, problem: Problem | null): ResetRefusal {
+  if (isEmailOff(problem)) return { outcome: 'email-off' };
+  if (response.status === 429) {
+    const limit = codeLimit(response, problem);
+    if (limit) return { outcome: 'no-more-codes', retryDeadline: limit.retryDeadline };
+    return { outcome: 'busy', retryDeadline: readRetryDeadline(response.headers.get('Retry-After')) };
+  }
+  // A guest's stale form token gets a 403, which `sameOriginWrite` turns into a 401 when nobody is signed in.
+  return { outcome: [401, 403].includes(response.status) ? 'session-changed' : 'unconfirmed' };
 }
 
 function passwordRequestRefusal(response: Response, problem: Problem | null): PasswordRequestRefusal {
@@ -399,6 +457,8 @@ export const httpAccount: AccountGateway = {
     passwordChange = change;
     return change;
   },
+  requestResetCode: (name) => orUnconfirmed(requestResetCode(name)),
+  resetPassword: (reset) => orUnconfirmed(resetPassword(reset)),
   async recoveryEmail(signal) {
     const response = await readRetryingUnavailable(() => sameOriginRequest(RECOVERY_EMAIL_PATH, { signal }), signal);
     if (!response.ok) throw new Error('Recovery email request failed');

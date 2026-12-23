@@ -11,6 +11,7 @@ import com.revue.identity.EmailLearner;
 import com.revue.identity.EmailTestConfiguration;
 import com.revue.identity.EmailTestConfiguration.AdjustableClock;
 import com.revue.identity.FakeResend;
+import com.revue.identity.LockedOutBrowser;
 import com.revue.identity.application.OperatorPasswordReset;
 import java.io.IOException;
 import java.io.InputStream;
@@ -396,6 +397,74 @@ class RecoveryDrillCheck {
             assertNobodyGetsIn(restored, learners);
             assertThat(suspendedAccounts(recovered)).containsExactly(learners.suspended.name);
             assertOnlyUnchangedAddressesAreLeft(recovered, learners);
+        }
+    }
+
+    @Test
+    void closedAccountGetsBackInThroughItsEmail() throws Exception {
+        clock.startNextDayAtTenUtc();
+        var withAddress = signedUpWithAddress();
+        var withoutAddress = EmailLearner.signedUp(mvc);
+        final byte[] dump = backUp();
+
+        try (var restored = TestcontainersConfiguration.newServer()) {
+            restored.start();
+            restore(dump, restored);
+            var recovered = jdbcOf(restored);
+            copySignInDetailsBeforeQuarantine(recovered);
+            requireResetForEveryone(recovered);
+            quarantineAndApplyJournal(restored);
+            restoreSignInDetails(restored);
+
+            try (var app = startTheApp(restored)) {
+                var guest = new LockedOutBrowser(app.mvc);
+                assertThat(guest.askForCode(withoutAddress.name).getStatus()).isEqualTo(202);
+                assertThat(guest.askForCode(withAddress.name).getStatus()).isEqualTo(202);
+                String code = resend.awaitEmail(withAddress.address("first"), 2).code();
+                assertIsRefused(app, withAddress, PASSWORD);
+
+                assertThat(guest.confirm(withAddress.name, code, NEW_PASSWORD).getStatus()).isEqualTo(204);
+
+                assertSignsIn(app, withAddress, NEW_PASSWORD);
+                assertIsRefused(app, withAddress, PASSWORD);
+                assertIsRefused(app, withoutAddress, PASSWORD);
+                assertThat(
+                    recovered.queryForObject(
+                        "SELECT count(*) FROM auth_challenges WHERE purpose = 'RESET_PASSWORD'",
+                        Integer.class))
+                    .as("codes made for the two requests")
+                    .isEqualTo(1);
+            }
+        }
+    }
+
+    @Test
+    void passwordResetThatOnlyTheLogsShowKeepsItsAccountClosed(CapturedOutput output) throws Exception {
+        clock.startNextDayAtTenUtc();
+        final var unchanged = signedUpWithAddress();
+        var reset = signedUpWithAddress();
+        final Instant backupStarted = Instant.now();
+        final byte[] dump = backUp();
+        var guest = new LockedOutBrowser(mvc);
+        guest.askForCode(reset.name);
+        String code = resend.awaitEmail(reset.address("first"), 2).code();
+        assertThat(guest.confirm(reset.name, code, NEW_PASSWORD).getStatus()).isEqualTo(204);
+        final List<UUID> passwordChanges = loggedAfter(backupStarted, "account.password_changed", output);
+
+        try (var restored = TestcontainersConfiguration.newServer()) {
+            restored.start();
+            restore(dump, restored);
+            var recovered = jdbcOf(restored);
+            copySignInDetailsBeforeQuarantine(recovered);
+            passwordChanges.forEach(id -> requireReset(recovered, id));
+            quarantineAndApplyJournal(restored);
+            restoreSignInDetails(restored);
+
+            try (var app = startTheApp(restored)) {
+                assertSignsIn(app, unchanged, PASSWORD);
+                assertIsRefused(app, reset, PASSWORD);
+                assertIsRefused(app, reset, NEW_PASSWORD);
+            }
         }
     }
 

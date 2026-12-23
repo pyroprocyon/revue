@@ -4,6 +4,7 @@ import { minifySync } from 'rolldown/utils';
 import {
   ACCOUNT_PATH,
   DECK_ROUTE,
+  FORGOT_PASSWORD_PATH,
   HELP_PATH,
   HOME_PATH,
   HOW_IT_WORKS_PATH,
@@ -56,6 +57,7 @@ const workspacePages = {
 };
 
 const publicPages = {
+  [FORGOT_PASSWORD_PATH]: 'features/account/presentation/ForgotPasswordPage',
   [HOME_PATH]: 'app/pages/LandingPage',
   [HELP_PATH]: 'app/pages/HelpPage',
   [HOW_IT_WORKS_PATH]: 'app/pages/HowItWorksPage',

@@ -15,8 +15,10 @@ import ch.qos.logback.core.read.ListAppender;
 import com.revue.identity.FakeResend;
 import com.revue.identity.FakeResend.Reply;
 import com.revue.identity.application.AccountEmails.Notice;
+import com.revue.identity.application.ResetCode;
 import com.revue.identity.application.VerificationCode;
 import com.revue.identity.domain.EmailAddress;
+import com.revue.identity.domain.Username;
 import com.revue.identity.infrastructure.persistence.JdbcEmailDeliveryStore;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
@@ -27,9 +29,11 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -216,6 +220,84 @@ class EmailQueueTests {
         assertThat(logged("email.failed")).extracting(event -> event.get("event.reason"))
             .containsExactlyInAnyOrder("interrupted", "shutting_down");
         assertThat(resend.requests()).hasSize(1);
+    }
+
+    @Test
+    void resetCodeIsMadeByTheSendingThreadAndItsAccountWaitsOnce() {
+        resend.replyNext(acceptedOnceReleased);
+        emails.sendVerificationCode(code("first@example.com"));
+        await().until(() -> resend.requests().size() == 1);
+        UUID account = UUID.randomUUID();
+        var made = new AtomicInteger();
+
+        for (int request = 1; request <= 30; request++) {
+            emails.sendResetCode(account, () -> {
+                made.incrementAndGet();
+                return Optional.of(resetCode(account));
+            });
+        }
+
+        assertThat(made).as("codes made while the request waits").hasValue(0);
+        assertThat(emails.hasRoom()).isTrue();
+        released.countDown();
+        await().until(() -> logged("email.sent").size() == 2);
+        assertThat(made).hasValue(1);
+        emails.sendResetCode(account, () -> Optional.of(resetCode(account)));
+        await().until(() -> logged("email.sent").size() == 3);
+    }
+
+    @Test
+    void whenTheLastPlaceIsTakenTheResetIsLoggedWithItsAccountAndCanBeAskedForAgain() {
+        resend.replyNext(acceptedOnceReleased);
+        emails.sendVerificationCode(code("first@example.com"));
+        await().until(() -> resend.requests().size() == 1);
+        for (int place = 1; place <= 20; place++) {
+            emails.sendVerificationCode(code("waiting" + place + "@example.com"));
+        }
+        assertThat(emails.hasRoom()).isFalse();
+        UUID account = UUID.randomUUID();
+
+        emails.sendResetCode(account, () -> Optional.of(resetCode(account)));
+
+        assertThat(logged("email.reset_code_not_made")).singleElement()
+            .satisfies(
+                event -> assertThat(event).containsEntry("event.reason", "queue_full")
+                    .containsEntry("event.outcome", "failure")
+                    .containsEntry("account.id", account.toString()));
+        released.countDown();
+        await().until(() -> logged("email.sent").size() == 21);
+        emails.sendResetCode(account, () -> Optional.of(resetCode(account)));
+        await().until(() -> logged("email.sent").size() == 22);
+    }
+
+    @Test
+    void resetThatMakesNoCodeOrFailsIsLoggedAndTheNextEmailStillGoes() {
+        UUID refused = UUID.randomUUID();
+        UUID failed = UUID.randomUUID();
+
+        emails.sendResetCode(refused, Optional::empty);
+        emails.sendResetCode(failed, () -> {
+            throw new DataAccessResourceFailureException("private@example.com asleep");
+        });
+        emails.sendVerificationCode(code("next@example.com"));
+
+        await().until(() -> logged("email.sent").size() == 1);
+        assertThat(logged("email.reset_code_not_made"))
+            .extracting(
+                event -> event.get("account.id") + " " + event.get("event.outcome") + " " + event.get("event.reason"))
+            .containsExactly(
+                refused + " skipped account_or_limit_changed",
+                failed + " failure DataAccessResourceFailureException");
+        assertThat(logged("email.reset_code_not_made").toString()).doesNotContain("private@example.com");
+    }
+
+    private static ResetCode resetCode(UUID account) {
+        return new ResetCode(
+            UUID.randomUUID(),
+            account,
+            new EmailAddress("locked.out@example.com"),
+            new Username("ana_reyes"),
+            "00124578");
     }
 
     private Map<String, Object> awaitEvent(String name) {

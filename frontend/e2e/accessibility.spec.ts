@@ -80,8 +80,16 @@ test('the public pages have no serious accessibility violation', async ({ page }
   await expectAccessible(page, 'reviewer preview');
 
   await page.goto('/sign-in');
-  await expect(page.getByLabel('Username', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Username or email', { exact: true })).toBeVisible();
   await expectAccessible(page, 'sign-in');
+
+  await page.getByRole('link', { name: 'Forgot password?', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Forgot password?' })).toBeFocused();
+  await expectAccessible(page, 'forgot password');
+
+  await page.getByRole('link', { name: 'I already have a code', exact: true }).click();
+  await expect(page.getByLabel('8-digit code', { exact: true })).toBeVisible();
+  await expectAccessible(page, 'reset code');
 });
 
 test('the trial card has no serious accessibility violation on either side', async ({ page }) => {

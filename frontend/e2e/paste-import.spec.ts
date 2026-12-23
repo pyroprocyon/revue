@@ -75,7 +75,7 @@ test('an expired paste destination offers sign-in and keeps the draft until disc
   await signIn.click();
   await confirmation.getByRole('button', { name: 'Discard changes' }).click();
   await expect(page).toHaveURL((url) => url.pathname === '/sign-in' && url.searchParams.get('returnTo') === path);
-  await page.getByLabel('Username', { exact: true }).fill(username);
+  await page.getByLabel('Username or email').fill(username);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === path);
@@ -978,7 +978,7 @@ test('a sign-in in another tab hides the preview from the new learner at once an
 
   await other.goto('/account');
   await signOut(other);
-  await other.getByLabel('Username', { exact: true }).fill(first);
+  await other.getByLabel('Username or email').fill(first);
   await other.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await other.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(other).toHaveURL(/\/today$/);

@@ -263,6 +263,26 @@ test('the recovery email forms stay above the phone keyboard', async ({ page }) 
   }
 });
 
+test('the forgot password pages keep the field and its buttons above the phone keyboard', async ({ page }) => {
+  await page.route('**/api/v1/auth/password-reset', (route) => route.fulfill({ status: 202 }));
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/forgot-password');
+  const name = page.getByLabel('Username or email', { exact: true });
+  await tapAndOpenKeyboard(page, name);
+  await expectAboveKeyboard(page.getByRole('button', { name: 'Send code', exact: true }));
+  await expectAboveKeyboard(name);
+  await name.fill('ana_reyes');
+  await name.press('Enter');
+
+  const code = page.getByLabel('8-digit code', { exact: true });
+  await expect(code).toBeFocused();
+  await expectAboveKeyboard(code);
+  const password = page.getByLabel('New password', { exact: true });
+  await tapAndOpenKeyboard(page, password);
+  await expectAboveKeyboard(page.getByRole('button', { name: 'Change', exact: true }));
+  await expectAboveKeyboard(password);
+});
+
 test('the code step starts above the phone navigation when no keyboard is open', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.route('**/api/v1/me/email', (route) =>

@@ -30,9 +30,7 @@ public class BoundedAuthenticationAdmission implements AuthenticationAdmission {
 
     @Override
     public AutoCloseablePermit enter(String key) {
-        if (!operations.tryAcquire()) {
-            throw rejected("local_capacity", AccountProblem.Kind.AUTHENTICATION_BUSY);
-        }
+        acquireLocalPermit();
         boolean transferred = false;
         try {
             var permit = switch (attempts.tryAcquire(digest(key))) {
@@ -48,6 +46,18 @@ public class BoundedAuthenticationAdmission implements AuthenticationAdmission {
             if (!transferred) {
                 operations.release();
             }
+        }
+    }
+
+    @Override
+    public AutoCloseablePermit enterWithoutCounting() {
+        acquireLocalPermit();
+        return acceptedPermit();
+    }
+
+    private void acquireLocalPermit() {
+        if (!operations.tryAcquire()) {
+            throw rejected("local_capacity", AccountProblem.Kind.AUTHENTICATION_BUSY);
         }
     }
 

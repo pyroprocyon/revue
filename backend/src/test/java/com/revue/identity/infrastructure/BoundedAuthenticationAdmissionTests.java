@@ -57,6 +57,20 @@ class BoundedAuthenticationAdmissionTests {
     }
 
     @Test
+    void uncountedWorkSharesTheLocalPermitAndSpendsNoAttempt() {
+        when(store.tryAcquire(anyString())).thenReturn(Decision.ADMITTED);
+        try (var _ = admission.enterWithoutCounting()) {
+            assertRejected("ana", AccountProblem.Kind.AUTHENTICATION_BUSY);
+            assertThatThrownBy(admission::enterWithoutCounting).isInstanceOfSatisfying(
+                AccountProblem.class,
+                problem -> assertThat(problem.kind()).isEqualTo(AccountProblem.Kind.AUTHENTICATION_BUSY));
+        }
+
+        verify(store, never()).tryAcquire(anyString());
+        admission.enter("ana").close();
+    }
+
+    @Test
     void sharedRejectionAndDatabaseFailureReleaseTheLocalPermit() {
         when(store.tryAcquire(anyString())).thenReturn(Decision.CONTENDED, Decision.EXHAUSTED)
             .thenThrow(new DataAccessResourceFailureException("offline"))

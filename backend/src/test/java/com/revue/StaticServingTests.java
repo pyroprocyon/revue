@@ -330,6 +330,7 @@ class StaticServingTests {
             "/sets/sample/try",
             "/sign-in",
             "/join",
+            "/forgot-password",
             "/i",
             "/register",
             "/account-deletion",

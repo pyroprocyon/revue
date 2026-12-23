@@ -5,9 +5,9 @@ import { NewTabNote } from './NewTabNote';
 import { SupportLink } from './SupportLink';
 import { textLink, textLinkTarget } from './buttonStyles';
 
-type PolicyLinksProps = { newTab?: boolean; showPrivacy?: boolean; showSupport?: boolean };
+type PolicyLinksProps = { newTab?: boolean; showPrivacy?: boolean };
 
-export function PolicyLinks({ newTab = false, showPrivacy = true, showSupport = true }: Readonly<PolicyLinksProps>) {
+export function PolicyLinks({ newTab = false, showPrivacy = true }: Readonly<PolicyLinksProps>) {
   return (
     <nav
       aria-label="Help and policies"
@@ -21,7 +21,7 @@ export function PolicyLinks({ newTab = false, showPrivacy = true, showSupport = 
       <PolicyLink to={TERMS_PATH} newTab={newTab}>
         Terms
       </PolicyLink>
-      {showSupport && <SupportLink className={textLinkTarget}>Support</SupportLink>}
+      <SupportLink className={textLinkTarget}>Support</SupportLink>
     </nav>
   );
 }

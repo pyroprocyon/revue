@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { ACCOUNT_PATH, TODAY_PATH, HOME_PATH, PUBLISHED_PATH, SETS_PATH, signInPath } from '../navigation/paths';
 import { usePublicSession } from '../navigation/publicSession';
+import { useGoBack } from '../navigation/useGoBack';
 import { BrandMark } from './BrandMark';
 import { NavigationButton } from './NavigationLink';
 
@@ -41,24 +42,8 @@ type BackButtonProps = {
   className?: string;
 };
 
-/**
- * Goes back one page, like the phone's back gesture. On the first page of a visit, such as a page
- * opened from a shared link, there is nothing to go back to, so it opens `fallbackPath` instead.
- */
 export function BackButton({ label, fallbackPath, className = '' }: Readonly<BackButtonProps>) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  // React Router gives the first page of a visit the key "default".
-  const isFirstPage = location.key === 'default';
-
-  function goBack() {
-    if (isFirstPage) {
-      void navigate(fallbackPath);
-      return;
-    }
-    void navigate(-1);
-  }
-
+  const goBack = useGoBack(fallbackPath);
   return (
     <NavigationButton back onClick={goBack} className={`-ml-2 ${className}`}>
       {label}

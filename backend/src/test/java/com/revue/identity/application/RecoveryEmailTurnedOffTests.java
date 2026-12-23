@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.revue.StructuredEvents;
 import com.revue.TestcontainersConfiguration;
 import com.revue.identity.EmailLearner;
+import com.revue.identity.LockedOutBrowser;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -57,6 +59,31 @@ class RecoveryEmailTurnedOffTests {
             assertThat(event.at("/event/outcome").asString()).isEqualTo("rejected");
             assertThat(event.at("/event/reason").asString()).isEqualTo("email_unavailable");
         });
+    }
+
+    @Test
+    void resetIsRefusedForEveryName(CapturedOutput output) throws Exception {
+        var ana = EmailLearner.signedUp(mvc);
+        jdbc.update(
+            "update users set email = ?, email_verified_at = now() where username = ?",
+            ana.address("verified"),
+            ana.name);
+        var guest = new LockedOutBrowser(mvc);
+
+        var answers = new HashSet<String>();
+        for (String name : List.of(ana.name, ana.address("verified"), "nobody-has-this", "")) {
+            var asked = guest.askForCode(name);
+            assertThat(asked.getStatus()).isEqualTo(503);
+            assertThat(json(asked).get("type").asString()).isEqualTo("/problems/email-unavailable");
+            answers.add(asked.getContentAsString());
+            var confirmed = guest.confirm(name, "12345678", "short");
+            assertThat(confirmed.getStatus()).isEqualTo(503);
+            answers.add(confirmed.getContentAsString().replace("/password-reset/confirm", "/password-reset"));
+        }
+
+        assertThat(answers).hasSize(1);
+        assertThat(StructuredEvents.named(output, "account.password_reset_request")).hasSize(4)
+            .allSatisfy(event -> assertThat(event.at("/event/reason").asString()).isEqualTo("email_unavailable"));
     }
 
     @Test

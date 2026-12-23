@@ -1,6 +1,7 @@
 package com.revue.identity.application;
 
 import com.revue.identity.domain.Account;
+import com.revue.identity.domain.AccountName;
 import com.revue.identity.domain.PasswordHash;
 import com.revue.identity.domain.PasswordPolicy;
 import com.revue.identity.domain.Username;
@@ -63,21 +64,21 @@ public class AccountService {
     }
 
     /**
-     * Verifies credentials and establishes a session for the confirmed account version. For an account waiting for
-     * deletion, the browser instead gets a recovery session, and the call fails with
-     * {@link AccountProblem.Kind#DELETION_PENDING}.
+     * Verifies credentials and establishes a session for the confirmed account version. The name is a username or a
+     * verified email. For an account waiting for deletion, the browser instead gets a recovery session, and the call
+     * fails with {@link DeletionPending}.
      */
-    public Profile signIn(String rawUsername, String password) {
-        Username username;
+    public Profile signIn(String typedName, String password) {
+        AccountName name = AccountName.typed(typedName);
+        String typedKey = name.value().orElseThrow(LoginCommit::rejected);
         try {
-            username = new Username(rawUsername);
             PasswordPolicy.validateExisting(password);
         } catch (IllegalArgumentException _) {
             throw LoginCommit.rejected();
         }
         Account account;
-        try (var _ = admission.enter(username.value())) {
-            var stored = accounts.byUsername(username);
+        try (var _ = admission.enter(typedKey)) {
+            var stored = find(name);
             boolean matches = hasher.matches(password, stored.map(AccountQueries.Credentials::hash).orElse(null));
             if (stored.isEmpty() || !matches) {
                 throw LoginCommit.rejected();
@@ -88,12 +89,14 @@ public class AccountService {
             case LoginCommit.SignedIn(var identity) -> session.establish(identity);
             case LoginCommit.WaitingForDeletion(var recovery) -> {
                 session.openDeletionRecovery(recovery);
-                throw new AccountProblem(
-                    AccountProblem.Kind.DELETION_PENDING,
-                    "This account is waiting to be deleted. To cancel, refresh this page and sign in again.");
+                throw new DeletionPending(account.username());
             }
         }
         return current();
+    }
+
+    private Optional<AccountQueries.Credentials> find(AccountName name) {
+        return name.email() == null ? accounts.byUsername(name.username()) : accounts.byVerifiedEmail(name.email());
     }
 
     /** Returns the current eligible account or rejects an invalid session. */

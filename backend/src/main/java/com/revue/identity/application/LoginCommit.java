@@ -75,6 +75,6 @@ public class LoginCommit {
     }
 
     static AccountProblem rejected() {
-        return new AccountProblem(AccountProblem.Kind.INVALID_CREDENTIALS, "Username or password is incorrect");
+        return new AccountProblem(AccountProblem.Kind.INVALID_CREDENTIALS, "Username, email or password is incorrect");
     }
 }

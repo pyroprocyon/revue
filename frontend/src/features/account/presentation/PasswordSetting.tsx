@@ -5,7 +5,7 @@ import { ACCOUNT_PATH } from '../../../shared/navigation/paths';
 import { useSessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { announceSessionChange } from '../../../shared/navigation/sessionChanges';
 import { confirmationChoiceButton, indigoGlassButton, keepChoiceButton } from '../../../shared/ui/buttonStyles';
-import { FieldHint, FieldLayout } from '../../../shared/ui/FieldLayout';
+import { FieldLayout } from '../../../shared/ui/FieldLayout';
 import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { InlineConfirmationActions } from '../../../shared/ui/InlineConfirmation';
@@ -16,6 +16,7 @@ import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibil
 import { changePassword } from '../application/passwordChange';
 import { recoveryEmailQuery } from '../application/recoveryEmail';
 import { useAccountGateway } from './AccountProvider';
+import { NewPasswordField } from './NewPasswordField';
 import { PasswordInput } from './PasswordInput';
 import { ForgottenPassword, passwordProblemText, type PasswordFormProblem } from './passwordProblems';
 import { SettingDisclosure } from './SettingDisclosure';
@@ -23,8 +24,6 @@ import { settingActions, settingControls, settingForm } from './settingLayout';
 import { hasUnconfirmedPasswordChange, noteUnconfirmedPasswordChange } from './unconfirmedPasswordChange';
 import { useRetryWait } from './useRetryWait';
 import { useVisibleActions } from './useVisibleActions';
-
-const SHORTEST_NEW_PASSWORD = 8;
 
 type FormProps = {
   username: string;
@@ -116,8 +115,6 @@ function PasswordForm({
   const currentField = useRef<HTMLInputElement>(null);
   const newField = useRef<HTMLInputElement>(null);
   const currentId = useId();
-  const newId = useId();
-  const hintId = useId();
   const problemId = useId();
   const wrongPassword = problem === 'wrong-password';
   const refusal = typeof problem === 'object' ? problem?.refusal : undefined;
@@ -175,11 +172,9 @@ function PasswordForm({
     setProblem(result.outcome);
   }
 
-  const message = problem !== null && (
-    <ProblemMessage id={problemId} className={wrongPassword || refusal !== undefined ? '-mt-1' : ''}>
-      {typeof problem === 'object'
-        ? problem.refusal
-        : passwordProblemText(problem, { waitLabel, nothingDone: 'your password hasn’t changed' })}
+  const message = typeof problem === 'string' && (
+    <ProblemMessage id={problemId} className={wrongPassword ? '-mt-1' : ''}>
+      {passwordProblemText(problem, { waitLabel, nothingDone: 'your password hasn’t changed' })}
     </ProblemMessage>
   );
 
@@ -218,29 +213,14 @@ function PasswordForm({
             <ForgottenPassword className="-mb-3" />
           </div>
         )}
-        <FieldLayout htmlFor={newId} label="New password">
-          <PasswordInput
-            ref={newField}
-            id={newId}
-            name="newPassword"
-            toggleName="new password"
-            showsTyping
-            autoComplete="new-password"
-            required
-            minLength={SHORTEST_NEW_PASSWORD}
-            readOnly={busy}
-            value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)}
-            onKeyDown={closeOnEscape}
-            aria-invalid={refusal !== undefined || undefined}
-            aria-describedby={refusal === undefined ? hintId : problemId}
-          />
-          {refusal === undefined && (
-            <FieldHint id={hintId} className="mt-1">
-              8–64 characters. Spaces are welcome.
-            </FieldHint>
-          )}
-        </FieldLayout>
+        <NewPasswordField
+          ref={newField}
+          password={newPassword}
+          readOnly={busy}
+          refusal={refusal}
+          onPasswordChange={setNewPassword}
+          onKeyDown={closeOnEscape}
+        />
         {!wrongPassword && message}
         <InlineConfirmationActions className={settingActions} endAligned>
           <FocusKeepingButton

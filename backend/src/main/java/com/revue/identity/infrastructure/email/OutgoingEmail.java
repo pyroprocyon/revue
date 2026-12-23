@@ -1,6 +1,7 @@
 package com.revue.identity.infrastructure.email;
 
 import com.revue.identity.application.AccountEmails.Notice;
+import com.revue.identity.application.ResetCode;
 import com.revue.identity.application.VerificationCode;
 import com.revue.identity.domain.EmailAddress;
 import java.util.Locale;
@@ -20,6 +21,16 @@ record OutgoingEmail(UUID id, UUID accountId, String kind, boolean holdsCode, Em
             true,
             code.address(),
             EmailText.verification(code.digits()));
+    }
+
+    static OutgoingEmail of(ResetCode code) {
+        return new OutgoingEmail(
+            code.challengeId(),
+            code.accountId(),
+            "reset_password",
+            true,
+            code.address(),
+            EmailText.passwordReset(code.username(), code.digits()));
     }
 
     static OutgoingEmail of(UUID accountId, EmailAddress address, Notice notice) {

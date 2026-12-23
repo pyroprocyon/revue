@@ -174,7 +174,7 @@ test('a learner registers with eight characters, reloads, signs out and signs ba
 
 test('sign-in shows invalid focus after a native validation error and clears it after correction', async ({ page }) => {
   await page.goto('/sign-in');
-  const field = page.getByLabel('Username', { exact: true });
+  const field = page.getByLabel('Username or email');
   await field.focus();
   const pristineBorder = await field.evaluate((element) => getComputedStyle(element).borderTopColor);
 

@@ -31,6 +31,8 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
     private static final String LOGOUT_EVENT = "auth.logout";
     private static final String INVITE_EVENT = "auth.invite_verify";
     private static final String PASSWORD_CHANGE_EVENT = "account.password_change";
+    private static final String PASSWORD_RESET_REQUEST_EVENT = "account.password_reset_request";
+    private static final String PASSWORD_RESET_CONFIRM_EVENT = "account.password_reset_confirm";
     private static final String EMAIL_PROPOSAL_EVENT = "account.email_proposal";
     private static final String EMAIL_RESEND_EVENT = "account.email_resend";
     private static final String EMAIL_CONFIRM_EVENT = "account.email_confirm";
@@ -51,10 +53,12 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
     private static final Map<String, String> NO_CONTENT_SUCCESSES = Map.ofEntries(
         Map.entry(INVITE_EVENT, "signup_granted"),
         Map.entry(PASSWORD_CHANGE_EVENT, "session_renewed"),
+        Map.entry(PASSWORD_RESET_CONFIRM_EVENT, "password_replaced"),
         Map.entry(DELETION_CANCEL_EVENT, "account_not_eligible_for_sign_in"));
 
     /** Each reason says what is true after the request, because cancelling or removing nothing also succeeds. */
     private static final Map<String, String> EMAIL_SUCCESSES = Map.ofEntries(
+        Map.entry(PASSWORD_RESET_REQUEST_EVENT, "code_sent_if_account_can_get_one"),
         Map.entry(EMAIL_PROPOSAL_EVENT, "code_made"),
         Map.entry(EMAIL_RESEND_EVENT, "code_made"),
         Map.entry(EMAIL_CONFIRM_EVENT, "address_verified"),
@@ -157,9 +161,16 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         event.addKeyValue(EVENT_NAME, command)
             .addKeyValue(EVENT_OUTCOME, outcome)
             .addKeyValue(EVENT_REASON, reason)
-            .addKeyValue(ENTITY_TYPE, EMAIL_SUCCESSES.containsKey(command) ? "account_email" : SESSION)
+            .addKeyValue(ENTITY_TYPE, entityType(command))
             .addKeyValue("http.response.status_code", status)
             .log("Account command finished");
+    }
+
+    private static String entityType(String command) {
+        return switch (command) {
+            case PASSWORD_RESET_REQUEST_EVENT, PASSWORD_RESET_CONFIRM_EVENT -> "account_password";
+            default -> EMAIL_SUCCESSES.containsKey(command) ? "account_email" : SESSION;
+        };
     }
 
     private static String refusalReason(HttpServletRequest request, int status) {
@@ -207,6 +218,12 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         }
         if (AccountRoutes.PASSWORD_CHANGE.matches(request)) {
             return PASSWORD_CHANGE_EVENT;
+        }
+        if (AccountRoutes.PASSWORD_RESET_REQUEST.matches(request)) {
+            return PASSWORD_RESET_REQUEST_EVENT;
+        }
+        if (AccountRoutes.PASSWORD_RESET_CONFIRM.matches(request)) {
+            return PASSWORD_RESET_CONFIRM_EVENT;
         }
         if (AccountRoutes.EMAIL_PROPOSAL.matches(request)) {
             return EMAIL_PROPOSAL_EVENT;

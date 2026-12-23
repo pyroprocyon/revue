@@ -3,10 +3,10 @@ import { FieldHint, FieldLayout } from '../../../shared/ui/FieldLayout';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { usePublicSession } from '../../../shared/navigation/publicSession';
 import { forgetLearnerBrowserData } from '../../../shared/navigation/learnerBrowserData';
-import type { RouteState } from '../../../shared/navigation/routeState';
+import { routeState, type RouteState } from '../../../shared/navigation/routeState';
 import { KeyRound } from 'lucide-react';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
   AccountDeletionPendingError,
   AccountRateLimitedError,
@@ -15,17 +15,18 @@ import {
 import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 import { useAccountGateway } from './AccountProvider';
 import { PasswordInput } from './PasswordInput';
+import { forgetResetCodeRequest } from './resetCodeRequest';
 import { hasUnconfirmedPasswordChange, noteUnconfirmedPasswordChange } from './unconfirmedPasswordChange';
 import { useOpenWorkspace } from './useOpenWorkspace';
 import { useRetryWait } from './useRetryWait';
 import { PolicyLinks } from '../../../shared/ui/PolicyLinks';
 import { HomeLink } from '../../../shared/ui/HeaderLinks';
-import { SupportLink } from '../../../shared/ui/SupportLink';
 import { FormLayout } from '../../../shared/ui/FormLayout';
 import { MessageScreen } from '../../../shared/ui/MessageScreen';
 import { indigoGlassButton, textLink, textLinkTarget } from '../../../shared/ui/buttonStyles';
 import {
   ACCOUNT_DELETION_PATH,
+  FORGOT_PASSWORD_PATH,
   JOIN_PATH,
   TODAY_PATH,
   pathWithReturnTo,
@@ -91,7 +92,8 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
   const [search] = useSearchParams();
   const returnPath = safeAccountReturnPath(search.get('returnTo'));
   const signInLink = signInPath(returnPath);
-  const [username, setUsername] = useState('');
+  const stateOfThisPage = routeState(useLocation());
+  const [username, setUsername] = useState(stateOfThisPage.accountName ?? '');
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
@@ -121,6 +123,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
       const profile = register
         ? await gateway.register({ username, password })
         : await gateway.signIn(username, password);
+      forgetResetCodeRequest();
       setPassword('');
       setPasswordConfirmation('');
       await openWorkspace(profile.username, returnPath ?? TODAY_PATH);
@@ -130,9 +133,10 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
         return;
       }
       if (error_ instanceof AccountDeletionPendingError) {
-        // The server ignores case and outer spaces in a username, so match the stored one.
-        const deletionUsername = username.trim().toLowerCase();
+        // An older server doesn't name the account. It takes only usernames, and ignores their case and outer spaces.
+        const deletionUsername = error_.username ?? username.trim().toLowerCase();
         forgetLearnerBrowserData(deletionUsername);
+        forgetResetCodeRequest();
         const state: RouteState = { deletionUsername };
         await navigate(ACCOUNT_DELETION_PATH, { replace: true, state });
         return;
@@ -154,6 +158,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
     if (error === PASSWORD_MISMATCH) setError('');
   }
 
+  const typedName: RouteState = { accountName: username.trim() };
   const passwordId = register ? 'new-password' : 'current-password';
   const confirmationMismatch = error === PASSWORD_MISMATCH;
   const warning = error && (
@@ -163,10 +168,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
   );
 
   return (
-    <FormLayout
-      top={<HomeLink />}
-      footer={<PolicyLinks newTab={register} showPrivacy={!register} showSupport={register} />}
-    >
+    <FormLayout top={<HomeLink />} footer={<PolicyLinks newTab={register} showPrivacy={!register} />}>
       <h1 className="public-page-title text-balance">{register ? 'Create your account' : 'Welcome back'}</h1>
       <form
         // A password manager can submit right after its first input, and the token request also wakes a paused database.
@@ -177,7 +179,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
         className="mt-(--public-page-gap) grid gap-4"
         aria-busy={busy}
       >
-        <FieldLayout htmlFor="username" label="Username">
+        <FieldLayout htmlFor="username" label={register ? 'Username' : 'Username or email'}>
           <input
             id="username"
             className="text-entry-field mt-2 block"
@@ -187,7 +189,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
             spellCheck={false}
             required
             minLength={3}
-            maxLength={32}
+            maxLength={register ? 32 : undefined}
             value={username}
             onChange={(event) => setUsername(event.target.value)}
             aria-describedby={register ? 'username-help' : undefined}
@@ -251,9 +253,15 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
           </Link>
         </p>
       ) : (
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2 border-t border-line text-center text-label text-muted">
-          <span>Forgot your password?</span>
-          <SupportLink className={textLinkTarget}>Contact support</SupportLink>
+        <div className="mt-3 flex justify-center border-t border-line text-center text-label text-muted">
+          <Link
+            to={pathWithReturnTo(FORGOT_PASSWORD_PATH, returnPath)}
+            state={typedName}
+            onClick={() => void navigate(signInLink, { replace: true, state: { ...stateOfThisPage, ...typedName } })}
+            className={`${textLink} ${textLinkTarget}`}
+          >
+            Forgot password?
+          </Link>
         </div>
       )}
     </FormLayout>

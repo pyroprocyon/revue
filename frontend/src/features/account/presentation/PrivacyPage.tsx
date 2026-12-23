@@ -11,8 +11,9 @@ export function PrivacyPage() {
           signed in.
         </p>
         <p>
-          If you add a recovery email, we keep it too. We use it only for emails about your account, such as a code or a
-          note that your password changed. To change or remove it, open Account and choose Recovery email.
+          If you add a recovery email, we keep it too. We use it only to sign you in and to email you about your
+          account, such as a code or a note that your password changed. To change or remove it, open Account and choose
+          Recovery email.
         </p>
       </PolicySection>
       <PolicySection title="What we do with your study activity">

@@ -10,6 +10,7 @@ import { InstallRevue } from './InstallRevue';
 import { PasswordSetting } from './PasswordSetting';
 import { RecoveryEmailSetting } from './RecoveryEmailSetting';
 import { useAccountGateway } from './AccountProvider';
+import { forgetResetCodeRequest } from './resetCodeRequest';
 import {
   destructiveGlassOutlineButton,
   pairedButton,
@@ -88,6 +89,7 @@ export function AccountPage() {
     try {
       await gateway.signOut();
       queryClient.clear();
+      forgetResetCodeRequest();
       await navigate(SIGN_IN_PATH, { replace: true });
     } catch {
       setError('We could not confirm sign-out. Please try again.');

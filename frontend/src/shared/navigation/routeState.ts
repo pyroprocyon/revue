@@ -17,6 +17,9 @@ export type RouteState = {
   deletionScheduledFor?: string;
   deletionUnconfirmed?: boolean;
   deletionUsername?: string;
+  /** The username or email a learner typed on one signed-out page and needs on the next. */
+  accountName?: string;
+  resetStep?: 'code' | 'answer-lost';
 };
 
 export const OPENED_FROM_LIBRARY: RouteState = { fromLibrary: true };

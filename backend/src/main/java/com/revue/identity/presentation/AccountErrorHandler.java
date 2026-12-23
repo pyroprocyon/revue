@@ -1,6 +1,7 @@
 package com.revue.identity.presentation;
 
 import com.revue.identity.application.AccountProblem;
+import com.revue.identity.application.DeletionPending;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.util.Optional;
@@ -13,7 +14,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** Translates account failures into safe HTTP problem responses. */
 @RestControllerAdvice(assignableTypes = {AccountController.class, PasswordChangeController.class,
-    RecoveryEmailController.class, AccountDeletionController.class})
+    PasswordResetController.class, RecoveryEmailController.class, AccountDeletionController.class})
 public class AccountErrorHandler {
     @ExceptionHandler(AccountProblem.class)
     ResponseEntity<ProblemDetail> accountProblem(AccountProblem problem, HttpServletRequest request) {
@@ -32,6 +33,9 @@ public class AccountErrorHandler {
         }
         var detail = ProblemDetail.forStatusAndDetail(status, problem.getMessage());
         problemType(problem.kind()).map(URI::create).ifPresent(detail::setType);
+        if (problem instanceof DeletionPending pending) {
+            detail.setProperty("username", pending.username());
+        }
         request.setAttribute(AccountProblem.class.getName(), problem.kind());
         return builder.body(detail);
     }

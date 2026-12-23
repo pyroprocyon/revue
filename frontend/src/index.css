@@ -165,6 +165,9 @@
   @container (width >= 20rem) {
     .phone-page-header {
       position: sticky;
+      /* It turns sticky again when a field loses focus. WebKit then scrolls the page after it, so a tap that leaves
+         the field misses its button. */
+      overflow-anchor: none;
       inset-block-start: var(--page-top-gutter);
       z-index: calc(var(--layer-sticky) + 5);
     }
