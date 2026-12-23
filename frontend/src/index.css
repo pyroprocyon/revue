@@ -1697,6 +1697,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
     align-items: center;
     gap: 1.25rem;
+    padding-block-start: 0.5rem;
   }
 }
 

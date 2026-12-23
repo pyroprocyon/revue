@@ -221,7 +221,7 @@ function EmailNotLoaded({ failed, showLoading, isFetching, onRetry }: Readonly<E
     );
   }
   return (
-    <div className="flex justify-end">
+    <div className="flex justify-end pt-2">
       <FocusKeepingButton
         className={`${quietButton} max-sm:w-full`}
         unavailable={isFetching}
@@ -341,7 +341,7 @@ type SavedAddressProps = { canChange: boolean; onRemove: () => void; onChange: (
 /** The row above it already names the address. */
 function SavedAddress({ canChange, onRemove, onChange }: Readonly<SavedAddressProps>) {
   return (
-    <div className={settingColumns}>
+    <div className={`${settingColumns} @min-[34rem]:items-center @min-[34rem]:pt-2`}>
       <p className="text-label text-muted">
         {canChange
           ? 'We only email you about this account.'
