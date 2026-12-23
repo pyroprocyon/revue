@@ -427,6 +427,46 @@ test('on a phone, a learner with dozens of tests finds an old one by name and ke
   expect(await top(/^Biology quiz 11\b/)).toBe(topBeforeSearch);
 });
 
+test('a learner with only past tests sees the whole first test under its month, also while searching', async ({
+  page,
+  pilot,
+}) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  const learner = await registerLearner(page, pilot.origin);
+  const deck = await addDeck(page, learner, 'Cell Biology', 1);
+  const addPastQuiz = async (name: string) => {
+    const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+      headers: learner.headers,
+      data: { name, date: learner.today, type: 'QUIZ', covers: [`deck-${deck}`] },
+    });
+    await expect(saved).toBeOK();
+  };
+  const list = page.getByRole('dialog', { name: 'Quizzes and exams' });
+  const openList = async () => {
+    await page.goto('/today');
+    await page.getByRole('button', { name: /^Quizzes and exams/ }).click();
+    await expectSheetToSettle(list);
+  };
+  const expectFirstTestBelowMonth = async () => {
+    const month = (await list.getByRole('heading', { level: 3 }).first().boundingBox())!;
+    const tests = (await list.getByRole('list').first().boundingBox())!;
+    expect(tests.y).toBeGreaterThanOrEqual(month.y + month.height);
+  };
+
+  await addPastQuiz('Biology quiz');
+  pilot.moveExamBack(learner.headers['X-Revue-Learner'], 10);
+  await openList();
+  await expectFirstTestBelowMonth();
+
+  for (let quiz = 1; quiz <= 6; quiz++) await addPastQuiz(`Chemistry quiz ${quiz}`);
+  pilot.moveExamBack(learner.headers['X-Revue-Learner'], 10);
+  await openList();
+  await expectFirstTestBelowMonth();
+  await list.getByRole('button', { name: 'Search quizzes and exams' }).click();
+  await expect(list.getByRole('searchbox')).toBeFocused();
+  await expectFirstTestBelowMonth();
+});
+
 const withVisibleScrollbars = test.extend({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 
 withVisibleScrollbars(
