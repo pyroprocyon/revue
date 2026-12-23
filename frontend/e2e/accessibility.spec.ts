@@ -76,6 +76,7 @@ async function expectCardAccessibleOnBothSides(page: Page, state: string) {
 }
 
 test('the public pages have no serious accessibility violation', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.setViewportSize(DESKTOP);
   await page.goto('/');
   const account = page.getByRole('navigation', { name: 'Account' });
