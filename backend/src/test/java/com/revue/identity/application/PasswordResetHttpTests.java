@@ -173,6 +173,7 @@ class PasswordResetHttpTests {
         clock.advance(Duration.ofMinutes(30));
         assertCodeRefused(guest.confirm(ana.name, newer, NEW_PASSWORD));
 
+        clock.startNextDayAtTenUtc();
         guest.askForCode(ana.name);
         String newest = resend.awaitEmail(address, 4).code();
         clock.advance(Duration.ofMinutes(30).minusSeconds(1));
@@ -243,7 +244,7 @@ class PasswordResetHttpTests {
         ana.confirm(resend.awaitEmail(replacement, 1).code());
         assertCodeRefused(guest.confirm(ana.name, beforeAddressChange, "jeepney by the sea"));
 
-        clock.advance(MORE_THAN_A_MINUTE);
+        clock.startNextDayAtTenUtc();
         guest.askForCode(ana.name);
         String newest = resend.awaitEmail(replacement, 2).code();
         assertCodeRefused(guest.confirm(address, newest, "jeepney by the sea"));
@@ -354,22 +355,26 @@ class PasswordResetHttpTests {
     }
 
     @Test
-    void accountGetsOneCodeAminuteAndFiveAdayWhileTheAnswerStaysTheSame() throws Exception {
+    void accountGetsOneCodeAminuteAndTwoAdayWhileTheAnswerStaysTheSame() throws Exception {
         var ana = EmailLearner.signedUp(mvc);
         final String address = verified(ana);
-        for (int code = 1; code <= 5; code++) {
+        for (int code = 1; code <= 2; code++) {
             guest.askForCode(ana.name);
             resend.awaitEmail(address, code + 1);
+            waitForEarlierRequests();
             clock.advance(Duration.ofSeconds(59));
             assertThat(guest.askForCode(address).getStatus()).isEqualTo(202);
+            waitForEarlierRequests();
+            assertThat(resetCodesMade()).isEqualTo(code);
             clock.advance(Duration.ofSeconds(1));
         }
 
         assertThat(guest.askForCode(ana.name).getStatus()).isEqualTo(202);
-        assertThat(resetCodesMade()).isEqualTo(5);
+        waitForEarlierRequests();
+        assertThat(resetCodesMade()).isEqualTo(2);
         clock.startNextDayAtTenUtc();
         guest.askForCode(ana.name);
-        resend.awaitEmail(address, 7);
+        resend.awaitEmail(address, 4);
     }
 
     @Test
@@ -420,14 +425,17 @@ class PasswordResetHttpTests {
     void whenEverySendingPlaceIsTakenEveryNameWaitsAminute() throws Exception {
         var ana = EmailLearner.signedUp(mvc);
         verified(ana);
+        var slow = EmailLearner.signedUp(mvc);
+        var waitingLearners = new ArrayList<EmailLearner>();
+        for (int place = 1; place <= 20; place++) {
+            waitingLearners.add(EmailLearner.signedUp(mvc));
+        }
         var released = new CountDownLatch(1);
-        resend.replyNext(heldUntil(released));
+        holdEmailAndItsRetryUntil(released);
         try {
-            var slow = EmailLearner.signedUp(mvc);
             slow.propose(slow.address("slow"));
             resend.awaitEmail(slow.address("slow"), 1);
-            for (int place = 1; place <= 20; place++) {
-                var waiting = EmailLearner.signedUp(mvc);
+            for (var waiting : waitingLearners) {
                 waiting.propose(waiting.address("waiting"));
             }
 
@@ -596,6 +604,15 @@ class PasswordResetHttpTests {
     private Object today() {
         Instant anHourAgo = clock.instant().minusSeconds(3600);
         return anHourAgo.atOffset(ZoneOffset.UTC);
+    }
+
+    /** One thread sends every email in order, so a new learner's code arrives after the earlier requests. */
+    private void waitForEarlierRequests() throws Exception {
+        verified(EmailLearner.signedUp(mvc));
+    }
+
+    private void holdEmailAndItsRetryUntil(CountDownLatch released) {
+        resend.replyNext(heldUntil(released), heldUntil(released));
     }
 
     private int resetCodesMade() {

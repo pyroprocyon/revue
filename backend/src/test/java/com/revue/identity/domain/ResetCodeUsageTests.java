@@ -16,12 +16,12 @@ class ResetCodeUsageTests {
 
     @Test
     void lastCodeWithinEveryLimitIsAllowed() {
-        assertThat(new ResetCodeUsage(79, 4, NOW.minusSeconds(60)).refusalAt(NOW)).isEmpty();
+        assertThat(new ResetCodeUsage(79, 1, NOW.minusSeconds(60)).refusalAt(NOW)).isEmpty();
         assertThat(new ResetCodeUsage(0, 0, null).refusalAt(NOW)).isEmpty();
     }
 
     @ParameterizedTest
-    @CsvSource({"80, 0, WHOLE_APP", "5, 5, LEARNER", "80, 5, WHOLE_APP"})
+    @CsvSource({"80, 0, WHOLE_APP", "2, 2, LEARNER", "80, 2, WHOLE_APP"})
     void eachDailyLimitWaitsForTheNextUtcDay(int all, int account, Limit limit) {
         assertThat(new ResetCodeUsage(all, account, NOW.minusSeconds(1)).refusalAt(NOW))
             .contains(new Refusal(limit, UNTIL_MIDNIGHT_UTC));
