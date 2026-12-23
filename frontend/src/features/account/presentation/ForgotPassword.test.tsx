@@ -129,13 +129,13 @@ describe('asking for a reset code', () => {
     serve();
     await openCodePage('ana_reyes');
     expect(aboutTheCode()?.textContent).toBe(
-      'We email a code only if ana_reyes has a recovery email, up to 5\u00a0a\u00a0day.',
+      'We email a code only if ana_reyes has a recovery email, up to 2\u00a0a\u00a0day.',
     );
     cleanup();
     sessionStorage.clear();
     await openCodePage('ana@example.com');
     expect(aboutTheCode()?.textContent).toBe(
-      'We email a code only if ana@example.com is a recovery email, up to 5\u00a0a\u00a0day.',
+      'We email a code only if ana@example.com is a recovery email, up to 2\u00a0a\u00a0day.',
     );
   });
 
@@ -268,7 +268,7 @@ describe('the code page', () => {
     await press('Send a new code');
     expect(server.asked()).toEqual([{ name: 'ana_reyes' }]);
     expect(aboutTheCode()?.textContent).toBe(
-      'We email a code only if ana_reyes has a recovery email, up to 5\u00a0a\u00a0day.',
+      'We email a code only if ana_reyes has a recovery email, up to 2\u00a0a\u00a0day.',
     );
     expect(field('8-digit code').value).toBe('');
     expect(field('New password').value).toBe(NEW_PASSWORD);

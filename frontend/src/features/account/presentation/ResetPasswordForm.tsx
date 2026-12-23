@@ -272,7 +272,7 @@ function AboutTheCode({ name, asked }: Readonly<{ name: string; asked: boolean }
   if (!asked) return <>Use the newest code we sent for {shownName}. It works for 30 minutes.</>;
   return (
     <>
-      We email a code only if {shownName} {name.includes('@') ? 'is' : 'has'} a recovery email, up to 5&nbsp;a&nbsp;day.
+      We email a code only if {shownName} {name.includes('@') ? 'is' : 'has'} a recovery email, up to 2&nbsp;a&nbsp;day.
     </>
   );
 }

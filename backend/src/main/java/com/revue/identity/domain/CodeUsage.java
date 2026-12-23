@@ -18,7 +18,7 @@ public record CodeUsage(
     @Nullable Instant newestToAddress) {
     static final int ALL_CODES_A_DAY = 80;
     private static final int VERIFICATION_CODES_A_DAY = 60;
-    static final int CODES_A_DAY_EACH = 5;
+    private static final int VERIFICATION_CODES_A_DAY_EACH = 5;
     private static final Duration PAUSE_BETWEEN_CODES = Duration.ofSeconds(60);
 
     /** The start of the UTC day, as Resend counts it. */
@@ -31,7 +31,8 @@ public record CodeUsage(
         if (all >= ALL_CODES_A_DAY || verification >= VERIFICATION_CODES_A_DAY) {
             return Optional.of(new Refusal(Limit.WHOLE_APP, untilTomorrow(now)));
         }
-        if (verificationForAccount >= CODES_A_DAY_EACH || verificationToAddress >= CODES_A_DAY_EACH) {
+        if (verificationForAccount >= VERIFICATION_CODES_A_DAY_EACH
+            || verificationToAddress >= VERIFICATION_CODES_A_DAY_EACH) {
             return Optional.of(new Refusal(Limit.LEARNER, untilTomorrow(now)));
         }
         return pauseAfter(newestToAddress, now);

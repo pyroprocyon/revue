@@ -83,7 +83,7 @@ test('a locked-out learner sets a new password with a code and every old session
   await page.getByRole('button', { name: 'Send code', exact: true }).click();
   await expect(codeField(page)).toBeFocused();
   await expect(
-    page.getByText(`We email a code only if ${username} has a recovery email, up to 5 a day.`),
+    page.getByText(`We email a code only if ${username} has a recovery email, up to 2 a day.`),
   ).toBeVisible();
 
   const code = await resetCodeSentTo(pilot, address);
