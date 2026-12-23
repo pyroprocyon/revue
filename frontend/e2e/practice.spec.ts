@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, registrationHeaders, PASSWORD } from './fixtures';
+import { test, expect, expectSheetToSettle, registrationHeaders, PASSWORD, swipe } from './fixtures';
 
 const cards = Array.from({ length: 8 }, (_, index) => ({
   question: `Practice question ${index + 1}?`,
@@ -14,6 +14,7 @@ async function seedRatedDeck(
     [1, 'AGAIN'],
     [4, 'HARD'],
   ],
+  deckCards = cards,
 ) {
   const registration = await registrationHeaders(page.request, origin);
   const learner = `practice_${randomUUID().slice(0, 12)}`;
@@ -29,7 +30,7 @@ async function seedRatedDeck(
   const { id }: { id: string } = await deck.json();
   const imported = await page.request.post(`/api/v1/decks/${id}/import`, {
     headers: { ...headers, 'Idempotency-Key': randomUUID() },
-    data: { cards },
+    data: { cards: deckCards },
   });
   expect(imported.status()).toBe(201);
   const { items }: { items: { id: string }[] } = await (
@@ -110,6 +111,27 @@ test.describe('Focus practice on a touch phone', () => {
         'Practice question 5? REVEALED v1 timed',
         'Practice question 2? REVEALED v1 timed',
       ]);
+  });
+
+  test('a swipe scrolls the suggested cards as soon as the sheet opens', async ({ page, pilot }) => {
+    const longQuestion =
+      `Practice question 5: ${'why does the membrane let some molecules through? '.repeat(4)}`.trim();
+    const { deckId } = await seedRatedDeck(
+      page,
+      pilot.origin,
+      [0, 1, 2, 3, 4].map((card) => [card, 'AGAIN'] as const),
+      cards.with(4, { question: longQuestion, answer: 'It is selectively permeable.' }),
+    );
+    await page.goto(`/library/decks/${deckId}`);
+    await page.getByRole('region', { name: 'Suggested practice' }).getByRole('button', { name: 'Practice' }).tap();
+    const sheet = page.getByRole('dialog', { name: 'Focus practice' });
+    const lastCard = sheet.getByText(longQuestion);
+    await expect(lastCard).toBeAttached();
+    await expectSheetToSettle(sheet);
+    await expect(lastCard).not.toBeInViewport({ ratio: 1 });
+    await swipe(page, sheet.getByText('Practice question 3?'), -200);
+    await expect(lastCard).toBeInViewport({ ratio: 1 });
+    await expect(sheet.getByRole('button', { name: 'Close focus practice' })).toBeInViewport({ ratio: 1 });
   });
 });
 

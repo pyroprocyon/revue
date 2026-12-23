@@ -25,6 +25,9 @@ const SPEED_SAMPLES = 12;
 const SCRIM_DRAG_SCALE_MS = 1000;
 const CLICK_AFTER_DRAG_MS = 400;
 
+const SCROLL_AREAS =
+  '.dialog-scroll, .deck-choices, .bulk-selection-group, .exam-list-scroll, .action-confirmation-list';
+
 type Easing = '--ease-smooth' | '--ease-snappy' | '--ease-standard';
 
 type LeavingSheet = Readonly<{
@@ -160,10 +163,18 @@ function isScrollContainer(element: Element) {
 
 function startsInScrollingArea(dialog: HTMLDialogElement, target: EventTarget | null) {
   for (let element = target instanceof Element ? target : null; element; element = element.parentElement) {
-    if (element === dialog) return scrollsVertically(dialog);
-    if (isScrollContainer(element)) return true;
+    if (scrollsVertically(element)) return true;
+    if (element === dialog) return false;
   }
   return false;
+}
+
+/** A part that fits must not take the swipe that drags the sheet closed. The styles read these marks. */
+function markSwipes(dialog: HTMLDialogElement, closes: boolean) {
+  dialog.toggleAttribute('data-sheet-drag', closes && !scrollsVertically(dialog));
+  for (const area of dialog.querySelectorAll<HTMLElement>(SCROLL_AREAS)) {
+    if (isScrollContainer(area)) area.dataset.scrolls = String(scrollsVertically(area));
+  }
 }
 
 function scrolledParts(root: Element) {
@@ -383,17 +394,23 @@ export function useActionSheet(
   useLayoutEffect(() => {
     const element = dialog.current;
     if (!element) return;
+    const mark = () =>
+      markSwipes(element, closeGesture.current !== undefined && !holdsChangedText(element, firstValues.current));
+    // Card rows get their real height only once they are drawn, which no mutation reports.
+    const contentSizes = new ResizeObserver(() => {
+      if (!element.open || !isPhoneSheet(element)) return;
+      mark();
+      previousTop.current = restingTop(element);
+    });
     const fitContent = () => {
       rememberFirstValues(element, firstValues.current);
       if (!element.open || !isPhoneSheet(element)) {
         previousTop.current = null;
         return;
       }
-      const draggable =
-        closeGesture.current !== undefined &&
-        !holdsChangedText(element, firstValues.current) &&
-        !scrollsVertically(element);
-      element.toggleAttribute('data-sheet-drag', draggable);
+      mark();
+      for (const area of element.querySelectorAll(SCROLL_AREAS))
+        for (const part of [area, ...area.children]) contentSizes.observe(part);
       previousTop.current = glideToNewTop(element, previousTop.current);
     };
     fit.current = fitContent;
@@ -408,6 +425,7 @@ export function useActionSheet(
     window.addEventListener('resize', fitContent);
     return () => {
       contentChanges.disconnect();
+      contentSizes.disconnect();
       window.removeEventListener('resize', fitContent);
     };
   }, [dialog]);

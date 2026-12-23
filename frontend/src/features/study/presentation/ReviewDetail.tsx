@@ -2,6 +2,7 @@ import { textButton } from '../../../shared/ui/buttonStyles';
 import { CloseButton } from '../../../shared/ui/CloseButton';
 import { NativeDialog } from '../../../shared/ui/NativeDialog';
 import { openModalDialog } from '../../../shared/ui/openModalDialog';
+import { useKeyboardScroll } from '../../../shared/ui/useKeyboardScroll';
 import { CardDetailContent, cardDetailLabel } from '../../../shared/ui/CardDetailContent';
 import { useCallback, useContext, useId, useLayoutEffect, useRef } from 'react';
 import { BookOpenText } from 'lucide-react';
@@ -17,6 +18,8 @@ export function CardDetails({
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const requestFocus = useContext(FocusRequestContext);
+  const body = useRef<HTMLDivElement>(null);
+  useKeyboardScroll(body, explanation);
   const interactionsPaused = useContext(InteractionPausedContext);
   const hasNotes = Boolean(explanation || tip);
   const label = 'Card details';
@@ -96,7 +99,10 @@ export function CardDetails({
           </h2>
           <CloseButton label="Close card details" className="ms-auto self-start" onClick={close} />
         </div>
-        <div className={`dialog-frame-body text-body wrap-anywhere ${hasNotes ? 'grid gap-3' : 'space-y-4'}`}>
+        <div
+          ref={body}
+          className={`dialog-frame-body text-body wrap-anywhere focus-visible:focus-ring-inset ${hasNotes ? 'grid gap-3' : 'space-y-4'}`}
+        >
           {explanation && (
             <section>
               <CardDetailContent title={cardDetailLabel.explanation} reading>

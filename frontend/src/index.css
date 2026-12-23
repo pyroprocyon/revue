@@ -1191,13 +1191,12 @@
 }
 
 .dialog-frame-reading > .dialog-frame-header {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: var(--layer-sticky);
   padding: var(--dialog-frame-padding) var(--dialog-frame-padding) 0.75rem;
 }
 
 .dialog-frame-reading > .dialog-frame-body {
+  min-block-size: 0;
+  overflow-y: auto;
   padding: 1rem var(--dialog-frame-padding) var(--dialog-frame-padding);
 }
 
@@ -1219,9 +1218,40 @@
   max-height: calc(100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom)));
 }
 
-.deck-actions-dialog[data-action-view='decks']:is([open], .action-sheet-leaving) {
+/* The title and the buttons keep their height, and only the part between them scrolls. The dialog itself scrolls only
+   when the screen is too short for both, as with 200% text or a landscape phone. */
+:is(.deck-actions-dialog, .dialog-frame-reading):is([open], .action-sheet-leaving),
+.dialog-column {
   display: flex;
   flex-direction: column;
+}
+
+.dialog-column {
+  min-block-size: 0;
+}
+
+/* Screen-reader text is positioned, so without this it lengthens the dialog instead of the part that scrolls. */
+:is(.dialog-scroll, .dialog-frame-body, .deck-choices, .exam-list-scroll) {
+  position: relative;
+}
+
+/* It reaches the dialog's side edges, so focus outlines show in full and the scrollbar sits at the edge. */
+.dialog-scroll {
+  min-block-size: 6.5rem;
+  overflow-y: auto;
+  scroll-padding-block: 1.5rem;
+  margin-block-start: -0.25rem;
+  margin-inline: calc(-1 * var(--spacing-compact-gutter));
+  padding: 0.25rem var(--spacing-compact-gutter) 1rem;
+
+  &:last-child {
+    margin-block-end: calc(-1 * var(--sheet-end-padding, var(--spacing-compact-gutter)));
+    padding-block-end: var(--sheet-end-padding, var(--spacing-compact-gutter));
+  }
+
+  &:has(+ .pinned-sheet-actions) {
+    padding-block-end: 0.75rem;
+  }
 }
 
 /* Searching shortens the list, so a fixed height keeps the sheet from shrinking under the learner's finger. */
@@ -1230,9 +1260,6 @@
 }
 
 .deck-actions-dialog[data-action-view='exams']:is([open], .action-sheet-leaving) {
-  display: flex;
-  flex-direction: column;
-
   /* Results change the list's length, so the sheet keeps one height while they do. A long list starts at that height. */
   &:has([data-fills-sheet]) {
     block-size: 44rem;
@@ -1266,7 +1293,7 @@
   overflow-y: auto;
   overflow-anchor: none;
   overscroll-behavior: contain;
-  scroll-padding-block: 2.5rem var(--pinned-actions-room, 0px);
+  scroll-padding-block: 2.5rem 0;
   margin-inline: calc(-1 * var(--spacing-compact-gutter));
   margin-block-end: calc(-1 * var(--sheet-end-padding, var(--spacing-compact-gutter)));
   padding: 0.25rem var(--spacing-compact-gutter) var(--sheet-end-padding, var(--spacing-compact-gutter));
@@ -1369,45 +1396,29 @@
 }
 
 .deck-choices {
+  min-block-size: 3.5rem;
+  overflow-y: auto;
   margin-inline: calc(-1 * var(--spacing-compact-gutter));
   padding: 2px var(--spacing-compact-gutter) 0.75rem;
 }
 
-/* With enlarged text or the keyboard open on a short phone, the whole sheet scrolls instead of squeezing this list.
-   A swipe that reaches the list's end must then scroll the sheet, or the pinned actions cover the last decks. */
-.deck-actions-dialog:has([type='search']) .deck-choices {
-  flex: 1 0 0;
+/* Below this height the whole sheet scrolls instead of squeezing the list. A swipe that reaches the list's end must then
+   scroll the sheet, so the list doesn't contain its overscroll. */
+.deck-choices:has(.bulk-selection-row:nth-child(3)) {
   min-block-size: 7.5rem;
-  overflow-y: auto;
+}
+
+.deck-actions-dialog:has([type='search']) > .deck-choices {
+  flex-grow: 1;
+  min-block-size: 7.5rem;
 }
 
 .deck-choices .bulk-selection-group {
   max-block-size: none;
+  overflow-y: hidden;
 }
 
-/* Typing scrolls only the text line into view in Chromium, which cut off the top of the field around it. */
-.deck-actions-dialog:has(.pinned-sheet-actions) {
-  scroll-padding-block-start: 1.5rem;
-}
-
-/* Leaves room for the pinned actions below, and none where they scroll with the form. */
-.deck-actions-dialog:not([data-keyboard-open]):has(.pinned-sheet-actions) {
-  --pinned-actions-room: 6rem;
-  scroll-padding-block-end: clamp(0px, calc((100dvh - 34rem) * 100), var(--pinned-actions-room));
-}
-
-.deck-actions-dialog:not([data-keyboard-open]):has(.pinned-sheet-actions [role='alert']) {
-  --pinned-actions-room: 11rem;
-}
-
-/* A sticky element stops at the dialog's padding, so the offset moves it over the padding to the sheet's edge. Below
-   34rem of height, as with 200% text or a landscape phone, the second value lets the actions scroll with the form. A
-   failed save's message made them 561 px tall on a 320 x 568 phone at 200% text, which covered every field. */
 .pinned-sheet-actions {
-  --pinned-at-edge: calc(-1 * var(--sheet-end-padding, var(--spacing-compact-gutter)));
-  position: sticky;
-  inset-block-end: min(var(--pinned-at-edge), calc((100dvh - 34rem) * 100));
-  z-index: var(--layer-sticky);
   margin-inline: calc(-1 * var(--spacing-compact-gutter));
   margin-block-end: calc(-1 * var(--sheet-end-padding, var(--spacing-compact-gutter)));
   padding: 0.75rem var(--spacing-compact-gutter) var(--sheet-end-padding, var(--spacing-compact-gutter));
@@ -1415,17 +1426,24 @@
   background: var(--color-surface);
 }
 
-/* One short button stays pinned even at 200% text, where a long list would leave it out of reach. */
-.deck-actions-dialog:is([data-action-view='decks'], [data-action-view='exams']):not([data-keyboard-open]):has(.pinned-sheet-actions) {
-  scroll-padding-block-end: var(--pinned-actions-room);
-}
+/* Add stays in reach at the end of a long list of tests, and Done or Pause when large text makes the whole sheet scroll.
+   A sticky element stops at the padding around it, so the offset moves it over that padding to the sheet's edge. */
+.deck-actions-dialog:not([data-keyboard-open]) {
+  & .exam-list-scroll:has(> .pinned-sheet-actions),
+  &[data-action-view='decks']:has(> .pinned-sheet-actions) {
+    scroll-padding-block-end: 6rem;
+  }
 
-.deck-actions-dialog:is([data-action-view='decks'], [data-action-view='exams']) .pinned-sheet-actions {
-  inset-block-end: var(--pinned-at-edge);
-}
+  &[data-action-view='decks']:has(> .pinned-sheet-actions [role='alert']) {
+    scroll-padding-block-end: 11rem;
+  }
 
-.deck-actions-dialog[data-keyboard-open] .pinned-sheet-actions {
-  position: static;
+  & .exam-list-scroll > .pinned-sheet-actions,
+  &[data-action-view='decks'] > .pinned-sheet-actions {
+    position: sticky;
+    inset-block-end: calc(-1 * var(--sheet-end-padding, var(--spacing-compact-gutter)));
+    z-index: var(--layer-sticky);
+  }
 }
 
 /* The open keyboard leaves the layout viewport at full height, so a centered dialog would sit partly behind it. */
@@ -1488,9 +1506,15 @@
     block-size: 100dvh;
   }
 
-  .deck-actions-dialog[data-sheet-drag] :is(.bulk-selection-group, .deck-choices, .exam-list-scroll) {
+  .deck-actions-dialog[data-sheet-drag] [data-scrolls='true'] {
     touch-action: pan-y;
     touch-action: pan-y pinch-zoom;
+  }
+
+  /* A scroll container allows panning again unless it has its own value, and the browser would then end the drag. */
+  .deck-actions-dialog[data-sheet-drag] [data-scrolls='false'] {
+    touch-action: none;
+    touch-action: pan-x pinch-zoom;
   }
 }
 
@@ -1781,16 +1805,16 @@
 }
 
 .bulk-selection-group {
+  flex-shrink: 0;
   max-block-size: min(54dvh, 28rem);
   overflow-y: auto;
   scroll-padding-block-start: min(6rem, 42%);
 }
 
-/* With a description and a search field above the list, the usual cap pushed the main action below the sheet on a
-   320 x 568 screen. The list also leaves 25rem for the rest of the sheet, but keeps 10rem on a landscape phone,
-   where the sheet scrolls. */
-.bulk-selection-group.bulk-selection-group-below-tools {
-  max-block-size: max(10rem, min(54dvh, 28rem, 100dvh - 25rem));
+/* A shorter list would stretch to this floor and leave a gap under its last row. */
+.bulk-selection-group:has(.bulk-selection-row:nth-child(3)) {
+  flex-shrink: 1;
+  min-block-size: 10rem;
 }
 
 .bulk-selection-group .bulk-select-all-row {
@@ -1818,6 +1842,7 @@
 }
 
 .action-confirmation-list {
+  flex-shrink: 0;
   border-radius: var(--dialog-inset-radius);
   border-color: color-mix(in srgb, var(--color-accent) 23%, var(--color-line));
   background: linear-gradient(
@@ -1830,6 +1855,11 @@
     inset 0 1px 0 var(--color-surface),
     inset 0 -1px 2px color-mix(in srgb, var(--color-accent) 10%, transparent),
     var(--shadow-raised);
+}
+
+.action-confirmation-list:has(> li:nth-child(3)) {
+  flex-shrink: 1;
+  min-block-size: 6rem;
 }
 
 .action-confirmation-list > li {

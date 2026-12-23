@@ -1,25 +1,14 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { useKeyboardScroll } from './useKeyboardScroll';
 
 export function ConfirmationList({
   variant = 'collection',
   children,
 }: Readonly<{ variant?: 'collection' | 'card'; children: ReactNode }>) {
   const listRef = useRef<HTMLUListElement>(null);
+  useKeyboardScroll(listRef, children);
 
-  useLayoutEffect(() => {
-    const list = listRef.current!;
-    const updateKeyboardAccess = () => {
-      if (list.scrollHeight > list.clientHeight) list.tabIndex = 0;
-      else list.removeAttribute('tabindex');
-    };
-
-    updateKeyboardAccess();
-    const resize = new ResizeObserver(updateKeyboardAccess);
-    resize.observe(list);
-    return () => resize.disconnect();
-  }, [children]);
-
-  const layout = variant === 'card' ? 'my-3 max-h-48' : 'mt-3 max-h-[36dvh]';
+  const layout = variant === 'card' ? 'mt-3 max-h-48' : 'mt-3 max-h-[36dvh]';
   return (
     <ul
       ref={listRef}

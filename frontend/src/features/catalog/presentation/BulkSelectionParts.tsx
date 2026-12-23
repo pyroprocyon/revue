@@ -13,7 +13,6 @@ export function BulkSelectionLayout({
   description,
   children,
   belowList,
-  toolsAboveList = false,
   actions,
 }: SelectionCountProps &
   Readonly<{
@@ -24,7 +23,6 @@ export function BulkSelectionLayout({
     description?: ReactNode;
     children: ReactNode;
     belowList?: ReactNode;
-    toolsAboveList?: boolean;
     actions: ReactNode;
   }>) {
   return (
@@ -39,10 +37,8 @@ export function BulkSelectionLayout({
         <DeckActionCloseButton label={closeLabel} onClose={onClose} />
       </header>
       {description}
-      <div className={toolsAboveList ? `${bulkSelectionGroup} bulk-selection-group-below-tools` : bulkSelectionGroup}>
-        {children}
-      </div>
-      {belowList}
+      <div className={bulkSelectionGroup}>{children}</div>
+      {belowList && <div>{belowList}</div>}
       <div className="deck-actions-footer mt-3 flex flex-wrap justify-end gap-2">{actions}</div>
     </>
   );

@@ -88,51 +88,55 @@ export function ExamScoreSheet({
         closing={!saving}
         onClose={onClose}
       />
-      <form className="grid gap-4" aria-busy={saving} noValidate onSubmit={submit}>
-        <ScoreKindField kind={typed.kind} onChange={(kind) => change({ kind })} />
-        <div>
-          <div className="flex items-end gap-3">
-            <AmountField
-              key={typed.kind}
-              ref={scoreField}
-              label={percent ? 'Percent' : 'Your score'}
-              value={amounts.score}
-              readOnly={saving}
-              onChange={(value) => change(percent ? { percent: value } : { points: value })}
-              {...describe('score')}
-            />
-            <span aria-hidden="true" className="pb-3 text-muted sm:pb-4">
-              {percent ? '%' : 'of'}
-            </span>
-            {!percent && (
+      <form className="dialog-column" aria-busy={saving} noValidate onSubmit={submit}>
+        <div className="dialog-scroll grid gap-4">
+          <ScoreKindField kind={typed.kind} onChange={(kind) => change({ kind })} />
+          <div>
+            <div className="flex items-end gap-3">
               <AmountField
-                ref={totalField}
-                label="Total"
-                value={typed.total}
+                key={typed.kind}
+                ref={scoreField}
+                label={percent ? 'Percent' : 'Your score'}
+                value={amounts.score}
                 readOnly={saving}
-                onChange={(total) => change({ total })}
-                {...describe('total')}
+                onChange={(value) => change(percent ? { percent: value } : { points: value })}
+                {...describe('score')}
               />
+              <span aria-hidden="true" className="pb-3 text-muted sm:pb-4">
+                {percent ? '%' : 'of'}
+              </span>
+              {!percent && (
+                <AmountField
+                  ref={totalField}
+                  label="Total"
+                  value={typed.total}
+                  readOnly={saving}
+                  onChange={(total) => change({ total })}
+                  {...describe('total')}
+                />
+              )}
+            </div>
+            {problem && (
+              <FieldWarning id={problemId} className="mt-2">
+                {problem.message}
+              </FieldWarning>
             )}
           </div>
-          {problem && (
-            <FieldWarning id={problemId} className="mt-2">
-              {problem.message}
-            </FieldWarning>
-          )}
         </div>
-        {writeUnconfirmed(save.error) && <ProblemMessage>{saveProblem(save.error)}</ProblemMessage>}
-        <div className="flex flex-wrap gap-2">
-          <FocusKeepingButton className={`${secondaryButton} ${pairedButton}`} unavailable={saving} onClick={onClose}>
-            Cancel
-          </FocusKeepingButton>
-          <FocusKeepingButton
-            type="submit"
-            className={`${indigoGlassButton} ${pairedButton}`}
-            unavailable={!filled || saving}
-          >
-            {saving ? 'Saving…' : 'Save score'}
-          </FocusKeepingButton>
+        <div className="pinned-sheet-actions grid min-w-0 gap-4">
+          {writeUnconfirmed(save.error) && <ProblemMessage>{saveProblem(save.error)}</ProblemMessage>}
+          <div className="flex flex-wrap gap-2">
+            <FocusKeepingButton className={`${secondaryButton} ${pairedButton}`} unavailable={saving} onClick={onClose}>
+              Cancel
+            </FocusKeepingButton>
+            <FocusKeepingButton
+              type="submit"
+              className={`${indigoGlassButton} ${pairedButton}`}
+              unavailable={!filled || saving}
+            >
+              {saving ? 'Saving…' : 'Save score'}
+            </FocusKeepingButton>
+          </div>
         </div>
       </form>
     </DeckActionModal>
