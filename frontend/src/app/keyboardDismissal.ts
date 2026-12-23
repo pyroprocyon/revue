@@ -1,3 +1,4 @@
+import { keepsScrollPosition } from '../shared/navigation/paths';
 import { isTextEntryField, MIN_SOFTWARE_KEYBOARD_HEIGHT } from '../shared/ui/textEntryField';
 
 const SETTLE_DELAY_MS = 150;
@@ -12,21 +13,22 @@ export function watchKeyboardDismissal() {
   if (!viewport) return;
   const listeners = new AbortController();
   const { signal } = listeners;
-  let keyboardPage: string | undefined;
+  let keyboardPage: { pathname: string; hash: string } | undefined;
   let settle: number | undefined;
   const viewportIsShrunk = () => window.innerHeight - viewport.height * viewport.scale >= MIN_SOFTWARE_KEYBOARD_HEIGHT;
-  const scrollLocation = () => window.location.pathname + window.location.hash;
+  const currentPage = () => ({ pathname: window.location.pathname, hash: window.location.hash });
 
   const rememberKeyboard = () => {
     window.clearTimeout(settle);
-    keyboardPage = scrollLocation();
+    keyboardPage = currentPage();
   };
 
   const realignAfter = (delay: number) => {
     window.clearTimeout(settle);
     settle = window.setTimeout(() => {
       if (isTextEntryField(document.activeElement)) return;
-      const pageTop = keyboardPage === scrollLocation() ? viewport.pageTop : window.scrollY;
+      const isSamePage = keyboardPage !== undefined && keepsScrollPosition(keyboardPage, currentPage());
+      const pageTop = isSamePage ? viewport.pageTop : window.scrollY;
       keyboardPage = undefined;
       if (layoutViewportDrifted(viewport)) realignLayoutViewport(pageTop);
     }, delay);

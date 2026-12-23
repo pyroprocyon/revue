@@ -108,13 +108,16 @@ it('realigns again when the keyboard reopens before the viewport reports its ful
   ]);
 });
 
-it('keeps the visible position when a search updates the current page', () => {
+it.each([
+  ['a search updates the current page', '/library/decks/1?q=first', '/library/decks/1?q=second'],
+  ['Account starts to wait for an email code', '/account', '/account#recovery-email'],
+])('keeps the visible position when %s', (_, before, after) => {
   const originalUrl = window.location.href;
   try {
-    window.history.replaceState(null, '', '/library/decks/1?q=first');
+    window.history.replaceState(null, '', before);
     const resize = watchFakeViewport();
     const field = openKeyboard(resize);
-    window.history.replaceState(null, '', '/library/decks/1?q=second');
+    window.history.replaceState(null, '', after);
     field.blur();
     vi.runAllTimers();
 

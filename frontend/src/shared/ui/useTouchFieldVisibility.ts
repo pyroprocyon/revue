@@ -5,7 +5,7 @@ import { followsSoftwareKeyboard, visibleViewportEdges } from './useSoftwareKeyb
 
 const FIELD_CLEARANCE = 8;
 const KEYBOARD_ROOM = '--touch-field-scroll-room';
-/** Marks a form's main button, which stays above the keyboard with the focused field when both fit there. */
+/** Marks a form's main button, which stays in view with the focused field when both fit there. */
 const KEPT_WITH_FIELD = '[data-kept-with-field]';
 
 type FieldScope = 'page' | 'pane' | 'pinnedPane';
@@ -115,7 +115,18 @@ function keepFieldVisible(
   const headerBounds = header?.getBoundingClientRect();
   const top =
     headerBounds && headerBounds.top <= viewportTop + 1 ? Math.max(viewportTop, headerBounds.bottom) : viewportTop;
-  scrollFieldIntoView(window, target, top, viewportBottom, followEnd, scope.querySelector(KEPT_WITH_FIELD));
+  scrollFieldIntoView(window, target, top, viewportBottom, followEnd, keptEnd(scope, viewportBottom));
+}
+
+/** Where the kept button ends, with the room it needs below it. Without a keyboard, that clears the phone navigation. */
+function keptEnd(scope: HTMLElement, viewportBottom: number) {
+  const button = scope.querySelector(KEPT_WITH_FIELD);
+  if (!button) return undefined;
+  const keyboardCoversPage = viewportBottom < window.innerHeight;
+  const clearance = keyboardCoversPage
+    ? FIELD_CLEARANCE
+    : Number.parseFloat(getComputedStyle(button).scrollMarginBottom);
+  return button.getBoundingClientRect().bottom + clearance;
 }
 
 function focusedTextField(scope: HTMLElement) {
@@ -129,17 +140,17 @@ function scrollFieldIntoView(
   top: number,
   bottom: number,
   followEnd: boolean,
-  keptWithField?: Element | null,
+  keptEnd?: number,
 ) {
   if (bottom <= top) return;
   const field = target.getBoundingClientRect();
   const label = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ? target.labels?.[0] : null;
   const start = Math.min(field.top, label?.getBoundingClientRect().top ?? field.top) - FIELD_CLEARANCE;
-  const keptEnd = (keptWithField?.getBoundingClientRect().bottom ?? field.bottom) + FIELD_CLEARANCE;
-  const end = keptEnd - start <= bottom - top ? keptEnd : field.bottom + FIELD_CLEARANCE;
+  const fieldEnd = field.bottom + FIELD_CLEARANCE;
+  const end = keptEnd !== undefined && keptEnd - start <= bottom - top ? keptEnd : fieldEnd;
   const above = start - top;
   const below = end - bottom;
-  const fieldFits = field.bottom + FIELD_CLEARANCE - start <= bottom - top;
+  const fieldFits = fieldEnd - start <= bottom - top;
   let distance = above < 0 ? above : Math.min(above, Math.max(0, below));
   if (!fieldFits && target instanceof HTMLTextAreaElement && field.bottom > top && field.top < bottom) {
     distance = followEnd ? Math.max(0, below) : 0;

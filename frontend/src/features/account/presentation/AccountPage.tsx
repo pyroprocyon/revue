@@ -8,6 +8,7 @@ import { DailyNewCardSettings } from './DailyNewCardSettings';
 import { DeleteAccount } from './DeleteAccount';
 import { InstallRevue } from './InstallRevue';
 import { PasswordSetting } from './PasswordSetting';
+import { RecoveryEmailSetting } from './RecoveryEmailSetting';
 import { useAccountGateway } from './AccountProvider';
 import {
   destructiveGlassOutlineButton,
@@ -15,7 +16,7 @@ import {
   neutralGlassOutlineButton,
   textButton,
 } from '../../../shared/ui/buttonStyles';
-import { DAILY_NEW_CARDS_ID, SIGN_IN_PATH } from '../../../shared/navigation/paths';
+import { DAILY_NEW_CARDS_ID, RECOVERY_EMAIL_HASH, SIGN_IN_PATH } from '../../../shared/navigation/paths';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { InlineConfirmationActions, InlineConfirmationHeading } from '../../../shared/ui/InlineConfirmation';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
@@ -23,7 +24,12 @@ import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
 const signOutScrollMargin = 'scroll-mb-24 sm:scroll-mb-4';
 const confirmationButton = `${signOutScrollMargin} ${pairedButton}`;
 
-type AccountItem = 'daily-new-cards' | 'appearance' | 'install' | 'password' | 'sign-out' | 'delete';
+type AccountItem = 'daily-new-cards' | 'appearance' | 'install' | 'password' | 'recovery-email' | 'sign-out' | 'delete';
+
+function itemNamedBy(hash: string): AccountItem | null {
+  if (hash === `#${DAILY_NEW_CARDS_ID}`) return 'daily-new-cards';
+  return hash === RECOVERY_EMAIL_HASH ? 'recovery-email' : null;
+}
 
 export function AccountPage() {
   const gateway = useAccountGateway();
@@ -33,9 +39,7 @@ export function AccountPage() {
   const profile = useOutletContext<AccountProfile>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [openItem, setOpenItem] = useState<AccountItem | null>(
-    hash === `#${DAILY_NEW_CARDS_ID}` ? 'daily-new-cards' : null,
-  );
+  const [openItem, setOpenItem] = useState(() => itemNamedBy(hash));
   const confirming = openItem === 'sign-out';
   const trigger = useRef<HTMLButtonElement>(null);
   const stay = useRef<HTMLButtonElement>(null);
@@ -177,6 +181,14 @@ export function AccountPage() {
           onBusyChange={setBusy}
           onClose={() => setOpenItem(null)}
           {...settingRow('password')}
+        />
+        <RecoveryEmailSetting
+          key={`email-${profile.username}`}
+          username={profile.username}
+          busy={busy}
+          onBusyChange={setBusy}
+          onClose={() => setOpenItem(null)}
+          {...settingRow('recovery-email')}
         />
       </div>
       <DeleteAccount

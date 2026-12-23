@@ -52,6 +52,16 @@ export const ACCOUNT_DELETION_PATH = browserRoutes.guestPages.accountDeletion;
 export const ACCOUNT_PATH = browserRoutes.accountPages.account;
 export const DAILY_NEW_CARDS_ID = 'daily-new-cards-label';
 export const DAILY_NEW_CARDS_PATH = `${ACCOUNT_PATH}#${DAILY_NEW_CARDS_ID}`;
+export const RECOVERY_EMAIL_HASH = '#recovery-email';
+
+type PageAddress = { pathname: string; hash: string };
+
+/** `#recovery-email` only says which row Account opens, so the page stays where it is when it comes or goes. */
+export function keepsScrollPosition(from: PageAddress, to: PageAddress): boolean {
+  if (from.pathname !== to.pathname) return false;
+  return from.hash === to.hash || from.hash === RECOVERY_EMAIL_HASH || to.hash === RECOVERY_EMAIL_HASH;
+}
+
 export const HELP_PATH = browserRoutes.publicPages.help;
 export const PRIVACY_PATH = browserRoutes.publicPages.privacy;
 export const TERMS_PATH = browserRoutes.publicPages.terms;

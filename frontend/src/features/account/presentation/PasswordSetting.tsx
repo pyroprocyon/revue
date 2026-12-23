@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { KeyRound } from 'lucide-react';
 import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type SubmitEvent } from 'react';
 import { ACCOUNT_PATH } from '../../../shared/navigation/paths';
@@ -13,10 +14,12 @@ import { toast } from '../../../shared/ui/toast';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 import { changePassword } from '../application/passwordChange';
+import { recoveryEmailQuery } from '../application/recoveryEmail';
 import { useAccountGateway } from './AccountProvider';
 import { PasswordInput } from './PasswordInput';
 import { ForgottenPassword, passwordProblemText, type PasswordFormProblem } from './passwordProblems';
 import { SettingDisclosure } from './SettingDisclosure';
+import { settingActions, settingControls, settingForm } from './settingLayout';
 import { hasUnconfirmedPasswordChange, noteUnconfirmedPasswordChange } from './unconfirmedPasswordChange';
 import { useRetryWait } from './useRetryWait';
 import { useVisibleActions } from './useVisibleActions';
@@ -37,6 +40,8 @@ type PasswordSettingProps = FormProps & {
 };
 
 export function PasswordSetting({ username, busy, onBusyChange, onClose, ...row }: Readonly<PasswordSettingProps>) {
+  const gateway = useAccountGateway();
+  const client = useQueryClient();
   const labelId = useId();
   const rowButton = useRef<HTMLButtonElement>(null);
   const requestFocus = useContext(FocusRequestContext);
@@ -64,6 +69,8 @@ export function PasswordSetting({ username, busy, onBusyChange, onClose, ...row 
         onCancel={close}
         onChanged={() => {
           setChanged(true);
+          // The change ends an email address that is still waiting for its code.
+          void client.invalidateQueries({ queryKey: recoveryEmailQuery(gateway, username).queryKey });
           close();
           toast.show({ tone: 'success', title: 'Password changed', detail: 'Your other devices are signed out.' });
         }}
@@ -183,10 +190,10 @@ function PasswordForm({
       onFocus={firstInput}
       onInput={firstInput}
       onSubmit={(event) => void submit(event)}
-      className="mb-[var(--touch-field-scroll-room,0px)] grid grid-cols-[minmax(0,1fr)] gap-3 @min-[34rem]:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] @min-[34rem]:gap-5"
+      className={settingForm}
     >
       <p className="text-label text-muted wrap-anywhere">This signs out your other devices.</p>
-      <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-4">
+      <div className={settingControls}>
         {/* Password managers save the new password under this username. */}
         <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
         <FieldLayout htmlFor={currentId} label="Current password">
@@ -235,10 +242,7 @@ function PasswordForm({
           )}
         </FieldLayout>
         {!wrongPassword && message}
-        <InlineConfirmationActions
-          className="scroll-mb-[calc(var(--workspace-action-rail-base,0rem)+1.5rem)]"
-          endAligned
-        >
+        <InlineConfirmationActions className={settingActions} endAligned>
           <FocusKeepingButton
             ref={cancel}
             className={keepChoiceButton}

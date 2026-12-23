@@ -10,14 +10,23 @@ import {
   type AccountGateway,
   type AccountProfile,
   type AccountRetryDeadline,
+  type CodeLimit,
+  type CodeResendResult,
   type DeletionCancelResult,
   type DeletionRequestResult,
+  type EmailCancelResult,
+  type EmailConfirmResult,
+  type EmailProposalResult,
+  type EmailRemovalResult,
   type NewPassword,
   type PasswordChangeResult,
   type PasswordRequestRefusal,
+  type RecoveryEmail,
+  type SessionRefusal,
   type Signup,
   type StudySettings,
 } from '../application/account';
+import { deadlineAfter } from '../application/retryDeadline';
 import { DAILY_NEW_CARD_LIMITS } from '../../../shared/product/studyRules';
 import {
   csrfToken,
@@ -40,6 +49,7 @@ const SIGN_IN_PATH = '/api/v1/auth/login';
 const SIGN_OUT_PATH = '/api/v1/auth/logout';
 const INVITE_PATH = '/api/v1/auth/invite';
 const PASSWORD_PATH = '/api/v1/me/password';
+const RECOVERY_EMAIL_PATH = '/api/v1/me/email';
 const DELETION_REQUEST_PATH = '/api/v1/me/deletion';
 const DELETION_RECOVERY_PATH = '/api/v1/auth/deletion';
 const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
@@ -51,13 +61,9 @@ const REFUSED_AFTER_SIGN_IN_CHANGE: Record<string, string> = {
 
 function readRetryDeadline(header: string | null): AccountRetryDeadline | null {
   if (!header) return null;
-  const now = Date.now();
-  const delayMs = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now;
+  const delayMs = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
   if (Number.isNaN(delayMs) || delayMs <= 0) return null;
-  return {
-    elapsed: Math.min(performance.now() + delayMs, Number.MAX_SAFE_INTEGER),
-    wall: Math.min(now + delayMs, Number.MAX_SAFE_INTEGER),
-  };
+  return deadlineAfter(delayMs);
 }
 
 async function readStudySettings(response: Response): Promise<StudySettings> {
@@ -166,6 +172,11 @@ function passwordRequestRefusal(response: Response, problem: Problem | null): Pa
   if (response.status === 429) {
     return { outcome: 'rate-limited', retryDeadline: readRetryDeadline(response.headers.get('Retry-After')) };
   }
+  if (problem?.type === '/problems/wrong-password') return { outcome: 'wrong-password' };
+  return sessionRefusal(response);
+}
+
+function sessionRefusal(response: Response): SessionRefusal {
   if (isOutdatedPageRefusal(response)) return { outcome: 'outdated-page' };
   // Every server that has these routes answers them, so a missing one is an older release during a deploy or a rollback.
   if (response.status === 404) {
@@ -173,8 +184,92 @@ function passwordRequestRefusal(response: Response, problem: Problem | null): Pa
     return { outcome: 'outdated-page' };
   }
   if (response.status === 401) return { outcome: 'signed-out' };
-  if (response.status === 403) return { outcome: 'session-changed' };
-  return { outcome: problem?.type === '/problems/wrong-password' ? 'wrong-password' : 'unconfirmed' };
+  return { outcome: response.status === 403 ? 'session-changed' : 'unconfirmed' };
+}
+
+async function readRecoveryEmail(response: Response): Promise<RecoveryEmail> {
+  const email = (await response.json()) as Partial<RecoveryEmail> | null;
+  if (typeof email?.available !== 'boolean' || email.verified === undefined || email.waiting === undefined) {
+    throw new TypeError('Invalid recovery email response');
+  }
+  return { available: email.available, verified: email.verified, waiting: email.waiting };
+}
+
+function postEmailForm(action: string, values?: Record<string, string>): Promise<Response> {
+  return sameOriginWrite(`${RECOVERY_EMAIL_PATH}${action}`, {
+    method: 'POST',
+    headers: FORM,
+    body: new URLSearchParams(values),
+  });
+}
+
+const PAUSE_BETWEEN_CODES_MS = 60_000;
+
+/** The server answers `too-many-codes` both for its pause between two codes and for a learner's daily limit. */
+function codeLimit(response: Response, problem: Problem | null): CodeLimit | null {
+  const isWholeAppLimit = problem?.type === '/problems/email-limit-reached';
+  if (!isWholeAppLimit && problem?.type !== '/problems/too-many-codes') return null;
+  const retryDeadline = readRetryDeadline(response.headers.get('Retry-After')) ?? deadlineAfter(PAUSE_BETWEEN_CODES_MS);
+  const isPause = !isWholeAppLimit && retryDeadline.wall - Date.now() <= PAUSE_BETWEEN_CODES_MS;
+  return { outcome: isPause ? 'code-pause' : 'no-more-codes', retryDeadline };
+}
+
+function isEmailOff(problem: Problem | null) {
+  return problem?.type === '/problems/email-unavailable';
+}
+
+async function proposeRecoveryEmail(address: string, password: string): Promise<EmailProposalResult> {
+  const response = await postEmailForm('', { email: address, password });
+  if (response.status === 202) return { outcome: 'sent' };
+  const problem = await readProblem(response);
+  if (isEmailOff(problem)) return { outcome: 'email-off' };
+  if (response.status === 400 && !problem?.type) {
+    return { outcome: 'address-refused', reason: problem?.detail?.slice(0, 240) ?? 'Check the email address.' };
+  }
+  return codeLimit(response, problem) ?? passwordRequestRefusal(response, problem);
+}
+
+async function resendEmailCode(): Promise<CodeResendResult> {
+  const response = await postEmailForm('/resend');
+  if (response.status === 202) return { outcome: 'sent' };
+  const problem = await readProblem(response);
+  if (isEmailOff(problem)) return { outcome: 'email-off' };
+  if (problem?.type === '/problems/code-ended') return { outcome: 'code-ended' };
+  return codeLimit(response, problem) ?? sessionRefusal(response);
+}
+
+async function confirmRecoveryEmail(code: string): Promise<EmailConfirmResult> {
+  const confirm = () => postEmailForm('/confirm', { code });
+  const response = await readRetryingUnavailable(confirm, undefined, isDatabaseWaking);
+  if (response.ok) return { outcome: 'confirmed', email: await readRecoveryEmail(response) };
+  const problem = await readProblem(response);
+  if (isEmailOff(problem)) return { outcome: 'email-off' };
+  switch (problem?.type) {
+    case '/problems/code-not-accepted':
+      return { outcome: 'wrong-code' };
+    case '/problems/code-ended':
+      return { outcome: 'code-ended' };
+    case '/problems/email-in-use':
+      return { outcome: 'email-in-use' };
+    default:
+      return sessionRefusal(response);
+  }
+}
+
+/** Email turned off is a 503 too, but only that one names its problem. */
+async function isDatabaseWaking(response: Response): Promise<boolean> {
+  return response.status === 503 && !(await readProblem(response.clone()))?.type;
+}
+
+async function cancelRecoveryEmail(): Promise<EmailCancelResult> {
+  const response = await postEmailForm('/cancel');
+  return response.status === 204 ? { outcome: 'canceled' } : sessionRefusal(response);
+}
+
+async function removeRecoveryEmail(password: string): Promise<EmailRemovalResult> {
+  const response = await postEmailForm('/removal', { password });
+  if (response.status === 204) return { outcome: 'removed' };
+  return passwordRequestRefusal(response, await readProblem(response));
 }
 
 async function cancelDeletion(): Promise<DeletionCancelResult> {
@@ -304,6 +399,16 @@ export const httpAccount: AccountGateway = {
     passwordChange = change;
     return change;
   },
+  async recoveryEmail(signal) {
+    const response = await readRetryingUnavailable(() => sameOriginRequest(RECOVERY_EMAIL_PATH, { signal }), signal);
+    if (!response.ok) throw new Error('Recovery email request failed');
+    return readRecoveryEmail(response);
+  },
+  proposeRecoveryEmail: (address, password) => orUnconfirmed(proposeRecoveryEmail(address, password)),
+  resendEmailCode: () => orUnconfirmed(resendEmailCode()),
+  confirmRecoveryEmail: (code) => orUnconfirmed(confirmRecoveryEmail(code)),
+  cancelRecoveryEmail: () => orUnconfirmed(cancelRecoveryEmail()),
+  removeRecoveryEmail: (password) => orUnconfirmed(removeRecoveryEmail(password)),
   requestDeletion: (password) => orUnconfirmed(requestDeletion(password)),
   async deletionDeadline(signal) {
     const response = await sameOriginRequest(DELETION_RECOVERY_PATH, { signal });

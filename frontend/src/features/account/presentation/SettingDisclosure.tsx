@@ -65,7 +65,7 @@ export function SettingDisclosure({
             {value && (
               <span
                 id={valueId}
-                className={`block text-label font-normal ${valueIsProblem ? 'text-destructive' : 'text-muted'}`}
+                className={`max-w-full text-label font-normal wrap-anywhere ${open ? 'block' : 'line-clamp-2'} ${valueIsProblem ? 'text-destructive' : 'text-muted'}`}
               >
                 {valueIsDone && <Check aria-hidden="true" className="me-1 inline size-4 align-[-3px] text-success" />}
                 {value}
