@@ -95,22 +95,24 @@ function sideTextStyle(text: string, referenceOnly: boolean) {
   return `review-reference-text ${style}`;
 }
 
-function keepSideTextInView(heading: HTMLElement | null) {
+function stickyHeaderBottom(frame: Element) {
+  const header = frame.closest('.study-layout')?.querySelector('.phone-page-header');
+  return header && getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().bottom : 0;
+}
+
+function keepSideTextInView(heading: HTMLElement | null, answerShown: boolean) {
   if (!heading) return;
   const frame = heading.closest('.review-card-frame');
   if (!frame) return;
   const comparisonReading = heading.closest('.review-reading:has(.review-answer-comparison)');
   if (comparisonReading) comparisonReading.scrollTop = 0;
-  const header = frame.closest('.study-layout')?.querySelector('.phone-page-header');
   const content = heading.closest('.review-card-content');
   const scrollArea =
     content && content.scrollHeight > content.clientHeight && getComputedStyle(content).overflowY === 'auto'
       ? content
       : null;
   const scrollBounds = scrollArea?.getBoundingClientRect();
-  const headerBottom =
-    header && getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().bottom : 0;
-  const visibleTop = scrollBounds?.top ?? headerBottom;
+  const visibleTop = scrollBounds?.top ?? stickyHeaderBottom(frame);
   const visibleBottom = scrollBounds?.bottom ?? window.visualViewport?.height ?? window.innerHeight;
   const frameTop = frame.getBoundingClientRect().top;
   const textTop = frameTop + heading.offsetTop;
@@ -126,7 +128,11 @@ function keepSideTextInView(heading: HTMLElement | null) {
     }
   }
   const textInset = textIsTallerThanViewport ? 8 : Math.min(8, visibleHeight - heading.offsetHeight);
-  const targetTop = textFitsFromFrameTop ? frameTop : textTop - textInset;
+  const textStart = textTop - textInset;
+  // The page moves only as far as the text needs, so the ratings below move as little as possible.
+  const nearestStart = Math.max(frameTop, Math.min(textStart, visibleTop));
+  const cardStart = answerShown && !scrollArea ? nearestStart : frameTop;
+  const targetTop = textFitsFromFrameTop ? cardStart : textStart;
   if (targetTop < visibleTop || textBottom > visibleBottom) {
     (scrollArea ?? window).scrollBy({ top: targetTop - visibleTop, behavior: 'instant' });
   }
@@ -189,6 +195,11 @@ function fitComparison(frame: HTMLElement) {
   fitAnswerText(response, responseSizes, (size) => size < referenceSize && fitsReadingArea());
 }
 
+// Safari's engine first lays out a page without the content that is changing, and scrolls a short page up to fit that.
+function keepPageAt(scrollTop: number) {
+  if (window.scrollY !== scrollTop) window.scrollTo({ top: scrollTop, behavior: 'instant' });
+}
+
 function canAnimateReveal(dock: HTMLElement) {
   return typeof dock.animate === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -201,8 +212,6 @@ function cardTurnTiming(turningCard: Element): KeyframeAnimationOptions {
 function slideDock(dock: HTMLElement, start: DOMRect, timing: KeyframeAnimationOptions) {
   const settled = dock.getBoundingClientRect();
   const rise = start.top - settled.top;
-  // Safari's engine can scroll a short page while the controls change, before this runs. The old top is then above the
-  // new one, and sliding down from there would cover the card.
   if (settled.height === 0 || rise <= 0) return null;
   // The dock slides at its full size. Growing its height laid out and repainted the ratings on every frame, which made
   // frames late at 4× CPU.
@@ -328,7 +337,7 @@ export function FlashCard({
   const ratingMeasureRef = useRef<HTMLDivElement>(null);
   const referenceFrameSize = useRef({ width: 0, viewportHeight: 0, ratingsHeight: 0, height: 0 });
   const questionControlsSpace = useRef(0);
-  const revealStart = useRef<{ actions: DOMRect; dock: DOMRect } | null>(null);
+  const revealStart = useRef<{ actions: DOMRect; dock: DOMRect; scrollTop: number } | null>(null);
   const fadingRevealRef = useRef<HTMLDivElement>(null);
   const recallHintDescription = showRecallHint && !answerShown ? recallHintId : undefined;
   const requestFocus = useContext(FocusRequestContext);
@@ -346,8 +355,8 @@ export function FlashCard({
   useEffect(() => {
     const heading = (showingBack ? answerRef : questionRef).current;
     requestFocus(heading);
-    keepSideTextInView(heading);
-  }, [showingBack, requestFocus]);
+    keepSideTextInView(heading, answerShown);
+  }, [showingBack, answerShown, requestFocus]);
 
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -428,7 +437,9 @@ export function FlashCard({
     const turningCard = frameRef.current?.firstElementChild;
     const start = revealStart.current;
     revealStart.current = null;
-    if (!dock || !fadingReveal || !turningCard || start === null) return;
+    if (start === null) return;
+    keepPageAt(start.scrollTop);
+    if (!dock || !fadingReveal || !turningCard || !canAnimateReveal(dock)) return;
 
     const timing = cardTurnTiming(turningCard);
     const settledTop = fadingReveal.getBoundingClientRect().top;
@@ -438,7 +449,7 @@ export function FlashCard({
       slide.onfinish = () => {
         const focused = document.activeElement;
         if (focused === answerRef.current) {
-          keepSideTextInView(answerRef.current);
+          keepSideTextInView(answerRef.current, true);
         } else if (
           focused instanceof HTMLButtonElement &&
           dock.contains(focused) &&
@@ -559,10 +570,11 @@ export function FlashCard({
         onClickCapture={(event) => {
           const dock = event.currentTarget;
           const actions = dock.firstElementChild;
-          if (!answerShown && actions && canAnimateReveal(dock)) {
+          if (!answerShown && actions) {
             revealStart.current = {
               actions: actions.getBoundingClientRect(),
               dock: dock.getBoundingClientRect(),
+              scrollTop: window.scrollY,
             };
           }
         }}

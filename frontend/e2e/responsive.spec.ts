@@ -1528,29 +1528,52 @@ for (const [width, height] of [
   });
 }
 
-test('the trial rating dock never covers the card when the page scrolls at the tap', async ({ page }) => {
-  await page.setViewportSize({ width: 844, height: 390 });
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/sets/watawat-at-lupang-hinirang/try');
-  const show = page.getByRole('button', { name: 'Show answer' });
-  await expect(show).toBeVisible();
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`showing a trial answer on a sideways phone keeps the page still, with motion set to ${reducedMotion}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/sets/watawat-at-lupang-hinirang/try');
+    const show = page.getByRole('button', { name: 'Show answer' });
+    await expect(show).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
 
-  const gap = await show.evaluate(async (button: HTMLButtonElement) => {
-    const dock = document.querySelector('.review-dock')!;
-    scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
-    // WebKit scrolls the page up by itself during this tap. This suite runs in Chromium, so the test does it.
-    dock.addEventListener('click', () => scrollTo({ top: 58, behavior: 'instant' }), { once: true });
-    button.click();
-    await new Promise(requestAnimationFrame);
-    for (const animation of document.getAnimations()) {
-      animation.pause();
-      animation.currentTime = 0;
-    }
-    const card = document.querySelector('.review-card-frame')!;
-    return dock.getBoundingClientRect().top - card.getBoundingClientRect().bottom;
+    const reveal = await show.evaluate(async (button: HTMLButtonElement) => {
+      const dock = document.querySelector('.review-dock')!;
+      scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+      const scrollAtTap = scrollY;
+      // WebKit scrolls the page up by itself during this tap. This suite runs in Chromium, so the test does it.
+      dock.addEventListener('click', () => scrollTo({ top: 58, behavior: 'instant' }), { once: true });
+      button.click();
+      await new Promise(requestAnimationFrame);
+      const animations = document.getAnimations();
+      for (const animation of animations) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
+      const card = document.querySelector('.review-card-frame')!;
+      const gapAtStart = dock.getBoundingClientRect().top - card.getBoundingClientRect().bottom;
+      for (const animation of animations) animation.finish();
+      return { scrollAtTap, gapAtStart };
+    });
+    expect(reveal.scrollAtTap).toBeGreaterThan(58);
+    expect(reveal.gapAtStart).toBeGreaterThan(0);
+
+    const answer = page.locator('.review-back .review-reading h2');
+    await expect(answer).toBeFocused();
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+    expect(await page.evaluate(() => scrollY)).toBe(reveal.scrollAtTap);
+    await expect(answer).toBeInViewport({ ratio: 1 });
+    const easy = page.getByRole('button', { name: /^Easy:/ });
+    await expect(easy).toBeInViewport({ ratio: 1 });
+
+    await easy.click();
+    await expect(page.getByText('Card 2 of 5', { exact: true })).toBeInViewport({ ratio: 1 });
   });
-  expect(gap).toBeGreaterThan(0);
-});
+}
 
 async function openTrialWithFirstCard(page: Page, question: string, answer: string) {
   await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards', async (route) => {
@@ -1563,6 +1586,25 @@ async function openTrialWithFirstCard(page: Page, question: string, answer: stri
   await expect(page.getByRole('heading', { name: question, exact: true })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
+
+test('a trial answer that would open under the phone header moves just below it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 480 });
+  await openTrialWithFirstCard(
+    page,
+    'Bakit kailangang i-check muna yung airway bago yung ibang vital signs ng pasyente? Bakit kailangang i-check muna yung airway bago yung ibang vital signs ng pasyente, kahit may lagnat at ubo siya?',
+    'Check the airway first, then breathing, then circulation, and call for help early. Check the airway first, then breathing, then circulation, and call for help early if it is still blocked.',
+  );
+  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+  await page.getByRole('button', { name: 'Show answer' }).click();
+
+  const answer = page.locator('.review-back .review-reading h2');
+  await expect(answer).toBeFocused();
+  const header = (await page.locator('.phone-page-header').boundingBox())!;
+  const gap = (await answer.boundingBox())!.y - header.y - header.height;
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThan(9);
+});
 
 test('a long trial card shrinks its text on a small phone to stay above the ratings', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
