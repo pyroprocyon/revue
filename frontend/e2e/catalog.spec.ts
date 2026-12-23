@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, pauseClock } from './fixtures';
 import type { Page } from '@playwright/test';
 import type { PublicSet } from '../src/features/catalog/application/publicContent';
 import { historyCards, historySet, natureSet, reviewerGroups } from '../src/test/fixtures';
@@ -608,7 +608,7 @@ test('a slow preview keeps its sample label and study actions in place', async (
   try {
     await page.goto('/sets');
     await page.getByRole('link', { name: /^Watawat at Lupang Hinirang/ }).focus();
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+    await pauseClock(page);
     await page.keyboard.press('Enter');
     await expect
       .poll(async () => {

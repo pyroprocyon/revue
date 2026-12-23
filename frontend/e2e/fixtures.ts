@@ -466,6 +466,12 @@ export async function moveClockPastSessionReuse(page: Page) {
   await page.clock.setFixedTime(new Date(now + SESSION_FRESH_MS + CLOCK_STEP_MARGIN_MS));
 }
 
+/** Pauses an installed clock. It can only pause ahead of the page's time, which keeps running until the pause arrives. */
+export async function pauseClock(page: Page) {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + CLOCK_STEP_MARGIN_MS);
+}
+
 /**
  * A turning card moves its buttons. Playwright checks the target only when a press starts, so the release can miss the
  * button and the click does nothing. That matches a gate run on December 19, 2026, when Card details did not open.

@@ -10,6 +10,7 @@ import {
   skipRecoveryEmail,
   lowercaseOffsetBelowMiddle,
   moveClockPastSessionReuse,
+  pauseClock,
   chooseFromMoreActions,
   PASSWORD,
 } from './fixtures';
@@ -3486,7 +3487,7 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
   await remove.press('Enter');
   await expect(keep).toBeFocused();
   await page.clock.install();
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+  await pauseClock(page);
   try {
     await page.keyboard.press('Escape');
     await expect(confirm).toBeHidden();
