@@ -498,6 +498,7 @@ test('privacy details and contact remain reachable with a keyboard and enlarged 
   await expect(details).toContainText('We keep your data while your account exists.');
   await expect(details).toContainText('Service providers host Revue, store your data and run our support inbox.');
   await expect(details).toContainText('They may see your IP address');
+  await expect(details).toContainText('we count tries from each internet connection');
   await expect(details).not.toContainText(/Render|Neon|Google/);
   const content = page.getByRole('main');
   expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);

@@ -4,14 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 
+import com.revue.identity.AccountBrowser;
 import com.revue.identity.AccountFixtures;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -27,11 +31,13 @@ import org.springframework.web.bind.annotation.RestController;
  * and forwards plain HTTP, so the app must read the forwarded scheme and mark the session cookie Secure without relying
  * on the request being secure.
  */
+@ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("prod")
 @Import({TestcontainersConfiguration.class, ProductionProfileTests.RequestSchemeEndpoint.class})
 class ProductionProfileTests {
+    private static final String ADDRESS = "203.0.113.7";
 
     @Autowired
     private MockMvc mvc;
@@ -59,6 +65,20 @@ class ProductionProfileTests {
         mvc.perform(get(RequestSchemeEndpoint.PATH).cookie(cookies).header("X-Forwarded-Proto", "https"))
             .andExpect(content().string("https"));
         mvc.perform(get(RequestSchemeEndpoint.PATH).cookie(cookies)).andExpect(content().string("http"));
+    }
+
+    @Test
+    void wrongSignInIsLoggedWithItsNetworkAndWithoutItsAddress(CapturedOutput output) throws Exception {
+        var browser = new AccountBrowser(mvc);
+        browser.csrf();
+
+        var wrong = browser
+            .send(AccountBrowser.login("nobody-has-this", "incorrect").header("CF-Connecting-IP", ADDRESS));
+
+        assertThat(wrong.getResponse().getStatus()).isEqualTo(401);
+        assertThat(StructuredEvents.named(output, "auth.login")).singleElement()
+            .satisfies(event -> assertThat(event.at("/network/id").asString()).matches("[0-9a-f]{12}"));
+        assertThat(output.getAll()).doesNotContain(ADDRESS);
     }
 
     /** A test-only endpoint that reports the scheme the app sees for a request. */
