@@ -57,6 +57,10 @@ public final class EmailLearner {
         return send(form("/api/v1/me/email").param("password", password).param("email", address));
     }
 
+    public MockHttpServletResponse proposeWithoutPassword(String address) throws Exception {
+        return send(form("/api/v1/me/email").param("email", address));
+    }
+
     public MockHttpServletResponse resend() throws Exception {
         return send(post("/api/v1/me/email/resend"));
     }

@@ -88,6 +88,23 @@ class RecoveryEmailRaceTests {
     }
 
     @Test
+    void newAddressAfterTheConfirmNeedsThePassword() throws Exception {
+        var ana = EmailLearner.signedUp(mvc);
+        String address = ana.address("ana");
+        String code = proposed(ana, address);
+        var laptop = ana.onAnotherDevice();
+
+        var answers = inOrder(
+            lockAccount(ana),
+            () -> laptop.confirm(code),
+            () -> ana.proposeWithoutPassword(ana.address("new")));
+
+        assertThat(answers).extracting(RecoveryEmailRaceTests::outcome)
+            .containsExactly("200", "400 /problems/password-required");
+        assertThat(ana.state()).isEqualTo(address + "/none");
+    }
+
+    @Test
     void confirmThatLosesToApasswordChangeIsRefused(CapturedOutput output) throws Exception {
         var ana = EmailLearner.signedUp(mvc);
         String code = proposed(ana, ana.address("ana"));

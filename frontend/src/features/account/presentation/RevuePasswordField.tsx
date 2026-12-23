@@ -3,31 +3,31 @@ import { FieldLayout } from '../../../shared/ui/FieldLayout';
 import { PasswordInput } from './PasswordInput';
 import { ForgottenPassword } from './passwordProblems';
 
-type RevuePasswordFieldProps = {
+type RevuePasswordInputProps = {
   ref: Ref<HTMLInputElement>;
   username: string;
   password: string;
   readOnly: boolean;
-  /** The message for a wrong password, which belongs to this field. Its id is `problemId`. */
-  wrongPasswordMessage: ReactNode;
-  problemId: string;
+  isWrong: boolean;
+  describedBy: string | undefined;
   onPasswordChange: (password: string) => void;
-  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
+  children?: ReactNode;
 };
 
 /** Says "Revue password", because "Password" beside an email address reads as the mailbox's password. */
-export function RevuePasswordField({
+export function RevuePasswordInput({
   ref,
   username,
   password,
   readOnly,
-  wrongPasswordMessage,
-  problemId,
+  isWrong,
+  describedBy,
   onPasswordChange,
   onKeyDown,
-}: Readonly<RevuePasswordFieldProps>) {
+  children,
+}: Readonly<RevuePasswordInputProps>) {
   const fieldId = useId();
-  const isWrong = Boolean(wrongPasswordMessage);
   return (
     <>
       {/* Without it, a password manager can save the email address as the username. */}
@@ -44,13 +44,29 @@ export function RevuePasswordField({
           onChange={(event) => onPasswordChange(event.target.value)}
           onKeyDown={onKeyDown}
           aria-invalid={isWrong || undefined}
-          aria-describedby={isWrong ? problemId : undefined}
+          aria-describedby={describedBy}
         />
+        {children}
       </FieldLayout>
+    </>
+  );
+}
+
+type RevuePasswordFieldProps = Omit<RevuePasswordInputProps, 'isWrong' | 'describedBy' | 'children'> & {
+  /** The message for a wrong password, which belongs to this field. Its id is `problemId`. */
+  wrongPasswordMessage: ReactNode;
+  problemId: string;
+};
+
+export function RevuePasswordField({ wrongPasswordMessage, problemId, ...input }: Readonly<RevuePasswordFieldProps>) {
+  const isWrong = Boolean(wrongPasswordMessage);
+  return (
+    <>
+      <RevuePasswordInput {...input} isWrong={isWrong} describedBy={isWrong ? problemId : undefined} />
       {isWrong && (
         <div>
           {wrongPasswordMessage}
-          <ForgottenPassword username={username} className="-mb-3" />
+          <ForgottenPassword username={input.username} className="-mb-3" />
         </div>
       )}
     </>

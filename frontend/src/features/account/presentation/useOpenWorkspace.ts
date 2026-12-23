@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { useNavigate } from 'react-router';
 import { deckKeys, libraryKeys, pendingLoginKey, reviewKeys } from '../../../shared/cache/queryKeys';
 import { publicSessionKey } from '../../../shared/navigation/publicSession';
+import type { RouteState } from '../../../shared/navigation/routeState';
 import { saveSignedInHint } from '../../../shared/navigation/signedInHint';
 import { forgetConfirmedProfile } from './confirmedProfile';
 
@@ -11,7 +12,7 @@ export function useOpenWorkspace() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   return useCallback(
-    async (username: string, path: string) => {
+    async (username: string, path: string, state?: RouteState) => {
       await queryClient.cancelQueries({ queryKey: publicSessionKey, exact: true });
       queryClient.removeQueries({ queryKey: libraryKeys.all });
       queryClient.removeQueries({ queryKey: reviewKeys.all });
@@ -21,7 +22,7 @@ export function useOpenWorkspace() {
       queryClient.setQueryData(publicSessionKey, true);
       // Leaving this page can skip the public layout's own update, so save the hint here too.
       saveSignedInHint(true);
-      await navigate(path, { replace: true });
+      await navigate(path, { replace: true, state });
     },
     [queryClient, navigate],
   );

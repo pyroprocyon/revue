@@ -1,13 +1,4 @@
-import { queryOptions } from '@tanstack/react-query';
 import type { AccountGateway, RecoveryEmail } from './account';
-
-export function recoveryEmailQuery(gateway: AccountGateway, username: string) {
-  return queryOptions({
-    queryKey: ['recovery-email', username],
-    queryFn: ({ signal }) => gateway.recoveryEmail(signal),
-    retry: false,
-  });
-}
 
 /** What the server holds after an answer that doesn't settle it, or null when that can't be read either. */
 async function savedEmail(gateway: AccountGateway): Promise<RecoveryEmail | null> {
@@ -18,7 +9,7 @@ async function savedEmail(gateway: AccountGateway): Promise<RecoveryEmail | null
   }
 }
 
-export async function sendCodeTo(gateway: AccountGateway, address: string, password: string) {
+export async function sendCodeTo(gateway: AccountGateway, address: string, password?: string) {
   const result = await gateway.proposeRecoveryEmail(address, password);
   // A limit can refuse a second try after the first one sent a code but lost its answer.
   const limit = result.outcome === 'code-pause' || result.outcome === 'no-more-codes' ? result : null;

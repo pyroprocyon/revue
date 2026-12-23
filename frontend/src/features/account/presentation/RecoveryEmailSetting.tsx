@@ -1,8 +1,7 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Mail, Trash2 } from 'lucide-react';
 import { useContext, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { RECOVERY_EMAIL_HASH } from '../../../shared/navigation/paths';
+import { ACCOUNT_PATH, RECOVERY_EMAIL_HASH } from '../../../shared/navigation/paths';
 import {
   accentSecondaryButton,
   confirmationChoiceButton,
@@ -15,14 +14,12 @@ import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { toast } from '../../../shared/ui/toast';
 import { useFirstLoadNotice } from '../../../shared/ui/useFirstLoadNotice';
 import type { RecoveryEmail } from '../application/account';
-import { recoveryEmailQuery } from '../application/recoveryEmail';
-import { useAccountGateway } from './AccountProvider';
 import { RecoveryEmailAddressForm } from './RecoveryEmailAddressForm';
 import { RecoveryEmailCodeForm, type CodeEnd } from './RecoveryEmailCodeForm';
 import { RecoveryEmailRemovalForm } from './RecoveryEmailRemovalForm';
 import { SettingDisclosure } from './SettingDisclosure';
-import { settingActions, settingColumns } from './settingLayout';
-import { useNextCode, type NextCode } from './useNextCode';
+import { settingActions, settingColumns, settingForm } from './settingLayout';
+import { useRecoveryEmailSteps, useSavedRecoveryEmail, type RecoveryEmailSteps } from './useRecoveryEmailSteps';
 
 const quietButton = `${accentSecondaryButton} ${confirmationChoiceButton}`;
 
@@ -35,12 +32,6 @@ type RecoveryEmailSettingProps = {
   onPress: () => void;
   onClose: () => void;
 };
-
-/** The saved state decides the form, unless the learner chose to enter an address or to remove one. */
-type Step =
-  | { name: 'saved-state'; arrival: 'opened' | 'sent-code' | 'went-back' }
-  | { name: 'address'; addressToCorrect?: string; previousNotConfirmed?: boolean }
-  | { name: 'removal' };
 
 function rowValue(email: RecoveryEmail, codeEnd: CodeEnd | null) {
   if (email.waiting !== null) return codeEnd ? 'Not confirmed' : 'Enter code';
@@ -75,23 +66,6 @@ function useShownEmail(saved: RecoveryEmail | undefined, rowIsInUse: boolean) {
   return { email, isHidden: email !== undefined && !isUseful && !wasOffered };
 }
 
-const JUST_OPENED: Step = { name: 'saved-state', arrival: 'opened' };
-
-function useStep(email: RecoveryEmail | undefined, open: boolean) {
-  const waiting = email?.waiting ?? null;
-  const [step, setStep] = useState(JUST_OPENED);
-  const [lastWaiting, setLastWaiting] = useState(waiting);
-
-  if (!open && step !== JUST_OPENED) setStep(JUST_OPENED);
-  if (waiting !== lastWaiting) {
-    setLastWaiting(waiting);
-    // A password change or another tab can end the address while its code is on screen.
-    const endedOnScreen = open && step.name === 'saved-state' && waiting === null && email?.verified !== lastWaiting;
-    if (endedOnScreen) setStep({ name: 'address', previousNotConfirmed: true });
-  }
-  return [step, setStep] as const;
-}
-
 /** Another tab can replace the form that holds the focus. The row then takes it, so it isn't lost to the page. */
 function useFocusAfterReplacement(email: RecoveryEmail | undefined, open: boolean, row: RefObject<HTMLElement | null>) {
   const requestFocus = useContext(FocusRequestContext);
@@ -113,28 +87,17 @@ export function RecoveryEmailSetting({
   onClose,
   ...row
 }: Readonly<RecoveryEmailSettingProps>) {
-  const gateway = useAccountGateway();
-  const client = useQueryClient();
-  const query = recoveryEmailQuery(gateway, username);
-  const saved = useQuery(query);
+  const { saved, save } = useSavedRecoveryEmail(username);
   const labelId = useId();
   const rowButton = useRef<HTMLButtonElement>(null);
   const requestFocus = useContext(FocusRequestContext);
-  const nextCode = useNextCode();
-  const [ended, setEnded] = useState<{ address: string; codeEnd: CodeEnd } | null>(null);
   const showLoading = useFirstLoadNotice(saved.isPending);
   const failed = saved.data === undefined && saved.errorUpdateCount > 0;
   const { email, isHidden } = useShownEmail(saved.data, failed && row.open);
-  const [step, setStep] = useStep(email, row.open);
-  const codeEnd = ended && ended.address === email?.waiting ? ended.codeEnd : null;
+  const steps = useRecoveryEmailSteps(email, save, row.open);
   useWaitingHash(email && row.open && email.waiting !== null);
   useFocusAfterReplacement(email, row.open, rowButton);
   if (isHidden) return null;
-
-  async function save(next: RecoveryEmail) {
-    await client.cancelQueries({ queryKey: query.queryKey });
-    client.setQueryData(query.queryKey, next);
-  }
 
   function close() {
     onClose();
@@ -154,7 +117,7 @@ export function RecoveryEmailSetting({
   }
 
   let value: string | undefined;
-  if (email) value = rowValue(email, codeEnd);
+  if (email) value = rowValue(email, steps.codeEnd);
   else if (showLoading) value = 'Loading…';
   else if (failed) value = 'Couldn’t load';
 
@@ -172,19 +135,10 @@ export function RecoveryEmailSetting({
         <RecoveryEmailSteps
           username={username}
           email={email}
-          step={step}
-          onStep={setStep}
+          steps={steps}
           busy={busy}
           onBusyChange={onBusyChange}
-          codeEnd={codeEnd}
-          nextCode={nextCode}
-          onCodeEnd={(reason) => setEnded(reason && email.waiting ? { address: email.waiting, codeEnd: reason } : null)}
           onChangedElsewhere={(next) => void save(next)}
-          onWaiting={async (address, codeMayBeNew) => {
-            if (codeMayBeNew) setEnded(null);
-            await save({ ...email, waiting: address });
-            setStep({ name: 'saved-state', arrival: 'sent-code' });
-          }}
           onClose={close}
           onConfirmed={(next) =>
             finish(next, email.verified === null ? 'Recovery email added' : 'Recovery email changed')
@@ -237,15 +191,10 @@ function EmailNotLoaded({ failed, showLoading, isFetching, onRetry }: Readonly<E
 type RecoveryEmailStepsProps = {
   username: string;
   email: RecoveryEmail;
-  step: Step;
-  onStep: (step: Step) => void;
+  steps: RecoveryEmailSteps;
   busy: boolean;
   onBusyChange: (busy: boolean) => void;
-  codeEnd: CodeEnd | null;
-  nextCode: NextCode;
-  onCodeEnd: (codeEnd: CodeEnd | null) => void;
   onChangedElsewhere: (email: RecoveryEmail) => void;
-  onWaiting: (address: string, codeMayBeNew: boolean) => Promise<void>;
   onClose: () => void;
   onConfirmed: (email: RecoveryEmail) => void;
   onCanceled: () => void;
@@ -255,21 +204,17 @@ type RecoveryEmailStepsProps = {
 function RecoveryEmailSteps({
   username,
   email,
-  step,
-  onStep,
+  steps,
   busy,
   onBusyChange,
-  codeEnd,
-  nextCode,
-  onCodeEnd,
   onChangedElsewhere,
-  onWaiting,
   onClose,
   onConfirmed,
   onCanceled,
   onRemoved,
 }: Readonly<RecoveryEmailStepsProps>) {
   const { verified, waiting } = email;
+  const { step } = steps;
 
   if (step.name === 'removal') {
     return (
@@ -289,14 +234,15 @@ function RecoveryEmailSteps({
         waitingAddress={waiting}
         verified={verified}
         arrival={step.arrival}
-        codeEnd={codeEnd}
-        nextCode={nextCode}
+        codeEnd={steps.codeEnd}
+        nextCode={steps.nextCode}
         onBusyChange={onBusyChange}
-        onCodeEnd={onCodeEnd}
-        onEdit={() => onStep({ name: 'address', addressToCorrect: waiting })}
-        onClose={onClose}
+        onCodeEnd={steps.endCode}
+        onEdit={steps.editAddress}
+        exit={{ kind: 'cancel', onClose, onCanceled }}
+        pathAfterSignIn={ACCOUNT_PATH}
+        className={settingForm}
         onConfirmed={onConfirmed}
-        onCanceled={onCanceled}
         onChangedElsewhere={onChangedElsewhere}
       />
     );
@@ -315,23 +261,17 @@ function RecoveryEmailSteps({
         backLabel={editing ? 'Back' : 'Cancel'}
         busy={busy}
         onBusyChange={onBusyChange}
-        onBack={editing ? () => onStep({ name: 'saved-state', arrival: 'went-back' }) : onClose}
-        onSent={(address) => {
-          nextCode.pauseAfterSending();
-          void onWaiting(address, true);
-        }}
-        onAlreadyWaiting={(address, limit) => {
-          if (limit) nextCode.limitCodes(limit);
-          void onWaiting(address, limit === null);
-        }}
+        onBack={editing ? steps.goBackToCode : onClose}
+        onSent={steps.codeSent}
+        onAlreadyWaiting={steps.alreadyWaiting}
       />
     );
   }
   return (
     <SavedAddress
       canChange={email.available}
-      onRemove={() => onStep({ name: 'removal' })}
-      onChange={() => onStep({ name: 'address' })}
+      onRemove={() => steps.setStep({ name: 'removal' })}
+      onChange={() => steps.setStep({ name: 'address' })}
     />
   );
 }

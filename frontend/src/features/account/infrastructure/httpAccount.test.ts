@@ -349,6 +349,12 @@ describe('the recovery email', () => {
     expect(init?.body).toEqual(new URLSearchParams({ email: ana, password: generatedPassword }));
   });
 
+  it('leaves the password out until signup needs it', async () => {
+    const { httpAccount, fetcher } = await accountAnswering(problem(400, '/problems/password-required'));
+    await expect(httpAccount.proposeRecoveryEmail(ana)).resolves.toEqual({ outcome: 'password-required' });
+    expect(fetcher.mock.calls.at(-1)![1]?.body).toEqual(new URLSearchParams({ email: ana }));
+  });
+
   it.each([
     ['a wrong password', problem(400, '/problems/wrong-password'), { outcome: 'wrong-password' }],
     [

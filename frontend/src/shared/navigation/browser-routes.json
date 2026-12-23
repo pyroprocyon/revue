@@ -18,6 +18,9 @@
     "register": "/register",
     "accountDeletion": "/account-deletion"
   },
+  "signupPages": {
+    "signupEmail": "/signup-email"
+  },
   "accountPages": {
     "today": "/today",
     "published": "/published",

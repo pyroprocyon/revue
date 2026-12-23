@@ -1,4 +1,5 @@
-import { test, expect, openSignup, registrationHeaders, chooseFromMoreActions } from './fixtures';
+import type { Page } from '@playwright/test';
+import { test, expect, openSignup, skipRecoveryEmail, registrationHeaders, chooseFromMoreActions } from './fixtures';
 import { historyCards } from '../src/test/fixtures';
 import type { PublicSet } from '../src/features/catalog/application/publicContent';
 import { LAST_LEARNER_KEY, SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
@@ -691,8 +692,8 @@ test('entering the signup form prepares one form token and signup rotates it bef
   expect(requests).toBe(1);
   const password = crypto.randomUUID();
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByLabel('Confirm password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Create account' }).click();
+  await skipRecoveryEmail(page);
   await page.getByRole('link', { name: 'Create a deck' }).click();
   const name = page.getByLabel('Name', { exact: true });
   await name.focus();
@@ -708,38 +709,55 @@ test('entering the signup form prepares one form token and signup rotates it bef
   expect(requests).toBe(3);
 });
 
+async function holdSessionCheck(page: Page, verification: 'succeeds' | 'fails' = 'succeeds') {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    '**/api/v1/me',
+    async (route) => {
+      await pending;
+      if (verification === 'succeeds') await route.continue();
+      else await route.fulfill({ status: 500 });
+    },
+    { times: 1 },
+  );
+  return release;
+}
+
+function countReads(page: Page, path: string) {
+  const reads = { count: 0 };
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === path) reads.count++;
+  });
+  return reads;
+}
+
+async function openSignInOf(page: Page, username: string, path: string) {
+  const password = crypto.randomUUID();
+  const registered = await page.request.post('/api/v1/auth/register', {
+    form: { username, password },
+    headers: await registrationHeaders(page.request),
+  });
+  await expect(registered).toBeOK();
+  await page.context().clearCookies();
+  await page.goto(path);
+  await page.getByLabel('Username or email', { exact: true }).fill(username);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+}
+
 for (const verification of ['succeeds', 'fails'] as const) {
-  test(`signup keeps Today private while verification is pending and handles it when it ${verification}`, async ({
+  test(`sign-in keeps Today private while verification is pending and handles it when it ${verification}`, async ({
     page,
-    pilot,
   }) => {
     const duePath = '/api/v1/cards/due';
-    let dueRequests = 0;
-    page.on('request', (request) => {
-      if (new URL(request.url()).pathname === duePath) dueRequests++;
-    });
-    await openSignup(page, pilot.signupUrl);
-    await page.getByLabel('Username', { exact: true }).fill('nav_' + crypto.randomUUID().slice(0, 12));
-    const password = crypto.randomUUID();
-    await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByLabel('Confirm password', { exact: true }).fill(password);
-
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route(
-      '**/api/v1/me',
-      async (route) => {
-        await pending;
-        if (verification === 'succeeds') await route.continue();
-        else await route.fulfill({ status: 500 });
-      },
-      { times: 1 },
-    );
+    const dueReads = countReads(page, duePath);
+    await openSignInOf(page, 'nav_' + crypto.randomUUID().slice(0, 12), '/sign-in');
+    const release = await holdSessionCheck(page, verification);
     try {
       const due = page.waitForResponse((response) => new URL(response.url()).pathname === duePath);
-      await page.getByRole('button', { name: 'Create account' }).click();
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
       const response = await due;
       expect(response.status()).toBe(200);
       await response.finished();
@@ -754,42 +772,43 @@ for (const verification of ['succeeds', 'fails'] as const) {
     }
     await page.getByRole('link', { name: 'Create a deck' }).click();
     await expect(page.getByRole('textbox', { name: 'Name' })).toBeVisible();
-    if (verification === 'succeeds') expect(dueRequests).toBe(1);
+    if (verification === 'succeeds') expect(dueReads.count).toBe(1);
   });
 }
 
 test('signing in to Browse overlaps the subject index with account verification', async ({ page, pilot }) => {
   pilot.addSaveableSet();
-  await openSignup(page, `${pilot.signupUrl}?returnTo=%2Fpublished`);
-  await page.getByLabel('Username', { exact: true }).fill('browse_' + crypto.randomUUID().slice(0, 12));
-  const password = crypto.randomUUID();
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByLabel('Confirm password', { exact: true }).fill(password);
-  let release!: () => void;
-  const pending = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(
-    '**/api/v1/me',
-    async (route) => {
-      await pending;
-      await route.continue();
-    },
-    { times: 1 },
-  );
   const subjectPath = '/api/v1/public-sets/catalog/subjects';
-  let subjectReads = 0;
-  page.on('request', (request) => {
-    if (new URL(request.url()).pathname === subjectPath) subjectReads++;
-  });
+  const subjectReads = countReads(page, subjectPath);
+  await openSignInOf(page, 'browse_' + crypto.randomUUID().slice(0, 12), '/sign-in?returnTo=%2Fpublished');
+  const release = await holdSessionCheck(page);
   try {
     const subjects = page.waitForResponse((response) => new URL(response.url()).pathname === subjectPath);
-    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     expect((await subjects).status()).toBe(200);
     await expect(page.getByRole('heading', { name: 'Reviewers' })).toHaveCount(0);
   } finally {
     release();
   }
   await expect(page.getByRole('link', { name: 'Open History' })).toBeVisible();
-  expect(subjectReads).toBe(1);
+  expect(subjectReads.count).toBe(1);
+});
+
+test('signup overlaps the email question with account verification', async ({ page, pilot }) => {
+  const emailPath = '/api/v1/me/email';
+  const emailReads = countReads(page, emailPath);
+  await openSignup(page, pilot.signupUrl);
+  await page.getByLabel('Username', { exact: true }).fill('ask_' + crypto.randomUUID().slice(0, 12));
+  await page.getByLabel('Password', { exact: true }).fill(crypto.randomUUID());
+  const release = await holdSessionCheck(page);
+  try {
+    const email = page.waitForResponse((response) => new URL(response.url()).pathname === emailPath);
+    await page.getByRole('button', { name: 'Create account' }).click();
+    expect((await email).status()).toBe(200);
+    await expect(page.getByRole('heading', { name: 'Add a recovery email' })).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('heading', { name: 'Add a recovery email' })).toBeFocused();
+  expect(emailReads.count).toBe(1);
 });

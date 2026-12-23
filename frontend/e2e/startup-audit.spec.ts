@@ -3,7 +3,7 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { Browser, BrowserContext, Request } from '@playwright/test';
 import { historyCards, historySet } from '../src/test/fixtures';
-import { expect, test, openSignup } from './fixtures';
+import { expect, test, openSignup, skipRecoveryEmail } from './fixtures';
 
 const profile = {
   viewport: { width: 375, height: 667 },
@@ -746,8 +746,8 @@ async function seedLearner(browser: Browser, origin: string) {
     await openSignup(page, `${origin}/register`);
     await page.getByLabel('Username', { exact: true }).fill(`perf_${randomUUID().slice(0, 12)}`);
     await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByLabel('Confirm password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Create account' }).click();
+    await skipRecoveryEmail(page);
     await page.getByRole('link', { name: 'Create a deck', exact: true }).click();
     await page.getByLabel('Name', { exact: true }).fill('Biology notes');
     await page.getByRole('button', { name: 'Create', exact: true }).click();
@@ -772,9 +772,9 @@ async function seedSavedReviewer(browser: Browser, origin: string) {
     await openSignup(page, `${origin}/register`);
     await page.getByLabel('Username', { exact: true }).fill(`perf_saved_${randomUUID().slice(0, 10)}`);
     await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByLabel('Confirm password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
-    await page.waitForURL((url) => url.pathname !== '/register');
+    await skipRecoveryEmail(page);
+    await page.waitForURL(/\/today$/);
     await page.goto(`${origin}/sets/published-test-set`);
     await page.getByRole('button', { name: 'Save to Library', exact: true }).click();
     const path = await page.getByRole('link', { name: 'Open Library', exact: true }).getAttribute('href');

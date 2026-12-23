@@ -51,6 +51,7 @@ import {
   DECK_ROUTE,
   PASTE_CARDS_ROUTE,
   ACCOUNT_PATH,
+  SIGNUP_EMAIL_PATH,
   isPositiveLongId,
   keepsScrollPosition,
   RECOVERY_EMAIL_HASH,
@@ -61,6 +62,9 @@ const { Page: PublicRoutes } = deferredPage(() => import('./PublicRoutes').then(
 
 const { Page: AccountPage, preload: loadAccountPage } = deferredPage(() =>
   import('../features/account/presentation/AccountPage').then(({ AccountPage }) => AccountPage),
+);
+const { Page: SignupEmailPage, preload: loadSignupEmailPage } = deferredPage(() =>
+  import('../features/account/presentation/SignupEmailPage').then(({ SignupEmailPage }) => SignupEmailPage),
 );
 const { Page: PublishedPage, preload: loadPublishedPage } = deferredPage(() =>
   import('../features/catalog/presentation/PublishedPage').then(({ PublishedPage }) => PublishedPage),
@@ -90,6 +94,7 @@ const workspacePages = [
   [START_TOPIC_ROUTE, loadReviewPage],
   [PRACTICE_ROUTE, loadPracticePage],
   [ACCOUNT_PATH, loadAccountPage],
+  [SIGNUP_EMAIL_PATH, loadSignupEmailPage],
   [PUBLISHED_PATH, loadPublishedPage],
 ] as const;
 
@@ -182,9 +187,26 @@ export function App() {
                       </Route>
                     </Route>
                   </Route>
+                  <Route element={<AccountLayout layout="form" pendingReads={PendingLoginReads} />}>
+                    {mountBrowserPages(browserRoutes.signupPages, {
+                      signupEmail: (
+                        <Suspense
+                          fallback={
+                            <WhenSlow>
+                              <LoadingStatus>Loading this page…</LoadingStatus>
+                            </WhenSlow>
+                          }
+                        >
+                          <SignupEmailPage />
+                        </Suspense>
+                      ),
+                    })}
+                  </Route>
                   {mountBrowserPages(browserRoutes.redirects, { review: <Navigate to={TODAY_PATH} replace /> })}
                   <Route
-                    element={<AccountLayout focused loadingHeader={<ReviewHeading />} feedback={DeckUndoFeedback} />}
+                    element={
+                      <AccountLayout layout="study" loadingHeader={<ReviewHeading />} feedback={DeckUndoFeedback} />
+                    }
                   >
                     {mountBrowserPages(browserRoutes.focusedPages, {
                       reviewTopic: <DeferredReview />,

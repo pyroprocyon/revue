@@ -1,88 +1,11 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EMAIL, limit, lost, refuse, serve, type Action, type Answer, type Email } from '../../../test/emailServer';
 import { jsonResponse, renderApp } from '../../../test/renderApp';
 
 const password = crypto.randomUUID();
-const EMAIL = '/api/v1/me/email';
 const ana = 'ana@example.com';
 const newAna = 'ana26@example.com';
-
-type Email = { available: boolean; verified: string | null; waiting: string | null };
-type Answer = (email: Email, values: URLSearchParams) => Response | Promise<Response>;
-type Action = 'read' | 'propose' | 'resend' | 'confirm' | 'cancel' | 'removal' | 'changePassword';
-
-const ACTIONS: Record<string, Action> = {
-  [EMAIL]: 'propose',
-  [`${EMAIL}/resend`]: 'resend',
-  [`${EMAIL}/confirm`]: 'confirm',
-  [`${EMAIL}/cancel`]: 'cancel',
-  [`${EMAIL}/removal`]: 'removal',
-  '/api/v1/me/password': 'changePassword',
-};
-
-const lost: Answer = () => Promise.reject(new TypeError('Failed to fetch'));
-const refuse = (status: number, type?: string, detail = 'Refused.'): Answer => {
-  return () => jsonResponse(status, { type, detail });
-};
-const limit = (type: string | undefined, seconds: number): Answer => {
-  return () =>
-    new Response(JSON.stringify({ type, detail: 'Refused.' }), {
-      status: 429,
-      headers: { 'Retry-After': String(seconds) },
-    });
-};
-
-/** A server that keeps the account's addresses. `answers` replaces its usual answer to an action. */
-function serve(start: Partial<Email> = {}, answers: Partial<Record<Action, Answer>> = {}) {
-  const email: Email = { available: true, verified: null, waiting: null, ...start };
-  const session = { signedIn: true };
-  const usual: Record<Action, Answer> = {
-    read: () => jsonResponse(200, email),
-    propose: (_, values) => {
-      email.waiting = values.get('email');
-      return jsonResponse(202);
-    },
-    resend: () => jsonResponse(202),
-    confirm: () => {
-      Object.assign(email, { verified: email.waiting, waiting: null });
-      return jsonResponse(200, email);
-    },
-    cancel: () => {
-      email.waiting = null;
-      return new Response(null, { status: 204 });
-    },
-    removal: () => {
-      email.verified = null;
-      return new Response(null, { status: 204 });
-    },
-    changePassword: () => {
-      email.waiting = null;
-      return new Response(null, { status: 204 });
-    },
-  };
-  const fetcher = vi.fn(async (path: string, init?: RequestInit) => {
-    const action = init?.method === 'POST' ? ACTIONS[path] : path === EMAIL ? 'read' : undefined;
-    if (action) return (answers[action] ?? usual[action])(email, new URLSearchParams(init?.body as URLSearchParams));
-    switch (path.split('?')[0]) {
-      case '/api/v1/auth/csrf':
-        return jsonResponse(200, { token: 'token', headerName: 'X-XSRF-TOKEN', username: 'learner' });
-      case '/api/v1/auth/session':
-        return jsonResponse(200, { signedIn: session.signedIn });
-      case '/api/v1/me':
-        return session.signedIn ? jsonResponse(200, { username: 'learner' }) : jsonResponse(401);
-      case '/api/v1/me/study-settings':
-        return jsonResponse(200, { dailyNewCardLimit: 10 });
-      default:
-        return jsonResponse(404);
-    }
-  });
-  vi.stubGlobal('fetch', fetcher);
-  const sent = (action: Action) =>
-    fetcher.mock.calls
-      .filter(([path, init]) => init?.method === 'POST' && ACTIONS[path] === action)
-      .map(([, init]) => Object.fromEntries(new URLSearchParams(init?.body as URLSearchParams)));
-  return { answers, email, sent, session };
-}
 
 const row = () => screen.getByText('Recovery email', { selector: 'h2 span' }).closest('button')!;
 const region = () => within(row().closest('section')!);

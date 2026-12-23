@@ -40,10 +40,7 @@ export function PrivacyPage() {
           <DisclosureChevron />
         </summary>
         <div className="space-y-3 pb-2 text-label">
-          <p>
-            Revue is run by its creator. Signup doesn’t ask for an email address for now. That will change, and we’ll
-            update this notice when it does.
-          </p>
+          <p>Revue is run by its creator. Signup asks for a recovery email, and you can skip it.</p>
           <p>
             Service providers host Revue, store your data and run our support inbox. They may see your IP address and
             your requests to the app.

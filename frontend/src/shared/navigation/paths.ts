@@ -1,6 +1,7 @@
 import routeDefinitions from './browser-routes.json' with { type: 'json' };
 
-type BrowserLayout = 'publicPages' | 'guestPages' | 'accountPages' | 'libraryPages' | 'redirects' | 'focusedPages';
+type BrowserLayout =
+  'publicPages' | 'guestPages' | 'signupPages' | 'accountPages' | 'libraryPages' | 'redirects' | 'focusedPages';
 type UnmountedLayout = Exclude<keyof typeof routeDefinitions, BrowserLayout>;
 
 export const browserRoutes = routeDefinitions satisfies Record<BrowserLayout, Record<string, string>> &
@@ -49,6 +50,7 @@ export function pathWithReturnTo(path: string, returnTo?: string | null): string
 
 export const REGISTER_PATH = browserRoutes.guestPages.register;
 export const JOIN_PATH = browserRoutes.guestPages.join;
+export const SIGNUP_EMAIL_PATH = browserRoutes.signupPages.signupEmail;
 export const ACCOUNT_DELETION_PATH = browserRoutes.guestPages.accountDeletion;
 export const ACCOUNT_PATH = browserRoutes.accountPages.account;
 export const DAILY_NEW_CARDS_ID = 'daily-new-cards-label';

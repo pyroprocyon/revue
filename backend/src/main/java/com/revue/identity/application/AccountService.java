@@ -5,6 +5,7 @@ import com.revue.identity.domain.AccountName;
 import com.revue.identity.domain.PasswordHash;
 import com.revue.identity.domain.PasswordPolicy;
 import com.revue.identity.domain.Username;
+import java.time.Clock;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -19,6 +20,7 @@ public class AccountService {
     private final AuthenticationAdmission admission;
     private final AccountSession session;
     private final SignupInvites invites;
+    private final Clock clock;
 
     public AccountService(
         AccountQueries accounts,
@@ -27,7 +29,8 @@ public class AccountService {
         PasswordHasher hasher,
         AuthenticationAdmission admission,
         AccountSession session,
-        SignupInvites invites) {
+        SignupInvites invites,
+        Clock clock) {
         this.accounts = accounts;
         this.registration = registration;
         this.login = login;
@@ -35,6 +38,7 @@ public class AccountService {
         this.admission = admission;
         this.session = session;
         this.invites = invites;
+        this.clock = clock;
     }
 
     public void verifySignupInvite(String code) {
@@ -45,7 +49,10 @@ public class AccountService {
         return invites.configured() && session.signupGrant().filter(invites::accepts).isPresent();
     }
 
-    /** Validates signup, hashes the password and creates an account. */
+    /**
+     * Validates signup, hashes the password and creates an account. For the next minutes, this browser can add the
+     * account's first recovery email without the password.
+     */
     public Profile register(String rawUsername, String password) {
         if (!hasSignupGrant()) {
             throw new AccountProblem(
@@ -59,7 +66,9 @@ public class AccountService {
             hash = hasher.encode(password);
         }
         var result = registration.registerUsername(new RegistrationCommit.UsernameRegistration(username, hash));
-        session.establish(new AccountSession.Identity(result.accountId(), result.credentialVersion()));
+        var identity = new AccountSession.Identity(result.accountId(), result.credentialVersion());
+        session.establish(identity);
+        session.storeSignupProof(new SignupProof(identity, clock.instant().plus(SignupProof.LIFETIME)));
         return current();
     }
 

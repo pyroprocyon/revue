@@ -21,8 +21,8 @@ public class AccountErrorHandler {
         HttpStatus status = switch (problem.kind()) {
             case INVALID_CREDENTIALS -> HttpStatus.UNAUTHORIZED;
             case UNAVAILABLE_USERNAME, EMAIL_IN_USE, DELETION_PENDING, DELETION_DEADLINE_PASSED -> HttpStatus.CONFLICT;
-            case INVITE_INVALID, WRONG_PASSWORD, PASSWORD_NOT_ACCEPTED, CODE_NOT_ACCEPTED, CODE_ENDED ->
-                HttpStatus.BAD_REQUEST;
+            case INVITE_INVALID, WRONG_PASSWORD, PASSWORD_REQUIRED, PASSWORD_NOT_ACCEPTED, CODE_NOT_ACCEPTED,
+                CODE_ENDED -> HttpStatus.BAD_REQUEST;
             case INVITE_REQUIRED, DELETION_RECOVERY_REQUIRED -> HttpStatus.FORBIDDEN;
             case SIGNUP_CLOSED, EMAIL_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             case AUTHENTICATION_BUSY, OVERLOADED, TOO_MANY_CODES, EMAIL_LIMIT_REACHED -> HttpStatus.TOO_MANY_REQUESTS;
@@ -51,6 +51,7 @@ public class AccountErrorHandler {
             case INVITE_REQUIRED -> Optional.of("/problems/signup-invite-required");
             case SIGNUP_CLOSED -> Optional.of("/problems/signup-closed");
             case WRONG_PASSWORD -> Optional.of("/problems/wrong-password");
+            case PASSWORD_REQUIRED -> Optional.of("/problems/password-required");
             case PASSWORD_NOT_ACCEPTED -> Optional.of("/problems/password-not-accepted");
             case DELETION_PENDING -> Optional.of("/problems/account-deletion-pending");
             case DELETION_RECOVERY_REQUIRED -> Optional.of("/problems/deletion-recovery-required");

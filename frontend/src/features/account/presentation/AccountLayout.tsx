@@ -28,6 +28,7 @@ import { SETS_PATH, TODAY_PATH, signInPath } from '../../../shared/navigation/pa
 import { HomeLink } from '../../../shared/ui/HeaderLinks';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { NavigationLink } from '../../../shared/ui/NavigationLink';
+import { PageLayout } from '../../../shared/ui/PageLayout';
 import { RouteErrorBoundary, RouteErrorCard } from '../../../shared/ui/RouteError';
 import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { StudyLayout } from '../../../shared/ui/StudyLayout';
@@ -42,7 +43,7 @@ type Session =
   | { status: 'signed-out'; revision: ReturnType<typeof sessionRevision> }
   | { status: 'ready'; profile: AccountProfile };
 
-const OUTDATED_REVIEW_MESSAGE = 'Your last change wasn’t sent. Go to Today to keep studying.';
+const OUTDATED_STEP_MESSAGE = 'Your last change wasn’t sent. Go to Today to keep studying.';
 const OUTDATED_PAGE_MESSAGE =
   'Your last change wasn’t sent. Copy anything you typed, then go to Today. If your decks are missing there, they’re still saved, and you can edit them again once they’re back.';
 
@@ -51,12 +52,12 @@ const OUTDATED_PAGE_MESSAGE =
  * tabs and rejected sessions always require a fresh server response before private controls become active again.
  */
 export function AccountLayout({
-  focused = false,
+  layout = 'workspace',
   loadingHeader,
   pendingReads: PendingReads,
   feedback: Feedback,
 }: Readonly<{
-  focused?: boolean;
+  layout?: 'workspace' | 'study' | 'form';
   loadingHeader?: ReactNode;
   pendingReads?: React.ComponentType<{ username: string }>;
   feedback?: React.ComponentType<{ username: string }>;
@@ -255,14 +256,16 @@ export function AccountLayout({
 
   if (session.status === 'signed-out') {
     const returnTo =
-      safeAccountReturnPath(location.pathname + location.search) ?? safeAccountReturnPath(location.pathname);
+      safeAccountReturnPath(location.pathname + location.search) ??
+      safeAccountReturnPath(location.pathname) ??
+      safeAccountReturnPath(new URLSearchParams(location.search).get('returnTo'));
     return <Navigate to={signInPath(returnTo)} replace state={{ signedOutRevision: session.revision }} />;
   }
 
-  // Out of date, every private write is refused. A review pauses with it, while workspace pages and their open forms
-  // stay usable, so the learner can copy text they haven’t sent.
-  const outdatedReview = outdated && focused;
-  const interactionsPaused = checking || verificationError || outdatedReview;
+  // Out of date, every private write is refused. A review and the signup email question pause with it, while workspace
+  // pages and their open forms stay usable, so the learner can copy text they haven’t sent.
+  const outdatedStep = outdated && layout !== 'workspace';
+  const interactionsPaused = checking || verificationError || outdatedStep;
   const noticeLevel = session.status === 'ready' ? 'h2' : 'h1';
   const content = (
     <>
@@ -296,14 +299,14 @@ export function AccountLayout({
         <AccountNotice
           level={noticeLevel}
           title="Revue changed while this page was open"
-          message={outdatedReview ? OUTDATED_REVIEW_MESSAGE : OUTDATED_PAGE_MESSAGE}
+          message={outdatedStep ? OUTDATED_STEP_MESSAGE : OUTDATED_PAGE_MESSAGE}
           action="Go to Today"
           onAction={() => loadPage(TODAY_PATH)}
         />
       )}
       {/* Preserve same-account drafts during verification; a different account starts fresh. */}
       {session.status === 'ready' && (
-        <div ref={privateContent} inert={interactionsPaused} className={outdatedReview ? 'opacity-50' : undefined}>
+        <div ref={privateContent} inert={interactionsPaused} className={outdatedStep ? 'opacity-50' : undefined}>
           <InteractionPausedContext value={interactionsPaused}>
             <ToastHost />
             {Feedback && <Feedback key={session.profile.username} username={session.profile.username} />}
@@ -317,7 +320,14 @@ export function AccountLayout({
       )}
     </>
   );
-  return focused ? (
+  if (layout === 'form') {
+    return (
+      <PageLayout top={<HomeLink to={TODAY_PATH} />}>
+        <div className="public-page-form">{content}</div>
+      </PageLayout>
+    );
+  }
+  return layout === 'study' ? (
     <StudyLayout
       top={
         <>

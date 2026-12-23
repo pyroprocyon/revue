@@ -20,6 +20,7 @@ export type RouteState = {
   /** The username or email that the next sign-in or reset page starts with. */
   accountName?: string;
   resetStep?: 'code' | 'answer-lost';
+  createdAccount?: string;
 };
 
 export const OPENED_FROM_LIBRARY: RouteState = { fromLibrary: true };
@@ -31,6 +32,10 @@ export const TODAY_JUST_READ: RouteState = { todayJustRead: true };
 
 export function previousCursorsState(previousCursors: (string | undefined)[]): RouteState {
   return { previousCursors };
+}
+
+export function createdAccountState(username: string): RouteState {
+  return { createdAccount: username };
 }
 
 export function importedCardsState(importedCards: number): RouteState {

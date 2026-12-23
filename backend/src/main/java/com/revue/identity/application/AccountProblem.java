@@ -33,6 +33,7 @@ public class AccountProblem extends RuntimeException {
         INVALID_CREDENTIALS,
         UNAVAILABLE_USERNAME,
         WRONG_PASSWORD,
+        PASSWORD_REQUIRED,
         PASSWORD_NOT_ACCEPTED,
         DELETION_PENDING,
         DELETION_RECOVERY_REQUIRED,
