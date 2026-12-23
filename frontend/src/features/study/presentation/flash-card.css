@@ -1,5 +1,9 @@
 @reference "../../../index.css";
 
+.active-review-card {
+  --card-flip-edge-on: 156ms;
+}
+
 .review-face {
   --review-face-ink: var(--color-ink);
   --review-face-inset: min(1.25rem, 6vw);

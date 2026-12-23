@@ -60,6 +60,8 @@ const KEPT_VALUES: Record<string, string> = {
   'TodayPath.tsx strokeWidth={3}': 'The check on a studied day must read at a glance.',
   'SelectionCheckbox.tsx strokeWidth={3.3}': 'The check in a checkbox must read at a glance.',
   'index.css --card-flip-edge-on: 132ms': 'The moment the turning card is edge-on, which follows from its curve.',
+  'flash-card.css --card-flip-edge-on: 156ms':
+    'The moment the study card is edge-on, which follows from its own curve.',
   'flash-card.css transition: opacity 1ms linear var(--card-flip-edge-on)':
     'Swaps the card faces at once; only the delay is visible.',
   'landing.css transition: transform var(--duration-spring) var(--ease-bouncy), opacity 1ms linear var(--card-flip-edge-on)':

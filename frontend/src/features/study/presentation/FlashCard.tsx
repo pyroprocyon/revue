@@ -452,7 +452,7 @@ export function FlashCard({
               The 3D turn stuttered on an iPhone in Review and Focus practice (December 11, 2026). */}
           <div
             data-card-frame
-            className={`grid flex-1 transition-transform duration-(--duration-flip) ease-smooth ${showingBack ? 'rotate-y-180' : 'rotate-y-0'}`}
+            className={`grid flex-1 transition-transform duration-(--duration-flip) ease-card-turn ${showingBack ? 'rotate-y-180' : 'rotate-y-0'}`}
           >
             <CardSide
               label="Question"
