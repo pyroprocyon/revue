@@ -208,7 +208,7 @@ test('a learner answers how an exam went, then adds, changes and removes its sco
   await page.getByRole('dialog', { name: 'Remove result?' }).getByRole('button', { name: 'Remove' }).click();
   await expect(page.getByText('Result removed.')).toBeVisible();
   await expect(page.getByText('Did you take')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Quizzes and exams' }).click();
+  await page.getByRole('button', { name: /^Quizzes and exams/ }).click();
   await expect(list.getByRole('button', { name: /^Biology midterm/ })).toContainText('Add your result');
 });
 

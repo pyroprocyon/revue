@@ -77,25 +77,18 @@ type Open = (event: MouseEvent<HTMLButtonElement>) => void;
 export function TodayExamQuestion({
   prompt,
   today,
-  examAhead,
   result,
   openView,
-  onAddExam,
 }: Readonly<{
   prompt: TodayExamPrompt;
   today: string;
-  examAhead: boolean;
   result: ReturnType<typeof useTodayExamResult>;
   openView: (view: ExamView) => Open;
-  onAddExam?: Open;
 }>) {
   const { exam } = prompt;
   const addScore = openView({ kind: 'score', saved: exam, back: null });
-  const openList = openView({ kind: 'list' });
   if (prompt.kind === 'savedToday') {
-    return (
-      <ExamSavedToday exam={exam} today={today} onOpenList={openList} onAddScore={addScore} onAddExam={onAddExam} />
-    );
+    return <ExamSavedToday exam={exam} today={today} onOpenList={openView({ kind: 'list' })} onAddScore={addScore} />;
   }
   const askLater = () => result.askLater(exam);
   const putOffFailed = result.putOffFailed(exam);
@@ -119,7 +112,6 @@ export function TodayExamQuestion({
         today={today}
         testsToAnswer={prompt.testsToAnswer}
         hideFailed={putOffFailed}
-        onOpenList={examAhead ? undefined : openList}
         onHide={askLater}
         onNotYet={openView({ kind: 'edit', saved: exam, back: null, title: 'Change the date' })}
         onYes={() => result.sayYes(exam)}
@@ -138,16 +130,10 @@ export function TodayExamQuestion({
       onPick={(feel) => result.answer(exam, feel)}
       onHide={askLater}
       onAddScore={addScore}
-      lastAction={lastAction()}
+      next={prompt.kind === 'answered' ? prompt.next : null}
+      onShowNext={() => result.showNext()}
     />
   );
-
-  function lastAction() {
-    if (prompt.kind === 'answered' && prompt.next) {
-      return { label: `Next: ${prompt.next.name}`, onClick: () => result.showNext() };
-    }
-    return !examAhead && onAddExam ? { label: 'Add your next exam', onClick: onAddExam } : undefined;
-  }
 }
 
 /** The question about which decks of a past exam to pause, or null when there is nothing to ask. */

@@ -118,7 +118,8 @@ describe('an exam’s topics on Today', () => {
     });
     renderApp('/today');
 
-    expect(await screen.findByRole('button', { name: /^Add a quiz or exam date/ })).toBeDefined();
+    const entry = await screen.findByRole('button', { name: /^Quizzes and exams/ });
+    expect(screen.getAllByRole('button', { name: /quiz/i })).toEqual([entry]);
     expect(screen.queryByRole('region', { name: 'Study days and next exam' })).toBeNull();
   });
 

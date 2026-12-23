@@ -187,11 +187,22 @@ describe('exams on Today', () => {
     api(overview([pastQuiz]));
     renderApp('/today');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Quizzes and exams' }));
-    expect(screen.getByRole('button', { name: /^Add a quiz or exam date/ })).toBeDefined();
+    const path = within(await screen.findByRole('region', { name: 'Study days and next exam' }));
+    const entry = await path.findByRole('button', { name: /^Quizzes and exams/ });
+    expect(entry.textContent).toBe('Quizzes and examsAdd your next date');
+    expect(screen.getAllByRole('button', { name: /quiz/i })).toEqual([entry]);
+    fireEvent.click(entry);
     const list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
     expect(list.getByRole('heading', { name: 'November 2026' })).toBeDefined();
     expect(list.getByRole('button', { name: /^Physics quiz/ }).textContent).toBe('Physics quizMon, Nov 30 · Quiz');
+  });
+
+  it('offers past exams without a new date when no deck has cards', async () => {
+    api(overview([pastQuiz], {}, [choice('deck-1', 'Empty deck', { hasCards: false })]));
+    renderApp('/today');
+
+    const entry = await screen.findByRole('button', { name: /^Quizzes and exams/ });
+    expect(entry.textContent).toBe('Quizzes and examsSee your past tests');
   });
 
   it.each([
@@ -243,7 +254,7 @@ describe('exams on Today', () => {
     api(overview([older, pastExam, pastQuiz]));
     renderApp('/today');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Quizzes and exams' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Quizzes and exams/ }));
     const month = within(await screen.findByRole('list', { name: 'November 2026' })).getAllByRole('button');
     expect(month.map((row) => row.textContent?.match(/^(Older quiz|Physics exam|Physics quiz)/)?.[0])).toEqual([
       'Physics exam',
@@ -524,7 +535,7 @@ describe('the exam list', () => {
     api(overview(pastTests(2)));
     renderApp('/today');
 
-    const list = await openList('Quizzes and exams');
+    const list = await openList(/^Quizzes and exams/);
     expect(list.queryByRole('button', { name: /^(Upcoming|Past)/ })).toBeNull();
     expect(list.getByRole('heading', { name: 'November 2026' })).toBeDefined();
     expect(rowNames(list)).toEqual(['Chemistry quiz 0', 'Physics quiz 1']);
@@ -944,7 +955,7 @@ describe('the exam form', () => {
   it('changes a past exam without asking for a new date', async () => {
     const writes = api(overview([pastQuiz]), async () => jsonResponse(200, overview([pastQuiz])));
     renderApp('/today');
-    fireEvent.click(await screen.findByRole('button', { name: 'Quizzes and exams' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Quizzes and exams/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Physics quiz/ }));
     const form = within(await screen.findByRole('dialog', { name: 'Edit quiz' }));
 

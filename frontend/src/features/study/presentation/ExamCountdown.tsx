@@ -7,9 +7,10 @@ import { accentSecondaryButton } from '../../../shared/ui/buttonStyles';
 import { cardNoun, countText } from '../../../shared/ui/cardCount';
 import { cardsThatWontStart, type Exam, type ExamNewCards, type ExamOverview } from '../application/exams';
 import { ExamDaysLeft } from './ExamDaysLeft';
-import { examListTitle, examNoun, sameDayText, savedExamDayText } from './examPresentation';
+import { examNoun, sameDayText, savedExamDayText, type ExamEntryText } from './examPresentation';
 
 type Open = (event: MouseEvent<HTMLButtonElement>) => void;
+export type ExamEntry = ExamEntryText & Readonly<{ onOpen: Open }>;
 type NearestFacts = NonNullable<ExamOverview['nearest']>;
 
 export const examCard = 'rounded-card pearl-card p-[min(0.5rem,8px)]';
@@ -124,34 +125,12 @@ function NewCardsThatWontStart({ newCards }: Readonly<{ newCards: ExamNewCards }
   );
 }
 
-const addCardRow = 'py-1 first:pt-0 last:pb-0';
-
-/** Holds the place on Today that the countdown takes once an exam is saved. */
-export function AddExamCard({
-  question,
-  onAdd,
-  onOpenList,
-}: Readonly<{ question?: ReactNode; onAdd?: Open; onOpenList?: Open }>) {
-  if (!question && !onAdd && !onOpenList) return null;
+export function ExamEntryRow({ entry }: Readonly<{ entry: ExamEntry }>) {
   return (
-    <section aria-label={examListTitle} className={`@container ${examCard} divide-y divide-line`}>
-      {question && <div className={addCardRow}>{question}</div>}
-      {onAdd && (
-        <div className={addCardRow}>
-          <ExamCardRow icon={CalendarPlus} onClick={onAdd}>
-            <span className="wrap-anywhere">Add a quiz or exam date</span>
-            <span className="text-label font-normal text-muted">See how many days are left</span>
-          </ExamCardRow>
-        </div>
-      )}
-      {onOpenList && (
-        <div className={addCardRow}>
-          <ExamCardRow icon={CalendarDays} onClick={onOpenList}>
-            {examListTitle}
-          </ExamCardRow>
-        </div>
-      )}
-    </section>
+    <ExamCardRow icon={entry.opens === 'list' ? CalendarDays : CalendarPlus} onClick={entry.onOpen}>
+      <span className="wrap-anywhere">{entry.title}</span>
+      <span className="text-label font-normal text-muted">{entry.detail}</span>
+    </ExamCardRow>
   );
 }
 

@@ -1,9 +1,10 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type Ref } from 'react';
-import { Check, ChevronRight, Flag, Plus } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { CalendarDays, Check, ChevronRight, Flag, Plus } from 'lucide-react';
 import { cardNoun, countText } from '../../../shared/ui/cardCount';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 import type { Exam } from '../application/exams';
 import type { StudyDay } from '../application/reviews';
+import type { ExamEntry } from './ExamCountdown';
 import { daysLeftText, sameDayNamesText, sameDayText, savedExamDayText } from './examPresentation';
 import { nextReviewText } from './reviewPresentation';
 import { pathGeometry, type PathLayout, type PathSpace } from './todayPathGeometry';
@@ -25,7 +26,7 @@ export type TodayPathProps = Readonly<{
   largeText: boolean;
   examsLoading?: boolean;
   exam?: ExamAhead;
-  onOpenExam?: (event: MouseEvent<HTMLButtonElement>) => void;
+  entry?: ExamEntry;
   examButton?: Ref<HTMLButtonElement>;
 }>;
 
@@ -35,14 +36,14 @@ export function TodayPath({
   largeText,
   examsLoading = false,
   exam,
-  onOpenExam,
+  entry,
   examButton,
 }: TodayPathProps) {
   const studiedCount = days.filter((day) => day.studied).length;
   const studiedToday = days.at(-1)?.studied ?? false;
   const layout = usePathLayout();
   const { scene, space } = useSceneSpace();
-  const showsFlag = exam !== undefined || (onOpenExam !== undefined && !largeText);
+  const showsFlag = exam !== undefined || (entry !== undefined && !largeText);
   const reservedSpace = examsLoading && !largeText ? { ...space, examHeight: TWO_LINE_LABEL_PX } : space;
   const path = pathGeometry(reservedSpace, {
     layout,
@@ -65,7 +66,7 @@ export function TodayPath({
       >
         <span className="today-path-space" />
         <PathDrawing width={space.width} path={path} showsDays={!largeText} addsExam={!exam} />
-        {onOpenExam && !largeText && (
+        {entry && !largeText && (
           <button
             ref={examButton}
             type="button"
@@ -82,9 +83,9 @@ export function TodayPath({
                 '--today-exam-text-width': `${space.examTextWidth}px`,
               } as CSSProperties
             }
-            onClick={onOpenExam}
+            onClick={entry.onOpen}
           >
-            <ExamLabel exam={exam} namesSameDay={path.exam.hasRoomForNames} />
+            <ExamLabel exam={exam} entry={entry} namesSameDay={path.exam.hasRoomForNames} />
           </button>
         )}
         {studiedCount > 0 && !largeText && (
@@ -105,7 +106,7 @@ export function TodayPath({
             aria-hidden="true"
             style={{ left: path.flag.x, top: path.flag.y, width: path.flagSize, height: path.flagSize }}
           >
-            {exam ? <Flag /> : <Plus />}
+            <DestinationIcon hasExam={exam !== undefined} opens={entry?.opens} />
           </span>
         )}
         {studiedCount > 0 && <RecentDays days={days.slice(-LISTED_DAYS)} />}
@@ -141,16 +142,25 @@ function StudiedDays({ count }: Readonly<{ count: number }>) {
   );
 }
 
-function ExamLabel({ exam: ahead, namesSameDay }: Readonly<{ exam?: ExamAhead; namesSameDay: boolean }>) {
+function DestinationIcon({ hasExam, opens }: Readonly<{ hasExam: boolean; opens?: ExamEntry['opens'] }>) {
+  if (hasExam) return <Flag />;
+  return opens === 'list' ? <CalendarDays /> : <Plus />;
+}
+
+function ExamLabel({
+  exam: ahead,
+  entry,
+  namesSameDay,
+}: Readonly<{ exam?: ExamAhead; entry: ExamEntry; namesSameDay: boolean }>) {
   if (!ahead) {
     return (
       <>
         <b>
-          Add a quiz or exam date
+          {entry.title}
           <ChevronRight aria-hidden="true" className="size-5" />
         </b>
         <span>
-          <span className="today-path-exam-text">See how many days are left</span>
+          <span className="today-path-exam-text">{entry.detail}</span>
         </span>
       </>
     );
@@ -294,6 +304,7 @@ const unmeasured: PathSpace = {
   studiedWidth: 0,
   studiedHeight: 0,
   captionWidth: 0,
+  captionHeight: 0,
 };
 
 /** Today usually reopens at the same size, so starting from the last one draws it once instead of twice. */
@@ -324,6 +335,7 @@ function measureScene(scene: HTMLElement): PathSpace {
   const box = (selector: string) => scene.querySelector<HTMLElement>(selector);
   const free = box('.today-path-space');
   const studied = box('.today-path-studied');
+  const caption = box('.today-path-caption');
   return {
     width: scene.clientWidth,
     height: free?.offsetHeight ?? 0,
@@ -335,7 +347,8 @@ function measureScene(scene: HTMLElement): PathSpace {
     ),
     studiedWidth: studied?.offsetWidth ?? 0,
     studiedHeight: studied?.offsetHeight ?? 0,
-    captionWidth: box('.today-path-caption')?.offsetWidth ?? 0,
+    captionWidth: caption?.offsetWidth ?? 0,
+    captionHeight: caption?.offsetHeight ?? 0,
   };
 }
 

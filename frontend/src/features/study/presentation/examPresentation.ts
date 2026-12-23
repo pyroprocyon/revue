@@ -5,6 +5,14 @@ import { dateFormat } from './dateFormat';
 export const examTypeLabels: Record<ExamType, string> = { QUIZ: 'Quiz', EXAM: 'Exam' };
 export const examListTitle = 'Quizzes and exams';
 
+export type ExamEntryText = Readonly<{ opens: 'list' | 'form'; title: string; detail: string }>;
+
+export function examEntryText(hasTests: boolean, canAdd: boolean): ExamEntryText | undefined {
+  if (hasTests)
+    return { opens: 'list', title: examListTitle, detail: canAdd ? 'Add your next date' : 'See your past tests' };
+  return canAdd ? { opens: 'form', title: 'Add a quiz or exam date', detail: 'See how many days are left' } : undefined;
+}
+
 export const examFeels: readonly ExamFeel[] = ['BADLY', 'NOT_WELL', 'WELL', 'VERY_WELL'];
 export const examFeelLabels: Record<ExamFeel, string> = {
   BADLY: 'Badly',
