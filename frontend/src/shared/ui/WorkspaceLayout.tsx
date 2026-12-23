@@ -120,7 +120,15 @@ export function WorkspaceLayout({
             )}
             <nav aria-label="Your workspace" className="workspace-navigation" inert={navigationDisabled}>
               {destinations.map(({ to, label, icon: Icon }) => (
-                <NavLink key={to} to={to} aria-label={label} className={navigationLink} onClick={openAfterCheck(to)}>
+                <NavLink
+                  key={to}
+                  to={to}
+                  // Account can have a hash that this link lacks, and Back would then stop at Account twice.
+                  replace={(to === ACCOUNT_PATH && account !== null) || undefined}
+                  aria-label={label}
+                  className={navigationLink}
+                  onClick={openAfterCheck(to)}
+                >
                   <span className="workspace-link-content">
                     <Icon aria-hidden="true" className="size-5 shrink-0" />
                     <span>{label}</span>

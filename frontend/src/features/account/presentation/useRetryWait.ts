@@ -17,11 +17,12 @@ function waitUntil(deadline: AccountRetryDeadline | null) {
   return {
     deadline,
     label: `${amount}\u00a0${unit.name}${amount === 1 ? '' : 's'}`,
+    shortLabel: `${amount}${unit.name[0]}`,
     updateAfterMs: Math.ceil(remainingMs - (amount - 1) * unit.milliseconds),
   };
 }
 
-/** The label is undefined once the wait is over. */
+/** The labels, such as "45 seconds" and "45s", are undefined once the wait is over. */
 export function useRetryWait() {
   const [retryWait, setRetryWait] = useState<ReturnType<typeof waitUntil>>(null);
   const retryDeadline = retryWait?.deadline ?? null;
@@ -46,5 +47,5 @@ export function useRetryWait() {
     };
   }, [retryDeadline]);
   const startWait = useCallback((deadline: AccountRetryDeadline | null) => setRetryWait(waitUntil(deadline)), []);
-  return { waitLabel: retryWait?.label, startWait };
+  return { waitLabel: retryWait?.label, shortWaitLabel: retryWait?.shortLabel, startWait };
 }

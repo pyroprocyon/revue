@@ -52,6 +52,8 @@ import {
   PASTE_CARDS_ROUTE,
   ACCOUNT_PATH,
   isPositiveLongId,
+  keepsScrollPosition,
+  RECOVERY_EMAIL_HASH,
 } from '../shared/navigation/paths';
 import { mountBrowserPages } from './browserPages';
 
@@ -290,9 +292,14 @@ function DeferredWorkspacePage({
  */
 function ScrollOnNavigation() {
   const { pathname, hash, search } = useLocation();
+  const lastAddress = useRef<{ pathname: string; hash: string } | null>(null);
   useEffect(() => preloadWorkspacePage({ pathname, search }), [pathname, search]);
   useLayoutEffect(() => {
-    if (hash !== '') {
+    const address = { pathname, hash };
+    const stays = lastAddress.current !== null && keepsScrollPosition(lastAddress.current, address);
+    lastAddress.current = address;
+    if (stays) return;
+    if (hash !== '' && hash !== RECOVERY_EMAIL_HASH) {
       document.getElementById(hash.slice(1))?.scrollIntoView();
     } else {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });

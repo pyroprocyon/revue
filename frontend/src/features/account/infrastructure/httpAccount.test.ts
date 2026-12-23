@@ -20,6 +20,23 @@ function answerWhoseBodyStalls() {
   return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
 }
 
+async function accountAnswering(...answers: (Response | Error)[]) {
+  const waiting = [...answers];
+  const fetcher = vi.fn(async (path: string, _init?: RequestInit) => {
+    if (path === '/api/v1/auth/csrf') return csrfAnswer();
+    const answer = waiting.shift();
+    if (answer instanceof Error || !answer) throw answer ?? new Error(`Unexpected request to ${path}`);
+    return answer;
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const { httpAccount } = await import('./httpAccount');
+  const { sessionSnapshot } = await import('../../../shared/navigation/sessionChanges');
+  const tokenReads = () => fetcher.mock.calls.filter(([path]) => path === '/api/v1/auth/csrf').length;
+  return { httpAccount, fetcher, sessionSnapshot, tokenReads };
+}
+
+const problem = (status: number, type: string) => Response.json({ type }, { status });
+
 describe('account connection recovery', () => {
   it('gives retry guidance when the first CSRF request fails and succeeds after reconnecting', async () => {
     const request = vi
@@ -197,23 +214,6 @@ describe('session checks while the database wakes', () => {
 describe('account deletion', () => {
   const purgeAfter = '2026-12-28T08:12:00Z';
 
-  async function accountAnswering(...answers: (Response | Error)[]) {
-    const waiting = [...answers];
-    const fetcher = vi.fn(async (path: string, _init?: RequestInit) => {
-      if (path === '/api/v1/auth/csrf') return csrfAnswer();
-      const answer = waiting.shift();
-      if (answer instanceof Error || !answer) throw answer ?? new Error(`Unexpected request to ${path}`);
-      return answer;
-    });
-    vi.stubGlobal('fetch', fetcher);
-    const { httpAccount } = await import('./httpAccount');
-    const { sessionSnapshot } = await import('../../../shared/navigation/sessionChanges');
-    const tokenReads = () => fetcher.mock.calls.filter(([path]) => path === '/api/v1/auth/csrf').length;
-    return { httpAccount, fetcher, sessionSnapshot, tokenReads };
-  }
-
-  const problem = (status: number, type: string) => Response.json({ type }, { status });
-
   it('sends the password in the request body and reports the deadline and the ended session', async () => {
     const { httpAccount, fetcher, sessionSnapshot } = await accountAnswering(
       Response.json({ requestId: crypto.randomUUID(), purgeAfter }, { status: 202 }),
@@ -302,5 +302,103 @@ describe('account deletion', () => {
     await expect(httpAccount.deletionDeadline()).resolves.toBeNull();
     await expect(httpAccount.deletionDeadline()).rejects.toThrow();
     await expect(httpAccount.deletionDeadline()).rejects.toThrow();
+  });
+});
+
+describe('the recovery email', () => {
+  const ana = 'ana@example.com';
+  const email = { available: true, verified: null, waiting: ana };
+
+  function limited(type: string | undefined, seconds?: number) {
+    const headers = seconds === undefined ? undefined : { 'Retry-After': String(seconds) };
+    return Response.json({ type }, { status: 429, headers });
+  }
+
+  async function overAWakingDatabase<Result>(request: Promise<Result>): Promise<Result> {
+    await vi.advanceTimersByTimeAsync(5_000);
+    return request;
+  }
+
+  it('reads the addresses, also while the database wakes', async () => {
+    vi.useFakeTimers();
+    try {
+      const { httpAccount } = await accountAnswering(
+        new Response(null, { status: 503 }),
+        Response.json({ ...email, unknown: true }),
+      );
+      await expect(overAWakingDatabase(httpAccount.recoveryEmail())).resolves.toEqual(email);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('refuses an answer that isn’t the addresses', async () => {
+    const { httpAccount } = await accountAnswering(
+      Response.json({ available: true }),
+      new Response(null, { status: 500 }),
+    );
+    await expect(httpAccount.recoveryEmail()).rejects.toThrow();
+    await expect(httpAccount.recoveryEmail()).rejects.toThrow();
+  });
+
+  it('sends the address and the password in the request body', async () => {
+    const { httpAccount, fetcher } = await accountAnswering(new Response(null, { status: 202 }));
+    await expect(httpAccount.proposeRecoveryEmail(ana, generatedPassword)).resolves.toEqual({ outcome: 'sent' });
+    const [path, init] = fetcher.mock.calls.at(-1)!;
+    expect(path).toBe('/api/v1/me/email');
+    expect(init?.body).toEqual(new URLSearchParams({ email: ana, password: generatedPassword }));
+  });
+
+  it.each([
+    ['a wrong password', problem(400, '/problems/wrong-password'), { outcome: 'wrong-password' }],
+    [
+      'a refused address',
+      Response.json({ detail: 'That’s already your recovery email.' }, { status: 400 }),
+      { outcome: 'address-refused', reason: 'That’s already your recovery email.' },
+    ],
+    ['email turned off', problem(503, '/problems/email-unavailable'), { outcome: 'email-off' }],
+    ['the pause between codes', limited('/problems/too-many-codes', 60), { outcome: 'code-pause' }],
+    ['a pause without its length', limited('/problems/too-many-codes'), { outcome: 'code-pause' }],
+    ['the learner’s daily limit', limited('/problems/too-many-codes', 3600), { outcome: 'no-more-codes' }],
+    ['the daily limit of the app', limited('/problems/email-limit-reached', 30), { outcome: 'no-more-codes' }],
+    ['too many passwords', limited(undefined, 45), { outcome: 'rate-limited' }],
+    ['a lost connection', new TypeError('Failed to fetch'), { outcome: 'unconfirmed' }],
+  ])('reports %s to the address form', async (_, answer, result) => {
+    const { httpAccount } = await accountAnswering(answer);
+    await expect(httpAccount.proposeRecoveryEmail(ana, generatedPassword)).resolves.toMatchObject(result);
+  });
+
+  it.each([
+    ['nothing waiting', problem(400, '/problems/code-ended'), 'code-ended'],
+    ['email turned off', problem(503, '/problems/email-unavailable'), 'email-off'],
+    ['a sleeping database', new Response(null, { status: 503 }), 'unconfirmed'],
+    ['another sign-in', new Response(null, { status: 403 }), 'session-changed'],
+  ])('reports %s after asking for another code', async (_, answer, outcome) => {
+    const { httpAccount } = await accountAnswering(answer);
+    await expect(httpAccount.resendEmailCode()).resolves.toEqual({ outcome });
+  });
+
+  it.each([
+    ['a wrong code', problem(400, '/problems/code-not-accepted'), 'wrong-code'],
+    ['an ended code', problem(400, '/problems/code-ended'), 'code-ended'],
+    ['an address of another account', problem(409, '/problems/email-in-use'), 'email-in-use'],
+    ['email turned off, without a second try', problem(503, '/problems/email-unavailable'), 'email-off'],
+  ])('reports %s to the code form', async (_, answer, outcome) => {
+    const { httpAccount } = await accountAnswering(answer);
+    await expect(httpAccount.confirmRecoveryEmail('12345678')).resolves.toEqual({ outcome });
+  });
+
+  it('sends the code again while the database wakes', async () => {
+    vi.useFakeTimers();
+    try {
+      const confirmed = { available: true, verified: ana, waiting: null };
+      const { httpAccount } = await accountAnswering(new Response(null, { status: 503 }), Response.json(confirmed));
+      await expect(overAWakingDatabase(httpAccount.confirmRecoveryEmail('12345678'))).resolves.toEqual({
+        outcome: 'confirmed',
+        email: confirmed,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

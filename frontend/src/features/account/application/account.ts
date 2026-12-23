@@ -20,15 +20,41 @@ export class AccountRateLimitedError extends Error {
   }
 }
 
+/** Why a signed-in learner's request wasn't carried out. */
+export type SessionRefusal = { outcome: 'signed-out' | 'session-changed' | 'outdated-page' | 'unconfirmed' };
+
 /** Why a request that asks for the password wasn't carried out. */
 export type PasswordRequestRefusal =
   | { outcome: 'rate-limited'; retryDeadline: AccountRetryDeadline | null }
-  | { outcome: 'wrong-password' | 'signed-out' | 'session-changed' | 'outdated-page' | 'unconfirmed' };
+  | { outcome: 'wrong-password' }
+  | SessionRefusal;
 
 export type PasswordChangeResult =
   { outcome: 'changed' } | { outcome: 'not-accepted'; reason: string } | PasswordRequestRefusal;
 
 export type DeletionRequestResult = { outcome: 'scheduled'; purgeAfter: string } | PasswordRequestRefusal;
+
+/** Whether Revue can send emails, the confirmed address, and the one still waiting for its code. */
+export type RecoveryEmail = Readonly<{ available: boolean; verified: string | null; waiting: string | null }>;
+
+/** The server sends one code a minute to an address, and only a few each day. */
+export type CodeLimit = { outcome: 'code-pause' | 'no-more-codes'; retryDeadline: AccountRetryDeadline };
+
+type CodeNotSent = CodeLimit | { outcome: 'email-off' };
+
+export type EmailProposalResult =
+  { outcome: 'sent' } | { outcome: 'address-refused'; reason: string } | CodeNotSent | PasswordRequestRefusal;
+
+export type CodeResendResult = { outcome: 'sent' | 'code-ended' } | CodeNotSent | SessionRefusal;
+
+export type EmailConfirmResult =
+  | { outcome: 'confirmed'; email: RecoveryEmail }
+  | { outcome: 'wrong-code' | 'code-ended' | 'email-in-use' | 'email-off' }
+  | SessionRefusal;
+
+export type EmailCancelResult = { outcome: 'canceled' } | SessionRefusal;
+
+export type EmailRemovalResult = { outcome: 'removed' } | PasswordRequestRefusal;
 
 export type DeletionDeadline = { purgeAfter: string } | 'passed';
 
@@ -48,6 +74,15 @@ export interface AccountGateway {
   signIn: (username: string, password: string) => Promise<AccountProfile>;
   signOut: () => Promise<void>;
   changePassword: (passwords: NewPassword) => Promise<PasswordChangeResult>;
+  recoveryEmail: (signal?: AbortSignal) => Promise<RecoveryEmail>;
+  /** Sends a code to a new address. A confirmed one stays until the new one is confirmed. */
+  proposeRecoveryEmail: (address: string, password: string) => Promise<EmailProposalResult>;
+  /** Sends a new code to the waiting address, and the older one stops working. */
+  resendEmailCode: () => Promise<CodeResendResult>;
+  confirmRecoveryEmail: (code: string) => Promise<EmailConfirmResult>;
+  /** Drops the waiting address and keeps the confirmed one. */
+  cancelRecoveryEmail: () => Promise<EmailCancelResult>;
+  removeRecoveryEmail: (password: string) => Promise<EmailRemovalResult>;
   requestDeletion: (password: string) => Promise<DeletionRequestResult>;
   /** The deadline this browser may see after a recovery sign-in, whether it passed, or null without a recovery. */
   deletionDeadline: (signal?: AbortSignal) => Promise<DeletionDeadline | null>;

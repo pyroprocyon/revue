@@ -2934,6 +2934,13 @@
 .touch-field-form {
   margin-block-end: var(--touch-field-scroll-room, 0px);
 }
+[data-kept-with-field] {
+  scroll-margin-block-end: calc(var(--workspace-action-rail-base, 0px) + 0.5rem);
+}
+/* The phone navigation hides while the keyboard is open. */
+.workspace-layout[data-typing] [data-kept-with-field] {
+  scroll-margin-block-end: 0.5rem;
+}
 .touch-field-pane {
   padding-block-end: calc(0.25rem + var(--touch-field-scroll-room, 0px));
 }

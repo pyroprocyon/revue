@@ -21,12 +21,12 @@ import { useAccountGateway } from './AccountProvider';
 import { BEFORE_REQUEST, DeletionTimeline } from './DeletionTimeline';
 import { PasswordInput } from './PasswordInput';
 import { ForgottenPassword, passwordProblemText, type PasswordFormProblem } from './passwordProblems';
+import { settingActions } from './settingLayout';
 import { useRetryWait } from './useRetryWait';
 import { noteUnconfirmedPasswordChange } from './unconfirmedPasswordChange';
 import { useVisibleActions } from './useVisibleActions';
 
 const openCard = 'p-4 sm:p-5 scroll-mb-[calc(var(--workspace-action-rail-base,0.5rem)+0.5rem)]';
-const actionsScrollMargin = 'scroll-mb-[calc(var(--workspace-action-rail-base,0rem)+1.5rem)]';
 
 type FormProps = {
   username: string;
@@ -209,7 +209,7 @@ function DeleteAccountForm({
             </ProblemMessage>
           )}
           {problem === 'wrong-password' && <ForgottenPassword className="-mb-2" />}
-          <InlineConfirmationActions className={`mt-4 ${actionsScrollMargin}`} endAligned>
+          <InlineConfirmationActions className={`mt-4 ${settingActions}`} endAligned>
             <FocusKeepingButton
               ref={keep}
               className={keepChoiceButton}

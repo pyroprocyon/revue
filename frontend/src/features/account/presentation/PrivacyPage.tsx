@@ -10,6 +10,10 @@ export function PrivacyPage() {
           We keep your username, a protected version of your password, and the dates of your account. Cookies keep you
           signed in.
         </p>
+        <p>
+          If you add a recovery email, we keep it too. We use it only for emails about your account, such as a code or a
+          note that your password changed. To change or remove it, open Account and choose Recovery email.
+        </p>
       </PolicySection>
       <PolicySection title="What we do with your study activity">
         <p>
@@ -42,6 +46,10 @@ export function PrivacyPage() {
           <p>
             Service providers host Revue, store your data and run our support inbox. They may see your IP address and
             your requests to the app.
+          </p>
+          <p>
+            An email service sends our emails. It keeps a copy of each one, with your address, in the United States for
+            30 days.
           </p>
           <p>If you email us, we get your email address and message so we can reply.</p>
           <p>
