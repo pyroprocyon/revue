@@ -46,6 +46,11 @@ export function PrivacyPage() {
             your requests to the app.
           </p>
           <p>
+            To stop fake signups and password guessing, we count tries from each internet connection. The count uses a
+            scrambled form of your IP address, ends within about a day, and is never saved to your account. When a try
+            is refused, a short scrambled code stays in our server logs for about a week.
+          </p>
+          <p>
             An email service sends our emails. It keeps a copy of each one, with your address, in the United States for
             30 days.
           </p>

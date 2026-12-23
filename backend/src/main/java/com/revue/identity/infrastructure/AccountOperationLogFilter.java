@@ -13,6 +13,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -27,6 +28,9 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
     static final String SIGNED_OUT_FROM = AccountOperationLogFilter.class.getName() + ".signedOutFrom";
     static final String DELETION_RECOVERY_ACCOUNT = AccountOperationLogFilter.class.getName() + ".deletionRecovery";
     static final String DENIAL_REASON = AccountOperationLogFilter.class.getName() + ".denialReason";
+    static final String NETWORK_ID = AccountOperationLogFilter.class.getName() + ".networkId";
+    static final String NETWORK_ID_FIELD = "network.id";
+    static final String OPERATION_ID = "operation.id";
 
     private static final String LOGOUT_EVENT = "auth.logout";
     private static final String INVITE_EVENT = "auth.invite_verify";
@@ -76,7 +80,7 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
         throws ServletException, IOException {
         String command = commandEvent(request);
-        try (var _ = MDC.putCloseable("operation.id", UUID.randomUUID().toString())) {
+        try (var _ = MDC.putCloseable(OPERATION_ID, UUID.randomUUID().toString())) {
             try {
                 chain.doFilter(request, response);
             } catch (ServletException | IOException | RuntimeException ex) {
@@ -103,12 +107,12 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
             logDeletionRecoveryOpened(accountId);
         }
         if (status == 204 && NO_CONTENT_SUCCESSES.containsKey(command)) {
-            logCommand(command, SUCCESS, NO_CONTENT_SUCCESSES.get(command), status);
+            logCommand(request, command, SUCCESS, NO_CONTENT_SUCCESSES.get(command), status);
         } else if (status < 300 && EMAIL_SUCCESSES.containsKey(command)) {
-            logCommand(command, SUCCESS, EMAIL_SUCCESSES.get(command), status);
+            logCommand(request, command, SUCCESS, EMAIL_SUCCESSES.get(command), status);
         } else if (status >= 400) {
             boolean refused = status < 500 || isTurnedOff(request) || DatabaseAvailabilityFilter.answered(request);
-            logCommand(command, refused ? REJECTED : FAILURE, refusalReason(request, status), status);
+            logCommand(request, command, refused ? REJECTED : FAILURE, refusalReason(request, status), status);
         } else if (status == 200 && !LOGOUT_EVENT.equals(command)) {
             LOG.atInfo()
                 .addKeyValue(EVENT_NAME, command)
@@ -126,7 +130,7 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
                 .addKeyValue(STATE_TO, "signed_out")
                 .log("Session ended");
         } else if (status == 204) {
-            logCommand(command, "no_change", "no_authenticated_session", status);
+            logCommand(request, command, "no_change", "no_authenticated_session", status);
         }
     }
 
@@ -156,14 +160,31 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
             .log("Access denied");
     }
 
-    private static void logCommand(String command, String outcome, String reason, int status) {
+    private static void logCommand(
+        HttpServletRequest request,
+        String command,
+        String outcome,
+        String reason,
+        int status) {
         var event = FAILURE.equals(outcome) ? LOG.atError() : LOG.atInfo();
         event.addKeyValue(EVENT_NAME, command)
             .addKeyValue(EVENT_OUTCOME, outcome)
             .addKeyValue(EVENT_REASON, reason)
             .addKeyValue(ENTITY_TYPE, entityType(command))
-            .addKeyValue("http.response.status_code", status)
-            .log("Account command finished");
+            .addKeyValue("http.response.status_code", status);
+        addNetwork(event, request, status);
+        event.log("Account command finished");
+    }
+
+    /**
+     * Any other answer can share its operation ID with a line that holds the account's ID, such as a sent email, and
+     * the two lines together would tie the account to a network.
+     */
+    private static void addNetwork(LoggingEventBuilder event, HttpServletRequest request, int status) {
+        boolean namesNoAccount = status == 401 || status == 429;
+        if (namesNoAccount && request.getAttribute(NETWORK_ID) instanceof String networkId) {
+            event.addKeyValue(NETWORK_ID_FIELD, networkId);
+        }
     }
 
     private static String entityType(String command) {
