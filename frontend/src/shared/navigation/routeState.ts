@@ -17,7 +17,7 @@ export type RouteState = {
   deletionScheduledFor?: string;
   deletionUnconfirmed?: boolean;
   deletionUsername?: string;
-  /** The username or email a learner typed on one signed-out page and needs on the next. */
+  /** The username or email that the next sign-in or reset page starts with. */
   accountName?: string;
   resetStep?: 'code' | 'answer-lost';
 };

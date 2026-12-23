@@ -10,7 +10,7 @@ import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 import { removeEmail } from '../application/recoveryEmail';
 import { useAccountGateway } from './AccountProvider';
-import { passwordProblemText, type PasswordFormProblem } from './passwordProblems';
+import { ForgottenPassword, passwordProblemText, type PasswordFormProblem } from './passwordProblems';
 import { NOTHING_DONE } from './recoveryEmailProblems';
 import { RevuePasswordField } from './RevuePasswordField';
 import { settingActions, settingControls, settingForm } from './settingLayout';
@@ -121,6 +121,7 @@ export function RecoveryEmailRemovalForm({
           onKeyDown={keepOnEscape}
         />
         {!wrongPassword && message}
+        {problem === 'rate-limited' && <ForgottenPassword username={username} className="-my-3" />}
         <InlineConfirmationActions className={settingActions} endAligned>
           <FocusKeepingButton
             ref={keep}

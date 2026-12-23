@@ -210,7 +210,7 @@ function PasswordForm({
         {wrongPassword && (
           <div>
             {message}
-            <ForgottenPassword className="-mb-3" />
+            <ForgottenPassword username={username} className="-mb-3" />
           </div>
         )}
         <NewPasswordField
@@ -222,6 +222,7 @@ function PasswordForm({
           onKeyDown={closeOnEscape}
         />
         {!wrongPassword && message}
+        {problem === 'rate-limited' && <ForgottenPassword username={username} className="-my-3" />}
         <InlineConfirmationActions className={settingActions} endAligned>
           <FocusKeepingButton
             ref={cancel}

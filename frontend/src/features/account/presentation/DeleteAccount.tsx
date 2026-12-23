@@ -208,7 +208,9 @@ function DeleteAccountForm({
               {passwordProblemText(problem, { waitLabel, nothingDone: 'nothing was deleted' })}
             </ProblemMessage>
           )}
-          {problem === 'wrong-password' && <ForgottenPassword className="-mb-2" />}
+          {(problem === 'wrong-password' || problem === 'rate-limited') && (
+            <ForgottenPassword username={username} className="-mb-2" />
+          )}
           <InlineConfirmationActions className={`mt-4 ${settingActions}`} endAligned>
             <FocusKeepingButton
               ref={keep}

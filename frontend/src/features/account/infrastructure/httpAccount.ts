@@ -199,11 +199,14 @@ async function resetPassword(reset: PasswordReset): Promise<PasswordResetResult>
   // Without a form token nothing is sent, so only a failure after this leaves the result unknown.
   await csrfToken();
   const response = await postReset('/confirm', reset, saysWhenToRetry).catch(() => null);
-  if (response?.status === 204) return { outcome: 'changed' };
+  if (response?.status === 204) {
+    sessionReplaced();
+    return { outcome: 'changed' };
+  }
   const problem = response && (await readProblem(response));
   const serverAnswered = response && (response.status < 500 || saysWhenToRetry(response) || isEmailOff(problem));
   if (!serverAnswered) {
-    forgetCsrfToken();
+    sessionReplaced();
     return { outcome: 'answer-lost' };
   }
   if (problem?.type === '/problems/code-not-accepted') return { outcome: 'wrong-code' };

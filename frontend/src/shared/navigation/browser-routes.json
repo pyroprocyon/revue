@@ -7,12 +7,12 @@
     "setPreview": "/sets/:setKey",
     "sharedSet": "/s/:shareCode",
     "trial": "/sets/:setKey/try",
+    "forgotPassword": "/forgot-password",
     "privacy": "/privacy",
     "terms": "/terms"
   },
   "guestPages": {
     "signIn": "/sign-in",
-    "forgotPassword": "/forgot-password",
     "join": "/join",
     "invite": "/i",
     "register": "/register",

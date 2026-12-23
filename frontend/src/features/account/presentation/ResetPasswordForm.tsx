@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type SubmitEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { FORGOT_PASSWORD_PATH, pathWithReturnTo, signInPath } from '../../../shared/navigation/paths';
+import { usePublicSession } from '../../../shared/navigation/publicSession';
 import type { RouteState } from '../../../shared/navigation/routeState';
 import { useGoBack } from '../../../shared/navigation/useGoBack';
 import { FieldLayout } from '../../../shared/ui/FieldLayout';
@@ -10,6 +11,7 @@ import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { toast } from '../../../shared/ui/toast';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
+import type { PasswordResetResult } from '../application/account';
 import { AccountNameField } from './AccountNameField';
 import { useAccountGateway } from './AccountProvider';
 import { NewPasswordField } from './NewPasswordField';
@@ -19,6 +21,7 @@ import { askedForResetCode, forgetResetCodeRequest, noteResetCodeRequest, resetC
 import { ResetActions, ResetSupport } from './ResetFormParts';
 import { useNextCode } from './useNextCode';
 import { useResetRefusal } from './useResetRefusal';
+import { useSessionCheck } from './useSessionCheck';
 import { useStillShown } from './useStillShown';
 import { useVisibleActions } from './useVisibleActions';
 import { CODE_LENGTH, VerificationCodeInput } from './VerificationCodeInput';
@@ -67,6 +70,8 @@ export function ResetPasswordForm({
   const passwordField = useRef<HTMLInputElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const stillShown = useStillShown();
+  const session = usePublicSession();
+  const checkSession = useSessionCheck();
   const codeId = useId();
   const sentenceId = useId();
   const problemId = useId();
@@ -130,11 +135,27 @@ export function ResetPasswordForm({
     }
     setProblem(null);
     if (!event.currentTarget.reportValidity()) return;
-    const result = await run('change', () => gateway.resetPassword({ name: accountName, code: digits, newPassword }));
+    const result = await run('change', async () => {
+      const answer = await gateway.resetPassword({ name: accountName, code: digits, newPassword });
+      if (session === 'signed-out' || !mayHaveEndedSession(answer)) return answer;
+      const stillSignedIn = await checkSession();
+      if (!stillSignedIn) return answer;
+      return answer.outcome === 'changed'
+        ? ({ outcome: 'other-account-changed' } as const)
+        : ({ outcome: 'unconfirmed' } as const);
+    });
     switch (result.outcome) {
       case 'changed':
+      case 'other-account-changed':
         forgetResetCodeRequest();
-        toast.show({ tone: 'success', title: 'Password changed', detail: 'Your other devices are signed out.' });
+        toast.show({
+          tone: 'success',
+          title: 'Password changed',
+          detail:
+            result.outcome === 'changed'
+              ? 'Your other devices are signed out.'
+              : 'The other account is signed out on every device.',
+        });
         await leaveFor(signInPath(returnPath), { accountName });
         return;
       case 'answer-lost':
@@ -163,6 +184,9 @@ export function ResetPasswordForm({
       <p id={sentenceId} className="mt-3 text-label text-pretty text-muted wrap-anywhere">
         <AboutTheCode name={knownName} asked={askedHere} />
       </p>
+      {session === 'signed-in' && (
+        <p className="mt-2 text-label text-pretty text-muted">This signs you out on every device.</p>
+      )}
       {/* The browser checks only the password, after this form's own checks of the fields above it. */}
       <form
         noValidate
@@ -235,6 +259,10 @@ export function ResetPasswordForm({
       {refusal !== 'email-off' && <ResetSupport question="Still no code?" />}
     </FormLayout>
   );
+}
+
+function mayHaveEndedSession({ outcome }: PasswordResetResult) {
+  return outcome === 'changed' || outcome === 'answer-lost';
 }
 
 /** True for every name, so it never shows whether an account exists. */
