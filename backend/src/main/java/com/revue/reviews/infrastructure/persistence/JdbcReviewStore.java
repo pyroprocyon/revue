@@ -56,6 +56,14 @@ public class JdbcReviewStore implements ReviewStore {
             where c.id = review_logs.card_id and r.undo_until <= :reviewNow
         )
         """;
+    /** Every Manila day with a review that counts. Stopping at a day's first such review keeps a long history fast. */
+    static final String STUDIED_DAYS = """
+        select day from (select distinct local_review_date as day from review_logs where user_id = :learner) days
+        where exists (
+            select 1 from review_logs where user_id = :learner and local_review_date = day and
+        """ + COUNTS_AS_STUDY + """
+        )
+        """;
     static final String NEW_CARD_ALLOWANCE = """
         select greatest(0, (
         """ + NEW_CARD_LIMIT + """

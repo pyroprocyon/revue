@@ -145,6 +145,28 @@ test('Today and the review card have no serious accessibility violation', async 
   await expectCardAccessibleOnBothSides(page, 'review');
 });
 
+test('the You page has no serious accessibility violation', async ({ page, pilot }) => {
+  const { today } = await registerLearner(page, pilot.origin);
+  await page.route('**/api/v1/me/aces', (route) =>
+    route.fulfill({
+      json: {
+        today,
+        count: 5021,
+        cardsStarted: 5180,
+        daysStudied: 1096,
+        firstAceExpected: false,
+        milestones: [1, 25, 50, 100, 500, 1000, 2000, 5000].map((aces) => ({ aces, reachedOn: today })),
+        jokersCaught: 214,
+        bestJoker: { question: 'What does a foreign key do?', timesMissed: 3, caughtOn: today, daysBetweenReviews: 41 },
+        longestMemory: { question: 'What does a primary key do?', days: 64 },
+      },
+    }),
+  );
+  await page.goto('/you');
+  await expect(page.getByText('5,021 and counting')).toBeVisible();
+  await expectAccessible(page, 'You');
+});
+
 test('paste import has no serious accessibility violation in the paste and preview steps', async ({ page, pilot }) => {
   const learner = await registerLearner(page, pilot.origin);
   const deckId = await addDeck(page, learner, 'Geography', 1);

@@ -222,6 +222,21 @@
       }
     }
 
+    /* You keeps the logo row above its title, so both stay where they rest. */
+    .workspace-layout[data-main-tab]:not([data-compact]) {
+      --phone-logo-top: calc(var(--standalone-top-clearance) + var(--workspace-header-inset));
+      --phone-heading-top: calc(var(--phone-logo-top) + var(--spacing-target) + 1rem);
+      grid-template-rows: calc(var(--workspace-header-inset) + var(--spacing-target)) minmax(0, 1fr);
+
+      &:not(:has(:is(input, textarea):focus)) :is(.workspace-brand, .workspace-help) {
+        position: sticky;
+        grid-row: 1 / -1;
+        align-self: start;
+        inset-block-start: var(--phone-logo-top);
+        z-index: calc(var(--layer-sticky) + 1);
+      }
+    }
+
     .workspace-content:has(:is(input, textarea):focus) .workspace-page-header {
       position: static;
 
@@ -911,12 +926,12 @@
       overflow-y: auto;
     }
     .workspace-page-pinned :is(.library-search-row, .deck-cards-header),
-    .workspace-page-pinned:not(:has(.library-search-row, .today-overview)) > .workspace-page-header:not(.deck-heading) {
+    .workspace-page-pinned:not(:has(.library-search-row, .today-overview, .aces)) > .workspace-page-header:not(.deck-heading) {
       animation: pinned-edge linear both;
       animation-timeline: scroll(root);
       animation-range: 0 1px;
     }
-    .workspace-page-pinned > .workspace-page-header:has(+ .today-overview) {
+    .workspace-page-pinned > .workspace-page-header:has(+ :is(.today-overview, .aces)) {
       @variant plain-surfaces {
         animation: pinned-edge linear both;
         animation-timeline: scroll(root);
@@ -963,9 +978,80 @@
   }
 }
 
+/* You has no rows pinned below its title, so its header also stays put on laptop screens too short for the lists. */
+@media (40rem <= height < 52rem) {
+  @container workspace (width >= 64rem) {
+    .workspace-layout[data-main-tab]:not([data-compact], [data-typing]) {
+      --workspace-pinned-header-top: calc(
+        var(--page-top-gutter) + var(--workspace-header-inset) + var(--workspace-brand-line) + 1rem
+      );
+
+      :is(.workspace-brand, .workspace-help) {
+        position: sticky;
+        top: var(--page-top-gutter);
+        z-index: calc(var(--layer-chrome) + 1);
+      }
+
+      .workspace-help {
+        top: calc(
+          var(--page-top-gutter) + var(--workspace-header-inset) + (var(--workspace-brand-line) - var(--spacing-target)) / 2
+        );
+      }
+
+      .workspace-navigation {
+        inset-block-start: calc(
+          var(--workspace-pinned-header-top) + var(--workspace-content-top) + var(--workspace-heading-letter-inset)
+        );
+      }
+
+      .workspace-page-header {
+        position: sticky;
+        top: var(--workspace-pinned-header-top);
+        z-index: calc(var(--layer-sticky) + 5);
+        display: flow-root;
+        margin-block-start: calc(-1 * var(--workspace-content-top));
+        padding-block-start: var(--workspace-content-top);
+
+        > .pinned-fill {
+          display: block;
+          inset-block-start: calc(-1 * var(--workspace-pinned-header-top));
+          inset-inline: -1.5rem calc(-1 * var(--spacing-tablet-gutter));
+        }
+
+        &:not(:has(+ .aces)) {
+          animation: pinned-edge linear both;
+          animation-timeline: scroll(root);
+          animation-range: 0 1px;
+        }
+
+        @variant plain-surfaces {
+          animation: pinned-edge linear both;
+          animation-timeline: scroll(root);
+          animation-range: 0 1px;
+        }
+      }
+    }
+  }
+}
+
+/* The keyboard leaves too little room for a pinned header on a sideways tablet, where it covered the field. */
+@container workspace (width >= 40rem) {
+  .workspace-layout[data-main-tab][data-typing]:not([data-compact]) {
+    :is(.workspace-chrome, .workspace-brand, .workspace-help, .workspace-page-header) {
+      position: relative;
+      inset: auto;
+      animation: none;
+
+      > .pinned-fill {
+        display: none;
+      }
+    }
+  }
+}
+
 /* Without a scroll timeline, or with reduced motion, the edge stays inside the header. If it always reached lower, it
    would wash out the exam's date before any scrolling. */
-.workspace-page-header:has(+ .today-overview) > .pinned-fill {
+.workspace-page-header:has(+ :is(.today-overview, .aces)) > .pinned-fill {
   --pinned-fade: 1rem;
   --pinned-fade-reach: 2.5rem;
   mask-image: linear-gradient(
@@ -996,7 +1082,7 @@
   }
 }
 
-.today-overview :is(a, button) {
+:is(.today-overview, .aces) :is(a, button) {
   scroll-margin-block-start: 3.5rem;
 }
 
@@ -2173,7 +2259,7 @@
 
 @media (width >= 40rem) {
   :root {
-    --today-path-height: clamp(230px, 100svh - 40rem, 380px);
+    --today-path-height: clamp(230px, 100svh - 40rem, 340px);
   }
 }
 @media (width < 64rem) and (height < 38.75rem) {
@@ -2183,7 +2269,7 @@
 }
 @media (width >= 64rem) {
   :root {
-    --today-path-height: clamp(230px, 100svh - 29rem, 400px);
+    --today-path-height: clamp(230px, 100svh - 29rem, 340px);
   }
 }
 
@@ -3146,6 +3232,11 @@
   display: block;
   height: var(--today-path-height);
 }
+/* Holds the place of the two-line words while the exams load. */
+.today-path-exam-space {
+  position: absolute;
+  height: 3rem;
+}
 .today-path-drawing {
   position: absolute;
   inset: 0;
@@ -3209,10 +3300,11 @@
   min-height: var(--spacing-target-fixed);
   padding: 4px 8px 0;
   --today-exam-highlight: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  color: color-mix(in srgb, var(--color-ink) 60%, var(--color-muted));
   text-align: end;
   text-wrap: balance;
   overflow-wrap: anywhere;
-  @apply rounded-control;
+  @apply rounded-control text-label;
 
   &::before {
     content: '';
@@ -3253,27 +3345,22 @@
 
   > b {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 2px;
+    color: var(--color-ink);
+    @apply text-body font-bold;
   }
 
   svg {
+    align-self: center;
     flex-shrink: 0;
     color: var(--color-muted);
   }
 }
-.today-path-studied {
-  position: absolute;
-}
-.today-path-exam,
-.today-path-studied {
-  @apply text-label;
+.today-path-exam-date {
+  margin-inline-start: 0.25rem;
   color: color-mix(in srgb, var(--color-ink) 60%, var(--color-muted));
-
-  > b {
-    @apply text-body font-bold;
-    color: var(--color-ink);
-  }
+  @apply text-label font-normal;
 }
 @media (width < 23rem) {
   .today-path-exam {
@@ -3282,34 +3369,6 @@
 
     > b {
       @apply text-label;
-    }
-  }
-  .today-path-studied {
-    @apply text-micro;
-
-    > b {
-      @apply text-caption;
-    }
-  }
-}
-.today-path-exam[data-countdown-leads] {
-  align-items: flex-start;
-  text-align: start;
-
-  &::before {
-    inset: var(--today-flag-from-exam-y) auto auto var(--today-flag-from-exam-x);
-    width: calc(var(--today-flag-size) + 8px);
-    height: calc(var(--today-flag-size) + 8px);
-    transform: translate(-50%, -50%);
-  }
-
-  &::after {
-    inset-inline: -4px auto;
-  }
-
-  @media (width >= 40rem) and (height >= 38.75rem), (width >= 64rem) {
-    > b {
-      @apply text-title-sm;
     }
   }
 }
@@ -3326,6 +3385,42 @@
   @media (width < 64rem) and (height < 38.75rem) {
     padding-block: 2px;
     @apply text-caption;
+  }
+}
+@media (width >= 40rem) and (height >= 38.75rem), (width >= 64rem) {
+  .today-path-exam {
+    max-width: 92%;
+  }
+
+  .today-path-exam[data-countdown] > b {
+    @apply text-title-sm;
+  }
+}
+/* The bigger path. A lower window keeps the smaller one, so the review button stays on the screen. */
+@media (width >= 40rem) and (height >= 42rem) {
+  .today-path-exam,
+  .today-path-exam-date,
+  .today-path-caption {
+    @apply text-body;
+  }
+
+  .today-path-exam-space {
+    height: 3.75rem;
+  }
+
+  .today-path-exam {
+    /* The words without a countdown are smaller. The same height keeps the path still when the exams arrive. */
+    min-height: 3.75rem;
+
+    > b {
+      @apply text-title-sm;
+    }
+  }
+
+  @media (width >= 64rem) {
+    .today-path-exam[data-countdown] > b {
+      @apply text-title;
+    }
   }
 }
 .today-path-flag {
@@ -3406,8 +3501,8 @@
   top: -7px;
   left: -7px;
   display: grid;
-  width: 24px;
-  height: 24px;
+  width: max(24px, var(--today-marker-size) / 3);
+  aspect-ratio: 1;
   place-items: center;
   border: 2px solid var(--oc-white);
   border-radius: 50%;
@@ -3481,10 +3576,10 @@
   gap: 4px;
   @apply action-frame outlined-glass-surface;
 }
-.segmented-control > :is(button, label) {
+.segmented-control > :is(button, label, a) {
   border-radius: 999px;
 }
-.segmented-control > :is([aria-pressed='true'], label:has(> :checked)) {
+.segmented-control > :is([aria-pressed='true'], [aria-current='page'], label:has(> :checked)) {
   color: var(--segment-ink, var(--color-accent-strong));
   background: var(--segment-fill, var(--color-accent-soft));
   box-shadow: inset 0 0 0 1.5px
@@ -3500,7 +3595,7 @@
 }
 
 @media (forced-colors: active) {
-  .segmented-control > :is([aria-pressed='true'], label:has(> :checked)) {
+  .segmented-control > :is([aria-pressed='true'], [aria-current='page'], label:has(> :checked)) {
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }

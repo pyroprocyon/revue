@@ -1,8 +1,9 @@
 import { useRef, type MouseEvent, type ReactNode } from 'react';
 import { BookOpen, House, LibraryBig, UserRound } from 'lucide-react';
-import { NavLink, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
+import { Link, matchPath, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
 import {
   ACCOUNT_PATH,
+  ACES_PATH,
   DECK_ROUTE,
   HELP_PATH,
   LIBRARY_PATH,
@@ -31,11 +32,11 @@ const destinations = [
   { to: TODAY_PATH, label: 'Today', icon: House },
   { to: LIBRARY_PATH, label: 'Library', icon: LibraryBig },
   { to: PUBLISHED_PATH, label: 'Browse', icon: BookOpen },
-  { to: ACCOUNT_PATH, label: 'Account', icon: UserRound },
+  { to: ACES_PATH, label: 'You', icon: UserRound },
 ];
 
-function navigationLink({ isActive }: Readonly<{ isActive: boolean }>) {
-  return `workspace-link pressable ${isActive ? 'bg-accent-soft text-accent-strong' : 'text-muted'}`;
+function navigationLink(isCurrent: boolean) {
+  return `workspace-link pressable ${isCurrent ? 'bg-accent-soft text-accent-strong' : 'text-muted'}`;
 }
 
 /** Paste keeps the brand header on tablets, like the deck page it opens from. */
@@ -57,7 +58,9 @@ export function WorkspaceLayout({
   const pasteCards = useMatch(PASTE_CARDS_ROUTE);
   const recentlyDeleted = useMatch(RECENTLY_DELETED_PATH);
   const library = useMatch(LIBRARY_PATH);
+  const aces = useMatch(ACES_PATH);
   const account = useMatch(ACCOUNT_PATH);
+  const you = aces !== null || account !== null;
   const published = useMatch(PUBLISHED_PATH);
   const help = useMatch(HELP_PATH);
   const [params] = useSearchParams();
@@ -66,7 +69,7 @@ export function WorkspaceLayout({
   const savedSet = library && params.get('shelf') === 'saved' && params.has('set');
   const libraryShelf = library && !savedSet;
   const compact = Boolean(today || libraryShelf || published || help);
-  const mainTab = Boolean(today || libraryShelf || published || account);
+  const mainTab = Boolean(today || libraryShelf || published || you);
   const hasPhoneLibraryBack = (deck !== null && newDeck === null) || savedSet || recentlyDeleted !== null;
   const backTo = savedSet ? `${LIBRARY_PATH}?${savedSetListParams(params)}` : LIBRARY_PATH;
   const backState = savedSet ? routeState(location) : undefined;
@@ -119,24 +122,27 @@ export function WorkspaceLayout({
               </NavigationLink>
             )}
             <nav aria-label="Your workspace" className="workspace-navigation" inert={navigationDisabled}>
-              {destinations.map(({ to, label, icon: Icon }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  // Account can have a hash that this link lacks, and Back would then stop at Account twice.
-                  replace={(to === ACCOUNT_PATH && account !== null) || undefined}
-                  aria-label={label}
-                  className={navigationLink}
-                  onClick={openAfterCheck(to)}
-                >
-                  <span className="workspace-link-content">
-                    <Icon aria-hidden="true" className="size-5 shrink-0" />
-                    <span>{label}</span>
-                  </span>
-                </NavLink>
-              ))}
+              {destinations.map(({ to, label, icon: Icon }) => {
+                const isCurrent =
+                  to === ACES_PATH ? you : matchPath({ path: to, end: false }, location.pathname) !== null;
+                return (
+                  <Link
+                    key={to}
+                    to={to}
+                    aria-label={label}
+                    aria-current={isCurrent ? 'page' : undefined}
+                    className={navigationLink(isCurrent)}
+                    onClick={openAfterCheck(to)}
+                  >
+                    <span className="workspace-link-content">
+                      <Icon aria-hidden="true" className="size-5 shrink-0" />
+                      <span>{label}</span>
+                    </span>
+                  </Link>
+                );
+              })}
             </nav>
-            <WorkspaceHelpLink showLabelOnPhone={account !== null} />
+            <WorkspaceHelpLink showLabelOnPhone={you} />
             <PinnedFill />
           </header>
         </div>

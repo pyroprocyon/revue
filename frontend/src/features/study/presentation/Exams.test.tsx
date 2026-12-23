@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, renderApp, requestBodyJson } from '../../../test/renderApp';
 import type { Exam, ExamChoice, ExamOverview } from '../application/exams';
+import { examCardWasShown, rememberExamCard } from './examCardMemory';
 
 const choice = (id: string, title: string, more: Partial<ExamChoice> = {}): ExamChoice => ({
   id,
@@ -121,10 +122,10 @@ describe('exams on Today', () => {
   afterEach(() => vi.useRealTimers());
 
   it.each([
-    [5, '2026-12-21', '5 days leftMon, Dec 21 · Biology midterm'],
-    [23, '2027-01-08', '23 days leftFri, Jan 8, 2027 · Biology midterm'],
-    [1, '2026-12-17', 'TomorrowThu, Dec 17 · Biology midterm'],
-    [0, '2026-12-16', 'TodayBiology midterm'],
+    [5, '2026-12-21', '5 days left Mon, Dec 21Biology midterm'],
+    [23, '2027-01-08', '23 days left Fri, Jan 8, 2027Biology midterm'],
+    [1, '2026-12-17', 'Tomorrow Thu, Dec 17Biology midterm'],
+    [0, '2026-12-16', 'Today Biology midterm'],
   ])('counts down with %i days left', async (daysLeft, date, text) => {
     api(overview([{ ...midterm, daysLeft, date }]));
     renderApp('/today');
@@ -215,7 +216,7 @@ describe('exams on Today', () => {
     renderApp('/today');
 
     const path = await screen.findByRole('button', { name: /Biology midterm/ });
-    expect(path.textContent).toBe(`5 days leftMon, Dec 21 · ${text}`);
+    expect(path.textContent).toBe(`5 days left Mon, Dec 21${text}`);
     expect(screen.getByRole('region', { name: 'Next exam' }).textContent).toBe(`For ${text}1 card reviewed over 1 day`);
   });
 
@@ -234,7 +235,7 @@ describe('exams on Today', () => {
     renderApp('/today');
 
     const path = await screen.findByRole('button', { name: /Biology midterm/ });
-    expect(path.textContent).toBe(`5 days leftMon, Dec 21 · Biology midterm ${text}`);
+    expect(path.textContent).toBe(`5 days left Mon, Dec 21Biology midterm ${text}`);
   });
 
   it('lists past exams from the latest day, with an exam before a quiz on the same day', async () => {
@@ -264,9 +265,12 @@ describe('exams on Today', () => {
   });
 
   it.each([
-    ['load late', overview([])],
-    ['can’t load', 'fails' as const],
-  ])('keeps the main card in place when the exams %s', async (_, exams) => {
+    ['load late', 'a card last time', true, overview([])],
+    ['load late', 'no card last time', false, overview([])],
+    ['can’t load', 'a card last time', true, 'fails' as const],
+    ['can’t load', 'no card last time', false, 'fails' as const],
+  ])('keeps the main card in place when the exams %s after %s', async (_, _lastTime, cardWasShown, exams) => {
+    rememberExamCard('learner', cardWasShown);
     let answer = () => {};
     api(exams);
     const respond = vi.mocked(fetch).getMockImplementation()!;
@@ -278,11 +282,20 @@ describe('exams on Today', () => {
 
     const layout = (await screen.findByRole('link', { name: /Start/ })).closest('.today-overview')!;
     const heldColumn = () => layout.querySelector('.today-status[data-holds-column]');
-    expect(heldColumn()).not.toBeNull();
+    expect(heldColumn() !== null).toBe(cardWasShown);
     answer();
     if (exams === 'fails') await waitFor(() => expect(layout.querySelector('.today-ahead')).toBeNull());
     else await screen.findByRole('button', { name: /^Add a quiz or exam date/ });
-    expect(heldColumn()).not.toBeNull();
+    expect(heldColumn() !== null).toBe(cardWasShown);
+    if (exams !== 'fails') expect(examCardWasShown('learner')).toBe(false);
+  });
+
+  it('remembers that an exam card stood beside the main card', async () => {
+    api(overview([midterm], { studyDone: { cards: 3, days: 2 } }));
+    renderApp('/today');
+    await screen.findByRole('button', { name: /Biology midterm/ });
+    expect(document.querySelector('.today-status')?.childElementCount).toBe(1);
+    expect(examCardWasShown('learner')).toBe(true);
   });
 
   it('keeps Today usable when the exams can’t load', async () => {
@@ -614,7 +627,7 @@ describe('the exam form', () => {
     toggleDeck('Cell Biology');
     fireEvent.click(form.getByRole('button', { name: 'Save' }));
     await form.findByRole('alert');
-    expect(await screen.findByText(/· Biology midterm$/)).toBeDefined();
+    expect(await screen.findByText(/^Biology midterm$/)).toBeDefined();
     expect(form.getByLabelText<HTMLInputElement>('Name').value).toBe('Biology midterm');
     fireEvent.click(form.getByRole('button', { name: 'Close' }));
 

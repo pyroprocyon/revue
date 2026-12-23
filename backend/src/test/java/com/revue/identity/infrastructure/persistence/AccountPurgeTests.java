@@ -43,6 +43,7 @@ class AccountPurgeTests {
     private static final Map<String, String> LEARNER_ROWS = Map.ofEntries(
         Map.entry("users", "id = ?"),
         Map.entry("account_deletions", BY_USER),
+        Map.entry("ace_milestones", BY_USER),
         Map.entry("auth_challenges", BY_USER),
         Map.entry("card_deletions", BY_DECK),
         Map.entry("cards", BY_DECK),
@@ -348,6 +349,7 @@ class AccountPurgeTests {
             values (?, gen_random_uuid(), ?, decode('00', 'hex'), 1)
             """, learner, deck);
         addExamWithResultAndForecast(learner, deck);
+        jdbc.update("insert into ace_milestones(user_id, aces, reached_on) values (?, 1, current_date)", learner);
         jdbc.update("""
             insert into signup_invites(id, token_hash, created_at, expires_at, redeemed_at, redeemed_by_user_id)
             values (gen_random_uuid(), encode(sha256(gen_random_uuid()::text::bytea), 'hex'),

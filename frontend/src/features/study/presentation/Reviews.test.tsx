@@ -616,20 +616,18 @@ describe('saved daily study', () => {
     ];
     api({ ...done, studyDays });
     renderApp('/today');
-    await screen.findByText('2 days studied');
-    expect(screen.getByRole('heading', { name: 'All caught up' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'All caught up' })).toBeDefined();
     expect(screen.getAllByText(/, studied$/)).toHaveLength(2);
   });
 
-  it('counts study days over the past 30 days and shows the last seven', async () => {
+  it('lists only the last seven study days', async () => {
     const studyDays = Array.from({ length: 30 }, (_, index) => ({
       date: `2026-11-${String(index + 1).padStart(2, '0')}`,
       studied: index % 2 === 0,
     }));
     api({ ...done, studyDays });
     renderApp('/today');
-    await screen.findByText('15 days studied');
-    expect(screen.getByText('in the past 30 days')).toBeDefined();
+    await screen.findByRole('list', { name: 'Recent study days' });
     expect(screen.getAllByText(/, studied$/)).toHaveLength(3);
   });
 
@@ -1065,7 +1063,8 @@ describe('saved daily study', () => {
     expect(screen.queryByText('All caught up')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Browse reviewers' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Revue' }).getAttribute('href')).toBe('/today');
-    fireEvent.click(screen.getByRole('link', { name: 'Account' }));
+    fireEvent.click(screen.getByRole('link', { name: 'You' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'Account' }));
     expect(await screen.findByRole('heading', { name: 'Your account' })).toBeDefined();
   });
 
@@ -1392,7 +1391,8 @@ describe('signed-in navigation without flicker', () => {
     await screen.findByRole('region', { name: 'Up next' });
 
     holdQueue = true;
-    fireEvent.click(screen.getByRole('link', { name: 'Account' }));
+    fireEvent.click(screen.getByRole('link', { name: 'You' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'Account' }));
     await screen.findByRole('heading', { name: 'Your account' });
     fireEvent.click(screen.getByRole('link', { name: 'Today' }));
     expect(await screen.findByRole('region', { name: 'Up next' })).toBeDefined();

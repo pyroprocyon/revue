@@ -4,6 +4,7 @@ import {
   test,
   expect,
   lowercaseOffsetBelowMiddle,
+  openAccount,
   openSignup,
   skipRecoveryEmail,
   revealAndCheckTapsOnMissed,
@@ -267,6 +268,8 @@ test('phone headings stay exactly where they rest when the page scrolls', async 
     ['/today', 'Your review'],
     ['/library', 'Library'],
     ['/published', 'Reviewers'],
+    ['/you', 'You'],
+    ['/account', 'You'],
     ['/help', 'Help'],
     ['/privacy', 'Privacy'],
   ]) {
@@ -1818,7 +1821,7 @@ test('compact account controls remain reachable at supported widths', async ({ p
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await skipRecoveryEmail(page);
-  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  await openAccount(page);
   await expect(page.getByRole('heading', { name: 'Your account', exact: true })).toBeVisible();
   const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
   const prompt = page.getByRole('region', { name: 'Sign out of Revue?' });
@@ -1957,6 +1960,7 @@ test('Today lights its review card and finished card only in dark, and not with 
 });
 
 test('workspace navigation stays unique and reachable across layouts and enlarged text', async ({ page, pilot }) => {
+  test.setTimeout(60_000);
   await openSignup(page, pilot.signupUrl);
   await page.getByLabel('Username').fill(`workspace_${randomUUID().slice(0, 16)}`);
   const password = randomUUID();
@@ -1986,7 +1990,7 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
     for (const [destination, title] of [
       ['Library', 'Library'],
       ['Browse', 'Reviewers'],
-      ['Account', 'Your account'],
+      ['You', 'You'],
       ['Help', 'Help'],
       ['Today', 'Your review'],
     ]) {
@@ -2057,7 +2061,8 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
         expect(privacy.y + privacy.height).toBeLessThanOrEqual(terms.y);
       }
 
-      if (destination === 'Account') {
+      if (destination === 'You') {
+        await openAccount(page);
         const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
         await signOut.scrollIntoViewIfNeeded();
         await expect(signOut).toBeInViewport({ ratio: 1 });
@@ -2386,10 +2391,10 @@ test('desktop workspace keeps the tabs in a rail on the left, level with the pag
   const navigation = page.getByRole('navigation', { name: 'Your workspace' });
   const box = async (locator: Locator) => (await locator.boundingBox())!;
   const logo = page.getByRole('link', { name: 'Revue', exact: true });
-  const [mark, today, account, help, nav, title] = await Promise.all([
+  const [mark, today, you, help, nav, title] = await Promise.all([
     box(logo.locator('svg')),
     box(navigation.getByRole('link', { name: 'Today', exact: true })),
-    box(navigation.getByRole('link', { name: 'Account', exact: true })),
+    box(navigation.getByRole('link', { name: 'You', exact: true })),
     box(page.getByRole('link', { name: 'Help', exact: true })),
     box(navigation),
     box(heading),
@@ -2397,8 +2402,8 @@ test('desktop workspace keeps the tabs in a rail on the left, level with the pag
   expect(nav.x).toBeCloseTo(144, 0);
   expect(title.x).toBeCloseTo(nav.x + nav.width + 24, 0);
   expect(nav.y - title.y).toBeCloseTo(6, 0);
-  expect(today.x).toBeCloseTo(account.x, 0);
-  expect(account.y).toBeGreaterThan(today.y + today.height);
+  expect(today.x).toBeCloseTo(you.x, 0);
+  expect(you.y).toBeGreaterThan(today.y + today.height);
   expect(help.y + help.height / 2).toBeCloseTo(mark.y + mark.height / 2, 0);
   expect(help.x + help.width).toBeCloseTo(1296, 0);
   await page.setViewportSize({ width: 1440, height: 500 });
@@ -2686,14 +2691,14 @@ test('the floating phone navigation stays above the bottom edge while a long pag
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await skipRecoveryEmail(page);
   await expect(page).toHaveURL(/\/today$/);
-  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  await openAccount(page);
   const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
   await expect(signOut).toBeVisible();
   const bar = page.getByRole('navigation', { name: 'Your workspace' });
   await expect(page.locator('#root')).toHaveCSS('padding-block-start', '0px');
   await expect(page.locator('html')).toHaveCSS('overscroll-behavior-y', 'auto');
-  await expect(bar.getByRole('link', { name: 'Account' })).toHaveAttribute('aria-current', 'page');
-  await expect(bar.getByText('Account', { exact: true })).toHaveCSS('opacity', '1');
+  await expect(bar.getByRole('link', { name: 'You' })).toHaveAttribute('aria-current', 'page');
+  await expect(bar.getByText('You', { exact: true })).toHaveCSS('opacity', '1');
   await expect(bar.getByText('Library', { exact: true })).toHaveCSS('opacity', '0');
   await expectTouchTarget(bar.getByRole('link', { name: 'Library' }));
   expect((await bar.boundingBox())!.width).toBeLessThan(screen.width);
@@ -2857,7 +2862,7 @@ test('long forms use document scrolling when the available keyboard viewport is 
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await skipRecoveryEmail(page);
-  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  await openAccount(page);
   await expect(page.getByRole('heading', { name: 'Your account', exact: true })).toBeVisible();
 });
 
@@ -2873,7 +2878,7 @@ test('a failed session request offers retry before showing the signed-in workspa
   await page.unroute('**/api/v1/me');
   await page.getByRole('button', { name: 'Try again' }).click();
   await skipRecoveryEmail(page);
-  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  await openAccount(page);
   await expect(page.getByRole('heading', { name: 'Your account', exact: true })).toBeVisible();
 });
 

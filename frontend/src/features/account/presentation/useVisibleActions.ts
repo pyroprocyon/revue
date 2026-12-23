@@ -6,7 +6,9 @@ export function useVisibleActions(action: RefObject<HTMLElement | null>, problem
     const card = action.current?.closest('section');
     if (!card) return;
     // Only one scroll can run, because a second smooth scroll cancels the first.
-    const room = window.innerHeight - Number.parseFloat(getComputedStyle(card).scrollMarginBottom || '0');
+    const pinnedAbove = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    const coveredBelow = Number.parseFloat(getComputedStyle(card).scrollMarginBottom) || 0;
+    const room = window.innerHeight - pinnedAbove - coveredBelow;
     const target = card.offsetHeight <= room ? card : action.current?.parentElement;
     target?.scrollIntoView?.({ block: 'nearest' });
   }, [action, problem]);

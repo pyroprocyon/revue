@@ -60,7 +60,7 @@ const APP_HELPERS =
 const SHARED_UI_HELPERS =
   /[\\/]src[\\/]shared[\\/]ui[\\/](?:BrandMark|buttonStyles|Disclosure|FocusRequestContext|IconButton|InlineConfirmation|InlineWarning|LayoutParts|openModalDialog|SearchField|SearchResultStatus|useActionFrame|useCloseWhenOutside|useFirstLoadNotice|useRepeatedTapGuard|useStillMounted)\.tsx?$/;
 const SHARED_UI_PATTERNS =
-  /[\\/]src[\\/]shared[\\/]ui[\\/](?:bulkSelectionStyles|CardDetailContent|CloseButton|ContentListRow|FocusKeepingButton|InlineRetryPanel|LoadProblemCard|MessageCard|NativeDialog|NavigationLink|SegmentedChoice)\.tsx?$/;
+  /[\\/]src[\\/]shared[\\/]ui[\\/](?:bulkSelectionStyles|CardDetailContent|CloseButton|ContentListRow|FocusKeepingButton|heartShape|InlineRetryPanel|LoadProblemCard|MessageCard|NativeDialog|NavigationLink|SegmentedChoice)\.tsx?$/;
 const KEYBOARD_UI =
   /[\\/]src[\\/]shared[\\/]ui[\\/](?:observeTouchPointer|textEntryField|useFocusWithoutPageScroll|useSoftwareKeyboard|useTouchFieldVisibility)\.ts$/;
 const STUDY_LAYOUT_PARTS = /[\\/]src[\\/]features[\\/]study[\\/]presentation[\\/]StudyCompletionPanel\.tsx$/;

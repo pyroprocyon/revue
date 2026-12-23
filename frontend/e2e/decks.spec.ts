@@ -5,6 +5,7 @@ import {
   expect,
   signOut,
   registrationHeaders,
+  openAccount,
   openSignup,
   skipRecoveryEmail,
   lowercaseOffsetBelowMiddle,
@@ -3144,12 +3145,11 @@ test('the Account daily allowance updates the deck pill and survives a reload', 
   await page.goto(`/library/decks/${id}`);
   await expect(page.getByText('10 new cards left today', { exact: true })).toBeVisible();
 
-  const account = page.getByRole('link', { name: 'Account', exact: true });
   const ten = page.getByRole('radio', { name: '10 per day' });
   const twenty = page.getByRole('radio', { name: '20 per day' });
   const save = page.getByRole('button', { name: 'Save', exact: true });
   const row = page.getByRole('button', { name: 'Daily new cards' });
-  await account.click();
+  await openAccount(page);
   await expect(row).toHaveAccessibleDescription('10 per day');
   await row.click();
   await expect(ten).toBeChecked();
@@ -3200,7 +3200,7 @@ test('the Account daily allowance updates the deck pill and survives a reload', 
   await page.getByRole('link', { name: 'Open Daily practice' }).click();
   await expect(page.getByText('20 new cards left today', { exact: true })).toBeVisible();
 
-  await account.click();
+  await openAccount(page);
   await page.reload();
   await expect(row).toHaveAccessibleDescription('20 per day');
   await row.click();
@@ -3359,7 +3359,7 @@ test('a learner creates a private deck, starts its first review from the deck an
   await page.reload();
   const celebration = page.getByRole('region', { name: 'Nice work today!' });
   await expect(celebration).toBeVisible();
-  await expect(page.getByText('1 day studied', { exact: true })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Recent study days' })).toContainText(', studied');
   await expect(celebration.locator('time')).toBeVisible();
 
   await page.getByRole('link', { name: 'Library', exact: true }).click();
@@ -4709,7 +4709,7 @@ test('sign-in returns to the requested private deck or new-deck form', async ({ 
   await page.getByRole('button', { name: 'Close new card editor', exact: true }).click();
   const deckPath = new URL(page.url()).pathname;
   for (const path of [deckPath, '/library/decks/new']) {
-    await page.getByRole('link', { name: 'Account', exact: true }).click();
+    await openAccount(page);
     await signOut(page);
     await expect(page).toHaveURL(/\/sign-in$/);
     await page.goto(path);

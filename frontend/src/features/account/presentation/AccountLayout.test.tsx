@@ -12,6 +12,7 @@ import { pendingLoginKey } from '../../../shared/cache/queryKeys';
 import { toast } from '../../../shared/ui/toast';
 import { AccountProvider } from './AccountProvider';
 import { AccountLayout } from './AccountLayout';
+import { YouLayout } from '../../../app/YouLayout';
 import { AccountPage } from './AccountPage';
 import { lastResetCodeRequest, noteResetCodeRequest } from './resetCodeRequest';
 
@@ -52,8 +53,11 @@ function setup(
           <Routes>
             <Route element={<AccountLayout />}>
               <Route path="/library" element={<h1>Library</h1>} />
+              <Route path="/you" element={<YouLayout />} />
               <Route path="/library/decks/:deckId" element={<h1>Biology quiz</h1>} />
-              <Route path="/account" element={draft ? <Draft /> : <AccountPage />} />
+              <Route path="/account" element={draft ? <Draft /> : <YouLayout />}>
+                {!draft && <Route index element={<AccountPage />} />}
+              </Route>
             </Route>
             <Route path="/sign-in" element={<h1>Sign in again</h1>} />
           </Routes>
@@ -469,7 +473,7 @@ describe('signed-in layout', () => {
 
     const pending = deferredProfile();
     setup(false, vi.fn().mockReturnValue(pending.promise), first.client);
-    const heading = screen.getByRole('heading', { name: 'Your account' });
+    const heading = screen.getByRole('heading', { name: 'You' });
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getByRole('button', { name: 'Sign out' }).closest('[inert]')).not.toBeNull();
     blurAsChromiumDoesInsideInertContent(heading);
@@ -607,6 +611,7 @@ describe('account settings', () => {
   it('says in the closed row that the daily limit could not load, and loads it again from the open row', async () => {
     const { gateway } = setup(false, undefined, undefined, '/library');
     vi.mocked(gateway.studySettings).mockRejectedValueOnce(new Error('offline'));
+    fireEvent.click(await screen.findByRole('link', { name: 'You' }));
     fireEvent.click(await screen.findByRole('link', { name: 'Account' }));
     fireEvent.click(await settingRow('Daily new cards', 'Couldn’t load'));
     const retry = screen.getByRole('button', { name: 'Try loading the limit again' });

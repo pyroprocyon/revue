@@ -21,6 +21,7 @@ import {
   type ExamDraft,
   type ExamOverview,
 } from '../application/exams';
+import { rememberExamCard } from './examCardMemory';
 import { examCard, ExamCountdown, ExamEntryRow, ExamFacts, hasStudyFacts, type ExamEntry } from './ExamCountdown';
 import type { ExamDialogsProps, ExamView } from './ExamDialogs';
 import { examEntryText } from './examPresentation';
@@ -183,6 +184,8 @@ export function TodayExams({
       <ExamCountdown {...facts} today={overview.today} nothingDueToday={nothingDue} onOpen={openList} />
     ));
   const entryRow = entry && !nearestExam && !pathShowsExam && <ExamEntryRow entry={entry} />;
+  const cardIsShown = Boolean(prompt || pauseQuestion || countdown || entryRow);
+  useEffect(() => rememberExamCard(username, cardIsShown), [username, cardIsShown]);
   return (
     <>
       {path && (

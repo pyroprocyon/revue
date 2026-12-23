@@ -23,7 +23,10 @@
   },
   "accountPages": {
     "today": "/today",
-    "published": "/published",
+    "published": "/published"
+  },
+  "youPages": {
+    "aces": "/you",
     "account": "/account"
   },
   "libraryPages": {

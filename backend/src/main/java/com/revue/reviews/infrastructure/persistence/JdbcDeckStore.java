@@ -60,11 +60,13 @@ public class JdbcDeckStore implements DeckStore {
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
     private final JdbcCardBrowser browser;
+    private final JdbcAceStore aces;
 
-    public JdbcDeckStore(JdbcTemplate jdbc, Clock clock) {
+    public JdbcDeckStore(JdbcTemplate jdbc, Clock clock, JdbcAceStore aces) {
         this.jdbc = jdbc;
         this.named = new NamedParameterJdbcTemplate(jdbc);
         this.browser = new JdbcCardBrowser(jdbc, clock);
+        this.aces = aces;
     }
 
     @Override
@@ -562,6 +564,7 @@ public class JdbcDeckStore implements DeckStore {
                 owner,
                 deletion.requestId());
             if (!ids.isEmpty()) {
+                aces.keepMilestones(owner);
                 deleteOwnedDecks(owner, selectionOf(owner, ids));
             }
         }
@@ -614,6 +617,7 @@ public class JdbcDeckStore implements DeckStore {
                 deletion.deckId(),
                 deletion.requestId());
             if (!ids.isEmpty()) {
+                aces.keepMilestones(deletion.owner());
                 deleteSelectedCards(deletion, ids);
             }
         }

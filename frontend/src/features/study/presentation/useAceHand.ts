@@ -1,0 +1,231 @@
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { handShape, placeCard, type HandShape } from './aceHandLayout';
+
+const DRAG_STARTS_AT_PX = 6;
+const LONGEST_FRAME_MS = 34;
+const SPRING_PER_MS = Math.sqrt(210) / 1000;
+const VELOCITY_WINDOW_MS = 100;
+/** A release faster than this, in cards per ms, brings in one more card. */
+const FLICK_SPEED = 0.0012;
+const FASTEST_RELEASE = 0.009;
+const PULL_PAST_THE_ENDS = 0.3;
+/** Under half a card, so the card at the end stays in front. */
+const LONGEST_PULL_PAST_THE_ENDS = 0.4;
+const WHEEL_STEP_PX = 50;
+const WHEEL_REST_MS = 180;
+const WHEEL_PAUSE_MS = 250;
+const CORNER_TEXT_ROOM_PX = 9;
+
+/** One step of a spring that settles on the target without swinging past it. */
+function springToward(target: number, position: number, velocity: number, elapsed: number) {
+  const distance = position - target;
+  const pull = velocity + SPRING_PER_MS * distance;
+  const decay = Math.exp(-SPRING_PER_MS * elapsed);
+  return {
+    position: target + (distance + pull * elapsed) * decay,
+    velocity: (velocity - SPRING_PER_MS * pull * elapsed) * decay,
+  };
+}
+
+type Hand = { show: (index: number) => void; stop: () => void };
+type Drag = { x: number; position: number; trail: { x: number; time: number }[] };
+
+/** Moves the cards outside React, because a drag changes them on every frame. */
+function startHand(shelf: HTMLElement, showInFront: (index: number) => void): Hand {
+  const hand = shelf.querySelector<HTMLElement>('.ace-hand')!;
+  const plank = shelf.querySelector<HTMLElement>('.ace-plank')!;
+  const cards = [...hand.querySelectorAll<HTMLElement>('.ace-card')].map((card) => {
+    const part = (name: string) => card.querySelector<HTMLElement>(`.ace-card-${name}`)!;
+    return {
+      card,
+      front: part('front'),
+      left: part('left'),
+      right: part('right'),
+      light: part('light'),
+      shade: part('shade'),
+    };
+  });
+  const last = cards.length - 1;
+  let shape: HandShape = handShape({ width: 0, height: 0 }, cards.length);
+  let cornersFit = true;
+  let position = last;
+  let target = last;
+  let velocity = 0;
+  let frame = 0;
+  let frameTime = 0;
+  let press: { id: number; x: number } | null = null;
+  let drag: Drag | null = null;
+  let draggedLast = false;
+  let wheelPixels = 0;
+  let wheelRestsUntil = 0;
+  let wheelTurnedAt = 0;
+
+  const place = () => {
+    cards.forEach(({ card, front, left, right, light, shade }, index) => {
+      const at = placeCard(shape, index, position);
+      const isBehind = Math.round(position) !== index;
+      const cornerText = cornersFit ? at.cornerText : 0;
+      card.style.transform = `translate(calc(-50% + ${at.x.toFixed(2)}px), ${(-at.lift).toFixed(2)}px) rotate(${at.turn.toFixed(3)}deg) scale(${at.scale.toFixed(4)})`;
+      card.style.opacity = at.opacity.toFixed(3);
+      card.style.visibility = at.opacity === 0 ? 'hidden' : '';
+      card.style.zIndex = String(last - Math.abs(Math.round(position) - index));
+      card.toggleAttribute('data-behind', isBehind);
+      front.style.opacity = at.frontText.toFixed(3);
+      left.style.opacity = String(at.offset < 0 ? cornerText : 0);
+      right.style.opacity = String(at.offset > 0 ? cornerText : 0);
+      light.style.transform = `translateX(${at.light.toFixed(2)}%)`;
+      shade.style.opacity = at.shade.toFixed(3);
+    });
+  };
+  const measure = () => {
+    const space = { width: hand.clientWidth, height: hand.clientHeight };
+    if (space.width === 0) return;
+    shape = handShape(space, cards.length);
+    plank.style.width = shape.shelfWidth === undefined ? '' : `${shape.shelfWidth}px`;
+    cornersFit = cards.every(({ left }) => left.offsetWidth + CORNER_TEXT_ROOM_PX <= shape.step);
+    place();
+  };
+  const move = (now: number) => {
+    frame = 0;
+    const elapsed = Math.max(0, Math.min(LONGEST_FRAME_MS, now - frameTime));
+    frameTime = now;
+    if (!drag) {
+      ({ position, velocity } = springToward(target, position, velocity, elapsed));
+      if (Math.abs(position - target) < 0.002 && Math.abs(velocity) < 0.0001) {
+        position = target;
+        velocity = 0;
+      } else {
+        frame = requestAnimationFrame(move);
+      }
+    }
+    place();
+  };
+  const nextFrame = () => {
+    if (frame) return;
+    frameTime = performance.now();
+    frame = requestAnimationFrame(move);
+  };
+  const show = (index: number) => {
+    target = Math.min(last, Math.max(0, index));
+    showInFront(target);
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      position = target;
+      velocity = 0;
+    }
+    nextFrame();
+  };
+
+  const pressHand = (event: PointerEvent) => {
+    if (event.button !== 0 || press) return;
+    press = { id: event.pointerId, x: event.clientX };
+    draggedLast = false;
+  };
+  const dragHand = (event: PointerEvent) => {
+    if (event.pointerId !== press?.id) return;
+    // A menu opened by the press can keep the release from this page.
+    if (event.buttons === 0) return release(event);
+    if (!drag) {
+      if (Math.abs(event.clientX - press.x) <= DRAG_STARTS_AT_PX) return;
+      hand.setPointerCapture(event.pointerId);
+      hand.dataset.dragging = '';
+      drag = { x: event.clientX, position, trail: [] };
+      draggedLast = true;
+    }
+    drag.trail.push({ x: event.clientX, time: event.timeStamp });
+    const pulled = drag.position - (event.clientX - drag.x) / dragPixelsPerCard();
+    const inside = Math.min(last, Math.max(0, pulled));
+    const past = (pulled - inside) * PULL_PAST_THE_ENDS;
+    position = inside + Math.min(LONGEST_PULL_PAST_THE_ENDS, Math.max(-LONGEST_PULL_PAST_THE_ENDS, past));
+    nextFrame();
+  };
+  const dragPixelsPerCard = () => Math.min(110, Math.max(64, shape.step * 1.35));
+  const release = (event: PointerEvent) => {
+    if (event.pointerId !== press?.id) return;
+    press = null;
+    if (!drag) return;
+    const { trail } = drag;
+    const end = trail.at(-1)!;
+    const start = trail.find(({ time }) => event.timeStamp - time <= VELOCITY_WINDOW_MS) ?? end;
+    const speed = (start.x - end.x) / dragPixelsPerCard() / Math.max(1, event.timeStamp - start.time);
+    drag = null;
+    delete hand.dataset.dragging;
+    velocity = Math.min(FASTEST_RELEASE, Math.max(-FASTEST_RELEASE, speed));
+    show(cardAfterRelease(speed));
+  };
+  const cardAfterRelease = (speed: number) => {
+    const nearest = Math.round(position);
+    if (Math.abs(speed) <= FLICK_SPEED) return nearest;
+    return speed > 0 ? Math.max(nearest, Math.floor(position) + 1) : Math.min(nearest, Math.ceil(position) - 1);
+  };
+  const pressCard = (event: MouseEvent) => {
+    if (draggedLast) {
+      draggedLast = false;
+      return;
+    }
+    const card = (event.target as Element).closest('.ace-card');
+    const index = cards.findIndex((each) => each.card === card);
+    if (index >= 0 && index !== target) show(index);
+  };
+  const pressKey = (event: KeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const index = { ArrowLeft: target - 1, ArrowRight: target + 1, Home: 0, End: last }[event.key];
+    if (index === undefined) return;
+    event.preventDefault();
+    show(index);
+  };
+  const turnWheel = (event: WheelEvent) => {
+    if (event.ctrlKey || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    if (event.timeStamp - wheelTurnedAt > WHEEL_PAUSE_MS) wheelPixels = 0;
+    wheelTurnedAt = event.timeStamp;
+    if (event.timeStamp < wheelRestsUntil) return;
+    wheelPixels += event.deltaX;
+    if (Math.abs(wheelPixels) < WHEEL_STEP_PX) return;
+    show(target + Math.sign(wheelPixels));
+    wheelPixels = 0;
+    wheelRestsUntil = event.timeStamp + WHEEL_REST_MS;
+  };
+
+  /** Safari selects the page's text during a mouse drag, and the next drag then moves that text instead of the cards. */
+  const keepText = (event: Event) => event.preventDefault();
+
+  measure();
+  const sizeChanges = new ResizeObserver(measure);
+  sizeChanges.observe(hand);
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  if (last > 0) {
+    hand.addEventListener('pointerdown', pressHand, { signal });
+    hand.addEventListener('pointermove', dragHand, { signal });
+    window.addEventListener('pointerup', release, { signal });
+    window.addEventListener('pointercancel', release, { signal });
+    hand.addEventListener('click', pressCard, { signal });
+    shelf.addEventListener('selectstart', keepText, { signal });
+    shelf.addEventListener('dragstart', keepText, { signal });
+    shelf.addEventListener('keydown', pressKey, { signal });
+    shelf.addEventListener('wheel', turnWheel, { passive: false, signal });
+  }
+  return {
+    show,
+    stop() {
+      listeners.abort();
+      sizeChanges.disconnect();
+      cancelAnimationFrame(frame);
+    },
+  };
+}
+
+/** `count` is the number of cards. The newest starts in front. */
+export function useAceHand(count: number) {
+  const shelfRef = useRef<HTMLElement>(null);
+  const handRef = useRef<Hand>(null);
+  const [front, setFront] = useState({ index: count - 1, moved: false });
+  useLayoutEffect(() => {
+    if (!shelfRef.current) return;
+    const hand = startHand(shelfRef.current, (index) => setFront({ index, moved: true }));
+    handRef.current = hand;
+    return () => hand.stop();
+  }, [count]);
+  const show = useCallback((index: number) => handRef.current?.show(index), []);
+  return { shelfRef, front, show };
+}

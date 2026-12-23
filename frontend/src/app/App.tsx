@@ -39,6 +39,7 @@ import { WorkspacePage } from '../shared/ui/WorkspacePage';
 import {
   browserRoutes,
   TODAY_PATH,
+  ACES_PATH,
   REVIEW_TOPIC_ROUTE,
   START_TOPIC_ROUTE,
   PRACTICE_ROUTE,
@@ -57,9 +58,13 @@ import {
   RECOVERY_EMAIL_HASH,
 } from '../shared/navigation/paths';
 import { mountBrowserPages } from './browserPages';
+import { YouLayout } from './YouLayout';
 
 const { Page: PublicRoutes } = deferredPage(() => import('./PublicRoutes').then(({ PublicRoutes }) => PublicRoutes));
 
+const { Page: AcesPage, preload: loadAcesPage } = deferredPage(() =>
+  import('../features/study/presentation/AcesPage').then(({ AcesPage }) => AcesPage),
+);
 const { Page: AccountPage, preload: loadAccountPage } = deferredPage(() =>
   import('../features/account/presentation/AccountPage').then(({ AccountPage }) => AccountPage),
 );
@@ -90,6 +95,7 @@ const workspacePages = [
   [PASTE_CARDS_ROUTE, loadPasteCardsPage],
   [RECENTLY_DELETED_PATH, loadRecentlyDeletedPage],
   [TODAY_PATH, loadTodayOverview],
+  [ACES_PATH, loadAcesPage],
   [REVIEW_TOPIC_ROUTE, loadReviewPage],
   [START_TOPIC_ROUTE, loadReviewPage],
   [PRACTICE_ROUTE, loadPracticePage],
@@ -149,12 +155,10 @@ export function App() {
                           <PublishedPage />
                         </DeferredWorkspacePage>
                       ),
-                      account: (
-                        <DeferredWorkspacePage title="Your account" className="settings-page">
-                          <AccountPage />
-                        </DeferredWorkspacePage>
-                      ),
                     })}
+                    <Route element={<YouLayout />}>
+                      {mountBrowserPages(browserRoutes.youPages, { aces: <AcesPage />, account: <AccountPage /> })}
+                    </Route>
                     <Route element={<LibraryBrowsingLayout />}>
                       <Route element={<UnsavedDeckChanges />}>
                         {mountBrowserPages(browserRoutes.libraryPages, {
@@ -287,15 +291,11 @@ function DeferredPractice() {
   return createElement(loaded.component, { gateway });
 }
 
-function DeferredWorkspacePage({
-  title,
-  className,
-  children,
-}: Readonly<{ title: string; className?: string; children: ReactNode }>) {
+function DeferredWorkspacePage({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
   return (
     <Suspense
       fallback={
-        <WorkspacePage title={title} className={className} focusHeading={false}>
+        <WorkspacePage title={title} focusHeading={false}>
           <WhenSlow>
             <LoadingStatus>Loading this page…</LoadingStatus>
           </WhenSlow>

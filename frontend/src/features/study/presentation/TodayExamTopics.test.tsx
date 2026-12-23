@@ -210,7 +210,7 @@ describe('an exam’s topics on Today', () => {
       renderApp('/today');
 
       const upNext = within(await screen.findByRole('region', { name: 'Up next' }));
-      expect(upNext.getByText('10 new cards ·')).toBeDefined();
+      expect(upNext.getByText('10 new cards')).toBeDefined();
       expect(upNext.queryByText('For Biology midterm')).toBeNull();
       expect(upNext.getByText('For tomorrow’s exam').className).toContain('invisible');
     });

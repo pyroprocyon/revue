@@ -1,6 +1,7 @@
 import { matchPath } from 'react-router';
 import {
   ACCOUNT_PATH,
+  ACES_PATH,
   DECK_ROUTE,
   LIBRARY_PATH,
   NEW_DECK_PATH,
@@ -23,6 +24,7 @@ const PRIVATE_RETURN_PATHS: ReadonlySet<string> = new Set([
   NEW_DECK_PATH,
   PUBLISHED_PATH,
   TODAY_PATH,
+  ACES_PATH,
   REVIEW_PATH,
   ACCOUNT_PATH,
 ]);

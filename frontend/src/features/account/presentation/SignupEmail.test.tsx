@@ -236,7 +236,7 @@ describe('when no code can be sent', () => {
     await sendCode();
     await expectAt(app, '/account');
     expect(await screen.findByText('We can’t send emails right now')).toBeDefined();
-    expect(screen.getByText('You can add your email in Account later.')).toBeDefined();
+    expect(screen.getByText('You can add your email later in You, then Account.')).toBeDefined();
   });
 
   it.each(['/problems/too-many-codes', '/problems/email-limit-reached'])(
@@ -248,7 +248,7 @@ describe('when no code can be sent', () => {
       await sendCode();
       await expectAt(app, '/account');
       expect(await screen.findByText('No more codes today')).toBeDefined();
-      expect(screen.getByText('Add your email in Account after 8:00 AM tomorrow.')).toBeDefined();
+      expect(screen.getByText('After 8:00 AM tomorrow, add your email in You, then Account.')).toBeDefined();
     },
   );
 

@@ -1,6 +1,15 @@
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect, signOut, openSignup, skipRecoveryEmail, lowercaseOffsetBelowMiddle, PASSWORD } from './fixtures';
+import {
+  test,
+  expect,
+  signOut,
+  openAccount,
+  openSignup,
+  skipRecoveryEmail,
+  lowercaseOffsetBelowMiddle,
+  PASSWORD,
+} from './fixtures';
 
 const savedSetsPath = (url: URL) => url.pathname === '/api/v1/me/saved-sets';
 
@@ -12,7 +21,7 @@ async function register(page: Page, signupUrl: string) {
   await page.getByRole('button', { name: 'Create account' }).click();
   await skipRecoveryEmail(page);
   await expect(page).toHaveURL(/\/today$/);
-  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  await openAccount(page);
   await expect(page.getByText(username, { exact: true })).toBeVisible();
   return username;
 }
@@ -762,7 +771,7 @@ test('removal refreshes Library, supports resaving, and recovers a lost response
   await expect(page.getByRole('heading', { name: 'Library', level: 1 })).toBeFocused();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Saved reviewers', exact: true })).toHaveCount(0);
-  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  await openAccount(page);
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'How it works', exact: true })).toHaveCount(0);
   await page.goto('/sets/published-test-set');
@@ -933,7 +942,7 @@ test('explicit save survives sign-in return, duplicate save, reload and another 
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Saved reviewers', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Create a deck', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  await openAccount(page);
   await signOut(page);
   await expect(page).toHaveURL(/\/sign-in$/);
   await page.goto('/sets/published-test-set');
@@ -1146,7 +1155,7 @@ test('the collection switch opens Saved by keyboard and keeps its count beside t
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({ path: info.outputPath(`library-${label}.png`), fullPage: true });
-    for (const label of ['Library', 'Account']) {
+    for (const label of ['Library', 'You']) {
       const link = page.getByRole('link', { name: label, exact: true });
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(48);
       const colors = await link.evaluate((element) => {
@@ -1211,20 +1220,20 @@ test('Library lists refresh at 30 seconds or after a browser return', async ({ p
   });
   const tabs = page.getByRole('navigation', { name: 'Your workspace' });
   const library = tabs.getByRole('link', { name: 'Library' });
-  const account = tabs.getByRole('link', { name: 'Account' });
+  const you = tabs.getByRole('link', { name: 'You' });
   const loadedAt = (await page.evaluate(() => Date.now())) + 1_000;
   await page.clock.setFixedTime(new Date(loadedAt));
   const savedSets = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/me/saved-sets');
   await library.click();
   await (await savedSets).finished();
   await expect(page.getByRole('link', { name: 'Create a deck' })).toBeVisible();
-  await account.click();
+  await you.click();
   await page.clock.setFixedTime(new Date(loadedAt + 29_999));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await library.click();
   await expect(page.getByRole('link', { name: 'Create a deck' })).toBeVisible();
   expect(reads.sort()).toEqual(['/api/v1/decks', '/api/v1/me/saved-sets']);
-  await account.click();
+  await you.click();
   await page.clock.setFixedTime(new Date(loadedAt + 30_000));
   const [decksAtExpiry, setsAtExpiry] = await Promise.all([
     page.waitForResponse('**/api/v1/decks'),
@@ -1233,7 +1242,7 @@ test('Library lists refresh at 30 seconds or after a browser return', async ({ p
   ]);
   await Promise.all([decksAtExpiry.finished(), setsAtExpiry.finished()]);
   expect(reads).toHaveLength(4);
-  await account.click();
+  await you.click();
   await page.evaluate(() => {
     window.dispatchEvent(new Event('blur'));
     window.dispatchEvent(new Event('focus'));
@@ -1607,12 +1616,13 @@ test('tabs and buttons move with a small bounce, and only fade with reduced moti
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const [tab, fade] of [
     ['Library', 'tab-fade-2'],
-    ['Account', 'tab-fade-4'],
+    ['You', 'tab-fade-4'],
   ]) {
     const motion = await pillMotion(tab);
     expect(motion.name).toBe(fade);
     expect(motion.peak).toBe(await pillOffset());
   }
+  await openAccount(page);
   const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
   await signOut.hover();
   await page.mouse.down();
