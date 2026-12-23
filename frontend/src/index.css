@@ -2,6 +2,7 @@
 @import './theme.css';
 @import './loading.css';
 @import './shared/ui/surface-finishes.css';
+@import './shared/ui/backdrop-rings.css';
 @import './shared/ui/public-page.css';
 
 /* Class names in tests are samples, so they stay out of the app's style sheet. */
@@ -3252,6 +3253,14 @@
   > b {
     @apply text-body font-bold;
     color: var(--color-ink);
+  }
+}
+/* A bright ring sits behind this line here, where its usual color measured 3.5:1. */
+@media (width >= 40rem) and (height < 38.75rem) {
+  .today-path-exam-text {
+    @variant dark {
+      color: var(--oc-white);
+    }
   }
 }
 @media (width < 23rem) {
