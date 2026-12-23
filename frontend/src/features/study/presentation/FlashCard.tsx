@@ -51,8 +51,9 @@ const sideText =
 const LONG_ANSWER_LENGTH = 60;
 const compactLongAnswer = `${sideText} short-phone:text-section`;
 const REVEALED_CARD_GAP = 20;
+const MINIMUM_CARD_GAP = 12;
 const MINIMUM_GAP_FOR_EXPANSION = 40;
-const FITTED_ANSWER_SIZE = '--review-fitted-answer-size';
+const FITTED_TEXT_SIZE = '--review-fitted-text-size';
 const FITTED_CARD_HEIGHT = '--review-fitted-card-height';
 type AnswerSize = { rem: number; maxLines: number };
 
@@ -62,6 +63,7 @@ function spaceTaken(block: Element | null) {
   return block.getBoundingClientRect().height + Number.parseFloat(marginBlockStart) + Number.parseFloat(marginBlockEnd);
 }
 
+const SMALLER_TEXT_SIZES = ['1.5rem', '1.25rem', '1.125rem'];
 const REFERENCE_TYPE_SIZES = [
   { rem: 1.75, maxLines: 3 },
   { rem: 1.5, maxLines: 8 },
@@ -88,7 +90,7 @@ const isParagraph = (text: string) => text.trim().length > PARAGRAPH_LENGTH;
 
 function sideTextStyle(text: string, referenceOnly: boolean) {
   if (isParagraph(text)) return paragraphText;
-  if (!referenceOnly) return sideText;
+  if (!referenceOnly) return `review-question-text ${sideText}`;
   const style = text.trim().length > LONG_ANSWER_LENGTH ? compactLongAnswer : sideText;
   return `review-reference-text ${style}`;
 }
@@ -132,24 +134,56 @@ function keepSideTextInView(heading: HTMLElement | null) {
 
 function fitAnswerText(answer: HTMLElement, sizes: AnswerSize[], fitsHeight: (rem: number) => boolean) {
   for (const { rem, maxLines } of sizes) {
-    answer.style.setProperty(FITTED_ANSWER_SIZE, `${rem}rem`);
+    answer.style.setProperty(FITTED_TEXT_SIZE, `${rem}rem`);
     const linesFit =
       maxLines === Infinity ||
       answer.offsetHeight <= maxLines * Number.parseFloat(getComputedStyle(answer).lineHeight) + 1;
     if (linesFit && fitsHeight(rem)) return rem;
   }
-  answer.style.removeProperty(FITTED_ANSWER_SIZE);
+  answer.style.removeProperty(FITTED_TEXT_SIZE);
   return undefined;
 }
 
-function fitComparison(reading: HTMLElement, reference: HTMLElement, response: HTMLElement, wide: boolean) {
+// A tall card stretches the Trial past the screen, but only until the tap.
+function heightPastScreen(frame: HTMLElement) {
+  const layout = frame.closest<HTMLElement>('.study-layout');
+  return layout ? layout.offsetHeight - Number.parseFloat(getComputedStyle(layout).minHeight) : 0;
+}
+
+function fitSideText(text: HTMLElement, availableHeight: number) {
+  text.style.removeProperty(FITTED_TEXT_SIZE);
+  if (availableHeight === 0) return;
+  const face = text.closest('.review-face')!;
+  const heightOf = (part: string) => face.querySelector<HTMLElement>(part)?.offsetHeight ?? 0;
+  // The rows above and below the text are equally tall, so the text stays centered.
+  const rowsHeight = 2 * Math.max(heightOf('.review-strip'), heightOf('.review-credit'));
+  for (const size of SMALLER_TEXT_SIZES) {
+    if (rowsHeight + heightOf('.review-reading') <= availableHeight - MINIMUM_CARD_GAP) return;
+    text.style.setProperty(FITTED_TEXT_SIZE, size);
+  }
+}
+
+function fitSavedAnswer(frame: HTMLElement, availableHeight: number) {
+  const answer = frame.querySelector<HTMLElement>('.review-reference-text');
+  if (!answer) return;
+  const fitsFrame = () => frame.offsetHeight <= availableHeight - REVEALED_CARD_GAP;
+  const fits = availableHeight > 0 && fitAnswerText(answer, REFERENCE_TYPE_SIZES, fitsFrame) !== undefined;
+  if (!fits) fitSideText(answer, availableHeight);
+}
+
+function fitComparison(frame: HTMLElement) {
+  const reference = frame.querySelector<HTMLElement>('.review-comparison-reference');
+  const response = frame.querySelector<HTMLElement>('.review-comparison-response');
+  const reading = response?.closest<HTMLElement>('.review-reading');
+  if (!reference || !response || !reading) return;
+  const wide = window.matchMedia?.('(min-width: 40rem)').matches;
   const referenceSizes = wide ? WIDE_REFERENCE_TYPE_SIZES : REFERENCE_TYPE_SIZES;
   const responseSizes = wide ? WIDE_RESPONSE_TYPE_SIZES : RESPONSE_TYPE_SIZES;
   const fitsReadingArea = () => reading.scrollHeight <= reading.clientHeight;
-  response.style.setProperty(FITTED_ANSWER_SIZE, `${responseSizes.at(-1)!.rem}rem`);
+  response.style.setProperty(FITTED_TEXT_SIZE, `${responseSizes.at(-1)!.rem}rem`);
   const referenceSize = fitAnswerText(reference, referenceSizes, fitsReadingArea);
   if (referenceSize === undefined) {
-    response.style.removeProperty(FITTED_ANSWER_SIZE);
+    response.style.removeProperty(FITTED_TEXT_SIZE);
     return;
   }
   fitAnswerText(response, responseSizes, (size) => size < referenceSize && fitsReadingArea());
@@ -289,9 +323,10 @@ export function FlashCard({
   const frameRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
   const trialRatingsShown = answerShown && !savedReview;
+  const savedAnswerShown = answerShown && savedReview;
   useActionFrame(dockRef, !trialRatingsShown);
   const ratingMeasureRef = useRef<HTMLDivElement>(null);
-  const referenceFrameSize = useRef({ width: 0, viewportHeight: 0, height: 0 });
+  const referenceFrameSize = useRef({ width: 0, viewportHeight: 0, ratingsHeight: 0, height: 0 });
   const questionControlsSpace = useRef(0);
   const revealStart = useRef<{ actions: DOMRect; dock: DOMRect } | null>(null);
   const fadingRevealRef = useRef<HTMLDivElement>(null);
@@ -321,50 +356,48 @@ export function FlashCard({
     const ratingMeasure = ratingMeasureRef.current;
     if (!frame || !content || !review || !ratingMeasure) return;
     const editor = content.querySelector<HTMLDetailsElement>('.review-card-controls > details');
+    const fittedTexts = savedReview ? '.review-question-text' : '.review-question-text, .review-reference-text';
 
     const fit = () => {
       if (editor?.open) return;
+      const width = frame.clientWidth;
+      const viewportHeight = window.innerHeight;
       const ratingsHeight = ratingMeasure.getBoundingClientRect().height;
+      const previous = referenceFrameSize.current;
+      const resized =
+        width !== previous.width ||
+        viewportHeight !== previous.viewportHeight ||
+        ratingsHeight !== previous.ratingsHeight;
       const { paddingBlockStart, paddingBlockEnd } = getComputedStyle(content);
       const topPadding = Number.parseFloat(paddingBlockStart);
       // Focus practice's controls after reveal are shorter than Write an answer plus Show answer, so the card leaves
       // room for the taller of the two. It keeps that room after reveal, so the card doesn't resize.
-      if (!answerShown) {
+      if (savedReview && !savedAnswerShown) {
         questionControlsSpace.current =
           spaceTaken(content.querySelector('.review-card-controls')) +
           Number.parseFloat(paddingBlockEnd) +
           spaceTaken(dockRef.current);
       }
       const controlsHeight = Math.max(ratingsHeight, questionControlsSpace.current - REVEALED_CARD_GAP);
-      const availableHeight = ratingsHeight ? review.clientHeight - topPadding - controlsHeight : 0;
+      const roomHeight = review.clientHeight - (savedReview ? 0 : heightPastScreen(frame));
+      const availableHeight = ratingsHeight ? roomHeight - topPadding - controlsHeight : 0;
       const maximumHeight = availableHeight - REVEALED_CARD_GAP;
-      const width = frame.clientWidth;
-      const viewportHeight = window.innerHeight;
-      if (
-        !learnerAnswer ||
-        width !== referenceFrameSize.current.width ||
-        viewportHeight !== referenceFrameSize.current.viewportHeight
-      ) {
+      if (!savedAnswerShown || resized) {
+        for (const text of frame.querySelectorAll<HTMLElement>(fittedTexts)) fitSideText(text, availableHeight);
+      }
+      if (!savedReview) return;
+      if (!learnerAnswer || resized) {
         frame.style.removeProperty(FITTED_CARD_HEIGHT);
-        const reference = frame.querySelector<HTMLElement>('.review-reference-text');
-        if (reference) {
-          reference.style.removeProperty(FITTED_ANSWER_SIZE);
-          if (ratingsHeight) {
-            fitAnswerText(reference, REFERENCE_TYPE_SIZES, () => frame.offsetHeight <= maximumHeight);
-          }
-        }
-        referenceFrameSize.current = { width, viewportHeight, height: frame.getBoundingClientRect().height };
+        fitSavedAnswer(frame, availableHeight);
+        const { height } = frame.getBoundingClientRect();
+        referenceFrameSize.current = { width, viewportHeight, ratingsHeight, height };
       }
 
       const naturalHeight = referenceFrameSize.current.height;
       const height = availableHeight - naturalHeight > MINIMUM_GAP_FOR_EXPANSION ? maximumHeight : naturalHeight;
       frame.style.setProperty(FITTED_CARD_HEIGHT, `${height}px`);
 
-      const response = frame.querySelector<HTMLElement>('.review-comparison-response');
-      const reading = response?.closest<HTMLElement>('.review-reading');
-      const reference = answerRef.current;
-      const wide = window.matchMedia?.('(min-width: 40rem)').matches;
-      if (response && reading && reference) fitComparison(reading, reference, response, wide);
+      fitComparison(frame);
     };
     fit();
     const resize = new ResizeObserver(fit);
@@ -379,7 +412,7 @@ export function FlashCard({
       editor?.removeEventListener('toggle', fit);
       document.fonts?.removeEventListener('loadingdone', fit);
     };
-  }, [answerShown, learnerAnswer]);
+  }, [savedAnswerShown, learnerAnswer, savedReview]);
 
   useLayoutEffect(() => {
     const turningCard = frameRef.current?.firstElementChild;
@@ -440,12 +473,10 @@ export function FlashCard({
   );
 
   return (
-    <div className={`active-review-card flex flex-1 flex-col ${savedReview ? 'saved-review-card relative' : ''}`}>
-      {savedReview && (
-        <div ref={ratingMeasureRef} className="review-rating-measure" aria-hidden="true" inert>
-          {measuredControls}
-        </div>
-      )}
+    <div className={`active-review-card relative flex flex-1 flex-col ${savedReview ? 'saved-review-card' : ''}`}>
+      <div ref={ratingMeasureRef} className="review-rating-measure" aria-hidden="true" inert>
+        {measuredControls}
+      </div>
       <div className="review-card-content screen-enter">
         <div ref={frameRef} className="review-card-frame">
           {/* No perspective, so the turn draws flat: the card narrows to its edge and widens back in place.

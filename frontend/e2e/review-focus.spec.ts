@@ -996,6 +996,68 @@ test('phones fit reference-only answers above the ratings and tablets keep the f
   }
 });
 
+test('long saved cards shrink their text on a small phone to stay above the ratings', async ({ page }) => {
+  const shared = {
+    id: '23',
+    explanation: 'A short explanation.',
+    memoryHook: null,
+    source: null,
+    setTitle: 'Commute',
+    publisherName: null,
+    contentVersion: 1,
+    version: 0,
+  };
+  const longQuestion = {
+    ...shared,
+    question:
+      'You leave home at 7:15 AM, the bus ride takes 45 minutes, and the walk from the corner takes 10 more. When do you arrive if traffic adds 15?',
+    answer: '8:25 AM',
+  };
+  const longestAnswer = {
+    ...shared,
+    question: 'How is a strait different from an isthmus?',
+    answer: maxGeographyAnswer,
+  };
+  let card = longQuestion;
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'phone_learner' } }));
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      json: { totalCards: 1, availableCards: 1, dueCards: 1, newCards: 0, nextReviewDate: null, cards: [card] },
+    }),
+  );
+  for (const example of [
+    { card: longQuestion, width: 320, height: 568, questionSize: '20px', answerSize: '28px' },
+    { card: longestAnswer, width: 320, height: 568, questionSize: '28px', answerSize: '18px' },
+    { card: longQuestion, width: 390, height: 763, questionSize: '28px', answerSize: '28px' },
+  ]) {
+    card = example.card;
+    await page.setViewportSize({ width: example.width, height: example.height });
+    await page.goto('/review/set-1');
+    const question = page.getByRole('heading', { name: card.question, exact: true });
+    await expect(question).toHaveCSS('font-size', example.questionSize);
+    await page.getByRole('button', { name: 'Show answer' }).click();
+    await expect(page.getByRole('heading', { name: card.answer, exact: true })).toHaveCSS(
+      'font-size',
+      example.answerSize,
+    );
+    await expect(page.getByRole('button', { name: 'Card details' })).toBeInViewport({ ratio: 1 });
+    const frame = (await page.locator('.review-card-frame').boundingBox())!;
+    const ratings = (await page.locator('.review-dock').boundingBox())!;
+    expect(frame.y + frame.height).toBeLessThan(ratings.y);
+  }
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(page.locator('.review-front h2')).toHaveCSS('font-size', '20px');
+  // WebKit can report the new size before the phone layout is back. This suite runs in Chromium, so the test does it.
+  const hiddenRatings = page.locator('.review-rating-measure');
+  await hiddenRatings.evaluate((element) => (element.style.display = 'none'));
+  await page.setViewportSize({ width: 320, height: 564 });
+  await expect(page.locator('.review-front h2')).toHaveCSS('font-size', '28px');
+  await hiddenRatings.evaluate((element) => (element.style.display = ''));
+  await expect(page.locator('.review-front h2')).toHaveCSS('font-size', '20px');
+});
+
 test('worst-case cards keep ratings reachable, read as paragraphs and open at their start', async ({ page }, info) => {
   const sentence = 'Water moves across the membrane toward the side with more dissolved particles. ';
   const shared = {

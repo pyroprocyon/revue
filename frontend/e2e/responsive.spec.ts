@@ -1565,6 +1565,59 @@ test('the trial rating dock never covers the card when the page scrolls at the t
   expect(gap).toBeGreaterThan(0);
 });
 
+async function openTrialWithFirstCard(page: Page, question: string, answer: string) {
+  await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards', async (route) => {
+    const response = await route.fetch();
+    const trial = await response.json();
+    Object.assign(trial.cards[0], { question, answer });
+    await route.fulfill({ response, json: trial });
+  });
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
+  await expect(page.getByRole('heading', { name: question, exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+}
+
+test('a long trial card shrinks its text on a small phone to stay above the ratings', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 763 });
+  await openTrialWithFirstCard(
+    page,
+    'Umalis ka ng 7:15 AM, 45 minutes yung byahe, at may 10 minutes na lakad pa mula sa kanto. Anong oras ka makakarating kung may 15 minutes na traffic?',
+    'Mga 8:25 AM. I-add mo yung 45 minutes na byahe, 10 minutes na lakad, at 15 minutes na traffic sa 7:15, kaya 70 minutes lahat.',
+  );
+  const question = page.locator('.review-front h2');
+  await expect(question).toHaveCSS('font-size', '28px');
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(question).toHaveCSS('font-size', '20px');
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect(question).toHaveCSS('font-size', '28px');
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(question).toHaveCSS('font-size', '20px');
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  await expect(page.getByRole('button', { name: 'Card details' })).toBeInViewport({ ratio: 1 });
+  const card = (await page.locator('.review-card-frame').boundingBox())!;
+  const ratings = (await page.locator('.review-dock').boundingBox())!;
+  expect(card.y + card.height).toBeLessThan(ratings.y);
+});
+
+test('a trial answer keeps its size at the tap when the question is too long to fit', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openTrialWithFirstCard(
+    page,
+    'Ano ang tamang sagot? '.repeat(22).trim(),
+    'Isang mahabang sagot. '.repeat(8).trim(),
+  );
+  const answer = page.locator('.review-back .review-reading h2');
+  await expect(answer).toHaveCSS('font-size', '18px');
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  await expect(page.locator('.review-dock-after-reveal')).toBeVisible();
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await expect(answer).toHaveCSS('font-size', '18px');
+});
+
 const touchPhone = test.extend({ hasTouch: true, isMobile: true });
 
 touchPhone('a repeated trial reveal tap cannot rate before the answer face appears', async ({ page }) => {
