@@ -1431,8 +1431,9 @@ test('the answer face is rastered before the card turns edge-on', async ({ page,
 for (const [width, height] of [
   [320, 568],
   [375, 667],
+  [744, 1133],
 ] as const) {
-  test(`revealing a phone trial slides the rating dock up at its full size, without a jump, at ${width}px`, async ({
+  test(`revealing a trial slides the rating dock up at its full size, without a jump, at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -1530,33 +1531,38 @@ for (const [width, height] of [
     expect(middleTop).toBeLessThan(startTop);
     expect(middleTop).toBeGreaterThan(endTop);
     expect(Math.max(...frames.heights) - Math.min(...frames.heights)).toBeLessThan(1);
-    expect(frames.bottomShift).toBeLessThan(1);
-    expect(frames.gapAbove, 'the card is cut off above the dock').toBeLessThan(9);
+    if (width < 640) {
+      expect(frames.bottomShift).toBeLessThan(1);
+      expect(frames.gapAbove, 'the card is cut off above the dock').toBeLessThan(9);
+    }
     expect(frames.pageOverflow).toBe(0);
     expect(frames.showAnswerShift).toBeLessThan(1);
     expect(frames.minimumClearance).toBeGreaterThanOrEqual(0);
   });
 }
 
-test('revealing a wide trial grows the rating dock down from a fixed top', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+test('the trial rating dock never covers the card when the page scrolls at the tap', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/sets/watawat-at-lupang-hinirang/try');
   const show = page.getByRole('button', { name: 'Show answer' });
-  const showAnswerHeight = (await show.boundingBox())!.height;
-  await show.press('Enter');
-  const [start, end] = await page.locator('.review-dock').evaluate((dock) => {
-    const [growth] = dock.getAnimations();
-    growth.pause();
-    return [0, 1].map((fraction) => {
-      growth.currentTime = Number(growth.effect!.getTiming().duration) * fraction;
-      const { top, height } = dock.getBoundingClientRect();
-      return { top, height };
-    });
+  await expect(show).toBeVisible();
+
+  const gap = await show.evaluate(async (button: HTMLButtonElement) => {
+    const dock = document.querySelector('.review-dock')!;
+    scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+    // WebKit scrolls the page up by itself during this tap. This suite runs in Chromium, so the test does it.
+    dock.addEventListener('click', () => scrollTo({ top: 58, behavior: 'instant' }), { once: true });
+    button.click();
+    await new Promise(requestAnimationFrame);
+    for (const animation of document.getAnimations()) {
+      animation.pause();
+      animation.currentTime = 0;
+    }
+    const card = document.querySelector('.review-card-frame')!;
+    return dock.getBoundingClientRect().top - card.getBoundingClientRect().bottom;
   });
-  expect(start.height).toBeCloseTo(showAnswerHeight, 0);
-  expect(end.height).toBeGreaterThan(start.height);
-  expect(end.top).toBeCloseTo(start.top, 0);
+  expect(gap).toBeGreaterThan(0);
 });
 
 const touchPhone = test.extend({ hasTouch: true, isMobile: true });

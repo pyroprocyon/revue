@@ -164,26 +164,21 @@ function cardTurnTiming(turningCard: Element): KeyframeAnimationOptions {
   return { duration: Number.parseFloat(turn.transitionDuration) * 1000, easing: turn.transitionTimingFunction };
 }
 
-function growDock(dock: HTMLElement, start: DOMRect, timing: KeyframeAnimationOptions) {
+function slideDock(dock: HTMLElement, start: DOMRect, timing: KeyframeAnimationOptions) {
   const settled = dock.getBoundingClientRect();
-  const growth = settled.height - start.height;
-  if (settled.height === 0 || growth === 0) return null;
+  const rise = start.top - settled.top;
+  // Safari's engine can scroll a short page while the controls change, before this runs. The old top is then above the
+  // new one, and sliding down from there would cover the card.
+  if (settled.height === 0 || rise <= 0) return null;
+  // The dock slides at its full size. Growing its height laid out and repainted the ratings on every frame, which made
+  // frames late at 4× CPU.
+  const slide = dock.animate([{ translate: `0 ${rise}px` }, { translate: '0 0' }], timing);
   const bottomStays = Math.abs(settled.bottom - start.bottom) < 1;
-  if (bottomStays) {
-    // On a phone the dock sits at the bottom of the screen, so it can slide up from below at its full size. Growing its
-    // height there laid out and repainted the ratings on every frame, which made frames late at 4× CPU.
-    dock.animate([{ translate: `0 ${growth}px` }, { translate: '0 0' }], timing);
-    // The card keeps the space it had until the dock covers it. Otherwise a tall card is cut off at the tap.
-    const marginBlockStart = `${Number.parseFloat(getComputedStyle(dock).marginTop) - growth}px`;
-    return dock.animate([{ marginBlockStart }, { marginBlockStart }], timing);
-  }
-  return dock.animate(
-    [
-      { blockSize: `${start.height}px`, overflow: 'clip' },
-      { blockSize: `${settled.height}px`, overflow: 'clip' },
-    ],
-    timing,
-  );
+  if (!bottomStays) return slide;
+  // On a phone the dock takes its space from the card. The card keeps that space until the dock covers it, because
+  // otherwise a tall card is cut off at the tap.
+  const marginBlockStart = `${Number.parseFloat(getComputedStyle(dock).marginTop) - rise}px`;
+  return dock.animate([{ marginBlockStart }, { marginBlockStart }], timing);
 }
 
 function holdInPlace(element: HTMLElement, place: DOMRect, settledTop: number, timing: KeyframeAnimationOptions) {
@@ -404,10 +399,10 @@ export function FlashCard({
 
     const timing = cardTurnTiming(turningCard);
     const settledTop = fadingReveal.getBoundingClientRect().top;
-    const resize = trialRatingsShown ? growDock(dock, start.dock, timing) : null;
+    const slide = trialRatingsShown ? slideDock(dock, start.dock, timing) : null;
     const hold = holdInPlace(fadingReveal, start.actions, settledTop, timing);
-    if (resize) {
-      resize.onfinish = () => {
+    if (slide) {
+      slide.onfinish = () => {
         const focused = document.activeElement;
         if (focused === answerRef.current) {
           keepSideTextInView(answerRef.current);
@@ -422,7 +417,7 @@ export function FlashCard({
     }
     return () => {
       hold.cancel();
-      if (resize) resize.onfinish = null;
+      if (slide) slide.onfinish = null;
       for (const animation of dock.getAnimations()) animation.cancel();
     };
   }, [answerShown, trialRatingsShown]);
