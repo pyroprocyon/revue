@@ -164,13 +164,23 @@ function cardTurnTiming(turningCard: Element): KeyframeAnimationOptions {
   return { duration: Number.parseFloat(turn.transitionDuration) * 1000, easing: turn.transitionTimingFunction };
 }
 
-function growDock(dock: HTMLElement, startHeight: number, timing: KeyframeAnimationOptions) {
-  const settledHeight = dock.getBoundingClientRect().height;
-  if (settledHeight === 0 || settledHeight === startHeight) return null;
+function growDock(dock: HTMLElement, start: DOMRect, timing: KeyframeAnimationOptions) {
+  const settled = dock.getBoundingClientRect();
+  const growth = settled.height - start.height;
+  if (settled.height === 0 || growth === 0) return null;
+  const bottomStays = Math.abs(settled.bottom - start.bottom) < 1;
+  if (bottomStays) {
+    // On a phone the dock sits at the bottom of the screen, so it can slide up from below at its full size. Growing its
+    // height there laid out and repainted the ratings on every frame, which made frames late at 4× CPU.
+    dock.animate([{ translate: `0 ${growth}px` }, { translate: '0 0' }], timing);
+    // The card keeps the space it had until the dock covers it. Otherwise a tall card is cut off at the tap.
+    const marginBlockStart = `${Number.parseFloat(getComputedStyle(dock).marginTop) - growth}px`;
+    return dock.animate([{ marginBlockStart }, { marginBlockStart }], timing);
+  }
   return dock.animate(
     [
-      { blockSize: `${startHeight}px`, overflow: 'clip' },
-      { blockSize: `${settledHeight}px`, overflow: 'clip' },
+      { blockSize: `${start.height}px`, overflow: 'clip' },
+      { blockSize: `${settled.height}px`, overflow: 'clip' },
     ],
     timing,
   );
@@ -288,9 +298,8 @@ export function FlashCard({
   const ratingMeasureRef = useRef<HTMLDivElement>(null);
   const referenceFrameSize = useRef({ width: 0, viewportHeight: 0, height: 0 });
   const questionControlsSpace = useRef(0);
-  const revealStart = useRef<{ actions: DOMRect; dockHeight: number } | null>(null);
+  const revealStart = useRef<{ actions: DOMRect; dock: DOMRect } | null>(null);
   const fadingRevealRef = useRef<HTMLDivElement>(null);
-  const dockResize = useRef<Animation | null>(null);
   const recallHintDescription = showRecallHint && !answerShown ? recallHintId : undefined;
   const requestFocus = useContext(FocusRequestContext);
   const beforeReveal = recallHintDescription ? (
@@ -395,9 +404,8 @@ export function FlashCard({
 
     const timing = cardTurnTiming(turningCard);
     const settledTop = fadingReveal.getBoundingClientRect().top;
-    const resize = trialRatingsShown ? growDock(dock, start.dockHeight, timing) : null;
+    const resize = trialRatingsShown ? growDock(dock, start.dock, timing) : null;
     const hold = holdInPlace(fadingReveal, start.actions, settledTop, timing);
-    dockResize.current = resize;
     if (resize) {
       resize.onfinish = () => {
         const focused = document.activeElement;
@@ -414,11 +422,8 @@ export function FlashCard({
     }
     return () => {
       hold.cancel();
-      if (resize) {
-        resize.onfinish = null;
-        resize.cancel();
-      }
-      dockResize.current = null;
+      if (resize) resize.onfinish = null;
+      for (const animation of dock.getAnimations()) animation.cancel();
     };
   }, [answerShown, trialRatingsShown]);
 
@@ -531,11 +536,13 @@ export function FlashCard({
           if (!answerShown && actions && canAnimateReveal(dock)) {
             revealStart.current = {
               actions: actions.getBoundingClientRect(),
-              dockHeight: dock.getBoundingClientRect().height,
+              dock: dock.getBoundingClientRect(),
             };
           }
         }}
-        onFocusCapture={() => dockResize.current?.finish()}
+        onFocusCapture={(event) => {
+          for (const animation of event.currentTarget.getAnimations?.() ?? []) animation.finish();
+        }}
         className={`review-dock mt-2 empty:hidden ${answerShown && ratingControls != null ? 'review-dock-after-reveal' : ''}`}
       >
         {answerShown

@@ -1432,7 +1432,9 @@ for (const [width, height] of [
   [320, 568],
   [375, 667],
 ] as const) {
-  test(`revealing a phone trial expands the rating dock without a jump or clipping at ${width}px`, async ({ page }) => {
+  test(`revealing a phone trial slides the rating dock up at its full size, without a jump, at ${width}px`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/sets/watawat-at-lupang-hinirang/try');
@@ -1471,12 +1473,18 @@ for (const [width, height] of [
         duration: card.getAnimations()[0].effect!.getTiming().duration,
         easing: getComputedStyle(card).transitionTimingFunction,
       };
+      const ratingsFade = dock.querySelector('.review-ratings-reveal')!.getAnimations()[0];
       const dockTiming = { duration: resize?.effect?.getTiming().duration, easing: resize?.effect?.getTiming().easing };
+      const reading = document.querySelector('.review-card-content')!;
       const measureDock = (fraction: number) => {
-        if (resize?.effect) resize.currentTime = Number(resize.effect.getTiming().duration) * fraction;
-        return dock.getBoundingClientRect();
+        for (const animation of dock.getAnimations()) {
+          animation.currentTime = Number(animation.effect!.getTiming().duration) * fraction;
+        }
+        const { top, bottom, height } = dock.getBoundingClientRect();
+        return { top, bottom, height, gapAbove: top - reading.getBoundingClientRect().bottom };
       };
       const start = measureDock(0);
+      const pageOverflow = document.documentElement.scrollHeight - innerHeight;
       const middle = measureDock(0.5);
       const end = measureDock(1);
       const flip = card.getAnimations()[0];
@@ -1501,27 +1509,55 @@ for (const [width, height] of [
         return clipClearance();
       });
       return {
-        before: before.height,
-        start: start.height,
-        middle: middle.height,
-        end: end.height,
-        bottomShift: Math.max(...[start, middle, end].map((frame) => Math.abs(frame.bottom - before.bottom))),
+        topBefore: before.top,
+        tops: [start.top, middle.top, end.top],
+        heights: [start.height, middle.height, end.height],
+        gapAbove: Math.max(start.gapAbove, middle.gapAbove, end.gapAbove),
+        bottomShift: Math.abs(end.bottom - before.bottom),
+        pageOverflow,
         showAnswerShift,
         minimumClearance: Math.min(...turningClearance),
         turnTiming,
         dockTiming,
+        ratingsFadeDuration: ratingsFade.effect!.getTiming().duration,
       };
     });
 
     expect(frames.dockTiming).toEqual(frames.turnTiming);
-    expect(frames.start).toBeCloseTo(frames.before, 0);
-    expect(frames.middle).toBeGreaterThan(frames.start);
-    expect(frames.middle).toBeLessThan(frames.end);
+    expect(frames.ratingsFadeDuration).toBe(frames.turnTiming.duration);
+    const [startTop, middleTop, endTop] = frames.tops;
+    expect(startTop).toBeCloseTo(frames.topBefore, 0);
+    expect(middleTop).toBeLessThan(startTop);
+    expect(middleTop).toBeGreaterThan(endTop);
+    expect(Math.max(...frames.heights) - Math.min(...frames.heights)).toBeLessThan(1);
     expect(frames.bottomShift).toBeLessThan(1);
+    expect(frames.gapAbove, 'the card is cut off above the dock').toBeLessThan(9);
+    expect(frames.pageOverflow).toBe(0);
     expect(frames.showAnswerShift).toBeLessThan(1);
     expect(frames.minimumClearance).toBeGreaterThanOrEqual(0);
   });
 }
+
+test('revealing a wide trial grows the rating dock down from a fixed top', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
+  const show = page.getByRole('button', { name: 'Show answer' });
+  const showAnswerHeight = (await show.boundingBox())!.height;
+  await show.press('Enter');
+  const [start, end] = await page.locator('.review-dock').evaluate((dock) => {
+    const [growth] = dock.getAnimations();
+    growth.pause();
+    return [0, 1].map((fraction) => {
+      growth.currentTime = Number(growth.effect!.getTiming().duration) * fraction;
+      const { top, height } = dock.getBoundingClientRect();
+      return { top, height };
+    });
+  });
+  expect(start.height).toBeCloseTo(showAnswerHeight, 0);
+  expect(end.height).toBeGreaterThan(start.height);
+  expect(end.top).toBeCloseTo(start.top, 0);
+});
 
 const touchPhone = test.extend({ hasTouch: true, isMobile: true });
 
