@@ -121,6 +121,44 @@ test('an email address finds the account and signs in with the new password', as
   await signInWithNewPassword(page);
 });
 
+test('a signed-in learner who forgot the password resets it from Account', async ({ page, pilot, playwright }) => {
+  const { username, address, device } = await learnerWithEmail(playwright, pilot);
+  await device.dispose();
+  await page.goto('/sign-in?returnTo=%2Faccount');
+  await nameField(page).fill(username);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
+
+  const tryWrongPassword = async () => {
+    await page.getByRole('button', { name: 'Password', exact: true }).click();
+    await page.getByLabel('Current password', { exact: true }).fill('not my password');
+    await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
+    await page.getByLabel('New password', { exact: true }).press('Enter');
+    await expect(page.getByRole('alert')).toHaveText('That password isn’t right.');
+    await page.getByRole('link', { name: 'Reset by email', exact: true }).click();
+    await expect(nameField(page)).toHaveValue(username);
+  };
+  await tryWrongPassword();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
+  await tryWrongPassword();
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
+  await expect(codeField(page)).toBeFocused();
+
+  const code = await resetCodeSentTo(pilot, address);
+  await page.reload();
+  await expect(page.getByText('This signs you out on every device.')).toBeVisible();
+  await change(page, code);
+
+  await expect(page.getByText('Password changed', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Faccount$/);
+  await expect(nameField(page)).toHaveValue(username);
+  await page.getByLabel('Password', { exact: true }).fill(NEW_PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
+});
+
 test('a learner who lost the page uses the code in a new one by typing the name again', async ({
   page,
   context,

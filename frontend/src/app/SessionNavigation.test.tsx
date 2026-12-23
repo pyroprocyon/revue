@@ -111,7 +111,7 @@ describe('session-dependent navigation', () => {
     },
   );
 
-  it.each(['/', '/sign-in', '/forgot-password', '/join', '/i', '/register'])(
+  it.each(['/', '/sign-in', '/join', '/i', '/register'])(
     'keeps guest content and fast loading notices off the signed-in entry %s',
     async (path) => {
       saveSignedInHint(true);

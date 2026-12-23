@@ -12,7 +12,7 @@ import type { CodeLimit, RecoveryEmail } from '../application/account';
 import { usableEmailAddress } from '../application/emailAddress';
 import { sendCodeTo } from '../application/recoveryEmail';
 import { useAccountGateway } from './AccountProvider';
-import { passwordProblemText, type PasswordFormProblem } from './passwordProblems';
+import { ForgottenPassword, passwordProblemText, type PasswordFormProblem } from './passwordProblems';
 import { CountedWait, EMAIL_IS_OFF, nextCodeTime, NOTHING_DONE } from './recoveryEmailProblems';
 import { RevuePasswordField } from './RevuePasswordField';
 import { settingActions, settingControls, settingForm } from './settingLayout';
@@ -221,6 +221,7 @@ export function RecoveryEmailAddressForm({
           onKeyDown={goBackOnEscape}
         />
         {!addressRefused && !wrongPassword && message}
+        {problem?.outcome === 'rate-limited' && <ForgottenPassword username={username} className="-my-3" />}
         <InlineConfirmationActions className={settingActions} endAligned>
           <FocusKeepingButton
             ref={back}

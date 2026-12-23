@@ -1057,20 +1057,17 @@ describe('saved daily study', () => {
     expect(answer.getByText(draft.trim())).toBeDefined();
   });
 
-  it.each(['/', '/sign-in', '/forgot-password', '/join', '/i', '/register'])(
-    'opens Today from the signed-in entry %s',
-    async (path) => {
-      api();
-      renderApp(path);
-      expect(await screen.findByRole('heading', { name: 'Your review' })).toBeDefined();
-      expect(await screen.findByText('No cards to review yet')).toBeDefined();
-      expect(screen.queryByText('All caught up')).toBeNull();
-      expect(screen.queryByRole('link', { name: 'Browse reviewers' })).toBeNull();
-      expect(screen.getByRole('link', { name: 'Revue' }).getAttribute('href')).toBe('/today');
-      fireEvent.click(screen.getByRole('link', { name: 'Account' }));
-      expect(await screen.findByRole('heading', { name: 'Your account' })).toBeDefined();
-    },
-  );
+  it.each(['/', '/sign-in', '/join', '/i', '/register'])('opens Today from the signed-in entry %s', async (path) => {
+    api();
+    renderApp(path);
+    expect(await screen.findByRole('heading', { name: 'Your review' })).toBeDefined();
+    expect(await screen.findByText('No cards to review yet')).toBeDefined();
+    expect(screen.queryByText('All caught up')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Browse reviewers' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Revue' }).getAttribute('href')).toBe('/today');
+    fireEvent.click(screen.getByRole('link', { name: 'Account' }));
+    expect(await screen.findByRole('heading', { name: 'Your account' })).toBeDefined();
+  });
 
   it('keeps unknown writes unconfirmed and retries the same payload without sending typed recall', async () => {
     const inputs: RatingRequest[] = [];

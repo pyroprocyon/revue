@@ -40,6 +40,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.JsonNode;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -99,6 +100,24 @@ class PasswordResetHttpTests {
         assertThat(resend.awaitEmail(address, 3).subject()).isEqualTo("Your Revue password was changed");
         assertThat(StructuredEvents.named(output, "account.password_changed")).singleElement()
             .satisfies(event -> assertThat(event.at("/entity/id").asString()).isEqualTo(accountId(ana).toString()));
+    }
+
+    @Test
+    void signedInBrowserThatResetsItsPasswordIsSignedOutToo() throws Exception {
+        var ana = EmailLearner.signedUp(mvc);
+        String address = verified(ana);
+
+        assertThat(ana.send(resetRequest("").param("name", ana.name)).getStatus()).isEqualTo(202);
+        String code = resend.awaitEmail(address, 2).code();
+        assertThat(ana.send(get("/api/v1/me")).getStatus()).as("asking ends nothing").isEqualTo(200);
+        var confirmation = resetRequest("/confirm").param("name", ana.name)
+            .param("code", code)
+            .param("newPassword", NEW_PASSWORD);
+
+        assertThat(ana.send(confirmation).getStatus()).isEqualTo(204);
+        assertThat(ana.send(get("/api/v1/me")).getStatus()).isEqualTo(401);
+        ana.browser.csrf();
+        assertThat(ana.send(AccountBrowser.login(ana.name, NEW_PASSWORD)).getStatus()).isEqualTo(200);
     }
 
     @Test
@@ -558,6 +577,10 @@ class PasswordResetHttpTests {
     private String resetCode(EmailLearner learner, String address) throws Exception {
         assertThat(guest.askForCode(learner.name).getStatus()).isEqualTo(202);
         return resend.awaitEmail(address, 2).code();
+    }
+
+    private static MockHttpServletRequestBuilder resetRequest(String step) {
+        return post("/api/v1/auth/password-reset" + step).contentType("application/x-www-form-urlencoded");
     }
 
     private void otherLearnersCodesToday(int count) throws Exception {

@@ -79,13 +79,13 @@ export function PublicRoutes() {
           setPreview: <SetPage preloadTrialPage={loadTrialPage} />,
           sharedSet: <SetPage preloadTrialPage={loadTrialPage} />,
           trial: <TrialPage reader={httpPublicContent} />,
+          forgotPassword: <ForgotPasswordPage />,
           privacy: <PrivacyPage />,
           terms: <TermsPage />,
         })}
         <Route element={<GuestRoute />}>
           {mountBrowserPages(browserRoutes.guestPages, {
             signIn: <SignInPage />,
-            forgotPassword: <ForgotPasswordPage />,
             join: <JoinPage />,
             invite: <LegacyInviteRedirect />,
             register: <RegisterPage />,

@@ -1,5 +1,11 @@
-import { textLinkTarget } from '../../../shared/ui/buttonStyles';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import { ACCOUNT_PATH, FORGOT_PASSWORD_PATH, pathWithReturnTo } from '../../../shared/navigation/paths';
+import type { RouteState } from '../../../shared/navigation/routeState';
+import { textLink, textLinkTarget } from '../../../shared/ui/buttonStyles';
 import { SupportLink } from '../../../shared/ui/SupportLink';
+import { recoveryEmailQuery } from '../application/recoveryEmail';
+import { useAccountGateway } from './AccountProvider';
 
 export type PasswordFormProblem =
   'wrong-password' | 'rate-limited' | 'session-changed' | 'outdated-page' | 'unchanged' | 'unconfirmed';
@@ -32,11 +38,28 @@ export function passwordProblemText(
   }
 }
 
-export function ForgottenPassword({ className }: Readonly<{ className: string }>) {
+const wayOut = `${textLinkTarget} -mx-2`;
+
+export function ForgottenPassword({ username, className }: Readonly<{ username: string; className: string }>) {
+  const gateway = useAccountGateway();
+  // Account's Recovery email row already keeps this answer up to date.
+  const { data: email } = useQuery({ ...recoveryEmailQuery(gateway, username), refetchOnMount: false });
+  const canGetCode = email?.available && email.verified !== null;
+  const state: RouteState = { accountName: username };
   return (
     <p className={`flex flex-wrap items-center gap-x-2 text-label text-muted ${className}`}>
       Forgot your password?
-      <SupportLink className={`${textLinkTarget} -mx-2`}>Contact support</SupportLink>
+      {canGetCode ? (
+        <Link
+          to={pathWithReturnTo(FORGOT_PASSWORD_PATH, ACCOUNT_PATH)}
+          state={state}
+          className={`${textLink} ${wayOut}`}
+        >
+          Reset by email
+        </Link>
+      ) : (
+        <SupportLink className={wayOut}>Contact support</SupportLink>
+      )}
     </p>
   );
 }

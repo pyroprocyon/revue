@@ -50,7 +50,7 @@ export function RevuePasswordField({
       {isWrong && (
         <div>
           {wrongPasswordMessage}
-          <ForgottenPassword className="-mb-3" />
+          <ForgottenPassword username={username} className="-mb-3" />
         </div>
       )}
     </>
