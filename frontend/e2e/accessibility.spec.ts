@@ -1,7 +1,16 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { addDeck, daysAfter, expect, registerLearner, test, waitForCardTurn, type Learner } from './fixtures';
+import {
+  addDeck,
+  daysAfter,
+  expect,
+  openSignup,
+  registerLearner,
+  test,
+  waitForCardTurn,
+  type Learner,
+} from './fixtures';
 
 const PUBLIC_REVIEWER = '/sets/watawat-at-lupang-hinirang';
 const THEMES = ['light', 'dark'] as const;
@@ -90,6 +99,22 @@ test('the public pages have no serious accessibility violation', async ({ page }
   await page.getByRole('link', { name: 'I already have a code', exact: true }).click();
   await expect(page.getByLabel('8-digit code', { exact: true })).toBeVisible();
   await expectAccessible(page, 'reset code');
+});
+
+test('signup and its email question have no serious accessibility violation', async ({ page, pilot }) => {
+  await openSignup(page, pilot.signupUrl);
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+  await expectAccessible(page, 'signup');
+
+  await registerLearner(page, pilot.origin);
+  await page.goto('/signup-email');
+  await expect(page.getByRole('heading', { name: 'Add a recovery email' })).toBeFocused();
+  await expectAccessible(page, 'email question');
+
+  await page.getByLabel('Email address', { exact: true }).fill(`${randomUUID()}@example.com`);
+  await page.getByRole('button', { name: 'Send code', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Enter the code' })).toBeVisible();
+  await expectAccessible(page, 'email code');
 });
 
 test('the trial card has no serious accessibility violation on either side', async ({ page }) => {

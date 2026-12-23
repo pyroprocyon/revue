@@ -59,20 +59,18 @@ describe('App', () => {
     expect(screen.queryByRole('textbox', { name: /^Username/ })).toBeNull();
   });
 
-  it('clears signup passwords and mismatch feedback when switching to sign-in', async () => {
-    stubFetch(204);
+  it('clears the signup password and its problem when switching to sign-in', async () => {
+    const fetcher = stubFetch(204);
     renderApp('/register');
     fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'student' } });
-    const password = crypto.randomUUID();
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } });
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: password + 'x' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: crypto.randomUUID() } });
+    fetcher.mockRejectedValue(new TypeError('Failed to fetch'));
     fireEvent.click(await screen.findByRole('button', { name: 'Create account' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('Passwords don’t match.');
+    await screen.findByRole('alert');
     fireEvent.click(screen.getByRole('link', { name: 'Sign in' }));
     await screen.findByRole('heading', { name: 'Welcome back' });
     expect(screen.queryByRole('alert')).toBeNull();
     expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
-    expect(screen.queryByLabelText('Confirm password')).toBeNull();
   });
 
   it('moves focus to a policy page title, but leaves a section link on its own target', async () => {

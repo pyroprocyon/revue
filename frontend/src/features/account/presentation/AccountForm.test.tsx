@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { AccountGateway } from '../application/account';
 import { httpAccount } from '../infrastructure/httpAccount';
@@ -9,6 +9,11 @@ import { AccountForm } from './AccountForm';
 import { lastResetCodeRequest, noteResetCodeRequest } from './resetCodeRequest';
 
 const testPassword = crypto.randomUUID().slice(0, 8);
+
+function EmailQuestion() {
+  const { search } = useLocation();
+  return <p>Email question{search}</p>;
+}
 
 function setup(register = true, entry = '/register') {
   const gateway: AccountGateway = {
@@ -44,6 +49,7 @@ function setup(register = true, entry = '/register') {
             <Route path="/sign-in" element={<AccountForm />} />
             <Route path="/sets/example" element={<p>Original set</p>} />
             <Route path="/today" element={<p>Today ready</p>} />
+            <Route path="/signup-email" element={<EmailQuestion />} />
           </Routes>
         </AccountProvider>
       </MemoryRouter>
@@ -65,22 +71,28 @@ async function submitRateLimitedSignup(retryAfter: string | null) {
   vi.mocked(gateway.register).mockImplementation(httpAccount.register);
   const username = screen.getByLabelText('Username') as HTMLInputElement;
   const password = screen.getByLabelText('Password') as HTMLInputElement;
-  const confirmation = screen.getByLabelText('Confirm password') as HTMLInputElement;
   fireEvent.change(username, { target: { value: 'student' } });
   fireEvent.change(password, { target: { value: testPassword } });
-  fireEvent.change(confirmation, { target: { value: testPassword } });
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
   });
-  return { gateway, username, password, confirmation };
+  return { gateway, username, password };
 }
 
 describe('pilot account forms', () => {
-  it('asks for at least 8 characters in both signup passwords', () => {
+  it('asks for one new password, which shows its text once the learner types', () => {
     setup();
-    expect((screen.getByLabelText('Password') as HTMLInputElement).minLength).toBe(8);
-    expect((screen.getByLabelText('Confirm password') as HTMLInputElement).minLength).toBe(8);
+    const password = screen.getByLabelText('Password') as HTMLInputElement;
+    expect(document.querySelectorAll('input[name^="password"]')).toHaveLength(1);
+    expect(password.minLength).toBe(8);
     expect(screen.getByText('8–64 characters. Spaces are welcome.')).toBeTruthy();
+
+    expect(password.type).toBe('password');
+    fireEvent.change(password, { target: { value: testPassword } });
+    expect(password.type).toBe('text');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(password.type).toBe('password');
+    expect(password.value).toBe(testPassword);
   });
 
   it('lets an older password of 6 characters sign in', () => {
@@ -88,7 +100,7 @@ describe('pilot account forms', () => {
     expect((screen.getByLabelText('Password') as HTMLInputElement).minLength).toBe(6);
   });
 
-  it('registers with an eight-character password and navigates on confirmation', async () => {
+  it('registers with an eight-character password, then asks for a recovery email', async () => {
     const gateway = setup();
     const username = screen.getByRole('textbox', { name: /Username/ });
     const password = screen.getByLabelText(/^Password/);
@@ -96,9 +108,8 @@ describe('pilot account forms', () => {
     expect(password.getAttribute('autocomplete')).toBe('new-password');
     fireEvent.change(username, { target: { value: 'student' } });
     fireEvent.change(password, { target: { value: testPassword } });
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: testPassword } });
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
-    await screen.findByText('Today ready');
+    await screen.findByText('Email question');
     expect(gateway.register).toHaveBeenCalledWith({ username: 'student', password: testPassword });
   });
 
@@ -113,7 +124,7 @@ describe('pilot account forms', () => {
     expect((screen.getByRole('button', { name: 'Create account' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('enables direct signup without asking for email', () => {
+  it('enables signup without asking for email on the same page', () => {
     setup();
     expect((screen.getByRole('button', { name: 'Create account' }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole('textbox', { name: /email/i })).toBeNull();
@@ -141,39 +152,14 @@ describe('pilot account forms', () => {
     expect(lastResetCodeRequest()).toBeNull();
   });
 
-  it('keeps mismatched signup passwords local and allows correction without re-entering the first password', async () => {
-    const gateway = setup();
-    const password = screen.getByLabelText('Password') as HTMLInputElement;
-    const confirmation = screen.getByLabelText('Confirm password') as HTMLInputElement;
-    expect(confirmation.autocomplete).toBe('new-password');
-    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'student' } });
-    fireEvent.change(password, { target: { value: testPassword } });
-    fireEvent.change(confirmation, { target: { value: testPassword + 'x' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
-    expect(gateway.register).not.toHaveBeenCalled();
-    expect((await screen.findByRole('alert')).textContent).toBe('Passwords don’t match.');
-    expect(password.value).toBe(testPassword);
-    expect(confirmation.getAttribute('aria-invalid')).toBe('true');
-    fireEvent.change(confirmation, { target: { value: testPassword } });
-    expect(screen.queryByRole('alert')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
-    await screen.findByText('Today ready');
-    expect(gateway.register).toHaveBeenCalledExactlyOnceWith({
-      username: 'student',
-      password: testPassword,
-    });
-  });
-
-  it('clears both signup passwords after a server rejection while preserving the username', async () => {
+  it('clears the signup password after a server rejection while preserving the username', async () => {
     const gateway = setup();
     vi.mocked(gateway.register).mockRejectedValue(new Error('Please try again.'));
     fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'student' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: testPassword } });
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: testPassword } });
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
     await screen.findByRole('alert');
     expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
-    expect((screen.getByLabelText('Confirm password') as HTMLInputElement).value).toBe('');
     expect((screen.getByLabelText('Username') as HTMLInputElement).value).toBe('student');
   });
 
@@ -192,12 +178,11 @@ describe('pilot account forms', () => {
       try {
         const retryAt = new Date(Date.now() + seconds * 1000);
         const retryAfter = useHttpDate ? retryAt.toUTCString() : String(seconds);
-        const { gateway, username, password, confirmation } = await submitRateLimitedSignup(retryAfter);
+        const { gateway, username, password } = await submitRateLimitedSignup(retryAfter);
         const alert = screen.getByRole('alert');
         expect(alert.textContent).toBe('Signup is busy. Your entries are still here.');
         expect(username.value).toBe('student');
         expect(password.value).toBe(testPassword);
-        expect(confirmation.value).toBe(testPassword);
         const submit = screen.getByRole('button', { name: /^Try again in / }) as HTMLButtonElement;
         expect(submit.textContent).toBe(`Try again in ${label.replace(' ', '\u00a0')}`);
         expect(submit.disabled).toBe(true);
@@ -222,7 +207,7 @@ describe('pilot account forms', () => {
         await act(async () => {
           fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
         });
-        expect(screen.getByText('Original set')).toBeTruthy();
+        expect(screen.getByText('Email question?returnTo=%2Fsets%2Fexample')).toBeTruthy();
         expect(gateway.register).toHaveBeenNthCalledWith(2, { username: 'student', password: testPassword });
       } finally {
         vi.useRealTimers();
@@ -233,7 +218,7 @@ describe('pilot account forms', () => {
   it('offers a manual retry on wake after the server wait elapsed during sleep', async () => {
     vi.useFakeTimers();
     try {
-      const { gateway, password, confirmation } = await submitRateLimitedSignup('60');
+      const { gateway, password } = await submitRateLimitedSignup('60');
       const elapsedBeforeSleep = performance.now();
       vi.setSystemTime(Date.now() + 70_000);
       expect(performance.now()).toBe(elapsedBeforeSleep);
@@ -244,7 +229,6 @@ describe('pilot account forms', () => {
 
       expect((screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement).disabled).toBe(false);
       expect(password.value).toBe(testPassword);
-      expect(confirmation.value).toBe(testPassword);
       expect(gateway.register).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
@@ -252,11 +236,10 @@ describe('pilot account forms', () => {
   });
 
   it.each([null, '0', 'invalid-date'])('offers an immediate manual retry for Retry-After %s', async (header) => {
-    const { gateway, password, confirmation } = await submitRateLimitedSignup(header);
+    const { gateway, password } = await submitRateLimitedSignup(header);
     expect(screen.getByRole('alert').textContent).toBe('Signup was busy. You can try again now.');
     expect((screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement).disabled).toBe(false);
     expect(password.value).toBe(testPassword);
-    expect(confirmation.value).toBe(testPassword);
     expect(gateway.register).toHaveBeenCalledTimes(1);
   });
 
@@ -314,7 +297,6 @@ describe('pilot account forms', () => {
     const password = screen.getByLabelText(/^Password/) as HTMLInputElement;
     const username = screen.getByRole('textbox', { name: /Username/ }) as HTMLInputElement;
     expect(password.getAttribute('autocomplete')).toBe('current-password');
-    expect(screen.queryByLabelText('Confirm password')).toBeNull();
     fireEvent.change(username, { target: { value: 'student' } });
     fireEvent.change(password, { target: { value: testPassword } });
     fireEvent.click(screen.getByRole('button', { name: 'Show password' }));

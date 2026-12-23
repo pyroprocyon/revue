@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { test, expect, signOut, openSignup, chooseFromMoreActions, PASSWORD } from './fixtures';
+import { test, expect, signOut, openSignup, skipRecoveryEmail, chooseFromMoreActions, PASSWORD } from './fixtures';
 
 const MIXED_PASTE = `What is an archipelago?
 A group of islands.
@@ -15,8 +15,8 @@ async function signup(page: Page, signupUrl: string) {
   const username = `paste_${randomUUID().slice(0, 16)}`;
   await page.getByLabel('Username', { exact: true }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await skipRecoveryEmail(page);
   await expect(page).toHaveURL(/\/today$/);
   return username;
 }

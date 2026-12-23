@@ -20,6 +20,7 @@ import {
   SET_SHARE_ROUTE,
   SETS_PATH,
   SIGN_IN_PATH,
+  SIGNUP_EMAIL_PATH,
   START_TOPIC_ROUTE,
   TERMS_PATH,
   TODAY_PATH,
@@ -52,6 +53,7 @@ const workspacePages = {
   [NEW_DECK_PATH]: 'features/catalog/presentation/NewDeckPage',
   [PUBLISHED_PATH]: 'features/catalog/presentation/PublishedPage',
   [REVIEW_TOPIC_ROUTE]: 'features/study/presentation/ReviewPage',
+  [SIGNUP_EMAIL_PATH]: 'features/account/presentation/SignupEmailPage',
   [START_TOPIC_ROUTE]: 'features/study/presentation/ReviewPage',
   [TODAY_PATH]: 'features/study/presentation/TodayOverview',
 };

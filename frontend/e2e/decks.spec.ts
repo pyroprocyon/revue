@@ -6,6 +6,7 @@ import {
   signOut,
   registrationHeaders,
   openSignup,
+  skipRecoveryEmail,
   lowercaseOffsetBelowMiddle,
   moveClockPastSessionReuse,
   chooseFromMoreActions,
@@ -17,8 +18,8 @@ async function signup(page: Page, signupUrl: string) {
   const username = `deck_${randomUUID().slice(0, 16)}`;
   await page.getByLabel('Username', { exact: true }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await skipRecoveryEmail(page);
   await expect(page).toHaveURL(/\/today$/);
   return username;
 }

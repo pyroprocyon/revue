@@ -49,10 +49,13 @@ export type RecoveryEmail = Readonly<{ available: boolean; verified: string | nu
 /** The server sends one code a minute to an address, and only a few each day. */
 export type CodeLimit = { outcome: 'code-pause' | 'no-more-codes'; retryDeadline: AccountRetryDeadline };
 
-type CodeNotSent = CodeLimit | { outcome: 'email-off' };
+export type CodeNotSent = CodeLimit | { outcome: 'email-off' };
 
 export type EmailProposalResult =
-  { outcome: 'sent' } | { outcome: 'address-refused'; reason: string } | CodeNotSent | PasswordRequestRefusal;
+  | { outcome: 'sent' | 'password-required' }
+  | { outcome: 'address-refused'; reason: string }
+  | CodeNotSent
+  | PasswordRequestRefusal;
 
 export type CodeResendResult = { outcome: 'sent' | 'code-ended' } | CodeNotSent | SessionRefusal;
 
@@ -97,8 +100,11 @@ export interface AccountGateway {
   requestResetCode: (usernameOrEmail: string) => Promise<ResetCodeResult>;
   resetPassword: (reset: PasswordReset) => Promise<PasswordResetResult>;
   recoveryEmail: (signal?: AbortSignal) => Promise<RecoveryEmail>;
-  /** Sends a code to a new address. A confirmed one stays until the new one is confirmed. */
-  proposeRecoveryEmail: (address: string, password: string) => Promise<EmailProposalResult>;
+  /**
+   * Sends a code to a new address. A confirmed one stays until the new one is confirmed. The password can be left out
+   * only in the first minutes after signup.
+   */
+  proposeRecoveryEmail: (address: string, password?: string) => Promise<EmailProposalResult>;
   /** Sends a new code to the waiting address, and the older one stops working. */
   resendEmailCode: () => Promise<CodeResendResult>;
   confirmRecoveryEmail: (code: string) => Promise<EmailConfirmResult>;

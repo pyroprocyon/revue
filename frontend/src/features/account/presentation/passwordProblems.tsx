@@ -4,7 +4,7 @@ import { ACCOUNT_PATH, FORGOT_PASSWORD_PATH, pathWithReturnTo } from '../../../s
 import type { RouteState } from '../../../shared/navigation/routeState';
 import { textLink, textLinkTarget } from '../../../shared/ui/buttonStyles';
 import { SupportLink } from '../../../shared/ui/SupportLink';
-import { recoveryEmailQuery } from '../application/recoveryEmail';
+import { recoveryEmailQuery } from '../application/recoveryEmailQuery';
 import { useAccountGateway } from './AccountProvider';
 
 export type PasswordFormProblem =

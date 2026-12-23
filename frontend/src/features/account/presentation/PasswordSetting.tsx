@@ -14,7 +14,7 @@ import { toast } from '../../../shared/ui/toast';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 import { changePassword } from '../application/passwordChange';
-import { recoveryEmailQuery } from '../application/recoveryEmail';
+import { recoveryEmailQuery } from '../application/recoveryEmailQuery';
 import { useAccountGateway } from './AccountProvider';
 import { NewPasswordField } from './NewPasswordField';
 import { PasswordInput } from './PasswordInput';

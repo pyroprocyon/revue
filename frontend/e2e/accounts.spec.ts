@@ -7,6 +7,7 @@ import {
   PASSWORD,
   PILOT_INVITE_CODE,
   openSignup,
+  skipRecoveryEmail,
   lowercaseOffsetBelowMiddle,
   moveClockPastSessionReuse,
 } from './fixtures';
@@ -16,13 +17,13 @@ const username = () => `learner_${randomUUID().replaceAll('-', '').slice(0, 24)}
 async function register(page: Page, name: string) {
   await page.getByRole('textbox', { name: 'Username' }).fill(name);
   await page.getByLabel(/^Password/).fill(PASSWORD);
-  await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
   const returnTo = new URL(page.url()).searchParams.get('returnTo');
   const response = page.waitForResponse(
     (result) => result.url().endsWith('/api/v1/auth/register') && result.request().method() === 'POST',
   );
   await page.getByRole('button', { name: 'Create account' }).click();
   const result = await response;
+  if (result.ok()) await skipRecoveryEmail(page);
   if (result.ok() && !returnTo) {
     await expect(page).toHaveURL(/\/today$/);
     await page.getByRole('link', { name: 'Account', exact: true }).click();
@@ -742,16 +743,14 @@ test('opening a legacy fragment in the same tab preserves signup fields and the 
   await openSignup(page, path);
   const usernameField = page.getByLabel('Username', { exact: true });
   const password = page.getByLabel('Password', { exact: true });
-  const confirmation = page.getByLabel('Confirm password', { exact: true });
   await usernameField.fill(name);
   await password.fill(PASSWORD);
-  await confirmation.fill(PASSWORD);
   await page.goto(path + '#invite=legacy');
   await expect(page).toHaveURL(path);
   await expect(usernameField).toHaveValue(name);
   await expect(password).toHaveValue(PASSWORD);
-  await expect(confirmation).toHaveValue(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
+  await skipRecoveryEmail(page);
   await expect(page).toHaveURL('/library');
 });
 
@@ -763,7 +762,6 @@ test('losing a signup grant while the form is open returns to Join with the vali
   await openSignup(page, `/register?returnTo=${encodeURIComponent(destination)}`);
   await page.getByLabel('Username', { exact: true }).fill(username());
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
   await context.clearCookies({ name: 'SESSION' });
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page).toHaveURL(`/join?returnTo=${encodeURIComponent(destination)}`);
@@ -775,7 +773,6 @@ test('a learner can sign in after the successful registration response is lost',
   const name = username();
   await page.getByLabel('Username', { exact: true }).fill(name);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
   await page.route(
     '**/api/v1/auth/register',
     async (route) => {
@@ -846,46 +843,25 @@ test('a guest can open a share link and find a trial from Start studying @studen
   expect((await page.request.get('/api/v1/me')).status()).toBe(401);
 });
 
-test('signup checks the confirmation locally and sends only one password after correction', async ({ page, pilot }) => {
+test('signup shows the one new password as it is typed, and can hide it again', async ({ page, pilot }) => {
   const name = username();
   await openSignup(page, pilot.signupUrl);
-  const requests: string[] = [];
-  page.on('request', (request) => {
-    if (request.url().endsWith('/api/v1/auth/register') && request.method() === 'POST')
-      requests.push(request.postData() ?? '');
-  });
   await page.getByLabel('Username', { exact: true }).fill(name);
   const password = page.getByLabel('Password', { exact: true });
-  const confirmation = page.getByLabel('Confirm password', { exact: true });
-  await password.fill(PASSWORD);
-  await confirmation.fill(PASSWORD + 'x');
-  await page.getByRole('button', { name: 'Create account' }).click();
-  const warning = page.getByRole('alert');
-  await expect(warning).toHaveText('Passwords don’t match.');
-  await expect(warning).toBeFocused();
-  await expect(confirmation).toHaveAccessibleDescription('Passwords don’t match.');
-  await expect(warning).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  const [fieldBox, warningBox] = await Promise.all([confirmation.boundingBox(), warning.boundingBox()]);
-  expect(warningBox!.y - fieldBox!.y - fieldBox!.height).toBeCloseTo(12, 0);
-  expect(requests).toHaveLength(0);
-  await expect(password).toHaveValue(PASSWORD);
-  await confirmation.fill(PASSWORD);
-  await page.getByRole('button', { name: 'Show confirmation password' }).click();
-  await expect(confirmation).toHaveAttribute('type', 'text');
+  await expect(page.locator('input[autocomplete="new-password"]')).toHaveCount(1);
   await expect(password).toHaveAttribute('type', 'password');
-  await page.getByRole('button', { name: 'Hide confirmation password' }).click();
-  const response = page.waitForResponse(
-    (result) => result.url().endsWith('/api/v1/auth/register') && result.request().method() === 'POST',
-  );
-  await confirmation.press('Enter');
-  expect((await response).status()).toBe(200);
-  await expect(page).toHaveURL(/\/today$/);
-  await page.getByRole('link', { name: 'Account', exact: true }).click();
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
-  expect(requests).toHaveLength(1);
-  const sent = new URLSearchParams(requests[0]);
+  await password.pressSequentially(PASSWORD);
+  await expect(password).toHaveAttribute('type', 'text');
+  await page.getByRole('button', { name: 'Hide password' }).click();
+  await expect(password).toHaveAttribute('type', 'password');
+  await expect(password).toHaveValue(PASSWORD);
+  const request = page.waitForRequest((sent) => sent.url().endsWith('/api/v1/auth/register'));
+  await password.press('Enter');
+  const sent = new URLSearchParams((await request).postData() ?? '');
   expect([...sent.keys()].sort()).toEqual(['password', 'username']);
   expect(sent.get('password')).toBe(PASSWORD);
+  await skipRecoveryEmail(page);
+  await expect(page).toHaveURL(/\/today$/);
 });
 
 test('a signed-in learner can visit public pages and complete an unsaved trial', async ({ page, pilot }) => {

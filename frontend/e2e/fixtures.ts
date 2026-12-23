@@ -337,6 +337,22 @@ export async function openSignup(page: Page, signupUrl: string) {
   await page.goto(signupUrl);
 }
 
+/** Signup asks for a recovery email first, because the test app can send one. */
+export async function skipRecoveryEmail(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Add a recovery email' })).toBeVisible();
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+}
+
+export async function codeSentTo(inbox: Pick<PilotApp, 'emailsTo'>, address: string) {
+  await expect.poll(() => inbox.emailsTo(address).length).toBe(1);
+  return /^\d{8}$/m.exec(inbox.emailsTo(address)[0]!.text)?.[0] ?? '';
+}
+
+/** 254 characters, the most the server accepts. */
+export function longestAddress(start: string) {
+  return `${start.padEnd(64, 'a')}@${`${'b'.repeat(62)}.`.repeat(2)}${'c'.repeat(60)}.co`;
+}
+
 export type Learner = { headers: Record<string, string>; today: string };
 
 export async function registerLearner(page: Page, origin: string): Promise<Learner> {

@@ -1,13 +1,6 @@
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect, registrationHeaders, PASSWORD } from './fixtures';
-
-type Inbox = { emailsTo: (address: string) => { text: string }[] };
-
-async function codeSentTo(inbox: Inbox, address: string) {
-  await expect.poll(() => inbox.emailsTo(address).length).toBe(1);
-  return /^\d{8}$/m.exec(inbox.emailsTo(address)[0]!.text)?.[0] ?? '';
-}
+import { test, expect, codeSentTo, longestAddress, registrationHeaders, PASSWORD } from './fixtures';
 
 async function openAccountOf(page: Page, username: string) {
   const registered = await page.request.post('/api/v1/auth/register', {
@@ -115,7 +108,6 @@ test('a mistyped address is corrected at once, and its old code stops working', 
 });
 
 test('the longest addresses fit the smallest phone at twice the text size', async ({ page }) => {
-  const longest = (start: string) => `${start.padEnd(64, 'a')}@${`${'b'.repeat(62)}.`.repeat(2)}${'c'.repeat(60)}.co`;
   await page.setViewportSize({ width: 320, height: 568 });
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'long_learner' } }));
   await page.route('**/api/v1/auth/csrf', (route) =>
@@ -123,7 +115,7 @@ test('the longest addresses fit the smallest phone at twice the text size', asyn
   );
   await page.route('**/api/v1/me/study-settings', (route) => route.fulfill({ json: { dailyNewCardLimit: 10 } }));
   await page.route('**/api/v1/me/email', (route) =>
-    route.fulfill({ json: { available: true, verified: longest('old'), waiting: longest('new') } }),
+    route.fulfill({ json: { available: true, verified: longestAddress('old'), waiting: longestAddress('new') } }),
   );
   await page.route('**/api/v1/me/email/confirm', (route) =>
     route.fulfill({ status: 400, json: { type: '/problems/code-not-accepted' } }),

@@ -3,7 +3,7 @@ import { FieldHint, FieldLayout } from '../../../shared/ui/FieldLayout';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { usePublicSession } from '../../../shared/navigation/publicSession';
 import { forgetLearnerBrowserData } from '../../../shared/navigation/learnerBrowserData';
-import { routeState, type RouteState } from '../../../shared/navigation/routeState';
+import { createdAccountState, routeState, type RouteState } from '../../../shared/navigation/routeState';
 import { KeyRound } from 'lucide-react';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
@@ -28,12 +28,12 @@ import {
   ACCOUNT_DELETION_PATH,
   FORGOT_PASSWORD_PATH,
   JOIN_PATH,
+  SIGNUP_EMAIL_PATH,
   TODAY_PATH,
   pathWithReturnTo,
   signInPath,
 } from '../../../shared/navigation/paths';
 
-const PASSWORD_MISMATCH = 'Passwords don’t match.';
 const SHORTEST_NEW_PASSWORD = 8;
 const SHORTEST_EXISTING_PASSWORD = 6;
 
@@ -95,7 +95,6 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
   const stateOfThisPage = routeState(useLocation());
   const [username, setUsername] = useState(stateOfThisPage.accountName ?? '');
   const [password, setPassword] = useState('');
-  const [passwordConfirmation, setPasswordConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | AccountRateLimitedError>('');
   const { waitLabel, startWait } = useRetryWait();
@@ -113,10 +112,6 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitDisabled) return;
-    if (register && password !== passwordConfirmation) {
-      setError(PASSWORD_MISMATCH);
-      return;
-    }
     setBusy(true);
     setError('');
     try {
@@ -125,8 +120,12 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
         : await gateway.signIn(username, password);
       forgetResetCodeRequest();
       setPassword('');
-      setPasswordConfirmation('');
-      await openWorkspace(profile.username, returnPath ?? TODAY_PATH);
+      if (register) {
+        const emailQuestion = pathWithReturnTo(SIGNUP_EMAIL_PATH, returnPath);
+        await openWorkspace(profile.username, emailQuestion, createdAccountState(profile.username));
+      } else {
+        await openWorkspace(profile.username, returnPath ?? TODAY_PATH);
+      }
     } catch (error_) {
       if (register && error_ instanceof SignupInviteRequiredError) {
         await navigate(pathWithReturnTo(JOIN_PATH, returnPath), { replace: true });
@@ -147,20 +146,14 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
         return;
       }
       setPassword('');
-      setPasswordConfirmation('');
       setError(error_ instanceof Error ? error_.message : unconfirmedSubmit(register));
     } finally {
       setBusy(false);
     }
   }
 
-  function clearPasswordMismatch() {
-    if (error === PASSWORD_MISMATCH) setError('');
-  }
-
   const typedName: RouteState = { accountName: username.trim() };
   const passwordId = register ? 'new-password' : 'current-password';
-  const confirmationMismatch = error === PASSWORD_MISMATCH;
   const warning = error && (
     <ProblemMessage id="account-error" ref={errorRef} tabIndex={-1} className="rounded-inset focus-visible:focus-ring">
       {rateLimited ? retryMessage(register, waitLabel !== undefined) : error}
@@ -204,14 +197,12 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
           <PasswordInput
             id={passwordId}
             name="password"
+            showsTyping={register}
             required
             minLength={register ? SHORTEST_NEW_PASSWORD : SHORTEST_EXISTING_PASSWORD}
             autoComplete={register ? 'new-password' : 'current-password'}
             value={password}
-            onChange={(event) => {
-              setPassword(event.target.value);
-              clearPasswordMismatch();
-            }}
+            onChange={(event) => setPassword(event.target.value)}
             aria-describedby={register ? 'password-help' : undefined}
           />
           {register && (
@@ -220,27 +211,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
             </FieldHint>
           )}
         </FieldLayout>
-        {register && (
-          <FieldLayout htmlFor="confirm-password" label="Confirm password">
-            <PasswordInput
-              id="confirm-password"
-              name="passwordConfirmation"
-              toggleName="confirmation password"
-              autoComplete="new-password"
-              required
-              minLength={SHORTEST_NEW_PASSWORD}
-              value={passwordConfirmation}
-              onChange={(event) => {
-                setPasswordConfirmation(event.target.value);
-                clearPasswordMismatch();
-              }}
-              aria-invalid={confirmationMismatch || undefined}
-              aria-describedby={confirmationMismatch ? 'account-error' : undefined}
-            />
-            {confirmationMismatch && <div className="mt-3">{warning}</div>}
-          </FieldLayout>
-        )}
-        {!confirmationMismatch && warning}
+        {warning}
         <button className={`${indigoGlassButton} w-full`} type="submit" disabled={submitDisabled}>
           {actionLabel}
         </button>

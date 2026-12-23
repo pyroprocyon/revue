@@ -9,7 +9,6 @@ import {
   type Ref,
   type SubmitEvent,
 } from 'react';
-import { ACCOUNT_PATH } from '../../../shared/navigation/paths';
 import { useSessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import {
   confirmationChoiceButton,
@@ -29,7 +28,7 @@ import { useAccountGateway } from './AccountProvider';
 import { passwordProblemText, type PasswordFormProblem } from './passwordProblems';
 import { CountedWait, EMAIL_IS_OFF, nextCodeTime, NOTHING_DONE } from './recoveryEmailProblems';
 import { ResendCode } from './ResendCode';
-import { settingActions, settingControls, settingForm } from './settingLayout';
+import { settingActions, settingControls } from './settingLayout';
 import type { NextCode } from './useNextCode';
 import { useVisibleActions } from './useVisibleActions';
 import { CODE_LENGTH, VerificationCodeInput } from './VerificationCodeInput';
@@ -67,6 +66,11 @@ function codeEndText(codeEnd: CodeEnd, { limit, waitLabel }: NextCode): ReactNod
   );
 }
 
+type Exit =
+  | { kind: 'cancel'; onClose: () => void; onCanceled: () => void }
+  /** Keeps the waiting address, so its code still works in Account. */
+  | { kind: 'skip'; onSkip: () => void };
+
 type RecoveryEmailCodeFormProps = {
   waitingAddress: string;
   verified: string | null;
@@ -76,9 +80,10 @@ type RecoveryEmailCodeFormProps = {
   onBusyChange: (busy: boolean) => void;
   onCodeEnd: (codeEnd: CodeEnd | null) => void;
   onEdit: () => void;
-  onClose: () => void;
+  exit: Exit;
+  pathAfterSignIn: string;
+  className: string;
   onConfirmed: (email: RecoveryEmail) => void;
-  onCanceled: () => void;
   onChangedElsewhere: (email: RecoveryEmail) => void;
 };
 
@@ -91,9 +96,10 @@ export function RecoveryEmailCodeForm({
   onBusyChange,
   onCodeEnd,
   onEdit,
-  onClose,
+  exit,
+  pathAfterSignIn,
+  className,
   onConfirmed,
-  onCanceled,
   onChangedElsewhere,
 }: Readonly<RecoveryEmailCodeFormProps>) {
   const gateway = useAccountGateway();
@@ -106,7 +112,7 @@ export function RecoveryEmailCodeForm({
   const form = useRef<HTMLFormElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
   const editLink = useRef<HTMLButtonElement>(null);
-  const cancelButton = useRef<HTMLButtonElement>(null);
+  const leaveButton = useRef<HTMLButtonElement>(null);
   const mainButton = useRef<HTMLButtonElement>(null);
   const focusedFor = useRef(codeEnd);
   const codeId = useId();
@@ -117,7 +123,7 @@ export function RecoveryEmailCodeForm({
   const sentTo = `${sentToId} ${waitingAddressId}`;
   const noMoreCodes = nextCode.limit?.outcome === 'no-more-codes';
   useTouchFieldVisibility(form);
-  useVisibleActions(cancelButton, codeEnd ?? problem ?? noMoreCodes);
+  useVisibleActions(leaveButton, codeEnd ?? problem ?? noMoreCodes);
 
   useLayoutEffect(() => {
     let target: HTMLElement | null = null;
@@ -134,9 +140,9 @@ export function RecoveryEmailCodeForm({
   }, [codeEnd]);
 
   function closeOnEscape(event: KeyboardEvent<HTMLElement>) {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || exit.kind === 'skip') return;
     event.preventDefault();
-    if (!busy) onClose();
+    if (!busy) exit.onClose();
   }
 
   function showFieldProblem(fieldProblem: FieldProblem) {
@@ -170,7 +176,7 @@ export function RecoveryEmailCodeForm({
         onChangedElsewhere(result.email);
         return;
       case 'signed-out':
-        signInAgain(ACCOUNT_PATH);
+        signInAgain(pathAfterSignIn);
         return;
       case 'code-ended':
       case 'email-in-use':
@@ -208,7 +214,7 @@ export function RecoveryEmailCodeForm({
         codeField.current?.focus({ preventScroll: true });
         return;
       case 'signed-out':
-        signInAgain(ACCOUNT_PATH);
+        signInAgain(pathAfterSignIn);
         return;
       case 'code-ended':
         onCodeEnd('code-ended');
@@ -221,10 +227,14 @@ export function RecoveryEmailCodeForm({
     setProblem(result.outcome);
   }
 
-  async function cancel() {
+  async function leave() {
+    if (exit.kind === 'skip') {
+      exit.onSkip();
+      return;
+    }
     const result = await run('cancel', () => cancelWaitingEmail(gateway));
-    if (result.outcome === 'canceled') onCanceled();
-    else if (result.outcome === 'signed-out') signInAgain(ACCOUNT_PATH);
+    if (result.outcome === 'canceled') exit.onCanceled();
+    else if (result.outcome === 'signed-out') signInAgain(pathAfterSignIn);
     else setProblem(result.outcome);
   }
 
@@ -235,7 +245,7 @@ export function RecoveryEmailCodeForm({
       onFocus={firstInput}
       onInput={firstInput}
       onSubmit={(event) => void confirm(event)}
-      className={settingForm}
+      className={className}
     >
       <div className="grid content-start gap-3 text-label text-muted wrap-anywhere">
         <SentTo
@@ -281,13 +291,13 @@ export function RecoveryEmailCodeForm({
         )}
         <InlineConfirmationActions className={settingActions} endAligned>
           <FocusKeepingButton
-            ref={cancelButton}
+            ref={leaveButton}
             className={keepChoiceButton}
             unavailable={busy}
-            onClick={() => void cancel()}
+            onClick={() => void leave()}
             onKeyDown={closeOnEscape}
           >
-            Cancel
+            {exit.kind === 'skip' ? 'Skip' : 'Cancel'}
           </FocusKeepingButton>
           <MainButton
             ref={mainButton}

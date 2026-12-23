@@ -43,6 +43,7 @@ class RecoveryEmailTurnedOffTests {
         for (var refused : List.of(
             ana.propose(ana.address("other")),
             ana.propose("wrongpass", "not an address"),
+            ana.proposeWithoutPassword(ana.address("other")),
             ana.resend(),
             ana.confirm("12345678"))) {
             assertThat(refused.getStatus()).isEqualTo(503);
@@ -55,7 +56,7 @@ class RecoveryEmailTurnedOffTests {
         var state = json(ana.send(get("/api/v1/me/email")));
         assertThat(state.get("available").asBoolean()).isFalse();
         assertThat(state.get("waiting").asString()).isEqualTo(waiting);
-        assertThat(StructuredEvents.named(output, "account.email_proposal")).hasSize(2).allSatisfy(event -> {
+        assertThat(StructuredEvents.named(output, "account.email_proposal")).hasSize(3).allSatisfy(event -> {
             assertThat(event.at("/event/outcome").asString()).isEqualTo("rejected");
             assertThat(event.at("/event/reason").asString()).isEqualTo("email_unavailable");
         });

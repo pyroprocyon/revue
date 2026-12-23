@@ -5,6 +5,7 @@ import {
   expect,
   lowercaseOffsetBelowMiddle,
   openSignup,
+  skipRecoveryEmail,
   revealAndCheckTapsOnMissed,
   waitForCardTurn,
   PASSWORD,
@@ -258,8 +259,8 @@ test('phone headings stay exactly where they rest when the page scrolls', async 
   await openSignup(page, '/register');
   await page.getByLabel('Username').fill(`headings_${randomUUID().slice(0, 16)}`);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByLabel('Confirm password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await skipRecoveryEmail(page);
   await expect(page).toHaveURL(/\/today$/);
   await page.setViewportSize({ width: 390, height: 763 });
   for (const [path, title] of [
@@ -500,8 +501,8 @@ withVisibleScrollbars(
     await openSignup(page, pilot.signupUrl);
     await page.getByLabel('Username').fill(`study_layout_${randomUUID().slice(0, 16)}`);
     await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-    await page.getByLabel('Confirm password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
+    await skipRecoveryEmail(page);
     await expect(page).toHaveURL(/\/today$/);
     await page.goto('/sets/published-test-set');
     await page.getByRole('button', { name: 'Save to Library' }).click();
@@ -1748,8 +1749,8 @@ test('forced colors marks the selected workspace destination on phones, tablets 
   await page.getByLabel('Username').fill(`forced_${randomUUID().slice(0, 16)}`);
   const password = randomUUID();
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByLabel('Confirm password').fill(password);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await skipRecoveryEmail(page);
   await expect(page).toHaveURL(/\/today$/);
   await page.emulateMedia({ forcedColors: 'active' });
   const [selectedFill, selectedText] = await page.evaluate(() => {
@@ -1792,8 +1793,8 @@ test('compact account controls remain reachable at supported widths', async ({ p
   const password = randomUUID();
   await page.getByLabel('Username').fill(username);
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByLabel('Confirm password').fill(password);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await skipRecoveryEmail(page);
   await page.getByRole('link', { name: 'Account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your account', exact: true })).toBeVisible();
   const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
@@ -1900,8 +1901,8 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
   await page.getByLabel('Username').fill(`workspace_${randomUUID().slice(0, 16)}`);
   const password = randomUUID();
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByLabel('Confirm password').fill(password);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await skipRecoveryEmail(page);
   await expect(page).toHaveURL(/\/today$/);
   const navigation = page.getByRole('navigation', { name: 'Your workspace' });
 
@@ -2510,10 +2511,18 @@ test('Android phone page edges line up across public, study, and workspace scree
     await page.getByLabel('Username').fill(`gutter_${randomUUID().slice(0, 16)}`);
     const password = randomUUID();
     await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByLabel('Confirm password').fill(password);
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
+    await skipRecoveryEmail(page);
     await expect(page).toHaveURL(/\/today$/);
-    for (const path of ['/today', '/library', '/library/decks/new', '/published', '/account', '/help']) {
+    for (const path of [
+      '/signup-email',
+      '/today',
+      '/library',
+      '/library/decks/new',
+      '/published',
+      '/account',
+      '/help',
+    ]) {
       await open(path);
       await expectPageGutter();
     }
@@ -2579,8 +2588,8 @@ test('the floating phone navigation stays above the bottom edge while a long pag
   await page.getByLabel('Username').fill(`tabbar_${randomUUID().slice(0, 16)}`);
   const password = randomUUID();
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByLabel('Confirm password').fill(password);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await skipRecoveryEmail(page);
   await expect(page).toHaveURL(/\/today$/);
   await page.getByRole('link', { name: 'Account', exact: true }).click();
   const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
@@ -2615,7 +2624,7 @@ test('the floating phone navigation stays above the bottom edge while a long pag
   }
 });
 
-test('the signup confirmation field stays visible when the phone keyboard opens', async ({ browser, pilot }) => {
+test('the signup password field stays visible when the phone keyboard opens', async ({ browser, pilot }) => {
   const context = await browser.newContext({
     isMobile: true,
     hasTouch: true,
@@ -2625,12 +2634,12 @@ test('the signup confirmation field stays visible when the phone keyboard opens'
   try {
     const page = await context.newPage();
     await openSignup(page, pilot.signupUrl);
-    const field = page.getByLabel('Confirm password', { exact: true });
+    const field = page.getByLabel('Password', { exact: true });
     await field.tap();
     await page.evaluate(() => {
       const viewport = window.visualViewport!;
       Object.defineProperties(viewport, {
-        height: { configurable: true, value: 360 },
+        height: { configurable: true, value: 240 },
         offsetTop: { configurable: true, value: 55 },
       });
       viewport.dispatchEvent(new Event('resize'));
@@ -2639,7 +2648,7 @@ test('the signup confirmation field stays visible when the phone keyboard opens'
       .poll(() =>
         field.evaluate((input) => {
           const label = (input as HTMLInputElement).labels![0].getBoundingClientRect();
-          return label.top >= 55 && input.getBoundingClientRect().bottom <= 415;
+          return label.top >= 55 && input.getBoundingClientRect().bottom <= 295;
         }),
       )
       .toBe(true);
@@ -2649,7 +2658,7 @@ test('the signup confirmation field stays visible when the phone keyboard opens'
   }
 });
 
-test('the signup confirmation field responds to a pointer change without reloading', async ({ browser, pilot }) => {
+test('the signup password field responds to a pointer change without reloading', async ({ browser, pilot }) => {
   const context = await browser.newContext({
     isMobile: true,
     hasTouch: false,
@@ -2659,7 +2668,7 @@ test('the signup confirmation field responds to a pointer change without reloadi
   try {
     const page = await context.newPage();
     await openSignup(page, pilot.signupUrl);
-    const field = page.getByLabel('Confirm password', { exact: true });
+    const field = page.getByLabel('Password', { exact: true });
     await expect(field).toBeVisible();
     const pointer = await context.newCDPSession(page);
     await pointer.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
@@ -2673,10 +2682,10 @@ test('the signup confirmation field responds to a pointer change without reloadi
     await expect(field).toBeFocused();
     await page.evaluate(() => {
       const viewport = window.visualViewport!;
-      Object.defineProperty(viewport, 'height', { configurable: true, value: 360 });
+      Object.defineProperty(viewport, 'height', { configurable: true, value: 260 });
       viewport.dispatchEvent(new Event('resize'));
     });
-    await expect.poll(() => field.evaluate((input) => input.getBoundingClientRect().bottom)).toBeLessThanOrEqual(360);
+    await expect.poll(() => field.evaluate((input) => input.getBoundingClientRect().bottom)).toBeLessThanOrEqual(260);
     await pointer.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await expect.poll(() => page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
     await expect
@@ -2739,15 +2748,20 @@ test('long forms use document scrolling when the available keyboard viewport is 
   await page.setViewportSize({ width: 320, height: 320 });
   const password = randomUUID();
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByLabel('Confirm password').fill(password + 'x');
+  await page.route(
+    '**/api/v1/auth/register',
+    (route) => route.fulfill({ status: 400, json: { detail: 'That username is taken.' } }),
+    { times: 1 },
+  );
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   const error = page.getByRole('alert');
   await expect(error).toBeFocused();
   await expect(error).toBeInViewport();
   expect(await page.getByRole('main').evaluate((element) => getComputedStyle(element).overflowY)).toBe('visible');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  await page.getByLabel('Confirm password').fill(password);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await skipRecoveryEmail(page);
   await page.getByRole('link', { name: 'Account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your account', exact: true })).toBeVisible();
 });
@@ -2757,13 +2771,13 @@ test('a failed session request offers retry before showing the signed-in workspa
   await page.getByLabel('Username').fill('retry_' + randomUUID().slice(0, 12));
   const password = randomUUID();
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByLabel('Confirm password').fill(password);
   await page.route('**/api/v1/me', (route) => route.abort('failed'));
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Check your connection and try again.');
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
   await page.unroute('**/api/v1/me');
   await page.getByRole('button', { name: 'Try again' }).click();
+  await skipRecoveryEmail(page);
   await page.getByRole('link', { name: 'Account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your account', exact: true })).toBeVisible();
 });

@@ -2,6 +2,7 @@ package com.revue.identity.presentation;
 
 import com.revue.identity.application.AccountService;
 import com.revue.identity.application.RecoveryEmail;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,14 +29,21 @@ public class RecoveryEmailController {
         return recoveryEmail.state(account);
     }
 
-    /** Sends a code to a new address. The verified address stays until the new one is confirmed. */
+    /**
+     * Sends a code to a new address. The verified address stays until the new one is confirmed. Only the browser that
+     * just created the account may leave out the password.
+     */
     @PostMapping(consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     public void propose(
         @RequestAttribute(AccountService.EligibleAccount.REQUEST_ATTRIBUTE) AccountService.EligibleAccount account,
-        @RequestParam String password,
+        @RequestParam(required = false) @Nullable String password,
         @RequestParam String email) {
-        recoveryEmail.propose(account, password, email);
+        if (password == null) {
+            recoveryEmail.proposeAfterSignup(account, email);
+        } else {
+            recoveryEmail.propose(account, password, email);
+        }
     }
 
     /** Sends a new code to the waiting address. The older code stops working. */

@@ -279,11 +279,12 @@ function isEmailOff(problem: Problem | null) {
   return problem?.type === '/problems/email-unavailable';
 }
 
-async function proposeRecoveryEmail(address: string, password: string): Promise<EmailProposalResult> {
-  const response = await postEmailForm('', { email: address, password });
+async function proposeRecoveryEmail(address: string, password?: string): Promise<EmailProposalResult> {
+  const response = await postEmailForm('', { email: address, ...(password !== undefined && { password }) });
   if (response.status === 202) return { outcome: 'sent' };
   const problem = await readProblem(response);
   if (isEmailOff(problem)) return { outcome: 'email-off' };
+  if (problem?.type === '/problems/password-required') return { outcome: 'password-required' };
   if (response.status === 400 && !problem?.type) {
     return { outcome: 'address-refused', reason: problem?.detail?.slice(0, 240) ?? 'Check the email address.' };
   }

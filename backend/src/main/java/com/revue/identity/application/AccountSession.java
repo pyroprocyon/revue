@@ -5,7 +5,7 @@ import java.util.UUID;
 
 /** Establishes and reads the learner session without exposing transport details. */
 public interface AccountSession {
-    /** Rotates authentication state and records the confirmed account identity. */
+    /** Rotates authentication state and records the confirmed account identity. An earlier signup proof ends. */
     void establish(Identity identity);
 
     /**
@@ -19,6 +19,11 @@ public interface AccountSession {
     Optional<SignupInvites.Grant> signupGrant();
 
     void storeSignupGrant(SignupInvites.Grant grant);
+
+    /** Keeps the proof in the current session, until the next one is established. */
+    void storeSignupProof(SignupProof proof);
+
+    Optional<SignupProof> signupProof();
 
     /** Replaces whatever session this browser had, so another learner's sign-in can't remain beside the recovery. */
     void openDeletionRecovery(DeletionRecovery recovery);

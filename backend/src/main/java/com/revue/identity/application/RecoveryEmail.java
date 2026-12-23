@@ -14,6 +14,7 @@ public class RecoveryEmail {
     private final RecoveryEmailStore store;
     private final CodeHasher hasher;
     private final AccountEmails emails;
+    private final AccountSession session;
     private final Clock clock;
 
     public RecoveryEmail(
@@ -22,12 +23,14 @@ public class RecoveryEmail {
         RecoveryEmailStore store,
         CodeHasher hasher,
         AccountEmails emails,
+        AccountSession session,
         Clock clock) {
         this.proof = proof;
         this.commit = commit;
         this.store = store;
         this.hasher = hasher;
         this.emails = emails;
+        this.session = session;
         this.clock = clock;
     }
 
@@ -42,6 +45,16 @@ public class RecoveryEmail {
         var address = new EmailAddress(rawAddress);
         requirePassword(account, password);
         emails.sendVerificationCode(commit.propose(account.identity(), address));
+    }
+
+    /** Sends a code to a new account's first address. Its signup proof stands in for the password check. */
+    public void proposeAfterSignup(AccountService.EligibleAccount account, String rawAddress) {
+        emails.requireAvailable();
+        var address = new EmailAddress(rawAddress);
+        session.signupProof()
+            .filter(signup -> signup.covers(account.identity(), clock.instant()))
+            .orElseThrow(RecoveryEmailCommit::passwordRequired);
+        emails.sendVerificationCode(commit.proposeFirst(account.identity(), address));
     }
 
     /** Sends a new code to the waiting address. */

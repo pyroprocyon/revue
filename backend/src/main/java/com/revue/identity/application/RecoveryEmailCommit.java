@@ -39,6 +39,16 @@ public class RecoveryEmailCommit {
         return replaceCode(account, address);
     }
 
+    /** Makes a code for a new address, unless the account already has a verified one, which only a password changes. */
+    @Transactional(timeout = 5)
+    public VerificationCode proposeFirst(AccountSession.Identity identity, EmailAddress address) {
+        Account account = login.lockActive(identity);
+        if (account.email() != null) {
+            throw passwordRequired();
+        }
+        return replaceCode(account, address);
+    }
+
     /** Makes a new code for the address that is still waiting. */
     @Transactional(timeout = 5)
     public VerificationCode renew(AccountSession.Identity identity) {
@@ -98,6 +108,10 @@ public class RecoveryEmailCommit {
         store.removeAddress(account);
         store.endCodes(account.id(), CodePurpose.RESET_PASSWORD, clock.instant());
         return Optional.of(account.email());
+    }
+
+    static AccountProblem passwordRequired() {
+        return new AccountProblem(AccountProblem.Kind.PASSWORD_REQUIRED, "Enter your password to add this email.");
     }
 
     static AccountProblem codeEnded() {

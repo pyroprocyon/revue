@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect, signOut, openSignup, lowercaseOffsetBelowMiddle, PASSWORD } from './fixtures';
+import { test, expect, signOut, openSignup, skipRecoveryEmail, lowercaseOffsetBelowMiddle, PASSWORD } from './fixtures';
 
 const savedSetsPath = (url: URL) => url.pathname === '/api/v1/me/saved-sets';
 
@@ -9,8 +9,8 @@ async function register(page: Page, signupUrl: string) {
   await openSignup(page, signupUrl);
   await page.getByRole('textbox', { name: 'Username' }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
+  await skipRecoveryEmail(page);
   await expect(page).toHaveURL(/\/today$/);
   await page.getByRole('link', { name: 'Account', exact: true }).click();
   await expect(page.getByText(username, { exact: true })).toBeVisible();

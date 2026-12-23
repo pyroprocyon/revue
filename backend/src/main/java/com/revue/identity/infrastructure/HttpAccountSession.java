@@ -3,6 +3,7 @@ package com.revue.identity.infrastructure;
 import com.revue.identity.application.AccountSession;
 import com.revue.identity.application.DeletionRecovery;
 import com.revue.identity.application.SignupInvites;
+import com.revue.identity.application.SignupProof;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -35,6 +36,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class HttpAccountSession implements AccountSession {
     private static final Logger LOG = LoggerFactory.getLogger(HttpAccountSession.class);
     private static final String SIGNUP_GRANT = HttpAccountSession.class.getName() + ".signupGrant";
+    private static final String SIGNUP_PROOF = HttpAccountSession.class.getName() + ".signupProof";
     private static final String DELETION_RECOVERY = HttpAccountSession.class.getName() + ".deletionRecovery";
     private static final String ACCOUNT_ID = "accountId";
     private static final String REQUEST_ID = "requestId";
@@ -76,6 +78,7 @@ public class HttpAccountSession implements AccountSession {
         if (session != null) {
             session.setMaxInactiveInterval(sessionTimeoutSeconds);
             session.removeAttribute(SIGNUP_GRANT);
+            session.removeAttribute(SIGNUP_PROOF);
             session.removeAttribute(DELETION_RECOVERY);
         }
     }
@@ -130,6 +133,34 @@ public class HttpAccountSession implements AccountSession {
             session.setMaxInactiveInterval(secondsUntil(grant.expiresAt()));
         }
         session.setAttribute(SIGNUP_GRANT, new SimpleImmutableEntry<>(grant.expiresAt(), grant.revision()));
+    }
+
+    @Override
+    public void storeSignupProof(SignupProof proof) {
+        attributes().getRequest()
+            .getSession()
+            .setAttribute(
+                SIGNUP_PROOF,
+                Map.of(
+                    ACCOUNT_ID,
+                    proof.identity().accountId(),
+                    CREDENTIAL_VERSION,
+                    proof.identity().credentialVersion(),
+                    EXPIRES_AT,
+                    proof.expiresAt()));
+    }
+
+    @Override
+    public Optional<SignupProof> signupProof() {
+        var session = attributes().getRequest().getSession(false);
+        if (session != null
+            && session.getAttribute(SIGNUP_PROOF) instanceof Map<?, ?> stored
+            && stored.get(ACCOUNT_ID) instanceof UUID accountId
+            && stored.get(CREDENTIAL_VERSION) instanceof Long version
+            && stored.get(EXPIRES_AT) instanceof Instant expiresAt) {
+            return Optional.of(new SignupProof(new Identity(accountId, version), expiresAt));
+        }
+        return Optional.empty();
     }
 
     private int secondsUntil(Instant expiry) {
