@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import { announceSessionChange } from '../../../shared/navigation/sessionChanges';
 import { jsonResponse, renderApp } from '../../../test/renderApp';
+import { lastResetCodeRequest, noteResetCodeRequest } from './resetCodeRequest';
 
 const password = crypto.randomUUID();
 const purgeAfter = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -74,10 +75,11 @@ async function requestDeletion(question: HTMLElement) {
 }
 
 async function signInToWaitingAccount(username = 'learner') {
-  fireEvent.change(await screen.findByRole('textbox', { name: 'Username' }), { target: { value: username } });
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Username or email' }), { target: { value: username } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } });
+  const signIn = await screen.findByRole('button', { name: 'Sign in' });
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(signIn);
   });
 }
 
@@ -278,6 +280,32 @@ describe('signing in while an account waits for deletion', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keep my account' }));
     expect(await screen.findByRole('heading', { name: 'Your review' })).toBeDefined();
     expect(await screen.findByText('You kept your account')).toBeDefined();
+  });
+
+  it('uses the account’s username, not the typed email, to clean up and to check a lost answer', async () => {
+    const session = { status: 'signed-out' as 'signed-in' | 'recovery' | 'signed-out' };
+    serve(session, {
+      signIn: () => {
+        session.status = 'recovery';
+        return jsonResponse(409, { type: '/problems/account-deletion-pending', username: 'learner' });
+      },
+      cancel: () => {
+        session.status = 'signed-in';
+        return lost();
+      },
+    });
+    localStorage.setItem('revue.paused-review.learner', 'set-1');
+    noteResetCodeRequest('ana@example.com');
+    renderApp('/sign-in');
+    await signInToWaitingAccount('ana@example.com');
+
+    expect(await screen.findByRole('heading', { name: 'Keep your account?' })).toBeDefined();
+    expect(screen.getByText('learner')).toBeDefined();
+    expect(localStorage.getItem('revue.paused-review.learner')).toBeNull();
+    expect(lastResetCodeRequest()).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep my account' }));
+    expect(await screen.findByRole('heading', { name: 'Your review' })).toBeDefined();
   });
 
   it('works after a reload without the username, and signs out to the sign-in page', async () => {

@@ -1,0 +1,52 @@
+import { useState } from 'react';
+import { SupportLink } from '../../../shared/ui/SupportLink';
+import type { ResetRefusal } from '../application/account';
+import { passwordProblemText } from './passwordProblems';
+import { CountedWait } from './recoveryEmailProblems';
+import type { NextCode } from './useNextCode';
+import { useRetryWait } from './useRetryWait';
+
+type ShownRefusal = Exclude<ResetRefusal['outcome'], 'no-more-codes'>;
+
+/** Why the server refused the last request of a reset page. The day's limit goes to `nextCode`, which counts it down. */
+export function useResetRefusal(nextCode: NextCode, nothingDone: string) {
+  const [refusal, setRefusal] = useState<ShownRefusal | null>(null);
+  const { waitLabel, startWait } = useRetryWait();
+
+  function refuse(result: ResetRefusal) {
+    if (result.outcome === 'no-more-codes') {
+      nextCode.limitCodes(result);
+      return;
+    }
+    if (result.outcome === 'busy') startWait(result.retryDeadline);
+    setRefusal(result.outcome);
+  }
+
+  return {
+    refusal,
+    refuse,
+    forgetRefusal: () => setRefusal(null),
+    waiting: waitLabel !== undefined,
+    message: refusal && <RefusalText refusal={refusal} waitLabel={waitLabel} nothingDone={nothingDone} />,
+  };
+}
+
+type RefusalTextProps = { refusal: ShownRefusal; waitLabel: string | undefined; nothingDone: string };
+
+function RefusalText({ refusal, waitLabel, nothingDone }: Readonly<RefusalTextProps>) {
+  if (refusal === 'email-off') {
+    return (
+      <>
+        We can’t send emails right now. Try again later, or{' '}
+        <SupportLink className="text-label!">contact support</SupportLink>.
+      </>
+    );
+  }
+  if (refusal !== 'busy') return passwordProblemText(refusal, { waitLabel, nothingDone });
+  if (!waitLabel) return 'Revue was busy. You can try again now.';
+  return (
+    <>
+      Revue is busy. You can try again <CountedWait>{waitLabel}</CountedWait>.
+    </>
+  );
+}

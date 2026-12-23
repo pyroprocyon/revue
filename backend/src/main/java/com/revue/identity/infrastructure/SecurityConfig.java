@@ -36,7 +36,7 @@ import org.springframework.security.web.util.matcher.OrRequestMatcher;
  * route, and the built assets. The React app then asks the API what the visitor may see. Keep every server route under
  * {@code /api}, because anything outside it is public.
  *
- * <p>Username/password sign-in uses JDBC sessions and CSRF protection. Email sign-in is not enabled.
+ * <p>Sign-in with a password uses JDBC sessions and CSRF protection.
  */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
@@ -66,6 +66,8 @@ public class SecurityConfig {
             AccountRoutes.REGISTER,
             AccountRoutes.LOGIN,
             AccountRoutes.LOGOUT,
+            AccountRoutes.PASSWORD_RESET_REQUEST,
+            AccountRoutes.PASSWORD_RESET_CONFIRM,
             AccountRoutes.DELETION_STATUS,
             AccountRoutes.DELETION_CANCEL);
         http.authorizeHttpRequests(

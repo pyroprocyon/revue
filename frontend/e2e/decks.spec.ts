@@ -4713,7 +4713,7 @@ test('sign-in returns to the requested private deck or new-deck form', async ({ 
     await expect(page).toHaveURL(/\/sign-in$/);
     await page.goto(path);
     await expect(page).toHaveURL(new RegExp(`/sign-in\\?returnTo=${encodeURIComponent(path)}$`));
-    await page.getByLabel('Username', { exact: true }).fill(username);
+    await page.getByLabel('Username or email').fill(username);
     await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
@@ -4953,7 +4953,7 @@ test('a deck read after session expiry returns to the same deck after sign-in', 
   );
   await deck.click();
   await expect(page).toHaveURL((url) => url.pathname === '/sign-in' && url.searchParams.get('returnTo') === path);
-  await page.getByLabel('Username', { exact: true }).fill(username);
+  await page.getByLabel('Username or email').fill(username);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === path);
@@ -4983,7 +4983,7 @@ test('an expired deck creation keeps the editable name before sign-in', async ({
   await signIn.click();
   await discard.getByRole('button', { name: 'Discard changes' }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get('returnTo') === '/library/decks/new');
-  await page.getByLabel('Username', { exact: true }).fill(username);
+  await page.getByLabel('Username or email').fill(username);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(/\/library\/decks\/new$/);

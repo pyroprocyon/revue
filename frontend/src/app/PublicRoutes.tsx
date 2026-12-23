@@ -54,6 +54,9 @@ const { Page: RegisterPage } = deferredPage(() =>
 const SignInPage = deferredPublicPage(() =>
   import('../features/account/presentation/AccountForm').then(({ SignInPage }) => SignInPage),
 );
+const { Page: ForgotPasswordPage } = deferredPage(() =>
+  import('../features/account/presentation/ForgotPasswordPage').then(({ ForgotPasswordPage }) => ForgotPasswordPage),
+);
 const { Page: AccountDeletionPage } = deferredPage(() =>
   import('../features/account/presentation/AccountDeletionPage').then(({ AccountDeletionPage }) => AccountDeletionPage),
 );
@@ -82,6 +85,7 @@ export function PublicRoutes() {
         <Route element={<GuestRoute />}>
           {mountBrowserPages(browserRoutes.guestPages, {
             signIn: <SignInPage />,
+            forgotPassword: <ForgotPasswordPage />,
             join: <JoinPage />,
             invite: <LegacyInviteRedirect />,
             register: <RegisterPage />,

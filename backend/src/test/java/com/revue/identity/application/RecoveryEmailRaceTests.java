@@ -13,6 +13,8 @@ import com.revue.identity.EmailLearner;
 import com.revue.identity.EmailTestConfiguration;
 import com.revue.identity.EmailTestConfiguration.AdjustableClock;
 import com.revue.identity.FakeResend;
+import com.revue.identity.LockedOutBrowser;
+import com.revue.identity.domain.AccountName;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -57,6 +59,8 @@ class RecoveryEmailRaceTests {
     private JdbcTemplate jdbc;
     @Autowired
     private PlatformTransactionManager transactions;
+    @Autowired
+    private ResetCodeStore resetCodes;
     @Autowired
     private FakeResend resend;
     @Autowired
@@ -175,7 +179,7 @@ class RecoveryEmailRaceTests {
     void twoLearnersCannotBothTakeTheLastCodeOfTheDay() throws Exception {
         var ana = EmailLearner.signedUp(mvc);
         var ben = EmailLearner.signedUp(mvc);
-        makeCodesOfOtherLearners(59);
+        makeCodesOfOtherLearners(59, "VERIFY_EMAIL");
 
         var answers = inOrder(
             this::lockCodeUsage,
@@ -222,6 +226,134 @@ class RecoveryEmailRaceTests {
         assertThat(jdbc.queryForObject("select failed_attempts from auth_challenges", Integer.class)).isEqualTo(4);
     }
 
+    @Test
+    void onlyOneOfTwoResetsSentTogetherWins(CapturedOutput output) throws Exception {
+        var ana = EmailLearner.signedUp(mvc);
+        String code = resetCode(ana);
+        var phone = new LockedOutBrowser(mvc);
+        var stranger = new LockedOutBrowser(mvc);
+
+        var answers = inOrder(
+            lockAccount(ana),
+            () -> phone.confirm(ana.name, code, NEW_PASSWORD),
+            () -> stranger.confirm(ana.name, code, "jeepney by the sea"));
+
+        assertThat(answers).extracting(RecoveryEmailRaceTests::outcome)
+            .containsExactly("204", "400 /problems/code-not-accepted");
+        assertThat(phone.signIn(ana.name, NEW_PASSWORD).getStatus()).isEqualTo(200);
+        assertThat(StructuredEvents.named(output, "account.password_changed")).hasSize(1);
+    }
+
+    @Test
+    void resetThatLosesToApasswordChangeIsRefused() throws Exception {
+        var ana = EmailLearner.signedUp(mvc);
+        String code = resetCode(ana);
+        var guest = new LockedOutBrowser(mvc);
+
+        var answers = inOrder(
+            lockAccount(ana),
+            () -> ana.changePassword(NEW_PASSWORD),
+            () -> guest.confirm(ana.name, code, "jeepney by the sea"));
+
+        assertThat(answers).extracting(RecoveryEmailRaceTests::outcome)
+            .containsExactly("204", "400 /problems/code-not-accepted");
+        assertThat(guest.signIn(ana.name, NEW_PASSWORD).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void passwordChangeThatLosesToAresetIsRefused() throws Exception {
+        var ana = EmailLearner.signedUp(mvc);
+        String code = resetCode(ana);
+        var guest = new LockedOutBrowser(mvc);
+
+        var answers = inOrder(
+            lockAccount(ana),
+            () -> guest.confirm(ana.name, code, NEW_PASSWORD),
+            () -> ana.changePassword("jeepney by the sea"));
+
+        assertThat(answers).extracting(RecoveryEmailRaceTests::outcome).containsExactly("204", "401");
+        assertThat(guest.signIn(ana.name, NEW_PASSWORD).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void resetThatLosesToAdeletionRequestIsRefused() throws Exception {
+        var ana = EmailLearner.signedUp(mvc);
+        String code = resetCode(ana);
+        var guest = new LockedOutBrowser(mvc);
+
+        var answers = inOrder(
+            lockAccount(ana),
+            ana::requestDeletion,
+            () -> guest.confirm(ana.name, code, NEW_PASSWORD));
+
+        assertThat(answers).extracting(RecoveryEmailRaceTests::outcome)
+            .containsExactly("202", "400 /problems/code-not-accepted");
+        assertThat(guest.signIn(ana.name, PASSWORD).getStatus()).as("the password that can cancel").isEqualTo(409);
+    }
+
+    @Test
+    void resetThatLosesToAnAddressRemovalKeepsTheOldPassword(CapturedOutput output) throws Exception {
+        var ana = EmailLearner.signedUp(mvc);
+        String code = resetCode(ana);
+        var guest = new LockedOutBrowser(mvc);
+
+        var answers = inOrder(
+            lockAccount(ana),
+            () -> ana.remove(PASSWORD),
+            () -> guest.confirm(ana.name, code, NEW_PASSWORD));
+
+        assertThat(answers).extracting(RecoveryEmailRaceTests::outcome)
+            .containsExactly("204", "400 /problems/code-not-accepted");
+        assertThat(guest.signIn(ana.name, PASSWORD).getStatus()).isEqualTo(200);
+        assertThat(StructuredEvents.named(output, "account.password_changed")).as("a rolled back change").isEmpty();
+    }
+
+    @Test
+    void acceptedRequestMakesNoCodeWhenTheLastOneOfTheDayWentFirst(CapturedOutput output) throws Exception {
+        var ana = EmailLearner.signedUp(mvc);
+        String address = ana.address("ana");
+        ana.confirm(proposed(ana, address));
+        var ben = EmailLearner.signedUp(mvc);
+        makeCodesOfOtherLearners(78, "RESET_PASSWORD");
+        var guest = new LockedOutBrowser(mvc);
+
+        var answers = inOrder(
+            this::lockCodeUsage,
+            () -> ben.propose(ben.address("ben")),
+            () -> guest.askForCode(ana.name));
+
+        assertThat(answers).extracting(RecoveryEmailRaceTests::outcome).containsExactly("202", "202");
+        await().until(() -> !StructuredEvents.named(output, "email.reset_code_not_made").isEmpty());
+        assertThat(StructuredEvents.named(output, "email.reset_code_not_made")).singleElement().satisfies(event -> {
+            assertThat(event.at("/event/reason").asString()).isEqualTo("account_or_limit_changed");
+            assertThat(event.at("/account/id").asString()).isEqualTo(
+                jdbc.queryForObject("select id::text from users where username = ?", String.class, ana.name));
+        });
+        assertThat(jdbc.queryForObject("select count(*) from auth_challenges", Integer.class)).isEqualTo(80);
+        assertThat(resend.sentTo(address)).hasSize(1);
+    }
+
+    @Test
+    void resetTriesFromTwoServersNeverShareOne() throws Exception {
+        var ana = EmailLearner.signedUp(mvc);
+        resetCode(ana);
+        var name = AccountName.typed(ana.name);
+        try (var servers = Executors.newFixedThreadPool(2)) {
+            new TransactionTemplate(transactions).executeWithoutResult(_ -> {
+                jdbc.queryForList("select id from auth_challenges for update", UUID.class);
+                servers.submit(() -> resetCodes.countTry(name, clock.instant()));
+                servers.submit(() -> resetCodes.countTry(name, clock.instant()));
+                waitUntilConnectionsWaitForLocks(2);
+            });
+        }
+
+        assertThat(
+            jdbc.queryForObject(
+                "select failed_attempts from auth_challenges where purpose = 'RESET_PASSWORD'",
+                Integer.class))
+            .isEqualTo(2);
+    }
+
     /** Holds what both callers need until both wait for it. PostgreSQL then lets the first one go first. */
     private List<Future<MockHttpServletResponse>> inOrder(
         Runnable lock,
@@ -262,19 +394,28 @@ class RecoveryEmailRaceTests {
         return resend.awaitEmail(address, 1).code();
     }
 
+    /** Confirms an address for the learner and returns the reset code sent to it. */
+    private String resetCode(EmailLearner learner) throws Exception {
+        String address = learner.address("ana");
+        assertThat(learner.confirm(proposed(learner, address)).getStatus()).isEqualTo(200);
+        assertThat(new LockedOutBrowser(mvc).askForCode(learner.name).getStatus()).isEqualTo(202);
+        return resend.awaitEmail(address, 2).code();
+    }
+
     private String savedAddress(EmailLearner learner) {
         return jdbc.queryForObject("select email from users where username = ?", String.class, learner.name);
     }
 
-    private void makeCodesOfOtherLearners(int count) throws Exception {
+    private void makeCodesOfOtherLearners(int count, String purpose) throws Exception {
         String other = EmailLearner.signedUp(mvc).name;
         jdbc.update("""
             insert into auth_challenges
                 (id, user_id, purpose, email, token_hash, credential_version, created_at, expires_at, consumed_at)
-            select gen_random_uuid(), users.id, 'VERIFY_EMAIL', 'other' || n || '@example.com',
+            select gen_random_uuid(), users.id, purpose,
+                case purpose when 'VERIFY_EMAIL' then 'other' || n || '@example.com' end,
                 encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 0, ?, ?, ?
-            from users, generate_series(1, ?) n where username = ?
-            """, databaseNow(), databaseNow().plusDays(1), databaseNow(), count, other);
+            from users, generate_series(1, ?) n, (values (?)) codes (purpose) where username = ?
+            """, databaseNow(), databaseNow().plusDays(1), databaseNow(), count, purpose, other);
     }
 
     private OffsetDateTime databaseNow() {

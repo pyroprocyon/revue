@@ -23,8 +23,8 @@ function waitUntil(deadline: AccountRetryDeadline | null) {
 }
 
 /** The labels, such as "45 seconds" and "45s", are undefined once the wait is over. */
-export function useRetryWait() {
-  const [retryWait, setRetryWait] = useState<ReturnType<typeof waitUntil>>(null);
+export function useRetryWait(initialDeadline: AccountRetryDeadline | null = null) {
+  const [retryWait, setRetryWait] = useState(() => waitUntil(initialDeadline));
   const retryDeadline = retryWait?.deadline ?? null;
   useEffect(() => {
     if (retryDeadline === null) return;

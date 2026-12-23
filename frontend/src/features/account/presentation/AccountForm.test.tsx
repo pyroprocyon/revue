@@ -6,6 +6,7 @@ import type { AccountGateway } from '../application/account';
 import { httpAccount } from '../infrastructure/httpAccount';
 import { AccountProvider } from './AccountProvider';
 import { AccountForm } from './AccountForm';
+import { lastResetCodeRequest, noteResetCodeRequest } from './resetCodeRequest';
 
 const testPassword = crypto.randomUUID().slice(0, 8);
 
@@ -22,6 +23,8 @@ function setup(register = true, entry = '/register') {
     studySettings: vi.fn().mockResolvedValue({ dailyNewCardLimit: 10 }),
     saveStudySettings: vi.fn(),
     changePassword: vi.fn(),
+    requestResetCode: vi.fn(),
+    resetPassword: vi.fn(),
     recoveryEmail: vi.fn().mockResolvedValue({ available: true, verified: null, waiting: null }),
     proposeRecoveryEmail: vi.fn(),
     resendEmailCode: vi.fn(),
@@ -126,6 +129,16 @@ describe('pilot account forms', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await screen.findByText('Original set');
     expect(gateway.signIn).toHaveBeenCalledWith('student', testPassword);
+  });
+
+  it('forgets who asked for a reset code in this tab after signing in', async () => {
+    noteResetCodeRequest('student');
+    setup(false, '/sign-in');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Username or email' }), { target: { value: 'student' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: testPassword } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await screen.findByText('Today ready');
+    expect(lastResetCodeRequest()).toBeNull();
   });
 
   it('keeps mismatched signup passwords local and allows correction without re-entering the first password', async () => {
@@ -258,7 +271,7 @@ describe('pilot account forms', () => {
     );
     vi.mocked(gateway.signIn).mockImplementation(httpAccount.signIn);
     const password = screen.getByLabelText('Password') as HTMLInputElement;
-    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'student' } });
+    fireEvent.change(screen.getByLabelText('Username or email'), { target: { value: 'student' } });
     fireEvent.change(password, { target: { value: testPassword } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     const alert = await screen.findByRole('alert');
@@ -277,17 +290,17 @@ describe('pilot account forms', () => {
     const gateway = setup(false, '/sign-in');
     expect(gateway.prepareWrite).not.toHaveBeenCalled();
 
-    fireEvent.focus(screen.getByLabelText('Username'));
+    fireEvent.focus(screen.getByLabelText('Username or email'));
     expect(gateway.prepareWrite).toHaveBeenCalledTimes(1);
 
-    fireEvent.input(screen.getByLabelText('Username'), { target: { value: 'student' } });
+    fireEvent.input(screen.getByLabelText('Username or email'), { target: { value: 'student' } });
     fireEvent.focus(screen.getByLabelText('Password'));
     expect(gateway.prepareWrite).toHaveBeenCalledTimes(1);
   });
 
   it('clears the current password after a rejected sign-in and accepts a retry', async () => {
     const gateway = setup(false);
-    const credentialError = 'Username or password is incorrect';
+    const credentialError = 'Username, email or password is incorrect';
     const signInResponse = vi
       .fn()
       .mockResolvedValueOnce(Response.json({ detail: credentialError }, { status: 401 }))

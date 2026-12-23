@@ -3,6 +3,7 @@ package com.revue.identity.infrastructure.persistence;
 import com.revue.identity.application.AccountQueries;
 import com.revue.identity.domain.Account;
 import com.revue.identity.domain.DeletionRequest;
+import com.revue.identity.domain.EmailAddress;
 import com.revue.identity.domain.Username;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -34,6 +35,15 @@ public class JpaAccountQueries implements AccountQueries {
         var row = entityManager.createQuery("select a from Account a where a.username = :username", AccountRow.class)
             .setParameter("username", username.value())
             .getSingleResultOrNull();
+        return Optional.ofNullable(row).map(AccountRow::toCredentials);
+    }
+
+    @Override
+    public Optional<Credentials> byVerifiedEmail(EmailAddress email) {
+        var row = entityManager.createQuery("""
+            select a from Account a
+            where a.email = :email and a.emailVerifiedAt is not null and a.username is not null
+            """, AccountRow.class).setParameter("email", email.value()).getSingleResultOrNull();
         return Optional.ofNullable(row).map(AccountRow::toCredentials);
     }
 

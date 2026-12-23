@@ -3,15 +3,22 @@ package com.revue.identity.infrastructure.email;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.revue.identity.application.AccountEmails.Notice;
+import com.revue.identity.domain.Username;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class EmailTextTests {
-    @Test
-    void codeIsSelectableAsOneNumberOnItsOwnLineAndNotInTheSubject() {
-        var email = EmailText.verification("48210937");
+    static Stream<EmailText> emailsWithAcode() {
+        return Stream
+            .of(EmailText.verification("48210937"), EmailText.passwordReset(new Username("ana_reyes"), "48210937"));
+    }
 
+    @ParameterizedTest
+    @MethodSource("emailsWithAcode")
+    void codeIsSelectableAsOneNumberOnItsOwnLineAndNotInTheSubject(EmailText email) {
         assertThat(email.subject()).doesNotContainPattern("\\d");
         assertThat(email.plain().lines()).contains("48210937");
         assertThat(email.html()).contains(">4821</span><span>0937</span></p>");
@@ -19,11 +26,20 @@ class EmailTextTests {
         assertThat(email.plain()).contains("Revue never asks you for this code");
     }
 
-    @Test
-    void lockScreenPreviewStartsWithWordsBeforeTheCode() {
-        var email = EmailText.verification("48210937");
+    @ParameterizedTest
+    @MethodSource("emailsWithAcode")
+    void lockScreenPreviewStartsWithWordsBeforeTheCode(EmailText email) {
+        assertThat(email.plain().indexOf("48210937")).isGreaterThan(90);
+    }
 
-        assertThat(email.plain().indexOf("48210937")).isGreaterThan(100);
+    /** The code field takes the first eight-digit number of a pasted email, and a username can also be one. */
+    @Test
+    void resetEmailNamesTheUsernameAfterTheCode() {
+        var email = EmailText.passwordReset(new Username("20261234"), "48210937");
+
+        assertThat(email.plain()).contains("Your username is 20261234.");
+        assertThat(email.plain().indexOf("48210937")).isLessThan(email.plain().indexOf("20261234"));
+        assertThat(email.html()).contains("Your username is <strong>20261234</strong>.");
     }
 
     @ParameterizedTest

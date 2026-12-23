@@ -3,6 +3,7 @@ import type { DailyNewCardLimit } from '../../../shared/product/studyRules';
 export type AccountProfile = { username: string };
 export type Signup = { username: string; password: string };
 export type NewPassword = { currentPassword: string; newPassword: string };
+export type PasswordReset = { name: string; code: string; newPassword: string };
 export type StudySettings = { dailyNewCardLimit: DailyNewCardLimit };
 
 export type AccountRetryDeadline = Readonly<{ elapsed: number; wall: number }>;
@@ -12,7 +13,15 @@ export class SignupInviteRequiredError extends Error {}
 export class InviteCodeError extends Error {}
 
 /** The password was right, but the account is waiting to be deleted. This browser can now see or cancel the deletion. */
-export class AccountDeletionPendingError extends Error {}
+export class AccountDeletionPendingError extends Error {
+  constructor(
+    message: string | undefined,
+    /** Missing from an older server's answer. */
+    readonly username?: string,
+  ) {
+    super(message);
+  }
+}
 
 export class AccountRateLimitedError extends Error {
   constructor(readonly retryDeadline: AccountRetryDeadline | null) {
@@ -56,6 +65,17 @@ export type EmailCancelResult = { outcome: 'canceled' } | SessionRefusal;
 
 export type EmailRemovalResult = { outcome: 'removed' } | PasswordRequestRefusal;
 
+export type ResetRefusal =
+  | { outcome: 'no-more-codes'; retryDeadline: AccountRetryDeadline }
+  | { outcome: 'busy'; retryDeadline: AccountRetryDeadline | null }
+  | { outcome: 'email-off' | 'session-changed' | 'unconfirmed' };
+
+/** The server never says whether the account exists, or whether it sent a code. */
+export type ResetCodeResult = { outcome: 'accepted' } | ResetRefusal;
+
+export type PasswordResetResult =
+  { outcome: 'changed' | 'wrong-code' | 'answer-lost' } | { outcome: 'not-accepted'; reason: string } | ResetRefusal;
+
 export type DeletionDeadline = { purgeAfter: string } | 'passed';
 
 export type DeletionCancelResult =
@@ -71,9 +91,11 @@ export interface AccountGateway {
   verifyInvite: (code: string, signal?: AbortSignal) => Promise<void>;
   hasSignupGrant: (signal?: AbortSignal) => Promise<boolean>;
   register: (input: Signup) => Promise<AccountProfile>;
-  signIn: (username: string, password: string) => Promise<AccountProfile>;
+  signIn: (usernameOrEmail: string, password: string) => Promise<AccountProfile>;
   signOut: () => Promise<void>;
   changePassword: (passwords: NewPassword) => Promise<PasswordChangeResult>;
+  requestResetCode: (usernameOrEmail: string) => Promise<ResetCodeResult>;
+  resetPassword: (reset: PasswordReset) => Promise<PasswordResetResult>;
   recoveryEmail: (signal?: AbortSignal) => Promise<RecoveryEmail>;
   /** Sends a code to a new address. A confirmed one stays until the new one is confirmed. */
   proposeRecoveryEmail: (address: string, password: string) => Promise<EmailProposalResult>;

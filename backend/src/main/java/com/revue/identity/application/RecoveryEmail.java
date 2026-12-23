@@ -2,8 +2,6 @@ package com.revue.identity.application;
 
 import com.revue.identity.domain.EmailAddress;
 import com.revue.identity.domain.Username;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Clock;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -40,7 +38,7 @@ public class RecoveryEmail {
 
     /** Sends a code to a new address after a fresh password check. */
     public void propose(AccountService.EligibleAccount account, String password, String rawAddress) {
-        requireEmail();
+        emails.requireAvailable();
         var address = new EmailAddress(rawAddress);
         requirePassword(account, password);
         emails.sendVerificationCode(commit.propose(account.identity(), address));
@@ -48,7 +46,7 @@ public class RecoveryEmail {
 
     /** Sends a new code to the waiting address. */
     public void resend(AccountService.EligibleAccount account) {
-        requireEmail();
+        emails.requireAvailable();
         emails.sendVerificationCode(commit.renew(account.identity()));
     }
 
@@ -57,9 +55,9 @@ public class RecoveryEmail {
      * so nobody can use this to look up who has an account.
      */
     public State confirm(AccountService.EligibleAccount account, String code) {
-        requireEmail();
+        emails.requireAvailable();
         var counted = store.countTry(account.identity(), clock.instant()).orElseThrow(RecoveryEmailCommit::codeEnded);
-        if (!sameHash(counted.hash(), hasher.hash(counted.challengeId(), code))) {
+        if (!hasher.matches(counted.challengeId(), code, counted.hash())) {
             throw counted.last() ? RecoveryEmailCommit.codeEnded() : wrongCode();
         }
         commit.confirm(account.identity(), counted)
@@ -79,25 +77,12 @@ public class RecoveryEmail {
             .ifPresent(removed -> tell(account, removed, AccountEmails.Notice.EMAIL_REMOVED));
     }
 
-    private void requireEmail() {
-        if (!emails.available()) {
-            throw new AccountProblem(
-                AccountProblem.Kind.EMAIL_UNAVAILABLE,
-                "Revue can’t send emails right now. Try again later.");
-        }
-    }
-
     private void requirePassword(AccountService.EligibleAccount account, String password) {
         proof.prove(new Username(account.profile().username()), password, version -> version);
     }
 
     private void tell(AccountService.EligibleAccount account, EmailAddress address, AccountEmails.Notice notice) {
         emails.tell(account.identity().accountId(), address, notice);
-    }
-
-    private static boolean sameHash(String stored, String offered) {
-        return MessageDigest
-            .isEqual(stored.getBytes(StandardCharsets.US_ASCII), offered.getBytes(StandardCharsets.US_ASCII));
     }
 
     private static AccountProblem wrongCode() {

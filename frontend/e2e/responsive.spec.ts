@@ -996,7 +996,7 @@ test('trial sources appear only in Card details and links offer a 48-pixel targe
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/sign-in');
-  await expectTouchTarget(page.getByRole('link', { name: 'Contact support' }));
+  await expectTouchTarget(page.getByRole('link', { name: 'Forgot password?' }));
   await openSignup(page, '/register');
   await expectTouchTarget(page.getByRole('link', { name: 'Sign in', exact: true }));
   const details = page.getByRole('button', { name: 'Card details', exact: true });
@@ -2464,6 +2464,7 @@ test('Android phone page edges line up across public, study, and workspace scree
       '/sets',
       '/sets/watawat-at-lupang-hinirang',
       '/sign-in',
+      '/forgot-password',
       '/join',
       '/register',
       '/help',
@@ -2702,7 +2703,7 @@ test('the phone keyboard leaves the links below the join and sign-in forms in pl
     const page = await context.newPage();
     for (const { path, field, submit, below } of [
       { path: '/join', field: 'Invite code', submit: 'Continue', below: 'Practice without an account' },
-      { path: '/sign-in', field: 'Password', submit: 'Sign in', below: 'Forgot your password?' },
+      { path: '/sign-in', field: 'Password', submit: 'Sign in', below: 'Forgot password?' },
     ]) {
       await page.goto(path);
       const action = page.getByRole('button', { name: submit, exact: true });

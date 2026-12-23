@@ -2,6 +2,7 @@ package com.revue.identity.application;
 
 import com.revue.identity.domain.Account;
 import com.revue.identity.domain.DeletionRequest;
+import com.revue.identity.domain.EmailAddress;
 import com.revue.identity.domain.PasswordHash;
 import com.revue.identity.domain.Username;
 import java.util.Optional;
@@ -11,6 +12,8 @@ import java.util.UUID;
 public interface AccountQueries {
     /** Finds the account and encoded credentials for a canonical username. */
     Optional<Credentials> byUsername(Username username);
+
+    Optional<Credentials> byVerifiedEmail(EmailAddress email);
 
     /** Finds the username if the account still permits access at the session's credential version. */
     Optional<Username> sessionUsername(UUID id, long credentialVersion);

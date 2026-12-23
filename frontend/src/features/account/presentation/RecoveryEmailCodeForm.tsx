@@ -28,6 +28,7 @@ import { cancelWaitingEmail, confirmAddress, sendNewCode } from '../application/
 import { useAccountGateway } from './AccountProvider';
 import { passwordProblemText, type PasswordFormProblem } from './passwordProblems';
 import { CountedWait, EMAIL_IS_OFF, nextCodeTime, NOTHING_DONE } from './recoveryEmailProblems';
+import { ResendCode } from './ResendCode';
 import { settingActions, settingControls, settingForm } from './settingLayout';
 import type { NextCode } from './useNextCode';
 import { useVisibleActions } from './useVisibleActions';
@@ -270,25 +271,13 @@ export function RecoveryEmailCodeForm({
         )}
         <CodeMessage id={problemId} problem={problem} codeEnd={codeEnd} nextCode={nextCode} />
         {codeEnd === null && !noMoreCodes && (
-          <div className="-my-2 flex flex-wrap items-center justify-between gap-x-3 text-label text-muted">
-            <span>No email? Check spam.</span>
-            {nextCode.shortWaitLabel ? (
-              <span className="ms-auto flex min-h-target items-center">
-                <span>
-                  Send again <CountedWait>{nextCode.shortWaitLabel}</CountedWait>
-                </span>
-              </span>
-            ) : (
-              <FocusKeepingButton
-                className={`${textButton} -me-2 ms-auto max-w-full shrink! aria-disabled:text-muted`}
-                unavailable={busy}
-                onClick={() => void sendAgain()}
-                onKeyDown={closeOnEscape}
-              >
-                {running === 'send' ? 'Sending…' : 'Send a new code'}
-              </FocusKeepingButton>
-            )}
-          </div>
+          <ResendCode
+            nextCode={nextCode}
+            sending={running === 'send'}
+            unavailable={busy}
+            onSend={() => void sendAgain()}
+            onKeyDown={closeOnEscape}
+          />
         )}
         <InlineConfirmationActions className={settingActions} endAligned>
           <FocusKeepingButton

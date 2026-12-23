@@ -52,7 +52,7 @@ public class AccountController {
         return accounts.register(username, password);
     }
 
-    /** Authenticates a username and establishes the browser session. */
+    /** Authenticates a learner and establishes the browser session. The username field also takes a verified email. */
     @PostMapping(path = "/api/v1/auth/login", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     public AccountService.Profile signIn(@RequestParam String username, @RequestParam String password) {
         return accounts.signIn(username, password);

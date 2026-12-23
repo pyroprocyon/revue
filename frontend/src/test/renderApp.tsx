@@ -8,12 +8,17 @@ import { WorkspaceRouter } from '../shared/navigation/WorkspaceRouter';
 
 /**
  * Renders the whole app at a browser route, without retries, so a failed request fails at once.
- * Pass several paths to start with browser history; the last one is the open page.
+ * Pass several paths to start with browser history; the last one is the open page. Pass the state its history entry
+ * holds to open the page as a reload does.
  */
-export function renderApp(paths: string | string[]) {
+export function renderApp(paths: string | string[], state?: unknown) {
   const history = typeof paths === 'string' ? [paths] : paths;
   const queryClient = createQueryClient({ retry: false });
-  const initialEntries = history.map((path, index) => (index === 0 ? { ...parsePath(path), key: 'default' } : path));
+  const initialEntries = history.map((path, index) => ({
+    ...parsePath(path),
+    ...(index === 0 && { key: 'default' }),
+    ...(index === history.length - 1 && { state }),
+  }));
   const navigation = createMemoryHistory({ initialEntries });
   const router = {
     get state() {

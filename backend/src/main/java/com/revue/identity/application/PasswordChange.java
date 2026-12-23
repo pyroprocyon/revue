@@ -1,7 +1,6 @@
 package com.revue.identity.application;
 
 import com.revue.identity.domain.PasswordHash;
-import com.revue.identity.domain.PasswordPolicy;
 import com.revue.identity.domain.Username;
 import org.springframework.stereotype.Service;
 
@@ -34,9 +33,11 @@ public class PasswordChange {
      */
     public void change(AccountService.EligibleAccount account, String currentPassword, String newPassword) {
         var username = new Username(account.profile().username());
-        requireAccepted(username, newPassword);
+        NewPasswordRules.requireAccepted(username, newPassword);
         PasswordHash replacement = proof.prove(username, currentPassword, _ -> {
-            requireDifferent(currentPassword, newPassword);
+            if (newPassword.equals(currentPassword)) {
+                throw NewPasswordRules.sameAsCurrent();
+            }
             return hasher.encode(newPassword);
         });
         var identity = account.identity();
@@ -51,23 +52,5 @@ public class PasswordChange {
             emails.tell(identity.accountId(), replaced.recoveryEmail(), AccountEmails.Notice.PASSWORD_CHANGED);
         }
         session.restart(new AccountSession.Identity(identity.accountId(), identity.credentialVersion() + 1));
-    }
-
-    private static void requireAccepted(Username username, String newPassword) {
-        try {
-            PasswordPolicy.validateNew(username, newPassword);
-        } catch (IllegalArgumentException refusal) {
-            throw notAccepted(refusal.getMessage());
-        }
-    }
-
-    private static void requireDifferent(String provedPassword, String newPassword) {
-        if (newPassword.equals(provedPassword)) {
-            throw notAccepted("That’s your current password. Choose a different one.");
-        }
-    }
-
-    private static AccountProblem notAccepted(String reason) {
-        return new AccountProblem(AccountProblem.Kind.PASSWORD_NOT_ACCEPTED, reason);
     }
 }

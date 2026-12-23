@@ -37,6 +37,7 @@ export function trialPath(setKey: string): string {
 }
 
 export const SIGN_IN_PATH = browserRoutes.guestPages.signIn;
+export const FORGOT_PASSWORD_PATH = browserRoutes.guestPages.forgotPassword;
 
 export function signInPath(returnTo?: string | null): string {
   return pathWithReturnTo(SIGN_IN_PATH, returnTo);

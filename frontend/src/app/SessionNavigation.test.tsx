@@ -111,7 +111,7 @@ describe('session-dependent navigation', () => {
     },
   );
 
-  it.each(['/', '/sign-in', '/join', '/i', '/register'])(
+  it.each(['/', '/sign-in', '/forgot-password', '/join', '/i', '/register'])(
     'keeps guest content and fast loading notices off the signed-in entry %s',
     async (path) => {
       saveSignedInHint(true);
@@ -143,7 +143,7 @@ describe('session-dependent navigation', () => {
     const session = pendingSession();
     renderApp('/sign-in');
     await screen.findByRole('heading', { name: 'Welcome back' });
-    const username = screen.getByLabelText('Username');
+    const username = screen.getByLabelText('Username or email');
     const password = screen.getByLabelText('Password');
     expect(screen.getByRole('button', { name: 'Checking your session…' })).toHaveProperty('disabled', true);
     for (const field of [username, password]) {
@@ -156,7 +156,7 @@ describe('session-dependent navigation', () => {
 
     await session.finish(false);
     expect(await screen.findByRole('button', { name: /^Sign in$/ })).toHaveProperty('disabled', false);
-    expect(screen.getByLabelText('Username')).toHaveProperty('value', 'testlearner');
+    expect(screen.getByLabelText('Username or email')).toHaveProperty('value', 'testlearner');
     expect(screen.getByLabelText('Password')).toHaveProperty('value', typedPassword);
   });
 
@@ -249,7 +249,7 @@ describe('session-dependent navigation', () => {
     await screen.findByRole('heading', { name: 'Welcome back' });
     expect(fetcher.mock.calls.map(([path]) => path)).toEqual(['/api/v1/me']);
     expect(new URLSearchParams(router.state.location.search).get('returnTo')).toBe(destination);
-    fireEvent.change(screen.getByLabelText('Username'), { target: { value: profile.username } });
+    fireEvent.change(screen.getByLabelText('Username or email'), { target: { value: profile.username } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: crypto.randomUUID() } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 

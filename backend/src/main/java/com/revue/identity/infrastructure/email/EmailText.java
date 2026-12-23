@@ -1,20 +1,33 @@
 package com.revue.identity.infrastructure.email;
 
 import com.revue.identity.application.AccountEmails.Notice;
+import com.revue.identity.domain.Username;
 
 /** The words of one email. The code stays out of the subject, so a lock screen is less likely to show it. */
 record EmailText(String subject, String html, String plain) {
     private static final int DIGITS_BEFORE_THE_GAP = 4;
+    private static final String CODE_SAFETY = "Revue never asks you for this code in a message or a call. If you "
+        + "didn’t ask for it, you can ignore this email.";
 
     static EmailText verification(String code) {
         String use = "Type this code in Revue to confirm this address as your recovery email. It works for 24 hours, "
             + "or until you ask for a new one.";
-        String safety = "Revue never asks you for this code in a message or a call. If you didn’t ask for it, you can "
-            + "ignore this email.";
         return new EmailText(
             "Confirm your recovery email for Revue",
-            page(paragraph(use) + codeLine(code) + paragraph(safety)),
-            String.join("\n\n", use, code, safety));
+            page(paragraph(use) + codeLine(code) + paragraph(CODE_SAFETY)),
+            String.join("\n\n", use, code, CODE_SAFETY));
+    }
+
+    static EmailText passwordReset(Username username, String code) {
+        String use = "Type this code in Revue to set a new password. It works for 30 minutes, or until you ask for a "
+            + "new one.";
+        String owner = "Your username is ";
+        return new EmailText(
+            "Set a new password for Revue",
+            page(
+                paragraph(use) + codeLine(code) + paragraph(owner + "<strong>" + username.value() + "</strong>.")
+                    + paragraph(CODE_SAFETY)),
+            String.join("\n\n", use, code, owner + username.value() + ".", CODE_SAFETY));
     }
 
     static EmailText notice(Notice notice) {
