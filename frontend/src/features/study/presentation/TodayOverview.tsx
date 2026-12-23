@@ -12,13 +12,15 @@ import { TodayTopicList } from './TodayTopicList';
 import { upNextLabel } from './StudyHandoffParts';
 import { StudyEmptyStateContent } from './StudyEmptyStateContent';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
-import { hasPausedCards, nextExams } from '../application/exams';
+import { examOfTopic, hasPausedCards, nextExams, type ExamOverview } from '../application/exams';
 import type { NewTopic, StudyQueue } from '../application/reviews';
 import type { useTodayOverview } from './ReviewProvider';
 import { cardNoun } from '../../../shared/ui/cardCount';
+import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 import { useRepeatedTapGuard } from '../../../shared/ui/useRepeatedTapGuard';
 import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { LIBRARY_PATH, NEW_DECK_PATH } from '../../../shared/navigation/paths';
+import { examByDayText } from './examPresentation';
 import {
   isNewTopic,
   newCardsText,
@@ -49,7 +51,7 @@ export function TodayOverview({
   const isOther = (topic: TodayTopic) => topic.id !== pausedTopic;
   const otherDueTopics = topics.filter(isOther);
   const otherTopics = [...topics, ...newTopics].filter(isOther);
-  const { data: exams, isPending: examsLoading } = useStartedExamsRead(username);
+  const { data: exams, isPending: examsLoading, isFetched: examsAnswered } = useStartedExamsRead(username);
   const [holdsStatusColumn] = useState(examsLoading && overview.totalCards > 0);
   const largeText = useLargeText(plan);
   const showsPath =
@@ -57,8 +59,9 @@ export function TodayOverview({
     studyDays.some((day) => day.studied) ||
     Boolean(exams && nextExams(exams.exams).length > 0);
   const path = showsPath ? { days: studyDays, dueCards: overview.dueCards } : null;
+  const examsRead = { exams, firstExamsLoad: !examsAnswered };
   const cardsPaused = exams !== undefined && hasPausedCards(exams);
-  const todayTopics = <TodayTopics queue={overview} cardsPaused={cardsPaused} />;
+  const todayTopics = <TodayTopics queue={overview} cardsPaused={cardsPaused} examsRead={examsRead} />;
   return (
     <div className="today-overview loading-reveal" {...tapGuard}>
       <div ref={plan} tabIndex={-1} className="today-plan min-w-0 space-y-4 outline-none">
@@ -69,7 +72,7 @@ export function TodayOverview({
             username={username}
             topic={pausedTopic}
             fallback={todayTopics}
-            otherReviews={otherDueTopics.length > 0 && <NextTopic topics={otherDueTopics} />}
+            otherReviews={otherDueTopics.length > 0 && <NextTopic topics={otherDueTopics} examsRead={examsRead} />}
             refreshProblem={refreshProblem}
             upNext={otherTopics.length > 0 && <TodayTopicList heading={upNextLabel} topics={otherTopics} />}
           />
@@ -100,11 +103,12 @@ export function TodayOverview({
   );
 }
 
+type ExamsRead = Readonly<{ exams: ExamOverview | undefined; firstExamsLoad: boolean }>;
 type TodayContentProps = Readonly<{ queue: StudyQueue; cardsPaused: boolean }>;
 
-function TodayTopics({ queue, cardsPaused }: TodayContentProps) {
+function TodayTopics({ queue, cardsPaused, examsRead }: TodayContentProps & Readonly<{ examsRead: ExamsRead }>) {
   const { topics = [], newTopics = [] } = queue;
-  if (topics.length > 0) return <NextTopic topics={[...topics, ...newTopics]} />;
+  if (topics.length > 0) return <NextTopic topics={[...topics, ...newTopics]} examsRead={examsRead} />;
   const canStartNewCards = queue.newCards > 0;
   const newCardLimitReached = !canStartNewCards && (queue.unintroducedCards ?? 0) > 0;
   if (queue.availableCards > 0 && queue.dueCards === 0 && !newCardLimitReached && queue.studyDays?.at(-1)?.studied) {
@@ -112,11 +116,12 @@ function TodayTopics({ queue, cardsPaused }: TodayContentProps) {
       <TodayCelebration
         canStartNewCards={canStartNewCards}
         examTopic={newTopics.at(0)}
+        examsRead={examsRead}
         nextReviewDate={queue.nextReviewDate}
       />
     );
   }
-  if (newTopics.length > 0) return <NextTopic topics={newTopics} />;
+  if (newTopics.length > 0) return <NextTopic topics={newTopics} examsRead={examsRead} />;
   return (
     <div className={statusPanel}>
       <TodayContent queue={queue} cardsPaused={cardsPaused} />
@@ -127,24 +132,42 @@ function TodayTopics({ queue, cardsPaused }: TodayContentProps) {
 function TodayCelebration({
   canStartNewCards,
   examTopic,
+  examsRead,
   nextReviewDate,
-}: Readonly<{ canStartNewCards: boolean; examTopic?: NewTopic; nextReviewDate: string | null }>) {
+}: Readonly<{
+  canStartNewCards: boolean;
+  examTopic?: NewTopic;
+  examsRead: ExamsRead;
+  nextReviewDate: string | null;
+}>) {
   const heading = useId();
   const nextStep = useId();
+  const shortPhone = useMediaQuery('(width < 40rem) and (height < 44rem)');
+  const compactTopic = shortPhone ? examTopic : undefined;
   return (
     <StudyCompletionPanel
       labelledBy={heading}
       className="grid justify-items-center gap-2 rounded-card border border-line dark:border-accent/25 plain-surfaces:border-line bg-linear-to-br from-accent-soft to-surface to-80% px-4 py-6 text-center wrap-anywhere shadow-raised short-phone:py-4 sm:px-6"
       summary={
         <>
-          <span className="mb-2 grid size-15 place-items-center rounded-full border border-accent/20 bg-surface text-accent short-phone:size-12">
-            <PartyPopper aria-hidden="true" className="size-6" />
-          </span>
-          <h2 id={heading} className="text-section font-bold tracking-tight">
-            Nice work today!
-          </h2>
+          <div className={compactTopic ? 'flex items-center gap-2' : 'contents'}>
+            <span
+              className={`grid shrink-0 place-items-center rounded-full border border-accent/20 bg-surface text-accent ${
+                compactTopic ? 'size-8' : 'mb-2 size-15 short-phone:size-12'
+              }`}
+            >
+              <PartyPopper aria-hidden="true" className={compactTopic ? 'size-4' : 'size-6'} />
+            </span>
+            <h2 id={heading} className="text-section font-bold tracking-tight">
+              Nice work today!
+            </h2>
+          </div>
           <p id={nextStep} className="text-label text-pretty text-muted">
-            {celebrationText(canStartNewCards, examTopic)}
+            {compactTopic ? (
+              <NextForExam topic={compactTopic} {...examsRead} />
+            ) : (
+              celebrationText(canStartNewCards, examTopic)
+            )}
           </p>
         </>
       }
@@ -172,6 +195,18 @@ function TodayCelebration({
   );
 }
 
+function NextForExam({ topic, ...examsRead }: ExamsRead & Readonly<{ topic: NewTopic }>) {
+  const { firstExamsLoad } = examsRead;
+  return (
+    <>
+      {firstExamsLoad && <span className="sr-only">{celebrationText(true, topic)}</span>}
+      <span className={firstExamsLoad ? 'invisible' : undefined}>
+        Next for {examWords(topic, examsRead)}: {newCardsText(topic)} in {topic.title}.
+      </span>
+    </>
+  );
+}
+
 function celebrationText(canStartNewCards: boolean, examTopic?: NewTopic) {
   if (examTopic) {
     return `Scheduled reviews complete. Next for ${examTopic.examName}: ${newCardsText(examTopic)} in ${examTopic.title}.`;
@@ -181,13 +216,13 @@ function celebrationText(canStartNewCards: boolean, examTopic?: NewTopic) {
     : 'Today’s reviews are complete.';
 }
 
-function NextTopic({ topics }: Readonly<{ topics: readonly TodayTopic[] }>) {
+function NextTopic({ topics, examsRead }: Readonly<{ topics: readonly TodayTopic[]; examsRead: ExamsRead }>) {
   const [currentTopic, ...otherTopics] = topics;
   return (
     <TodayReviewCard
       kind="next"
       title={currentTopic.title}
-      detail={<TopicDetail topic={currentTopic} />}
+      detail={<TopicDetail topic={currentTopic} examsRead={examsRead} />}
       to={topicPath(currentTopic)}
       action={topicAction(currentTopic)}
     >
@@ -196,15 +231,36 @@ function NextTopic({ topics }: Readonly<{ topics: readonly TodayTopic[] }>) {
   );
 }
 
-function TopicDetail({ topic }: Readonly<{ topic: TodayTopic }>) {
+function TopicDetail({ topic, examsRead }: Readonly<{ topic: TodayTopic; examsRead: ExamsRead }>) {
   const cards = isNewTopic(topic) ? newCardsText(topic) : `${topic.dueCards} ${cardNoun(topic.dueCards)} due`;
   if (!topic.examName) return cards;
   return (
     <>
-      <span className="inline-block">{cards} ·</span>{' '}
-      <span className="inline-block max-w-full wrap-anywhere">For {topic.examName}</span>
+      <span className="inline-block">{cards} ·</span> <TopicExam topic={topic} {...examsRead} />
     </>
   );
+}
+
+function TopicExam({ topic, ...examsRead }: ExamsRead & Readonly<{ topic: TodayTopic }>) {
+  const shortPhone = useMediaQuery('(width < 40rem) and (height < 38.75rem)');
+  if (!shortPhone) return <span className="inline-block max-w-full wrap-anywhere">For {topic.examName}</span>;
+  return (
+    <span className={`block wrap-anywhere ${examsRead.firstExamsLoad ? 'invisible' : ''}`}>
+      For {examWords(topic, examsRead)}
+    </span>
+  );
+}
+
+const TYPICAL_EXAM = { type: 'EXAM', daysLeft: 1 } as const;
+
+/**
+ * A long exam name pushes the main button under the navigation on short phones, so they show its day instead. The
+ * exams can load after the topics, so until then invisible words of a typical length keep their place.
+ */
+function examWords(topic: TodayTopic, { exams, firstExamsLoad }: ExamsRead) {
+  if (firstExamsLoad) return examByDayText(TYPICAL_EXAM);
+  const exam = exams && examOfTopic(exams, topic);
+  return exam ? examByDayText(exam) : topic.examName;
 }
 
 function TodayContent({ queue, cardsPaused }: TodayContentProps) {

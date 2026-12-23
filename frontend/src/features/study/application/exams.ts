@@ -1,6 +1,8 @@
 import type { NearestExamDay } from '../../../shared/product/nearestExamDay';
+import type { NewTopic, ReviewTopic } from './reviews';
 
 export const EXAM_NAME_MAX_LENGTH = 60;
+const QUEUE_EXAM_WINDOW_DAYS = 14;
 const DAY_MS = 86_400_000;
 
 export type ExamType = 'QUIZ' | 'EXAM';
@@ -99,6 +101,18 @@ export class ExamFailure extends Error {
 export function nextExams(exams: readonly Exam[]) {
   const upcoming = upcomingExams(exams);
   return upcoming.filter((exam) => exam.date === upcoming[0].date);
+}
+
+/**
+ * The exam whose name the server gave this topic. Names can repeat. The server names only exams in the next two weeks.
+ * It means the nearest one, except that new cards can't help today's exam, so for them it means a later one first.
+ */
+export function examOfTopic({ exams }: ExamOverview, topic: ReviewTopic | NewTopic) {
+  const named = upcomingExams(exams).filter(
+    (exam) => exam.name === topic.examName && exam.covers.includes(topic.id) && exam.daysLeft <= QUEUE_EXAM_WINDOW_DAYS,
+  );
+  const later = 'newCards' in topic ? named.find((exam) => exam.daysLeft > 0) : undefined;
+  return later ?? named.at(0);
 }
 
 export function upcomingExams(exams: readonly Exam[]) {

@@ -446,12 +446,14 @@ test('the exam’s card rests above the navigation on an iPhone 12', async ({ pa
 test('nothing on Today’s path overlaps from a small phone to a tablet, and Continue stays in view', async ({
   page,
 }) => {
+  const longestTitle = 'Pharmacology: autonomic nervous system medications';
+  const names = ['Community Health Nursing 2 finals: dengue and leptospirosis', 'Biochemistry', 'Anatomy'];
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
   await page.route('**/api/v1/cards/due?*', (route) =>
     route.fulfill({
       json: {
-        topics: [{ id: 'deck-1', title: 'Cellular respiration, photosynthesis and energy transfer', dueCards: 1144 }],
+        topics: [{ id: 'deck-1', title: longestTitle, dueCards: 1144, examName: names[0] }],
         studyDays: Array.from({ length: 30 }, (_, index) => ({
           date: `2026-11-${String(index + 1).padStart(2, '0')}`,
           studied: index !== 27,
@@ -465,7 +467,6 @@ test('nothing on Today’s path overlaps from a small phone to a tablet, and Con
       },
     }),
   );
-  const names = ['Community Health Nursing 2 final exam: dengue and leptospirosis', 'Biochemistry', 'Anatomy'];
   const exams = names.map((name, index) => ({
     id: `00000000-0000-4000-8000-00000000000${index}`,
     name,
@@ -491,6 +492,12 @@ test('nothing on Today’s path overlaps from a small phone to a tablet, and Con
   const path = page.getByRole('region', { name: 'Study days and next exam' });
   await expect(path.getByRole('button')).toContainText('5 days left');
   await page.evaluate(() => document.fonts.ready);
+  const action = page.getByRole('link', { name: /^(Start with|Review)/ });
+  const navigation = page.getByRole('navigation', { name: 'Your workspace' });
+  const roomAboveNavigation = async () => {
+    const [button, tabs] = await boundsInOneFrame(action, navigation);
+    return tabs.y - button.y - button.height;
+  };
   for (const [width, height] of [
     [320, 568],
     [375, 667],
@@ -527,8 +534,8 @@ test('nothing on Today’s path overlaps from a small phone to a tablet, and Con
     expect(await flagOpensExams, `flag on ${width} × ${height}`).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.evaluate(() => window.scrollTo(0, 0));
-    if (width < 640 || height > 600)
-      await expect(page.getByRole('link', { name: /^(Start with|Review)/ })).toBeInViewport({ ratio: 1 });
+    if (width < 640 || height > 600) await expect(action).toBeInViewport({ ratio: 1 });
+    if (width < 640) await expect.poll(roomAboveNavigation, `on ${width} × ${height}`).toBeGreaterThanOrEqual(8);
   }
 
   for (const saved of [exams.slice(0, 1), []]) {
@@ -602,6 +609,102 @@ test('nothing on Today’s path overlaps from a small phone to a tablet, and Con
   );
   await expect(path.getByRole('button')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('the review card keeps its height when the exams load after the topics on a short phone', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      json: {
+        topics: [{ id: 'deck-1', title: 'Cells', dueCards: 9, examName: 'Biology midterm' }],
+        studyDays: [{ date: '2026-11-30', studied: true }],
+        cards: [],
+        totalCards: 9,
+        availableCards: 9,
+        dueCards: 9,
+        newCards: 0,
+        nextReviewDate: null,
+      },
+    }),
+  );
+  let answerExams = () => {};
+  const examsAreDue = new Promise<void>((resolve) => (answerExams = resolve));
+  await page.route('**/api/v1/me/exams', async (route) => {
+    await examsAreDue;
+    const exam = { id: '00000000-0000-4000-8000-000000000000', name: 'Biology midterm', type: 'EXAM' };
+    await route.fulfill({
+      json: {
+        today: '2026-11-30',
+        latestDate: '2027-11-30',
+        exams: [{ ...exam, date: '2026-12-05', daysLeft: 5, covers: ['deck-1'] }],
+        choices: [{ id: 'deck-1', title: 'Cells', savedReviewer: false, paused: false, hasCards: true }],
+        nearest: { date: '2026-12-05', newCards: null, studyDone: null },
+        nextStartDay: null,
+      },
+    });
+  });
+  await page.setViewportSize({ width: 360, height: 600 });
+  await page.goto('/today');
+  const card = page.getByRole('region', { name: 'Up next' });
+  await expect(card.getByText('9 cards due')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const height = (await card.boundingBox())!.height;
+  answerExams();
+  await expect(card.getByText('For the exam in 5 days')).toBeVisible();
+  expect((await card.boundingBox())!.height).toBe(height);
+});
+
+test('Start stays in view under Nice work today! with the longest names on short phones', async ({ page }) => {
+  const exam = { id: '00000000-0000-4000-8000-000000000000', type: 'EXAM', date: '2026-12-05', daysLeft: 5 };
+  const examName = 'COMMUNITY HEALTH NURSING 2 COMPREHENSIVE FINALS: WEDNESDAY M';
+  const title = 'PHARMACOLOGY: AUTONOMIC NERVOUS SYSTEM MEDICATIONS';
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      json: {
+        topics: [],
+        newTopics: [{ id: 'deck-1', title, newCards: 10, examName }],
+        studyDays: [{ date: '2026-11-30', studied: true }],
+        cards: [],
+        totalCards: 40,
+        availableCards: 40,
+        dueCards: 0,
+        newCards: 10,
+        unintroducedCards: 20,
+        nextReviewDate: null,
+      },
+    }),
+  );
+  await page.route('**/api/v1/me/exams', (route) =>
+    route.fulfill({
+      json: {
+        today: '2026-11-30',
+        latestDate: '2027-11-30',
+        exams: [{ ...exam, name: examName, covers: ['deck-1'] }],
+        choices: [{ id: 'deck-1', title, savedReviewer: false, paused: false, hasCards: true }],
+        nearest: { date: exam.date, newCards: null, studyDone: null },
+        nextStartDay: null,
+      },
+    }),
+  );
+  const celebration = page.getByRole('region', { name: 'Nice work today!' });
+  const navigation = page.getByRole('navigation', { name: 'Your workspace' });
+  for (const [width, height] of [
+    [320, 568],
+    [360, 560],
+    [375, 553],
+    [375, 667],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/today');
+    await expect(celebration.getByText('Next for the exam in 5 days:')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const start = (await celebration.getByRole('link', { name: 'Start with 5' }).boundingBox())!;
+    const room = (await navigation.boundingBox())!.y - (start.y + start.height);
+    expect(room, `on ${width} × ${height}`).toBeGreaterThanOrEqual(8);
+  }
 });
 
 test('Today puts the path above the review card, and the review card fills the row when nothing sits beside it', async ({
