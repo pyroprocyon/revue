@@ -1,6 +1,4 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import { useMatch } from 'react-router';
-import { TODAY_PATH } from '../navigation/paths';
 
 const FramingSharedContext = createContext(false);
 
@@ -9,9 +7,8 @@ function PageFraming() {
 }
 
 export function SharedPageFraming({ children }: Readonly<{ children: ReactNode }>) {
-  const onToday = useMatch(TODAY_PATH) !== null;
   return (
-    <div className="page-framing-scope" data-rings-below-path={onToday || undefined}>
+    <div className="page-framing-scope">
       <PageFraming />
       <FramingSharedContext value={true}>{children}</FramingSharedContext>
     </div>

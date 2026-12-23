@@ -9,7 +9,10 @@ type PolicyLinksProps = { newTab?: boolean; showPrivacy?: boolean; showSupport?:
 
 export function PolicyLinks({ newTab = false, showPrivacy = true, showSupport = true }: Readonly<PolicyLinksProps>) {
   return (
-    <nav aria-label="Help and policies" className="mt-6 flex flex-wrap justify-center gap-x-2 text-label text-muted">
+    <nav
+      aria-label="Help and policies"
+      className="mt-6 flex flex-wrap justify-center gap-x-2 text-label text-muted dark:[--color-link:var(--color-ink)]"
+    >
       {showPrivacy && (
         <PolicyLink to={PRIVACY_PATH} newTab={newTab}>
           Privacy

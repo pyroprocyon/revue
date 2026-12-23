@@ -167,11 +167,13 @@ function SetDetails({
           <h1 className="public-page-title mt-3 wrap-anywhere">{publicSet.title}</h1>
           <FactLine
             facts={[`Published by ${publicSet.publisherName}`, cardCountLabel(publicSet.cardCount)]}
-            className="mt-2 text-label font-medium text-muted"
+            className="mt-2 text-label font-medium text-muted-on-page"
           />
-          {publicSet.description && <p className="mt-3 max-w-[54ch] text-body text-muted">{publicSet.description}</p>}
+          {publicSet.description && (
+            <p className="mt-3 max-w-[54ch] text-body text-muted-on-page">{publicSet.description}</p>
+          )}
           {!trialAvailable && (
-            <p id="trial-unavailable-note" className="mt-4 text-label text-muted">
+            <p id="trial-unavailable-note" className="mt-4 text-label text-muted-on-page">
               {publicSet.trialAvailable
                 ? 'This trial is unavailable right now.'
                 : `The trial needs ${TRIAL_CARD_COUNT} cards, and this reviewer has ${cardCountLabel(publicSet.cardCount)} right now.`}

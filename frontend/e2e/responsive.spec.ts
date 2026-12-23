@@ -323,7 +323,7 @@ test('the backdrop rings stay round in the lower right corner at every size and 
         return { ...px, backgroundImage, overflow };
       });
       const context = `${path} at ${width} x ${height}`;
-      expect(rings.backgroundImage, context).toContain('data:image/svg+xml');
+      expect(rings.backgroundImage, context).toContain('data:image/avif');
       expect(rings.overflow, context).toBe('clip');
       expect(rings.width, context).toBeCloseTo(rings.height, 1);
       expect(rings.width, context).toBeCloseTo(Math.min(0.24 * width + 0.52 * height, 0.98 * height), 0);
@@ -339,7 +339,7 @@ test('the backdrop rings stay round in the lower right corner at every size and 
   await expect.poll(picture).not.toBe(lightPicture);
 });
 
-test('only Today leaves out the large ring, and its other rings start below the path', async ({ page }) => {
+test('the backdrop rings stay in place when a learner goes from Today to Library', async ({ page }) => {
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
   await page.route('**/api/v1/me/exams', (route) =>
@@ -368,53 +368,40 @@ test('only Today leaves out the large ring, and its other rings start below the 
       },
     }),
   );
-  const path = page.getByRole('region', { name: 'Study days and next exam' });
-  const rings = () =>
-    page.locator('.page-framing').evaluate((element) => {
-      const { content, height, bottom, backgroundSize } = getComputedStyle(element, '::before');
-      const size = Number.parseFloat(height);
-      const largestLitRing = (size * 384) / 600;
-      return {
-        size,
-        shown: content !== 'none',
-        showsLargeRing: !backgroundSize.includes('0px'),
-        top: window.innerHeight - Number.parseFloat(bottom) - largestLitRing,
-      };
-    });
+  await page.route('**/api/v1/decks', (route) => route.fulfill({ json: { items: [] } }));
+  await page.route('**/api/v1/me/saved-sets?*', (route) =>
+    route.fulfill({ json: { items: [], nextCursor: null, counts: { active: 0, paused: 0 } } }),
+  );
+  const ringsAtEverySize = async () => {
+    const rings: Record<string, object> = {};
+    for (const [width, height] of [
+      [320, 568],
+      [390, 763],
+      [844, 390],
+      [744, 1089],
+      [1032, 1332],
+      [1366, 650],
+      [1376, 988],
+      [2000, 996],
+    ]) {
+      await page.setViewportSize({ width, height });
+      rings[`${width} x ${height}`] = await page.locator('.page-framing').evaluate((element) => {
+        const { content, width, height, right, bottom, opacity, backgroundImage, backgroundSize } = getComputedStyle(
+          element,
+          '::before',
+        );
+        return { content, width, height, right, bottom, opacity, backgroundImage, backgroundSize };
+      });
+      expect(rings[`${width} x ${height}`], `${width} x ${height}`).toMatchObject({ content: '""' });
+    }
+    return rings;
+  };
   await page.goto('/today');
-  await expect(path).toBeVisible();
-  for (const [width, height] of [
-    [320, 568],
-    [375, 548],
-    [390, 763],
-    [744, 1089],
-    [800, 600],
-    [1024, 768],
-    [1032, 1332],
-    [1280, 720],
-    [1366, 650],
-    [1376, 988],
-    [1440, 900],
-    [1920, 1000],
-    [2560, 1269],
-  ]) {
-    await page.setViewportSize({ width, height });
-    const { shown, showsLargeRing } = await rings();
-    expect([shown, showsLargeRing], `${width} x ${height}`).toEqual([true, false]);
-    const roomAboveRings = async () => {
-      const { y, height: pathHeight } = (await path.boundingBox())!;
-      return (await rings()).top - (y + pathHeight);
-    };
-    await expect.poll(roomAboveRings, `${width} x ${height}`).toBeGreaterThanOrEqual(0);
-  }
-  await page.setViewportSize({ width: 844, height: 390 });
-  expect((await rings()).shown).toBe(false);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole('region', { name: 'Study days and next exam' })).toBeVisible();
+  const onToday = await ringsAtEverySize();
   await page.getByRole('link', { name: 'Library', exact: true }).click();
-  await expect(path).toHaveCount(0);
-  const onLibrary = await rings();
-  expect(onLibrary.showsLargeRing).toBe(true);
-  expect(onLibrary.size).toBeCloseTo(0.24 * 1440 + 0.52 * 900, 0);
+  await expect(page.getByRole('heading', { name: 'Library', level: 1 })).toBeVisible();
+  expect(await ringsAtEverySize()).toEqual(onToday);
 });
 
 async function expectBarShowsBackdrop(bar: Locator, context: string) {
