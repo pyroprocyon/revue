@@ -136,6 +136,143 @@ describe('an exam’s topics on Today', () => {
     expect(descriptionOf(row)).toBe('3 new, For Biology midterm');
   });
 
+  describe('on a phone shorter than 620 px', () => {
+    beforeEach(() => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: ['(width < 40rem) and (height < 38.75rem)', '(width < 40rem) and (height < 44rem)'].includes(query),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }));
+    });
+
+    const upNextDetail = async () =>
+      descriptionOf(
+        within(await screen.findByRole('region', { name: 'Up next' })).getByRole('link', { name: /^(Start|Review)/ }),
+      );
+
+    it.each([
+      [{ daysLeft: 0 }, 'today’s exam'],
+      [{ daysLeft: 1 }, 'tomorrow’s exam'],
+      [{ daysLeft: 5 }, 'the exam in 5 days'],
+      [{ daysLeft: 1, type: 'QUIZ' }, 'tomorrow’s quiz'],
+    ] as const)('says when the test is instead of its name: %o', async (test, words) => {
+      api({ ...onlyNewCards, newTopics: [cells, genetics] }, [{ ...midterm, ...test }]);
+      renderApp('/today');
+
+      await waitFor(async () => expect(await upNextDetail()).toBe(`Cell Biology10 new cards · For ${words}`));
+      expect(screen.getByRole('link', { name: 'Genetics' }).textContent).toContain('For Biology midterm');
+    });
+
+    const quiz: Exam = { ...midterm, name: 'Biology quiz', type: 'QUIZ' };
+    const today = { ...quiz, id: 'today', daysLeft: 0 };
+    const laterThisWeek = { ...quiz, id: 'later', daysLeft: 5 };
+    const cellsForQuiz = { ...cells, examName: quiz.name };
+    const cellsDueForQuiz = { id: cells.id, title: cells.title, dueCards: 7, examName: quiz.name };
+
+    it.each([
+      ['a past one', [{ ...quiz, id: 'past', daysLeft: -7 }, laterThisWeek], cellsDueForQuiz, 'the quiz in 5 days'],
+      ['one for another deck', [{ ...today, covers: ['set-2'] }, laterThisWeek], cellsDueForQuiz, 'the quiz in 5 days'],
+      ['today’s, when the cards are new', [today, laterThisWeek], cellsForQuiz, 'the quiz in 5 days'],
+      ['today’s, when its cards are due', [today, laterThisWeek], cellsDueForQuiz, 'today’s quiz'],
+      ['only today’s, when the cards are new', [today], cellsForQuiz, 'today’s quiz'],
+      [
+        'one too far away for the server to name',
+        [today, { ...laterThisWeek, daysLeft: 15 }],
+        cellsForQuiz,
+        'today’s quiz',
+      ],
+      [
+        'today’s, when the later one is two weeks away',
+        [today, { ...laterThisWeek, daysLeft: 14 }],
+        cellsForQuiz,
+        'the quiz in 14 days',
+      ],
+      [
+        'a differently named one on the same deck',
+        [{ ...today, name: 'Lab exam' }, laterThisWeek],
+        cellsDueForQuiz,
+        'the quiz in 5 days',
+      ],
+    ])('finds the day of the right test beside %s', async (_, saved, topic, words) => {
+      const isNew = 'newCards' in topic;
+      api({ ...onlyNewCards, topics: isNew ? [] : [topic], newTopics: isNew ? [topic] : [] }, saved);
+      renderApp('/today');
+
+      await waitFor(async () => expect(await upNextDetail()).toMatch(new RegExp(`For ${words}$`)));
+    });
+
+    it('holds one invisible line while the exams load, so the card keeps its height', async () => {
+      api({ ...onlyNewCards, newTopics: [cells] });
+      const answer = globalThis.fetch;
+      vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+        path === '/api/v1/me/exams' ? new Promise(() => {}) : answer(path, init),
+      );
+      renderApp('/today');
+
+      const upNext = within(await screen.findByRole('region', { name: 'Up next' }));
+      expect(upNext.getByText('10 new cards ·')).toBeDefined();
+      expect(upNext.queryByText('For Biology midterm')).toBeNull();
+      expect(upNext.getByText('For tomorrow’s exam').className).toContain('invisible');
+    });
+
+    describe('after the day’s reviews', () => {
+      const nextStep = async () =>
+        descriptionOf(
+          within(await screen.findByRole('region', { name: 'Nice work today!' })).getByRole('link', { name: /^Start/ }),
+        );
+      const finishedToday = { ...onlyNewCards, newTopics: [cells], studyDays: studiedToday };
+
+      it('says when the test is instead of its name', async () => {
+        api(finishedToday, [{ ...midterm, daysLeft: 5 }]);
+        renderApp('/today');
+
+        await waitFor(async () =>
+          expect(await nextStep()).toBe('Next for the exam in 5 days: 10 new cards in Cell Biology.'),
+        );
+      });
+
+      it('holds its place while the exams load, and still tells a screen reader what is next', async () => {
+        api(finishedToday);
+        const answer = globalThis.fetch;
+        vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+          path === '/api/v1/me/exams' ? new Promise(() => {}) : answer(path, init),
+        );
+        renderApp('/today');
+
+        const sentence = await screen.findByText('Next for tomorrow’s exam: 10 new cards in Cell Biology.');
+        expect(sentence.className).toBe('invisible');
+        const spoken = 'Scheduled reviews complete. Next for Biology midterm: 10 new cards in Cell Biology.';
+        expect(screen.getByText(spoken).className).toBe('sr-only');
+        expect(await nextStep()).toContain(spoken);
+      });
+
+      it('keeps its usual words when no test is ahead', async () => {
+        api({ ...onlyNewCards, studyDays: studiedToday });
+        renderApp('/today');
+
+        expect(await screen.findByText('Scheduled reviews complete. Start new cards if you’d like.')).toBeDefined();
+      });
+    });
+
+    it('keeps the name when the exams can’t load, also while they load again', async () => {
+      api({ ...onlyNewCards, newTopics: [cells] });
+      const answer = globalThis.fetch;
+      const examsRead = vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(503))
+        .mockReturnValue(new Promise(() => {}));
+      vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+        path === '/api/v1/me/exams' ? examsRead() : answer(path, init),
+      );
+      renderApp('/today');
+      await waitFor(async () => expect(await upNextDetail()).toContain('For Biology midterm'));
+
+      await returnToTheTabLater();
+      await waitFor(() => expect(examsRead).toHaveBeenCalledTimes(2));
+      expect(await upNextDetail()).toContain('For Biology midterm');
+    });
+  });
+
   it('reads the exams without waiting for the queue', async () => {
     const server = api(new Promise<Response>(() => {}));
     renderApp('/today');

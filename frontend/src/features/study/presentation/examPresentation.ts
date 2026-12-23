@@ -45,6 +45,12 @@ export function examNoun(type: ExamType | null) {
   return type === 'QUIZ' ? 'quiz' : 'exam';
 }
 
+/** "tomorrow’s exam" or "the quiz in 5 days", for a line without room for its name. */
+export function examByDayText({ type, daysLeft }: Pick<Exam, 'type' | 'daysLeft'>) {
+  if (daysLeft === 0) return `today’s ${examNoun(type)}`;
+  return daysLeft === 1 ? `tomorrow’s ${examNoun(type)}` : `the ${examNoun(type)} in ${daysLeft} days`;
+}
+
 const weekdayDate = { weekday: 'short', month: 'short', day: 'numeric' } as const;
 
 /** "Mon, Dec 21" */
