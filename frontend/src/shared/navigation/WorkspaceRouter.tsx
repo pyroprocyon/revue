@@ -1,18 +1,10 @@
 import { type History, type Transition, type Update } from 'history';
-import {
-  createContext,
-  useContext,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
+import { useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { NavigationType, Router, useLocation } from 'react-router';
 import { ReloadingPageStatus, RouteErrorBoundary, RouteErrorPage } from '../ui/RouteError';
 import { onUpdateReload, updateReloadStarted } from './appUpdate';
+import { NavigationHistory } from './navigationHistory';
 
-const NavigationHistory = createContext<History | null>(null);
 const navigationTypes = { POP: NavigationType.Pop, PUSH: NavigationType.Push, REPLACE: NavigationType.Replace };
 
 export function WorkspaceRouter({ history, children }: Readonly<{ history: History; children: ReactNode }>) {

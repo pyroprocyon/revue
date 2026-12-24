@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useShowsLatestLocation } from '../../../shared/navigation/navigationHistory';
 import { useHasUnsavedDeckChanges, useReadDeckDrafts } from './deckDrafts';
 
 export const SERVER_SEARCH_DELAY_MS = 300;
@@ -17,6 +18,7 @@ export function useUrlSearch({ scope, urlTerm, filtersInBrowser, writeUrl }: Url
   const [typed, setTyped] = useState({ scope, urlTerm, term: urlTerm, written: null as string | null });
   const hasCurrentDrafts = useReadDeckDrafts();
   const hasDrafts = useHasUnsavedDeckChanges();
+  const showsLatestLocation = useShowsLatestLocation();
   let { term } = typed;
   if (typed.scope !== scope || typed.urlTerm !== urlTerm) {
     const ownWrite = typed.scope === scope && typed.written === urlTerm;
@@ -28,12 +30,12 @@ export function useUrlSearch({ scope, urlTerm, filtersInBrowser, writeUrl }: Url
   useEffect(() => {
     if (term === urlTerm || hasDrafts) return;
     const timer = window.setTimeout(() => {
-      if (hasCurrentDrafts?.()) return;
+      if (hasCurrentDrafts?.() || !showsLatestLocation()) return;
       setTyped((current) => ({ ...current, written: term }));
       writeUrl(term, false);
     }, URL_WRITE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [hasCurrentDrafts, hasDrafts, term, urlTerm, writeUrl]);
+  }, [hasCurrentDrafts, hasDrafts, showsLatestLocation, term, urlTerm, writeUrl]);
 
   const onSearch = useCallback(
     (value: string) => {

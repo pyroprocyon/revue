@@ -614,6 +614,42 @@ describe('saved shared sets', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Review status: Paused' }));
   });
 
+  it('keeps a new status when the typed search reaches the URL before React shows it', async () => {
+    api({ saved: true });
+    const { router } = renderApp('/library?shelf=saved');
+    const field = await screen.findByRole('searchbox', { name: 'Search reviewers' });
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(field, { target: { value: 'watawat' } });
+      await act(async () => {
+        void router.navigate('/library?shelf=saved&setStatus=paused');
+        vi.advanceTimersByTime(300);
+      });
+      expect(router.state.location.search).toBe('?shelf=saved&setStatus=paused');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('writes the search after a page change that came while it waited', async () => {
+    api({ saved: true });
+    const { router } = renderApp('/library?shelf=saved');
+    const field = await screen.findByRole('searchbox', { name: 'Search reviewers' });
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(field, { target: { value: 'watawat' } });
+      await act(async () => {
+        void router.navigate('/library?shelf=saved&after=2');
+        vi.advanceTimersByTime(300);
+      });
+      expect(router.state.location.search).toBe('?shelf=saved&after=2');
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      expect(router.state.location.search).toBe('?shelf=saved&after=2&q=watawat');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the Saved shelf and status menu available after a Paused read fails', async () => {
     const fetcher = api({ saved: true });
     const respond = fetcher.getMockImplementation()!;
