@@ -32,6 +32,8 @@ public class DeckService {
     public static final int MAX_CARDS_PER_LEARNER = 5000;
     /** Room for 5,000 cards of 1,000 bytes. Without it, 15 accounts could fill the 1 GB free database. */
     public static final long MAX_TEXT_BYTES_PER_LEARNER = 5_000_000;
+    /** Deleting and restoring rewrites every card, so repeating it could fill the database without adding a card. */
+    public static final int MAX_DELETIONS_PER_DAY = 2 * MAX_CARDS_PER_LEARNER;
     private static final int RECOVERY_PAGE_SIZE = 20;
     public static final int MAX_CARDS_PER_IMPORT = 200;
     private static final Duration DELETION_WINDOW = Duration.ofDays(1);

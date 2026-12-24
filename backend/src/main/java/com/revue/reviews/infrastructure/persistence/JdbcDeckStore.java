@@ -1,6 +1,7 @@
 package com.revue.reviews.infrastructure.persistence;
 
 import com.revue.reviews.application.DeckProblem;
+import com.revue.reviews.application.DeckService;
 import com.revue.reviews.application.DeckStore;
 import com.revue.reviews.domain.CardText;
 import com.revue.reviews.domain.DeckTitle;
@@ -11,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -470,6 +472,7 @@ public class JdbcDeckStore implements DeckStore {
         } else {
             requireMatchingSelection(owner, targets);
         }
+        requireDeletionsLeft(owner, "deck.delete", ids.size(), now);
         var deletion = jdbc.queryForObject(
             """
                 insert into deck_deletions(owner_id, request_id, deck_ids, request_hash, deleted_at, undo_until)
@@ -621,6 +624,31 @@ public class JdbcDeckStore implements DeckStore {
                 aces.keepMilestones(owner);
                 deleteOwnedDecks(owner, selectionOf(owner, ids));
             }
+        }
+    }
+
+    /** Counts restored items too, because deleting and undoing over and over is what the limit stops. */
+    private void requireDeletionsLeft(UUID owner, String action, int items, Instant now) {
+        var dayAgo = databaseTime(now.minus(1, ChronoUnit.DAYS));
+        long used = jdbc.queryForObject("""
+            select coalesce(sum(items), 0) from (
+                select cardinality(r.card_ids) as items from decks d join card_deletions r on r.deck_id = d.id
+                where d.owner_id = ? and r.deleted_at > ?
+                union all
+                select cardinality(deck_ids) from deck_deletions where owner_id = ? and deleted_at > ?
+            ) recent
+            """, Long.class, owner, dayAgo, owner, dayAgo);
+        if (used + items > DeckService.MAX_DELETIONS_PER_DAY) {
+            throw DeckProblem.limitReached(
+                DeckProblem.Kind.DELETION_UNAVAILABLE,
+                new DeckProblem.LimitRefusal(
+                    "deletions",
+                    action,
+                    owner,
+                    used,
+                    items,
+                    DeckService.MAX_DELETIONS_PER_DAY),
+                0);
         }
     }
 
@@ -905,6 +933,7 @@ public class JdbcDeckStore implements DeckStore {
             return previous.getFirst();
         }
         var ids = requireMatchingCards(owner, deckId, targets);
+        requireDeletionsLeft(owner, "card.delete", ids.size(), now);
         var receipt = jdbc.queryForObject(
             """
                 insert into card_deletions(deck_id, request_id, card_ids, request_hash, deleted_at, undo_until)
