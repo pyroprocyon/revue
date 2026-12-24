@@ -8,6 +8,7 @@ The browser tests build their own app image from the working tree, so they run b
 them. The SonarQube scanner and the SonarQube for IDE scan start once lint, the backend tests and the frontend build
 have passed, while the unit and tooling tests still run. The tooling tests run only when a script, hook, workflow or
 build file differs from main, or when Git cannot tell.
+When the gate stops, it records the tests that failed and shows when each one failed before, in any checkout.
 Set REVUE_LOCAL_E2E_WORKERS to change the number of local browser test workers.
 """
 
@@ -20,6 +21,7 @@ import subprocess
 import sys
 import time
 
+from gate_failures import remember_failed_tests
 from heavy_check import GATE_LOCK, heavy_check_turn
 from process_control import exit_on_stop_signals, process_group, run_stoppable
 
@@ -37,8 +39,9 @@ CHECKS_DURING_ANALYSIS = (*WITHOUT_REINSTALL, "frontend-test", TOOLING_TEST)
 TOOLING_INPUT_FOLDERS = ("scripts/", ".githooks/", ".github/", "backend/config/release/")
 TOOLING_INPUT_FILES = {"Makefile", "Dockerfile", ".dockerignore", "compose.yaml", "sonar-project.properties",
                        ".gitguardian.yaml", ".nvmrc", "frontend/package.json", "frontend/package-lock.json",
-                       "frontend/playwright.config.ts", "frontend/e2e/compose.yaml", "frontend/e2e/app-role.sql",
-                       "frontend/e2e/build-test-image.ts", "frontend/e2e/fixtures.ts", "frontend/e2e/fake-inbox.ts"}
+                       "frontend/playwright.config.ts", "frontend/vite.config.ts", "frontend/e2e/compose.yaml",
+                       "frontend/e2e/app-role.sql", "frontend/e2e/build-test-image.ts", "frontend/e2e/fixtures.ts",
+                       "frontend/e2e/fake-inbox.ts"}
 IDE_SCAN = ("bash", "scripts/with-node.sh", "bash", "scripts/scan-sonar-ide.sh")
 BROWSER_STOP_SECONDS = 60
 
@@ -102,6 +105,7 @@ def succeed_alongside(process, *others):
 
 
 def run_checks_and_analyses(scan_output):
+    gate_started = time.time()
     with contextlib.ExitStack() as running:
         container = running.enter_context(server_analysis.disposable_server())
         run_stoppable(INSTALL, cwd=ROOT)
@@ -109,17 +113,19 @@ def run_checks_and_analyses(scan_output):
         # Once stopped, run-e2e.py gives Playwright 10 s, then removes any test stack it left and the run's image.
         browser = running.enter_context(process_group(browser_tests(), cwd=ROOT / "frontend",
                                                       grace_seconds=BROWSER_STOP_SECONDS))
-        with process_group(CHECKS_BEFORE_ANALYSIS, cwd=ROOT) as first_checks:
+        with (process_group(CHECKS_BEFORE_ANALYSIS, cwd=ROOT) as first_checks,
+              remember_failed_tests(ROOT, gate_started)):
             succeed_alongside(first_checks, browser)
         checks = running.enter_context(process_group(checks_during_analysis(paths_changed_from_main()), cwd=ROOT))
         output = running.enter_context(scan_output.open("w"))
         scan = running.enter_context(process_group(IDE_SCAN, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT))
-        server_analysis.analyze(container)
-        succeed_alongside(checks, browser)
-        scan_status = wait_alongside(scan, browser)
-        if scan_status == 0:
-            succeed_alongside(browser)
-        return scan_status
+        with remember_failed_tests(ROOT, gate_started):
+            server_analysis.analyze(container)
+            succeed_alongside(checks, browser)
+            scan_status = wait_alongside(scan, browser)
+            if scan_status == 0:
+                succeed_alongside(browser)
+            return scan_status
 
 
 @contextlib.contextmanager
