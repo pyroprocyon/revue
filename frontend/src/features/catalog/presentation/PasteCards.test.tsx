@@ -748,6 +748,26 @@ describe('paste import', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('keeps the batch when the account has no room for its text, and imports it once it is smaller', async () => {
+    const server = fakeDeckServer({
+      answerImport: ({ cards }) =>
+        cards.length > 1
+          ? jsonResponse(409, { reason: 'TEXT_LIMIT' })
+          : jsonResponse(201, { deckId: '7', importedCards: 1 }),
+    });
+    renderApp(pastePage);
+    await paste('One?\n1\n\nTwo?\n2');
+    fireEvent.click(screen.getByRole('button', { name: `Preview ${count(2, 'cards')}` }));
+    fireEvent.click(await screen.findByRole('button', { name: `Import ${count(2, 'cards')}` }));
+    expect(spoken(await screen.findByRole('alert'))).toContain('doesn’t have room for this much card text');
+
+    fireEvent.click(previewRow(/^Card 2, Two\?/));
+    await removePreviewCard();
+    fireEvent.click(screen.getByRole('button', { name: `Import ${count(1, 'card')}` }));
+    await screen.findByText('1 card imported.');
+    expect(server.imports.map(({ cards }) => cards.length)).toEqual([2, 1]);
+  });
+
   it('clears the reservation wait as soon as the edited batch fits and imports it immediately', async () => {
     const server = fakeDeckServer({
       answerImport: ({ cards }) =>

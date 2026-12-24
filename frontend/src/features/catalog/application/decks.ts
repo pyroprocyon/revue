@@ -113,6 +113,7 @@ export type DeckFailureReason =
   | 'invalid'
   | 'deck-limit'
   | 'card-limit'
+  | 'text-limit'
   | 'stale-card'
   | 'stale-deck'
   | 'undo-expired'

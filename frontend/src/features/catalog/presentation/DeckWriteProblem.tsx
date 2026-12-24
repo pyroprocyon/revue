@@ -24,6 +24,8 @@ const PROBLEM_TEXT: Record<Exclude<DeckFailureReason, 'signed-out'>, string> = {
     'Your account has reached its deck limit. Deleted decks still count during the 24-hour recovery window.',
   'card-limit':
     'Your account has reached its card limit. Deleted cards still count during the 24-hour recovery window.',
+  'text-limit':
+    'Your account doesn’t have room for this much card text. Shorten it, or delete cards you no longer need. Deleted cards still count during the 24-hour recovery window.',
   outdated:
     'Revue changed while this page was open, so this wasn’t sent. Copy anything you typed, then go to Today. Your decks are still saved, and you can edit them again once they’re back.',
   unknown: 'We couldn’t confirm the change. Check your connection, then check this page before trying again.',

@@ -1555,6 +1555,31 @@ describe('personal decks', () => {
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', message);
   });
 
+  const textLimitMessage =
+    'Your account doesn’t have room for this much card text. Shorten it, or delete cards you no longer need. Deleted cards still count during the 24-hour recovery window.';
+
+  it('keeps a new card’s text when the account has no room for it', async () => {
+    api({ failWrite: async () => jsonResponse(409, { reason: 'TEXT_LIMIT' }) });
+    renderApp(deckPage);
+    await openNewCard();
+    type('Question', 'A long question');
+    type('Answer', 'Answer');
+    fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', textLimitMessage);
+    expect(screen.getByLabelText('Question')).toHaveProperty('value', 'A long question');
+  });
+
+  it('keeps an edited card’s text when the account has no room for it', async () => {
+    wideLayout();
+    api({ cards: [osmosis], failWrite: async () => jsonResponse(409, { reason: 'TEXT_LIMIT' }) });
+    renderApp(deckPage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit card' }));
+    type('Answer', 'A longer answer');
+    fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', textLimitMessage);
+    expect(screen.getByLabelText('Answer')).toHaveProperty('value', 'A longer answer');
+  });
+
   it('edits a card in the side pane and returns focus to Edit card after cancelling', async () => {
     wideLayout();
     const { writes } = api({ cards: [osmosis], failRefresh: true });

@@ -10,11 +10,14 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.ToLongFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -27,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class DeckService {
     public static final int MAX_DECKS_PER_LEARNER = 50;
     public static final int MAX_CARDS_PER_LEARNER = 5000;
+    /** Room for 5,000 cards of 1,000 bytes. Without it, 15 accounts could fill the 1 GB free database. */
+    public static final long MAX_TEXT_BYTES_PER_LEARNER = 5_000_000;
     private static final int RECOVERY_PAGE_SIZE = 20;
     public static final int MAX_CARDS_PER_IMPORT = 200;
     private static final Duration DELETION_WINDOW = Duration.ofDays(1);
@@ -101,12 +106,7 @@ public class DeckService {
                 return replay.get();
             }
         }
-        Instant now = clock.instant();
-        long occupied = store.countDecks(learner, now);
-        if (occupied >= MAX_DECKS_PER_LEARNER) {
-            throw DeckProblem.deckLimit(
-                capacityWait(learner, now, occupied - MAX_DECKS_PER_LEARNER + 1, DeckStore.ReservedCapacity::decks));
-        }
+        requireRoomFor(learner, "deck.create", new DeckStore.Storage(1, 0, 0));
         return store.createDeck(learner, title, requestId);
     }
 
@@ -322,7 +322,7 @@ public class DeckService {
             }
         }
         requireNewCardAnswer(text);
-        requireRoomFor(learner, 1);
+        requireRoomFor(learner, "card.add", new DeckStore.Storage(0, 1, text.textBytes()));
         return store.addCard(learner, deckId, text, requestId);
     }
 
@@ -341,7 +341,8 @@ public class DeckService {
             return replay.get();
         }
         cards.forEach(DeckService::requireNewCardAnswer);
-        requireRoomFor(learner, cards.size());
+        long textBytes = cards.stream().mapToLong(CardText::textBytes).sum();
+        requireRoomFor(learner, "card.import", new DeckStore.Storage(0, cards.size(), textBytes));
         var schedule = new DeckStore.InitialSchedule(DailyReviewScheduler.PROFILE, memory.initialState());
         return store.importCards(learner, deckId, cards, requestId, schedule);
     }
@@ -349,7 +350,31 @@ public class DeckService {
     /** Replaces the card's text. The learner's schedule for the card is unchanged. */
     public DeckStore.Card editCard(long cardId, CardDraft draft, @Nullable Integer expectedVersion) {
         CardText text = checkedText(draft);
-        return store.editCard(learners.lockCurrent(), cardId, text, expectedVersion).orElseThrow(DeckService::notFound);
+        UUID learner = learners.lockCurrent();
+        DeckStore.Card current = store.card(learner, cardId).orElseThrow(DeckService::notFound);
+        if (hasText(current, text)) {
+            return current;
+        }
+        if (!Objects.equals(expectedVersion, current.contentVersion())) {
+            throw new DeckProblem(DeckProblem.Kind.STALE_CARD);
+        }
+        if (!text.answer().equals(current.answer())) {
+            requireNewCardAnswer(text);
+        }
+        requireRoomFor(learner, "card.edit", new DeckStore.Storage(0, 0, text.textBytes() - textBytes(current)));
+        return store.editCard(learner, current, text);
+    }
+
+    private static boolean hasText(DeckStore.Card card, CardText text) {
+        return card.question().equals(text.question())
+            && card.answer().equals(text.answer())
+            && Objects.equals(card.explanation(), text.explanation())
+            && Objects.equals(card.memoryHook(), text.memoryHook())
+            && Objects.equals(card.source(), text.source());
+    }
+
+    private static long textBytes(DeckStore.Card card) {
+        return CardText.textBytes(card.question(), card.answer(), card.explanation(), card.memoryHook(), card.source());
     }
 
     /** Moves the card and its study progress into the recovery window. */
@@ -444,24 +469,72 @@ public class DeckService {
         }
     }
 
-    private void requireRoomFor(UUID learner, int newCards) {
-        Instant now = clock.instant();
-        long availableCards = MAX_CARDS_PER_LEARNER - store.countCards(learner, now);
-        if (newCards > availableCards) {
-            throw DeckProblem.cardLimit(
-                Math.max(0, availableCards),
-                capacityWait(learner, now, newCards - availableCards, DeckStore.ReservedCapacity::cards));
+    private enum StorageLimit {
+        DECKS(DeckProblem.Kind.DECK_LIMIT, MAX_DECKS_PER_LEARNER, DeckStore.Storage::decks),
+        CARDS(DeckProblem.Kind.CARD_LIMIT, MAX_CARDS_PER_LEARNER, DeckStore.Storage::cards),
+        CARD_TEXT(DeckProblem.Kind.TEXT_LIMIT, MAX_TEXT_BYTES_PER_LEARNER, DeckStore.Storage::textBytes);
+
+        private final DeckProblem.Kind refusal;
+        private final long allowed;
+        private final ToLongFunction<DeckStore.Storage> amount;
+
+        StorageLimit(DeckProblem.Kind refusal, long allowed, ToLongFunction<DeckStore.Storage> amount) {
+            this.refusal = refusal;
+            this.allowed = allowed;
+            this.amount = amount;
+        }
+
+        private long amountIn(DeckStore.Storage storage) {
+            return amount.applyAsLong(storage);
+        }
+
+        /** Only an added amount can pass its limit, so an account already over one can still make other changes. */
+        private boolean isPassed(DeckStore.Storage before, DeckStore.Storage added) {
+            return amountIn(added) > 0 && amountIn(before) + amountIn(added) > allowed;
         }
     }
 
-    private long capacityWait(
+    /** The last check before a write, because it clears expired deletions when only they stand in the way. */
+    private void requireRoomFor(UUID learner, String action, DeckStore.Storage added) {
+        if (added.decks() <= 0 && added.cards() <= 0 && added.textBytes() <= 0) {
+            return;
+        }
+        Instant now = clock.instant();
+        DeckStore.StorageUse use = store.storageUse(learner, now);
+        for (StorageLimit limit : StorageLimit.values()) {
+            if (limit.isPassed(use.counted(), added)) {
+                throw limitReached(learner, action, limit, use.counted(), added, now);
+            }
+        }
+        if (Stream.of(StorageLimit.values()).anyMatch(limit -> limit.isPassed(use.stored(), added))) {
+            store.clearExpiredDeletions(learner, now);
+        }
+    }
+
+    private DeckProblem limitReached(
         UUID learner,
-        Instant now,
-        long shortfall,
-        ToLongFunction<DeckStore.ReservedCapacity> units) {
+        String action,
+        StorageLimit limit,
+        DeckStore.Storage counted,
+        DeckStore.Storage added,
+        Instant now) {
+        long used = limit.amountIn(counted);
+        long requested = limit.amountIn(added);
+        var refusal = new DeckProblem.LimitRefusal(
+            limit.name().toLowerCase(Locale.ROOT),
+            action,
+            learner,
+            used,
+            requested,
+            limit.allowed);
+        return DeckProblem
+            .limitReached(limit.refusal, refusal, capacityWait(learner, now, used + requested - limit.allowed, limit));
+    }
+
+    private long capacityWait(UUID learner, Instant now, long shortfall, StorageLimit limit) {
         long remaining = shortfall;
         for (var reservation : store.reservedCapacity(learner, now)) {
-            remaining -= units.applyAsLong(reservation);
+            remaining -= limit.amountIn(reservation.storage());
             if (remaining <= 0) {
                 return Duration.between(now, reservation.undoUntil()).plusNanos(999_999_999).toSeconds();
             }

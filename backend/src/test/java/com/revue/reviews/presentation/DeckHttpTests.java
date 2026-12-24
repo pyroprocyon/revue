@@ -509,12 +509,12 @@ class DeckHttpTests {
                 .getResponse()
                 .getStatus())
             .isEqualTo(200);
-        assertThat(store.countDecks(owner.id, now.get())).isEqualTo(1);
+        assertThat(store.storageUse(owner.id, now.get()).counted().decks()).isEqualTo(1);
         assertThat(body(owner.send(get("/api/v1/cards/due"))).get("studyDays").toString()).contains("\"studied\":true");
 
         now.updateAndGet(time -> time.plus(RECOVERY_WINDOW));
         assertThat(owner.send(post(undo)).getResponse().getStatus()).isEqualTo(410);
-        assertThat(store.countDecks(owner.id, now.get())).isZero();
+        assertThat(store.storageUse(owner.id, now.get()).counted().decks()).isZero();
         assertThat(body(owner.send(get("/api/v1/decks"))).get("undoableDeletions").isEmpty()).isTrue();
         var beforePurge = body(owner.send(get("/api/v1/cards/due")));
         assertThat(beforePurge.get("studyDays").toString()).doesNotContain("\"studied\":true");
@@ -601,7 +601,7 @@ class DeckHttpTests {
                 .getResponse()
                 .getStatus())
             .isEqualTo(201);
-        assertThat(store.countCards(owner.id, now.get())).isEqualTo(1);
+        assertThat(countedCards(owner)).isEqualTo(1);
     }
 
     @Test
@@ -633,7 +633,7 @@ class DeckHttpTests {
         now.updateAndGet(time -> time.plus(RECOVERY_WINDOW.minus(gap)));
         var imported = owner.send(post(recipient + "/import").header("Idempotency-Key", importKey), draft);
         assertThat(imported.getResponse().getStatus()).isEqualTo(201);
-        assertThat(store.countCards(owner.id, now.get())).isEqualTo(DeckService.MAX_CARDS_PER_LEARNER);
+        assertThat(countedCards(owner)).isEqualTo(DeckService.MAX_CARDS_PER_LEARNER);
     }
 
     @Test
@@ -1270,7 +1270,7 @@ class DeckHttpTests {
         owner.send(delete(deckPath));
         assertThat(owner.send(post("/api/v1/decks").header("Idempotency-Key", key), title).getResponse().getStatus())
             .isEqualTo(409);
-        assertThat(store.countDecks(owner.id, now.get())).isEqualTo(1);
+        assertThat(store.storageUse(owner.id, now.get()).counted().decks()).isEqualTo(1);
     }
 
     @Test
@@ -1470,7 +1470,7 @@ class DeckHttpTests {
         assertThat(owner.send(post(deckPath + "/cards"), card("Question", "Answer")).getResponse().getStatus())
             .isEqualTo(401);
         assertThat(body(new Browser().send(get("/api/v1/decks"))).get("items").isEmpty()).isTrue();
-        assertThat(store.countCards(owner.id, now.get())).isZero();
+        assertThat(countedCards(owner)).isZero();
     }
 
     @Test
@@ -1567,7 +1567,7 @@ class DeckHttpTests {
             assertThat(refused.getResponse().getStatus()).isEqualTo(409);
             assertThat(body(refused).get("reason").asString()).isEqualTo("CREATE_CONFLICT");
         });
-        assertThat(store.countCards(owner.id, now.get())).isEqualTo(4);
+        assertThat(countedCards(owner)).isEqualTo(4);
 
         var events = StructuredEvents.named(output, "deck.cards_imported");
         assertThat(events).hasSize(1);
@@ -1608,7 +1608,7 @@ class DeckHttpTests {
                 assertThat(body(result.get()).get("importedCards").asInt()).isEqualTo(2);
             }
         }
-        assertThat(store.countCards(owner.id, now.get())).isEqualTo(2);
+        assertThat(countedCards(owner)).isEqualTo(2);
         assertThat(StructuredEvents.named(output, "deck.cards_imported")).hasSize(1);
     }
 
@@ -1628,7 +1628,7 @@ class DeckHttpTests {
             var results = workers.invokeAll(List.of(confirm, confirm));
             assertThat(List.of(results.get(0).get(), results.get(1).get())).containsExactlyInAnyOrder(201, 409);
         }
-        assertThat(store.countCards(owner.id, now.get())).isEqualTo(DeckService.MAX_CARDS_PER_LEARNER);
+        assertThat(countedCards(owner)).isEqualTo(DeckService.MAX_CARDS_PER_LEARNER);
     }
 
     @Test
@@ -1646,7 +1646,7 @@ class DeckHttpTests {
         assertThat(tooMany.getResponse().getStatus()).isEqualTo(409);
         assertThat(body(tooMany).get("reason").asString()).isEqualTo("CARD_LIMIT");
         assertThat(body(tooMany).get("availableCards").asInt()).isEqualTo(1);
-        assertThat(store.countCards(owner.id, now.get())).isEqualTo(DeckService.MAX_CARDS_PER_LEARNER - 1);
+        assertThat(countedCards(owner)).isEqualTo(DeckService.MAX_CARDS_PER_LEARNER - 1);
 
         String key = UUID.randomUUID().toString();
         var lastCard = pasted(card("Last", "Card"));
@@ -1660,6 +1660,223 @@ class DeckHttpTests {
         var full = owner
             .send(post(deckPath + "/import").header("Idempotency-Key", UUID.randomUUID().toString()), lastCard);
         assertThat(body(full).get("availableCards").asInt()).isZero();
+    }
+
+    @Test
+    void cardTextStopsAtTheExactByteBudgetForAddsAndImports(CapturedOutput output) throws Exception {
+        var owner = new Browser();
+        var deck = owner.createDeck("Long notes");
+        final var mixedBytes = card("語".repeat(3), "é🙂");
+        fillCardText(deck, DeckService.MAX_TEXT_BYTES_PER_LEARNER - 15);
+
+        var importKey = UUID.randomUUID();
+        var oneByteOver = pasted(card("語".repeat(3), "é🙂" + "x"));
+        var refused = owner.send(post(deck + "/import").header("Idempotency-Key", importKey), oneByteOver);
+        assertThat(refused.getResponse().getStatus()).isEqualTo(409);
+        assertThat(body(refused).get("reason").asString()).isEqualTo("TEXT_LIMIT");
+        assertThat(body(refused).has("retryAfterSeconds")).isFalse();
+        assertThat(receiptsFor("deck_import_requests", owner)).isZero();
+
+        var atTheLimit = post(deck + "/import");
+        var saved = owner.send(atTheLimit.header("Idempotency-Key", importKey), pasted(mixedBytes));
+        assertThat(saved.getResponse().getStatus()).isEqualTo(201);
+        var retried = owner.send(post(deck + "/import").header("Idempotency-Key", importKey), pasted(mixedBytes));
+        assertThat(body(retried)).isEqualTo(body(saved));
+        assertThat(store.storageUse(owner.id, now.get()).counted().textBytes())
+            .isEqualTo(DeckService.MAX_TEXT_BYTES_PER_LEARNER);
+
+        var addKey = UUID.randomUUID();
+        var add = owner.send(post(deck + "/cards").header("Idempotency-Key", addKey), card(PRIVATE_TEXT, "A"));
+        assertThat(body(add).get("reason").asString()).isEqualTo("TEXT_LIMIT");
+        assertThat(receiptsFor("deck_creation_requests", owner)).isZero();
+        jdbc.update("delete from cards where deck_id = ? and length(explanation) = 1998", deckId(deck));
+        var addedLater = owner.send(post(deck + "/cards").header("Idempotency-Key", addKey), card(PRIVATE_TEXT, "A"));
+        assertThat(addedLater.getResponse().getStatus()).isEqualTo(201);
+        assertThat(output.getAll()).doesNotContain(PRIVATE_TEXT);
+        var refusals = StructuredEvents.named(output, "account.limit_reached");
+        assertThat(refusals).hasSize(2);
+        assertThat(refusals.getFirst().at("/event/action").asString()).isEqualTo("card.import");
+        assertThat(refusals.getLast().at("/event/action").asString()).isEqualTo("card.add");
+        assertThat(refusals.getLast().at("/actor/id").asString()).isEqualTo(owner.id.toString());
+        assertThat(refusals.getLast().at("/limit/name").asString()).isEqualTo("card_text");
+        assertThat(refusals.getLast().at("/limit/used").asLong()).isEqualTo(DeckService.MAX_TEXT_BYTES_PER_LEARNER);
+        assertThat(refusals.getLast().at("/limit/requested").asLong()).isEqualTo(PRIVATE_TEXT.length() + 1L);
+    }
+
+    @Test
+    void accountsOverTheTextBudgetKeepEveryChangeThatAddsNoText() throws Exception {
+        var owner = new Browser();
+        var deck = owner.createDeck("Already over");
+        var card = body(owner.send(post(deck + "/cards"), card("Four", "Answer")));
+        final var path = "/api/v1/cards/" + card.get("id").asString();
+        fillCardText(deck, DeckService.MAX_TEXT_BYTES_PER_LEARNER);
+
+        owner.send(get("/api/v1/cards/due"));
+        assertThat(owner.rate(card.get("id").asLong(), 0).getResponse().getStatus()).isEqualTo(200);
+        assertThat(owner.edit(path, 1, card("Fives", "Answer")).getResponse().getStatus()).isEqualTo(409);
+        assertThat(body(owner.edit(path, 9, card("Fives", "Answer"))).get("reason").asString()).isEqualTo("STALE_CARD");
+        assertThat(owner.edit(path, 1, card("Five", "Answer")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(owner.edit(path, 2, card("Six", "Answer")).getResponse().getStatus()).isEqualTo(200);
+        owner.createDeck("Another deck");
+        assertThat(owner.send(patch(deck), Map.of("title", "Renamed")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(owner.send(delete(path)).getResponse().getStatus()).isEqualTo(204);
+    }
+
+    @Test
+    void twoSavesAtOnceCannotPassTheTextBudgetTogether() throws Exception {
+        var owner = new Browser();
+        var deck = owner.createDeck("Two tabs");
+        fillCardText(deck, DeckService.MAX_TEXT_BYTES_PER_LEARNER - 100);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            Callable<Integer> add = () -> owner.send(post(deck + "/cards"), card("q".repeat(50), "a".repeat(20)))
+                .getResponse()
+                .getStatus();
+            var saves = workers.invokeAll(List.of(add, add));
+            assertThat(List.of(saves.get(0).get(10, TimeUnit.SECONDS), saves.get(1).get(10, TimeUnit.SECONDS)))
+                .containsExactlyInAnyOrder(201, 409);
+        }
+    }
+
+    @Test
+    void deletedTextCountsUntilItsWindowEndsAndIsThenErasedByTheSaveThatNeedsItsRoom(CapturedOutput output)
+        throws Exception {
+        var owner = new Browser();
+        final var kept = owner.createDeck("Kept");
+        final var small = body(owner.send(post(kept + "/cards"), card("Small", "Card")));
+        final var smallCard = "/api/v1/cards/" + small.get("id").asString();
+        final var deletedDeck = owner.createDeck("Deleted deck");
+        final var ratedCard = owner.addRatedCard(deletedDeck, "Rated");
+        final var deletedCards = owner.createDeck("Deleted cards");
+        final var other = new Browser();
+        final var otherCard = other.addRatedCard(other.createDeck("Another learner"), "Also expired");
+        other.send(delete("/api/v1/cards/" + otherCard));
+        fillCardText(deletedDeck, 2_000_000);
+        fillCardText(deletedCards, 2_990_000);
+        for (var card : body(owner.send(get(deletedCards + "/cards"))).get("items")) {
+            assertThat(owner.send(delete("/api/v1/cards/" + card.get("id").asString())).getResponse().getStatus())
+                .isEqualTo(204);
+        }
+        var firstHour = Duration.ofHours(1);
+        now.updateAndGet(time -> time.plus(firstHour));
+        assertThat(owner.send(delete(deletedDeck)).getResponse().getStatus()).isEqualTo(204);
+
+        var longCards = pasted(longCard(2_000), longCard(2_000), longCard(2_000), longCard(2_000), longCard(2_000));
+        var waits = owner.send(post(kept + "/import").header("Idempotency-Key", UUID.randomUUID()), longCards);
+        assertThat(body(waits).get("reason").asString()).isEqualTo("TEXT_LIMIT");
+        assertThat(body(waits).get("retryAfterSeconds").asLong())
+            .isEqualTo(RECOVERY_WINDOW.minus(firstHour).toSeconds());
+
+        now.updateAndGet(time -> time.plus(RECOVERY_WINDOW));
+        assertThat(owner.edit(smallCard, 9, card("Smaller", "Card")).getResponse().getStatus()).isEqualTo(409);
+        assertThat(owner.edit(smallCard, 1, card("Smaller", "Card")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(StructuredEvents.named(output, "account.expired_deletions_cleared")).isEmpty();
+        assertThat(rowsFor("review_logs", ratedCard)).isEqualTo(1);
+
+        var saved = owner.send(post(kept + "/import").header("Idempotency-Key", UUID.randomUUID()), longCards);
+        assertThat(saved.getResponse().getStatus()).isEqualTo(201);
+        var use = store.storageUse(owner.id, now.get());
+        assertThat(use.stored()).isEqualTo(use.counted());
+        assertThat(use.stored().decks()).isEqualTo(2);
+        assertThat(rowsFor("review_logs", ratedCard)).isZero();
+        assertThat(rowsFor("schedules", ratedCard)).isZero();
+        assertThat(rowsFor("review_logs", otherCard)).isEqualTo(1);
+        var cleared = StructuredEvents.named(output, "account.expired_deletions_cleared");
+        assertThat(cleared).hasSize(1);
+        assertThat(cleared.getFirst().at("/deletion/count").asInt()).isEqualTo(21);
+        assertThat(cleared.getFirst().at("/deck/count").asInt()).isEqualTo(1);
+        now.updateAndGet(time -> time.plus(RECOVERY_WINDOW));
+        cleanup.purgeExpired();
+        assertThat(countedCards(owner)).isEqualTo(use.counted().cards());
+    }
+
+    @Test
+    void anImportPastBothLimitsNamesTheCardLimit() throws Exception {
+        var owner = new Browser();
+        var deck = owner.createDeck("Both limits");
+        fillCardText(deck, DeckService.MAX_TEXT_BYTES_PER_LEARNER);
+        jdbc.update("""
+            insert into cards(deck_id, position, question, answer, created_at, updated_at)
+            select ?, number, 'Q', 'A', now(), now() from generate_series(2501, ?) number
+            """, deckId(deck), DeckService.MAX_CARDS_PER_LEARNER);
+        var refused = owner
+            .send(post(deck + "/import").header("Idempotency-Key", UUID.randomUUID()), pasted(card("Q", "A")));
+        assertThat(body(refused).get("reason").asString()).isEqualTo("CARD_LIMIT");
+        assertThat(body(refused).get("availableCards").asLong()).isZero();
+    }
+
+    @Test
+    void creatingDecksErasesExpiredDeletedDecksOnlyWhenTheyTakeTheLastPlaces() throws Exception {
+        var owner = new Browser();
+        final var kept = owner.createDeck("Kept");
+        var expired = owner.createDeck("Expired");
+        assertThat(owner.send(delete(expired)).getResponse().getStatus()).isEqualTo(204);
+        now.updateAndGet(time -> time.plus(RECOVERY_WINDOW));
+        jdbc.update("""
+            insert into decks(owner_id, title, created_at, updated_at)
+            select owner_id, 'Deck ' || number, now(), now() from decks, generate_series(1, ?) number where id = ?
+            """, DeckService.MAX_DECKS_PER_LEARNER - 3, deckId(kept));
+        owner.createDeck("Fills the last stored place");
+        assertThat(store.storageUse(owner.id, now.get()).stored().decks()).isEqualTo(DeckService.MAX_DECKS_PER_LEARNER);
+        owner.createDeck("Takes the expired place");
+        assertThat(store.storageUse(owner.id, now.get()).stored().decks()).isEqualTo(DeckService.MAX_DECKS_PER_LEARNER);
+    }
+
+    @Test
+    void addingCardsErasesExpiredDeletedCardsThatFillTheCardLimit() throws Exception {
+        var owner = new Browser();
+        var deck = owner.createDeck("Short cards");
+        final var expired = owner.addRatedCard(deck, "Expired");
+        owner.send(delete("/api/v1/cards/" + expired));
+        now.updateAndGet(time -> time.plus(RECOVERY_WINDOW));
+        jdbc.update("""
+            insert into cards(deck_id, position, question, answer, created_at, updated_at)
+            select ?, number, 'Q', 'A', now(), now() from generate_series(2, ?) number
+            """, deckId(deck), DeckService.MAX_CARDS_PER_LEARNER);
+
+        assertThat(owner.send(post(deck + "/cards"), card("Last", "Place")).getResponse().getStatus()).isEqualTo(201);
+        var use = store.storageUse(owner.id, now.get());
+        assertThat(use.stored()).isEqualTo(use.counted());
+        assertThat(use.stored().cards()).isEqualTo(DeckService.MAX_CARDS_PER_LEARNER);
+        assertThat(rowsFor("review_logs", expired)).isZero();
+    }
+
+    @Test
+    void clearingExpiredDeletionsKeepsTheDaysAceMilestonesWereReached() throws Exception {
+        var owner = new Browser();
+        var deck = owner.createDeck("Aces");
+        final var ace = owner.addRatedCard(deck, "Known for a long time");
+        jdbc.update("""
+            update review_logs set next_review_date = local_review_date + 365,
+                recommended_review_date = local_review_date + 365 where card_id = ?
+            """, ace);
+        owner.send(delete("/api/v1/cards/" + ace));
+        now.updateAndGet(time -> time.plus(RECOVERY_WINDOW));
+        fillCardText(deck, DeckService.MAX_TEXT_BYTES_PER_LEARNER - 10);
+        assertThat(owner.send(post(deck + "/cards"), card("Exact", "Limit")).getResponse().getStatus()).isEqualTo(201);
+        assertThat(rowsFor("review_logs", ace)).isZero();
+        assertThat(jdbc.queryForList("select aces from ace_milestones where user_id = ?", Integer.class, owner.id))
+            .containsExactly(1);
+    }
+
+    @Test
+    void refusedSavesEraseNoExpiredDeletions() throws Exception {
+        var owner = new Browser();
+        var deck = owner.createDeck("Full again");
+        final var expired = owner.addRatedCard(deck, "Expired");
+        final var small = body(owner.send(post(deck + "/cards"), card("Q", "A"))).get("id").asString();
+        owner.send(delete("/api/v1/cards/" + expired));
+        now.updateAndGet(time -> time.plus(RECOVERY_WINDOW));
+        fillCardText(deck, DeckService.MAX_TEXT_BYTES_PER_LEARNER - 12);
+
+        var stale = owner.edit("/api/v1/cards/" + small, 9, card("Longer", "A"));
+        assertThat(body(stale).get("reason").asString()).isEqualTo("STALE_CARD");
+        var tooLong = owner.send(post(deck + "/cards"), card("Eleven byt", "e"));
+        assertThat(body(tooLong).get("reason").asString()).isEqualTo("TEXT_LIMIT");
+        assertThat(rowsFor("review_logs", expired)).isEqualTo(1);
+
+        assertThat(owner.edit("/api/v1/cards/" + small, 1, card("Longer", "A")).getResponse().getStatus())
+            .isEqualTo(200);
+        assertThat(rowsFor("review_logs", expired)).isZero();
     }
 
     @Test
@@ -1683,7 +1900,7 @@ class DeckHttpTests {
         }
         var withoutKey = owner.send(post(deckPath + "/import"), pasted(card("Question", "Answer")));
         assertThat(withoutKey.getResponse().getStatus()).isEqualTo(400);
-        assertThat(store.countCards(owner.id, now.get())).isZero();
+        assertThat(countedCards(owner)).isZero();
         assertThat(StructuredEvents.named(output, "deck.cards_imported")).isEmpty();
 
         var largest = Map.of(
@@ -1707,7 +1924,7 @@ class DeckHttpTests {
         for (String body : oversized) {
             assertThat(owner.send(importBody(deckPath, body)).getResponse().getStatus()).isEqualTo(malformed);
         }
-        assertThat(store.countCards(owner.id, now.get())).isZero();
+        assertThat(countedCards(owner)).isZero();
 
         String threeUtf8Bytes = "語";
         var largest = Map.of(
@@ -1750,7 +1967,7 @@ class DeckHttpTests {
         assertThat(body(replay).get("importedCards").asInt()).isEqualTo(1);
         var fresh = owner.send(post(deckPath + "/import").header("Idempotency-Key", UUID.randomUUID()), rows);
         assertThat(fresh.getResponse().getStatus()).isEqualTo(422);
-        assertThat(store.countCards(owner.id, now.get())).isEqualTo(1);
+        assertThat(countedCards(owner)).isEqualTo(1);
     }
 
     @Test
@@ -1769,17 +1986,17 @@ class DeckHttpTests {
                 .header("X-Revue-Learner", owner.username),
             rows);
         assertThat(namingOwner.getResponse().getStatus()).isEqualTo(403);
-        assertThat(store.countCards(other.id, now.get())).isZero();
+        assertThat(countedCards(other)).isZero();
 
         var ownImport = owner.send(post(deckPath + "/import").header("Idempotency-Key", key), rows);
         assertThat(ownImport.getResponse().getStatus()).isEqualTo(201);
-        assertThat(store.countCards(owner.id, now.get())).isEqualTo(1);
+        assertThat(countedCards(owner)).isEqualTo(1);
         var csrfless = post(deckPath + "/import").header("Idempotency-Key", UUID.randomUUID())
             .contentType("application/json")
             .content(json.writeValueAsString(rows))
             .cookie(owner.cookies.get("SESSION"));
         assertThat(mvc.perform(csrfless).andReturn().getResponse().getStatus()).isEqualTo(403);
-        assertThat(store.countCards(owner.id, now.get())).isEqualTo(1);
+        assertThat(countedCards(owner)).isEqualTo(1);
     }
 
     @Test
@@ -1890,6 +2107,27 @@ class DeckHttpTests {
         return json.readTree(result.getResponse().getContentAsString());
     }
 
+    private static Map<String, String> longCard(int bytes) {
+        return Map.of("question", "Q", "answer", "A", "explanation", "e".repeat(bytes - 2));
+    }
+
+    /** Adds cards that hold exactly this many bytes of text, in cards of 2,000 bytes and one for the rest. */
+    private void fillCardText(String deckPath, long bytes) {
+        jdbc.update("""
+            insert into cards(deck_id, position, question, answer, explanation, created_at, updated_at)
+            select ?, number, 'Q', 'A', repeat('e', least(2000, ? - (number - 1) * 2000)::int - 2), now(), now()
+            from generate_series(1, ceil(? / 2000.0)::bigint) number
+            """, deckId(deckPath), bytes, bytes);
+    }
+
+    private long receiptsFor(String table, Browser learner) {
+        return jdbc.queryForObject("select count(*) from " + table + " where owner_id = ?", Long.class, learner.id);
+    }
+
+    private long countedCards(Browser learner) {
+        return store.storageUse(learner.id, now.get()).counted().cards();
+    }
+
     private final class Browser {
         private final Map<String, Cookie> cookies = new java.util.concurrent.ConcurrentHashMap<>();
         private final UUID id;
@@ -1919,6 +2157,10 @@ class DeckHttpTests {
             send(get("/api/v1/cards/due"));
             assertThat(rate(cardId, 0).getResponse().getStatus()).isEqualTo(200);
             return cardId;
+        }
+
+        MvcResult edit(String cardPath, int displayedVersion, Map<String, String> text) throws Exception {
+            return send(patch(cardPath).header("X-Content-Version", displayedVersion), text);
         }
 
         MvcResult rate(long cardId, int expectedVersion) throws Exception {
