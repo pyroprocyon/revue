@@ -7,7 +7,7 @@ import { WhenSlow } from '../shared/ui/WhenSlow';
 import { WorkspacePage } from '../shared/ui/WorkspacePage';
 
 const views = [
-  { to: ACES_PATH, label: 'Aces' },
+  { to: ACES_PATH, label: 'Wins' },
   { to: ACCOUNT_PATH, label: 'Account' },
 ];
 
@@ -21,7 +21,7 @@ export function YouLayout() {
       className="settings-page"
       pinnedHeader
       headingAction={
-        <nav aria-label="You" className={`${segmentedControl} grid grid-cols-[auto_auto] sm:-my-2`}>
+        <nav aria-label="You" className={`${segmentedControl} grid grid-cols-2 sm:-my-2`}>
           {views.map(({ to, label }) => (
             <Link
               key={to}

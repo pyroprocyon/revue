@@ -61,7 +61,7 @@ async function openAces(aces: Aces) {
 const front = (shelf: Awaited<ReturnType<typeof openAces>>) =>
   shelf.getAllByRole('paragraph').find((text) => text.getAttribute('aria-live'))?.textContent;
 
-describe('Your Aces', () => {
+describe('Your wins', () => {
   it('shows the count, the study facts and every milestone', async () => {
     const shelf = await openAces(manyAces);
     expect(shelf.getByText('1,204 and counting')).toBeDefined();
@@ -219,12 +219,12 @@ describe('Your Aces', () => {
     serve(() => answer);
     renderApp('/you');
     const tryAgain = await screen.findByRole('button', { name: 'Try again' });
-    expect(screen.getByText('Your Aces couldn’t load')).toBeDefined();
+    expect(screen.getByText('Your wins couldn’t load')).toBeDefined();
     answer = jsonResponse(200, manyAces);
     tryAgain.focus();
     fireEvent.click(tryAgain);
     expect(await screen.findByText('1,204 and counting')).toBeDefined();
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Your Aces' }).parentElement);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Your wins' }).parentElement);
   });
 
   it('keeps the problem and the focus in place while it tries again and fails', async () => {

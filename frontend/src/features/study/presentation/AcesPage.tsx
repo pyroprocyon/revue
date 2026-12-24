@@ -36,13 +36,13 @@ export function AcesPage() {
     };
     return (
       <div ref={problem}>
-        <LoadProblemCard title="Your Aces couldn’t load" onRetry={retry} retrying={isFetching} />
+        <LoadProblemCard title="Your wins couldn’t load" onRetry={retry} retrying={isFetching} />
       </div>
     );
   }
   return (
     <WhenSlow>
-      <LoadingStatus>Loading your Aces…</LoadingStatus>
+      <LoadingStatus>Loading your wins…</LoadingStatus>
     </WhenSlow>
   );
 }
@@ -56,7 +56,7 @@ function AcesContent({ aces, takesFocus }: Readonly<{ aces: Aces; takesFocus: bo
   const isNew = mostAces(aces) < ACES_BEFORE_THE_RULE_IS_FAMILIAR;
   return (
     <div ref={content} tabIndex={-1} className="aces loading-reveal outline-none" data-new={isNew || undefined}>
-      <h2 className="sr-only">Your Aces</h2>
+      <h2 className="sr-only">Your wins</h2>
       {aces.milestones.length === 0 ? <BeforeFirstAce aces={aces} /> : <Milestones aces={aces} isNew={isNew} />}
     </div>
   );

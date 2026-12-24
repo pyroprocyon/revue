@@ -134,14 +134,18 @@
   --ace-record-edge: #ffffffb0;
 }
 .ace-character {
-  --ace-character-indigo: #5b5bff;
-  --ace-character-periwinkle: #8a8dff;
-  --ace-character-violet: #9a4dff;
-  --ace-character-coral: #ff6b7d;
-  --ace-character-gold: #ffd25c;
-  --ace-character-cream: #fff3ea;
-  --ace-character-skin: #f3bf98;
-  --ace-character-ink: #17134a;
+  --ace-character-outline: #2a2360;
+  --ace-character-indigo: #6466f5;
+  --ace-character-periwinkle: #a5a7ff;
+  --ace-character-violet: #a05bff;
+  --ace-character-coral: #ff7278;
+  --ace-character-gold: #ffd05c;
+  --ace-character-cream: #fff7ec;
+  --ace-character-skin: #f5c19a;
+  --ace-character-blush: #ff8f93;
+  --ace-character-mouth: #8c2f45;
+  --ace-character-eye: #3a2032;
+  --ace-character-eye-light: #fff;
 }
 .first-ace-back {
   --card-back-paper: #fff;
