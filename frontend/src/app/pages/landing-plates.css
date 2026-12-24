@@ -1,0 +1,46 @@
+/* The landing page's sample finishes. The maintainer chose them over the app's deck metals, so a share can look different there. */
+[data-plate] {
+  --plate-light: #ffffff80;
+  --plate-shade: #00000030;
+  --plate-border: 0px;
+  --plate-heart-strength: .11;
+}
+[data-plate='gold'] {
+  --plate-ink: #2b1a04;
+  --plate-line: #fff3c4c0;
+  --plate-face:
+    linear-gradient(118deg, transparent 24%, #fffbe3c7 39%, transparent 53%),
+    linear-gradient(160deg, #ffe28a, #eab53a 46%, #c98a1d);
+}
+[data-plate='diamond'] {
+  --plate-ink: #121a45;
+  --plate-line: #fff;
+  --plate-heart-strength: .13;
+  --plate-face:
+    linear-gradient(118deg, transparent 24%, #ffffffd9 38%, transparent 52%),
+    linear-gradient(135deg, #d5f6ff, #a4d8ff 24%, #c9b8ff 48%, #ffc6ea 68%, #b8f0ff 88%);
+}
+[data-plate='rainbow'] {
+  --spectrum-cyan: #7ff0ff;
+  --spectrum-violet: #b18cff;
+  --spectrum-pink: #ff8ad1;
+  --spectrum-amber: #ffd27a;
+  --spectrum-green: #7dffcf;
+  --plate-ink: #fff;
+  --plate-line: transparent;
+  --plate-light: transparent;
+  --plate-shade: transparent;
+  --plate-border: 2px;
+  --plate-face:
+    linear-gradient(118deg, transparent 30%, #ffffff20 44%, transparent 58%),
+    radial-gradient(var(--plate-glow, 70% 60% at 88% 18%), #b18cff40, transparent),
+    linear-gradient(160deg, #25243d, #0d0c19 60%, #050409);
+  --plate-edge: linear-gradient(
+    135deg,
+    var(--spectrum-cyan),
+    var(--spectrum-violet) 30%,
+    var(--spectrum-pink) 52%,
+    var(--spectrum-amber) 74%,
+    var(--spectrum-green)
+  );
+}
