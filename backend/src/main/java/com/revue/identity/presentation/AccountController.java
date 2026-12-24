@@ -2,6 +2,7 @@ package com.revue.identity.presentation;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.revue.identity.application.AccountService;
+import com.revue.identity.application.SignupStatus;
 import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -19,9 +20,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 public class AccountController {
     private final AccountService accounts;
+    private final SignupStatus signupStatus;
 
-    public AccountController(AccountService accounts) {
+    public AccountController(AccountService accounts, SignupStatus signupStatus) {
         this.accounts = accounts;
+        this.signupStatus = signupStatus;
     }
 
     /** Returns a CSRF token for the browser's next request and the learner it was issued for. */
@@ -59,6 +62,16 @@ public class AccountController {
         return accounts.hasSignupGrant()
             ? ResponseEntity.noContent().build()
             : ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+    }
+
+    /** Tells the signup page whether to show the form. */
+    @GetMapping("/api/v1/auth/signup")
+    public SignupAnswer signup() {
+        return new SignupAnswer(signupStatus.paused());
+    }
+
+    /** Paused also means full, because the page tells a visitor the same in both cases. */
+    public record SignupAnswer(boolean paused) {
     }
 
     /** Creates a username account. The page sends a token only while the signup check is on. */

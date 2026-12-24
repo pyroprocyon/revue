@@ -9,6 +9,7 @@ import java.net.Socket;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.boot.flyway.autoconfigure.FlywayConnectionDetails;
+import org.springframework.boot.flyway.autoconfigure.FlywayMigrationStrategy;
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -44,6 +45,15 @@ public class TestcontainersConfiguration {
     @Bean
     DynamicPropertyRegistrar pilotInvite() {
         return registry -> registry.add("revue.signup.invite-code", () -> AccountFixtures.PILOT_INVITE_CODE);
+    }
+
+    @Bean
+    FlywayMigrationStrategy migrateWithRoomForEveryTestLearner() {
+        return flyway -> {
+            flyway.migrate();
+            new JdbcTemplate(flyway.getConfiguration().getDataSource())
+                .update("update signup_settings set account_cap = 1000000");
+        };
     }
 
     static PostgreSQLContainer newServer() {

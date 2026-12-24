@@ -24,7 +24,8 @@ public class AccountErrorHandler {
             case INVITE_INVALID, WRONG_PASSWORD, PASSWORD_REQUIRED, PASSWORD_NOT_ACCEPTED, CODE_NOT_ACCEPTED,
                 CODE_ENDED, SIGNUP_CHECK_REFUSED, SIGNUP_CHECK_EXPIRED -> HttpStatus.BAD_REQUEST;
             case INVITE_REQUIRED, DELETION_RECOVERY_REQUIRED -> HttpStatus.FORBIDDEN;
-            case SIGNUP_CLOSED, SIGNUP_CHECK_UNAVAILABLE, EMAIL_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case SIGNUP_CLOSED, SIGNUP_PAUSED, SIGNUP_FULL, SIGNUP_CHECK_UNAVAILABLE, EMAIL_UNAVAILABLE ->
+                HttpStatus.SERVICE_UNAVAILABLE;
             case AUTHENTICATION_BUSY, OVERLOADED, TOO_MANY_CODES, EMAIL_LIMIT_REACHED -> HttpStatus.TOO_MANY_REQUESTS;
         };
         var builder = ResponseEntity.status(status);
@@ -50,6 +51,7 @@ public class AccountErrorHandler {
         return switch (kind) {
             case INVITE_REQUIRED -> Optional.of("/problems/signup-invite-required");
             case SIGNUP_CLOSED -> Optional.of("/problems/signup-closed");
+            case SIGNUP_PAUSED, SIGNUP_FULL -> Optional.of("/problems/signup-paused");
             case SIGNUP_CHECK_REFUSED -> Optional.of("/problems/signup-check-refused");
             case SIGNUP_CHECK_EXPIRED -> Optional.of("/problems/signup-check-expired");
             case SIGNUP_CHECK_UNAVAILABLE -> Optional.of("/problems/signup-check-unavailable");

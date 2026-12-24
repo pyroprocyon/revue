@@ -10,13 +10,17 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
   AccountDeletionPendingError,
   AccountRateLimitedError,
+  RequestUnconfirmedError,
   SignupInviteRequiredError,
+  SignupPausedError,
 } from '../application/account';
 import { SignupCheckMissingError } from '../application/signupCheck';
 import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 import { useAccountGateway } from './AccountProvider';
 import { NetworkLimitText } from './NetworkLimitText';
 import { PasswordInput } from './PasswordInput';
+import { SignInInstead } from './SignInInstead';
+import type { SignupRefusal } from './SignupPausedPage';
 import { forgetResetCodeRequest } from './resetCodeRequest';
 import { hasUnconfirmedPasswordChange, noteUnconfirmedPasswordChange } from './unconfirmedPasswordChange';
 import { useOpenWorkspace } from './useOpenWorkspace';
@@ -111,9 +115,13 @@ function passwordAfterError(error: unknown, typed: string) {
   return error instanceof SignupCheckMissingError ? typed : '';
 }
 
-type AccountFormProps = Readonly<{ register?: boolean; signupCheck?: SignupCheck }>;
+type AccountFormProps = Readonly<{
+  register?: boolean;
+  signupCheck?: SignupCheck;
+  onSignupPaused?: (refusal: SignupRefusal) => void;
+}>;
 
-export function AccountForm({ register = false, signupCheck }: AccountFormProps) {
+export function AccountForm({ register = false, signupCheck, onSignupPaused }: AccountFormProps) {
   const gateway = useAccountGateway();
   const checking = usePublicSession() === 'checking';
   const firstInput = useFirstInput(signupCheck?.start ?? gateway.prepareWrite);
@@ -128,6 +136,7 @@ export function AccountForm({ register = false, signupCheck }: AccountFormProps)
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | AccountRateLimitedError>('');
   const { waitLabel, startWait } = useRetryWait();
+  const mayHaveAccount = useRef(false);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -150,6 +159,27 @@ export function AccountForm({ register = false, signupCheck }: AccountFormProps)
     return signupCheck ? signupCheck.send(submitRef.current, request) : request();
   }
 
+  async function openPageFor(failure: unknown): Promise<boolean> {
+    if (register && failure instanceof SignupInviteRequiredError) {
+      await navigate(pathWithReturnTo(JOIN_PATH, returnPath), { replace: true });
+      return true;
+    }
+    if (failure instanceof SignupPausedError) {
+      onSignupPaused?.(mayHaveAccount.current ? 'may-exist' : 'not-created');
+      return true;
+    }
+    if (failure instanceof AccountDeletionPendingError) {
+      // An older server doesn't name the account. It takes only usernames, and ignores their case and outer spaces.
+      const deletionUsername = failure.username ?? username.trim().toLowerCase();
+      forgetLearnerBrowserData(deletionUsername);
+      forgetResetCodeRequest();
+      const state: RouteState = { deletionUsername };
+      await navigate(ACCOUNT_DELETION_PATH, { replace: true, state });
+      return true;
+    }
+    return false;
+  }
+
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitDisabled) return;
@@ -168,19 +198,8 @@ export function AccountForm({ register = false, signupCheck }: AccountFormProps)
         await openWorkspace(profile.username, returnPath ?? TODAY_PATH);
       }
     } catch (error_) {
-      if (register && error_ instanceof SignupInviteRequiredError) {
-        await navigate(pathWithReturnTo(JOIN_PATH, returnPath), { replace: true });
-        return;
-      }
-      if (error_ instanceof AccountDeletionPendingError) {
-        // An older server doesn't name the account. It takes only usernames, and ignores their case and outer spaces.
-        const deletionUsername = error_.username ?? username.trim().toLowerCase();
-        forgetLearnerBrowserData(deletionUsername);
-        forgetResetCodeRequest();
-        const state: RouteState = { deletionUsername };
-        await navigate(ACCOUNT_DELETION_PATH, { replace: true, state });
-        return;
-      }
+      if (await openPageFor(error_)) return;
+      if (error_ instanceof RequestUnconfirmedError) mayHaveAccount.current = true;
       if (error_ instanceof AccountRateLimitedError) {
         setError(error_);
         startWait(error_.retryDeadline);
@@ -262,12 +281,7 @@ export function AccountForm({ register = false, signupCheck }: AccountFormProps)
         </button>
       </form>
       {register ? (
-        <p className="mt-3 text-center text-label text-muted">
-          Already have an account?{' '}
-          <Link to={signInLink} className={`${textLink} ${textLinkTarget}`}>
-            Sign in
-          </Link>
-        </p>
+        <SignInInstead returnTo={returnPath} />
       ) : (
         <div className="mt-3 flex justify-center border-t border-line text-center text-label text-muted">
           <Link

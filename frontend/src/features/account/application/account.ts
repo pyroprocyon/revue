@@ -11,6 +11,12 @@ export type AccountRetryDeadline = Readonly<{ elapsed: number; wall: number }>;
 
 export class SignupInviteRequiredError extends Error {}
 
+/** The request may have been carried out, because no clear answer came back. */
+export class RequestUnconfirmedError extends Error {}
+
+/** The server made no account, because Revue is full or the maintainer paused new accounts. */
+export class SignupPausedError extends Error {}
+
 export class InviteCodeError extends Error {}
 
 /** The password was right, but the account is waiting to be deleted. This browser can now see or cancel the deletion. */
@@ -111,6 +117,7 @@ export interface AccountGateway {
   saveStudySettings: (settings: StudySettings) => Promise<StudySettings>;
   verifyInvite: (code: string, signal?: AbortSignal) => Promise<void>;
   hasSignupGrant: (signal?: AbortSignal) => Promise<boolean>;
+  signupPaused: (signal?: AbortSignal) => Promise<boolean>;
   /** The public key of Cloudflare's check, or null while the check is off. Asking again gets the server's newest answer. */
   signupCheckKey: (askAgain: boolean) => Promise<string | null>;
   startSignupCheck: (key: string, box: SignupCheckBox) => SignupCheckWidget;

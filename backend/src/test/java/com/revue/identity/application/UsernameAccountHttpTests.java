@@ -485,8 +485,9 @@ class UsernameAccountHttpTests {
             for (int i = 0; i < pool.getMaximumPoolSize(); i++) {
                 held.add(pool.getConnection());
             }
-            for (String check : List.of("/api/v1/auth/session", "/api/v1/me")) {
-                var answer = browser.send(get(check)).getResponse();
+            for (String check : List.of("/api/v1/auth/session", "/api/v1/me", "/api/v1/auth/signup")) {
+                var visitor = check.equals("/api/v1/auth/signup") ? new Browser() : browser;
+                var answer = visitor.send(get(check)).getResponse();
                 assertThat(answer.getStatus()).as(check).isEqualTo(503);
                 assertThat(answer.getHeader("Retry-After")).as(check).isEqualTo("1");
                 assertThat(answer.getHeader("Cache-Control")).as(check).contains("private", "no-store");
@@ -497,10 +498,10 @@ class UsernameAccountHttpTests {
                 connection.close();
             }
         }
-        assertThat(unavailable.count()).isEqualTo(before + 2);
+        assertThat(unavailable.count()).isEqualTo(before + 3);
         var events = StructuredEvents.named(output, "service.database_unavailable");
         assertThat(events).extracting(event -> event.at("/endpoint/group").asString())
-            .containsExactly("session_check", "session_check");
+            .containsExactly("session_check", "session_check", "session_check");
         assertThat(events).allSatisfy(event -> {
             assertThat(event.at("/log/level").asString()).isEqualTo("WARN");
             assertThat(event.at("/event/outcome").asString()).isEqualTo("failure");

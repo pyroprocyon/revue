@@ -6,7 +6,9 @@ import {
   AccountDeletionPendingError,
   AccountRateLimitedError,
   InviteCodeError,
+  RequestUnconfirmedError,
   SignupInviteRequiredError,
+  SignupPausedError,
   type AccountGateway,
   type AccountProfile,
   type AccountRetryDeadline,
@@ -55,6 +57,7 @@ const REGISTER_PATH = '/api/v1/auth/register';
 const SIGN_IN_PATH = '/api/v1/auth/login';
 const SIGN_OUT_PATH = '/api/v1/auth/logout';
 const INVITE_PATH = '/api/v1/auth/invite';
+const SIGNUP_STATUS_PATH = '/api/v1/auth/signup';
 const PASSWORD_PATH = '/api/v1/me/password';
 const PASSWORD_RESET_PATH = '/api/v1/auth/password-reset';
 const RECOVERY_EMAIL_PATH = '/api/v1/me/email';
@@ -109,7 +112,7 @@ async function post(path: string, values?: Record<string, string>): Promise<Resp
     response = await postForm(path, values);
   } catch {
     forgetCsrfToken();
-    throw new Error(REQUEST_UNCONFIRMED);
+    throw new RequestUnconfirmedError(REQUEST_UNCONFIRMED);
   }
   if (!response.ok) {
     if (response.status === 429) {
@@ -128,14 +131,16 @@ async function post(path: string, values?: Record<string, string>): Promise<Resp
       sessionReplaced();
       throw new AccountDeletionPendingError(problem.detail, problem.username);
     }
-    throwIfSignupCheck(problem);
-    throw new Error(problem?.detail?.slice(0, 240) ?? 'Please wait a moment and try again.');
+    throwIfSignupRefused(problem);
+    const Failure = response.status >= 500 ? RequestUnconfirmedError : Error;
+    throw new Failure(problem?.detail?.slice(0, 240) ?? 'Please wait a moment and try again.');
   }
   sessionReplaced();
   return response;
 }
 
-function throwIfSignupCheck(problem: Problem | null) {
+function throwIfSignupRefused(problem: Problem | null) {
+  if (problem?.type === '/problems/signup-paused') throw new SignupPausedError(problem.detail);
   if (!problem?.type || !Object.hasOwn(SIGNUP_CHECK_PROBLEMS, problem.type)) return;
   // The answer that carried this token also says whether the check is on, and that may have changed.
   forgetCsrfToken();
@@ -396,7 +401,7 @@ async function postForProfile(path: string, values: Record<string, string>): Pro
   try {
     return await readProfile(response);
   } catch {
-    throw new Error(REQUEST_UNCONFIRMED);
+    throw new RequestUnconfirmedError(REQUEST_UNCONFIRMED);
   }
 }
 
@@ -473,6 +478,11 @@ export const httpAccount: AccountGateway = {
     if (response.status === 204) return true;
     if (response.status === 403) return false;
     throw new Error('Couldn’t check your invitation. Please try again.');
+  },
+  async signupPaused(signal) {
+    const response = await sameOriginRequest(SIGNUP_STATUS_PATH, { signal });
+    if (!response.ok) throw new Error('Signup status request failed');
+    return ((await response.json()) as { paused?: unknown } | null)?.paused === true;
   },
   async signupCheckKey(askAgain) {
     if (askAgain) forgetCsrfToken();

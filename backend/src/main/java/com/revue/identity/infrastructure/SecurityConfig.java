@@ -2,7 +2,10 @@ package com.revue.identity.infrastructure;
 
 import com.revue.identity.application.AccountService;
 import com.revue.identity.application.SignupInvites;
+import com.revue.identity.application.SignupLimitStore;
+import com.revue.identity.application.SignupStatus;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -63,6 +66,7 @@ public class SecurityConfig {
             paths.matcher(HttpMethod.GET, "/api/v1/auth/session"),
             AccountRoutes.INVITE,
             AccountRoutes.SIGNUP_GRANT,
+            AccountRoutes.SIGNUP_STATUS,
             AccountRoutes.REGISTER,
             AccountRoutes.LOGIN,
             AccountRoutes.LOGOUT,
@@ -112,6 +116,14 @@ public class SecurityConfig {
     @Bean
     SignupInvites signupInvites(Clock clock, @Value("${revue.signup.invite-code}") String code) {
         return new SignupInvites(clock, code);
+    }
+
+    @Bean
+    SignupStatus signupStatus(
+        SignupLimitStore limits,
+        Clock clock,
+        @Value("${revue.signup.answer-lifetime}") Duration lifetime) {
+        return new SignupStatus(limits, clock, lifetime);
     }
 
     @Bean

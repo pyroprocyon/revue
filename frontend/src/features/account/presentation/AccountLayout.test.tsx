@@ -25,6 +25,7 @@ function setup(
   const gateway: AccountGateway = {
     verifyInvite: vi.fn(),
     hasSignupGrant: vi.fn(),
+    signupPaused: vi.fn().mockResolvedValue(false),
     prepareWrite: vi.fn(),
     signupCheckKey: vi.fn().mockResolvedValue(null),
     startSignupCheck: vi.fn(),

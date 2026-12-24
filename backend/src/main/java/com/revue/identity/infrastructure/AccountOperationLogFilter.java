@@ -7,8 +7,10 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,6 +70,12 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         Map.entry(EMAIL_CONFIRM_EVENT, "address_verified"),
         Map.entry(EMAIL_CANCEL_EVENT, "no_address_waiting"),
         Map.entry(EMAIL_REMOVAL_EVENT, "no_verified_address"));
+
+    private static final Set<AccountProblem.Kind> TURNED_OFF = EnumSet.of(
+        AccountProblem.Kind.SIGNUP_CLOSED,
+        AccountProblem.Kind.SIGNUP_PAUSED,
+        AccountProblem.Kind.SIGNUP_FULL,
+        AccountProblem.Kind.EMAIL_UNAVAILABLE);
 
     private static final Logger LOG = LoggerFactory.getLogger(AccountOperationLogFilter.class);
 
@@ -135,8 +143,8 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
     }
 
     private static boolean isTurnedOff(HttpServletRequest request) {
-        Object problem = request.getAttribute(AccountProblem.class.getName());
-        return problem == AccountProblem.Kind.SIGNUP_CLOSED || problem == AccountProblem.Kind.EMAIL_UNAVAILABLE;
+        return request.getAttribute(AccountProblem.class.getName()) instanceof AccountProblem.Kind kind
+            && TURNED_OFF.contains(kind);
     }
 
     private static void logDeletionRecoveryOpened(String accountId) {
@@ -203,10 +211,11 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         }
         if (request.getAttribute(AccountProblem.class.getName()) instanceof AccountProblem.Kind kind) {
             return switch (kind) {
-                case WRONG_PASSWORD, PASSWORD_REQUIRED, PASSWORD_NOT_ACCEPTED, SIGNUP_CLOSED, SIGNUP_CHECK_REFUSED,
-                    SIGNUP_CHECK_EXPIRED, SIGNUP_CHECK_UNAVAILABLE, DELETION_PENDING, DELETION_RECOVERY_REQUIRED,
-                    DELETION_DEADLINE_PASSED, EMAIL_UNAVAILABLE, EMAIL_IN_USE, EMAIL_LIMIT_REACHED, TOO_MANY_CODES,
-                    CODE_NOT_ACCEPTED, CODE_ENDED -> kind.name().toLowerCase(Locale.ROOT);
+                case WRONG_PASSWORD, PASSWORD_REQUIRED, PASSWORD_NOT_ACCEPTED, SIGNUP_CLOSED, SIGNUP_PAUSED,
+                    SIGNUP_FULL, SIGNUP_CHECK_REFUSED, SIGNUP_CHECK_EXPIRED, SIGNUP_CHECK_UNAVAILABLE, DELETION_PENDING,
+                    DELETION_RECOVERY_REQUIRED, DELETION_DEADLINE_PASSED, EMAIL_UNAVAILABLE, EMAIL_IN_USE,
+                    EMAIL_LIMIT_REACHED, TOO_MANY_CODES, CODE_NOT_ACCEPTED, CODE_ENDED ->
+                    kind.name().toLowerCase(Locale.ROOT);
                 default -> reason(status);
             };
         }
