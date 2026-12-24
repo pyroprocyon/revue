@@ -404,6 +404,7 @@ describe('the code page', () => {
   });
 
   it('keeps Send a new code and Change working after the network’s daily limit', async () => {
+    vi.setSystemTime(new Date(2026, 11, 24, 13, 0));
     const server = serve();
     await openCodePage();
     vi.setSystemTime(new Date(2026, 11, 24, 14, 0));
