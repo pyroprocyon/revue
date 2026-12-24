@@ -752,6 +752,10 @@ test('the You page fits every screen, keeps its title and switch in place, and i
     switcher,
   ];
   const tops = () => Promise.all(inPlace.map(async (part) => (await part.boundingBox())!.y));
+  const [wins, account] = await switcher
+    .getByRole('link')
+    .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().width));
+  expect(wins, 'both halves of the switch').toBeCloseTo(account, 0);
   for (const [width, height] of [
     [320, 568],
     [390, 763],

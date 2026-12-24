@@ -14,7 +14,7 @@ const aces = {
   longestMemory: null,
 };
 
-it('switches between Aces and Account under one title, and keeps focus on the switch', async () => {
+it('switches between Wins and Account under one title, and keeps focus on the switch', async () => {
   stubApi({
     '/api/v1/auth/session': { signedIn: true },
     '/api/v1/me': { username: 'learner' },
@@ -26,7 +26,7 @@ it('switches between Aces and Account under one title, and keeps focus on the sw
   const views = within(screen.getByRole('navigation', { name: 'You' }));
   const tab = () =>
     within(screen.getByRole('navigation', { name: 'Your workspace' })).getByRole('link', { name: 'You' });
-  expect(views.getByRole('link', { name: 'Aces' }).getAttribute('aria-current')).toBe('page');
+  expect(views.getByRole('link', { name: 'Wins' }).getAttribute('aria-current')).toBe('page');
   expect(tab().getAttribute('aria-current')).toBe('page');
 
   const account = views.getByRole('link', { name: 'Account' });
