@@ -128,7 +128,8 @@
 .ace-card-shade {
   --ace-shade: #060818;
 }
-.ace-record-card {
+.ace-record-card,
+.first-ace-joker {
   --ace-record-face: linear-gradient(160deg, #fffaf5, #ffe3e6 55%, #d9d6ff);
   --ace-record-edge: #ffffffb0;
 }
@@ -141,4 +142,18 @@
   --ace-character-cream: #fff3ea;
   --ace-character-skin: #f3bf98;
   --ace-character-ink: #17134a;
+}
+.first-ace-back {
+  --card-back-paper: #fff;
+  --card-back-edge: #cfd3ea;
+  --card-back-panel: #eeedff;
+  --card-back-line: #6f6be0;
+  --card-back-heart: #4a43c9;
+}
+[data-theme='dark'] .first-ace-back {
+  --card-back-paper: #4a4857;
+  --card-back-edge: #8a85c4;
+  --card-back-panel: #2c2a3a;
+  --card-back-line: #a29cff;
+  --card-back-heart: #aeb3ff;
 }

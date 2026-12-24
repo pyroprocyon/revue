@@ -46,9 +46,15 @@ function serve(aces: () => Response | Promise<Response>) {
   return fetcher;
 }
 
-async function openAces(aces: Aces) {
+const TURNS_OVER = 'It turns over when Revue can wait 30 days or more to ask a card again.';
+
+function openPage(aces: Aces) {
   serve(() => jsonResponse(200, aces));
-  renderApp('/you');
+  return renderApp('/you');
+}
+
+async function openAces(aces: Aces) {
+  openPage(aces);
   return within(await screen.findByRole('region', { name: 'Milestones' }));
 }
 
@@ -137,25 +143,52 @@ describe('Your Aces', () => {
   });
 
   it.each([
-    [true, '9 days studied. Keep reviewing. Your first Ace usually comes within a month.'],
-    [false, '9 days studied. Keep reviewing.'],
-  ])('leads with cards started before the first Ace (first month: %s)', async (firstAceExpected, note) => {
-    const shelf = await openAces({
-      ...beforeFirstAce,
-      firstAceExpected,
-    });
-    expect(screen.getByText('64 cards started')).toBeDefined();
-    expect(screen.getByText(note)).toBeDefined();
-    expect(shelf.getByText('Your first Ace goes here')).toBeDefined();
-    expect(shelf.queryByRole('button')).toBeNull();
-    expect(screen.getByText(/^A card becomes an Ace/)).toBeDefined();
-    expect(screen.queryByRole('region', { name: 'Your records' })).toBeNull();
+    [true, `${TURNS_OVER} The first usually comes within a month.`],
+    [false, TURNS_OVER],
+  ])('keeps the first Ace face down until it is reached (first month: %s)', async (firstAceExpected, rule) => {
+    openPage({ ...beforeFirstAce, firstAceExpected });
+    expect(await screen.findByRole('heading', { name: 'Your first Ace is still face down' })).toBeDefined();
+    expect(screen.getByText(rule)).toBeDefined();
+    const facts = screen.getAllByText(/ (started|studied)$/).map((fact) => fact.textContent);
+    expect(facts).toEqual(['64 cards started', '9 days studied']);
+    expect(screen.queryByRole('link', { name: 'Go to Today' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Joker/ })).toBeNull();
   });
 
-  it('invites a learner who has not started', async () => {
-    await openAces({ ...beforeFirstAce, cardsStarted: 0, daysStudied: 0 });
-    expect(screen.getByText('No cards started yet')).toBeDefined();
-    expect(screen.getByText('Review your first cards. Your first Ace usually comes within a month.')).toBeDefined();
+  it('shows the caught Joker before the first Ace', async () => {
+    const { container } = openPage({ ...beforeFirstAce, jokersCaught: 6, bestJoker: manyAces.bestJoker });
+    const [joker, firstAce] = await screen.findAllByRole('heading', { level: 3 });
+    expect(joker?.textContent).toBe('One of 6 Jokers caught');
+    expect(firstAce?.textContent).toBe('Your first Ace is still face down');
+    expect(container.querySelectorAll('.ace-character')).toHaveLength(1);
+    expect(screen.getByText('What does a foreign key do?')).toBeDefined();
+  });
+
+  it('sends a learner who has not started to Today', async () => {
+    openPage({ ...beforeFirstAce, cardsStarted: 0, daysStudied: 0 });
+    const goToToday = await screen.findByRole('link', { name: 'Go to Today' });
+    expect(goToToday.getAttribute('href')).toBe('/today');
+    expect(screen.getByText(TURNS_OVER)).toBeDefined();
+    expect(screen.queryByText(/ (started|studied)$/)).toBeNull();
+  });
+
+  it('keeps the days studied after every card is deleted', async () => {
+    openPage({ ...beforeFirstAce, cardsStarted: 0 });
+    expect(await screen.findByText('9 days studied')).toBeDefined();
+    expect(screen.queryByText(/started$/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Go to Today' })).toBeDefined();
+  });
+
+  it('turns the first Ace face up and names it before the Joker', async () => {
+    await openAces({
+      ...beforeFirstAce,
+      count: 1,
+      milestones: [{ aces: 1, reachedOn: '2026-12-23' }],
+      jokersCaught: 1,
+      bestJoker: manyAces.bestJoker,
+    });
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+    expect(headings).toEqual(['Your first Ace is face up', 'Your first Joker caught']);
   });
 
   it('says the number of a lone first Ace only on its card', async () => {
