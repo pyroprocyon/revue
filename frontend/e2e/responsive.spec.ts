@@ -916,6 +916,7 @@ test('a gentle touchpad swipe moves the sample cards by one', async ({ page }) =
 
 test('the landing page keeps one centered layout on tablets and every wide screen', async ({ page }) => {
   for (const [width, height, wholeCards] of [
+    [640, 900, 3],
     [744, 1089, 3],
     [820, 1180, 3],
     [1032, 1332, 3],
@@ -947,7 +948,11 @@ test('the landing page keeps one centered layout on tablets and every wide scree
     const aboveAces = whole.filter(({ left, right }) => right > aces.x && left < aces.x + aces.width);
     expect(aces.y - Math.max(...aboveAces.map(({ bottom }) => bottom)), context).toBeGreaterThanOrEqual(8);
 
+    const benefit = (await page.getByText('See what’s due today.').boundingBox())!;
+    const exam = (await page.getByRole('heading', { name: 'Walk into class holding Aces.' }).boundingBox())!;
+    expect(benefit.x + benefit.width, `${context} benefits beside the exam card`).toBeLessThan(exam.x);
     await expectAcesTextInsideItsCards(page, context);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight), context).toBe(height);
 
     const spaceAbove = hero.y - (header.y + header.height);
     const spaceBelow = height - (aces.y + aces.height);
@@ -971,7 +976,6 @@ test('the landing page keeps one centered layout on tablets and every wide scree
     } else if (width > height) {
       expect(spaceAbove, context).toBeGreaterThanOrEqual(4);
       expect(Math.abs(spaceAbove - spaceBelow), context).toBeLessThan(24);
-      expect(await page.evaluate(() => document.documentElement.scrollHeight), context).toBe(height);
       await expect(page.getByRole('link', { name: 'How it works' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeHidden();
       const title = page.getByRole('heading', { level: 1 });
