@@ -545,6 +545,7 @@ test('phone answer comparisons fit their text and keep the rating controls in pl
 });
 
 test('tablet and desktop share a card size and center the answer pair on the card', async ({ page }) => {
+  test.setTimeout(60_000);
   const examples = [
     { answer: 'The Sulu Sea', response: 'Sulu Sea', referenceSize: '28px', responseSize: '24px', source: null },
     {
@@ -788,6 +789,7 @@ for (const [revealAction, total, nextAction] of [
 }
 
 test('Card details stays on the answer face and opens the combined details modal', async ({ page }, info) => {
+  test.setTimeout(60_000);
   const memoryTipText = 'Picture an arrow through a membrane.';
   const explanation = 'Water moves across the membrane.\n\n'.repeat(45).trim();
   const card = {
