@@ -79,7 +79,7 @@ function examAcesQuery(gateway: ExamGateway, username: string, exam: Exam) {
   });
 }
 
-/** Reads an exam's Aces before its sheet opens, so the sheet doesn't grow under the learner's finger. */
+/** Reads an exam's Keepers and Aces before its sheet opens, so the sheet doesn't grow under the learner's finger. */
 export function useEarlyExamAces(username: string, exam: Exam | undefined) {
   const client = useQueryClient();
   const gateway = useExamGateway();

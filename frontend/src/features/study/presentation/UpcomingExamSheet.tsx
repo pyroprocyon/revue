@@ -98,7 +98,7 @@ export function UpcomingExamSheet({
 function Loading() {
   return (
     <WhenSlow>
-      <LoadingStatus>Counting your Aces…</LoadingStatus>
+      <LoadingStatus>Counting your Keepers…</LoadingStatus>
     </WhenSlow>
   );
 }
@@ -106,7 +106,7 @@ function Loading() {
 function LoadProblem({ retrying, onRetry }: Readonly<{ retrying: boolean; onRetry: () => void }>) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3">
-      <ProblemMessage>Your Aces couldn’t load. Check your connection and try again.</ProblemMessage>
+      <ProblemMessage>Your Keepers couldn’t load. Check your connection and try again.</ProblemMessage>
       <button
         type="button"
         className={`${textButton} -me-2 ms-auto`}

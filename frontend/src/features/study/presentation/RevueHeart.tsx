@@ -10,24 +10,24 @@ export function HeartMark({ className }: Readonly<{ className: string }>) {
   );
 }
 
-export function GoldLineHeart() {
+export function DiamondLineHeart() {
   const id = useId();
-  const goldLine = { stroke: `url(#${id}-line)`, strokeWidth: 1.1, fill: 'var(--gold-line)', fillOpacity: 1 / 3 };
+  const diamondLine = { stroke: `url(#${id}-line)`, strokeWidth: 1.1, fill: 'var(--diamond-line)', fillOpacity: 1 / 3 };
   return (
     <svg aria-hidden="true" viewBox="3.6 6 28.8 23.8">
       <linearGradient id={`${id}-line`} x2="1" y2="1">
-        <stop stopColor="var(--gold-line-light)" />
-        <stop offset=".5" stopColor="var(--gold-line)" />
-        <stop offset="1" stopColor="var(--gold-line-dark)" />
+        <stop stopColor="var(--diamond-line-light)" />
+        <stop offset=".5" stopColor="var(--diamond-line)" />
+        <stop offset="1" stopColor="var(--diamond-line-dark)" />
       </linearGradient>
       <mask id={`${id}-behind`} maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="40">
         <rect width="40" height="40" fill="var(--plate-ink)" />
         <path {...HEART_FRONT_CARD} />
       </mask>
       <g mask={`url(#${id}-behind)`}>
-        <path {...HEART_BACK_CARD} {...goldLine} />
+        <path {...HEART_BACK_CARD} {...diamondLine} />
       </g>
-      <path {...HEART_FRONT_CARD} {...goldLine} />
+      <path {...HEART_FRONT_CARD} {...diamondLine} />
     </svg>
   );
 }

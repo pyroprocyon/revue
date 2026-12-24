@@ -80,28 +80,13 @@
   }
 
   @media (width >= 40rem) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.75rem;
 
     &[data-decks='1'] {
       grid-template-columns: minmax(0, 16rem);
     }
 
-    &[data-decks='2'] {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    &[data-decks='4'] {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-
-    &[data-decks='5'] {
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 0.5rem;
-    }
-
-    &[data-decks='6'] {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+    &:is([data-decks='5'], [data-decks='6']) {
       gap: 0.5rem;
     }
   }
@@ -122,7 +107,7 @@
     border: 2px solid transparent;
     background:
       var(--plate-face) padding-box,
-      var(--plate-gold-edge) border-box;
+      var(--diamond-edge) border-box;
     box-shadow: var(--shadow-raised);
   }
 
@@ -240,6 +225,69 @@
   }
 }
 
+.deck-ace-row:has(.deck-ace-line) .deck-ace-card {
+  min-height: 9.5rem;
+}
+
+.deck-ace-line {
+  display: flex;
+  flex: none;
+  margin-top: 0.5rem;
+  min-height: 1.625rem;
+}
+
+.ace-tag {
+  @apply text-caption font-semibold;
+  --rim: 1px;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: baseline;
+  column-gap: 0.25rem;
+  max-width: 100%;
+  min-height: 1.625rem;
+  border: var(--rim) solid transparent;
+  border-radius: 0.5rem;
+  background:
+    var(--plate-face) padding-box,
+    var(--diamond-edge) border-box;
+  padding: calc(0.25rem - var(--rim)) calc(0.5rem - var(--rim));
+  line-height: 1;
+  color: var(--plate-ink);
+
+  > b {
+    font-weight: 700;
+    line-height: 1.125rem;
+  }
+
+  &[data-badge='medium'] {
+    --rim: 2px;
+    box-shadow: var(--tag-glow);
+
+    > b {
+      font-size: var(--text-label);
+    }
+  }
+
+  &:is([data-badge='thick'], [data-badge='diamond']) {
+    --rim: 3px;
+    box-shadow: var(--tag-glow);
+
+    > b {
+      font-size: var(--text-body);
+    }
+  }
+
+  @supports (background-clip: text) {
+    &:is([data-badge='medium'], [data-badge='thick']) > b {
+      background: var(--count-shine);
+      background-clip: text;
+      color: transparent;
+    }
+  }
+}
+
 .deck-ace-seal {
   display: grid;
   flex: 1 1 0;
@@ -270,7 +318,7 @@
 
   [data-metal='black-steel'] > & {
     background:
-      var(--plate-gold-bar) 0 / var(--deck-share) 100% no-repeat,
+      var(--diamond-bar) 0 / var(--deck-share) 100% no-repeat,
       color-mix(in srgb, currentColor 22%, transparent);
   }
 
@@ -283,12 +331,6 @@
 
 .deck-ace-list {
   margin-block: 0.25rem 0.75rem;
-
-  @media (width >= 64rem) {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-    column-gap: 2rem;
-  }
 
   > li {
     display: grid;
@@ -315,8 +357,21 @@
       }
     }
 
+    > .deck-ace-counts {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem 0.5rem;
+    }
+
     > .deck-bar {
       grid-column: 2 / -1;
+    }
+
+    @container exam-aces (width < 22rem) {
+      > .deck-ace-counts {
+        flex-direction: column;
+        align-items: flex-end;
+      }
     }
 
     @container exam-aces (width < 14rem) {
@@ -328,6 +383,23 @@
 
       > :not(.deck-ace-mini) {
         grid-column: 2;
+      }
+
+      > .deck-ace-counts {
+        align-items: flex-start;
+      }
+    }
+  }
+
+  @media (width >= 64rem) {
+    @container exam-aces (width >= 32rem) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 2rem;
+
+      > li > .deck-ace-counts {
+        flex-direction: column;
+        align-items: flex-end;
       }
     }
   }
@@ -350,6 +422,18 @@
     display: none;
   }
 
+  .ace-tag[data-badge] {
+    border-color: var(--color-ink);
+    background: var(--color-surface);
+    box-shadow: none;
+    color: var(--color-ink);
+
+    > b {
+      background: none;
+      color: inherit;
+    }
+  }
+
   .deck-ace-card[data-metal] > .deck-bar {
     background:
       linear-gradient(currentColor 0 0) 0 / var(--deck-share) 100% no-repeat,
@@ -358,6 +442,13 @@
 }
 
 @media (forced-colors: active) {
+  .ace-tag[data-badge] {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
   :is(.deck-ace-card[data-metal], .deck-ace-list) .deck-bar {
     border: 1px solid CanvasText;
     forced-color-adjust: none;

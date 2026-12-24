@@ -114,10 +114,10 @@ public interface ExamStore {
     }
 
     /**
-     * The active cards of one deck or saved reviewer an exam covers. {@code acesDueBeforeExam} is false for a paused
-     * deck, because Revue doesn't ask its cards.
+     * The active cards of one deck or saved reviewer an exam covers. {@code keepersDueBeforeExam} is false for a
+     * paused deck, because Revue doesn't ask its cards.
      */
-    record DeckAces(String id, long cards, long reviewedCards, long aces, boolean acesDueBeforeExam) {
+    record DeckAces(String id, long cards, long reviewedCards, long keepers, long aces, boolean keepersDueBeforeExam) {
     }
 
     /**

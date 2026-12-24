@@ -152,7 +152,11 @@ test('Today and the review card have no serious accessibility violation', async 
 
   await page.route('**/api/v1/me/exams/*/aces', (route) =>
     route.fulfill({
-      json: { decks: [{ id: `deck-${deckId}`, cards: 25, aces: 25 }], dueBeforeExam: true, studyDone: null },
+      json: {
+        decks: [{ id: `deck-${deckId}`, cards: 25, keepers: 25, aces: 25 }],
+        dueBeforeExam: true,
+        studyDone: null,
+      },
     }),
   );
   await page.getByRole('region', { name: 'Study days and next exam' }).getByRole('button').click();
@@ -160,8 +164,8 @@ test('Today and the review card have no serious accessibility violation', async 
     .getByRole('dialog', { name: 'Quizzes and exams' })
     .getByRole('button', { name: /^Biology midterm/ })
     .click();
-  await expect(page.getByRole('dialog').getByText('25 Aces')).toBeVisible();
-  await expectAccessible(page, 'Aces by deck');
+  await expect(page.getByRole('dialog').getByText('25 Keepers · 25 Aces')).toBeVisible();
+  await expectAccessible(page, 'Keepers by deck');
 
   await page.goto(`/review/deck-${deckId}/start`);
   await expectCardAccessibleOnBothSides(page, 'review');
