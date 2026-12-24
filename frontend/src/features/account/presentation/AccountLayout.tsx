@@ -370,7 +370,7 @@ function AccountNotice({
       tone="problem"
       title={title}
       heading={level}
-      className="mb-6"
+      className="account-notice"
       actions={
         <button type="button" onClick={onAction} className={indigoGlassButton}>
           {action}

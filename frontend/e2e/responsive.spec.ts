@@ -5,6 +5,7 @@ import {
   expect,
   lowercaseOffsetBelowMiddle,
   openAccount,
+  moveClockPastSessionReuse,
   openSignup,
   skipRecoveryEmail,
   revealAndCheckTapsOnMissed,
@@ -286,7 +287,17 @@ test('phone headings stay exactly where they rest when the page scrolls', async 
       expect(await headerTop(), `${path} scrolled ${scrolled} px`).toBe(topAtRest);
     }
     const fill = (await header.locator('> .pinned-fill').boundingBox())!;
-    expect(fill.y, `${path} covers the strip above the heading`).toBe(0);
+    if (title === 'You') {
+      const logoRowFill = await page.locator('.workspace-brand > .pinned-fill').boundingBox();
+      expect(logoRowFill, `${path} covers the strip above the heading`).toEqual({
+        x: 0,
+        y: 0,
+        width: 390,
+        height: fill.y + 2,
+      });
+    } else {
+      expect(fill.y, `${path} covers the strip above the heading`).toBe(0);
+    }
   }
 });
 
@@ -1970,6 +1981,63 @@ test('an open menu casts a deeper shadow in dark than in light', async ({ page }
   await expect(menu).toHaveCSS('box-shadow', /rgba\(0, 0, 0, 0\.4\) 0px 4px 24px 0px/);
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(menu).toHaveCSS('box-shadow', /0\.07\) 0px 4px 24px 0px/);
+});
+
+test('an account that can’t load shows its card below the phone logo', async ({ page }) => {
+  await showTodayWithDueCards(page);
+  await page.route('**/api/v1/me', (route) => route.fulfill({ status: 503 }));
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 763 });
+    for (const path of ['/today', '/published']) {
+      await page.goto(path);
+      const notice = page
+        .locator('section')
+        .filter({ has: page.getByRole('heading', { name: 'Your account couldn’t load' }) });
+      await expect(notice).toBeVisible();
+      const [logo, card] = await Promise.all([page.locator('.workspace-help').boundingBox(), notice.boundingBox()]);
+      expect(card!.y, `${path} at ${width}`).toBeGreaterThan(logo!.y + logo!.height);
+    }
+  }
+});
+
+test('a failed account check on an open page leaves its whole card in view', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const devtools = await context.newCDPSession(page);
+  for (const [path, width, height, topInset] of [
+    ['/you', 390, 763, 0],
+    ['/you', 1366, 650, 0],
+    ['/you', 1032, 1332, 0],
+    ['/library', 1032, 1332, 0],
+    ['/library', 390, 844, 47],
+    ['/you', 390, 844, 47],
+  ] as const) {
+    await test.step(`${path} at ${width} × ${height} with a top inset of ${topInset}`, async () => {
+      await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: topInset } });
+      await showTodayWithDueCards(page);
+      await page.route('**/api/v1/me/aces', (route) => route.fulfill({ status: 503 }));
+      await page.setViewportSize({ width, height });
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await page.route('**/api/v1/me', (route) => route.fulfill({ status: 503 }));
+      await moveClockPastSessionReuse(page);
+      await page.evaluate(() => {
+        window.dispatchEvent(new Event('blur'));
+        window.dispatchEvent(new Event('focus'));
+      });
+      const notice = page
+        .locator('section')
+        .filter({ has: page.getByRole('heading', { name: 'Your account couldn’t load' }) });
+      await expect(notice).toBeVisible();
+      const [card, logoRowFill, headerFill] = await Promise.all([
+        notice.boundingBox(),
+        page.locator('.workspace-brand > .pinned-fill').boundingBox(),
+        page.locator('.workspace-page-header > .pinned-fill').boundingBox(),
+      ]);
+      expect(headerFill!.y).toBeGreaterThanOrEqual(card!.y + card!.height);
+      const phoneLibraryHasNoLogoRow = path === '/library' && width < 640;
+      if (!phoneLibraryHasNoLogoRow) expect(logoRowFill!.y + logoRowFill!.height).toBeLessThanOrEqual(card!.y);
+    });
+  }
 });
 
 test('workspace navigation stays unique and reachable across layouts and enlarged text', async ({ page, pilot }) => {
