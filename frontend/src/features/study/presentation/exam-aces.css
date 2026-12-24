@@ -382,7 +382,7 @@
       }
     }
 
-    @container exam-aces (width < 14rem) {
+    @container exam-aces (width < 19rem) {
       grid-template-columns: auto minmax(0, 1fr);
 
       > .deck-ace-mini {
@@ -394,7 +394,9 @@
       }
 
       > .deck-ace-counts {
-        align-items: flex-start;
+        flex-direction: row;
+        align-items: center;
+        justify-content: flex-start;
       }
     }
   }
