@@ -12,6 +12,7 @@ import {
   AccountRateLimitedError,
   SignupInviteRequiredError,
 } from '../application/account';
+import { SignupCheckMissingError } from '../application/signupCheck';
 import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 import { useAccountGateway } from './AccountProvider';
 import { NetworkLimitText } from './NetworkLimitText';
@@ -20,6 +21,7 @@ import { forgetResetCodeRequest } from './resetCodeRequest';
 import { hasUnconfirmedPasswordChange, noteUnconfirmedPasswordChange } from './unconfirmedPasswordChange';
 import { useOpenWorkspace } from './useOpenWorkspace';
 import { useRetryWait } from './useRetryWait';
+import type { SignupCheck } from './useSignupCheck';
 import { PolicyLinks } from '../../../shared/ui/PolicyLinks';
 import { HomeLink } from '../../../shared/ui/HeaderLinks';
 import { FormLayout } from '../../../shared/ui/FormLayout';
@@ -35,6 +37,7 @@ import {
   signInPath,
 } from '../../../shared/navigation/paths';
 
+const FORM_ID = 'account-form';
 const SHORTEST_NEW_PASSWORD = 8;
 const SHORTEST_EXISTING_PASSWORD = 6;
 
@@ -103,10 +106,17 @@ export function SignInPage() {
   );
 }
 
-export function AccountForm({ register = false }: Readonly<{ register?: boolean }>) {
+/** A form that was never sent can't have created an account, so its password can stay. */
+function passwordAfterError(error: unknown, typed: string) {
+  return error instanceof SignupCheckMissingError ? typed : '';
+}
+
+type AccountFormProps = Readonly<{ register?: boolean; signupCheck?: SignupCheck }>;
+
+export function AccountForm({ register = false, signupCheck }: AccountFormProps) {
   const gateway = useAccountGateway();
   const checking = usePublicSession() === 'checking';
-  const firstInput = useFirstInput(gateway.prepareWrite);
+  const firstInput = useFirstInput(signupCheck?.start ?? gateway.prepareWrite);
   const navigate = useNavigate();
   const openWorkspace = useOpenWorkspace();
   const [search] = useSearchParams();
@@ -135,6 +145,11 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
   const actionLabel = submitButtonLabel(readyAction, { busy, checking, waitLabel: requiredWait });
   const submitDisabled = busy || checking || requiredWait !== undefined;
 
+  function createAccount() {
+    const request = (signupCheckToken?: string) => gateway.register({ username, password, signupCheckToken });
+    return signupCheck ? signupCheck.send(submitRef.current, request) : request();
+  }
+
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitDisabled) return;
@@ -142,9 +157,8 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
     setError('');
     startWait(null);
     try {
-      const profile = register
-        ? await gateway.register({ username, password })
-        : await gateway.signIn(username, password);
+      const profile = register ? await createAccount() : await gateway.signIn(username, password);
+      if (!profile) return;
       forgetResetCodeRequest();
       setPassword('');
       if (register) {
@@ -172,7 +186,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
         startWait(error_.retryDeadline);
         return;
       }
-      setPassword('');
+      setPassword((typed) => passwordAfterError(error_, typed));
       setError(error_ instanceof Error ? error_.message : unconfirmedSubmit(register));
     } finally {
       setBusy(false);
@@ -193,8 +207,11 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
       <form
         // A password manager can submit right after its first input, and the token request also wakes a paused database.
         onFocus={firstInput}
-        onInput={firstInput}
-        id="account-form"
+        onInput={() => {
+          firstInput();
+          signupCheck?.edited();
+        }}
+        id={FORM_ID}
         onSubmit={(event) => void submit(event)}
         className="mt-(--public-page-gap) grid gap-4"
         aria-busy={busy}
@@ -262,6 +279,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
           </Link>
         </div>
       )}
+      {signupCheck?.renderSheet({ busy, formId: FORM_ID })}
     </FormLayout>
   );
 }

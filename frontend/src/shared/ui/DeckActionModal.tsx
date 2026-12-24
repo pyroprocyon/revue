@@ -10,6 +10,7 @@ import { useSoftwareKeyboard } from './useSoftwareKeyboard';
 import { savesInside, useActionSheet } from './useActionSheet';
 
 export function DeckActionModal({
+  open = true,
   headingId,
   descriptionId,
   view,
@@ -20,6 +21,8 @@ export function DeckActionModal({
   discardPrompt = false,
   children,
 }: Readonly<{
+  /** A closed sheet stays in the page, for content that must load before it shows. */
+  open?: boolean;
   headingId: string;
   descriptionId?: string;
   view: string;
@@ -45,7 +48,7 @@ export function DeckActionModal({
   useLayoutEffect(() => {
     const element = dialog.current;
     if (!element) return;
-    if (paused) {
+    if (paused || !open) {
       element.close();
       return;
     }
@@ -71,9 +74,9 @@ export function DeckActionModal({
       stopWaiting();
       cancelAnimationFrame(frame);
     };
-  }, [paused, view, discardPrompt, reopened]);
+  }, [open, paused, view, discardPrompt, reopened]);
 
-  useActionSheet(dialog, { view, onCloseGesture: saving ? undefined : onCloseGesture });
+  useActionSheet(dialog, { open, view, onCloseGesture: saving ? undefined : onCloseGesture });
 
   return (
     <NativeDialog

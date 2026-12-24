@@ -20,6 +20,7 @@ public class AccountService {
     private final AuthenticationAdmission admission;
     private final AccountSession session;
     private final SignupInvites invites;
+    private final SignupCheck signupCheck;
     private final Clock clock;
 
     public AccountService(
@@ -30,6 +31,7 @@ public class AccountService {
         AuthenticationAdmission admission,
         AccountSession session,
         SignupInvites invites,
+        SignupCheck signupCheck,
         Clock clock) {
         this.accounts = accounts;
         this.registration = registration;
@@ -38,6 +40,7 @@ public class AccountService {
         this.admission = admission;
         this.session = session;
         this.invites = invites;
+        this.signupCheck = signupCheck;
         this.clock = clock;
     }
 
@@ -50,10 +53,10 @@ public class AccountService {
     }
 
     /**
-     * Validates signup, hashes the password and creates an account. For the next minutes, this browser can add the
-     * account's first recovery email without the password.
+     * Validates signup, confirms the page's token when the signup check is on, hashes the password and creates an
+     * account. For the next minutes, this browser can add the account's first recovery email without the password.
      */
-    public Profile register(String rawUsername, String password) {
+    public Profile register(String rawUsername, String password, @Nullable String signupCheckToken) {
         if (!hasSignupGrant()) {
             throw new AccountProblem(
                 AccountProblem.Kind.INVITE_REQUIRED,
@@ -61,6 +64,7 @@ public class AccountService {
         }
         Username username = new Username(rawUsername);
         PasswordPolicy.validateNew(username, password);
+        signupCheck.confirm(signupCheckToken);
         PasswordHash hash;
         try (var _ = admission.enter(username.value())) {
             hash = hasher.encode(password);
@@ -148,11 +152,22 @@ public class AccountService {
             ? session.current().flatMap(this::eligible).map(account -> account.profile().username())
             : Optional.<String>empty();
         var token = session.csrf();
-        return new FormToken(token.token(), token.headerName(), learner.orElse(null));
+        return new FormToken(
+            token.token(),
+            token.headerName(),
+            learner.orElse(null),
+            signupCheck.pageKey().orElse(null));
     }
 
-    /** Form token, its request header and the eligible learner it was issued for, with redacted diagnostic output. */
-    public record FormToken(String token, String headerName, @Nullable String username) {
+    /**
+     * Form token, its request header, the eligible learner it was issued for and the signup check's public key, with
+     * redacted diagnostic output.
+     */
+    public record FormToken(
+        String token,
+        String headerName,
+        @Nullable String username,
+        @Nullable String signupCheckKey) {
         @Override
         public String toString() {
             return "FormToken[redacted]";

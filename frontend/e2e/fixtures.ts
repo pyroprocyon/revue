@@ -42,7 +42,10 @@ type PilotApp = {
 };
 type TestImage = { image: string; owner: string };
 
-export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }>({
+type WorkerFixtures = { appImage: TestImage; signupCheck: 'on' | 'off'; pilot: PilotApp };
+
+export const test = base.extend<object, WorkerFixtures>({
+  signupCheck: ['off', { scope: 'worker', option: true }],
   appImage: [
     async ({ browserName }, provide) => {
       const prebuiltImage = process.env.REVUE_APP_IMAGE;
@@ -63,13 +66,14 @@ export const test = base.extend<object, { appImage: TestImage; pilot: PilotApp }
     { scope: 'worker', timeout: 600_000 },
   ],
   pilot: [
-    async ({ appImage, browserName }, provide, worker) => {
+    async ({ appImage, browserName, signupCheck }, provide, worker) => {
       const project = `revue-e2e-${browserName}-${randomUUID().slice(0, 12)}`;
       const environment = {
         ...process.env,
         REVUE_APP_IMAGE: appImage.image,
         REVUE_E2E_OWNER: appImage.owner,
         REVUE_E2E_PILOT_INVITE_CODE: PILOT_INVITE_CODE,
+        REVUE_E2E_SIGNUP_CHECK: signupCheck,
         REVUE_E2E_DB_PASSWORD: randomBytes(32).toString('base64url'),
         REVUE_E2E_APP_PORT: String(await freeAppPort()),
       };

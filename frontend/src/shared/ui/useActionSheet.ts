@@ -363,7 +363,7 @@ function rememberTap({ target, clientX, clientY, timeStamp }: MouseEvent) {
 
 export function useActionSheet(
   dialog: RefObject<HTMLDialogElement | null>,
-  { view, onCloseGesture }: Readonly<{ view: string; onCloseGesture?: () => void }>,
+  { open = true, view, onCloseGesture }: Readonly<{ open?: boolean; view: string; onCloseGesture?: () => void }>,
 ) {
   const closeGesture = useRef(onCloseGesture);
   const releaseSpeedAtClose = useRef<number | null>(null);
@@ -385,11 +385,16 @@ export function useActionSheet(
     }
     return () => {
       if (!element) return;
-      const leaving = isPhoneSheet(element) ? copySheet(element, releaseSpeedAtClose.current) : null;
+      const phoneSheet = isPhoneSheet(element);
+      const leaving = phoneSheet ? copySheet(element, releaseSpeedAtClose.current) : null;
       if (leaving) leaveUnlessReplaced(leaving);
       element.close();
+      // A sheet that stays in the page can open again, and must not start where the last drag left it.
+      element.style.removeProperty('transform');
+      releaseSpeedAtClose.current = null;
+      if (phoneSheet) for (const animation of element.getAnimations({ subtree: true })) animation.cancel();
     };
-  }, [dialog]);
+  }, [dialog, open]);
 
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -433,7 +438,7 @@ export function useActionSheet(
   useLayoutEffect(() => {
     const element = dialog.current;
     if (!element) return;
-    const viewChanged = previousView.current !== view;
+    const viewChanged = previousTop.current !== null && previousView.current !== view;
     previousView.current = view;
     if (viewChanged && element.open && isPhoneSheet(element)) revealNewContent(element);
     fit.current();

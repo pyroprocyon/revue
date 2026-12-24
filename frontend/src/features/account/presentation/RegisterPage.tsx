@@ -7,7 +7,12 @@ import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { AccountForm } from './AccountForm';
 import { useAccountGateway } from './AccountProvider';
+import { useSignupCheck } from './useSignupCheck';
 import { useSignupReturnPath } from './useSignupReturnPath';
+
+function SignupForm() {
+  return <AccountForm register signupCheck={useSignupCheck()} />;
+}
 
 export function RegisterPage() {
   const gateway = useAccountGateway();
@@ -21,7 +26,7 @@ export function RegisterPage() {
   });
   const returnTo = useSignupReturnPath(grant.data !== false);
 
-  if (grant.data === true) return <AccountForm register />;
+  if (grant.data === true) return <SignupForm />;
   if (grant.data === false) return <Navigate to={pathWithReturnTo(JOIN_PATH, returnTo)} replace />;
   if (grant.isError) {
     return (

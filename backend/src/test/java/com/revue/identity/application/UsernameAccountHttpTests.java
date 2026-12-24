@@ -249,7 +249,10 @@ class UsernameAccountHttpTests {
         throws Exception {
         Browser browser = new Browser();
         var json = JsonMapper.builder().build();
-        assertThat(json.readTree(browser.csrf().getResponse().getContentAsString()).get("username").isNull()).isTrue();
+        var guestToken = json.readTree(browser.csrf().getResponse().getContentAsString());
+        assertThat(guestToken.get("username").isNull()).isTrue();
+        assertThat(guestToken.propertyNames()).as("the signup check is off")
+            .containsExactlyInAnyOrder("token", "headerName", "username");
         browser.invite();
         String name = username();
         assertThat(browser.send(signup(name, PASSWORD)).getResponse().getStatus()).isEqualTo(200);

@@ -49,7 +49,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${REVUE_E2E_DB_PASSWORD}
       SPRING_FLYWAY_USER: e2e
       SPRING_FLYWAY_PASSWORD: ${REVUE_E2E_DB_PASSWORD}
-  # Receives the app's emails in place of Resend, so tests and previews never send real ones.
+  # Takes the place of Resend, so tests and previews never send real emails, and of Cloudflare's token check.
   inbox:
     image: node:26.13.0-bookworm-slim
     command: ["node", "/fake-inbox.ts"]
@@ -70,6 +70,11 @@ services:
       REVUE_EMAIL_API_KEY: synthetic-email-key
       REVUE_EMAIL_API_URL: http://inbox:8025
       REVUE_PILOT_INVITE_CODE: ${REVUE_E2E_PILOT_INVITE_CODE:-}
+      REVUE_SIGNUP_CHECK: ${REVUE_E2E_SIGNUP_CHECK:-off}
+      # Cloudflare's public test keys, which accept any token.
+      REVUE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+      REVUE_TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+      REVUE_TURNSTILE_VERIFY_URL: ${REVUE_E2E_TURNSTILE_VERIFY_URL:-http://inbox:8025/siteverify}
       SPRING_PROFILES_ACTIVE: local
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/e2e
       SPRING_DATASOURCE_USERNAME: e2e_app

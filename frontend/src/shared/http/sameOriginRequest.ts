@@ -9,7 +9,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const SAFE_METHODS = new Set(['GET', 'HEAD']);
 
 const CSRF_PATH = '/api/v1/auth/csrf';
-type CsrfToken = { token: string; headerName: string; username?: string | null };
+type CsrfToken = { token: string; headerName: string; username?: string | null; signupCheckKey?: string };
 
 export function sameOriginRequest(path: string, init: RequestInit = {}): Promise<Response> {
   const startupRead = init.method === undefined && init.headers === undefined ? takeCollectionStartup(path) : undefined;

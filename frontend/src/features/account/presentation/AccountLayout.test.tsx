@@ -26,6 +26,8 @@ function setup(
     verifyInvite: vi.fn(),
     hasSignupGrant: vi.fn(),
     prepareWrite: vi.fn(),
+    signupCheckKey: vi.fn().mockResolvedValue(null),
+    startSignupCheck: vi.fn(),
     signedIn: vi.fn().mockResolvedValue(false),
     current,
     studySettings: vi.fn().mockResolvedValue({ dailyNewCardLimit: 10 }),
