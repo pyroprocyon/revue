@@ -1,4 +1,7 @@
-/* The metal plates of Aces by deck, by the share of a deck that are Aces. Gems belong to the count on You. */
+/*
+ * Diamond belongs to Aces: the rim of their tag, and the edge of a deck whose every card is an Ace. The metals follow the
+ * share of Keepers. The other gems belong to the count on You.
+ */
 [data-metal] {
   --plate-top-light: #ffffff80;
   --plate-bottom-shade: #00000030;
@@ -36,16 +39,48 @@
     linear-gradient(118deg, transparent 22%, #fff 38%, transparent 52%),
     linear-gradient(160deg, #fbfcfe, #dfe4ea 46%, #b9c1cb);
 }
-[data-metal='black-steel'] {
-  --plate-ink: #fff;
+[data-metal='black-steel'],
+.ace-tag {
   --plate-face:
     linear-gradient(118deg, transparent 30%, #ffffff1f 44%, transparent 58%),
     linear-gradient(160deg, #35363b, #141518 55%, #060607);
-  --plate-gold-edge: linear-gradient(135deg, #ffe28a, #b87a17 32%, #fff0bd 55%, #b87a17 78%, #ffd970);
-  --plate-gold-bar: linear-gradient(90deg, #ffe9a8, #eab53a);
-  --gold-line-light: #fff0bd;
-  --gold-line: #eab53a;
-  --gold-line-dark: #9a6412;
+  --diamond-edge: linear-gradient(
+    128deg,
+    #dcebff,
+    #7c9ce6 14%,
+    #a9c6fb 22%,
+    #fff 30%,
+    #8d86ea 42%,
+    #c3b2fb 50%,
+    #6d9fe8 60%,
+    #f6fcff 70%,
+    #83b8f0 78%,
+    #7f86e6 90%,
+    #d6e6ff
+  );
+}
+[data-metal='black-steel'] {
+  --plate-ink: #fff;
+  --diamond-bar: linear-gradient(90deg, #fff, #b9d0ff);
+  --diamond-line-light: #fff;
+  --diamond-line: #b9d0ff;
+  --diamond-line-dark: #8d9bea;
+}
+.ace-tag {
+  --plate-ink: #e2edff;
+  --count-shine: linear-gradient(180deg, #fff 22%, #e0edff 47%, #b4ccff 57%, #f2edff 86%);
+  --tag-glow: 0 1px 2px #0b102873, 0 1px 6px #7fa4ffa6;
+
+  &[data-badge='medium'] {
+    --tag-glow: 0 1px 2px #0b102873, 0 1px 4px #7fa4ff66;
+  }
+
+  &[data-badge='diamond'] {
+    --plate-ink: #121a45;
+    --plate-face:
+      linear-gradient(118deg, transparent 24%, #fff 40%, transparent 54%),
+      linear-gradient(135deg, #e6f6ff, #c3d4ff 38%, #dcc8fb 66%, #c9efff);
+  }
 }
 .deck-ace-list {
   --deck-bar: linear-gradient(90deg, #4f5bf2, #8a4bf0);

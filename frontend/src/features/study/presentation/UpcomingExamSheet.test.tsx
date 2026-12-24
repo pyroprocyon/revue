@@ -13,14 +13,21 @@ const midterm: Exam = {
   covers: [],
 };
 const titles = ['Heart', 'Diabetes', 'Antibiotics', 'Pain', 'Asthma', 'Calculations', 'Dengue'];
-const counted = (...aces: number[]): DeckAces[] =>
-  aces.map((count, index) => ({ id: `deck-${index}`, cards: 12, aces: count }));
-const withAces = (...aces: number[]): ExamAces => ({ decks: counted(...aces), dueBeforeExam: true, studyDone: null });
+const counted = (keepers: readonly number[], aces: readonly number[] = []): DeckAces[] =>
+  keepers.map((count, index) => ({ id: `deck-${index}`, cards: 12, keepers: count, aces: aces[index] ?? 0 }));
+const withKeepers = (keepers: readonly number[], aces?: readonly number[]): ExamAces => ({
+  decks: counted(keepers, aces),
+  dueBeforeExam: true,
+  studyDone: null,
+});
 const studied = (cards: number, days: number, decks = 2): ExamAces => ({
-  decks: counted(...Array<number>(decks).fill(0)),
+  decks: counted(Array<number>(decks).fill(0)),
   dueBeforeExam: false,
   studyDone: { cards, days },
 });
+
+const aceTags = (decks: HTMLElement) =>
+  [...decks.querySelectorAll<HTMLElement>('.ace-tag')].map((tag) => [tag.textContent, tag.dataset.badge]);
 
 function overview(exam: Partial<Exam>, decks: number): ExamOverview {
   const choices = titles
@@ -85,41 +92,85 @@ describe('the sheet of an upcoming exam', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('shows the Aces of each deck, the largest share first', async () => {
-    const sheet = await openWith(withAces(3, 12, 0));
-    const decks = await sheet.findByRole('region', { name: 'Aces by deck' });
-    expect(decks.textContent).toContain('15 Aces');
+  it('shows the Keepers and Aces of each deck, the largest share of Keepers first', async () => {
+    const sheet = await openWith(withKeepers([3, 12, 0, 12], [0, 12, 0, 1]));
+    const decks = await sheet.findByRole('region', { name: 'Keepers by deck' });
+    expect(within(decks).getByText('27 Keepers · 13 Aces')).toBeDefined();
     const cards = within(decks).getAllByRole('listitem');
     expect(cards.map((card) => card.textContent)).toEqual([
-      'Diabetes12 of 12',
+      'Diabetes12 of 1212 Aces',
+      'Pain12 of 121 Ace',
       'Heart3 of 12',
-      'AntibioticsNo Aces yet',
+      'AntibioticsNo Keepers yet',
     ]);
     expect(cards.map((card) => card.querySelector('[data-metal]')?.getAttribute('data-metal'))).toEqual([
       'black-steel',
+      'platinum',
       'copper',
       undefined,
+    ]);
+    expect(aceTags(decks)).toEqual([
+      ['12 Aces', 'diamond'],
+      ['1 Ace', 'thin'],
     ]);
     expect(sheet.getByText('Thu, Dec 24', { selector: '.exam-facts > span' })).toBeDefined();
     expect(sheet.getByText('8 days left')).toBeDefined();
     expect(sheet.getByRole('button', { name: 'Edit exam' })).toBeDefined();
   });
 
+  it('leaves Aces out of the counts until the first one', async () => {
+    const sheet = await openWith(withKeepers([1, 0]));
+    const decks = await sheet.findByRole('region', { name: 'Keepers by deck' });
+    expect(within(decks).getByText('1 Keeper')).toBeDefined();
+    expect(
+      within(decks)
+        .getAllByRole('listitem')
+        .map((card) => card.textContent),
+    ).toEqual(['Heart1 of 12', 'DiabetesNo Keepers yet']);
+  });
+
   it.each([
-    [{ daysLeft: 8, date: '2026-12-24' }, true, 'Some still need a review before Thu, Dec 24.'],
-    [{ daysLeft: 1, date: '2026-12-17' }, true, 'Some still need a review before tomorrow.'],
+    [{ daysLeft: 8, date: '2026-12-24' }, true, 'Some Keepers still need a review before Thu, Dec 24.'],
+    [{ daysLeft: 1, date: '2026-12-17' }, true, 'Some Keepers still need a review before tomorrow.'],
     [{ daysLeft: 0, date: '2026-12-16' }, true, ''],
     [{ daysLeft: 8, date: '2026-12-24' }, false, ''],
-  ])('with %o and an Ace due before the exam: %s, it adds "%s"', async (exam, dueBeforeExam, sentence) => {
-    const sheet = await openWith({ ...withAces(4), dueBeforeExam }, exam);
-    const explanation = await sheet.findByText(/^An Ace is a card Revue can wait a month or more to ask again\./);
-    expect(explanation.textContent).toBe(
-      `An Ace is a card Revue can wait a month or more to ask again.${sentence && ` ${sentence}`}`,
-    );
+  ])('with %o and a Keeper due before the exam: %s, it adds "%s"', async (exam, dueBeforeExam, sentence) => {
+    const sheet = await openWith({ ...withKeepers([4]), dueBeforeExam }, exam);
+    const rule = 'Revue can wait a week or more to ask a Keeper again, and a month or more for an Ace.';
+    const explanation = await sheet.findByText((text) => text.startsWith(rule));
+    expect(explanation.textContent).toBe(`${rule}${sentence && ` ${sentence}`}`);
+  });
+
+  it('says "Your Keeper" when there is only one', async () => {
+    const sheet = await openWith(withKeepers([1, 0]));
+    const explanation = await sheet.findByText(/Your Keeper still needs a review before/);
+    expect(explanation.textContent).toMatch(/ Your Keeper still needs a review before Thu, Dec 24\.$/);
+  });
+
+  it('leaves no empty line for Aces when only a deck outside the row has them', async () => {
+    const sheet = await openWith(withKeepers([12, 11, 10, 9, 8, 7, 6], [0, 0, 0, 0, 0, 0, 1]));
+    const decks = await sheet.findByRole('region', { name: 'Keepers by deck' });
+    expect(decks.querySelector('.deck-ace-line')).toBeNull();
+    fireEvent.click(sheet.getByRole('button', { name: 'See all 7 decks' }));
+    expect(aceTags(decks)).toEqual([['1 Ace', 'thin']]);
+  });
+
+  it.each([
+    [999, '999 Aces', ''],
+    [1000, '1,000 Aces', 'sr-only'],
+  ])('shows the word beside up to 999 Aces, and always reads it aloud: %i', async (aces, text, className) => {
+    const sheet = await openWith({
+      decks: [{ id: 'deck-0', cards: 1400, keepers: 1400, aces }],
+      dueBeforeExam: false,
+      studyDone: null,
+    });
+    const decks = await sheet.findByRole('region', { name: 'Keepers by deck' });
+    expect(aceTags(decks)).toEqual([[text, 'thick']]);
+    expect(within(decks).getByText('Aces').className).toBe(className);
   });
 
   it('holds six cards, and opens the full list and closes it again', async () => {
-    const sheet = await openWith(withAces(1, 2, 3, 4, 5, 6, 0));
+    const sheet = await openWith(withKeepers([1, 2, 3, 4, 5, 6, 0], [0, 0, 0, 0, 0, 2]));
     const all = await sheet.findByRole('button', { name: 'See all 7 decks' });
     expect(sheet.getAllByRole('listitem')).toHaveLength(6);
     expect(sheet.queryByText('Dengue')).toBeNull();
@@ -127,7 +178,8 @@ describe('the sheet of an upcoming exam', () => {
     fireEvent.click(all);
     expect(sheet.getAllByRole('listitem')).toHaveLength(7);
     expect(sheet.getByText('Dengue')).toBeDefined();
-    expect(document.activeElement).toBe(sheet.getByRole('heading', { name: 'Aces by deck' }));
+    expect(aceTags(sheet.getByRole('region', { name: 'Keepers by deck' }))).toEqual([['2 Aces', 'thin']]);
+    expect(document.activeElement).toBe(sheet.getByRole('heading', { name: 'Keepers by deck' }));
 
     fireEvent.click(sheet.getByRole('button', { name: 'Show fewer' }));
     expect(sheet.getAllByRole('listitem')).toHaveLength(6);
@@ -137,43 +189,43 @@ describe('the sheet of an upcoming exam', () => {
     [studied(52, 6), '52 cards reviewed over 6 days', '2 decks · Diabetes and Heart'],
     [studied(1, 1, 1), '1 card reviewed over 1 day', '1 deck · Heart'],
     [studied(0, 0, 5), 'You haven’t reviewed these cards yet.', '5 decks · Antibiotics, Asthma, Diabetes and 2 more'],
-  ])('hides the row before the first Ace and names the decks', async (aces, text, decks) => {
+  ])('hides the row before the first Keeper and names the decks', async (aces, text, decks) => {
     const sheet = await openWith(aces, { type: 'QUIZ', name: 'Pharmacology quiz 3' });
     expect(await sheet.findByText(decks)).toBe(
       sheet.getByRole('button', { name: /^Edit quiz/ }).querySelector('.text-muted'),
     );
     expect(sheet.getAllByRole('paragraph').map((line) => line.textContent)).toContain(text);
-    expect(sheet.queryByText('Aces by deck')).toBeNull();
+    expect(sheet.queryByText('Keepers by deck')).toBeNull();
   });
 
-  it('reads the Aces again after a failure, and Edit works meanwhile', async () => {
+  it('reads the Keepers again after a failure, and Edit works meanwhile', async () => {
     let fails = true;
-    const sheet = await openSheet(() => (fails ? jsonResponse(503) : jsonResponse(200, withAces(4, 0))));
-    expect((await sheet.findByRole('alert')).textContent).toContain('Your Aces couldn’t load.');
+    const sheet = await openSheet(() => (fails ? jsonResponse(503) : jsonResponse(200, withKeepers([4, 0]))));
+    expect((await sheet.findByRole('alert')).textContent).toContain('Your Keepers couldn’t load.');
     expect(sheet.getByRole('button', { name: 'Edit exam' })).toBeDefined();
     fails = false;
     const retry = sheet.getByRole('button', { name: 'Try again' });
     retry.focus();
     fireEvent.click(retry);
-    expect(await sheet.findByText('4 Aces')).toBeDefined();
+    expect(await sheet.findByText('4 Keepers')).toBeDefined();
     expect(sheet.queryByRole('alert')).toBeNull();
-    expect(sheet.getByText('4 Aces').closest('[tabindex]')).toBe(document.activeElement);
+    expect(sheet.getByText('4 Keepers').closest('[tabindex]')).toBe(document.activeElement);
   });
 
-  it('reads the Aces of the nearest exam while the list is open, and only once', async () => {
-    const { list, acesReads } = await openList(() => jsonResponse(200, withAces(4, 0)), overview({}, 2));
+  it('reads the Keepers of the nearest exam while the list is open, and only once', async () => {
+    const { list, acesReads } = await openList(() => jsonResponse(200, withKeepers([4, 0])), overview({}, 2));
     await waitFor(() => expect(acesReads()).toBe(1));
     await act(async () => {});
     const sheet = await openRow(list);
-    expect(sheet.getByText('4 Aces')).toBeDefined();
+    expect(sheet.getByText('4 Keepers')).toBeDefined();
     expect(acesReads()).toBe(1);
   });
 
   it('shows no count from before the decks changed', async () => {
-    let answer: Response | Promise<Response> = jsonResponse(200, withAces(4, 0));
+    let answer: Response | Promise<Response> = jsonResponse(200, withKeepers([4, 0]));
     const { list } = await openList(() => answer, overview({}, 2));
     const sheet = await openRow(list);
-    await sheet.findByText('4 Aces');
+    await sheet.findByText('4 Keepers');
     answer = new Promise<Response>(() => {});
     fireEvent.click(sheet.getByRole('button', { name: 'Edit exam' }));
     const form = within(await screen.findByRole('dialog', { name: 'Edit exam' }));
@@ -187,7 +239,7 @@ describe('the sheet of an upcoming exam', () => {
 
     const reopened = await openRow(await openListFromToday());
     expect(reopened.getByRole('button', { name: 'Edit exam' })).toBeDefined();
-    expect(reopened.queryByText('Aces by deck')).toBeNull();
+    expect(reopened.queryByText('Keepers by deck')).toBeNull();
   });
 
   it('closes when the exam was removed on another device', async () => {
@@ -207,8 +259,8 @@ describe('the sheet of an upcoming exam', () => {
   });
 
   it('returns to the sheet and its Edit button when the form closes', async () => {
-    const sheet = await openWith(withAces(4, 0));
-    await sheet.findByText('4 Aces');
+    const sheet = await openWith(withKeepers([4, 0]));
+    await sheet.findByText('4 Keepers');
     fireEvent.click(sheet.getByRole('button', { name: 'Edit exam' }));
     const form = within(await screen.findByRole('dialog', { name: 'Edit exam' }));
     await act(async () => fireEvent.click(form.getByRole('button', { name: 'Close' })));

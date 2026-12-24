@@ -65,7 +65,7 @@ const KEPT_VALUES: Record<string, string> = {
   'landing.css @container (height < 1.25rem)':
     'Hides the full topic’s heart when its name and count leave less than 20 px.',
   'exam-aces.css @container (height < 1.25rem)':
-    'Hides a full deck’s gold heart when its name and count leave less than 20 px.',
+    'Hides a full deck’s small heart when its name and count leave less than 20 px.',
   'flash-card.css transition: opacity 1ms linear var(--card-flip-edge-on)':
     'Swaps the card faces at once; only the delay is visible.',
   'landing.css transition: transform var(--duration-spring) var(--ease-bouncy), opacity 1ms linear var(--card-flip-edge-on)':

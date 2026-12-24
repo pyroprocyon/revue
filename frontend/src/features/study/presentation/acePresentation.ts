@@ -11,6 +11,10 @@ export function aceCountText(aces: number) {
   return `${countText(aces)} ${aceNoun(aces)}`;
 }
 
+export function keeperCountText(keepers: number) {
+  return `${countText(keepers)} ${keepers === 1 ? 'Keeper' : 'Keepers'}`;
+}
+
 /** "Oct 14" */
 const dayText = dateFormat({ month: 'short', day: 'numeric' });
 

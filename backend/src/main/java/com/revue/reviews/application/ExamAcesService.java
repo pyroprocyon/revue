@@ -8,9 +8,11 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
-/** Shows a learner how many cards of one exam became Aces, by deck. */
+/** Shows a learner how many cards of one exam became Keepers and Aces, by deck. Every Ace is also a Keeper. */
 @Service
 public class ExamAcesService {
+    /** A card becomes a Keeper the first time its next review is set at least this many days ahead. */
+    public static final int KEEPER_MIN_INTERVAL_DAYS = 7;
     private final LearnerAccess learners;
     private final ExamStore store;
 
@@ -20,12 +22,12 @@ public class ExamAcesService {
     }
 
     /** One deck or saved reviewer of an exam, by its topic ID. */
-    public record AcesOfDeck(String id, long cards, long aces) {
+    public record AcesOfDeck(String id, long cards, long keepers, long aces) {
     }
 
     /**
-     * One exam's Aces. {@code dueBeforeExam} is true when Revue will ask one of them again before exam day. Study done
-     * is present only without an Ace.
+     * One exam's Keepers and Aces. {@code dueBeforeExam} is true when Revue will ask a Keeper again before exam day.
+     * Study done is present only without a Keeper.
      */
     public record ExamAces(List<AcesOfDeck> decks, boolean dueBeforeExam, @Nullable StudyDone studyDone) {
     }
@@ -33,11 +35,11 @@ public class ExamAcesService {
     public ExamAces aces(UUID id) {
         UUID learner = learners.current();
         List<DeckAces> decks = store.acesByDeck(learner, savedExam(learner, id));
-        boolean hasAces = decks.stream().anyMatch(deck -> deck.aces() > 0);
+        boolean hasKeepers = decks.stream().anyMatch(deck -> deck.keepers() > 0);
         return new ExamAces(
-            decks.stream().map(deck -> new AcesOfDeck(deck.id(), deck.cards(), deck.aces())).toList(),
-            decks.stream().anyMatch(DeckAces::acesDueBeforeExam),
-            hasAces ? null : studyDone(learner, id, decks));
+            decks.stream().map(deck -> new AcesOfDeck(deck.id(), deck.cards(), deck.keepers(), deck.aces())).toList(),
+            decks.stream().anyMatch(DeckAces::keepersDueBeforeExam),
+            hasKeepers ? null : studyDone(learner, id, decks));
     }
 
     private Exam savedExam(UUID learner, UUID id) {

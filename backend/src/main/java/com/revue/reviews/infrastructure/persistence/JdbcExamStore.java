@@ -1,5 +1,6 @@
 package com.revue.reviews.infrastructure.persistence;
 
+import com.revue.reviews.application.ExamAcesService;
 import com.revue.reviews.application.ExamProblem;
 import com.revue.reviews.application.ExamStore;
 import com.revue.reviews.application.ReviewStore;
@@ -185,20 +186,20 @@ public class JdbcExamStore implements ExamStore {
         where e.user_id = :learner and e.id in (:exams)
         group by e.id
         """;
-    // Inlined, "progress" would look for an Ace again in each count.
     private static final String ACES_BY_DECK = EXAM_CARDS + """
-        , progress as materialized (
-            select c.topic_id, c.paused, s.version > 0 as reviewed, s.next_review_date, exists (
-                select 1 from review_logs log
-                where log.user_id = :learner and log.card_id = c.id
-                    and log.next_review_date - log.local_review_date >= :aceInterval
-            ) as is_ace
+        , progress as (
+            select c.topic_id, c.paused, s.version > 0 as reviewed, s.next_review_date,
+                max(log.next_review_date - log.local_review_date) as longest_wait
             from exam_cards c
             left join schedules s on s.user_id = :learner and s.card_id = c.id
+            left join review_logs log on log.user_id = :learner and log.card_id = c.id
+                and log.next_review_date - log.local_review_date >= :keeperInterval
+            group by c.id, c.topic_id, c.paused, s.version, s.next_review_date
         )
         select topic_id, count(*) as cards, count(*) filter (where reviewed) as reviewed_cards,
-            count(*) filter (where is_ace) as aces,
-            coalesce(bool_or(is_ace and not paused and next_review_date < :examDay), false) as aces_due_before_exam
+            count(longest_wait) as keepers, count(*) filter (where longest_wait >= :aceInterval) as aces,
+            coalesce(bool_or(longest_wait is not null and not paused and next_review_date < :examDay), false)
+                as keepers_due_before_exam
         from progress group by topic_id order by topic_id
         """;
     private final NamedParameterJdbcTemplate jdbc;
@@ -341,13 +342,15 @@ public class JdbcExamStore implements ExamStore {
         return jdbc.query(
             ACES_BY_DECK,
             examsOf(learner, List.of(exam.id())).addValue("examDay", exam.date())
+                .addValue("keeperInterval", ExamAcesService.KEEPER_MIN_INTERVAL_DAYS)
                 .addValue("aceInterval", AceMilestones.MIN_INTERVAL_DAYS),
             (row, _) -> new DeckAces(
                 row.getString("topic_id"),
                 row.getLong("cards"),
                 row.getLong("reviewed_cards"),
+                row.getLong("keepers"),
                 row.getLong("aces"),
-                row.getBoolean("aces_due_before_exam")));
+                row.getBoolean("keepers_due_before_exam")));
     }
 
     @Override

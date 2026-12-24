@@ -4,14 +4,15 @@ import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 're
 import { textButton } from '../../../shared/ui/buttonStyles';
 import { countText } from '../../../shared/ui/cardCount';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
-import { deckMetal, strongestFirst, type DeckAces, type ExamAces } from '../application/examAces';
+import { aceBadge, deckMetal, strongestFirst, type DeckAces, type ExamAces } from '../application/examAces';
 import type { Exam, ExamChoice } from '../application/exams';
-import { aceCountText } from './acePresentation';
+import { aceCountText, aceNoun, keeperCountText } from './acePresentation';
 import { savedExamDayText } from './examPresentation';
-import { GoldLineHeart, HeartMark } from './RevueHeart';
+import { DiamondLineHeart, HeartMark } from './RevueHeart';
 
 const MOST_CARDS_IN_ROW = 6;
 const MOST_CARDS_WITHOUT_A_SWIPE = 3;
+const MOST_ACES_BESIDE_THE_WORD = 999;
 
 type TitledDeck = DeckAces & Readonly<{ title: string }>;
 
@@ -40,15 +41,21 @@ export function ExamAcesByDeck({
   }, [showsAll]);
 
   const decks = strongestFirst(titledDecks(counts, choices));
+  const keepers = decks.reduce((sum, deck) => sum + deck.keepers, 0);
+  const aces = decks.reduce((sum, deck) => sum + deck.aces, 0);
   const inRow = decks.slice(0, MOST_CARDS_IN_ROW);
+  const rowHasAces = inRow.some((deck) => deck.aces > 0);
   const swipes = phone && inRow.length > MOST_CARDS_WITHOUT_A_SWIPE;
   return (
     <section aria-labelledby={headingId} className="exam-aces">
       <header>
         <h3 ref={heading} id={headingId} tabIndex={-1} className="text-body font-semibold outline-none">
-          Aces by deck
+          Keepers by deck
         </h3>
-        <p className="text-label text-muted">{aceCountText(decks.reduce((sum, { aces }) => sum + aces, 0))}</p>
+        <p className="text-label text-muted">
+          {keeperCountText(keepers)}
+          {aces > 0 && ` · ${aceCountText(aces)}`}
+        </p>
       </header>
       {showsAll ? (
         <ul className="deck-ace-list">
@@ -64,7 +71,7 @@ export function ExamAcesByDeck({
         >
           {inRow.map((deck) => (
             <li key={deck.id}>
-              <DeckCard deck={deck} />
+              <DeckCard deck={deck} reservesAceLine={rowHasAces} />
             </li>
           ))}
         </ul>
@@ -82,11 +89,11 @@ export function ExamAcesByDeck({
         </div>
       )}
       <p className="text-label text-pretty text-muted">
-        An Ace is a card Revue can wait a month or more to ask again.
+        Revue can wait a week or more to ask a Keeper again, and a month or more for an Ace.
         {dueBeforeExam && exam.daysLeft > 0 && (
           <>
             {' '}
-            Some still need a review before{' '}
+            {keepers === 1 ? 'Your Keeper still needs' : 'Some Keepers still need'} a review before{' '}
             <span className="whitespace-nowrap">
               {exam.daysLeft === 1 ? 'tomorrow' : savedExamDayText(exam.date, today)}
             </span>
@@ -98,13 +105,13 @@ export function ExamAcesByDeck({
   );
 }
 
-function DeckCard({ deck }: Readonly<{ deck: TitledDeck }>) {
-  const { title, aces, cards } = deck;
-  if (aces === 0)
+function DeckCard({ deck, reservesAceLine }: Readonly<{ deck: TitledDeck; reservesAceLine: boolean }>) {
+  const { title, keepers, aces, cards } = deck;
+  if (keepers === 0)
     return (
       <div className="deck-ace-card">
         <strong>{title}</strong>
-        <p>No Aces yet</p>
+        <p>No Keepers yet</p>
       </div>
     );
   const metal = deckMetal(deck);
@@ -115,22 +122,23 @@ function DeckCard({ deck }: Readonly<{ deck: TitledDeck }>) {
       <strong>{title}</strong>
       {isFull && (
         <span className="deck-ace-seal">
-          <GoldLineHeart />
+          <DiamondLineHeart />
         </span>
       )}
       <p>
-        <b>{countText(aces)}</b> <span>of {countText(cards)}</span>
+        <b>{countText(keepers)}</b> <span>of {countText(cards)}</span>
       </p>
       <ShareBar deck={deck} />
+      {reservesAceLine && <span className="deck-ace-line">{aces > 0 && <AceTag deck={deck} />}</span>}
     </div>
   );
 }
 
 function DeckRow({ deck }: Readonly<{ deck: TitledDeck }>) {
-  const { title, aces, cards } = deck;
+  const { title, keepers, aces, cards } = deck;
   return (
     <li>
-      {aces === 0 ? (
+      {keepers === 0 ? (
         <span className="deck-ace-mini" />
       ) : (
         <span className="deck-plate deck-ace-mini" data-metal={deckMetal(deck)}>
@@ -138,12 +146,15 @@ function DeckRow({ deck }: Readonly<{ deck: TitledDeck }>) {
         </span>
       )}
       <span className="font-medium wrap-anywhere">{title}</span>
-      <span className="text-label text-muted">
-        {aces === 0 ? (
-          'No Aces yet'
+      <span className="deck-ace-counts text-label text-muted">
+        {keepers === 0 ? (
+          'No Keepers yet'
         ) : (
           <>
-            <b className="text-body font-bold text-ink">{countText(aces)}</b> of {countText(cards)}
+            <span>
+              <b className="text-body font-bold text-ink">{countText(keepers)}</b> of {countText(cards)}
+            </span>
+            {aces > 0 && <AceTag deck={deck} />}
           </>
         )}
       </span>
@@ -152,6 +163,15 @@ function DeckRow({ deck }: Readonly<{ deck: TitledDeck }>) {
   );
 }
 
-function ShareBar({ deck: { aces, cards } }: Readonly<{ deck: DeckAces }>) {
-  return <span className="deck-bar" style={{ '--deck-share': `${(100 * aces) / cards}%` } as CSSProperties} />;
+function AceTag({ deck }: Readonly<{ deck: DeckAces }>) {
+  const hidesWord = deck.aces > MOST_ACES_BESIDE_THE_WORD;
+  return (
+    <span className="ace-tag" data-badge={aceBadge(deck)}>
+      <b>{countText(deck.aces)}</b> <span className={hidesWord ? 'sr-only' : undefined}>{aceNoun(deck.aces)}</span>
+    </span>
+  );
+}
+
+function ShareBar({ deck: { keepers, cards } }: Readonly<{ deck: DeckAces }>) {
+  return <span className="deck-bar" style={{ '--deck-share': `${(100 * keepers) / cards}%` } as CSSProperties} />;
 }

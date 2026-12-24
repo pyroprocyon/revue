@@ -535,13 +535,28 @@ test('the four answers stay whole at 200% text on the smallest phone', async ({ 
   expect(brokenWords).toEqual([]);
 });
 
-/** Six decks, from a full one with the longest name to one without an Ace, and a seventh for the full list. */
-async function serveAcesOfSevenDecks(page: Page, decks: readonly string[]) {
-  const aces = [120, 90, 60, 40, 20, 1, 0];
+function wordsOnTwoLines(texts: Locator) {
+  return texts.evaluateAll((elements) =>
+    elements.flatMap((element) =>
+      [...element.textContent.matchAll(/\S+/g)]
+        .filter(({ 0: word, index }) => {
+          const letters = document.createRange();
+          letters.setStart(element.firstChild!, index);
+          letters.setEnd(element.firstChild!, index + word.length);
+          return letters.getClientRects().length > 1;
+        })
+        .map(([word]) => word),
+    ),
+  );
+}
+
+async function serveKeepersOfSevenDecks(page: Page, decks: readonly string[]) {
+  const keepers = [120, 110, 60, 40, 20, 1, 0];
+  const aces = [120, 100, 50, 10, 0, 0, 0];
   await page.route('**/api/v1/me/exams/*/aces', (route) =>
     route.fulfill({
       json: {
-        decks: decks.map((id, index) => ({ id, cards: 120, aces: aces[index] })),
+        decks: decks.map((id, index) => ({ id, cards: 120, keepers: keepers[index], aces: aces[index] })),
         dueBeforeExam: true,
         studyDone: null,
       },
@@ -549,7 +564,7 @@ async function serveAcesOfSevenDecks(page: Page, decks: readonly string[]) {
   );
 }
 
-test.describe('Aces by deck', () => {
+test.describe('Keepers by deck', () => {
   test.use({ hasTouch: true });
 
   test('a phone swipes the decks and opens them all without moving the sheet sideways', async ({ page, pilot }) => {
@@ -559,7 +574,7 @@ test.describe('Aces by deck', () => {
     const longest = 'Cellular respiration, photosynthesis and energy';
     for (const title of [longest, 'Biology', 'Chemistry', 'Drama', 'Economics', 'Geometry', 'Health'])
       covers.push(`deck-${await addDeck(page, learner, title, 1)}`);
-    await serveAcesOfSevenDecks(page, covers);
+    await serveKeepersOfSevenDecks(page, covers);
     const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
       headers: learner.headers,
       data: { name: 'Biology midterm', date: daysAfter(learner.today, 1), type: 'EXAM', covers },
@@ -573,9 +588,9 @@ test.describe('Aces by deck', () => {
       .tap();
 
     const sheet = page.getByRole('dialog', { name: 'Biology midterm' });
-    const decks = sheet.getByRole('region', { name: 'Aces by deck' });
+    const decks = sheet.getByRole('region', { name: 'Keepers by deck' });
     const cards = decks.getByRole('listitem');
-    await expect(decks).toContainText('331 Aces');
+    await expect(decks).toContainText('351 Keepers · 280 Aces');
     await expect(cards).toHaveCount(6);
     await expectSheetToSettle(sheet);
     await expect(cards.first()).toBeInViewport({ ratio: 1 });
@@ -593,9 +608,23 @@ test.describe('Aces by deck', () => {
 
     await decks.getByRole('button', { name: 'See all 7 decks' }).tap();
     await expect(cards).toHaveCount(7);
-    await expect(decks.getByRole('heading', { name: 'Aces by deck' })).toBeFocused();
+    const rims = await cards
+      .locator('.ace-tag')
+      .evaluateAll((tags) => tags.map((tag) => Number.parseFloat(getComputedStyle(tag).borderTopWidth)));
+    expect(rims, 'the rim from every card an Ace to under a third').toEqual([3, 3, 2, 1]);
+    await expect(decks.getByRole('heading', { name: 'Keepers by deck' })).toBeFocused();
     expect(await sideways()).toBe(0);
-    await expect(decks).toContainText('Some still need a review before tomorrow.');
+    await expect(decks).toContainText('Some Keepers still need a review before tomorrow.');
+
+    await page.setViewportSize({ width: 1032, height: 1332 });
+    await expectSheetToSettle(sheet);
+    expect(await wordsOnTwoLines(cards.locator('.font-medium')), 'deck names in two columns').toEqual([]);
+
+    await decks.getByRole('button', { name: 'Show fewer' }).tap();
+    await page.setViewportSize({ width: 744, height: 1089 });
+    await page.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
+    await expectSheetToSettle(sheet);
+    expect(await wordsOnTwoLines(cards.locator('.ace-tag > *')), 'Ace tags with large text').toEqual([]);
   });
 });
 
