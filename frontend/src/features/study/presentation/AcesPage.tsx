@@ -3,14 +3,16 @@ import './aces.css';
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { ACES_PATH } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
-import { cardNoun, countText } from '../../../shared/ui/cardCount';
+import { countText } from '../../../shared/ui/cardCount';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import type { Aces } from '../application/aces';
-import { AceRecords } from './AceRecords';
+import { cardsStartedText, daysStudiedText } from './acePresentation';
+import { AceRecords, JokerRecord } from './AceRecords';
 import { AceShelf } from './AceShelf';
+import { BeforeFirstAce } from './BeforeFirstAce';
 import { sessionExpired, useAces } from './ReviewProvider';
 
 const ACES_BEFORE_THE_RULE_IS_FAMILIAR = 10;
@@ -51,59 +53,50 @@ function AcesContent({ aces, takesFocus }: Readonly<{ aces: Aces; takesFocus: bo
   useLayoutEffect(() => {
     if (takesFocus && document.activeElement === document.body) requestFocus(content.current);
   }, [takesFocus, requestFocus]);
-  const { count, cardsStarted, daysStudied, milestones } = aces;
-  const newest = milestones.at(-1);
-  const deletedSome = newest !== undefined && count < newest.aces;
-  const mostAces = Math.max(count, newest?.aces ?? 0);
-  const isNew = mostAces < ACES_BEFORE_THE_RULE_IS_FAMILIAR;
-  const started = `${countText(cardsStarted)} ${cardNoun(cardsStarted)} started`;
-  const studied = daysStudiedText(daysStudied);
-  const nameplate = nameplateText(aces, started);
+  const isNew = mostAces(aces) < ACES_BEFORE_THE_RULE_IS_FAMILIAR;
   return (
     <div ref={content} tabIndex={-1} className="aces loading-reveal outline-none" data-new={isNew || undefined}>
       <h2 className="sr-only">Your Aces</h2>
-      {/* A new milestone starts the shelf again, with that card in front. */}
-      <AceShelf key={milestones.length} aces={aces} nameplate={nameplate} />
-      {newest && (
-        <div className="aces-facts">
-          <p>{studied}</p>
-          {nameplate !== started && <p>{started}</p>}
-          {deletedSome && <p className="aces-note">Your milestones stay when you delete cards.</p>}
-        </div>
-      )}
-      {isNew && (
-        <div className="aces-rule rounded-card pearl-card">
-          {!newest && <BeforeTheFirstAce aces={aces} started={started} studied={studied} />}
-          <p>A card becomes an Ace when Revue can wait a month or more before asking again.</p>
-        </div>
-      )}
-      <AceRecords aces={aces} />
+      {aces.milestones.length === 0 ? <BeforeFirstAce aces={aces} /> : <Milestones aces={aces} isNew={isNew} />}
     </div>
   );
 }
 
-function daysStudiedText(days: number) {
-  return `${countText(days)} ${days === 1 ? 'day' : 'days'} studied`;
+function mostAces({ count, milestones }: Aces) {
+  return Math.max(count, milestones.at(-1)?.aces ?? 0);
+}
+
+function Milestones({ aces, isNew }: Readonly<{ aces: Aces; isNew: boolean }>) {
+  const { count, cardsStarted, daysStudied, milestones, bestJoker } = aces;
+  const started = cardsStartedText(cardsStarted);
+  const nameplate = nameplateText(aces, started);
+  const deletedSome = count < mostAces(aces);
+  return (
+    <>
+      {/* A new milestone starts the shelf again, with that card in front. */}
+      <AceShelf key={milestones.length} aces={aces} nameplate={nameplate} />
+      <div className="aces-facts">
+        <p>{daysStudiedText(daysStudied)}</p>
+        {nameplate !== started && <p>{started}</p>}
+        {deletedSome && <p className="aces-note">Your milestones stay when you delete cards.</p>}
+      </div>
+      {isNew ? (
+        <div className="aces-words" data-joker={bestJoker !== null || undefined}>
+          <div className="aces-rule rounded-card pearl-card">
+            <h3>Your first Ace is face up</h3>
+            <p>A card becomes an Ace when Revue can wait a month or more before asking again.</p>
+          </div>
+          {bestJoker && <JokerRecord aces={aces} joker={bestJoker} />}
+        </div>
+      ) : (
+        <AceRecords aces={aces} />
+      )}
+    </>
+  );
 }
 
 /** The words on the shelf. A lone card already says its number, so its shelf stays bare. */
 function nameplateText({ count, milestones }: Aces, started: string) {
-  if (milestones.length === 0 || (milestones.length === 1 && count <= 1)) return null;
+  if (milestones.length === 1 && count <= 1) return null;
   return count === 0 ? started : `${countText(count)} and counting`;
-}
-
-function BeforeTheFirstAce({
-  aces: { cardsStarted, firstAceExpected },
-  started,
-  studied,
-}: Readonly<{ aces: Aces; started: string; studied: string }>) {
-  return (
-    <>
-      <b>{cardsStarted === 0 ? 'No cards started yet' : started}</b>
-      <p>
-        {cardsStarted === 0 ? 'Review your first cards.' : `${studied}. Keep reviewing.`}
-        {firstAceExpected && ' Your first Ace usually comes within a month.'}
-      </p>
-    </>
-  );
 }

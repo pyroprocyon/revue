@@ -155,7 +155,7 @@ test('saved review survives a lost response, exact retry, reload and removal @st
   await expect(page.getByRole('heading', { name: 'Nice work today!', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'You', exact: true }).click();
   await expect(page.getByText('1 card started')).toBeVisible();
-  await expect(page.getByText('Your first Ace goes here')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your first Ace is still face down' })).toBeVisible();
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   await page.getByRole('link', { name: 'Open Published test set' }).click();
   await page.getByRole('button', { name: 'Reviewer settings' }).click();
@@ -856,6 +856,77 @@ test('the You page fits every screen, keeps its title and switch in place, and i
   await switcher.getByRole('link', { name: 'Account' }).click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('before the first Ace, the You page keeps its words and its way to Today above the navigation', async ({
+  page,
+}) => {
+  const caughtJoker = {
+    cardsStarted: 25,
+    daysStudied: 16,
+    firstAceExpected: true,
+    jokersCaught: 6,
+    bestJoker: {
+      question:
+        'A patient waded through floodwater five days ago. She has a fever and red eyes. What should you suspect?',
+      timesMissed: 4,
+      caughtOn: '2026-11-29',
+      daysBetweenReviews: 11,
+    },
+  };
+  const notStarted = {
+    cardsStarted: 0,
+    daysStudied: 0,
+    firstAceExpected: true,
+    jokersCaught: 0,
+    bestJoker: null,
+  };
+  let learner: typeof caughtJoker | typeof notStarted = notStarted;
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'aces_learner' } }));
+  await page.route('**/api/v1/me/aces', (route) =>
+    route.fulfill({ json: { today: '2026-11-30', count: 0, milestones: [], longestMemory: null, ...learner } }),
+  );
+  const navigation = page.getByRole('navigation', { name: 'Your workspace' });
+  const roomAboveNavigation = async (part: import('@playwright/test').Locator) => {
+    const { y, height } = (await part.boundingBox())!;
+    return (await navigation.boundingBox())!.y - (y + height);
+  };
+  const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
+
+  for (const daysStudied of [0, 9]) {
+    learner = { ...notStarted, daysStudied };
+    for (const [width, height] of [
+      [320, 568],
+      [375, 667],
+      [390, 763],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/you');
+      const goToToday = page.getByRole('link', { name: 'Go to Today' });
+      await expect(goToToday).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const room = await roomAboveNavigation(goToToday);
+      expect(room, `on ${width} × ${height} after ${daysStudied} days`).toBeGreaterThanOrEqual(8);
+    }
+  }
+
+  learner = caughtJoker;
+  await page.goto('/you');
+  const rule = page.getByText('The first usually comes within a month.');
+  await expect(rule).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await roomAboveNavigation(rule)).toBeGreaterThanOrEqual(8);
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await expect.poll(pageWidth, 'large text must not widen the page').toBe(320);
+
+  await page.setViewportSize({ width: 744, height: 1089 });
+  await page.goto('/you');
+  await expect(rule).toBeVisible();
+  const cardHeight = (await page.locator('.first-ace-back').boundingBox())!.height;
+  expect(cardHeight, 'a tall tablet has room for a large card').toBeGreaterThan(340);
 });
 
 test('a very long number stays on its card, and a second failed try keeps the focus on Try again', async ({ page }) => {

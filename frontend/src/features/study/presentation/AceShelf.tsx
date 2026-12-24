@@ -3,7 +3,6 @@ import { countText } from '../../../shared/ui/cardCount';
 import { aceFinish, type AceMilestone, type Aces } from '../application/aces';
 import { aceCountText, aceNoun, reachedOnText } from './acePresentation';
 import { GemHeart } from './GemHeart';
-import { HeartMark } from './RevueHeart';
 import { useAceHand } from './useAceHand';
 
 /** The milestones as a hand of cards on a shelf. The buttons, the arrow keys and a list say in words what it shows. */
@@ -17,7 +16,6 @@ export function AceShelf({ aces, nameplate }: Readonly<{ aces: Aces; nameplate: 
   return (
     <section ref={shelfRef} aria-label="Milestones" className="ace-shelf">
       <div aria-hidden="true" className="ace-hand" data-still={!hasSeveral || undefined}>
-        {milestones.length === 0 && <EmptyPlace />}
         {milestones.map((milestone) => (
           <AceCard key={milestone.aces} milestone={milestone} reachedOn={reachedOnText(milestone.reachedOn, aces)} />
         ))}
@@ -48,26 +46,12 @@ export function AceShelf({ aces, nameplate }: Readonly<{ aces: Aces; nameplate: 
       <p aria-live="polite" className="sr-only">
         {front.moved && inFront && milestoneText(inFront)}
       </p>
-      {milestones.length > 0 && (
-        <ul className="sr-only">
-          {milestones.map((milestone) => (
-            <li key={milestone.aces}>{milestoneText(milestone)}</li>
-          ))}
-        </ul>
-      )}
+      <ul className="sr-only">
+        {milestones.map((milestone) => (
+          <li key={milestone.aces}>{milestoneText(milestone)}</li>
+        ))}
+      </ul>
     </section>
-  );
-}
-
-function EmptyPlace() {
-  return (
-    <div className="ace-card ace-card-empty">
-      <HeartMark className="ace-heart" />
-      <CardMotionParts corner="" />
-      <span className="ace-card-front">
-        <span>Your first Ace goes here</span>
-      </span>
-    </div>
   );
 }
 
