@@ -223,6 +223,7 @@ export function AccountForm({ register = false, signupCheck }: AccountFormProps)
             name="username"
             autoComplete="username"
             autoCapitalize="none"
+            autoCorrect="off"
             spellCheck={false}
             required
             minLength={3}

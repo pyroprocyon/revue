@@ -166,6 +166,7 @@ class PasswordResetHttpTests {
         var ana = EmailLearner.signedUp(mvc);
         String address = verified(ana);
         final String older = resetCode(ana, address);
+        waitForEarlierRequests();
         clock.advance(MORE_THAN_A_MINUTE);
         guest.askForCode(ana.name);
         final String newer = resend.awaitEmail(address, 3).code();
