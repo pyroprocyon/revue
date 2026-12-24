@@ -419,6 +419,53 @@ class AccountDeletionHttpTests {
     }
 
     @Test
+    void laterSignInRemovesExpiredRecoveriesAndKeepsTheOthers() throws Exception {
+        String name = username();
+        final AccountBrowser expired = waitingForDeletion(name);
+        openRecovery(expired, name);
+        jdbc.update("update spring_session set expiry_time = 0 where session_id = ?", expired.sessionId());
+        final AccountBrowser tablet = new AccountBrowser(mvc);
+        openRecovery(tablet, name);
+        final AccountBrowser phone = new AccountBrowser(mvc);
+
+        openRecovery(phone, name);
+
+        assertThat(jdbc.queryForObject("select count(*) from spring_session where expiry_time = 0", Integer.class))
+            .isZero();
+        assertThat(status(tablet, get("/api/v1/auth/deletion"))).isEqualTo(200);
+        assertThat(status(phone, get("/api/v1/auth/deletion"))).isEqualTo(200);
+    }
+
+    @Test
+    void failedRemovalOfExpiredRecoveriesIsLoggedAndStillOpensTheNewOne(CapturedOutput output) throws Exception {
+        String name = username();
+        final AccountBrowser expired = waitingForDeletion(name);
+        openRecovery(expired, name);
+        jdbc.update("update spring_session set expiry_time = 0 where session_id = ?", expired.sessionId());
+        final AccountBrowser phone = new AccountBrowser(mvc);
+        jdbc.execute("""
+            create function refuse_session_removal() returns trigger language plpgsql as
+            $$ begin raise exception 'removal refused'; end $$
+            """);
+        jdbc.execute(
+            "create trigger refuse_session_removal before delete on spring_session "
+                + "for each row execute function refuse_session_removal()");
+        try {
+            openRecovery(phone, name);
+        } finally {
+            jdbc.execute("drop trigger refuse_session_removal on spring_session");
+            jdbc.execute("drop function refuse_session_removal()");
+        }
+
+        assertThat(status(phone, get("/api/v1/auth/deletion"))).isEqualTo(200);
+        assertThat(StructuredEvents.named(output, "session.cleanup")).last().satisfies(event -> {
+            assertThat(event.at("/event/outcome").asString()).isEqualTo("failure");
+            assertThat(event.at("/job/trigger").asString()).isEqualTo("deletion_sign_in");
+            assertThat(event.at("/operation/id").asString()).isNotBlank();
+        });
+    }
+
+    @Test
     void newInviteReplacesTheRecoveryAndKeepsItsOwnLifetime() throws Exception {
         String name = username();
         AccountBrowser browser = waitingForDeletion(name);
