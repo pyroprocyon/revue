@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { SupportLink } from '../../../shared/ui/SupportLink';
-import type { ResetRefusal } from '../application/account';
+import { isNetworkLimit, type ResetRefusal } from '../application/account';
+import { NetworkLimitText } from './NetworkLimitText';
 import { passwordProblemText } from './passwordProblems';
 import { CountedWait } from './recoveryEmailProblems';
 import type { NextCode } from './useNextCode';
 import { useRetryWait } from './useRetryWait';
 
-type ShownRefusal = Exclude<ResetRefusal['outcome'], 'no-more-codes'>;
+type ShownRefusal = Exclude<ResetRefusal, { outcome: 'no-more-codes' }>;
 
 /** Why the server refused the last request of a reset page. The day's limit goes to `nextCode`, which counts it down. */
 export function useResetRefusal(nextCode: NextCode, nothingDone: string) {
@@ -18,15 +19,15 @@ export function useResetRefusal(nextCode: NextCode, nothingDone: string) {
       nextCode.limitCodes(result);
       return;
     }
-    if (result.outcome === 'busy') startWait(result.retryDeadline);
-    setRefusal(result.outcome);
+    if (result.outcome === 'busy' || isNetworkLimit(result)) startWait(result.retryDeadline);
+    setRefusal(result);
   }
 
   return {
-    refusal,
+    refusal: refusal?.outcome ?? null,
     refuse,
     forgetRefusal: () => setRefusal(null),
-    waiting: waitLabel !== undefined,
+    waiting: refusal?.outcome === 'busy' && waitLabel !== undefined,
     message: refusal && <RefusalText refusal={refusal} waitLabel={waitLabel} nothingDone={nothingDone} />,
   };
 }
@@ -34,7 +35,14 @@ export function useResetRefusal(nextCode: NextCode, nothingDone: string) {
 type RefusalTextProps = { refusal: ShownRefusal; waitLabel: string | undefined; nothingDone: string };
 
 function RefusalText({ refusal, waitLabel, nothingDone }: Readonly<RefusalTextProps>) {
-  if (refusal === 'email-off') {
+  if (isNetworkLimit(refusal)) {
+    const reason =
+      refusal.outcome === 'network-day-limit'
+        ? 'Too many codes were asked for from your network today.'
+        : 'Too many tries from your network.';
+    return <NetworkLimitText limit={refusal} waitLabel={waitLabel} reason={reason} />;
+  }
+  if (refusal.outcome === 'email-off') {
     return (
       <>
         We can’t send emails right now. Try again later, or{' '}
@@ -42,7 +50,7 @@ function RefusalText({ refusal, waitLabel, nothingDone }: Readonly<RefusalTextPr
       </>
     );
   }
-  if (refusal !== 'busy') return passwordProblemText(refusal, { waitLabel, nothingDone });
+  if (refusal.outcome !== 'busy') return passwordProblemText(refusal.outcome, { waitLabel, nothingDone });
   if (!waitLabel) return 'Revue was busy. You can try again now.';
   return (
     <>

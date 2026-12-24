@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { CodeLimit, RecoveryEmail } from '../application/account';
+import { isNetworkLimit, type NetworkLimit, type RecoveryEmail, type SendLimit } from '../application/account';
 import { recoveryEmailQuery } from '../application/recoveryEmailQuery';
 import { useAccountGateway } from './AccountProvider';
 import type { CodeEnd } from './RecoveryEmailCodeForm';
@@ -8,7 +8,7 @@ import { useNextCode } from './useNextCode';
 
 /** The saved state decides the form, unless the learner chose to enter an address or to remove one. */
 type Step =
-  | { name: 'saved-state'; arrival: 'opened' | 'sent-code' | 'went-back' }
+  | { name: 'saved-state'; arrival: 'opened' | 'sent-code' | 'went-back'; networkLimit?: NetworkLimit }
   | { name: 'address'; addressToCorrect?: string; previousNotConfirmed?: boolean }
   | { name: 'removal' };
 
@@ -52,11 +52,11 @@ export function useRecoveryEmailSteps(
   const nextCode = useNextCode();
   const waiting = email?.waiting ?? null;
 
-  async function showCodeStep(address: string, codeMayBeNew: boolean) {
+  async function showCodeStep(address: string, codeMayBeNew: boolean, networkLimit?: NetworkLimit) {
     if (!email) return;
     if (codeMayBeNew) setEnded(null);
     await save({ ...email, waiting: address });
-    setStep({ name: 'saved-state', arrival: 'sent-code' });
+    setStep({ name: 'saved-state', arrival: 'sent-code', networkLimit });
   }
 
   return {
@@ -71,7 +71,11 @@ export function useRecoveryEmailSteps(
       nextCode.pauseAfterSending();
       void showCodeStep(address, true);
     },
-    alreadyWaiting: (address: string, limit: CodeLimit | null) => {
+    alreadyWaiting: (address: string, limit: SendLimit | null) => {
+      if (limit && isNetworkLimit(limit)) {
+        void showCodeStep(address, false, limit);
+        return;
+      }
       if (limit) nextCode.limitCodes(limit);
       void showCodeStep(address, limit === null);
     },

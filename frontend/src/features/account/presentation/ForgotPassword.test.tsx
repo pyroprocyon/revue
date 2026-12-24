@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cloudflareRefusal, NETWORK_BUSY, NETWORK_DAY_LIMIT, seenText, spokenText } from '../../../test/networkLimits';
 import { jsonResponse, renderApp } from '../../../test/renderApp';
 
 const RESET = '/api/v1/auth/password-reset';
@@ -17,6 +18,9 @@ const refuse = (status: number, type?: string, detail = 'Refused.', retryAfter?:
   const headers = retryAfter === undefined ? undefined : { 'Retry-After': String(retryAfter) };
   return () => new Response(JSON.stringify({ type, detail }), { status, headers });
 };
+const DAY_LIMIT_TEXT =
+  'Too many codes were asked for from your network today. Try another connection, such as mobile data or Wi-Fi, or come back after 8:00\u00a0AM tomorrow.';
+const refusedForTheDay = refuse(429, NETWORK_DAY_LIMIT, '', 18 * 3600);
 const emailOff = refuse(503, '/problems/email-unavailable');
 
 function serve(answers: Answers = {}) {
@@ -176,6 +180,7 @@ describe('asking for a reset code', () => {
       /^We can’t send a code until .+\s[AP]M( tomorrow)?\.$/,
     ],
     ['too many requests', refuse(429, undefined, '', 45), /^Revue is busy\. You can try again in 45\sseconds/],
+    ['Cloudflare’s own refusal', () => cloudflareRefusal('45'), /^Revue is busy\. You can try again in 45\sseconds/],
   ])('waits out %s and still lets a learner use a code', async (_, answer, message) => {
     const server = serve({ ask: answer });
     renderApp('/forgot-password');
@@ -189,6 +194,28 @@ describe('asking for a reset code', () => {
     server.answers.ask = accepted;
     await press('Send code');
     await heading('Change password');
+  });
+
+  it('sends the code from another connection after the network’s daily limit', async () => {
+    vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
+    const server = serve({ ask: refusedForTheDay });
+    renderApp('/forgot-password');
+    await askFor('ana_reyes');
+    expect(await problem()).toBe(DAY_LIMIT_TEXT);
+    expect(isUnavailable('Send code')).toBe(false);
+
+    server.answers.ask = accepted;
+    await press('Send code');
+    await heading('Change password');
+    expect(server.asked()).toHaveLength(2);
+  });
+
+  it('says when the network’s daily limit is over', async () => {
+    serve({ ask: refusedForTheDay });
+    renderApp('/forgot-password');
+    await askFor('ana_reyes');
+    await passTime(18 * 3_600_000 + 1_000);
+    expect(await problem()).toBe('You can try again now.');
   });
 
   it('shows Contact support while email is off', async () => {
@@ -352,6 +379,52 @@ describe('the code page', () => {
     expect(await problem()).toBe('Revue was busy. You can try again now.');
     server.answers.confirm = changed;
     await press('Change');
+    await heading('Welcome back');
+  });
+
+  it('changes the password from another connection while the first network waits', async () => {
+    const server = serve({ confirm: refuse(429, NETWORK_BUSY, '', 8 * 60) });
+    await openCodePage();
+    await change();
+    const alert = await screen.findByRole('alert');
+    expect(seenText(alert)).toMatch(
+      /^Too many tries from your network\. Wait 8\sminutes, or try another connection, such as mobile data or Wi-Fi\.$/,
+    );
+    expect(spokenText(alert)).toBe(
+      'Too many tries from your network. Wait a few minutes, or try another connection, such as mobile data or Wi-Fi.',
+    );
+    expect(isUnavailable('Change')).toBe(false);
+    expect(field('8-digit code').value).toBe('4821 0937');
+
+    await passTime(8 * 60_000 + 1_000);
+    expect(await problem()).toBe('You can try again now.');
+    server.answers.confirm = changed;
+    await press('Change');
+    await heading('Welcome back');
+  });
+
+  it('keeps Send a new code and Change working after the network’s daily limit', async () => {
+    const server = serve();
+    await openCodePage();
+    vi.setSystemTime(new Date(2026, 11, 24, 14, 0));
+    await passTime(0);
+    server.answers.ask = refusedForTheDay;
+    await press('Send a new code');
+    expect(await problem()).toBe(DAY_LIMIT_TEXT);
+    expect(screen.getByRole('alert').compareDocumentPosition(button('Send a new code'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(screen.getByRole('alert').compareDocumentPosition(field('New password'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(isUnavailable('Send a new code')).toBe(false);
+    expect(isUnavailable('Change')).toBe(false);
+
+    server.answers.ask = accepted;
+    await press('Send a new code');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toBe(field('8-digit code'));
+    await change();
     await heading('Welcome back');
   });
 

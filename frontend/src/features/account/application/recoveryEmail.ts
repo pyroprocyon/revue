@@ -1,4 +1,4 @@
-import type { AccountGateway, RecoveryEmail } from './account';
+import { isNetworkLimit, type AccountGateway, type RecoveryEmail } from './account';
 
 /** What the server holds after an answer that doesn't settle it, or null when that can't be read either. */
 async function savedEmail(gateway: AccountGateway): Promise<RecoveryEmail | null> {
@@ -12,7 +12,8 @@ async function savedEmail(gateway: AccountGateway): Promise<RecoveryEmail | null
 export async function sendCodeTo(gateway: AccountGateway, address: string, password?: string) {
   const result = await gateway.proposeRecoveryEmail(address, password);
   // A limit can refuse a second try after the first one sent a code but lost its answer.
-  const limit = result.outcome === 'code-pause' || result.outcome === 'no-more-codes' ? result : null;
+  const isLimit = result.outcome === 'code-pause' || result.outcome === 'no-more-codes' || isNetworkLimit(result);
+  const limit = isLimit ? result : null;
   if (!limit && result.outcome !== 'unconfirmed') return result;
   const email = await savedEmail(gateway);
   if (email?.waiting === address) return { outcome: 'already-waiting', limit } as const;

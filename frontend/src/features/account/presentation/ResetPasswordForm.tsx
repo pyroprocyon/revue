@@ -69,6 +69,7 @@ export function ResetPasswordForm({
   const codeField = useRef<HTMLInputElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
   const back = useRef<HTMLButtonElement>(null);
+  const newCodeMessage = useRef<HTMLParagraphElement>(null);
   const stillShown = useStillShown();
   const session = usePublicSession();
   const checkSession = useSessionCheck();
@@ -78,8 +79,9 @@ export function ResetPasswordForm({
   const accountName = knownName || name.trim();
   const busy = running !== null;
   const dailyLimit = nextCode.limit?.outcome === 'no-more-codes' ? nextCode.limit : null;
+  const newCodeRefused = refusal === 'email-off' || refusal === 'network-day-limit';
   const codeProblem = typeof problem === 'string' && problem !== 'no-name' ? problem : null;
-  useVisibleActions(back, problem ?? refusal ?? dailyLimit);
+  useVisibleActions(refusal === 'network-day-limit' ? newCodeMessage : back, problem ?? refusal ?? dailyLimit);
 
   useLayoutEffect(() => {
     if (startsAtCode) codeField.current?.focus({ preventScroll: true });
@@ -225,21 +227,23 @@ export function ResetPasswordForm({
             </ProblemMessage>
           )}
         </FieldLayout>
-        {refusal === 'email-off' && <ProblemMessage>{message}</ProblemMessage>}
-        {refusal !== 'email-off' && dailyLimit && (
-          <ProblemMessage>
-            We can’t send another code until {nextCodeTime(dailyLimit.retryDeadline)}. The newest one works for 30
-            minutes.
-          </ProblemMessage>
-        )}
-        {refusal !== 'email-off' && !dailyLimit && (
-          <ResendCode
-            nextCode={nextCode}
-            sending={running === 'send'}
-            unavailable={busy || waiting}
-            onSend={() => void sendNewCode()}
-          />
-        )}
+        <div className="grid grid-cols-[minmax(0,1fr)] scroll-mb-4 gap-4">
+          {newCodeRefused && <ProblemMessage ref={newCodeMessage}>{message}</ProblemMessage>}
+          {refusal !== 'email-off' && dailyLimit && (
+            <ProblemMessage>
+              We can’t send another code until {nextCodeTime(dailyLimit.retryDeadline)}. The newest one works for 30
+              minutes.
+            </ProblemMessage>
+          )}
+          {refusal !== 'email-off' && !dailyLimit && (
+            <ResendCode
+              nextCode={nextCode}
+              sending={running === 'send'}
+              unavailable={busy || waiting}
+              onSend={() => void sendNewCode()}
+            />
+          )}
+        </div>
         <NewPasswordField
           ref={passwordField}
           password={newPassword}
@@ -247,7 +251,7 @@ export function ResetPasswordForm({
           refusal={typeof problem === 'object' ? problem?.refusedPassword : undefined}
           onPasswordChange={setNewPassword}
         />
-        {refusal !== null && refusal !== 'email-off' && <ProblemMessage>{message}</ProblemMessage>}
+        {refusal !== null && !newCodeRefused && <ProblemMessage>{message}</ProblemMessage>}
         <ResetActions
           backRef={back}
           busy={busy}

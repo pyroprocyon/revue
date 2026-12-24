@@ -6,7 +6,7 @@ import { InlineConfirmationActions } from '../../../shared/ui/InlineConfirmation
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
-import type { CodeLimit, CodeNotSent, RecoveryEmail } from '../application/account';
+import type { CodeNotSent, RecoveryEmail, SendLimit } from '../application/account';
 import { useAccountGateway } from './AccountProvider';
 import { EmailAddressInput } from './EmailAddressInput';
 import { RevuePasswordInput } from './RevuePasswordField';
@@ -25,7 +25,7 @@ type SignupEmailFormProps = {
   className: string;
   onSkip: () => void;
   onSent: (address: string) => void;
-  onAlreadyWaiting: (address: string, limit: CodeLimit | null) => void;
+  onAlreadyWaiting: (address: string, limit: SendLimit | null) => void;
   onNoFirstCode: (refusal: CodeNotSent) => void;
   busy: boolean;
   onBusyChange: (busy: boolean) => void;

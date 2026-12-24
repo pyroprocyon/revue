@@ -5,6 +5,7 @@ import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { TrialPage } from './TrialPage';
 import { PublicSessionContext, type PublicSessionStatus } from '../../../shared/navigation/publicSession';
 import { publicContentKeys } from '../../catalog/application/publicContentQueries';
+import { cloudflareRefusal } from '../../../test/networkLimits';
 import { historyCards, historySet } from '../../../test/fixtures';
 import { jsonResponse, renderApp, stubApi, stubFetch } from '../../../test/renderApp';
 
@@ -186,8 +187,14 @@ describe('Five-card trial', () => {
     expect(within(screen.getByRole('list', { name: 'In a week or more' })).getByText('Question 2?')).toBeDefined();
   });
 
-  it('offers a retry when the initial card load fails', async () => {
+  it.each([
+    ['the server is busy', () => jsonResponse(503)],
+    ['Cloudflare refuses it', () => cloudflareRefusal()],
+  ])('offers a retry when %s and the cards don’t load', async (_, refusal) => {
     const fetchMock = stubFetch(503);
+    fetchMock.mockImplementation(async (path) =>
+      path === '/api/v1/auth/session' ? jsonResponse(200, { signedIn: false }) : refusal(),
+    );
     renderApp('/sets/watawat-at-lupang-hinirang/try');
     await screen.findByRole('heading', { name: 'We couldn’t load this page' });
 

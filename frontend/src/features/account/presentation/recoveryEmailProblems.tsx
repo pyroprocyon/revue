@@ -2,6 +2,7 @@ import type { AccountRetryDeadline } from '../application/account';
 import { clockTime } from './localTime';
 
 export const EMAIL_IS_OFF = 'We can’t send emails right now. Try again later.';
+export const CODES_SENT_FROM_NETWORK = 'Too many codes were sent from your network today.';
 export const NOTHING_DONE = 'your recovery email hasn’t changed';
 
 const HALF_A_MINUTE_MS = 30_000;

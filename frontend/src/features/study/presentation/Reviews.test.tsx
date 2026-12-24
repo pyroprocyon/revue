@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { jsonResponse, renderApp, requestBodyJson, requestBodyText } from '../../../test/renderApp';
+import { cloudflareRefusal } from '../../../test/networkLimits';
 import type { Exam, ExamOverview } from '../application/exams';
 import type { RatingRequest, StudyQueue } from '../application/reviews';
 import { lastConfirmedProfile } from '../../account/presentation/confirmedProfile';
@@ -485,6 +486,19 @@ describe('saved daily study', () => {
     expect(screen.queryByRole('heading', { name: 'No cards due today' })).toBeNull();
     expect(localStorage.getItem('revue.paused-review.learner')).toBe('set-1');
     expect(screen.getByRole('link', { name: 'Review 1 card' })).toHaveProperty('pathname', '/review/set-2');
+  });
+
+  it('offers a retry when Cloudflare refuses Today', async () => {
+    const { fetcher } = api(ready);
+    const ordinary = fetcher.getMockImplementation()!;
+    fetcher.mockImplementation((path, init) =>
+      path.startsWith('/api/v1/cards/due') ? Promise.resolve(cloudflareRefusal()) : ordinary(path, init),
+    );
+    renderApp('/today');
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    fetcher.mockImplementation(ordinary);
+    fireEvent.click(retry);
+    expect(await screen.findByRole('link', { name: 'Review 1 card' })).toBeDefined();
   });
 
   it('offers one due topic and opens another from its row', async () => {
@@ -1113,6 +1127,26 @@ describe('saved daily study', () => {
       answerTyped: true,
     });
     expect(JSON.stringify(fetcher.mock.calls)).not.toContain('private recall draft');
+  });
+
+  it('keeps a rating that Cloudflare refused, and saves it once on the retry', async () => {
+    const inputs: RatingRequest[] = [];
+    api(ready, async (input) => {
+      inputs.push(input);
+      if (inputs.length === 1) return cloudflareRefusal();
+      return jsonResponse(200, { cardId: '23', requestId: input.requestId, scheduleVersion: 1 });
+    });
+    renderApp('/review/set-1/start');
+    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'We couldn’t confirm your rating. Retry to check and save it safely.',
+    );
+    expect(screen.getByRole('progressbar').getAttribute('value')).toBe('0');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry rating' }));
+    expect(await screen.findByText('1 card reviewed')).toBeDefined();
+    expect(inputs).toHaveLength(2);
+    expect(inputs[1]).toEqual(inputs[0]);
   });
 
   it('records seeing the answer first only as a miss and never rates on reveal', async () => {

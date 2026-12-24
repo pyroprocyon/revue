@@ -3,11 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createdAccountState } from '../../../shared/navigation/routeState';
 import { toast } from '../../../shared/ui/toast';
 import { EMAIL, limit, lost, refuse, serve } from '../../../test/emailServer';
+import { NETWORK_DAY_LIMIT } from '../../../test/networkLimits';
 import { jsonResponse, renderApp } from '../../../test/renderApp';
 
 const password = crypto.randomUUID();
 const ana = 'ana@example.com';
 const newAna = 'ana26@example.com';
+const DAY_LIMIT_TEXT =
+  'Too many codes were sent from your network today. Try another connection, such as mobile data or Wi-Fi, or come back after 8:00\u00a0AM tomorrow.';
 const PAGE = '/signup-email?returnTo=%2Faccount';
 
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
@@ -251,6 +254,30 @@ describe('when no code can be sent', () => {
       expect(screen.getByText('After 8:00 AM tomorrow, add your email in You, then Account.')).toBeDefined();
     },
   );
+
+  it('stays after the network’s daily limit, so the learner can switch connections or skip', async () => {
+    vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
+    const server = serve({}, { propose: limit(NETWORK_DAY_LIMIT, 18 * 3600) });
+    const app = renderApp(PAGE);
+    await sendCode();
+    expect((await screen.findByRole('alert')).textContent).toBe(DAY_LIMIT_TEXT);
+    await expectAt(app, PAGE);
+    await press('Send code');
+    expect(server.sent('propose')).toHaveLength(2);
+    await press('Skip');
+    await expectAt(app, '/account');
+  });
+
+  it('keeps the network’s words on the code page when the same address is entered again', async () => {
+    vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
+    serve({ waiting: ana }, { propose: limit(NETWORK_DAY_LIMIT, 18 * 3600) });
+    renderApp(PAGE);
+    await heading('Enter the code');
+    await press('Edit email');
+    await sendCode();
+    await heading('Enter the code');
+    expect(screen.getByRole('alert').textContent).toBe(DAY_LIMIT_TEXT);
+  });
 
   it('stays while an earlier address still has a code that works', async () => {
     vi.setSystemTime(new Date(2026, 11, 23, 14, 0));

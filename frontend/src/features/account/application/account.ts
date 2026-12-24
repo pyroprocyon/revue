@@ -23,8 +23,21 @@ export class AccountDeletionPendingError extends Error {
   }
 }
 
+/** Too many requests came from the learner's network. Another connection works at once, so the wait is optional. */
+export type NetworkLimit = {
+  outcome: 'network-busy' | 'network-day-limit';
+  retryDeadline: AccountRetryDeadline | null;
+};
+
+export function isNetworkLimit(result: { outcome: string }): result is NetworkLimit {
+  return result.outcome === 'network-busy' || result.outcome === 'network-day-limit';
+}
+
 export class AccountRateLimitedError extends Error {
-  constructor(readonly retryDeadline: AccountRetryDeadline | null) {
+  constructor(
+    readonly retryDeadline: AccountRetryDeadline | null,
+    readonly networkLimit: NetworkLimit | null = null,
+  ) {
     super('Please wait a moment and try again.');
   }
 }
@@ -51,13 +64,16 @@ export type CodeLimit = { outcome: 'code-pause' | 'no-more-codes'; retryDeadline
 
 export type CodeNotSent = CodeLimit | { outcome: 'email-off' };
 
+export type SendLimit = CodeLimit | NetworkLimit;
+
 export type EmailProposalResult =
   | { outcome: 'sent' | 'password-required' }
   | { outcome: 'address-refused'; reason: string }
   | CodeNotSent
+  | NetworkLimit
   | PasswordRequestRefusal;
 
-export type CodeResendResult = { outcome: 'sent' | 'code-ended' } | CodeNotSent | SessionRefusal;
+export type CodeResendResult = { outcome: 'sent' | 'code-ended' } | CodeNotSent | NetworkLimit | SessionRefusal;
 
 export type EmailConfirmResult =
   | { outcome: 'confirmed'; email: RecoveryEmail }
@@ -71,6 +87,7 @@ export type EmailRemovalResult = { outcome: 'removed' } | PasswordRequestRefusal
 export type ResetRefusal =
   | { outcome: 'no-more-codes'; retryDeadline: AccountRetryDeadline }
   | { outcome: 'busy'; retryDeadline: AccountRetryDeadline | null }
+  | NetworkLimit
   | { outcome: 'email-off' | 'session-changed' | 'unconfirmed' };
 
 /** The server never says whether the account exists, or whether it sent a code. */

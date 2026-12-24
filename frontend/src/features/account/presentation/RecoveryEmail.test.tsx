@@ -1,11 +1,15 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EMAIL, limit, lost, refuse, serve, type Action, type Answer, type Email } from '../../../test/emailServer';
+import { cloudflareRefusal, NETWORK_DAY_LIMIT } from '../../../test/networkLimits';
 import { jsonResponse, renderApp } from '../../../test/renderApp';
 
 const password = crypto.randomUUID();
 const ana = 'ana@example.com';
 const newAna = 'ana26@example.com';
+const refusedForTheDay = limit(NETWORK_DAY_LIMIT, 18 * 3600);
+const DAY_LIMIT_TEXT =
+  'Too many codes were sent from your network today. Try another connection, such as mobile data or Wi-Fi, or come back after 8:00\u00a0AM tomorrow.';
 
 const row = () => screen.getByText('Recovery email', { selector: 'h2 span' }).closest('button')!;
 const region = () => within(row().closest('section')!);
@@ -169,8 +173,51 @@ describe('adding a recovery email', () => {
     },
   );
 
-  it('counts down after too many wrong passwords, also for another address', async () => {
-    serve({}, { propose: limit(undefined, 45) });
+  it('sends the code from another connection after the network’s daily limit', async () => {
+    vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
+    const server = serve({}, { propose: refusedForTheDay });
+    renderApp('/account');
+    await openRow('Not added');
+    await sendCode(ana);
+    await waitFor(async () => expect(await problem()).toBe(DAY_LIMIT_TEXT));
+    expect(isUnavailable('Send code')).toBe(false);
+    type('Email address', newAna);
+    expect(await problem()).toBe(DAY_LIMIT_TEXT);
+
+    delete server.answers.propose;
+    await press('Send code');
+    expect(field('8-digit code')).toBeDefined();
+    expect(server.sent('propose')).toHaveLength(2);
+  });
+
+  it('checks the address and the password again after the network’s daily limit', async () => {
+    const server = serve({}, { propose: refusedForTheDay });
+    renderApp('/account');
+    await openRow('Not added');
+    await sendCode(ana);
+    await sendCode('ana@');
+    expect(await problem()).toBe('Check the email address.');
+    expect(isUnavailable('Send code')).toBe(false);
+    server.answers.propose = refuse(400, '/problems/wrong-password');
+    await sendCode(ana);
+    expect(await problem()).toBe('That password isn’t right.');
+    expect(isUnavailable('Send code')).toBe(false);
+  });
+
+  it('says when the network’s daily limit is over', async () => {
+    serve({}, { propose: refusedForTheDay });
+    renderApp('/account');
+    await openRow('Not added');
+    await sendCode(ana);
+    await passTime(18 * 3_600_000 + 1_000);
+    expect(await problem()).toBe('You can try again now.');
+  });
+
+  it.each([
+    ['too many wrong passwords', limit(undefined, 45)],
+    ['Cloudflare’s own refusal', () => cloudflareRefusal('45')],
+  ])('counts down after %s, also for another address', async (_, propose) => {
+    serve({}, { propose });
     renderApp('/account');
     await openRow('Not added');
     await sendCode(ana);
@@ -396,6 +443,47 @@ describe('entering the code', () => {
     expect(document.activeElement).toBe(button('Send code'));
   });
 
+  it('sends a new code from another connection when the network’s daily limit refused one', async () => {
+    vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
+    const server = serve({ waiting: ana }, { confirm: refuse(400, '/problems/code-ended'), resend: refusedForTheDay });
+    renderApp('/account');
+    await openRow('Enter code');
+    await enterCode();
+    await press('Send code');
+    expect(await problem()).toBe(DAY_LIMIT_TEXT);
+    expect(isUnavailable('Send code')).toBe(false);
+
+    delete server.answers.resend;
+    await press('Send code');
+    expect(region().queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toBe(field('8-digit code'));
+  });
+
+  it('keeps the network’s words when the same address is entered again', async () => {
+    vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
+    serve({ waiting: ana }, { propose: refusedForTheDay });
+    renderApp('/account');
+    await openRow('Enter code');
+    await press('Edit email');
+    await sendCode(ana);
+    expect(await region().findByLabelText('8-digit code')).toBeDefined();
+    expect(await problem()).toBe(DAY_LIMIT_TEXT);
+    expect(isUnavailable('Send a new code')).toBe(false);
+  });
+
+  it('offers a new code, not the field of an ended one, when the network’s daily limit refuses the same address', async () => {
+    vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
+    serve({ waiting: ana }, { confirm: refuse(400, '/problems/code-ended'), propose: refusedForTheDay });
+    renderApp('/account');
+    await openRow('Enter code');
+    await enterCode();
+    await press('Edit email');
+    await sendCode(ana);
+    await waitFor(() => expect(document.activeElement).toBe(button('Send code')));
+    expect(await problem()).toBe(DAY_LIMIT_TEXT);
+    expect(region().queryByLabelText('8-digit code')).toBeNull();
+  });
+
   it('asks for a different address when another account uses this one', async () => {
     serve({ waiting: ana }, { confirm: refuse(409, '/problems/email-in-use') });
     renderApp('/account');
@@ -460,6 +548,20 @@ describe('entering the code', () => {
     expect(await problem()).toBe('We can’t send another code until 8:00\u00a0AM tomorrow. The newest one still works.');
     expect(region().queryByText('No email? Check spam.')).toBeNull();
     expect(document.activeElement).toBe(field('8-digit code'));
+    await enterCode();
+    expect(await screen.findByText('Recovery email added')).toBeDefined();
+  });
+
+  it('keeps both buttons working after the network’s daily limit', async () => {
+    vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
+    serve({ waiting: ana }, { resend: refusedForTheDay });
+    renderApp('/account');
+    await openRow('Enter code');
+    await press('Send a new code');
+    expect(await problem()).toBe(DAY_LIMIT_TEXT);
+    expect(isUnavailable('Send a new code')).toBe(false);
+    await passTime(18 * 3_600_000 + 1_000);
+    expect(await problem()).toBe('You can try again now.');
     await enterCode();
     expect(await screen.findByText('Recovery email added')).toBeDefined();
   });

@@ -7,7 +7,7 @@ import { InlineConfirmationActions } from '../../../shared/ui/InlineConfirmation
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
-import type { CodeLimit, RecoveryEmail } from '../application/account';
+import type { RecoveryEmail, SendLimit } from '../application/account';
 import { useAccountGateway } from './AccountProvider';
 import { EmailAddressInput } from './EmailAddressInput';
 import { ForgottenPassword } from './passwordProblems';
@@ -28,7 +28,7 @@ type RecoveryEmailAddressFormProps = {
   onBusyChange: (busy: boolean) => void;
   onBack: () => void;
   onSent: (address: string) => void;
-  onAlreadyWaiting: (address: string, limit: CodeLimit | null) => void;
+  onAlreadyWaiting: (address: string, limit: SendLimit | null) => void;
 };
 
 export function RecoveryEmailAddressForm({

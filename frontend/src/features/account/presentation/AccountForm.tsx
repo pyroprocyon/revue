@@ -14,6 +14,7 @@ import {
 } from '../application/account';
 import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 import { useAccountGateway } from './AccountProvider';
+import { NetworkLimitText } from './NetworkLimitText';
 import { PasswordInput } from './PasswordInput';
 import { forgetResetCodeRequest } from './resetCodeRequest';
 import { hasUnconfirmedPasswordChange, noteUnconfirmedPasswordChange } from './unconfirmedPasswordChange';
@@ -50,6 +51,25 @@ function submitButtonLabel(
 function retryMessage(register: boolean, waiting: boolean) {
   const action = register ? 'Signup' : 'Sign-in';
   return waiting ? `${action} is busy. Your entries are still here.` : `${action} was busy. You can try again now.`;
+}
+
+function networkLimitReason(register: boolean, isDayLimit: boolean) {
+  if (isDayLimit) return 'Many accounts were made from your network today.';
+  return register ? 'Too many tries from your network.' : 'Too many wrong tries from your network.';
+}
+
+type RetryTextProps = { error: AccountRateLimitedError; register: boolean; waitLabel: string | undefined };
+
+function RetryText({ error: { networkLimit }, register, waitLabel }: Readonly<RetryTextProps>) {
+  const waiting = waitLabel !== undefined;
+  if (!networkLimit) return retryMessage(register, waiting);
+  const isDayLimit = networkLimit.outcome === 'network-day-limit';
+  return (
+    <>
+      <NetworkLimitText limit={networkLimit} waitLabel={waitLabel} reason={networkLimitReason(register, isDayLimit)} />
+      {!(isDayLimit && waiting) && ' Your entries are still here.'}
+    </>
+  );
 }
 
 function unconfirmedSubmit(register: boolean) {
@@ -99,21 +119,28 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
   const [error, setError] = useState<string | AccountRateLimitedError>('');
   const { waitLabel, startWait } = useRetryWait();
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (error) errorRef.current?.focus();
+    if (!error) return;
+    // The page scrolls smoothly, and the scroll that focus() can start would cancel an unfinished one.
+    submitRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    errorRef.current?.focus();
   }, [error]);
 
   const rateLimited = error instanceof AccountRateLimitedError;
+  const networkLimit = rateLimited ? error.networkLimit : null;
+  const requiredWait = networkLimit ? undefined : waitLabel;
   const idleAction = register ? 'Create account' : 'Sign in';
   const readyAction = rateLimited ? 'Try again' : idleAction;
-  const actionLabel = submitButtonLabel(readyAction, { busy, checking, waitLabel });
-  const submitDisabled = busy || checking || waitLabel !== undefined;
+  const actionLabel = submitButtonLabel(readyAction, { busy, checking, waitLabel: requiredWait });
+  const submitDisabled = busy || checking || requiredWait !== undefined;
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitDisabled) return;
     setBusy(true);
     setError('');
+    startWait(null);
     try {
       const profile = register
         ? await gateway.register({ username, password })
@@ -156,7 +183,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
   const passwordId = register ? 'new-password' : 'current-password';
   const warning = error && (
     <ProblemMessage id="account-error" ref={errorRef} tabIndex={-1} className="rounded-inset focus-visible:focus-ring">
-      {rateLimited ? retryMessage(register, waitLabel !== undefined) : error}
+      {rateLimited ? <RetryText error={error} register={register} waitLabel={waitLabel} /> : error}
     </ProblemMessage>
   );
 
@@ -212,7 +239,7 @@ export function AccountForm({ register = false }: Readonly<{ register?: boolean 
           )}
         </FieldLayout>
         {warning}
-        <button className={`${indigoGlassButton} w-full`} type="submit" disabled={submitDisabled}>
+        <button ref={submitRef} className={`${indigoGlassButton} w-full`} type="submit" disabled={submitDisabled}>
           {actionLabel}
         </button>
       </form>

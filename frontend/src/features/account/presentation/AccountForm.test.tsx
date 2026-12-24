@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cloudflareRefusal, NETWORK_BUSY, NETWORK_DAY_LIMIT, seenText, spokenText } from '../../../test/networkLimits';
 import type { AccountGateway } from '../application/account';
 import { httpAccount } from '../infrastructure/httpAccount';
 import { AccountProvider } from './AccountProvider';
@@ -317,5 +318,110 @@ describe('pilot account forms', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await screen.findByText('Today ready');
     expect(gateway.signIn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a form refused because of its network', () => {
+  const MINUTE_S = 60;
+  const HOUR_S = 3600;
+  const TRY_ANOTHER = 'try another connection, such as mobile data or Wi-Fi';
+
+  function refusedByNetwork(type: string, seconds: number) {
+    return Response.json({ type }, { status: 429, headers: { 'Retry-After': String(seconds) } });
+  }
+
+  async function submitTo(register: boolean, ...answers: Response[]) {
+    vi.useFakeTimers({ now: new Date(2026, 11, 23, 14, 0) });
+    const gateway = setup(register);
+    const token = () => Response.json({ token: 'form-token', headerName: 'X-XSRF-TOKEN' });
+    vi.stubGlobal('fetch', async (path: string) => (path === '/api/v1/auth/csrf' ? token() : answers.shift()));
+    vi.mocked(gateway.register).mockImplementation(httpAccount.register);
+    vi.mocked(gateway.signIn).mockImplementation(httpAccount.signIn);
+    const nameLabel = register ? 'Username' : 'Username or email';
+    fireEvent.change(screen.getByLabelText(nameLabel), { target: { value: 'student' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: testPassword } });
+    await press(register ? 'Create account' : 'Sign in');
+  }
+
+  async function press(name: string) {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name }));
+    });
+  }
+
+  const alert = () => screen.getByRole('alert');
+  const typedPassword = () => screen.getByLabelText<HTMLInputElement>('Password').value;
+
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    [
+      'sign-in',
+      false,
+      refusedByNetwork(NETWORK_BUSY, 8 * MINUTE_S),
+      `Too many wrong tries from your network. Wait 8\u00a0minutes, or ${TRY_ANOTHER}. Your entries are still here.`,
+      `Too many wrong tries from your network. Wait a few minutes, or ${TRY_ANOTHER}. Your entries are still here.`,
+    ],
+    [
+      'signup, for ten minutes',
+      true,
+      refusedByNetwork(NETWORK_BUSY, 8 * MINUTE_S),
+      `Too many tries from your network. Wait 8\u00a0minutes, or ${TRY_ANOTHER}. Your entries are still here.`,
+      `Too many tries from your network. Wait a few minutes, or ${TRY_ANOTHER}. Your entries are still here.`,
+    ],
+    [
+      'signup, for the day',
+      true,
+      refusedByNetwork(NETWORK_DAY_LIMIT, 18 * HOUR_S),
+      'Many accounts were made from your network today. Try another connection, such as mobile data or Wi-Fi, or come back after 8:00\u00a0AM tomorrow.',
+      'Many accounts were made from your network today. Try another connection, such as mobile data or Wi-Fi, or come back after 8:00\u00a0AM tomorrow.',
+    ],
+  ])('says how to go on after %s', async (_, register, answer, seen, spoken) => {
+    await submitTo(register, answer);
+    expect(seenText(alert())).toBe(seen);
+    expect(spokenText(alert())).toBe(spoken);
+    expect(document.activeElement).toBe(alert());
+    expect(typedPassword()).toBe(testPassword);
+
+    await act(() => vi.advanceTimersByTimeAsync(18 * HOUR_S * 1000));
+    expect(alert().textContent).toBe('You can try again now. Your entries are still here.');
+    expect(screen.getByRole('button', { name: 'Try again' })).toHaveProperty('disabled', false);
+  });
+
+  it('signs in at once from another connection', async () => {
+    await submitTo(false, refusedByNetwork(NETWORK_BUSY, 8 * MINUTE_S), Response.json({ username: 'student' }));
+    await press('Try again');
+    expect(screen.getByText('Today ready')).toBeTruthy();
+  });
+
+  it('lets a learner retry after another connection answers that the password is wrong', async () => {
+    const wrongPassword = Response.json({ detail: 'Username, email or password is incorrect' }, { status: 401 });
+    const refused = refusedByNetwork(NETWORK_BUSY, 8 * MINUTE_S);
+    await submitTo(false, refused, wrongPassword, Response.json({ username: 'student' }));
+    await press('Try again');
+    expect(alert().textContent).toBe('Username, email or password is incorrect');
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: testPassword } });
+    await press('Sign in');
+    expect(screen.getByText('Today ready')).toBeTruthy();
+  });
+
+  it('waits when another connection reaches a busy server', async () => {
+    const busy = new Response(null, { status: 429, headers: { 'Retry-After': '5' } });
+    await submitTo(false, refusedByNetwork(NETWORK_BUSY, 8 * MINUTE_S), busy);
+    await press('Try again');
+    expect(alert().textContent).toBe('Sign-in is busy. Your entries are still here.');
+    expect(screen.getByRole('button', { name: 'Try again in 5\u00a0seconds' })).toHaveProperty('disabled', true);
+  });
+
+  it.each([
+    [false, 'Sign-in is busy. Your entries are still here.'],
+    [true, 'Signup is busy. Your entries are still here.'],
+  ])('waits out Cloudflare’s own refusal, with signup %s', async (register, message) => {
+    await submitTo(register, cloudflareRefusal('10'));
+    expect(alert().textContent).toBe(message);
+    expect(screen.getByRole('button', { name: 'Try again in 10\u00a0seconds' })).toHaveProperty('disabled', true);
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(screen.getByRole('button', { name: 'Try again' })).toHaveProperty('disabled', false);
+    expect(typedPassword()).toBe(testPassword);
   });
 });
