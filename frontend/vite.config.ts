@@ -150,6 +150,7 @@ export default defineConfig(({ command, mode }) => {
       environment: 'jsdom',
       exclude: [...configDefaults.exclude, 'e2e/**'],
       setupFiles: ['./src/test/setup.ts'],
+      reporters: [...configDefaults.reporters, ['junit', { outputFile: 'node_modules/.vitest/junit.xml' }]],
       // Vitest turns a CSS import into an empty string unless it matches here, even one that asks for ?raw.
       css: { include: [/\.css\?raw$/] },
       // Tests run beside the backend suite on CI and beside browser tests and scanners in the local gate. On

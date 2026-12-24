@@ -1,14 +1,18 @@
 import fcntl
 import importlib.util
 import io
+import os
 from pathlib import Path
 import signal
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
+import gate_failures
 import heavy_check
+from test_gate_failures import PLAYWRIGHT_REPORT, isolate_failure_record
 from test_heavy_check import isolate_heavy_check_turn
 
 spec = importlib.util.spec_from_file_location(
@@ -17,6 +21,8 @@ local = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(local)
 
 STOPPED = -signal.SIGTERM
+BROWSER_REPORT = gate_failures.JUNIT_REPORTS["browser"]
+BACKEND_REPORT = gate_failures.JUNIT_REPORTS["backend"].replace("*", "SignupTests")
 
 
 class MakeEntryPointTests(unittest.TestCase):
@@ -101,7 +107,8 @@ class ToolingTestSelectionTests(unittest.TestCase):
     def test_tooling_tests_run_only_when_their_inputs_change_or_the_changes_are_unknown(self):
         cases = ((None, True), (set(), False), ({"frontend/src/App.tsx", "backend/pom.xml"}, False),
                  ({"frontend/scripts/generate-launcher-icons.mjs"}, False), ({"scripts/run-e2e.py"}, True),
-                 ({"frontend/e2e/fixtures.ts"}, True), ({"backend/config/release/com/revue/tools/Verify.java"}, True),
+                 ({"frontend/e2e/fixtures.ts"}, True), ({"frontend/vite.config.ts"}, True),
+                 ({"backend/config/release/com/revue/tools/Verify.java"}, True),
                  ({".github/workflows/ci.yml"}, True), ({"Makefile"}, True), ({"frontend/package-lock.json"}, True))
         for paths, expected in cases:
             with self.subTest(paths=paths), patch("sys.stdout", new=io.StringIO()):
@@ -126,6 +133,7 @@ class AnalysisTests(unittest.TestCase):
         self.patch(analysis, "REPORTS", new=self.reports)
         self.patch(analysis, "LOCK", new=self.reports / "sonar-analysis.lock")
         isolate_heavy_check_turn(self)
+        self.failure_record = isolate_failure_record(self)
         self.patch(local, "GATE_LOCK", new=heavy_check.GATE_LOCK)
         self.patch(subprocess, "Popen", side_effect=start)
         self.start_server = self.patch(analysis, "start_server")
@@ -315,6 +323,91 @@ class AnalysisTests(unittest.TestCase):
             self.assertEqual(self.process(command).returncode, STOPPED)
         self.ide_check.assert_not_called()
         self.assert_server_removed()
+
+    def use_checkout_with_a_failed_report(self):
+        checkout = Path(tempfile.mkdtemp(dir=self.reports))
+        for report in (BROWSER_REPORT, BACKEND_REPORT):
+            (checkout / report).parent.mkdir(parents=True)
+        (checkout / "failed.xml").write_text(PLAYWRIGHT_REPORT)
+        self.set_written(checkout / "failed.xml", seconds_from_now=60)
+        self.patch(local, "ROOT", new=checkout)
+        self.patch(gate_failures, "git", return_value="feature/aces")
+        return checkout
+
+    def set_written(self, file, *, seconds_from_now):
+        written = time.time() + seconds_from_now
+        os.utime(file, (written, written))
+
+    def report_a_failure(self, report):
+        return f"cp -p '{local.ROOT}/failed.xml' '{local.ROOT}/{report}'; exit 1"
+
+    def report_a_failure_once_stopped(self, report):
+        return f"trap \"{self.report_a_failure(report)}\" TERM; touch '{local.ROOT}/running'; sleep 60 & wait"
+
+    def fail_once(self, file):
+        return "sh", "-c", f"while [ ! -e '{local.ROOT}/{file}' ]; do sleep 0.05; done; exit 1"
+
+    def stop_gate(self, error=subprocess.CalledProcessError):
+        with patch("sys.stdout", new_callable=io.StringIO), self.assertRaises(error) as stopped:
+            local.main()
+        self.assert_server_removed()
+        return stopped.exception
+
+    def test_a_failed_test_is_shown_with_the_error_and_recorded_even_when_the_record_is_damaged(self):
+        self.use_checkout_with_a_failed_report()
+        browser = ("sh", "-c", self.report_a_failure(BROWSER_REPORT))
+        self.use(checks=("sleep", "60"), browser=browser)
+        self.failure_record.parent.mkdir()
+        self.failure_record.write_text("damaged")
+        error = self.stop_gate()
+        self.assertEqual(error.cmd, browser)
+        self.assertIn("navigation.spec.ts › phone navigation › opens every tab", error.__notes__[0])
+        self.assertIn('"branch": "feature/aces"', self.failure_record.read_text())
+
+    def test_a_browser_test_that_fails_because_another_step_stopped_the_gate_is_not_recorded(self):
+        checkout = self.use_checkout_with_a_failed_report()
+        self.use(browser=("sh", "-c", self.report_a_failure_once_stopped(BROWSER_REPORT)),
+                 checks=self.fail_once("running"))
+        self.stop_gate()
+        self.assertTrue((checkout / BROWSER_REPORT).exists())
+        self.assertFalse(self.failure_record.exists())
+
+    def test_a_backend_test_that_fails_because_another_step_stopped_the_gate_is_not_recorded(self):
+        checkout = self.use_checkout_with_a_failed_report()
+        self.use(checks=("sh", "-c", self.report_a_failure_once_stopped(BACKEND_REPORT)),
+                 browser=self.fail_once("running"))
+        self.stop_gate()
+        self.assertTrue((checkout / BACKEND_REPORT).exists())
+        self.assertFalse(self.failure_record.exists())
+
+    def test_a_report_left_by_an_earlier_run_is_not_recorded(self):
+        checkout = self.use_checkout_with_a_failed_report()
+        left_over = (checkout / "failed.xml").rename(checkout / BROWSER_REPORT)
+        self.set_written(left_over, seconds_from_now=-60)
+        self.use(browser=("false",))
+        self.stop_gate()
+        self.assertFalse(self.failure_record.exists())
+
+    def test_a_browser_test_that_failed_before_the_analysis_did_is_recorded(self):
+        checkout = self.use_checkout_with_a_failed_report()
+
+        def fail_after_the_browser_tests(container):
+            (checkout / "analyzing").touch()
+            self.process(browser).wait(timeout=30)
+            raise RuntimeError("SonarQube analysis or quality gate failed")
+
+        browser = ("sh", "-c", f"while [ ! -e '{checkout}/analyzing' ]; do sleep 0.05; done; "
+                               + self.report_a_failure(BROWSER_REPORT))
+        self.use(browser=browser)
+        self.analyze.side_effect = fail_after_the_browser_tests
+        self.stop_gate(RuntimeError)
+        self.assertTrue(self.failure_record.exists())
+
+    def test_a_passing_gate_records_nothing(self):
+        checkout = self.use_checkout_with_a_failed_report()
+        (checkout / "failed.xml").rename(checkout / BROWSER_REPORT)
+        local.main()
+        self.assertFalse(self.failure_record.exists())
 
     def test_passing_gate_checks_the_ide_scan_after_both_analyses_under_the_lock(self):
         lock_held = []
