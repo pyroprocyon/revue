@@ -625,6 +625,15 @@ test.describe('Keepers by deck', () => {
       expect(await wordsOnTwoLines(cards.locator('.font-medium')), `deck names at ${viewport.width} px`).toEqual([]);
     }
 
+    await page.setViewportSize({ width: 390, height: 763 });
+    await page.evaluate(() => void (document.documentElement.style.fontSize = '150%'));
+    await expectSheetToSettle(sheet);
+    const pastTheirEdge = await cards.evaluateAll(
+      (rows) => rows.filter((row) => row.scrollWidth > row.clientWidth).length,
+    );
+    expect(pastTheirEdge, 'rows of the full list with counts past their edge').toBe(0);
+    await page.evaluate(() => void (document.documentElement.style.fontSize = ''));
+
     await decks.getByRole('button', { name: 'Show fewer' }).tap();
     await page.setViewportSize({ width: 744, height: 1089 });
     await expectSheetToSettle(sheet);
