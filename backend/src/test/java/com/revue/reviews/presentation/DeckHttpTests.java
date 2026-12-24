@@ -1880,6 +1880,79 @@ class DeckHttpTests {
     }
 
     @Test
+    void deletionsStopAtTheDailyLimitWhileUndoAndRetriesStillWork(CapturedOutput output) throws Exception {
+        var owner = new Browser();
+        final var kept = owner.createDeck("Kept");
+        final var keptCard = body(owner.send(post(kept + "/cards"), card("Kept", "Card"))).get("id").asString();
+        var deck = owner.createDeck("Delete and undo");
+        jdbc.update("""
+            insert into cards(deck_id, position, question, answer, created_at, updated_at)
+            select ?, number, 'Question', 'Answer', now(), now() from generate_series(1, ?) number
+            """, deckId(deck), DeckService.MAX_CARDS_PER_LEARNER - 1);
+        var selection = Map.of(
+            "cards",
+            jdbc.query(
+                "select id from cards where deck_id = ?",
+                (row, _) -> Map.of("id", row.getString("id"), "contentVersion", 1),
+                deckId(deck)));
+        var deletions = deck + "/cards/deletions";
+        var firstRound = UUID.randomUUID();
+        assertThat(owner.deleteAs(firstRound, deletions, selection)).isEqualTo(200);
+        assertThat(owner.send(post(deletions + "/" + firstRound + "/undo")).getResponse().getStatus()).isEqualTo(200);
+        var secondRound = UUID.randomUUID();
+        assertThat(owner.deleteAs(secondRound, deletions, selection)).isEqualTo(200);
+        now.updateAndGet(time -> time.plusSeconds(1));
+        for (String title : List.of("Second to last", "Last allowed")) {
+            assertThat(owner.send(delete(owner.createDeck(title))).getResponse().getStatus()).isEqualTo(204);
+        }
+
+        var target = Map.of("id", String.valueOf(deckId(kept)), "title", "Kept", "archived", false);
+        final var bulk = Map.of("action", "DELETE", "decks", List.of(target));
+        final var cardTarget = Map.of("cards", List.of(Map.of("id", keptCard, "contentVersion", 1)));
+        final var deckRequest = UUID.randomUUID();
+        for (var refused : List.of(
+            owner.send(delete(kept)),
+            owner.send(post("/api/v1/decks/bulk"), bulk),
+            owner.send(post("/api/v1/decks/deletions").header("Idempotency-Key", deckRequest), bulk),
+            owner.send(delete("/api/v1/cards/" + keptCard)),
+            owner.send(post(kept + "/cards/bulk-delete"), cardTarget))) {
+            assertThat(refused.getResponse().getStatus()).isEqualTo(503);
+            assertThat(body(refused).get("reason").asString()).isEqualTo("DELETION_UNAVAILABLE");
+        }
+        var refusals = StructuredEvents.named(output, "account.limit_reached");
+        assertThat(refusals).hasSize(5);
+        assertThat(refusals.getFirst().at("/event/action").asString()).isEqualTo("deck.delete");
+        assertThat(refusals.getLast().at("/event/action").asString()).isEqualTo("card.delete");
+        assertThat(refusals.getLast().at("/limit/name").asString()).isEqualTo("deletions");
+        assertThat(refusals.getLast().at("/limit/used").asInt()).isEqualTo(DeckService.MAX_DELETIONS_PER_DAY);
+
+        assertThat(owner.deleteAs(secondRound, deletions, selection)).isEqualTo(200);
+        assertThat(owner.send(post(deletions + "/" + secondRound + "/undo")).getResponse().getStatus()).isEqualTo(200);
+        now.updateAndGet(time -> time.plus(RECOVERY_WINDOW).minusSeconds(2));
+        assertThat(owner.deleteAs(deckRequest, "/api/v1/decks/deletions", bulk)).isEqualTo(503);
+        now.updateAndGet(time -> time.plusSeconds(1));
+        assertThat(owner.deleteAs(deckRequest, "/api/v1/decks/deletions", bulk)).isEqualTo(200);
+    }
+
+    @Test
+    void deletedCardsInsideDeletedDecksStillCountTowardTheDailyLimit() throws Exception {
+        var owner = new Browser();
+        var deck = owner.createDeck("Emptied, then deleted");
+        jdbc.update("""
+            insert into card_deletions(deck_id, request_id, card_ids, request_hash, deleted_at, undo_until, restored_at)
+            select ?, gen_random_uuid(), array(select generate_series(1, 5000)::bigint), sha256('x'), ?, ?, ?
+            from generate_series(1, 2)
+            """, deckId(deck), at(now.get()), at(now.get().plus(RECOVERY_WINDOW)), at(now.get()));
+        jdbc.update(
+            "update card_deletions set card_ids = card_ids[2:] where request_id = (select request_id "
+                + "from card_deletions where deck_id = ? limit 1)",
+            deckId(deck));
+        assertThat(owner.send(delete(deck)).getResponse().getStatus()).isEqualTo(204);
+        var next = owner.createDeck("Next");
+        assertThat(owner.send(delete(next)).getResponse().getStatus()).isEqualTo(503);
+    }
+
+    @Test
     void importsCheckEveryRowAndTheTwoHundredCardLimitBeforeSavingAny(CapturedOutput output) throws Exception {
         var owner = new Browser();
         String deckPath = owner.createDeck("Checked");
@@ -2107,6 +2180,10 @@ class DeckHttpTests {
         return json.readTree(result.getResponse().getContentAsString());
     }
 
+    private static java.time.OffsetDateTime at(Instant time) {
+        return time.atOffset(ZoneOffset.UTC);
+    }
+
     private static Map<String, String> longCard(int bytes) {
         return Map.of("question", "Q", "answer", "A", "explanation", "e".repeat(bytes - 2));
     }
@@ -2161,6 +2238,10 @@ class DeckHttpTests {
 
         MvcResult edit(String cardPath, int displayedVersion, Map<String, String> text) throws Exception {
             return send(patch(cardPath).header("X-Content-Version", displayedVersion), text);
+        }
+
+        int deleteAs(UUID requestId, String path, Map<String, ?> selection) throws Exception {
+            return send(post(path).header("Idempotency-Key", requestId), selection).getResponse().getStatus();
         }
 
         MvcResult rate(long cardId, int expectedVersion) throws Exception {
