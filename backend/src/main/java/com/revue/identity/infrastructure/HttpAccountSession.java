@@ -22,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticatedPrincipal;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
@@ -46,6 +47,8 @@ public class HttpAccountSession implements AccountSession {
     private final SecurityContextRepository repository;
     private final SessionAuthenticationStrategy strategy;
     private final CookieCsrfTokenRepository csrf;
+    private final StoredSessionLimit sessionLimit;
+    private final ExpiredSessionCleanup expiredSessions;
     private final Clock clock;
     private final int sessionTimeoutSeconds;
 
@@ -53,11 +56,15 @@ public class HttpAccountSession implements AccountSession {
         SecurityContextRepository repository,
         SessionAuthenticationStrategy strategy,
         CookieCsrfTokenRepository csrf,
+        StoredSessionLimit sessionLimit,
+        ExpiredSessionCleanup expiredSessions,
         Clock clock,
         @Value("${spring.session.timeout}") Duration sessionTimeout) {
         this.repository = repository;
         this.strategy = strategy;
         this.csrf = csrf;
+        this.sessionLimit = sessionLimit;
+        this.expiredSessions = expiredSessions;
         this.clock = clock;
         sessionTimeoutSeconds = Math.toIntExact(sessionTimeout.toSeconds());
     }
@@ -80,6 +87,7 @@ public class HttpAccountSession implements AccountSession {
             session.removeAttribute(SIGNUP_GRANT);
             session.removeAttribute(SIGNUP_PROOF);
             session.removeAttribute(DELETION_RECOVERY);
+            sessionLimit.endLeastRecentlyUsed(identity.accountId(), session.getId());
         }
     }
 
@@ -186,6 +194,7 @@ public class HttpAccountSession implements AccountSession {
                 EXPIRES_AT,
                 recovery.expiresAt()));
         request.setAttribute(AccountOperationLogFilter.DELETION_RECOVERY_ACCOUNT, recovery.accountId().toString());
+        expiredSessions.deleteAfterDeletionSignIn();
     }
 
     @Override
@@ -257,6 +266,14 @@ public class HttpAccountSession implements AccountSession {
         return Objects.requireNonNull(attributes.getResponse());
     }
 
-    private record Principal(UUID accountId, long version) implements Serializable {
+    /**
+     * Spring Session stores the name with each session. The account ID alone also finds the sessions from before a
+     * password change.
+     */
+    private record Principal(UUID accountId, long version) implements AuthenticatedPrincipal, Serializable {
+        @Override
+        public String getName() {
+            return accountId.toString();
+        }
     }
 }
