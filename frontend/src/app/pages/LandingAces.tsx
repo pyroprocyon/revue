@@ -17,11 +17,11 @@ const STUDY_STEPS: StudyStep[] = [
   },
 ];
 
-const SAMPLE_EXAM = 'Music Theory midterm';
+const SAMPLE_EXAM = 'Psychology midterm';
 const SAMPLE_TOPICS: SampleTopic[] = [
-  { name: 'Chords', aces: 16, cards: 32, plate: 'gold' },
-  { name: 'Rhythm', aces: 14, cards: 18, plate: 'diamond' },
-  { name: 'Scales', aces: 10, cards: 10, plate: 'rainbow' },
+  { name: 'Emotions', aces: 16, cards: 32, plate: 'gold' },
+  { name: 'Stress', aces: 14, cards: 18, plate: 'diamond' },
+  { name: 'Sleep', aces: 10, cards: 10, plate: 'rainbow' },
 ];
 const SAMPLE_ACES = SAMPLE_TOPICS.reduce((total, { aces }) => total + aces, 0);
 const SAMPLE_CARDS = SAMPLE_TOPICS.reduce((total, { cards }) => total + cards, 0);
@@ -33,7 +33,6 @@ export function LandingAces() {
         <ul className="landing-steps">
           {STUDY_STEPS.map(({ title, description, icon: Icon, plate }) => (
             <li key={title} data-plate={plate}>
-              <PlateHeart />
               <span aria-hidden="true" className="landing-step-icon">
                 <Icon size={24} />
               </span>
@@ -45,7 +44,6 @@ export function LandingAces() {
           ))}
         </ul>
         <div className="landing-goal" data-plate="rainbow">
-          <SpectrumHeart />
           <div className="landing-goal-heading">
             <h2>Walk into class holding Aces.</h2>
             <p>
@@ -99,26 +97,17 @@ function PlateHeart() {
   );
 }
 
-function SpectrumHeart() {
-  const id = useId();
-  return (
-    <svg aria-hidden="true" viewBox={HEART_VIEW_BOX} className="landing-goal-heart" fill={`url(#${id})`}>
-      <linearGradient id={id} x2="1" y2="1">
-        <SpectrumStops />
-      </linearGradient>
-      <path {...HEART_BACK_CARD} opacity=".72" />
-      <path {...HEART_FRONT_CARD} />
-    </svg>
-  );
-}
-
 function SpectrumLineHeart() {
   const id = useId();
   const line = { stroke: `url(#${id}-line)`, strokeWidth: 1.1, fill: `url(#${id}-line)`, fillOpacity: 0.3 };
   return (
     <svg aria-hidden="true" viewBox="3.6 6 28.8 23.8">
       <linearGradient id={`${id}-line`} gradientUnits="userSpaceOnUse" x1="5" y1="8" x2="30" y2="28">
-        <SpectrumStops />
+        <stop stopColor="var(--spectrum-cyan)" />
+        <stop offset=".3" stopColor="var(--spectrum-violet)" />
+        <stop offset=".55" stopColor="var(--spectrum-pink)" />
+        <stop offset=".78" stopColor="var(--spectrum-amber)" />
+        <stop offset="1" stopColor="var(--spectrum-green)" />
       </linearGradient>
       <mask id={`${id}-behind`} maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="40">
         <rect width="40" height="40" fill="var(--plate-ink)" />
@@ -129,17 +118,5 @@ function SpectrumLineHeart() {
       </g>
       <path {...HEART_FRONT_CARD} {...line} />
     </svg>
-  );
-}
-
-function SpectrumStops() {
-  return (
-    <>
-      <stop stopColor="var(--spectrum-cyan)" />
-      <stop offset=".3" stopColor="var(--spectrum-violet)" />
-      <stop offset=".55" stopColor="var(--spectrum-pink)" />
-      <stop offset=".78" stopColor="var(--spectrum-amber)" />
-      <stop offset="1" stopColor="var(--spectrum-green)" />
-    </>
   );
 }

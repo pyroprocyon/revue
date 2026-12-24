@@ -927,7 +927,6 @@
 
 .landing-steps,
 .landing-goal-heading > p,
-.landing-goal-heart,
 .landing-ace-note-card {
   display: none;
 }
@@ -1102,11 +1101,13 @@
 
 @media (width >= 40rem) {
   .landing-aces {
+    --goal-block-inset: .875rem;
+    --goal-inline-inset: 1.125rem;
     margin-top: .75rem;
 
     h2,
     .landing-step-title {
-      font-size: 1.125rem;
+      font-size: 1.0625rem;
       font-weight: 700;
       line-height: 1.2;
       letter-spacing: -.022em;
@@ -1117,21 +1118,33 @@
   .landing-aces-row {
     display: flex;
     flex-wrap: wrap;
-    gap: .75rem;
+    gap: 1.25rem;
     text-align: start;
   }
 
   .landing-steps {
     display: grid;
-    flex: 2 1 14rem;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+    flex: 0 1 15.5rem;
+    align-content: space-evenly;
     gap: .75rem;
     min-width: 0;
 
     > li {
       display: flex;
+      align-items: center;
+      gap: .75rem;
       min-width: 0;
     }
+  }
+
+  .landing-step-icon {
+    @apply landing-plate;
+    display: grid;
+    flex: none;
+    width: 3rem;
+    height: 3rem;
+    place-items: center;
+    border-radius: .875rem;
   }
 
   .landing-step-description,
@@ -1141,22 +1154,17 @@
     text-wrap: balance;
   }
 
-  .landing-step-icon {
-    flex: none;
-  }
-
   .landing-goal {
     --plate-glow: 22rem 9rem at 100% 0;
     @apply landing-plate;
     display: flex;
-    flex: 2.75 1 19.25rem;
+    flex: 1 1 19.25rem;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--goal-block-inset);
     min-width: 0;
-    padding: calc(var(--goal-block-inset, .75rem) - var(--plate-border)) calc(var(--goal-inline-inset, .75rem) - var(--plate-border));
+    padding: calc(var(--goal-block-inset) - var(--plate-border)) calc(var(--goal-inline-inset) - var(--plate-border));
     border-radius: 1.125rem;
-
-    > :not(.landing-goal-heart) {
-      position: relative;
-    }
   }
 
   .landing-goal-heading > p {
@@ -1168,7 +1176,12 @@
 
   .landing-topics {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
-    gap: .75rem;
+    gap: 1.25rem;
+    margin-top: 0;
+
+    > li {
+      justify-content: space-between;
+    }
 
     b {
       @apply text-label font-semibold;
@@ -1177,13 +1190,17 @@
     }
 
     strong {
-      font-size: var(--topic-count-size, 1.75rem);
+      font-size: 1.5rem;
     }
 
     .landing-plate-heart,
     .landing-topic-seal {
       display: none;
     }
+  }
+
+  .landing-topic-bar {
+    margin-block: .25rem .125rem;
   }
 
   .landing-ace-note {
@@ -1206,48 +1223,29 @@
   }
 }
 
-@media (40rem <= width < 76rem) {
-  .landing-steps > li {
-    @apply landing-plate;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: .5rem;
-    min-height: var(--step-height, 10.25rem);
-    padding: .75rem;
-    border-radius: 1.125rem;
-
-    > :not(.landing-plate-heart) {
-      position: relative;
-    }
-  }
-
+@media (40rem <= width < 64rem) {
   .landing-step-description {
     display: none;
   }
+}
 
-  .landing-goal {
-    flex-direction: column;
-    justify-content: space-between;
-    gap: .5rem;
+@media (40rem <= width < 41rem) {
+  .landing-aces {
+    --goal-inline-inset: .875rem;
   }
 
-  .landing-topics {
-    margin-top: 0;
+  .landing-aces-row {
+    gap: 1rem;
   }
 
-  .landing-goal-heart {
-    display: block;
-    position: absolute;
-    top: var(--goal-heart-top, 22%);
-    right: calc(var(--goal-heart-width, 7rem) * -.25);
-    width: var(--goal-heart-width, 7rem);
-    opacity: .34;
+  .landing-steps {
+    flex-basis: 15rem;
   }
 }
 
 @media (40rem <= width < 64rem) and ((height < 66rem) or ((width >= 48rem) and (height < 68.5rem))) and (orientation: portrait) {
   .landing-aces {
-    --step-height: 8.25rem;
+    --goal-block-inset: .625rem;
   }
 
   .landing-cards {
@@ -1257,7 +1255,6 @@
 
 @media (40rem <= width < 64rem) and (height < 60rem) and (orientation: portrait) {
   .landing-aces {
-    --step-height: 6.5rem;
     margin-top: 0;
   }
 
@@ -1286,74 +1283,52 @@
     margin-top: clamp(0rem, (100svh - 48rem) * .1, 1.5rem);
   }
 
+  .landing-aces-row {
+    padding-block: .25rem;
+  }
+
+  .landing-goal {
+    flex-flow: row wrap;
+    gap: .5rem 1.5rem;
+  }
+
+  .landing-goal-heading > p {
+    display: grid;
+  }
+
+  .landing-topics {
+    flex: 1 1 16rem;
+  }
+
   .landing-ace-note {
     margin-top: clamp(.25rem, (100svh - 42rem) * .04, .75rem);
   }
 }
 
 @media (64rem <= width < 76rem) {
-  .landing-steps {
-    flex: 2 1 20rem;
-  }
-
   .landing-goal {
     flex: 3.3 1 33rem;
+    align-items: center;
   }
 }
 
-@media (64rem <= width < 76rem) and (height >= 47rem) {
-  .landing-aces {
-    --step-height: 9.5rem;
-    --goal-block-inset: 1rem;
-    --goal-inline-inset: 1rem;
-    --topic-count-size: 1.9375rem;
-    --goal-heart-width: 9.5rem;
-    --goal-heart-top: 15%;
-
-    h2 {
-      font-size: 1.3125rem;
-    }
-  }
-
-  .landing-topics {
-    gap: 1.5rem;
+@media (64rem <= width < 76rem) and (orientation: portrait) {
+  .landing-steps {
+    flex-basis: 21.25rem;
   }
 }
 
-@media (64rem <= width < 76rem) and (height >= 56rem) {
+@media (width >= 76rem) or ((width >= 64rem) and (orientation: landscape)) {
+  .landing-steps {
+    flex: 2 1 20rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+    gap: 1.25rem;
+  }
+}
+
+@media (64rem <= width < 76rem) and (orientation: landscape) {
   .landing-step-description {
-    display: block;
-    min-height: 2.7em;
-  }
-}
-
-@media (64rem <= width < 76rem) and ((height >= 78rem) or ((height >= 60rem) and (orientation: landscape))) {
-  .landing-aces {
-    --step-height: 11.75rem;
-    --topic-count-size: 2.5rem;
-    --goal-heart-width: 11rem;
-    --goal-heart-top: 12%;
-
-    h2 {
-      font-size: 1.5rem;
-    }
-  }
-}
-
-@media (64rem <= width < 76rem) and (47rem <= height < 52rem) {
-  .landing-aces {
-    --step-height: 8.25rem;
-    --goal-block-inset: .75rem;
-    --topic-count-size: 1.75rem;
-    --goal-heart-width: 8.5rem;
-
-    h2 {
-      font-size: 1.25rem;
-    }
-  }
-
-  .landing-topic-bar {
-    margin-top: .25rem;
+    display: none;
   }
 }
 
@@ -1363,96 +1338,18 @@
   }
 }
 
-@media (64rem <= width < 76rem) and (height < 47rem) {
-  .landing-aces {
-    --step-height: 5.75rem;
-
-    h2 {
-      max-width: 9.5rem;
-    }
-  }
-
-  .landing-step-icon,
-  .landing-goal-heading > p > :last-child {
-    display: none;
-  }
-
-  .landing-steps > li {
-    justify-content: flex-end;
-  }
-
-  .landing-goal {
-    flex-direction: row;
-    gap: 1rem;
-  }
-
-  .landing-topics {
-    flex: 1;
-    align-items: end;
-  }
-}
-
 @media (width >= 76rem) {
-  .landing-aces {
-    --goal-block-inset: .875rem;
-    --goal-inline-inset: 1.125rem;
-
-    h2,
-    .landing-step-title {
-      font-size: 1.0625rem;
-    }
-  }
-
-  .landing-aces-row {
-    gap: 1.25rem;
-    padding-block: .25rem;
-  }
-
   .landing-steps {
-    flex: 2 1 27rem;
-    gap: 1.25rem;
+    flex-basis: 27rem;
 
     > li {
-      align-items: center;
       gap: 1rem;
     }
-
-    .landing-plate-heart {
-      display: none;
-    }
-  }
-
-  .landing-step-icon {
-    @apply landing-plate;
-    display: grid;
-    width: 3rem;
-    height: 3rem;
-    place-items: center;
-    border-radius: .875rem;
   }
 
   .landing-goal {
     flex: 2.5 1 34rem;
-    flex-wrap: wrap;
-    gap: .5rem 2rem;
-  }
-
-  .landing-goal-heading > p {
-    display: grid;
-  }
-
-  .landing-topics {
-    flex: 1 1 16rem;
-    gap: 1.25rem;
-    margin-top: 0;
-
-    > li {
-      justify-content: space-between;
-    }
-
-    strong {
-      font-size: 1.5rem;
-    }
+    column-gap: 2rem;
   }
 
   .landing-topic-bar {
@@ -1472,9 +1369,18 @@
   }
 }
 
+@media (64rem <= width < 76rem) and (height < 47rem) {
+  .landing-aces {
+    --goal-block-inset: .625rem;
+  }
+
+  .landing-aces-row {
+    padding-block: 0;
+  }
+}
+
 @media (width >= 64rem) and (height < 43rem) {
   .landing-aces {
-    --step-height: 4rem;
     --goal-block-inset: .5rem;
     margin-top: 0;
   }
@@ -1487,16 +1393,15 @@
     align-items: center;
   }
 
-  .landing-goal-heart,
-  .landing-plate-heart,
   .landing-step-description,
   .landing-goal-heading > p > :last-child {
     display: none;
   }
 
-  .landing-steps > li {
-    justify-content: center;
-    padding-block: .5rem;
+  .landing-step-icon {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: .75rem;
   }
 
   .landing-topics {
@@ -1520,22 +1425,8 @@
   }
 }
 
-@media (width >= 76rem) and (height < 43rem) {
-  .landing-steps > li {
-    justify-content: flex-start;
-    padding-block: 0;
-  }
-
-  .landing-step-icon {
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: .75rem;
-  }
-}
-
 @variant strong-contrast {
   .landing-plate-heart,
-  .landing-goal-heart,
   .landing-topic-seal > svg {
     display: none;
   }
