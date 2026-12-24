@@ -1,7 +1,9 @@
 package com.revue.identity.presentation;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.revue.identity.application.AccountService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -24,8 +26,21 @@ public class AccountController {
 
     /** Returns a CSRF token for the browser's next request and the learner it was issued for. */
     @GetMapping("/api/v1/auth/csrf")
-    public AccountService.FormToken csrf(@RequestParam(required = false) String scope) {
-        return accounts.csrf(!"invite".equals(scope));
+    public FormTokenResponse csrf(@RequestParam(required = false) String scope) {
+        var form = accounts.csrf(!"invite".equals(scope));
+        return new FormTokenResponse(form.token(), form.headerName(), form.username(), form.signupCheckKey());
+    }
+
+    /** The form token as the page reads it. While the signup check is off, the answer leaves its key out. */
+    public record FormTokenResponse(
+        String token,
+        String headerName,
+        @Nullable String username,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String signupCheckKey) {
+        @Override
+        public String toString() {
+            return "FormTokenResponse[redacted]";
+        }
     }
 
     /** Accepts the pilot code from the form body and grants this browser access to signup. */
@@ -46,10 +61,13 @@ public class AccountController {
             : ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     }
 
-    /** Creates a username account. */
+    /** Creates a username account. The page sends a token only while the signup check is on. */
     @PostMapping(path = "/api/v1/auth/register", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
-    public AccountService.Profile register(@RequestParam String username, @RequestParam String password) {
-        return accounts.register(username, password);
+    public AccountService.Profile register(
+        @RequestParam String username,
+        @RequestParam String password,
+        @RequestParam(required = false) @Nullable String signupCheckToken) {
+        return accounts.register(username, password, signupCheckToken);
     }
 
     /** Authenticates a learner and establishes the browser session. The username field also takes a verified email. */

@@ -6,6 +6,7 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   testIgnore: [
     ...(process.env.REVUE_STARTUP_AUDIT === '1' ? [] : ['**/startup-audit.spec.ts']),
+    ...(process.env.REVUE_CLOUDFLARE_CHECK === '1' ? [] : ['**/signup-check-cloudflare.spec.ts']),
     ...(process.env.REVUE_PAINT_AUDIT === '1' ? [] : ['**/paint-audit.spec.ts']),
   ],
   fullyParallel: false,

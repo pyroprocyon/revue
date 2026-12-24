@@ -47,6 +47,9 @@ public class AccountProblem extends RuntimeException {
         INVITE_INVALID,
         INVITE_REQUIRED,
         SIGNUP_CLOSED,
+        SIGNUP_CHECK_REFUSED,
+        SIGNUP_CHECK_EXPIRED,
+        SIGNUP_CHECK_UNAVAILABLE,
         AUTHENTICATION_BUSY,
         OVERLOADED
     }

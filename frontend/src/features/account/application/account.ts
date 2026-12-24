@@ -1,7 +1,8 @@
 import type { DailyNewCardLimit } from '../../../shared/product/studyRules';
+import type { SignupCheckBox, SignupCheckWidget } from './signupCheck';
 
 export type AccountProfile = { username: string };
-export type Signup = { username: string; password: string };
+export type Signup = { username: string; password: string; signupCheckToken?: string };
 export type NewPassword = { currentPassword: string; newPassword: string };
 export type PasswordReset = { name: string; code: string; newPassword: string };
 export type StudySettings = { dailyNewCardLimit: DailyNewCardLimit };
@@ -110,6 +111,9 @@ export interface AccountGateway {
   saveStudySettings: (settings: StudySettings) => Promise<StudySettings>;
   verifyInvite: (code: string, signal?: AbortSignal) => Promise<void>;
   hasSignupGrant: (signal?: AbortSignal) => Promise<boolean>;
+  /** The public key of Cloudflare's check, or null while the check is off. Asking again gets the server's newest answer. */
+  signupCheckKey: (askAgain: boolean) => Promise<string | null>;
+  startSignupCheck: (key: string, box: SignupCheckBox) => SignupCheckWidget;
   register: (input: Signup) => Promise<AccountProfile>;
   signIn: (usernameOrEmail: string, password: string) => Promise<AccountProfile>;
   signOut: () => Promise<void>;

@@ -203,10 +203,10 @@ class AccountOperationLogFilter extends OncePerRequestFilter {
         }
         if (request.getAttribute(AccountProblem.class.getName()) instanceof AccountProblem.Kind kind) {
             return switch (kind) {
-                case WRONG_PASSWORD, PASSWORD_REQUIRED, PASSWORD_NOT_ACCEPTED, SIGNUP_CLOSED, DELETION_PENDING,
-                    DELETION_RECOVERY_REQUIRED, DELETION_DEADLINE_PASSED, EMAIL_UNAVAILABLE, EMAIL_IN_USE,
-                    EMAIL_LIMIT_REACHED, TOO_MANY_CODES, CODE_NOT_ACCEPTED, CODE_ENDED ->
-                    kind.name().toLowerCase(Locale.ROOT);
+                case WRONG_PASSWORD, PASSWORD_REQUIRED, PASSWORD_NOT_ACCEPTED, SIGNUP_CLOSED, SIGNUP_CHECK_REFUSED,
+                    SIGNUP_CHECK_EXPIRED, SIGNUP_CHECK_UNAVAILABLE, DELETION_PENDING, DELETION_RECOVERY_REQUIRED,
+                    DELETION_DEADLINE_PASSED, EMAIL_UNAVAILABLE, EMAIL_IN_USE, EMAIL_LIMIT_REACHED, TOO_MANY_CODES,
+                    CODE_NOT_ACCEPTED, CODE_ENDED -> kind.name().toLowerCase(Locale.ROOT);
                 default -> reason(status);
             };
         }

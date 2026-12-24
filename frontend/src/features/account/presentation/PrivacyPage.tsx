@@ -1,6 +1,10 @@
 import { DisclosureChevron, disclosureRow, disclosureWithoutMarker } from '../../../shared/ui/Disclosure';
 import { TERMS_PATH } from '../../../shared/navigation/paths';
+import { textLink } from '../../../shared/ui/buttonStyles';
+import { NewTabNote } from '../../../shared/ui/NewTabNote';
 import { PolicyCrossLink, PolicyPageLayout, PolicySection } from './PolicyPageLayout';
+
+const CLOUDFLARE_NOTICE_URL = 'https://www.cloudflare.com/turnstile-privacy-policy/';
 
 export function PrivacyPage() {
   return (
@@ -44,6 +48,14 @@ export function PrivacyPage() {
             To stop fake signups and password guessing, we count tries from each internet connection, using a scrambled
             form of your IP address. The count ends within about a day and is never saved to your account. A refused try
             leaves a short scrambled code in our server logs for about a week.
+          </p>
+          <p>
+            On the Create account page, we may ask Cloudflare to check that you’re not a bot. Cloudflare gets your IP
+            address and details about your browser, and also uses them to improve its bot check.{' '}
+            <a href={CLOUDFLARE_NOTICE_URL} target="_blank" rel="noreferrer" className={textLink}>
+              Read Cloudflare’s notice
+              <NewTabNote />
+            </a>
           </p>
           <p>
             Our email service keeps a copy of each email we send you, with your address, in the United States for 30

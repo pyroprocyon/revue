@@ -32,6 +32,7 @@ import {
   type StudySettings,
 } from '../application/account';
 import { deadlineAfter } from '../application/retryDeadline';
+import { SignupCheckError } from '../application/signupCheck';
 import { DAILY_NEW_CARD_LIMITS } from '../../../shared/product/studyRules';
 import {
   csrfToken,
@@ -44,6 +45,7 @@ import {
   sameOriginRequest,
   sameOriginWrite,
 } from '../../../shared/http/sameOriginRequest';
+import { startTurnstile } from './turnstile';
 
 const SESSION_CHECK_FAILED = 'We could not check your session. Please try again.';
 const ACCOUNT_LOAD_FAILED = 'We could not load your account. Please try again.';
@@ -64,6 +66,12 @@ const REFUSED_AFTER_SIGN_IN_CHANGE: Record<string, string> = {
   [SIGN_IN_PATH]: 'Your sign-in changed in another tab. Try signing in again.',
   [SIGN_OUT_PATH]: 'Your sign-in changed in another tab. Try signing out again.',
 };
+
+const SIGNUP_CHECK_PROBLEMS = {
+  '/problems/signup-check-refused': 'refused',
+  '/problems/signup-check-expired': 'expired',
+  '/problems/signup-check-unavailable': 'unavailable',
+} as const;
 
 function readRetryDeadline(header: string | null): AccountRetryDeadline | null {
   if (!header) return null;
@@ -120,10 +128,18 @@ async function post(path: string, values?: Record<string, string>): Promise<Resp
       sessionReplaced();
       throw new AccountDeletionPendingError(problem.detail, problem.username);
     }
+    throwIfSignupCheck(problem);
     throw new Error(problem?.detail?.slice(0, 240) ?? 'Please wait a moment and try again.');
   }
   sessionReplaced();
   return response;
+}
+
+function throwIfSignupCheck(problem: Problem | null) {
+  if (!problem?.type || !Object.hasOwn(SIGNUP_CHECK_PROBLEMS, problem.type)) return;
+  // The answer that carried this token also says whether the check is on, and that may have changed.
+  forgetCsrfToken();
+  throw new SignupCheckError(SIGNUP_CHECK_PROBLEMS[problem.type as keyof typeof SIGNUP_CHECK_PROBLEMS], problem.detail);
 }
 
 function sessionReplaced() {
@@ -458,8 +474,19 @@ export const httpAccount: AccountGateway = {
     if (response.status === 403) return false;
     throw new Error('Couldn’t check your invitation. Please try again.');
   },
-  async register(input: Signup) {
-    return postForProfile(REGISTER_PATH, input);
+  async signupCheckKey(askAgain) {
+    if (askAgain) forgetCsrfToken();
+    try {
+      return (await csrfToken()).signupCheckKey ?? null;
+    } catch {
+      forgetCsrfToken();
+      throw new Error(REQUEST_UNCONFIRMED);
+    }
+  },
+  startSignupCheck: startTurnstile,
+  async register({ username, password, signupCheckToken }: Signup) {
+    const token: Record<string, string> = signupCheckToken === undefined ? {} : { signupCheckToken };
+    return postForProfile(REGISTER_PATH, { username, password, ...token });
   },
   async signIn(username, password) {
     return postForProfile(SIGN_IN_PATH, { username, password });

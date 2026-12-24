@@ -1,4 +1,7 @@
-/** Takes Resend's place in browser tests and previews, so neither sends real email. Messages stay in memory. */
+/**
+ * Takes Resend's place in browser tests and previews, so neither sends real email. Messages stay in memory. It also
+ * takes the place of Cloudflare's Siteverify, so a Cloudflare problem can't fail a pull request.
+ */
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
@@ -18,6 +21,7 @@ createServer((request, response) => {
 async function answer(request: IncomingMessage, response: ServerResponse) {
   const route = `${request.method} ${request.url}`;
   if (route === 'POST /emails') await receive(request, response);
+  else if (route === 'POST /siteverify') await verifyToken(request, response);
   else if (route === 'GET /messages') sendJson(response, 200, newestFirst());
   else if (route === 'GET /') sendPage(response);
   else sendJson(response, 404, { message: 'Not found' });
@@ -40,6 +44,18 @@ async function receive(request: IncomingMessage, response: ServerResponse) {
   const [oldestKey] = messagesByKey.keys();
   if (oldestKey && messagesByKey.size > KEPT_MESSAGES) messagesByKey.delete(oldestKey);
   sendJson(response, 200, { id: message.id });
+}
+
+const usedTokens = new Set<string>();
+
+/** The answers match the ones Cloudflare gave its test keys on December 24, 2026. */
+async function verifyToken(request: IncomingMessage, response: ServerResponse) {
+  const token = new URLSearchParams(await bodyOf(request)).get('response') ?? '';
+  let codes: string[] = [];
+  if (token.startsWith('refused')) codes = ['invalid-input-response'];
+  else if (usedTokens.has(token)) codes = ['timeout-or-duplicate'];
+  usedTokens.add(token);
+  sendJson(response, 200, { success: codes.length === 0, 'error-codes': codes });
 }
 
 async function bodyOf(request: IncomingMessage) {
