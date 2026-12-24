@@ -3036,6 +3036,12 @@ test('a deck delete retry cannot use a replacement session', async ({ page, cont
         response.request().method() === 'POST' &&
         response.status() === 403,
     );
+    // Deleting also makes the page read the deck list. If that read is refused first, the page fetches a new CSRF token,
+    // sees that it belongs to the other learner and never sends the retry.
+    await page.route('**/api/v1/decks', async (route) => {
+      await denied;
+      await route.continue();
+    });
     await page
       .getByRole('dialog', { name: 'Delete 2 decks?' })
       .getByRole('button', { name: 'Delete', exact: true })
