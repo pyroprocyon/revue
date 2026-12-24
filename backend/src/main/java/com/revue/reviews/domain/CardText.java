@@ -1,5 +1,8 @@
 package com.revue.reviews.domain;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /** The text of a learner's personal card. A blank optional field is stored as absent. */
@@ -23,5 +26,17 @@ public record CardText(
         explanation = LearnerText.optional(explanation, MAX_EXPLANATION);
         memoryHook = LearnerText.optional(memoryHook, MAX_MEMORY_HOOK);
         source = LearnerText.optional(source, MAX_SOURCE);
+    }
+
+    public long textBytes() {
+        return textBytes(question, answer, explanation, memoryHook, source);
+    }
+
+    /** Counts UTF-8 bytes, as PostgreSQL's octet_length does for the same stored text. */
+    public static long textBytes(@Nullable String... fields) {
+        return Stream.of(fields)
+            .filter(Objects::nonNull)
+            .mapToLong(field -> field.getBytes(StandardCharsets.UTF_8).length)
+            .sum();
     }
 }

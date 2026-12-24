@@ -1,11 +1,13 @@
 package com.revue.reviews.application;
 
+import java.io.Serializable;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** Expected personal-deck failures that are safe to show to the signed-in learner. */
 public class DeckProblem extends RuntimeException {
     private final Kind kind;
-    private final long availableCards;
+    private final @Nullable LimitRefusal limitRefusal;
     private final long retryAfterSeconds;
 
     /** Distinguishes rejected input, a deck or card the learner cannot use, and account limits. */
@@ -21,7 +23,17 @@ public class DeckProblem extends RuntimeException {
         CREATE_CONFLICT,
         UNDO_EXPIRED,
         DELETION_UNAVAILABLE,
-        CARD_LIMIT
+        CARD_LIMIT,
+        TEXT_LIMIT
+    }
+
+    /** The account limit that refused a change, and the amounts that led to it. */
+    public record LimitRefusal(String limit, String action, UUID learner, long used, long requested, long allowed)
+        implements
+            Serializable {
+        public long available() {
+            return Math.max(0, allowed - used);
+        }
     }
 
     public DeckProblem(Kind kind) {
@@ -30,22 +42,22 @@ public class DeckProblem extends RuntimeException {
 
     /** Keeps the validation failure that explains why the text was rejected. */
     public DeckProblem(Kind kind, @Nullable Throwable cause) {
-        this(kind, cause, 0, 0);
+        this(kind, cause, null, 0);
     }
 
-    private DeckProblem(Kind kind, @Nullable Throwable cause, long availableCards, long retryAfterSeconds) {
+    private DeckProblem(
+        Kind kind,
+        @Nullable Throwable cause,
+        @Nullable LimitRefusal limitRefusal,
+        long retryAfterSeconds) {
         super(kind.name(), cause);
         this.kind = kind;
-        this.availableCards = availableCards;
+        this.limitRefusal = limitRefusal;
         this.retryAfterSeconds = retryAfterSeconds;
     }
 
-    public static DeckProblem cardLimit(long availableCards, long retryAfterSeconds) {
-        return new DeckProblem(Kind.CARD_LIMIT, null, availableCards, retryAfterSeconds);
-    }
-
-    public static DeckProblem deckLimit(long retryAfterSeconds) {
-        return new DeckProblem(Kind.DECK_LIMIT, null, 0, retryAfterSeconds);
+    public static DeckProblem limitReached(Kind kind, LimitRefusal refusal, long retryAfterSeconds) {
+        return new DeckProblem(kind, null, refusal, retryAfterSeconds);
     }
 
     public long retryAfterSeconds() {
@@ -56,7 +68,7 @@ public class DeckProblem extends RuntimeException {
         return kind;
     }
 
-    public long availableCards() {
-        return availableCards;
+    public @Nullable LimitRefusal limitRefusal() {
+        return limitRefusal;
     }
 }

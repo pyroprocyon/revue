@@ -78,8 +78,21 @@ public interface DeckStore {
     record DeckList(List<Deck> items, List<Deletion> undoableDeletions, Instant serverTime) {
     }
 
+    /** An account's personal decks and cards, and the UTF-8 bytes of the cards' text. */
+    record Storage(long decks, long cards, long textBytes) {
+    }
+
+    /** What counts toward the account's limits, and all that is still stored, including expired deletions. */
+    record StorageUse(Storage counted, Storage stored) {
+    }
+
+    StorageUse storageUse(UUID owner, Instant now);
+
+    /** Erases the owner's deletions whose recovery window has ended. The caller holds the learner lock. */
+    void clearExpiredDeletions(UUID owner, Instant now);
+
     /** Capacity reserved by one recoverable deletion. */
-    record ReservedCapacity(Instant undoUntil, long decks, long cards) {
+    record ReservedCapacity(Instant undoUntil, Storage storage) {
     }
 
     List<ReservedCapacity> reservedCapacity(UUID owner, Instant now);
@@ -103,10 +116,6 @@ public interface DeckStore {
     List<RecoveryItem> deckDeletionItems(UUID owner, UUID requestId, Instant now, int offset, int limit);
 
     List<RecoveryItem> cardDeletionItems(UUID owner, long deckId, UUID requestId, Instant now, int offset, int limit);
-
-    long countDecks(UUID owner, Instant now);
-
-    long countCards(UUID owner, Instant now);
 
     Optional<Deck> replayDeck(UUID owner, UUID requestId, DeckTitle title);
 
@@ -159,8 +168,10 @@ public interface DeckStore {
     /** Reads one page in the order the cards were added. Empty when the owner has no such deck. */
     Optional<CardBatch> cardBatch(UUID owner, long deckId, CardQuery query);
 
-    /** Replaces the card's text and raises its content version. Empty when the owner has no such card. */
-    Optional<Card> editCard(UUID owner, long cardId, CardText text, @Nullable Integer expectedVersion);
+    Optional<Card> card(UUID owner, long cardId);
+
+    /** Replaces the card's text and raises its content version. The caller has confirmed that the owner has it. */
+    Card editCard(UUID owner, Card current, CardText text);
 
     /** Moves one card to Recently deleted. False when the owner has no such card. */
     boolean hideCard(UUID owner, long cardId, Instant now, Instant undoUntil);

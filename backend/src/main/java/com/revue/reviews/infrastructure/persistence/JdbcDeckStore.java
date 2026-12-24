@@ -16,7 +16,6 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -50,6 +49,7 @@ public class JdbcDeckStore implements DeckStore {
     private static final String TITLE = "title";
     private static final String CONTENT_VERSION = "content_version";
     private static final String CARD_IDS = "cardIds";
+    private static final String NOW = "now";
     private static final String OWNED_CARDS = """
         select c.id, c.question, c.answer, c.explanation, c.memory_hook, c.source, c.content_version
         from cards c join decks d on d.id = c.deck_id
@@ -176,48 +176,60 @@ public class JdbcDeckStore implements DeckStore {
         return new String[] {text.question(), text.answer(), text.explanation(), text.memoryHook(), text.source()};
     }
 
-    private static final String OCCUPIED_DECKS = """
-        d.owner_id = ? and (d.deletion_id is null or exists (
-            select 1 from deck_deletions r
-            where r.owner_id = d.owner_id and r.request_id = d.deletion_id and r.undo_until > ?
-        ))
+    private static final String TEXT_BYTES = """
+        octet_length(c.question) + octet_length(c.answer) + coalesce(octet_length(c.explanation), 0)
+            + coalesce(octet_length(c.memory_hook), 0) + coalesce(octet_length(c.source), 0)
         """;
 
     @Override
-    public long countDecks(UUID owner, Instant now) {
-        return jdbc.queryForObject(
-            "select count(*) from decks d where " + OCCUPIED_DECKS,
-            Long.class,
-            owner,
-            databaseTime(now));
-    }
-
-    @Override
-    public long countCards(UUID owner, Instant now) {
-        return jdbc.queryForObject(
-            "select count(*) from cards c join decks d on d.id = c.deck_id where " + OCCUPIED_DECKS + """
-                and (c.deletion_id is null or exists (
-                    select 1 from card_deletions r
-                    where r.deck_id = c.deck_id and r.request_id = c.deletion_id and r.undo_until > ?
-                ))
+    public StorageUse storageUse(UUID owner, Instant now) {
+        return named.queryForObject(
+            """
+                with owned_decks as (
+                    select d.id, d.deletion_id is null or exists (
+                        select 1 from deck_deletions r
+                        where r.owner_id = d.owner_id and r.request_id = d.deletion_id and r.undo_until > :now
+                    ) as counted
+                    from decks d where d.owner_id = :owner
+                ), owned_cards as (
+                    select d.counted and (c.deletion_id is null or exists (
+                        select 1 from card_deletions r
+                        where r.deck_id = c.deck_id and r.request_id = c.deletion_id and r.undo_until > :now
+                    )) as counted,
+                """ + TEXT_BYTES + """
+                     as text_bytes
+                    from owned_decks d join cards c on c.deck_id = d.id
+                )
+                select counted_decks, stored_decks, counted_cards, stored_cards, counted_bytes, stored_bytes
+                from (
+                    select count(*) filter (where counted) as counted_decks, count(*) as stored_decks from owned_decks
+                ) deck_use cross join (
+                    select count(*) filter (where counted) as counted_cards, count(*) as stored_cards,
+                        coalesce(sum(text_bytes) filter (where counted), 0) as counted_bytes,
+                        coalesce(sum(text_bytes), 0) as stored_bytes
+                    from owned_cards
+                ) card_use
                 """,
-            Long.class,
-            owner,
-            databaseTime(now),
-            databaseTime(now));
+            new MapSqlParameterSource(OWNER, owner).addValue(NOW, databaseTime(now)),
+            (row, _) -> new StorageUse(
+                new Storage(row.getLong("counted_decks"), row.getLong("counted_cards"), row.getLong("counted_bytes")),
+                new Storage(row.getLong("stored_decks"), row.getLong("stored_cards"), row.getLong("stored_bytes"))));
     }
 
     @Override
     public List<ReservedCapacity> reservedCapacity(UUID owner, Instant now) {
         return jdbc.query(
             """
-                select r.undo_until, count(*) as decks, 0::bigint as cards
+                select r.undo_until, count(*) as decks, 0::bigint as cards, 0::bigint as text_bytes
                 from deck_deletions r
                 join decks d on d.owner_id = r.owner_id and d.deletion_id = r.request_id
                 where r.owner_id = ? and r.undo_until > ? and r.restored_at is null and r.purged_at is null
                 group by r.undo_until
                 union all
-                select least(deck_receipt.undo_until, card_receipt.undo_until) as undo_until, 0::bigint, count(*)
+                select least(deck_receipt.undo_until, card_receipt.undo_until) as undo_until, 0::bigint, count(*),
+                    sum(
+                """ + TEXT_BYTES + """
+                )
                 from decks d join cards c on c.deck_id = d.id
                 left join deck_deletions deck_receipt
                     on deck_receipt.owner_id = d.owner_id and deck_receipt.request_id = d.deletion_id
@@ -229,12 +241,54 @@ public class JdbcDeckStore implements DeckStore {
                 """,
             (row, _) -> new ReservedCapacity(
                 row.getObject(UNDO_UNTIL, OffsetDateTime.class).toInstant(),
-                row.getLong("decks"),
-                row.getLong("cards")),
+                new Storage(row.getLong("decks"), row.getLong("cards"), row.getLong("text_bytes"))),
             owner,
             databaseTime(now),
             owner,
             databaseTime(now));
+    }
+
+    private static final String EXPIRED_DECKS = """
+        select d.id from decks d
+        join deck_deletions r on r.owner_id = d.owner_id and r.request_id = d.deletion_id
+        where d.owner_id = :owner and r.undo_until <= :now
+        """;
+    private static final String EXPIRED_CARDS = """
+        select c.id from decks d join cards c on c.deck_id = d.id
+        left join deck_deletions deck_receipt
+            on deck_receipt.owner_id = d.owner_id and deck_receipt.request_id = d.deletion_id
+        left join card_deletions card_receipt
+            on card_receipt.deck_id = c.deck_id and card_receipt.request_id = c.deletion_id
+        where d.owner_id = :owner and least(deck_receipt.undo_until, card_receipt.undo_until) <= :now
+        """;
+
+    @Override
+    public void clearExpiredDeletions(UUID owner, Instant now) {
+        var expired = new MapSqlParameterSource(OWNER, owner).addValue(NOW, databaseTime(now));
+        final int cardDeletions = named.update("""
+            update card_deletions r set purged_at = :now from decks d
+            where d.id = r.deck_id and d.owner_id = :owner and r.undo_until <= :now
+                and r.restored_at is null and r.purged_at is null
+            """, expired);
+        final int deckDeletions = named.update("""
+            update deck_deletions set purged_at = :now
+            where owner_id = :owner and undo_until <= :now and restored_at is null and purged_at is null
+            """, expired);
+        aces.keepMilestones(owner);
+        named.update("delete from review_logs where card_id in (" + EXPIRED_CARDS + ")", expired);
+        named.update("delete from schedules where card_id in (" + EXPIRED_CARDS + ")", expired);
+        int cards = named.update("delete from cards where id in (" + EXPIRED_CARDS + ")", expired);
+        int decks = named.update("delete from decks where id in (" + EXPIRED_DECKS + ")", expired);
+        logAfterCommit(
+            "account.expired_deletions_cleared",
+            "account",
+            owner.toString(),
+            owner,
+            PENDING_DELETION,
+            ABSENT,
+            event -> event.addKeyValue("deletion.count", cardDeletions + deckDeletions)
+                .addKeyValue("card.count", cards)
+                .addKeyValue("deck.count", decks));
     }
 
     @Override
@@ -761,17 +815,12 @@ public class JdbcDeckStore implements DeckStore {
     }
 
     @Override
-    public Optional<Card> editCard(UUID owner, long cardId, CardText text, @Nullable Integer expectedVersion) {
-        Optional<Card> current = ownedCard(owner, cardId);
-        if (current.isEmpty() || hasText(current.get(), text)) {
-            return current;
-        }
-        if (!Objects.equals(expectedVersion, current.get().contentVersion())) {
-            throw new DeckProblem(DeckProblem.Kind.STALE_CARD);
-        }
-        if (text.answer().length() > CardText.MAX_ANSWER && !text.answer().equals(current.get().answer())) {
-            throw new DeckProblem(DeckProblem.Kind.INVALID_TEXT);
-        }
+    public Optional<Card> card(UUID owner, long cardId) {
+        return jdbc.query(OWNED_CARDS + " and c.id = ?", JdbcDeckStore::toCard, owner, cardId).stream().findFirst();
+    }
+
+    @Override
+    public Card editCard(UUID owner, Card current, CardText text) {
         Card edited = jdbc.queryForObject(
             """
                 update cards set question = ?, answer = ?, explanation = ?, memory_hook = ?, source = ?,
@@ -785,15 +834,9 @@ public class JdbcDeckStore implements DeckStore {
             text.explanation(),
             text.memoryHook(),
             text.source(),
-            cardId);
-        logAfterCommit(
-            "card.edited",
-            "card",
-            edited.id(),
-            owner,
-            current.get().contentVersion(),
-            edited.contentVersion());
-        return Optional.of(edited);
+            Long.parseLong(current.id()));
+        logAfterCommit("card.edited", "card", edited.id(), owner, current.contentVersion(), edited.contentVersion());
+        return edited;
     }
 
     @Override
@@ -1038,18 +1081,6 @@ public class JdbcDeckStore implements DeckStore {
                 PENDING_DELETION,
                 ABSENT);
         }
-    }
-
-    private Optional<Card> ownedCard(UUID owner, long cardId) {
-        return jdbc.query(OWNED_CARDS + " and c.id = ?", JdbcDeckStore::toCard, owner, cardId).stream().findFirst();
-    }
-
-    private static boolean hasText(Card card, CardText text) {
-        return card.question().equals(text.question())
-            && card.answer().equals(text.answer())
-            && Objects.equals(card.explanation(), text.explanation())
-            && Objects.equals(card.memoryHook(), text.memoryHook())
-            && Objects.equals(card.source(), text.source());
     }
 
     /** Schedules and review logs refer to their card, so they are deleted before it. */

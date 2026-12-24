@@ -9,6 +9,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** Private personal-deck endpoints; session eligibility and CSRF are enforced by security filters. */
 @RestController
 public class DeckController {
+    private static final Logger LOG = LoggerFactory.getLogger(DeckController.class);
     private final DeckService decks;
     private final PracticeService practice;
     private final Clock clock;
@@ -272,17 +275,34 @@ public class DeckController {
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case DELETION_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             case UNDO_EXPIRED -> HttpStatus.GONE;
-            case DECK_LIMIT, CARD_LIMIT, STALE_DECK, STALE_CARD, CREATE_CONFLICT -> HttpStatus.CONFLICT;
+            case DECK_LIMIT, CARD_LIMIT, TEXT_LIMIT, STALE_DECK, STALE_CARD, CREATE_CONFLICT -> HttpStatus.CONFLICT;
         };
         var body = ProblemDetail.forStatus(status);
         body.setProperty("reason", problem.kind().name());
-        if (problem.kind() == DeckProblem.Kind.CARD_LIMIT) {
-            body.setProperty("availableCards", problem.availableCards());
+        var refusal = problem.limitRefusal();
+        if (refusal != null) {
+            logLimitReached(refusal);
+            if (problem.kind() == DeckProblem.Kind.CARD_LIMIT) {
+                body.setProperty("availableCards", refusal.available());
+            }
         }
         if (problem.retryAfterSeconds() > 0) {
             body.setProperty("retryAfterSeconds", problem.retryAfterSeconds());
         }
         return privateResponse(status, body);
+    }
+
+    private static void logLimitReached(DeckProblem.LimitRefusal refusal) {
+        LOG.atInfo()
+            .addKeyValue("event.name", "account.limit_reached")
+            .addKeyValue("event.outcome", "rejected")
+            .addKeyValue("event.action", refusal.action())
+            .addKeyValue("actor.id", refusal.learner())
+            .addKeyValue("limit.name", refusal.limit())
+            .addKeyValue("limit.used", refusal.used())
+            .addKeyValue("limit.requested", refusal.requested())
+            .addKeyValue("limit.allowed", refusal.allowed())
+            .log("Account limit refused a change");
     }
 
     @ExceptionHandler(LibraryProblem.class)

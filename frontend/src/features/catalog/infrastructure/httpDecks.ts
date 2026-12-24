@@ -28,6 +28,7 @@ import {
 const CONFLICT_REASONS = {
   DECK_LIMIT: 'deck-limit',
   CARD_LIMIT: 'card-limit',
+  TEXT_LIMIT: 'text-limit',
   STALE_CARD: 'stale-card',
   STALE_DECK: 'stale-deck',
   CREATE_CONFLICT: 'create-conflict',
