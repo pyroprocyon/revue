@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import com.revue.identity.application.SignupInvites;
 import jakarta.servlet.http.Cookie;
+import java.time.Instant;
 import java.util.UUID;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.context.support.WebApplicationContextUtils;
 
 /** Authenticate through the actual pilot flow rather than bypassing account/version checks. */
 public final class AccountFixtures {
@@ -41,8 +45,17 @@ public final class AccountFixtures {
         return new Cookie[] {response.getCookie("SESSION")};
     }
 
+    /**
+     * Starts a new guess window first. Test classes that freeze the clock share one server, so its one-minute window
+     * may never end. Without this, their sign-ups can add up to the limit of 120 when the classes run in some orders.
+     */
     public static MockHttpServletRequestBuilder verifyInvite() {
         return post("/api/v1/auth/invite").contentType("application/x-www-form-urlencoded")
-            .param("code", PILOT_INVITE_CODE);
+            .param("code", PILOT_INVITE_CODE)
+            .with(request -> {
+                var app = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getServletContext());
+                ReflectionTestUtils.setField(app.getBean(SignupInvites.class), "windowEnds", Instant.MIN);
+                return request;
+            });
     }
 }
