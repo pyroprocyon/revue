@@ -221,6 +221,11 @@
       > p > b {
         font-size: var(--text-title);
       }
+
+      .ace-tag {
+        --side: 0.25rem;
+        column-gap: 0.125rem;
+      }
     }
   }
 }
@@ -239,6 +244,7 @@
 .ace-tag {
   @apply text-caption font-semibold;
   --rim: 1px;
+  --side: 0.5rem;
   display: flex;
   flex: none;
   flex-wrap: wrap;
@@ -252,7 +258,7 @@
   background:
     var(--plate-face) padding-box,
     var(--diamond-edge) border-box;
-  padding: calc(0.25rem - var(--rim)) calc(0.5rem - var(--rim));
+  padding: calc(0.25rem - var(--rim)) calc(var(--side) - var(--rim));
   line-height: 1;
   color: var(--plate-ink);
 
@@ -334,7 +340,7 @@
 
   > li {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(8rem, 1fr) auto;
     align-items: center;
     gap: 0.25rem 0.75rem;
     padding-block: 0.75rem;
@@ -359,7 +365,9 @@
 
     > .deck-ace-counts {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
+      justify-content: flex-end;
       gap: 0.25rem 0.5rem;
     }
 

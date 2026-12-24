@@ -1101,7 +1101,7 @@ class ExamHttpTests {
 
         learner.reviewed(learner.cards(cells).get(0), 60, 29);
         learner.reviewed(learner.cards(cells).get(1), 50, 30);
-        learner.reviewed(learner.cards(cells).get(1), 20, 1);
+        learner.reviewed(learner.cards(cells).get(1), 20, 8);
         learner.reviewed(learner.cards(cells).get(2), 0, 45);
         learner.reviewed(learner.cards(cells).get(3), 10, 7);
         learner.reviewed(learner.cards(cells).get(3), 3, 1);

@@ -31,7 +31,6 @@ const LARGEST_ACE_SHARE_FIRST = [
   [1 / 3, 'medium'],
 ] as const;
 
-/** Names the badge's rim, or the badge that is all diamond. */
 export type AceBadge = (typeof LARGEST_ACE_SHARE_FIRST)[number][1] | 'thin';
 
 export function aceBadge({ aces, cards }: DeckAces): AceBadge {
