@@ -2,31 +2,52 @@
 [data-finish] {
   --ace-ink: #fff;
   --ace-edge: #ffffff45;
-  --ace-face: linear-gradient(160deg, #3c4396, #262b6b 50%, #181b49);
+  --ace-top-light: #ffffff59;
+  --ace-face:
+    radial-gradient(90% 62% at 82% 26%, #5b69d85c, transparent), linear-gradient(160deg, #2d3479, #1f2459 50%, #14173f);
+  --gem-1: #10143d;
+  --gem-2: #2b338a;
+  --gem-3: #5966cf;
+  --gem-4: #b9c2fb;
+  --gem-bezel: #0000006b;
 }
 [data-finish='bright-indigo'] {
-  --ace-face: linear-gradient(160deg, #4f5bf2, #3a42cc 50%, #23287f);
-}
-[data-finish='silver'] {
-  --ace-ink: #10162e;
-  --ace-edge: #ffffffb0;
   --ace-face:
-    linear-gradient(118deg, transparent 28%, #ffffffb8 42%, transparent 56%),
-    linear-gradient(160deg, #eef2fa, #b3bdd0 48%, #919db5);
+    radial-gradient(90% 62% at 82% 26%, #8d98ff66, transparent), linear-gradient(160deg, #3f49d6, #2d34ab 50%, #1d2170);
+  --gem-1: #1c2184;
+  --gem-2: #3f48d8;
+  --gem-3: #7681ff;
+  --gem-4: #dadfff;
 }
-[data-finish='gold'] {
-  --ace-ink: #2b1a04;
-  --ace-edge: #fff3c4c0;
+[data-finish='emerald'] {
+  --ace-edge: #c9ffe866;
   --ace-face:
-    linear-gradient(118deg, transparent 26%, #fffbe3c7 41%, transparent 55%),
-    linear-gradient(160deg, #ffe28a, #eab53a 46%, #c4851a);
+    radial-gradient(90% 62% at 82% 26%, #2fc79566, transparent), linear-gradient(160deg, #0d5f48, #074533 50%, #032b20);
+  --gem-1: #03301f;
+  --gem-2: #0b6e50;
+  --gem-3: #27b98a;
+  --gem-4: #b9ffe2;
+}
+[data-finish='ruby'] {
+  --ace-edge: #ffd3e066;
+  --ace-face:
+    radial-gradient(90% 62% at 82% 26%, #ff5d9160, transparent), linear-gradient(160deg, #8c1640, #6b0d30 50%, #40061c);
+  --gem-1: #4a0519;
+  --gem-2: #ab144b;
+  --gem-3: #f0548a;
+  --gem-4: #ffd0de;
 }
 [data-finish='diamond'] {
   --ace-ink: #121a45;
   --ace-edge: #fff;
   --ace-face:
-    linear-gradient(118deg, transparent 24%, #ffffffd9 38%, transparent 50%),
-    linear-gradient(135deg, #d5f6ff, #a4d8ff 24%, #c9b8ff 48%, #ffc6ea 68%, #b8f0ff 88%);
+    radial-gradient(80% 55% at 80% 26%, #fff, transparent),
+    linear-gradient(150deg, #e6f6ff, #cfdcff 45%, #e3d3fb 75%, #d2f2ff);
+  --gem-1: #7196d2;
+  --gem-2: #a9c1f2;
+  --gem-3: #e6eeff;
+  --gem-4: #fff;
+  --gem-bezel: #5f7fb88c;
 }
 [data-finish^='onyx'],
 [data-finish='spectrum'] {
@@ -35,14 +56,46 @@
     linear-gradient(118deg, transparent 30%, #b9a6ff2e 44%, transparent 58%),
     linear-gradient(160deg, #2b2a45, #0c0b18 60%, #000);
 }
+[data-finish^='onyx'] {
+  --ace-gem-light: var(--ace-rim-1);
+  --ace-gem-shine: var(--ace-rim-2);
+  --ace-colored-edge: linear-gradient(
+    135deg,
+    var(--ace-rim-1),
+    var(--ace-rim-2) 40%,
+    var(--ace-rim-3) 70%,
+    var(--ace-rim-4)
+  );
+}
 [data-finish='onyx-violet'] {
-  --ace-colored-edge: linear-gradient(135deg, #8f7bff, #e3dcff 40%, #6f5bd8 70%, #cfc3ff);
+  --ace-rim-1: #8f7bff;
+  --ace-rim-2: #e3dcff;
+  --ace-rim-3: #6f5bd8;
+  --ace-rim-4: #cfc3ff;
+  --gem-1: #030208;
+  --gem-2: #0f0d1c;
+  --gem-3: #2b2745;
+  --gem-4: #57507d;
 }
 [data-finish='onyx-cyan'] {
-  --ace-colored-edge: linear-gradient(135deg, #2ec9d6, #d3fbff 40%, #1a93a8 70%, #a5f1f7);
+  --ace-rim-1: #2ec9d6;
+  --ace-rim-2: #d3fbff;
+  --ace-rim-3: #1a93a8;
+  --ace-rim-4: #a5f1f7;
+  --gem-1: #010406;
+  --gem-2: #0a141b;
+  --gem-3: #1c323d;
+  --gem-4: #47646f;
 }
 [data-finish='onyx-pink'] {
-  --ace-colored-edge: linear-gradient(135deg, #ff6fae, #ffe0ee 40%, #cf3d83 70%, #ffc0dc);
+  --ace-rim-1: #ff6fae;
+  --ace-rim-2: #ffe0ee;
+  --ace-rim-3: #cf3d83;
+  --ace-rim-4: #ffc0dc;
+  --gem-1: #060205;
+  --gem-2: #190c14;
+  --gem-3: #3a2030;
+  --gem-4: #6d4a5d;
 }
 [data-finish='spectrum'] {
   --ace-spectrum-cyan: #7ff0ff;
@@ -50,6 +103,8 @@
   --ace-spectrum-pink: #ff8ad1;
   --ace-spectrum-amber: #ffd27a;
   --ace-spectrum-green: #7dffcf;
+  --ace-gem-light: var(--ace-spectrum-cyan);
+  --ace-gem-shine: var(--ace-spectrum-violet);
   --ace-colored-edge: linear-gradient(
     135deg,
     var(--ace-spectrum-cyan),
@@ -59,8 +114,13 @@
     var(--ace-spectrum-green)
   );
   --ace-face:
-    linear-gradient(118deg, transparent 30%, #ffffff24 44%, transparent 58%),
+    radial-gradient(70% 48% at 84% 22%, #b18cff38, transparent),
+    radial-gradient(60% 40% at 100% 60%, #ff8ad11f, transparent),
     linear-gradient(160deg, #25243d, #0a0914 60%, #000);
+  --gem-1: #030208;
+  --gem-2: #0f0e1b;
+  --gem-3: #2a2940;
+  --gem-4: #5a5878;
 }
 .ace-card-light {
   --ace-moving-light: linear-gradient(112deg, transparent 42%, #ffffff70 50%, transparent 58%);

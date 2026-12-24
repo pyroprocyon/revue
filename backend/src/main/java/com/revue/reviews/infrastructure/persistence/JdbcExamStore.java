@@ -3,6 +3,7 @@ package com.revue.reviews.infrastructure.persistence;
 import com.revue.reviews.application.ExamProblem;
 import com.revue.reviews.application.ExamStore;
 import com.revue.reviews.application.ReviewStore;
+import com.revue.reviews.domain.AceMilestones;
 import com.revue.reviews.domain.ExamFeel;
 import com.revue.reviews.domain.ExamScore;
 import com.revue.reviews.domain.ExamType;
@@ -153,13 +154,13 @@ public class JdbcExamStore implements ExamStore {
     // COVERED_CARDS joins every exam on the same day, and these cards belong to one exam each.
     private static final String EXAM_CARDS = """
         with exam_cards as (
-            select covered.exam_id, c.id, d.archived as paused
+            select covered.exam_id, c.id, d.archived as paused, 'deck-' || d.id as topic_id
             from exam_date_collections covered join decks d on d.id = covered.deck_id
             cross join lateral (select id, retired_at from cards where deck_id = d.id offset 0) c
             where covered.user_id = :learner and covered.exam_id in (:exams)
                 and d.deletion_id is null and c.retired_at is null
             union all
-            select covered.exam_id, c.id, saved.reviews_paused
+            select covered.exam_id, c.id, saved.reviews_paused, 'set-' || saved.set_id
             from exam_date_collections covered
             join saved_sets saved on saved.user_id = covered.user_id and saved.set_id = covered.set_id
             cross join lateral (select id, retired_at from cards where set_id = saved.set_id offset 0) c
@@ -183,6 +184,22 @@ public class JdbcExamStore implements ExamStore {
             and log.local_review_date <= e.exam_date
         where e.user_id = :learner and e.id in (:exams)
         group by e.id
+        """;
+    // Inlined, "progress" would look for an Ace again in each count.
+    private static final String ACES_BY_DECK = EXAM_CARDS + """
+        , progress as materialized (
+            select c.topic_id, c.paused, s.version > 0 as reviewed, s.next_review_date, exists (
+                select 1 from review_logs log
+                where log.user_id = :learner and log.card_id = c.id
+                    and log.next_review_date - log.local_review_date >= :aceInterval
+            ) as is_ace
+            from exam_cards c
+            left join schedules s on s.user_id = :learner and s.card_id = c.id
+        )
+        select topic_id, count(*) as cards, count(*) filter (where reviewed) as reviewed_cards,
+            count(*) filter (where is_ace) as aces,
+            coalesce(bool_or(is_ace and not paused and next_review_date < :examDay), false) as aces_due_before_exam
+        from progress group by topic_id order by topic_id
         """;
     private final NamedParameterJdbcTemplate jdbc;
     private final Clock clock;
@@ -317,6 +334,20 @@ public class JdbcExamStore implements ExamStore {
             examsOf(learner, examIds),
             (RowCallbackHandler) row -> days.put(row.getObject("id", UUID.class), row.getLong("days")));
         return days;
+    }
+
+    @Override
+    public List<DeckAces> acesByDeck(UUID learner, Exam exam) {
+        return jdbc.query(
+            ACES_BY_DECK,
+            examsOf(learner, List.of(exam.id())).addValue("examDay", exam.date())
+                .addValue("aceInterval", AceMilestones.MIN_INTERVAL_DAYS),
+            (row, _) -> new DeckAces(
+                row.getString("topic_id"),
+                row.getLong("cards"),
+                row.getLong("reviewed_cards"),
+                row.getLong("aces"),
+                row.getBoolean("aces_due_before_exam")));
     }
 
     @Override

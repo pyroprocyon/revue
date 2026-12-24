@@ -2,6 +2,7 @@ import { focusManager, onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, renderApp, requestBodyJson } from '../../../test/renderApp';
+import type { ExamAces } from '../application/examAces';
 import type { Exam, ExamChoice, ExamOverview } from '../application/exams';
 import { examCardWasShown, rememberExamCard } from './examCardMemory';
 
@@ -41,6 +42,8 @@ const pastQuiz: Exam = {
   daysLeft: -16,
 };
 
+const noAces: ExamAces = { decks: [], dueBeforeExam: false, studyDone: { cards: 0, days: 0 } };
+
 type Facts = Partial<NonNullable<ExamOverview['nearest']>>;
 
 function overview(exams: Exam[], facts: Facts = {}, choices = [cells, genetics]): ExamOverview {
@@ -62,6 +65,7 @@ function api(exams: 'fails' | ExamOverview | (() => ExamOverview), write?: (path
       if (exams === 'fails') return jsonResponse(503);
       return jsonResponse(200, typeof exams === 'function' ? exams() : exams);
     }
+    if (path.endsWith('/aces')) return jsonResponse(200, noAces);
     if (path.startsWith('/api/v1/me/exams/') && write) return write(path);
     if (path === '/api/v1/auth/session') return jsonResponse(200, { signedIn: true });
     if (path === '/api/v1/me') return jsonResponse(200, { username: 'learner' });
@@ -74,7 +78,7 @@ function api(exams: 'fails' | ExamOverview | (() => ExamOverview), write?: (path
   vi.stubGlobal('fetch', fetcher);
   return () =>
     fetcher.mock.calls
-      .filter(([path]) => path.startsWith('/api/v1/me/exams/'))
+      .filter(([path]) => path.startsWith('/api/v1/me/exams/') && !path.endsWith('/aces'))
       .map(([path, init]) => ({ path, method: init?.method, body: init?.body ? requestBodyJson(init) : undefined }));
 }
 
@@ -87,6 +91,8 @@ async function openSavedExam() {
   fireEvent.click(await screen.findByRole('button', { name: /Biology midterm/ }));
   const list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
   fireEvent.click(list.getByRole('button', { name: /^Biology midterm/ }));
+  const sheet = within(await screen.findByRole('dialog', { name: 'Biology midterm' }));
+  fireEvent.click(sheet.getByRole('button', { name: /^Edit exam/ }));
   return within(await screen.findByRole('dialog', { name: 'Edit exam' }));
 }
 
@@ -655,6 +661,7 @@ describe('the exam form', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /Biology finals/ }));
     fireEvent.click(await screen.findByRole('button', { name: /^Biology finals.*Exam/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit exam/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
     fireEvent.click(
       within(await screen.findByRole('dialog', { name: 'Remove exam?' })).getByRole('button', { name: 'Remove' }),
@@ -689,7 +696,7 @@ describe('the exam form', () => {
       fireEvent.click(confirmation.getByRole('button', { name: 'Keep' }));
       const edit = within(screen.getByRole('dialog', { name: 'Edit exam' }));
       fireEvent.click(edit.getByRole('button', { name: 'Close' }));
-      expect(screen.getByRole('dialog', { name: 'Quizzes and exams' })).toBeDefined();
+      expect(screen.getByRole('dialog', { name: 'Biology midterm' })).toBeDefined();
     } finally {
       onlineManager.setOnline(true);
     }

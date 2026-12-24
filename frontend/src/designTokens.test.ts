@@ -62,13 +62,19 @@ const KEPT_VALUES: Record<string, string> = {
   'index.css --card-flip-edge-on: 132ms': 'The moment the turning card is edge-on, which follows from its curve.',
   'flash-card.css --card-flip-edge-on: 156ms':
     'The moment the study card is edge-on, which follows from its own curve.',
+  'exam-aces.css @container (height < 1.25rem)':
+    'Hides a full deck’s gold heart when its name and count leave less than 20 px.',
   'flash-card.css transition: opacity 1ms linear var(--card-flip-edge-on)':
     'Swaps the card faces at once; only the delay is visible.',
   'landing.css transition: transform var(--duration-spring) var(--ease-bouncy), opacity 1ms linear var(--card-flip-edge-on)':
     'Swaps the sample card faces at once; only the delay is visible.',
 };
-/** Files whose job is to name colors. The Aces' metals are apart because only the screens that show them load them. */
-const PALETTES = ['./theme.css', './features/study/presentation/ace-finishes.css'];
+/** Files whose job is to name colors. The Aces' gems and metals are apart, so only the screens that show them load them. */
+const PALETTES = [
+  './theme.css',
+  './features/study/presentation/ace-finishes.css',
+  './features/study/presentation/deck-metals.css',
+];
 const OWN_TEXT_SIZES = './app/pages/landing.css';
 /** Colors written outside theme.css, mostly in drawn backdrops, card edges and washes. These counts only go down. */
 const OWN_COLORS: Record<string, number> = {

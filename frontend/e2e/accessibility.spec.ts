@@ -141,6 +141,19 @@ test('Today and the review card have no serious accessibility violation', async 
   await expect(page.getByRole('region', { name: 'Next exam', exact: true })).toBeVisible();
   await expectAccessible(page, 'Today');
 
+  await page.route('**/api/v1/me/exams/*/aces', (route) =>
+    route.fulfill({
+      json: { decks: [{ id: `deck-${deckId}`, cards: 25, aces: 25 }], dueBeforeExam: true, studyDone: null },
+    }),
+  );
+  await page.getByRole('region', { name: 'Study days and next exam' }).getByRole('button').click();
+  await page
+    .getByRole('dialog', { name: 'Quizzes and exams' })
+    .getByRole('button', { name: /^Biology midterm/ })
+    .click();
+  await expect(page.getByRole('dialog').getByText('25 Aces')).toBeVisible();
+  await expectAccessible(page, 'Aces by deck');
+
   await page.goto(`/review/deck-${deckId}/start`);
   await expectCardAccessibleOnBothSides(page, 'review');
 });

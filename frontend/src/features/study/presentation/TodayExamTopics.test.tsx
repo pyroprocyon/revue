@@ -51,6 +51,8 @@ function api(
     if (path === '/api/v1/auth/csrf')
       return jsonResponse(200, { token: 'form-token', headerName: 'X-XSRF-TOKEN', username: 'learner' });
     if (path === '/api/v1/me/exams') return jsonResponse(200, exams(savedExams, more));
+    if (path.endsWith('/aces'))
+      return jsonResponse(200, { decks: [], dueBeforeExam: false, studyDone: { cards: 0, days: 0 } });
     if (path.startsWith('/api/v1/me/exams/')) {
       return jsonResponse(200, exams(init?.method === 'DELETE' ? [] : savedExams));
     }
@@ -440,6 +442,7 @@ describe('Today’s queue after an exam changes', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Biology midterm/ }));
     const list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
     fireEvent.click(list.getByRole('button', { name: /^Biology midterm/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit exam/ }));
     return within(await screen.findByRole('dialog', { name: 'Edit exam' }));
   }
 

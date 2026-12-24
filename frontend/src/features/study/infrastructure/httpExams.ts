@@ -5,6 +5,7 @@ import {
   type ExamGateway,
   type ExamOverview,
 } from '../application/exams';
+import type { ExamAces } from '../application/examAces';
 import { EXAMS_PATH } from '../../../shared/http/collectionReadPaths';
 import { sameOriginLearnerRead, sameOriginWrite } from '../../../shared/http/sameOriginRequest';
 
@@ -16,13 +17,17 @@ const KNOWN_REASONS = new Set<ExamFailureReason>([
   'EXAM_CHANGED',
 ]);
 
-async function overview(response: Response) {
-  if (response.ok) return (await response.json()) as ExamOverview;
+async function readAnswer<Answer>(response: Response) {
+  if (response.ok) return (await response.json()) as Answer;
   if (response.status === 409 || response.status === 422) {
     const { reason } = (await response.json()) as { reason?: ExamFailureReason };
     if (reason && KNOWN_REASONS.has(reason)) throw new ExamFailure(reason);
   }
   throw new ExamFailure('unknown');
+}
+
+function overview(response: Response) {
+  return readAnswer<ExamOverview>(response);
 }
 
 function examPath(id: string) {
@@ -35,6 +40,8 @@ function putJson(body: object) {
 
 export const httpExams: ExamGateway = {
   exams: async (username, signal) => overview(await sameOriginLearnerRead(EXAMS_PATH, username, signal)),
+  examAces: async (username, id, signal) =>
+    readAnswer<ExamAces>(await sameOriginLearnerRead(`${examPath(id)}/aces`, username, signal)),
   saveExam: async ({ id, name, date, type, covers }: ExamDraft) =>
     overview(await sameOriginWrite(examPath(id), putJson({ name: name.trim(), date, type, covers }))),
   removeExam: async (id) => overview(await sameOriginWrite(examPath(id), { method: 'DELETE' })),
