@@ -1,0 +1,55 @@
+/* The metal plates of Aces by deck, by the share of a deck that are Aces. Gems belong to the count on You. */
+[data-metal] {
+  --plate-top-light: #ffffff80;
+  --plate-bottom-shade: #00000030;
+}
+[data-metal='iron'] {
+  --plate-ink: #fff;
+  --plate-edge: #ffffff30;
+  --plate-face: linear-gradient(160deg, #565b64, #3f434b 50%, #2b2e34);
+}
+[data-metal='copper'] {
+  --plate-ink: #1f0a02;
+  --plate-edge: #ffe0cb90;
+  --plate-face:
+    linear-gradient(118deg, transparent 28%, #ffe6d470 42%, transparent 56%),
+    linear-gradient(160deg, #e8a777, #cf854f 50%, #b86f3b);
+}
+[data-metal='silver'] {
+  --plate-ink: #0c1228;
+  --plate-edge: #ffffffa0;
+  --plate-face:
+    linear-gradient(118deg, transparent 24%, #ffffff9e 39%, transparent 53%),
+    linear-gradient(160deg, #dbe1ec, #a7b2c6 48%, #8995ad);
+}
+[data-metal='gold'] {
+  --plate-ink: #2b1a04;
+  --plate-edge: #fff3c4c0;
+  --plate-face:
+    linear-gradient(118deg, transparent 24%, #fffbe3c7 39%, transparent 53%),
+    linear-gradient(160deg, #ffe28a, #eab53a 46%, #c98a1d);
+}
+[data-metal='platinum'] {
+  --plate-ink: #171b24;
+  --plate-edge: #fff;
+  --plate-face:
+    linear-gradient(118deg, transparent 22%, #fff 38%, transparent 52%),
+    linear-gradient(160deg, #fbfcfe, #dfe4ea 46%, #b9c1cb);
+}
+[data-metal='black-steel'] {
+  --plate-ink: #fff;
+  --plate-face:
+    linear-gradient(118deg, transparent 30%, #ffffff1f 44%, transparent 58%),
+    linear-gradient(160deg, #35363b, #141518 55%, #060607);
+  --plate-gold-edge: linear-gradient(135deg, #ffe28a, #b87a17 32%, #fff0bd 55%, #b87a17 78%, #ffd970);
+  --plate-gold-bar: linear-gradient(90deg, #ffe9a8, #eab53a);
+  --gold-line-light: #fff0bd;
+  --gold-line: #eab53a;
+  --gold-line-dark: #9a6412;
+}
+.deck-ace-list {
+  --deck-bar: linear-gradient(90deg, #4f5bf2, #8a4bf0);
+}
+[data-theme='dark'] .deck-ace-list {
+  --deck-bar: linear-gradient(90deg, #7f88ff, #b18cff);
+}

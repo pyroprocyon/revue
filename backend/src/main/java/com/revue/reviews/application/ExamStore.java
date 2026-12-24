@@ -114,6 +114,13 @@ public interface ExamStore {
     }
 
     /**
+     * The active cards of one deck or saved reviewer an exam covers. {@code acesDueBeforeExam} is false for a paused
+     * deck, because Revue doesn't ask its cards.
+     */
+    record DeckAces(String id, long cards, long reviewedCards, long aces, boolean acesDueBeforeExam) {
+    }
+
+    /**
      * Every saved exam, earliest first, and exams before quizzes on the same day.
      * Decks in Recently deleted and reviewers removed from the Library are left out of {@code covers}.
      */
@@ -144,6 +151,9 @@ public interface ExamStore {
 
     /** Manila days through exam day with a scheduled review of the exam's own cards, for each of these exams. */
     Map<UUID, Long> studyDays(UUID learner, List<UUID> examIds);
+
+    /** The exam's decks and reviewers that hold active cards. */
+    List<DeckAces> acesByDeck(UUID learner, Exam exam);
 
     /** The saved exam's active cards, each once, leaving out decks and reviewers no longer in the Library. */
     List<CoveredCard> coveredCards(UUID learner, UUID examId, String schedulerId);

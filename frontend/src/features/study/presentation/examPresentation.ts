@@ -1,4 +1,4 @@
-import type { Exam, ExamFeel, ExamResult, ExamType } from '../application/exams';
+import type { Exam, ExamChoice, ExamFeel, ExamResult, ExamType } from '../application/exams';
 import type { Rating } from '../domain/ratings';
 import { dateFormat } from './dateFormat';
 
@@ -70,6 +70,18 @@ export function savedExamDayText(date: string, today: string) {
 export function daysLeftText(daysLeft: number) {
   if (daysLeft === 0) return 'Today';
   return daysLeft === 1 ? 'Tomorrow' : `${daysLeft} days left`;
+}
+
+const NAMED_DECKS = 3;
+
+/** "2 decks · Cell Biology and Genetics", or undefined without a deck. */
+export function namedDecksText(decks: readonly ExamChoice[]) {
+  if (decks.length === 0) return undefined;
+  const names = decks.slice(0, NAMED_DECKS).map(({ title }) => title);
+  const unnamed = decks.length - names.length;
+  const parts = unnamed > 0 ? [...names, `${unnamed} more`] : names;
+  const listed = [parts.slice(0, -1).join(', '), parts.at(-1)].filter(Boolean).join(' and ');
+  return `${decks.length} ${decks.length === 1 ? 'deck' : 'decks'} · ${listed}`;
 }
 
 export function sameDayText(others: readonly Exam[]) {

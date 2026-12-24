@@ -30,8 +30,8 @@ const RAREST_FIRST = [
   [3000, 'onyx-cyan'],
   [2000, 'onyx-violet'],
   [1000, 'diamond'],
-  [500, 'gold'],
-  [100, 'silver'],
+  [500, 'ruby'],
+  [100, 'emerald'],
   [25, 'bright-indigo'],
 ] as const;
 

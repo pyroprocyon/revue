@@ -48,6 +48,11 @@ export const reviewKeys = {
   exams: (username: string) => ['reviews', username, 'today', 'exams'] as const,
   /** Every change that refreshes Today can also change the Aces. */
   aces: (username: string) => ['reviews', username, 'today', 'aces'] as const,
+  /** The date and decks decide the answer, so an answer from before either changed is never shown. */
+  examAces: (
+    username: string,
+    { id, date, covers }: Readonly<{ id: string; date: string; covers: readonly string[] }>,
+  ) => ['reviews', username, 'today', 'exam-aces', id, date, covers] as const,
   todayQueues: (username: string) => ({
     queryKey: reviewKeys.today(username),
     predicate: ({ queryHash }: Readonly<{ queryHash: string }>) =>

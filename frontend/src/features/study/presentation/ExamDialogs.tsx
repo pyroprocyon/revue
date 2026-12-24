@@ -7,13 +7,16 @@ import {
   type ExamDraft,
   type ExamOverview,
   type ExamType,
+  upcomingExams,
 } from '../application/exams';
 import { ExamForm } from './ExamForm';
 import { ExamList, hasResultSheet, type ExamListView } from './ExamList';
 import { examTypeLabels } from './examPresentation';
+import { useEarlyExamAces } from './ExamProvider';
 import { ExamResultSheet, type ResultSheetButton } from './ExamResultSheet';
 import { ExamScoreSheet } from './ExamScoreSheet';
 import { PauseDecksSheet } from './PauseDecksSheet';
+import { UpcomingExamSheet } from './UpcomingExamSheet';
 import type { DueCards } from './pausePresentation';
 
 /** `back` is the sheet that closing without saving returns to, and null for Today. */
@@ -21,7 +24,7 @@ export type ExamView =
   | ExamListView
   | { kind: 'new'; back: ExamListView | null }
   | { kind: 'edit'; saved: Exam; back: ExamView | null; title?: string }
-  | { kind: 'result'; saved: Exam; back: ExamListView; returnFocusTo?: ResultSheetButton }
+  | { kind: 'exam'; saved: Exam; back: ExamListView; returnFocusTo?: ResultSheetButton }
   | { kind: 'score'; saved: Exam; back: ExamView | null }
   | { kind: 'pause'; saved: Exam; back: ExamView | null };
 
@@ -45,6 +48,8 @@ export function ExamDialogs({
   newExam,
   onNewExamChange,
 }: ExamDialogsProps) {
+  useEarlyExamAces(username, view.kind === 'list' ? upcomingExams(overview.exams)[0] : undefined);
+
   /** Returning to the list would put the message on top of it. */
   function finish(title: string) {
     toast.show({ tone: 'success', title });
@@ -84,10 +89,23 @@ export function ExamDialogs({
       />
     );
   }
-  if (view.kind === 'result') {
+  if (view.kind === 'exam') {
     const { saved, back } = view;
-    const backTo = (returnFocusTo: ResultSheetButton) => ({ kind: 'result', saved, back, returnFocusTo }) as const;
+    const backTo = (returnFocusTo: ResultSheetButton) => ({ kind: 'exam', saved, back, returnFocusTo }) as const;
     const exam = latest(saved);
+    if (exam.daysLeft >= 0)
+      return (
+        <UpcomingExamSheet
+          key={saved.id}
+          username={username}
+          overview={overview}
+          exam={exam}
+          focusesEdit={view.returnFocusTo === 'edit'}
+          onEdit={() => onViewChange({ kind: 'edit', saved, back: backTo('edit') })}
+          onChangedElsewhere={() => onViewChange(null)}
+          onClose={() => onViewChange(back)}
+        />
+      );
     const canPauseDecks = exam.type === 'EXAM' && exam.pauseAnswered !== undefined;
     return (
       <ExamResultSheet
@@ -140,11 +158,16 @@ export function ExamDialogs({
       overview={overview}
       view={view}
       onViewChange={onViewChange}
-      onOpen={(saved, back) => onViewChange({ kind: hasResultSheet(saved) ? 'result' : 'edit', saved, back })}
+      onOpen={(saved, back) => onViewChange({ kind: hasSheet(saved) ? 'exam' : 'edit', saved, back })}
       onAdd={(back) => onViewChange({ kind: 'new', back })}
       onClose={() => onViewChange(null)}
     />
   );
+}
+
+/** A past exam from a server before results opens the form, as it did then. */
+function hasSheet(exam: Exam) {
+  return exam.daysLeft >= 0 || hasResultSheet(exam);
 }
 
 /** Keeps only what the learner changed, so saving doesn't undo a change made on another device. */

@@ -72,6 +72,7 @@ test('a learner saves, changes and removes an exam, and focus follows on Today @
     .getByRole('dialog', { name: 'Quizzes and exams' })
     .getByRole('button', { name: /^Biology midterm/ })
     .click();
+  await page.getByRole('button', { name: /^Edit exam/ }).click();
   const edit = page.getByRole('dialog', { name: 'Edit exam' });
   await edit.getByLabel('Name').fill('Biology finals');
   await edit.getByLabel('Date').fill(learner.today);
@@ -82,12 +83,15 @@ test('a learner saves, changes and removes an exam, and focus follows on Today @
   await expect(nextExam).toBeFocused();
   await nextExam.click();
   await list.getByRole('button', { name: /^Biology finals/ }).click();
+  await page.getByRole('button', { name: /^Edit exam/ }).click();
   await edit.getByRole('button', { name: 'Remove' }).click();
   const confirmation = page.getByRole('dialog', { name: 'Remove exam?' });
   await expect(confirmation.getByRole('button', { name: 'Keep' })).toBeFocused();
   await confirmation.getByRole('button', { name: 'Keep' }).click();
   await expect(edit.getByRole('button', { name: 'Remove' })).toBeFocused();
   await edit.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: /^Edit exam/ })).toBeFocused();
+  await page.getByRole('dialog', { name: 'Biology finals' }).getByRole('button', { name: 'Close' }).click();
   await list.getByRole('button', { name: 'Close' }).click();
   await expect(nextExam).toContainText('Today');
   await expect(page.getByText(/won’t start in time/)).toHaveCount(0);
@@ -95,6 +99,7 @@ test('a learner saves, changes and removes an exam, and focus follows on Today @
 
   await nextExam.click();
   await list.getByRole('button', { name: /^Biology finals/ }).click();
+  await page.getByRole('button', { name: /^Edit exam/ }).click();
   await edit.getByRole('button', { name: 'Remove' }).click();
   await confirmation.getByRole('button', { name: 'Remove' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -530,6 +535,70 @@ test('the four answers stay whole at 200% text on the smallest phone', async ({ 
   expect(brokenWords).toEqual([]);
 });
 
+/** Six decks, from a full one with the longest name to one without an Ace, and a seventh for the full list. */
+async function serveAcesOfSevenDecks(page: Page, decks: readonly string[]) {
+  const aces = [120, 90, 60, 40, 20, 1, 0];
+  await page.route('**/api/v1/me/exams/*/aces', (route) =>
+    route.fulfill({
+      json: {
+        decks: decks.map((id, index) => ({ id, cards: 120, aces: aces[index] })),
+        dueBeforeExam: true,
+        studyDone: null,
+      },
+    }),
+  );
+}
+
+test.describe('Aces by deck', () => {
+  test.use({ hasTouch: true });
+
+  test('a phone swipes the decks and opens them all without moving the sheet sideways', async ({ page, pilot }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    const learner = await registerLearner(page, pilot.origin);
+    const covers: string[] = [];
+    const longest = 'Cellular respiration, photosynthesis and energy';
+    for (const title of [longest, 'Biology', 'Chemistry', 'Drama', 'Economics', 'Geometry', 'Health'])
+      covers.push(`deck-${await addDeck(page, learner, title, 1)}`);
+    await serveAcesOfSevenDecks(page, covers);
+    const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+      headers: learner.headers,
+      data: { name: 'Biology midterm', date: daysAfter(learner.today, 1), type: 'EXAM', covers },
+    });
+    await expect(saved).toBeOK();
+    await page.goto('/today');
+    await examOnPath(page).tap();
+    await page
+      .getByRole('dialog', { name: 'Quizzes and exams' })
+      .getByRole('button', { name: /^Biology midterm/ })
+      .tap();
+
+    const sheet = page.getByRole('dialog', { name: 'Biology midterm' });
+    const decks = sheet.getByRole('region', { name: 'Aces by deck' });
+    const cards = decks.getByRole('listitem');
+    await expect(decks).toContainText('331 Aces');
+    await expect(cards).toHaveCount(6);
+    await expectSheetToSettle(sheet);
+    await expect(cards.first()).toBeInViewport({ ratio: 1 });
+    await expect(cards.last()).not.toBeInViewport();
+    const row = decks.getByRole('list');
+    await row.evaluate((list) => list.scrollTo({ left: list.scrollWidth, behavior: 'instant' }));
+    await expect(cards.last()).toBeInViewport({ ratio: 0.9 });
+    const cutOff = (await cards.evaluateAll(
+      (items) =>
+        items.map((item) => item.firstElementChild!).filter((card) => card.scrollHeight > card.clientHeight).length,
+    )) as number;
+    expect(cutOff, 'cards with text past their edge').toBe(0);
+    const sideways = () => sheet.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth);
+    expect(await sideways()).toBe(0);
+
+    await decks.getByRole('button', { name: 'See all 7 decks' }).tap();
+    await expect(cards).toHaveCount(7);
+    await expect(decks.getByRole('heading', { name: 'Aces by deck' })).toBeFocused();
+    expect(await sideways()).toBe(0);
+    await expect(decks).toContainText('Some still need a review before tomorrow.');
+  });
+});
+
 test('a learner saves an exam with the keyboard alone', async ({ page, pilot }) => {
   const learner = await registerLearner(page, pilot.origin);
   await addDeck(page, learner, 'Cell Biology', 2);
@@ -576,6 +645,7 @@ test('a learner saves an exam with the keyboard alone', async ({ page, pilot }) 
     .getByRole('dialog', { name: 'Quizzes and exams' })
     .getByRole('button', { name: /^Biology quiz/ })
     .press('Enter');
+  await page.getByRole('button', { name: /^Edit quiz/ }).press('Enter');
   const edit = page.getByRole('dialog', { name: 'Edit quiz' });
   await edit.getByRole('button', { name: 'Remove' }).press('Enter');
   const confirmation = page.getByRole('dialog', { name: 'Remove quiz?' });
@@ -676,6 +746,7 @@ test('an exam covering one of three decks is edited on an iPhone 12 without scro
     .getByRole('dialog', { name: 'Quizzes and exams' })
     .getByRole('button', { name: /^Biology midterm/ })
     .click();
+  await page.getByRole('button', { name: /^Edit exam/ }).click();
   const edit = page.getByRole('dialog', { name: 'Edit exam' });
   await expect(edit.getByRole('button', { name: 'Save changes' })).toBeVisible();
   await expectToFit(edit);
@@ -774,6 +845,7 @@ test('the form shows the number of chosen decks and their long names in full at 
     .getByRole('dialog', { name: 'Quizzes and exams' })
     .getByRole('button', { name: /^Anatomy final/ })
     .click();
+  await page.getByRole('button', { name: /^Edit exam/ }).click();
   const row = page.getByRole('dialog', { name: 'Edit exam' }).getByRole('button', { name: /^3 decks/ });
   await expect(row).toContainText(long.join(', '));
   expect(await row.evaluate((button) => button.scrollHeight - button.clientHeight)).toBe(0);
@@ -817,6 +889,7 @@ test.describe('on a touch screen', () => {
       .getByRole('dialog', { name: 'Quizzes and exams' })
       .getByRole('button', { name: /^Biology midterm/ })
       .tap();
+    await page.getByRole('button', { name: /^Edit exam/ }).press('Enter');
     const edit = page.getByRole('dialog', { name: 'Edit exam' });
     const name = edit.getByLabel('Name');
     await name.fill('Biology finals');
@@ -871,6 +944,7 @@ test.describe('on a touch screen', () => {
       .getByRole('dialog', { name: 'Quizzes and exams' })
       .getByRole('button', { name: /^Biology midterm/ })
       .tap();
+    await page.getByRole('button', { name: /^Edit exam/ }).press('Enter');
     const edit = page.getByRole('dialog', { name: 'Edit exam' });
     await edit.getByLabel('Name').fill('Biology finals');
     const doubleTapRightSide = async (button: Locator, nextControl: string) => {

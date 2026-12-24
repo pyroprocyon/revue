@@ -54,7 +54,8 @@
   background: var(--ace-face);
   box-shadow:
     0 10px 26px color-mix(in srgb, var(--color-elevation) 33%, transparent),
-    inset 0 0 0 1px var(--ace-edge);
+    inset 0 0 0 1px var(--ace-edge),
+    inset 0 1px 0 var(--ace-top-light);
   color: var(--ace-ink);
   transform: translateX(-50%);
   transform-origin: 50% 100%;
@@ -63,8 +64,8 @@
   &[data-behind] {
     cursor: pointer;
 
-    > .ace-heart {
-      opacity: 0;
+    > .ace-gem {
+      visibility: hidden;
     }
 
     @media (hover: hover) {
@@ -101,6 +102,8 @@
 
   > time {
     margin-top: 0.25rem;
+    /* A date with its year would wrap on a short hand and push the number into the gem. */
+    white-space: nowrap;
     @apply text-caption font-medium;
   }
 }
@@ -183,13 +186,16 @@
   right: -22%;
   width: 88%;
   opacity: 0.17;
-
-  &[data-every-color] {
-    opacity: 0.62;
-  }
 }
 
-/* On a short hand the light and the heart reach the small words. */
+.ace-gem {
+  position: absolute;
+  top: 8%;
+  right: 8.5%;
+  width: 46%;
+}
+
+/* On a short hand the light and the heart reach the small words, and the gem would touch the number. */
 @container (height < 12rem) {
   .ace-card-light {
     opacity: 0.22;
@@ -197,10 +203,11 @@
 
   .ace-heart {
     opacity: 0.08;
+  }
 
-    &[data-every-color] {
-      opacity: 0.35;
-    }
+  .ace-gem {
+    top: 6%;
+    width: 36%;
   }
 }
 
@@ -443,6 +450,7 @@
 @media (prefers-contrast: more), (forced-colors: active) {
   .ace-card-light,
   .ace-card-shade,
+  .ace-gem,
   .ace-heart {
     display: none;
   }

@@ -1,5 +1,5 @@
 import { ChevronRight, Gauge, Pause, Pencil, Trash2, type LucideIcon } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { confirmationChoiceButton, destructiveChoiceButton } from '../../../shared/ui/buttonStyles';
 import { CloseButton } from '../../../shared/ui/CloseButton';
 import { ConfirmationDialogContent } from '../../../shared/ui/ConfirmationDialogContent';
@@ -182,7 +182,7 @@ export function ExamSheetTitle({
   detail,
   closing = true,
   onClose,
-}: Readonly<{ id: string; title: string; detail: string; closing?: boolean; onClose: () => void }>) {
+}: Readonly<{ id: string; title: string; detail: ReactNode; closing?: boolean; onClose: () => void }>) {
   return (
     <header className="mb-3 flex items-start justify-between gap-3">
       <div className="grid min-w-0 gap-0.5 pt-2">
@@ -201,13 +201,13 @@ export function ExamSheetTitle({
   );
 }
 
-function SheetRow({
+export function SheetRow({
   ref,
   icon: Icon,
   label,
   hint,
   value,
-  waiting,
+  waiting = false,
   unavailable = false,
   destructive = false,
   opensSheet = false,
@@ -218,7 +218,7 @@ function SheetRow({
   label: string;
   hint?: string;
   value?: string | null;
-  waiting: boolean;
+  waiting?: boolean;
   unavailable?: boolean;
   destructive?: boolean;
   opensSheet?: boolean;

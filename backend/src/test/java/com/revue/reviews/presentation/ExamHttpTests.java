@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -1087,6 +1088,99 @@ class ExamHttpTests {
     }
 
     @Test
+    void countsAcesOfOneExamByDeck() throws Exception {
+        var learner = new Learner();
+        String cells = learner.deck("Cell Biology", 4);
+        String genetics = learner.deck("Genetics", 2);
+        final String reviewer = learner.savedReviewer(3);
+        UUID exam = UUID.randomUUID();
+        learner.save(exam, "Biology midterm", "2026-12-21", "EXAM", cells, genetics, reviewer);
+        assertThat(learner.aces(exam)).isEqualTo("%s 0/4, %s 0/2, %s 0/3".formatted(cells, genetics, reviewer));
+
+        learner.reviewed(learner.cards(cells).get(0), 60, 29);
+        learner.reviewed(learner.cards(cells).get(1), 50, 30);
+        learner.reviewed(learner.cards(cells).get(1), 20, 1);
+        learner.reviewed(learner.cards(cells).get(2), 0, 45);
+        learner.reviewed(learner.cards(reviewer).getFirst(), 5, 30);
+        String uncovered = learner.deck("Ecology", 1);
+        learner.reviewed(learner.cards(uncovered).getFirst(), 5, 30);
+        var other = new Learner();
+        other.send(post("/api/v1/sets/" + number(reviewer) + "/save"));
+        other.reviewed(other.cards(reviewer).get(1), 5, 30);
+
+        assertThat(learner.aces(exam)).isEqualTo("%s 2/4, %s 0/2, %s 1/3".formatted(cells, genetics, reviewer));
+        assertThat(learner.examAces(exam).get("studyDone").isNull()).isTrue();
+        learner.setPaused(cells);
+        jdbc.update("update cards set retired_at = now() where id = ?", learner.cards(reviewer).getFirst());
+        assertThat(learner.aces(exam)).as("a paused deck keeps its Aces, and a removed card is gone")
+            .isEqualTo("%s 2/4, %s 0/2, %s 0/2".formatted(cells, genetics, reviewer));
+        learner.deleteDeck(genetics, "Genetics");
+        assertThat(learner.aces(exam)).isEqualTo("%s 2/4, %s 0/2".formatted(cells, reviewer));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-12-20, false, true", "2026-12-21, false, false", "2026-12-20, true, false"})
+    void saysWhenAnAceIsDueBeforeTheExam(LocalDate nextReview, boolean paused, boolean due) throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 2);
+        learner.makeDue(deck, 1, nextReview.toString());
+        UUID exam = UUID.randomUUID();
+        learner.save(exam, "Biology midterm", "2026-12-21", "EXAM", deck);
+        assertThat(learner.acesDueBefore(exam)).as("a reviewed card that isn't an Ace").isFalse();
+
+        learner.reviewed(learner.cards(deck).getFirst(), 40, 30);
+        if (paused) {
+            learner.setPaused(deck);
+        }
+        assertThat(learner.acesDueBefore(exam)).isEqualTo(due);
+    }
+
+    @Test
+    void countsAcesOfSavedReviewerInTheLibrary() throws Exception {
+        var learner = new Learner();
+        String reviewer = learner.savedReviewer(2);
+        learner.makeDue(reviewer, 1, "2026-12-20");
+        learner.reviewed(learner.cards(reviewer).getFirst(), 40, 30);
+        UUID exam = UUID.randomUUID();
+        learner.save(exam, "Biology midterm", "2026-12-21", "EXAM", reviewer);
+        assertThat(learner.acesDueBefore(exam)).isTrue();
+
+        learner.setPaused(reviewer);
+        assertThat(learner.aces(exam)).isEqualTo(reviewer + " 1/2");
+        assertThat(learner.acesDueBefore(exam)).isFalse();
+
+        body(learner.send(delete("/api/v1/sets/" + number(reviewer) + "/save")));
+        assertThat(learner.aces(exam)).isEmpty();
+        assertThat(learner.acesDueBefore(exam)).isFalse();
+    }
+
+    @Test
+    void reportsStudyDoneUntilTheFirstAce() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 3);
+        UUID exam = UUID.randomUUID();
+        learner.save(exam, "Biology midterm", "2026-12-21", "EXAM", deck);
+        assertThat(learner.studyDone(exam)).isEqualTo("0 cards over 0 days");
+
+        var cards = learner.cards(deck);
+        learner.reviewed(cards.get(0), 3, 1);
+        learner.reviewed(cards.get(0), 2, 4);
+        learner.reviewed(cards.get(1), 2, 4);
+        assertThat(learner.studyDone(exam)).isEqualTo("2 cards over 2 days");
+    }
+
+    @Test
+    void refusesTheAcesOfAnExamThatIsNotTheLearners() throws Exception {
+        UUID exam = UUID.randomUUID();
+        var owner = new Learner();
+        owner.save(exam, "Biology midterm", "2026-12-21", "EXAM", owner.deck("Cell Biology", 1));
+
+        var request = get(EXAMS + "/" + exam + "/aces");
+        assertRefused(new Learner().send(request), 409, "EXAM_CHANGED");
+        assertThat(mvc.perform(get(EXAMS + "/" + exam + "/aces")).andReturn().getResponse().getStatus()).isEqualTo(401);
+    }
+
+    @Test
     void pausesOnlyTheChosenDecksAndRemembersTheAnswer(CapturedOutput output) throws Exception {
         var learner = new Learner();
         String deck = learner.deck("Cell Biology", 1);
@@ -1411,6 +1505,56 @@ class ExamHttpTests {
                 send(
                     post("/api/v1/reviews/" + card).contentType("application/json")
                         .content(json.writeValueAsString(rating))));
+        }
+
+        String aces(UUID exam) throws Exception {
+            return examAces(exam).get("decks")
+                .valueStream()
+                .map(
+                    deck -> "%s %d/%d"
+                        .formatted(deck.get("id").asString(), deck.get("aces").asInt(), deck.get("cards").asInt()))
+                .collect(Collectors.joining(", "));
+        }
+
+        boolean acesDueBefore(UUID exam) throws Exception {
+            return examAces(exam).get("dueBeforeExam").asBoolean();
+        }
+
+        String studyDone(UUID exam) throws Exception {
+            var done = examAces(exam).get("studyDone");
+            return "%d cards over %d days".formatted(done.get("cards").asInt(), done.get("days").asInt());
+        }
+
+        private JsonNode examAces(UUID exam) throws Exception {
+            return body(send(get(EXAMS + "/" + exam + "/aces")));
+        }
+
+        void setPaused(String topic) {
+            long key = Long.parseLong(number(topic));
+            if (topic.startsWith("deck-")) {
+                jdbc.update("update decks set archived = true where id = ?", key);
+            } else {
+                jdbc.update("update saved_sets set reviews_paused = true where user_id = ? and set_id = ?", id, key);
+            }
+        }
+
+        void reviewed(long card, int daysAgo, int daysUntilNextReview) {
+            var day = LocalDate.parse(TODAY).minusDays(daysAgo);
+            var nextReview = day.plusDays(daysUntilNextReview);
+            jdbc.update("""
+                insert into review_logs(user_id, card_id, request_id, review_contract, rating, attempt_mode,
+                    expected_schedule_version, reviewed_content_version, reviewed_at, local_review_date, scheduler_id,
+                    recommended_review_date, next_review_date, schedule_version_after)
+                select ?, ?, gen_random_uuid(), 'mvp-1', 'GOOD', 'ANSWERED', count(*), 1, now(), ?, 'test', ?, ?,
+                    count(*) + 1
+                from review_logs where user_id = ? and card_id = ?
+                """, id, card, day, nextReview, nextReview, id, card);
+            jdbc.update("""
+                update schedules set version = version + 1, last_reviewed_at = now(), last_reviewed_content_version = 1,
+                    recommended_review_date = coalesce(recommended_review_date, ?),
+                    next_review_date = coalesce(next_review_date, ?)
+                where user_id = ? and card_id = ?
+                """, nextReview, nextReview, id, card);
         }
 
         void makeDue(String topic, int cards, String date) {

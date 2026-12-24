@@ -1,5 +1,12 @@
-import { notifyManager, useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
-import { createContext, useContext, type ReactNode } from 'react';
+import {
+  notifyManager,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseQueryOptions,
+} from '@tanstack/react-query';
+import { createContext, useContext, useEffect, useEffectEvent, type ReactNode } from 'react';
 import { reviewKeys } from '../../../shared/cache/queryKeys';
 import { untilNextStudyDay } from '../../../shared/product/studyRules';
 import { toast } from '../../../shared/ui/toast';
@@ -7,6 +14,7 @@ import {
   ExamFailure,
   holdsAnswer,
   isSameExam,
+  type Exam,
   type ExamDraft,
   type ExamGateway,
   type ExamOverview,
@@ -14,6 +22,7 @@ import {
 } from '../application/exams';
 
 const SAVED_CHECK_MS = 4_000;
+const EARLY_ACES_LAST_MS = 30_000;
 
 const ExamContext = createContext<ExamGateway | null>(null);
 
@@ -60,6 +69,40 @@ function useExamsRead(
   });
 }
 
+function examAcesQuery(gateway: ExamGateway, username: string, exam: Exam) {
+  return queryOptions({
+    queryKey: reviewKeys.examAces(username, exam),
+    queryFn: ({ signal }) => gateway.examAces(username, exam.id, signal),
+    retry: false,
+    networkMode: 'always',
+    staleTime: EARLY_ACES_LAST_MS,
+  });
+}
+
+/** Reads an exam's Aces before its sheet opens, so the sheet doesn't grow under the learner's finger. */
+export function useEarlyExamAces(username: string, exam: Exam | undefined) {
+  const client = useQueryClient();
+  const gateway = useExamGateway();
+  useEffect(() => {
+    if (exam) client.query(examAcesQuery(gateway, username, exam)).catch(() => undefined);
+  }, [client, gateway, username, exam]);
+}
+
+export function useExamAces(username: string, exam: Exam, onChangedElsewhere: () => void) {
+  const client = useQueryClient();
+  const aces = useQuery({ ...examAcesQuery(useExamGateway(), username, exam), refetchInterval: untilNextStudyDay });
+  const changedElsewhere = isChangedElsewhere(aces.error);
+  const leave = useEffectEvent(() => {
+    void client.invalidateQueries({ queryKey: reviewKeys.today(username) });
+    onChangedElsewhere();
+    showChangedElsewhere();
+  });
+  useEffect(() => {
+    if (changedElsewhere) leave();
+  }, [changedElsewhere]);
+  return aces;
+}
+
 type ExamWrite<Input> = Readonly<{
   write: (gateway: ExamGateway, input: Input) => Promise<ExamOverview>;
   wentThrough: (overview: ExamOverview, input: Input) => boolean;
@@ -72,6 +115,10 @@ type ExamWrite<Input> = Readonly<{
 
 function isChangedElsewhere(error: unknown) {
   return error instanceof ExamFailure && error.reason === 'EXAM_CHANGED';
+}
+
+function showChangedElsewhere() {
+  toast.show({ tone: 'error', title: 'This quiz or exam changed on another device.' });
 }
 
 /** Another device's change is reported in a toast, because it removes the card or closes the sheet. */
@@ -120,7 +167,7 @@ export function useExamWrite<Input>(
       if (!isChangedElsewhere(error)) return;
       notifyManager.schedule(() => {
         onChangedElsewhere?.();
-        toast.show({ tone: 'error', title: 'This quiz or exam changed on another device.' });
+        showChangedElsewhere();
       });
     },
   });

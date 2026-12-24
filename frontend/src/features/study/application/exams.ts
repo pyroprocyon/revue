@@ -1,4 +1,5 @@
 import type { NearestExamDay } from '../../../shared/product/nearestExamDay';
+import type { ExamAces } from './examAces';
 import type { NewTopic, ReviewTopic } from './reviews';
 
 export const EXAM_NAME_MAX_LENGTH = 60;
@@ -78,6 +79,7 @@ export type ExamResultDraft = { feel: ExamFeel } | ExamScore;
 
 export interface ExamGateway {
   exams: (username: string, signal?: AbortSignal) => Promise<ExamOverview>;
+  examAces: (username: string, id: string, signal?: AbortSignal) => Promise<ExamAces>;
   /** Saving the same draft again after a lost answer leaves one exam. */
   saveExam: (draft: ExamDraft) => Promise<ExamOverview>;
   removeExam: (id: string) => Promise<ExamOverview>;
