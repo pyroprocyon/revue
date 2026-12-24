@@ -17,12 +17,13 @@ final class CrawlerText {
     static final String SET_LIST_HEADING = "Reviewers";
     private static final String SET_LIST_LEAD = "Try a five-card practice session.";
     private static final String HOME_HEADING = "Get that ‘I know this’ feeling.";
-    private static final String HOME_LEAD = "Remember what you study, from your next quiz to your biggest exam.";
+    private static final String HOME_LEAD = "From Tuesday’s quiz to finals week, remember more.";
     private static final String HOME_TRIAL_NOTE = "Try 5 cards. No account needed.";
     private static final List<Benefit> STUDY_BENEFITS = List.of(
-        new Benefit("See what you know.", "Test yourself before checking the answer."),
-        new Benefit("Know what to review.", "Revue brings cards back when they’re due."),
-        new Benefit("Find your study rhythm.", "See your study days add up."));
+        new Benefit("Answer from memory.", "Then flip the card to check."),
+        new Benefit("See what’s due today.", "Revue brings each card back on time."));
+    private static final String ACES_HEADING = "Walk into class holding Aces.";
+    private static final String ACE_MEANING = "Ace: a card likely to stick for a month or more.";
     private static final String START = "<main class=\"crawler-text\">\n";
     private static final String END = "</main>";
 
@@ -48,6 +49,10 @@ final class CrawlerText {
                 .append("</li>\n");
         }
         return html.append("</ul>\n")
+            .append(element("h2", ACES_HEADING))
+            .append('\n')
+            .append(element("p", ACE_MEANING))
+            .append('\n')
             .append(linkLine(howItWorksPath, "How it works"))
             .append(linkLine(joinPath, "Create account"))
             .append(END)

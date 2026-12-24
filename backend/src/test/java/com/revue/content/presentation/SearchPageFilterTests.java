@@ -74,7 +74,8 @@ class SearchPageFilterTests {
             "<meta property=\"og:url\" content=\"https://revuetayo.com/\" />",
             "<main class=\"crawler-text\">\n<h1>Get that ‘I know this’ feeling.</h1>",
             "<p><a href=\"/sets\">Start studying</a></p>",
-            "<li><p>Know what to review.</p><p>Revue brings cards back when they’re due.</p></li>",
+            "<li><p>See what’s due today.</p><p>Revue brings each card back on time.</p></li>",
+            "<h2>Walk into class holding Aces.</h2>\n<p>Ace: a card likely to stick for a month or more.</p>",
             "<p><a href=\"/how-it-works\">How it works</a></p>",
             "<p><a href=\"/join\">Create account</a></p>");
 

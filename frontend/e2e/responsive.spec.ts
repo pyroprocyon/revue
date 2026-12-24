@@ -645,6 +645,29 @@ function menuCorners(action: Locator) {
   });
 }
 
+async function expectAcesTextInsideItsCards(page: Page, context: string) {
+  const spills = await page.getByRole('region', { name: 'Study with Revue' }).evaluate((aces) => {
+    const words = document.createTreeWalker(aces, NodeFilter.SHOW_TEXT);
+    const spilled: string[] = [];
+    while (words.nextNode()) {
+      const text = document.createRange();
+      text.selectNodeContents(words.currentNode);
+      const { width, left, right, bottom } = text.getBoundingClientRect();
+      const topic = innerWidth < 640 && words.currentNode.parentElement!.closest('li');
+      const card = (
+        topic ||
+        words.currentNode.parentElement!.closest('.landing-steps li, .landing-goal') ||
+        aces
+      ).getBoundingClientRect();
+      const tilt = 2;
+      if (width > 0 && (left < card.left - tilt || right > card.right + tilt || bottom > card.bottom + tilt))
+        spilled.push(words.currentNode.textContent!);
+    }
+    return spilled;
+  });
+  expect(spills, context).toEqual([]);
+}
+
 function sampleCards(page: Page) {
   return page.getByRole('list', { name: 'Sample questions. Turn a card to check your answer.' }).getByRole('listitem');
 }
@@ -652,16 +675,23 @@ function sampleCards(page: Page) {
 test('the phone landing page fits a sample card and offers a keyboard-accessible menu', async ({ page }) => {
   for (const [width, height] of [
     [320, 568],
+    [375, 553],
+    [390, 620],
     [360, 640],
+    [430, 640],
     [375, 667],
+    [390, 700],
     [390, 720],
     [390, 763],
+    [430, 768],
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
     await expect(page.getByRole('link', { name: 'Start studying' })).toBeInViewport({ ratio: 1 });
     await expect(sampleCards(page).filter({ hasText: 'Economics' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText('Ace: a card likely to stick for a month or more.')).toBeInViewport({ ratio: 1 });
+    await expectAcesTextInsideItsCards(page, `${width} x ${height}`);
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
@@ -708,11 +738,6 @@ test('the phone landing page fits a sample card and offers a keyboard-accessible
   await page.evaluate(() => {
     document.documentElement.style.removeProperty('font-size');
   });
-
-  await page.emulateMedia({ forcedColors: 'active' });
-  for (const dot of await page.locator('.landing-cards-dots > span').all())
-    await expect(dot).toHaveCSS('background-color', 'rgb(0, 0, 0)');
-  await page.emulateMedia({ forcedColors: null });
 
   await menu.click();
   await navigation.getByRole('link', { name: 'How it works' }).click();
@@ -910,7 +935,7 @@ test('the landing page keeps one centered layout on tablets and every wide scree
     const context = `${width} x ${height}`;
     const hero = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
     const header = (await page.getByRole('banner').boundingBox())!;
-    const benefits = (await page.getByRole('list', { name: 'Study with Revue' }).boundingBox())!;
+    const aces = (await page.getByRole('region', { name: 'Study with Revue' }).boundingBox())!;
     const cards = await sampleCards(page).evaluateAll((items) =>
       items.map((item) => item.querySelector('button')!.getBoundingClientRect()),
     );
@@ -919,11 +944,13 @@ test('the landing page keeps one centered layout on tablets and every wide scree
     const middle = whole[(wholeCards - 1) / 2]!;
     expect(middle.left + middle.width / 2, context).toBeCloseTo(width / 2, 0);
     expect(hero.x + hero.width / 2, context).toBeCloseTo(width / 2, 0);
-    const aboveBenefits = whole.filter(({ left, right }) => right > benefits.x && left < benefits.x + benefits.width);
-    expect(benefits.y - Math.max(...aboveBenefits.map(({ bottom }) => bottom)), context).toBeGreaterThanOrEqual(8);
+    const aboveAces = whole.filter(({ left, right }) => right > aces.x && left < aces.x + aces.width);
+    expect(aces.y - Math.max(...aboveAces.map(({ bottom }) => bottom)), context).toBeGreaterThanOrEqual(8);
+
+    await expectAcesTextInsideItsCards(page, context);
 
     const spaceAbove = hero.y - (header.y + header.height);
-    const spaceBelow = height - (benefits.y + benefits.height);
+    const spaceBelow = height - (aces.y + aces.height);
     await expect(page.locator('a[href="/sets"]')).toHaveCount(1);
     if (width >= 768) {
       const signInLink = page.getByRole('link', { name: 'Sign in', exact: true });
@@ -962,17 +989,10 @@ test('the landing page keeps one centered layout on tablets and every wide scree
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%';
   });
-  const illustrations = page.locator('.landing-benefit-icon');
-  await expect(illustrations).toHaveCount(3);
-  for (const illustration of await illustrations.all()) {
-    expect(
-      await illustration.evaluate((element) => {
-        const image = element.getBoundingClientRect();
-        const column = element.closest('li')!.getBoundingClientRect();
-        return image.left >= column.left && image.right <= column.right;
-      }),
-    ).toBe(true);
-  }
+  await expectAcesTextInsideItsCards(page, '768 x 800 at 200% text');
+  await page.emulateMedia({ forcedColors: 'active' });
+  for (const dot of await page.locator('.landing-cards-dots > span').all())
+    await expect(dot).toHaveCSS('background-color', 'rgb(0, 0, 0)');
 });
 
 test('landing action and study headings fit at 320 pixels with 200% text', async ({ page }) => {
@@ -988,6 +1008,7 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
   await expectWordOnOneLine(title, 'feeling.');
   const sample = sampleCards(page).filter({ hasText: 'Economics' });
   await expectWordOnOneLine(sample.getByText('Nagmahal yung milk tea'), 'bumibili.');
+  await expectAcesTextInsideItsCards(page, '320 x 568 at 200% text');
   const start = page.getByRole('link', { name: 'Start studying' });
   const backdrop = page.locator('.page-framing');
   const viewportBounds = { x: 0, y: 0, width: 320, height: 568 };

@@ -1,17 +1,6 @@
 import './landing.css';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowRight,
-  BookOpen,
-  Brain,
-  ChartNoAxesColumnIncreasing,
-  LogIn,
-  Menu,
-  SunMoon,
-  UserRoundPlus,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react';
+import { ArrowRight, BookOpen, LogIn, Menu, SunMoon, UserRoundPlus, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import { usePublicContentQueries } from '../../features/catalog/presentation/PublicContentProvider';
@@ -23,29 +12,9 @@ import { AppearanceChoice } from '../../shared/ui/AppearanceChoice';
 import { AccountHeaderLink, HomeLink } from '../../shared/ui/HeaderLinks';
 import { roundIconButton } from '../../shared/ui/IconButton';
 import { SessionCheckScreen } from '../../shared/ui/MessageScreen';
+import { LandingAces } from './LandingAces';
 import { LandingLayout } from './LandingLayout';
 import { SampleCards } from './SampleCards';
-
-const STUDY_BENEFITS = [
-  {
-    title: 'See what you know.',
-    description: 'Test yourself before checking the answer.',
-    icon: Brain,
-    illustration: 'landing-illustration-flashcards',
-  },
-  {
-    title: 'Know what to review.',
-    description: 'Revue brings cards back when they’re due.',
-    icon: ChartNoAxesColumnIncreasing,
-    illustration: 'landing-illustration-calendar',
-  },
-  {
-    title: 'Find your study rhythm.',
-    description: 'See your study days add up.',
-    icon: Zap,
-    illustration: 'landing-illustration-study-path',
-  },
-];
 
 export function LandingPage() {
   const { hash } = useLocation();
@@ -73,7 +42,7 @@ export function LandingPage() {
             <span>feeling.</span>
           </h1>
           <div className="landing-message">
-            <p className="landing-lead">Remember what you study, from your next quiz to your biggest exam.</p>
+            <p className="landing-lead">From Tuesday’s quiz to finals{'\u00a0'}week, remember more.</p>
             <Link to={SETS_PATH} className={`${indigoGlassButton} landing-start`}>
               Start studying
               <ArrowRight aria-hidden="true" className="shrink-0" size={20} />
@@ -83,22 +52,7 @@ export function LandingPage() {
         </div>
       </section>
       <SampleCards />
-      <ul aria-label="Study with Revue" className="landing-benefits">
-        {STUDY_BENEFITS.map(({ title, description, icon: Icon, illustration }) => (
-          <li key={title}>
-            <span
-              aria-hidden="true"
-              className={`landing-benefit-icon ${illustration} icon-tile grid shrink-0 place-items-center bg-accent-soft text-accent`}
-            >
-              <Icon className="size-6" />
-            </span>
-            <div>
-              <p className="font-bold">{title}</p>
-              <p className="landing-benefit-description mt-1 text-muted-on-page">{description}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <LandingAces />
     </LandingLayout>
   );
 }

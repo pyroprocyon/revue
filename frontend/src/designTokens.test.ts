@@ -62,6 +62,8 @@ const KEPT_VALUES: Record<string, string> = {
   'index.css --card-flip-edge-on: 132ms': 'The moment the turning card is edge-on, which follows from its curve.',
   'flash-card.css --card-flip-edge-on: 156ms':
     'The moment the study card is edge-on, which follows from its own curve.',
+  'landing.css @container (height < 1.25rem)':
+    'Hides the full topic’s heart when its name and count leave less than 20 px.',
   'exam-aces.css @container (height < 1.25rem)':
     'Hides a full deck’s gold heart when its name and count leave less than 20 px.',
   'flash-card.css transition: opacity 1ms linear var(--card-flip-edge-on)':
@@ -69,16 +71,17 @@ const KEPT_VALUES: Record<string, string> = {
   'landing.css transition: transform var(--duration-spring) var(--ease-bouncy), opacity 1ms linear var(--card-flip-edge-on)':
     'Swaps the sample card faces at once; only the delay is visible.',
 };
-/** Files whose job is to name colors. The Aces' gems and metals are apart, so only the screens that show them load them. */
+/** Files whose job is to name colors. The Aces' gems and metals and the landing page's plates are apart, so only the screens that show them load them. */
 const PALETTES = [
   './theme.css',
   './features/study/presentation/ace-finishes.css',
   './features/study/presentation/deck-metals.css',
+  './app/pages/landing-plates.css',
 ];
 const OWN_TEXT_SIZES = './app/pages/landing.css';
 /** Colors written outside theme.css, mostly in drawn backdrops, card edges and washes. These counts only go down. */
 const OWN_COLORS: Record<string, number> = {
-  './app/pages/landing.css': 8,
+  './app/pages/landing.css': 6,
   './features/catalog/presentation/paste-cards.css': 1,
   './features/study/presentation/flash-card.css': 3,
   './features/study/presentation/review-result.css': 1,
