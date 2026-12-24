@@ -382,7 +382,7 @@
       }
     }
 
-    @container exam-aces (width < 19rem) {
+    @container exam-aces (width < 20rem) {
       grid-template-columns: auto minmax(0, 1fr);
 
       > .deck-ace-mini {
