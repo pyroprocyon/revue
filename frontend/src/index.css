@@ -2102,8 +2102,11 @@
 
   /* Raised is for cards, buttons and fields. Floating is for what sits over moving content: bars, menus and dialogs. Glow is only for the home page sample card, the sign-in, create account and join card, and, in dark, the review card on Today. */
   --shadow-*: initial;
-  --shadow-raised: 0 2px 8px color-mix(in srgb, var(--color-elevation) 9%, transparent);
-  --shadow-floating: 0 4px 24px color-mix(in srgb, var(--color-elevation) 7%, transparent);
+  /* Tailwind copies a shadow's value into its shadow-* class, so only a color held in its own variable can follow the theme there. */
+  --raised-shadow-color: color-mix(in srgb, var(--color-elevation) 9%, transparent);
+  --floating-shadow-color: color-mix(in srgb, var(--color-elevation) 7%, transparent);
+  --shadow-raised: 0 2px 8px var(--raised-shadow-color);
+  --shadow-floating: 0 4px 24px var(--floating-shadow-color);
   --shadow-glow: 0 0 22px -4px rgb(110 92 255 / 22%), var(--shadow-raised);
 
   /* Material's standard and emphasized-decelerate curves. */
@@ -2245,8 +2248,8 @@
   );
 
   @variant dark {
-    --shadow-raised: 0 2px 8px rgb(0 0 0 / 35%);
-    --shadow-floating: 0 4px 24px rgb(0 0 0 / 40%);
+    --raised-shadow-color: rgb(0 0 0 / 35%);
+    --floating-shadow-color: rgb(0 0 0 / 40%);
     --shadow-glow: 0 0 22px -4px rgb(110 92 255 / 45%), 0 18px 40px -20px rgb(0 0 0 / 70%);
     --tonal-control-gradient: linear-gradient(
       var(--control-gradient-angle),

@@ -1955,8 +1955,21 @@ test('Today lights its review card and finished card only in dark, and not with 
   await page.emulateMedia({ colorScheme: 'dark', contrast: 'no-preference' });
   await expect(finished).toHaveCSS('border-color', /\/ 0\.25\)$/);
   await expect(finished).not.toHaveCSS('box-shadow', /110, 92, 255/);
+  await expect(finished).toHaveCSS('box-shadow', /rgba\(0, 0, 0, 0\.35\) 0px 2px 8px 0px/);
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(finished).toHaveCSS('border-color', 'rgb(222, 226, 230)');
+});
+
+test('an open menu casts a deeper shadow in dark than in light', async ({ page }) => {
+  await showTodayWithDueCards(page);
+  await page.setViewportSize({ width: 1032, height: 1332 });
+  await page.goto('/library');
+  await page.getByRole('button', { name: 'Library actions' }).click();
+  const menu = page.locator('.library-actions-menu');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(menu).toHaveCSS('box-shadow', /rgba\(0, 0, 0, 0\.4\) 0px 4px 24px 0px/);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(menu).toHaveCSS('box-shadow', /0\.07\) 0px 4px 24px 0px/);
 });
 
 test('workspace navigation stays unique and reachable across layouts and enlarged text', async ({ page, pilot }) => {
