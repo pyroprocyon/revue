@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 @Component
 class SessionCheckDatabaseAvailabilityFilter extends DatabaseAvailabilityFilter {
     private static final RequestMatcher SESSION_CHECKS = new OrRequestMatcher(
+        AccountRoutes.SIGNUP_STATUS,
         pathPattern(HttpMethod.GET, "/api/v1/auth/session"),
         pathPattern(HttpMethod.GET, "/api/v1/me"));
 

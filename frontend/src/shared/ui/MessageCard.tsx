@@ -1,10 +1,11 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
+import { IconTile, type IconTileTone } from './IconTile';
 
 type MessageCardProps = {
   as?: 'div' | 'li' | 'section';
   icon: LucideIcon;
-  tone?: 'accent' | 'problem';
+  tone?: IconTileTone;
   title: string;
   heading?: 'h1' | 'h2' | 'p';
   headingRef?: Ref<HTMLHeadingElement>;
@@ -13,11 +14,9 @@ type MessageCardProps = {
   className?: string;
 };
 
-const TILE_TONES = { accent: 'bg-accent-soft text-accent', problem: 'bg-highlight-soft text-destructive' };
-
 export function MessageCard({
   as: Card = 'div',
-  icon: Icon,
+  icon,
   tone = 'accent',
   title,
   heading: Heading = 'h2',
@@ -30,9 +29,7 @@ export function MessageCard({
     <Card
       className={`mx-auto grid w-full max-w-[30rem] justify-items-center rounded-card pearl-card px-5 py-[min(1.75rem,28px)] text-center wrap-anywhere ${className}`}
     >
-      <span className={`mb-4 rounded-control p-[12px] ${TILE_TONES[tone]}`}>
-        <Icon aria-hidden="true" className="size-[min(1.5rem,24px)]" />
-      </span>
+      <IconTile icon={icon} tone={tone} />
       <div role={tone === 'problem' && !headingRef ? 'alert' : undefined}>
         <Heading
           ref={headingRef}

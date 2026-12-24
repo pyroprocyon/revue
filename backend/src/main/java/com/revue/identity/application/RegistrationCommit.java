@@ -12,14 +12,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RegistrationCommit {
     private final RegistrationStore store;
+    private final SignupLimitStore limits;
 
-    public RegistrationCommit(RegistrationStore store) {
+    public RegistrationCommit(RegistrationStore store, SignupLimitStore limits) {
         this.store = store;
+        this.limits = limits;
     }
 
-    /** Atomically creates the username account. */
+    /** Atomically takes a place under the account cap and creates the username account. */
     @Transactional
     public Result registerUsername(UsernameRegistration prepared) {
+        limits.lockedState().requireOpen();
         Account account = Account.registerUsername(UUID.randomUUID(), prepared.username(), store.currentTime());
         if (!store.insertUsernameAccount(account, prepared.passwordHash())) {
             throw new AccountProblem(

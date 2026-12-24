@@ -19,6 +19,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const PILOT_INVITE_CODE = 'synthetic-pilot-invite';
 // Synthetic credentials exist only in the disposable test database.
 export const PASSWORD = 'kanji-ok';
+const ROOM_FOR_EVERY_TEST = 100_000;
 const saveableSets = {
   primary: { key: 'published-test-set', title: 'Published test set', cardKey: 'published-test-card' },
   secondary: { key: 'second-test-set', title: 'Second test reviewer', cardKey: 'second-test-card' },
@@ -35,6 +36,8 @@ type PilotApp = {
   moveExamBack: (username: string, days: number) => void;
   /** Ends a learner's seven days now. */
   passDeletionDeadline: (username: string) => void;
+  /** Pauses signup or leaves only some places. An empty limit opens it with room for every test. */
+  limitSignup: (limit: { paused?: boolean; places?: number }) => void;
   /** The emails the app sent to one address, newest first. */
   emailsTo: (address: string) => { subject: string; text: string }[];
   /** The stored practice log of one deck, in the order it was written. */
@@ -138,8 +141,18 @@ export const test = base.extend<object, WorkerFixtures>({
           );
         }
 
+        function limitSignup({ paused = false, places = ROOM_FOR_EVERY_TEST }: { paused?: boolean; places?: number }) {
+          fixtureSql(
+            `update signup_settings
+             set paused = :'paused', account_cap = (select count(*) from users) + :'places'::integer;`,
+            [`paused=${paused}`, `places=${places}`],
+          );
+        }
+        limitSignup({});
+
         await provide({
           origin,
+          limitSignup,
           signupUrl: `${origin}/register`,
           emailsTo(address) {
             const messages: { to: string; subject: string; text: string }[] = JSON.parse(

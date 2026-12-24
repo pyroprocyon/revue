@@ -39,11 +39,11 @@ function iconAddresses(): Plugin {
 // A returning learner can reuse this chunk across deploys that change only app code.
 const RARELY_CHANGING_LIBRARIES = /node_modules[\\/](preact|react-router|history|@tanstack)[\\/]/;
 const COMMON_ICONS =
-  /[\\/]icons[\\/](?:plus|chevron-down|play|layers|layers-2|x|party-popper|chevron-left|chevron-right|arrow-right|book-open-text|check|link-2|search|lightbulb|circle-alert|clock|trash)\.mjs$/;
+  /[\\/]icons[\\/](?:plus|chevron-down|play|layers|layers-2|x|party-popper|chevron-left|chevron-right|arrow-right|book-open-text|check|link-2|search|lightbulb|circle-alert|circle-pause|clock|trash)\.mjs$/;
 const FLASHCARDS_ICON = /[\\/]FlashcardsIcon\.ts$/;
 const ICON_RUNTIME =
   /[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:createLucideIcon|Icon|context|shared[\\/]src[\\/](?:build|utils)[\\/][^\\/]+)\.mjs$/;
-const DECK_CONTROL_ICONS = /[\\/]icons[\\/](?:circle-pause|ellipsis|pencil|target)\.mjs$/;
+const DECK_CONTROL_ICONS = /[\\/]icons[\\/](?:ellipsis|pencil|target)\.mjs$/;
 const CARD_LIST_CONTROLS =
   /[\\/]catalog[\\/]presentation[\\/](?:ActionRows|CardBrowserParts|CardDeletionNotices|CardListTools|DeckToolbar|DeckSearch|DeckMoreMenu|DeckWriteProblem|DeferredCardActions|DeferredFocusPractice|PracticeEntry|cardBrowserLayout|rowSelection)\.tsx?$/;
 const CARD_LIST_LAYOUT_HOOKS =
@@ -60,7 +60,7 @@ const APP_HELPERS =
 const SHARED_UI_HELPERS =
   /[\\/]src[\\/]shared[\\/]ui[\\/](?:BrandMark|buttonStyles|Disclosure|FocusRequestContext|IconButton|InlineConfirmation|InlineWarning|LayoutParts|openModalDialog|SearchField|SearchResultStatus|useActionFrame|useCloseWhenOutside|useFirstLoadNotice|useRepeatedTapGuard|useStillMounted)\.tsx?$/;
 const SHARED_UI_PATTERNS =
-  /[\\/]src[\\/]shared[\\/]ui[\\/](?:bulkSelectionStyles|CardDetailContent|CloseButton|ContentListRow|FocusKeepingButton|heartShape|InlineRetryPanel|LoadProblemCard|MessageCard|NativeDialog|NavigationLink|SegmentedChoice)\.tsx?$/;
+  /[\\/]src[\\/]shared[\\/]ui[\\/](?:bulkSelectionStyles|CardDetailContent|CloseButton|ContentListRow|FocusKeepingButton|heartShape|IconTile|InlineRetryPanel|LoadProblemCard|MessageCard|NativeDialog|NavigationLink|SegmentedChoice)\.tsx?$/;
 const KEYBOARD_UI =
   /[\\/]src[\\/]shared[\\/]ui[\\/](?:observeTouchPointer|textEntryField|useFocusWithoutPageScroll|useSoftwareKeyboard|useTouchFieldVisibility)\.ts$/;
 const STUDY_LAYOUT_PARTS = /[\\/]src[\\/]features[\\/]study[\\/]presentation[\\/]StudyCompletionPanel\.tsx$/;

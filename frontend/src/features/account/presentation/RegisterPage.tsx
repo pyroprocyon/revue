@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { JOIN_PATH, pathWithReturnTo, signInPath } from '../../../shared/navigation/paths';
 import { textLink, textLinkTarget } from '../../../shared/ui/buttonStyles';
@@ -7,15 +8,19 @@ import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { AccountForm } from './AccountForm';
 import { useAccountGateway } from './AccountProvider';
+import { SignupPausedPage, type SignupRefusal } from './SignupPausedPage';
 import { useSignupCheck } from './useSignupCheck';
+import { useSignupPaused } from './useSignupPaused';
 import { useSignupReturnPath } from './useSignupReturnPath';
 
-function SignupForm() {
-  return <AccountForm register signupCheck={useSignupCheck()} />;
+function SignupForm({ onPaused }: Readonly<{ onPaused: (refusal: SignupRefusal) => void }>) {
+  return <AccountForm register signupCheck={useSignupCheck()} onSignupPaused={onPaused} />;
 }
 
 export function RegisterPage() {
   const gateway = useAccountGateway();
+  const signup = useSignupPaused();
+  const [refusal, setRefusal] = useState<SignupRefusal | null>(null);
   const grant = useQuery({
     queryKey: ['signup-grant'],
     queryFn: ({ signal }) => gateway.hasSignupGrant(signal),
@@ -26,7 +31,8 @@ export function RegisterPage() {
   });
   const returnTo = useSignupReturnPath(grant.data !== false);
 
-  if (grant.data === true) return <SignupForm />;
+  if (signup.paused || refusal) return <SignupPausedPage returnTo={returnTo} refusal={refusal} />;
+  if (grant.data === true && !signup.checking) return <SignupForm onPaused={setRefusal} />;
   if (grant.data === false) return <Navigate to={pathWithReturnTo(JOIN_PATH, returnTo)} replace />;
   if (grant.isError) {
     return (

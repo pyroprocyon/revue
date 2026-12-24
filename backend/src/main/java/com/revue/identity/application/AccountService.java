@@ -20,6 +20,7 @@ public class AccountService {
     private final AuthenticationAdmission admission;
     private final AccountSession session;
     private final SignupInvites invites;
+    private final SignupStatus signupStatus;
     private final SignupCheck signupCheck;
     private final Clock clock;
 
@@ -31,6 +32,7 @@ public class AccountService {
         AuthenticationAdmission admission,
         AccountSession session,
         SignupInvites invites,
+        SignupStatus signupStatus,
         SignupCheck signupCheck,
         Clock clock) {
         this.accounts = accounts;
@@ -40,6 +42,7 @@ public class AccountService {
         this.admission = admission;
         this.session = session;
         this.invites = invites;
+        this.signupStatus = signupStatus;
         this.signupCheck = signupCheck;
         this.clock = clock;
     }
@@ -53,8 +56,9 @@ public class AccountService {
     }
 
     /**
-     * Validates signup, confirms the page's token when the signup check is on, hashes the password and creates an
-     * account. For the next minutes, this browser can add the account's first recovery email without the password.
+     * Checks that signup is open, validates the entries, confirms the page's token when the signup check is on, hashes
+     * the password and creates an account. For the next minutes, this browser can add the account's first recovery
+     * email without the password.
      */
     public Profile register(String rawUsername, String password, @Nullable String signupCheckToken) {
         if (!hasSignupGrant()) {
@@ -62,6 +66,7 @@ public class AccountService {
                 AccountProblem.Kind.INVITE_REQUIRED,
                 "Verify an invite code to create an account.");
         }
+        signupStatus.requireOpen();
         Username username = new Username(rawUsername);
         PasswordPolicy.validateNew(username, password);
         signupCheck.confirm(signupCheckToken);
@@ -69,11 +74,19 @@ public class AccountService {
         try (var _ = admission.enter(username.value())) {
             hash = hasher.encode(password);
         }
-        var result = registration.registerUsername(new RegistrationCommit.UsernameRegistration(username, hash));
+        var result = createAccount(new RegistrationCommit.UsernameRegistration(username, hash));
         var identity = new AccountSession.Identity(result.accountId(), result.credentialVersion());
         session.establish(identity);
         session.storeSignupProof(new SignupProof(identity, clock.instant().plus(SignupProof.LIFETIME)));
         return current();
+    }
+
+    private RegistrationCommit.Result createAccount(RegistrationCommit.UsernameRegistration prepared) {
+        try {
+            return registration.registerUsername(prepared);
+        } finally {
+            signupStatus.forget();
+        }
     }
 
     /**

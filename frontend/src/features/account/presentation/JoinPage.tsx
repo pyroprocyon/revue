@@ -6,15 +6,30 @@ import { HomeLink } from '../../../shared/ui/HeaderLinks';
 import { FieldLayout } from '../../../shared/ui/FieldLayout';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { FormLayout } from '../../../shared/ui/FormLayout';
+import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
+import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { InviteCodeError } from '../application/account';
 import { useAccountGateway } from './AccountProvider';
+import { SignupPausedPage } from './SignupPausedPage';
+import { useSignupPaused } from './useSignupPaused';
 import { useSignupReturnPath } from './useSignupReturnPath';
 
 export function JoinPage() {
+  const returnTo = useSignupReturnPath();
+  const signup = useSignupPaused();
+  if (signup.paused) return <SignupPausedPage returnTo={returnTo} />;
+  if (!signup.checking) return <InviteForm returnTo={returnTo} />;
+  return (
+    <WhenSlow>
+      <LoadingStatus className="mx-auto mt-8 w-fit">Loading…</LoadingStatus>
+    </WhenSlow>
+  );
+}
+
+function InviteForm({ returnTo }: Readonly<{ returnTo: string | null }>) {
   const gateway = useAccountGateway();
   const navigate = useNavigate();
-  const returnTo = useSignupReturnPath();
   const headingFocus = useFocusOnMount<HTMLHeadingElement>();
   const field = useRef<HTMLInputElement>(null);
   const verification = useRef<AbortController | null>(null);

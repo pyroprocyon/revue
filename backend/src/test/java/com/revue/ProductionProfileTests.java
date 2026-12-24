@@ -60,6 +60,12 @@ class ProductionProfileTests {
     }
 
     @Test
+    void visitorsToThePausedSignupPageReadTheDatabaseAtMostOnceAnHour() {
+        assertThat(environment.getRequiredProperty("revue.signup.answer-lifetime", Duration.class))
+            .isEqualTo(Duration.ofHours(1));
+    }
+
+    @Test
     void requestsForwardedFromHttpsCountAsHttps() throws Exception {
         var cookies = AccountFixtures.signedIn(mvc);
         mvc.perform(get(RequestSchemeEndpoint.PATH).cookie(cookies).header("X-Forwarded-Proto", "https"))

@@ -103,6 +103,15 @@ test('the public pages have no serious accessibility violation', async ({ page }
 });
 
 test('signup and its email question have no serious accessibility violation', async ({ page, pilot }) => {
+  pilot.limitSignup({ paused: true });
+  try {
+    await page.goto('/register');
+    await expect(page.getByRole('heading', { name: 'New accounts are paused for now' })).toBeVisible();
+    await expectAccessible(page, 'paused signup');
+  } finally {
+    pilot.limitSignup({});
+  }
+
   await openSignup(page, pilot.signupUrl);
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
   await expectAccessible(page, 'signup');

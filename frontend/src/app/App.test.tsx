@@ -144,7 +144,10 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Join Revue' })).toBeDefined();
     fireEvent.click(screen.getByRole('link', { name: 'Sign in' }));
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeDefined();
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/v1/auth/session', expect.anything());
+    expect(fetchMock.mock.calls.map(([path]) => path).toSorted()).toEqual([
+      '/api/v1/auth/session',
+      '/api/v1/auth/signup',
+    ]);
   });
 
   it('loads the list of sets in the background, so Start studying opens without waiting', async () => {

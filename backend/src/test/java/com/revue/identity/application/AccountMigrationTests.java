@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.revue.TestcontainersConfiguration;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -67,6 +68,8 @@ class AccountMigrationTests {
         assertThat(jdbc.queryForObject("select revision from " + schema + ".catalog_publication", Long.class)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from " + schema + ".authentication_attempts", Integer.class))
             .isZero();
+        assertThat(jdbc.queryForMap("select account_cap, paused from " + schema + ".signup_settings"))
+            .isEqualTo(Map.of("account_cap", 250, "paused", false));
         var setAfter = jdbc.queryForMap("select * from " + schema + ".sets where id = 1");
         assertThat(setAfter.remove("save_allowed")).isEqualTo(false);
         assertThat(setAfter).isEqualTo(setBefore);

@@ -148,6 +148,18 @@ class SignupCheckHttpTests {
     }
 
     @Test
+    void pausedSignupIsRefusedBeforeTheTokenIsSpent() throws Exception {
+        jdbc.update("update signup_settings set paused = true");
+        try {
+            assertThat(json(signUp(FakeTurnstile.TOKEN)).get("type").asString()).isEqualTo("/problems/signup-paused");
+        } finally {
+            jdbc.update("update signup_settings set paused = false");
+        }
+        assertThat(cloudflare.requests()).isEmpty();
+        assertNothingCreated();
+    }
+
+    @Test
     void slowAnswersHoldNoDatabaseConnectionAndLimitTheChecksAtOnce() throws Exception {
         var release = new CountDownLatch(1);
         Reply slow = exchange -> {
