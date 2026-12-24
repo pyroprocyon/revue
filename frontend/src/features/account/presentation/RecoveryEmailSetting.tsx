@@ -234,6 +234,7 @@ function RecoveryEmailSteps({
         waitingAddress={waiting}
         verified={verified}
         arrival={step.arrival}
+        networkLimitOnArrival={step.networkLimit}
         codeEnd={steps.codeEnd}
         nextCode={steps.nextCode}
         onBusyChange={onBusyChange}

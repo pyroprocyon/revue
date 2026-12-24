@@ -1,17 +1,24 @@
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { useSessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
-import type { CodeLimit, CodeNotSent, RecoveryEmail } from '../application/account';
+import { isNetworkLimit, type CodeNotSent, type RecoveryEmail, type SendLimit } from '../application/account';
 import { usableEmailAddress } from '../application/emailAddress';
 import { sendCodeTo } from '../application/recoveryEmail';
 import { useAccountGateway } from './AccountProvider';
+import { NetworkLimitText } from './NetworkLimitText';
 import { passwordProblemText, type PasswordFormProblem } from './passwordProblems';
-import { CountedWait, EMAIL_IS_OFF, nextCodeTime, NOTHING_DONE } from './recoveryEmailProblems';
+import {
+  CODES_SENT_FROM_NETWORK,
+  CountedWait,
+  EMAIL_IS_OFF,
+  nextCodeTime,
+  NOTHING_DONE,
+} from './recoveryEmailProblems';
 import { useRetryWait } from './useRetryWait';
 
 type SendProblem =
   | { outcome: 'address-refused'; reason: string }
   | { outcome: 'previous-not-confirmed' | 'password-required' | 'email-off' | PasswordFormProblem }
-  | CodeLimit;
+  | SendLimit;
 
 function problemText(problem: SendProblem, waitLabel: string | undefined) {
   switch (problem.outcome) {
@@ -33,6 +40,9 @@ function problemText(problem: SendProblem, waitLabel: string | undefined) {
     case 'no-more-codes':
       if (!waitLabel) return 'You can send a code now.';
       return `We can’t send a code until ${nextCodeTime(problem.retryDeadline)}.`;
+    case 'network-busy':
+    case 'network-day-limit':
+      return <NetworkLimitText limit={problem} waitLabel={waitLabel} reason={CODES_SENT_FROM_NETWORK} />;
     default:
       return passwordProblemText(problem.outcome, { waitLabel, nothingDone: NOTHING_DONE });
   }
@@ -47,7 +57,7 @@ type SendCodeOptions = {
   busy: boolean;
   onBusyChange: (busy: boolean) => void;
   onSent: (address: string) => void;
-  onAlreadyWaiting: (address: string, limit: CodeLimit | null) => void;
+  onAlreadyWaiting: (address: string, limit: SendLimit | null) => void;
   onPasswordRequired?: () => void;
   onNoFirstCode?: (refusal: CodeNotSent) => void;
 };
@@ -73,6 +83,7 @@ export function useSendCode({
     previousNotConfirmed ? { outcome: 'previous-not-confirmed' } : null,
   );
   const { waitLabel, startWait } = useRetryWait();
+  const waiting = waitLabel !== undefined && !(problem && isNetworkLimit(problem));
   const addressField = useRef<HTMLInputElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
 
@@ -99,7 +110,8 @@ export function useSendCode({
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || waitLabel) return;
+    if (busy || waiting) return;
+    startWait(null);
     const address = usableEmailAddress(typedAddress);
     if (address === undefined) {
       refuseAddress('Check the email address.');
@@ -133,6 +145,8 @@ export function useSendCode({
         return;
       case 'code-pause':
       case 'no-more-codes':
+      case 'network-busy':
+      case 'network-day-limit':
         startWait(result.retryDeadline);
         setProblem(result);
         return;
@@ -158,7 +172,7 @@ export function useSendCode({
     passwordField,
     problem,
     problemText: problem && problemText(problem, waitLabel),
-    waiting: waitLabel !== undefined,
+    waiting,
     submit,
   };
 }

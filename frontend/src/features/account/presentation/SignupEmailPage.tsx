@@ -114,6 +114,7 @@ function SignupEmailSteps({ username, email, save, readAgain, destination, onLea
             waitingAddress={waiting}
             verified={null}
             arrival={step.arrival}
+            networkLimitOnArrival={step.networkLimit}
             codeEnd={steps.codeEnd}
             nextCode={steps.nextCode}
             onBusyChange={setBusy}

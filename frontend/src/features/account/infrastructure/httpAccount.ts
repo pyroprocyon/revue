@@ -18,6 +18,7 @@ import {
   type EmailConfirmResult,
   type EmailProposalResult,
   type EmailRemovalResult,
+  type NetworkLimit,
   type NewPassword,
   type PasswordChangeResult,
   type PasswordRequestRefusal,
@@ -104,7 +105,8 @@ async function post(path: string, values?: Record<string, string>): Promise<Resp
   }
   if (!response.ok) {
     if (response.status === 429) {
-      throw new AccountRateLimitedError(readRetryDeadline(response.headers.get('Retry-After')));
+      const retryDeadline = readRetryDeadline(response.headers.get('Retry-After'));
+      throw new AccountRateLimitedError(retryDeadline, networkLimit(await readProblem(response), retryDeadline));
     }
     if (response.status === 403) {
       forgetCsrfToken();
@@ -133,6 +135,12 @@ type Problem = { type?: string; detail?: string; username?: string };
 
 async function readProblem(response: Response): Promise<Problem | null> {
   return (await response.json().catch(() => null)) as Problem | null;
+}
+
+function networkLimit(problem: Problem | null, retryDeadline: AccountRetryDeadline | null): NetworkLimit | null {
+  if (problem?.type === '/problems/network-busy') return { outcome: 'network-busy', retryDeadline };
+  if (problem?.type === '/problems/network-day-limit') return { outcome: 'network-day-limit', retryDeadline };
+  return null;
 }
 
 async function readPurgeAfter(response: Response): Promise<string> {
@@ -223,7 +231,8 @@ function resetRefusal(response: Response, problem: Problem | null): ResetRefusal
   if (response.status === 429) {
     const limit = codeLimit(response, problem);
     if (limit) return { outcome: 'no-more-codes', retryDeadline: limit.retryDeadline };
-    return { outcome: 'busy', retryDeadline: readRetryDeadline(response.headers.get('Retry-After')) };
+    const retryDeadline = readRetryDeadline(response.headers.get('Retry-After'));
+    return networkLimit(problem, retryDeadline) ?? { outcome: 'busy', retryDeadline };
   }
   // A guest's stale form token gets a 403, which `sameOriginWrite` turns into a 401 when nobody is signed in.
   return { outcome: [401, 403].includes(response.status) ? 'session-changed' : 'unconfirmed' };
@@ -288,7 +297,10 @@ async function proposeRecoveryEmail(address: string, password?: string): Promise
   if (response.status === 400 && !problem?.type) {
     return { outcome: 'address-refused', reason: problem?.detail?.slice(0, 240) ?? 'Check the email address.' };
   }
-  return codeLimit(response, problem) ?? passwordRequestRefusal(response, problem);
+  const retryDeadline = readRetryDeadline(response.headers.get('Retry-After'));
+  return (
+    networkLimit(problem, retryDeadline) ?? codeLimit(response, problem) ?? passwordRequestRefusal(response, problem)
+  );
 }
 
 async function resendEmailCode(): Promise<CodeResendResult> {
@@ -297,7 +309,8 @@ async function resendEmailCode(): Promise<CodeResendResult> {
   const problem = await readProblem(response);
   if (isEmailOff(problem)) return { outcome: 'email-off' };
   if (problem?.type === '/problems/code-ended') return { outcome: 'code-ended' };
-  return codeLimit(response, problem) ?? sessionRefusal(response);
+  const retryDeadline = readRetryDeadline(response.headers.get('Retry-After'));
+  return networkLimit(problem, retryDeadline) ?? codeLimit(response, problem) ?? sessionRefusal(response);
 }
 
 async function confirmRecoveryEmail(code: string): Promise<EmailConfirmResult> {

@@ -22,14 +22,22 @@ import { InlineConfirmationActions } from '../../../shared/ui/InlineConfirmation
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { useFirstInput } from '../../../shared/ui/useFirstInput';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
-import type { RecoveryEmail } from '../application/account';
+import type { NetworkLimit, RecoveryEmail } from '../application/account';
 import { cancelWaitingEmail, confirmAddress, sendNewCode } from '../application/recoveryEmail';
 import { useAccountGateway } from './AccountProvider';
+import { NetworkLimitText } from './NetworkLimitText';
 import { passwordProblemText, type PasswordFormProblem } from './passwordProblems';
-import { CountedWait, EMAIL_IS_OFF, nextCodeTime, NOTHING_DONE } from './recoveryEmailProblems';
+import {
+  CODES_SENT_FROM_NETWORK,
+  CountedWait,
+  EMAIL_IS_OFF,
+  nextCodeTime,
+  NOTHING_DONE,
+} from './recoveryEmailProblems';
 import { ResendCode } from './ResendCode';
 import { settingActions, settingControls } from './settingLayout';
 import type { NextCode } from './useNextCode';
+import { useRetryWait } from './useRetryWait';
 import { useVisibleActions } from './useVisibleActions';
 import { CODE_LENGTH, VerificationCodeInput } from './VerificationCodeInput';
 
@@ -75,6 +83,7 @@ type RecoveryEmailCodeFormProps = {
   waitingAddress: string;
   verified: string | null;
   arrival: 'opened' | 'sent-code' | 'went-back';
+  networkLimitOnArrival: NetworkLimit | undefined;
   codeEnd: CodeEnd | null;
   nextCode: NextCode;
   onBusyChange: (busy: boolean) => void;
@@ -91,6 +100,7 @@ export function RecoveryEmailCodeForm({
   waitingAddress,
   verified,
   arrival,
+  networkLimitOnArrival,
   codeEnd,
   nextCode,
   onBusyChange,
@@ -109,6 +119,8 @@ export function RecoveryEmailCodeForm({
   const [problem, setProblem] = useState<FieldProblem | RequestProblem | null>(null);
   const [running, setRunning] = useState<'confirm' | 'send' | 'cancel' | null>(null);
   const [newCodes, setNewCodes] = useState(0);
+  const [networkLimit, setNetworkLimit] = useState(networkLimitOnArrival ?? null);
+  const networkWait = useRetryWait(networkLimitOnArrival?.retryDeadline);
   const form = useRef<HTMLFormElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
   const editLink = useRef<HTMLButtonElement>(null);
@@ -123,7 +135,7 @@ export function RecoveryEmailCodeForm({
   const sentTo = `${sentToId} ${waitingAddressId}`;
   const noMoreCodes = nextCode.limit?.outcome === 'no-more-codes';
   useTouchFieldVisibility(form);
-  useVisibleActions(leaveButton, codeEnd ?? problem ?? noMoreCodes);
+  useVisibleActions(leaveButton, networkLimit ?? codeEnd ?? problem ?? noMoreCodes);
 
   useLayoutEffect(() => {
     let target: HTMLElement | null = null;
@@ -154,6 +166,7 @@ export function RecoveryEmailCodeForm({
     setRunning(request);
     onBusyChange(true);
     setProblem(null);
+    setNetworkLimit(null);
     const result = await send();
     setRunning(null);
     onBusyChange(false);
@@ -212,6 +225,11 @@ export function RecoveryEmailCodeForm({
       case 'no-more-codes':
         nextCode.limitCodes(result);
         codeField.current?.focus({ preventScroll: true });
+        return;
+      case 'network-busy':
+      case 'network-day-limit':
+        networkWait.startWait(result.retryDeadline);
+        setNetworkLimit(result);
         return;
       case 'signed-out':
         signInAgain(pathAfterSignIn);
@@ -279,7 +297,21 @@ export function RecoveryEmailCodeForm({
             />
           </FieldLayout>
         )}
-        <CodeMessage id={problemId} problem={problem} codeEnd={codeEnd} nextCode={nextCode} />
+        <CodeMessage
+          id={problemId}
+          problem={problem}
+          networkLimitText={
+            networkLimit && (
+              <NetworkLimitText
+                limit={networkLimit}
+                waitLabel={networkWait.waitLabel}
+                reason={CODES_SENT_FROM_NETWORK}
+              />
+            )
+          }
+          codeEnd={codeEnd}
+          nextCode={nextCode}
+        />
         {codeEnd === null && !noMoreCodes && (
           <ResendCode
             nextCode={nextCode}
@@ -350,11 +382,12 @@ function SentTo({ labelId, addressId, address, editRef, onEdit, busy, onKeyDown 
 type CodeMessageProps = {
   id: string;
   problem: FieldProblem | RequestProblem | null;
+  networkLimitText: ReactNode;
   codeEnd: CodeEnd | null;
   nextCode: NextCode;
 };
 
-function CodeMessage({ id, problem, codeEnd, nextCode }: Readonly<CodeMessageProps>) {
+function CodeMessage({ id, problem, networkLimitText, codeEnd, nextCode }: Readonly<CodeMessageProps>) {
   if (isFieldProblem(problem)) {
     return (
       <ProblemMessage id={id} className="-mt-1">
@@ -363,6 +396,7 @@ function CodeMessage({ id, problem, codeEnd, nextCode }: Readonly<CodeMessagePro
     );
   }
   if (problem) return <ProblemMessage>{requestProblemText(problem)}</ProblemMessage>;
+  if (networkLimitText) return <ProblemMessage>{networkLimitText}</ProblemMessage>;
   if (codeEnd) return <ProblemMessage>{codeEndText(codeEnd, nextCode)}</ProblemMessage>;
   if (nextCode.limit?.outcome !== 'no-more-codes') return null;
   return (

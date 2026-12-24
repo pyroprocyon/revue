@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountGateway } from '../application/account';
+import { cloudflareRefusal, NETWORK_DAY_LIMIT } from '../../../test/networkLimits';
 
 beforeEach(() => {
   vi.resetModules();
@@ -368,10 +369,20 @@ describe('the recovery email', () => {
     ['the learner’s daily limit', limited('/problems/too-many-codes', 3600), { outcome: 'no-more-codes' }],
     ['the daily limit of the app', limited('/problems/email-limit-reached', 30), { outcome: 'no-more-codes' }],
     ['too many passwords', limited(undefined, 45), { outcome: 'rate-limited' }],
+    ['a page from Cloudflare', cloudflareRefusal(), { outcome: 'rate-limited' }],
+    ['a network’s daily limit', limited(NETWORK_DAY_LIMIT, 3600), { outcome: 'network-day-limit' }],
     ['a lost connection', new TypeError('Failed to fetch'), { outcome: 'unconfirmed' }],
   ])('reports %s to the address form', async (_, answer, result) => {
     const { httpAccount } = await accountAnswering(answer);
     await expect(httpAccount.proposeRecoveryEmail(ana, generatedPassword)).resolves.toMatchObject(result);
+  });
+
+  it('reports a network’s daily limit after asking for another code', async () => {
+    const { httpAccount } = await accountAnswering(limited(NETWORK_DAY_LIMIT, 3600));
+    await expect(httpAccount.resendEmailCode()).resolves.toEqual({
+      outcome: 'network-day-limit',
+      retryDeadline: { elapsed: expect.any(Number), wall: expect.any(Number) },
+    });
   });
 
   it.each([
@@ -379,6 +390,7 @@ describe('the recovery email', () => {
     ['email turned off', problem(503, '/problems/email-unavailable'), 'email-off'],
     ['a sleeping database', new Response(null, { status: 503 }), 'unconfirmed'],
     ['another sign-in', new Response(null, { status: 403 }), 'session-changed'],
+    ['a page from Cloudflare', cloudflareRefusal(), 'unconfirmed'],
   ])('reports %s after asking for another code', async (_, answer, outcome) => {
     const { httpAccount } = await accountAnswering(answer);
     await expect(httpAccount.resendEmailCode()).resolves.toEqual({ outcome });
