@@ -242,8 +242,11 @@ class EmailQueueTests {
         released.countDown();
         await().until(() -> logged("email.sent").size() == 2);
         assertThat(made).hasValue(1);
-        emails.sendResetCode(account, () -> Optional.of(resetCode(account)));
+        // The account can wait again just after its email is logged, so another email shows that the sender went on.
+        emails.sendVerificationCode(code("next@example.com"));
         await().until(() -> logged("email.sent").size() == 3);
+        emails.sendResetCode(account, () -> Optional.of(resetCode(account)));
+        await().until(() -> logged("email.sent").size() == 4);
     }
 
     @Test

@@ -103,6 +103,13 @@ describe('pilot account forms', () => {
     expect((screen.getByLabelText('Password') as HTMLInputElement).minLength).toBe(6);
   });
 
+  it('stops a phone from correcting the typed username or email', () => {
+    setup(false);
+    const name = screen.getByLabelText('Username or email');
+    expect(name.getAttribute('autocorrect')).toBe('off');
+    expect(name.getAttribute('autocapitalize')).toBe('none');
+  });
+
   it('registers with an eight-character password, then asks for a recovery email', async () => {
     const gateway = setup();
     const username = screen.getByRole('textbox', { name: /Username/ });

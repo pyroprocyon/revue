@@ -486,7 +486,7 @@ describe('the code page', () => {
   });
 
   it('comes back after a reload with the name and the rest of the minute, but no code or password', async () => {
-    serve();
+    const server = serve();
     const { router } = await openCodePage();
     type('8-digit code', '4821');
     type('New password', NEW_PASSWORD);
@@ -507,5 +507,6 @@ describe('the code page', () => {
     renderApp('/forgot-password', state);
     await heading('Change password');
     expect(isUnavailable('Send a new code')).toBe(false);
+    expect(server.asked()).toHaveLength(1);
   });
 });
