@@ -11,8 +11,12 @@ export function aceCountText(aces: number) {
   return `${countText(aces)} ${aceNoun(aces)}`;
 }
 
+export function keeperNoun(keepers: number) {
+  return keepers === 1 ? 'Keeper' : 'Keepers';
+}
+
 export function keeperCountText(keepers: number) {
-  return `${countText(keepers)} ${keepers === 1 ? 'Keeper' : 'Keepers'}`;
+  return `${countText(keepers)} ${keeperNoun(keepers)}`;
 }
 
 /** "Oct 14" */

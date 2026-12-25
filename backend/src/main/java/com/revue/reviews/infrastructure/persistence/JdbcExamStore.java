@@ -5,6 +5,7 @@ import com.revue.reviews.application.ExamProblem;
 import com.revue.reviews.application.ExamStore;
 import com.revue.reviews.application.ReviewStore;
 import com.revue.reviews.domain.AceMilestones;
+import com.revue.reviews.domain.DailyReviewScheduler;
 import com.revue.reviews.domain.ExamFeel;
 import com.revue.reviews.domain.ExamScore;
 import com.revue.reviews.domain.ExamType;
@@ -155,16 +156,16 @@ public class JdbcExamStore implements ExamStore {
     // COVERED_CARDS joins every exam on the same day, and these cards belong to one exam each.
     private static final String EXAM_CARDS = """
         with exam_cards as (
-            select covered.exam_id, c.id, d.archived as paused, 'deck-' || d.id as topic_id
+            select covered.exam_id, c.id, d.archived as paused, 'deck-' || d.id as topic_id, c.created_at
             from exam_date_collections covered join decks d on d.id = covered.deck_id
-            cross join lateral (select id, retired_at from cards where deck_id = d.id offset 0) c
+            cross join lateral (select id, retired_at, created_at from cards where deck_id = d.id offset 0) c
             where covered.user_id = :learner and covered.exam_id in (:exams)
                 and d.deletion_id is null and c.retired_at is null
             union all
-            select covered.exam_id, c.id, saved.reviews_paused, 'set-' || saved.set_id
+            select covered.exam_id, c.id, saved.reviews_paused, 'set-' || saved.set_id, c.created_at
             from exam_date_collections covered
             join saved_sets saved on saved.user_id = covered.user_id and saved.set_id = covered.set_id
-            cross join lateral (select id, retired_at from cards where set_id = saved.set_id offset 0) c
+            cross join lateral (select id, retired_at, created_at from cards where set_id = saved.set_id offset 0) c
             where covered.user_id = :learner and covered.exam_id in (:exams) and c.retired_at is null
         )
         """;
@@ -194,6 +195,8 @@ public class JdbcExamStore implements ExamStore {
             left join schedules s on s.user_id = :learner and s.card_id = c.id
             left join review_logs log on log.user_id = :learner and log.card_id = c.id
                 and log.next_review_date - log.local_review_date >= :keeperInterval
+                and log.local_review_date <= :examDay
+            where c.created_at < :dayAfterExam
             group by c.id, c.topic_id, c.paused, s.version, s.next_review_date
         )
         select topic_id, count(*) as cards, count(*) filter (where reviewed) as reviewed_cards,
@@ -342,6 +345,9 @@ public class JdbcExamStore implements ExamStore {
         return jdbc.query(
             ACES_BY_DECK,
             examsOf(learner, List.of(exam.id())).addValue("examDay", exam.date())
+                .addValue(
+                    "dayAfterExam",
+                    exam.date().plusDays(1).atStartOfDay(DailyReviewScheduler.STUDENT_ZONE).toOffsetDateTime())
                 .addValue("keeperInterval", ExamAcesService.KEEPER_MIN_INTERVAL_DAYS)
                 .addValue("aceInterval", AceMilestones.MIN_INTERVAL_DAYS),
             (row, _) -> new DeckAces(

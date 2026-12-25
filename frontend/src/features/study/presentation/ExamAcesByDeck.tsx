@@ -4,7 +4,7 @@ import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 're
 import { textButton } from '../../../shared/ui/buttonStyles';
 import { countText } from '../../../shared/ui/cardCount';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
-import { aceBadge, deckMetal, strongestFirst, type DeckAces, type ExamAces } from '../application/examAces';
+import { aceBadge, deckMetal, examTotals, strongestFirst, type DeckAces, type ExamAces } from '../application/examAces';
 import type { Exam, ExamChoice } from '../application/exams';
 import { aceCountText, aceNoun, keeperCountText } from './acePresentation';
 import { savedExamDayText } from './examPresentation';
@@ -41,8 +41,7 @@ export function ExamAcesByDeck({
   }, [showsAll]);
 
   const decks = strongestFirst(titledDecks(counts, choices));
-  const keepers = decks.reduce((sum, deck) => sum + deck.keepers, 0);
-  const aces = decks.reduce((sum, deck) => sum + deck.aces, 0);
+  const { keepers, aces } = examTotals(decks);
   const inRow = decks.slice(0, MOST_CARDS_IN_ROW);
   const rowHasAces = inRow.some((deck) => deck.aces > 0);
   const swipes = phone && inRow.length > MOST_CARDS_WITHOUT_A_SWIPE;

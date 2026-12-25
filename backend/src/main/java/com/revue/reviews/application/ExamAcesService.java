@@ -8,7 +8,10 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
-/** Shows a learner how many cards of one exam became Keepers and Aces, by deck. Every Ace is also a Keeper. */
+/**
+ * Shows a learner how many cards of one exam became Keepers and Aces through exam day, by deck. Every Ace is also a
+ * Keeper.
+ */
 @Service
 public class ExamAcesService {
     /** A card becomes a Keeper the first time its next review is set at least this many days ahead. */

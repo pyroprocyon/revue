@@ -647,6 +647,111 @@ test.describe('Keepers by deck', () => {
   });
 });
 
+/** Opens yesterday's exam with made-up counts, because real Aces take weeks of reviews. */
+async function openPastExamWithHand(
+  page: Page,
+  pilot: { origin: string; moveExamBack: (username: string, days: number) => void },
+  name: string,
+) {
+  const learner = await registerLearner(page, pilot.origin);
+  const deck = await addDeck(page, learner, 'Cell Biology', 1);
+  const saved = await page.request.put(`/api/v1/me/exams/${randomUUID()}`, {
+    headers: learner.headers,
+    data: { name, date: learner.today, type: 'EXAM', covers: [`deck-${deck}`] },
+  });
+  await expect(saved).toBeOK();
+  pilot.moveExamBack(learner.headers['X-Revue-Learner'], 1);
+  await page.route('**/api/v1/me/exams/*/aces', (route) =>
+    route.fulfill({
+      json: {
+        decks: [{ id: `deck-${deck}`, cards: 5000, keepers: 4900, aces: 4210 }],
+        dueBeforeExam: false,
+        studyDone: null,
+      },
+    }),
+  );
+  await page.goto('/today');
+  await page.getByRole('button', { name: /^Quizzes and exams/ }).click();
+  await page
+    .getByRole('dialog', { name: 'Quizzes and exams' })
+    .getByRole('button', { name: new RegExp(`^${name}`) })
+    .click();
+  const sheet = page.getByRole('dialog', { name });
+  await expect(sheet.getByRole('region', { name: 'Your hand on exam day' })).toBeVisible();
+  await expectSheetToSettle(sheet);
+  return sheet;
+}
+
+test('answering on a phone held sideways leaves the answers above the hand, whose cards are dealt only once', async ({
+  page,
+  pilot,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  const sheet = await openPastExamWithHand(page, pilot, 'Pharmacology midterm');
+  const hand = sheet.getByRole('region', { name: 'Your hand on exam day' });
+  const lastAnswer = sheet.getByRole('button', { name: 'Very well' });
+  await expect(hand, 'a sheet the session check reopens has no deal left to play').not.toHaveAttribute('data-dealing');
+  const spaceBelowAnswers = async () => (await hand.boundingBox())!.y - (await lastAnswer.boundingBox())!.y;
+  expect(await spaceBelowAnswers()).toBeGreaterThan(0);
+
+  await lastAnswer.click();
+  await expect(sheet.getByText('Nice work.')).toBeVisible();
+  await expect(sheet.getByText('Good or bad, your answer helps us.')).toBeHidden();
+  await expectSheetToSettle(sheet);
+  expect(
+    await spaceBelowAnswers(),
+    'without the line above them, the answers would now fit under the hand',
+  ).toBeGreaterThan(0);
+});
+
+test('on the smallest phone, a past exam shows its answers and its hand, and only one part of the sheet scrolls', async ({
+  page,
+  pilot,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const name = 'Pharmacology and therapeutics comprehensive midterm part two';
+  const sheet = await openPastExamWithHand(page, pilot, name);
+  const hand = sheet.getByRole('region', { name: 'Your hand on exam day' });
+  const answers = sheet.getByRole('group').getByRole('button');
+  const lastRow = sheet.getByRole('button', { name: 'Edit exam' });
+  const close = sheet.getByRole('button', { name: 'Close' });
+  const scrolls = (part: Locator) => part.evaluate((element) => element.scrollHeight > element.clientHeight + 1);
+  await expect(hand).toContainText('4,900 Keepers');
+  await expect(hand).toContainText('4,210 Aces');
+  await expectSheetToSettle(sheet);
+  await expect(hand).toBeInViewport({ ratio: 1 });
+  await expect(answers.last()).toBeInViewport({ ratio: 1 });
+  expect(await scrolls(sheet), 'the title stays').toBe(false);
+
+  await page.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
+  for (const viewport of [
+    { width: 320, height: 567 },
+    { width: 568, height: 320 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expectSheetToSettle(sheet);
+    expect(await scrolls(sheet), 'the whole sheet scrolls').toBe(true);
+    expect(await sheet.locator('.dialog-scroll').evaluate((part) => getComputedStyle(part).overflowY)).toBe('visible');
+    expect(await sheet.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBe(0);
+    await expect(async () => {
+      await close.focus();
+      await lastRow.focus();
+      await expect(lastRow).toBeInViewport({ ratio: 1, timeout: 200 });
+    }, 'a focused row shows whole').toPass({ timeout: 5000 });
+    await expect(close).toBeInViewport({ ratio: 1 });
+  }
+
+  await page.evaluate(() => void (document.documentElement.style.fontSize = ''));
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.setViewportSize({ width: 763, height: 370 });
+  await expectSheetToSettle(sheet);
+  await sheet.locator('.dialog-scroll').evaluate((part) => part.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect(answers.last(), 'the answers come before the hand on a phone held sideways').toBeInViewport({
+    ratio: 1,
+  });
+  expect((await hand.boundingBox())!.y).toBeGreaterThan((await answers.last().boundingBox())!.y);
+});
+
 test('a learner saves an exam with the keyboard alone', async ({ page, pilot }) => {
   const learner = await registerLearner(page, pilot.origin);
   await addDeck(page, learner, 'Cell Biology', 2);

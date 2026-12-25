@@ -94,6 +94,7 @@ describe('asking to delete an account', () => {
     });
     localStorage.setItem('revue.paused-review.learner', 'set-1');
     localStorage.setItem('revue.exam-card-shown.learner', '1');
+    localStorage.setItem('revue.dealt-hands.learner', '6f1d2c3b');
     localStorage.setItem('revue.paused-review.someone-else', 'set-1');
     sessionStorage.setItem('revue.deck-undo-window', '{}');
     const { router } = renderApp('/account');
@@ -119,6 +120,7 @@ describe('asking to delete an account', () => {
     expect(server.writes('/api/v1/me/deletion')[0][1]?.body).toEqual(new URLSearchParams({ password }));
     expect(localStorage.getItem('revue.paused-review.learner')).toBeNull();
     expect(localStorage.getItem('revue.exam-card-shown.learner')).toBeNull();
+    expect(localStorage.getItem('revue.dealt-hands.learner')).toBeNull();
     expect(localStorage.getItem('revue.paused-review.someone-else')).toBe('set-1');
     expect(sessionStorage.getItem('revue.deck-undo-window')).toBeNull();
   });

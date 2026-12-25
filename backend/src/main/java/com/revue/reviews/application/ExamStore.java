@@ -152,7 +152,7 @@ public interface ExamStore {
     /** Manila days through exam day with a scheduled review of the exam's own cards, for each of these exams. */
     Map<UUID, Long> studyDays(UUID learner, List<UUID> examIds);
 
-    /** The exam's decks and reviewers that hold active cards. */
+    /** The exam's decks and reviewers, counting active cards added, and Keepers and Aces reached, through exam day. */
     List<DeckAces> acesByDeck(UUID learner, Exam exam);
 
     /** The saved exam's active cards, each once, leaving out decks and reviewers no longer in the Library. */
