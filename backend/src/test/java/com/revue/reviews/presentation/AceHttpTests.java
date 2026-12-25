@@ -100,69 +100,129 @@ class AceHttpTests {
     }
 
     @Test
-    void deletingDecksLowersTheCardCountsButKeepsTheMilestonesAndStudyDays() throws Exception {
+    void everyCountStaysWhenDecksAreDeletedRestoredAndErased() throws Exception {
         var learner = new Learner();
-        String deck = learner.deck("Cell Biology", 10);
-        for (long card : learner.cards(deck)) {
+        String deck = learner.deck("Cell Biology", 11);
+        var cards = learner.cards(deck);
+        for (long card : cards.subList(0, 10)) {
             learner.reviewed(card, TODAY.minusDays(40), 30);
         }
+        learner.reviewed(cards.getFirst(), TODAY.minusDays(5), 60);
+        learner.reviewed(cards.getLast(), TODAY.minusDays(40), 3);
         long keptCard = learner.cards(learner.deck("Ecology", 1)).getFirst();
-        learner.reviewed(keptCard, TODAY.minusDays(3), 31);
-        String reached = "1 on " + TODAY.minusDays(40) + ", 10 on " + TODAY.minusDays(40);
+        learner.reviewed(keptCard, TODAY.minusDays(40), 31);
+        String everything = "11 Aces, 12 started, 2 days; 1 on " + TODAY.minusDays(40);
+        assertThat(counts(learner.aces())).isEqualTo(everything);
 
         final UUID deletion = learner.deleteDeck(deck, "Cell Biology");
-        assertThat(learner.aces().get("count").asInt()).isEqualTo(1);
-        assertThat(learner.aces().get("cardsStarted").asInt()).isEqualTo(1);
-        assertThat(milestones(learner.aces())).isEqualTo(reached);
-
+        assertThat(counts(learner.aces())).as("in Recently deleted").isEqualTo(everything);
         learner.read(post("/api/v1/decks/deletions/" + deletion + "/undo"));
-        assertThat(learner.aces().get("count").asInt()).isEqualTo(11);
+        assertThat(counts(learner.aces())).as("restored").isEqualTo(everything);
 
         learner.deleteDeck(deck, "Cell Biology");
         endUndoWindows();
-        assertThat(learner.aces().get("daysStudied").asInt()).isEqualTo(2);
         deckCleanup.purgeExpired();
         assertThat(learner.cards(deck)).isEmpty();
-        assertThat(learner.aces().get("count").asInt()).isEqualTo(1);
-        assertThat(learner.aces().get("daysStudied").asInt()).isEqualTo(2);
-        assertThat(milestones(learner.aces())).isEqualTo(reached);
+        assertThat(counts(learner.aces())).as("erased").isEqualTo(everything);
 
         learner.reviewed(keptCard, TODAY.minusDays(1), 31);
         assertThat(longestMemory(learner.aces())).as("ten Aces were reached before the cards were erased")
-            .isEqualTo("Question 0 after 2");
+            .isEqualTo("Question 0 after 39");
     }
 
     @Test
-    void laterCleanupsKeepTheFirstMilestoneDates() throws Exception {
+    void addsUpCardsErasedAtDifferentTimes() throws Exception {
         var learner = new Learner();
-        for (LocalDate reviewDay : List.of(TODAY.minusDays(40), TODAY)) {
-            String deck = learner.deck("Cell Biology", 1);
-            learner.reviewed(learner.cards(deck).getFirst(), reviewDay, 30);
+        for (LocalDate reviewDay : List.of(TODAY.minusDays(40), TODAY.minusDays(40), TODAY)) {
+            String deck = learner.deck("Cell Biology", 9);
+            for (long card : learner.cards(deck)) {
+                learner.reviewed(card, reviewDay, 30);
+            }
             learner.deleteDeck(deck, "Cell Biology");
             endUndoWindows();
             deckCleanup.purgeExpired();
             assertThat(learner.cards(deck)).isEmpty();
         }
-        assertThat(milestones(learner.aces())).isEqualTo("1 on " + TODAY.minusDays(40));
+        assertThat(counts(learner.aces()))
+            .isEqualTo("27 Aces, 27 started, 2 days; 1 on " + TODAY.minusDays(40) + ", 25 on " + TODAY);
     }
 
     @Test
-    void erasingDeletedCardsKeepsTheMilestones() throws Exception {
+    void erasingOneCardCountsOnlyThatCard() throws Exception {
         var learner = new Learner();
-        String deck = learner.deck("Cell Biology", 1);
-        learner.reviewed(learner.cards(deck).getFirst(), TODAY.minusDays(5), 30);
-        var cards = learner.read(get("/api/v1/decks/" + deck + "/cards")).get("items");
+        String deck = learner.deck("Cell Biology", 2);
+        for (long card : learner.cards(deck)) {
+            learner.reviewed(card, TODAY.minusDays(5), 30);
+        }
+        var card = learner.read(get("/api/v1/decks/" + deck + "/cards")).get("items").get(0);
 
         learner.read(
             post("/api/v1/decks/" + deck + "/cards/deletions").contentType("application/json")
                 .header("Idempotency-Key", UUID.randomUUID())
-                .content(json.writeValueAsString(Map.of("cards", cards))));
-        assertThat(learner.aces().get("count").asInt()).isZero();
+                .content(json.writeValueAsString(Map.of("cards", List.of(card)))));
         endUndoWindows();
         deckCleanup.purgeExpired();
 
-        assertThat(learner.cards(deck)).isEmpty();
+        assertThat(learner.cards(deck)).hasSize(1);
+        assertThat(counts(learner.aces())).isEqualTo("2 Aces, 2 started, 1 days; 1 on " + TODAY.minusDays(5));
+    }
+
+    @Test
+    void neverCountsFewerAcesThanAnOlderMilestone() throws Exception {
+        var learner = new Learner();
+        jdbc.update(
+            "insert into ace_milestones(user_id, aces, reached_on) values (?, 1, ?), (?, 10, ?)",
+            learner.id,
+            TODAY.minusDays(90),
+            learner.id,
+            TODAY.minusDays(80));
+        learner.reviewed(learner.cards(learner.deck("Ecology", 1)).getFirst(), TODAY, 30);
+
+        assertThat(counts(learner.aces())).isEqualTo("10 Aces, 10 started, 1 days; 1 on " + TODAY.minusDays(90));
+    }
+
+    @Test
+    void anOlderMilestoneCountsForEachOneUpToIt() throws Exception {
+        var learner = new Learner();
+        jdbc.update(
+            "insert into ace_milestones(user_id, aces, reached_on) values (?, 50, ?), (?, 250, ?)",
+            learner.id,
+            TODAY.minusDays(90),
+            learner.id,
+            TODAY.minusDays(80));
+
+        assertThat(counts(learner.aces())).isEqualTo(
+            "250 Aces, 250 started, 0 days; 1 on " + TODAY.minusDays(90) + ", 25 on " + TODAY.minusDays(90)
+                + ", 100 on " + TODAY.minusDays(80));
+    }
+
+    @Test
+    void keepsTheEarliestDayOfEachMilestone() throws Exception {
+        var learner = new Learner();
+        jdbc.update("insert into ace_milestones(user_id, aces, reached_on) values (?, 1, ?)", learner.id, TODAY);
+        learner.reviewed(learner.cards(learner.deck("Ecology", 1)).getFirst(), TODAY.minusDays(5), 30);
+
         assertThat(milestones(learner.aces())).isEqualTo("1 on " + TODAY.minusDays(5));
+    }
+
+    @Test
+    void theQueensDayStaysAfterItsLastCardIsErased() throws Exception {
+        var learner = new Learner();
+        jdbc.update("""
+            insert into kept_card_counts(user_id, day, started, aces) values (?, ?, 3999, 3999)
+            """, learner.id, TODAY.minusDays(200));
+        String deck = learner.deck("Databases", 1);
+        assertThat(milestones(learner.aces())).endsWith("2500 on " + TODAY.minusDays(200));
+
+        learner.reviewed(learner.cards(deck).getFirst(), TODAY.minusDays(3), 30);
+        String queensDay = "4000 on " + TODAY.minusDays(3);
+        assertThat(milestones(learner.aces())).endsWith(queensDay);
+
+        learner.deleteDeck(deck, "Databases");
+        endUndoWindows();
+        deckCleanup.purgeExpired();
+        assertThat(learner.cards(deck)).isEmpty();
+        assertThat(milestones(learner.aces())).endsWith(queensDay);
     }
 
     @Test
@@ -312,6 +372,11 @@ class AceHttpTests {
     private static @Nullable String longestMemory(JsonNode aces) {
         var memory = aces.get("longestMemory");
         return memory.isNull() ? null : memory.get("question").asString() + " after " + memory.get("days").asInt();
+    }
+
+    private static String counts(JsonNode aces) {
+        return aces.get("count").asInt() + " Aces, " + aces.get("cardsStarted").asInt() + " started, "
+            + aces.get("daysStudied").asInt() + " days; " + milestones(aces);
     }
 
     private static String milestones(JsonNode aces) {

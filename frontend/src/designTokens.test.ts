@@ -66,6 +66,8 @@ const KEPT_VALUES: Record<string, string> = {
     'Hides the full topic’s heart when its name and count leave less than 20 px.',
   'exam-aces.css @container (height < 1.25rem)':
     'Hides a full deck’s small heart when its name and count leave less than 20 px.',
+  'story.css font-size: calc(var(--text-title) - 1px)':
+    'Keeps “2 weeks later. Still know it?” on one line on a 375 px phone.',
   'day-card.css @container (height < 8rem)': 'A day card this small has no room for its name.',
   'flash-card.css transition: opacity 1ms linear var(--card-flip-edge-on)':
     'Swaps the card faces at once; only the delay is visible.',
@@ -79,6 +81,7 @@ const PALETTES = [
   './features/study/presentation/deck-metals.css',
   './features/study/presentation/card-back.css',
   './features/study/presentation/day-card-hours.css',
+  './features/study/presentation/how-it-works/story-colors.css',
   './app/pages/landing-plates.css',
 ];
 const OWN_TEXT_SIZES = './app/pages/landing.css';

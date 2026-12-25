@@ -21,6 +21,8 @@ export type RouteState = {
   accountName?: string;
   resetStep?: 'code' | 'answer-lost';
   createdAccount?: string;
+  /** The screens of How it works that the visitor went through, with the one on screen last. */
+  storyPath?: readonly string[];
 };
 
 export const OPENED_FROM_LIBRARY: RouteState = { fromLibrary: true };

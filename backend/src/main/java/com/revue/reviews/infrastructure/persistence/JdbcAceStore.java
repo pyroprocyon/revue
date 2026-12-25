@@ -4,61 +4,96 @@ import com.revue.reviews.application.AceStore;
 import com.revue.reviews.domain.AceMilestones;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Works out Aces from the review logs, and keeps the milestones and study days that erasing cards would lose. */
+/** Works out Aces from the review logs, and keeps the counts and study days that erasing cards would lose. */
 @Repository
 public class JdbcAceStore implements AceStore {
-    private static final String REVIEWED_CARDS = """
-        with reviewed as (
-            select card_id, min(local_review_date) filter (where next_review_date - local_review_date >= ?) as ace_since
-            from review_logs where user_id = ? group by card_id
-        )
-        select reviewed.ace_since, count(*) as cards,
-            count(*) filter (where c.deletion_id is null and d.deletion_id is null) as cards_not_deleted
-        from reviewed join cards c on c.id = reviewed.card_id left join decks d on d.id = c.deck_id
-        group by reviewed.ace_since
+    private static final String LEARNER_PARAMETER = "learner";
+    private static final String ACE_INTERVAL_PARAMETER = "aceInterval";
+    private static final String STARTED_CARDS = """
+        with started_cards as (
+            select card_id, min(local_review_date) as started_on,
+                min(local_review_date) filter (where next_review_date - local_review_date >= :aceInterval) as ace_since
+            from review_logs where user_id = :learner
         """;
+    private static final String CARD_COUNTS = """
+            group by card_id
+        ), card_counts as (
+            select day, sum(started) as started, sum(aces) as aces
+            from started_cards cross join lateral (
+                values (started_on, 1, 0), (ace_since, 0, 1)
+            ) as counted(day, started, aces)
+            where day is not null group by day
+        )
+        """;
+    private static final String CARD_HISTORY = STARTED_CARDS + CARD_COUNTS + """
+        select day, sum(started) as started, sum(aces) as aces
+        from (
+            select day, started, aces from card_counts
+            union all
+            select day, started, aces from kept_card_counts where user_id = :learner
+        ) present_and_erased
+        group by day
+        """;
+    private static final String KEEP_CARD_COUNTS = STARTED_CARDS + " and card_id = any(:erasedCards)" + CARD_COUNTS
+        + """
+            insert into kept_card_counts(user_id, day, started, aces)
+            select :learner, day, started, aces from card_counts
+            on conflict (user_id, day) do update set
+                started = kept_card_counts.started + excluded.started,
+                aces = kept_card_counts.aces + excluded.aces
+            """;
     /**
      * An edited card starts again, because the learner missed other words. The best Joker had many misses and a long
-     * gap, and hasn't been missed since.
+     * gap, and hasn't been missed since. {@code longest_gap} holds the days and the day it ended, so the greatest one
+     * is the longest, then the latest.
      */
     private static final String MEMORIES = """
         with history as (
-            select l.card_id, l.local_review_date as day, l.rating <> 'AGAIN' as remembered,
-                l.local_review_date - lag(l.local_review_date) over so_far as gap,
-                count(*) filter (where l.rating = 'AGAIN') over so_far as misses,
-                count(*) filter (where l.rating = 'AGAIN') over all_reviews as all_misses,
-                c.retired_at is null and c.content_version = l.reviewed_content_version as is_current
-            from review_logs l join cards c on c.id = l.card_id left join decks d on d.id = c.deck_id
-            where l.user_id = ? and c.deletion_id is null and d.deletion_id is null
-            window all_reviews as (partition by l.card_id, l.reviewed_content_version),
-                so_far as (all_reviews order by l.local_review_date, l.id)
+            select card_id, reviewed_content_version as version, local_review_date as day,
+                rating <> 'AGAIN' as remembered,
+                local_review_date - lag(local_review_date) over so_far as gap,
+                count(*) filter (where rating = 'AGAIN') over so_far as misses,
+                count(*) filter (where rating = 'AGAIN') over all_reviews as all_misses
+            from review_logs where user_id = ?
+            window all_reviews as (partition by card_id, reviewed_content_version),
+                so_far as (all_reviews order by local_review_date, id)
+        ), remembered_cards as (
+            select card_id, version, all_misses, bool_or(misses > 0) as caught,
+                max(array[gap, day - date 'epoch']) filter (where misses = all_misses) as longest_gap
+            from history where remembered and gap > 0 group by card_id, version, all_misses
+        ), present_cards as (
+            select r.card_id, r.all_misses as misses, r.caught, r.longest_gap[1] as gap,
+                date 'epoch' + r.longest_gap[2] as day,
+                c.retired_at is null and c.content_version = r.version as is_current
+            from remembered_cards r join cards c on c.id = r.card_id left join decks d on d.id = c.deck_id
+            where c.deletion_id is null and d.deletion_id is null
         ), still_known as (
-            select card_id, misses, day, gap from history
-            where remembered and gap > 0 and misses = all_misses and is_current
+            select card_id, misses, day, gap from present_cards where is_current and gap is not null
         ), longest as (
             select card_id, gap from still_known where ? order by gap desc, day desc, card_id limit 1
         ), joker as (
             select card_id, misses, day, gap from still_known where misses > 0
             order by card_id = (select card_id from longest), misses * gap desc, day desc, card_id limit 1
         )
-        select caught.jokers_caught, joker.misses, joker.day, joker.gap, joker_card.question as joker_question,
+        select turned.jokers_caught, joker.misses, joker.day, joker.gap, joker_card.question as joker_question,
             longest.gap as longest_gap, longest_card.question as longest_question
-        from (
-            select count(distinct card_id) as jokers_caught from history where remembered and misses > 0 and gap > 0
-        ) caught
+        from (select count(distinct card_id) filter (where caught) as jokers_caught from present_cards) turned
             left join joker on true left join cards joker_card on joker_card.id = joker.card_id
             left join longest on longest.card_id is distinct from joker.card_id
             left join cards longest_card on longest_card.id = longest.card_id
@@ -72,24 +107,24 @@ public class JdbcAceStore implements AceStore {
     }
 
     @Override
-    public ReviewedCards reviewedCards(UUID learner) {
-        return jdbc.query(REVIEWED_CARDS, JdbcAceStore::toReviewedCards, AceMilestones.MIN_INTERVAL_DAYS, learner);
+    public CardHistory cardHistory(UUID learner) {
+        return named.query(CARD_HISTORY, cardCounting(learner), JdbcAceStore::toCardHistory);
     }
 
-    private static ReviewedCards toReviewedCards(ResultSet rows) throws SQLException {
-        int aces = 0;
+    private static MapSqlParameterSource cardCounting(UUID learner) {
+        return new MapSqlParameterSource(LEARNER_PARAMETER, learner)
+            .addValue(ACE_INTERVAL_PARAMETER, AceMilestones.MIN_INTERVAL_DAYS);
+    }
+
+    private static CardHistory toCardHistory(ResultSet rows) throws SQLException {
         int started = 0;
         var newAcesByDay = new TreeMap<LocalDate, Integer>();
         while (rows.next()) {
-            var aceSince = rows.getObject("ace_since", LocalDate.class);
-            int cardsNotDeleted = rows.getInt("cards_not_deleted");
-            started += cardsNotDeleted;
-            if (aceSince != null) {
-                aces += cardsNotDeleted;
-                newAcesByDay.put(aceSince, rows.getInt("cards"));
-            }
+            var day = rows.getObject("day", LocalDate.class);
+            started += rows.getInt("started");
+            newAcesByDay.put(day, rows.getInt("aces"));
         }
-        return new ReviewedCards(aces, started, newAcesByDay);
+        return new CardHistory(started, newAcesByDay);
     }
 
     @Override
@@ -113,7 +148,8 @@ public class JdbcAceStore implements AceStore {
 
     @Override
     public StudyDays studyDays(UUID learner, Instant now) {
-        var parameters = Map.of("learner", learner, JdbcReviewStore.NOW_PARAMETER, now.atOffset(ZoneOffset.UTC));
+        var parameters = Map
+            .of(LEARNER_PARAMETER, learner, JdbcReviewStore.NOW_PARAMETER, now.atOffset(ZoneOffset.UTC));
         return named.queryForObject(
             "select (" + JdbcReviewStore.DAYS_STUDIED + ") as days, min(day) as first_day from ("
                 + JdbcReviewStore.STUDIED_DAYS + ") studied_days",
@@ -130,15 +166,15 @@ public class JdbcAceStore implements AceStore {
         return kept;
     }
 
-    /** Runs before cards are erased, because their review logs hold the study days and when milestones were reached. */
+    /**
+     * Runs before cards are erased, because their review logs hold the study days and the counts.
+     * {@code erasedCards} are the IDs of exactly those cards, since a card that stays would count twice.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void keepStudyHistory(UUID learner) {
-        var reached = AceMilestones.reached(reviewedCards(learner).newAcesByDay());
-        jdbc.batchUpdate(
-            """
-                insert into ace_milestones(user_id, aces, reached_on) values (?, ?, ?) on conflict (user_id, aces) do nothing
-                """,
-            reached.entrySet().stream().map(day -> new Object[] {learner, day.getKey(), day.getValue()}).toList());
+    public void keepStudyHistory(UUID learner, Collection<Long> erasedCards) {
+        var parameters = cardCounting(learner)
+            .addValue("erasedCards", erasedCards.toArray(Long[]::new), Types.ARRAY, "bigint");
+        named.update(KEEP_CARD_COUNTS, parameters);
         jdbc.update("""
             insert into kept_study_days(user_id, day)
             select distinct user_id, local_review_date from review_logs where user_id = ?

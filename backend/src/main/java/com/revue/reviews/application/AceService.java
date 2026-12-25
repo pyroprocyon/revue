@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AceService {
     private static final int DAYS_A_FIRST_ACE_USUALLY_TAKES = 30;
-    /** Before this milestone the page still explains what an Ace is. */
+    /** Before this many Aces the page still explains what an Ace is. */
     private static final int ACES_BEFORE_THE_LONGEST_MEMORY = 10;
     private final LearnerAccess learners;
     private final AceStore store;
@@ -31,10 +31,9 @@ public class AceService {
     }
 
     /**
-     * The learner's Aces, with the milestones from the fewest Aces to the most. The count can be lower than a
-     * milestone, because deleting cards never takes a milestone away. {@code firstAceExpected} is true while a learner
-     * is still in the month a first Ace usually takes. A Joker is a card the learner missed, then got right on a later
-     * day.
+     * The learner's Aces, with the milestones from the fewest Aces to the most. Aces, cards started and days studied
+     * include deleted cards, so they never go down. {@code firstAceExpected} is true while a learner is still in the
+     * month a first Ace usually takes. A Joker is a card the learner missed, then got right on a later day.
      */
     public record Aces(
         LocalDate today,
@@ -56,25 +55,34 @@ public class AceService {
         var learner = learners.current();
         var now = clock.instant();
         var today = DailyReviewScheduler.studyDate(now);
-        var cards = store.reviewedCards(learner);
+        var cards = store.cardHistory(learner);
         var studyDays = store.studyDays(learner, now);
         var reachedOn = new TreeMap<>(AceMilestones.reached(cards.newAcesByDay()));
-        reachedOn.putAll(store.keptMilestones(learner));
-        var memories = store.memories(learner, reachedOn.containsKey(ACES_BEFORE_THE_LONGEST_MEMORY));
+        var kept = store.keptMilestones(learner);
+        // Earlier releases kept other milestones, so a kept one counts for each of today's up to it.
+        kept.forEach(
+            (aces, day) -> AceMilestones.upTo(aces)
+                .forEach(milestone -> reachedOn.merge(milestone, day, AceService::earlier)));
+        int mostKnownAces = kept.isEmpty() ? cards.aces() : Math.max(cards.aces(), kept.lastKey());
+        var memories = store.memories(learner, mostKnownAces >= ACES_BEFORE_THE_LONGEST_MEMORY);
         var milestones = reachedOn.entrySet()
             .stream()
             .map(milestone -> new Milestone(milestone.getKey(), milestone.getValue()))
             .toList();
         return new Aces(
             today,
-            cards.aces(),
-            cards.started(),
+            mostKnownAces,
+            Math.max(cards.started(), mostKnownAces),
             studyDays.count(),
             isFirstAceExpected(studyDays.first(), today),
             milestones,
             memories.jokersCaught(),
             memories.best(),
             memories.longest());
+    }
+
+    private static LocalDate earlier(LocalDate day, LocalDate otherDay) {
+        return day.isBefore(otherDay) ? day : otherDay;
     }
 
     private static boolean isFirstAceExpected(@Nullable LocalDate firstStudyDay, LocalDate today) {

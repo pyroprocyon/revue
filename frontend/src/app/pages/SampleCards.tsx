@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { memo, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { flushSync } from 'react-dom';
+import { HowItWorksCard } from './HowItWorksCard';
 import { useCardWheel } from './useCardWheel';
 
 type Sample = { subject: string; icon: LucideIcon; question: string; answer: string; reason: string };
@@ -68,6 +69,9 @@ const SAMPLES: Sample[] = [
   },
 ];
 const MIDDLE = Math.floor(SAMPLES.length / 2);
+const CARDS_BEFORE_THE_INVITATION = SAMPLES.slice(0, MIDDLE);
+const CARDS_AFTER_THE_INVITATION = SAMPLES.slice(MIDDLE);
+const CARD_COUNT = SAMPLES.length + 1;
 
 export function SampleCards() {
   const { listRef, current, bringIn } = useCardWheel(MIDDLE);
@@ -84,22 +88,32 @@ export function SampleCards() {
         className="landing-cards-list"
         onFocus={bringInKeyboardFocus}
       >
-        {SAMPLES.map((sample) => (
-          <li key={sample.subject} className="landing-card">
-            <SampleCard sample={sample} bringIn={bringIn} />
-          </li>
-        ))}
+        <SampleItems samples={CARDS_BEFORE_THE_INVITATION} bringIn={bringIn} />
+        <li className="landing-card">
+          <HowItWorksCard bringIn={bringIn} />
+        </li>
+        <SampleItems samples={CARDS_AFTER_THE_INVITATION} bringIn={bringIn} />
       </ul>
       <div aria-hidden="true" className="landing-cards-dots">
-        {SAMPLES.map(({ subject }, index) => (
-          <span key={subject} data-current={index === current || undefined} />
+        {Array.from({ length: CARD_COUNT }, (_, index) => (
+          <span key={index} data-current={index === current || undefined} />
         ))}
       </div>
     </div>
   );
 }
 
-type SampleCardProps = { sample: Sample; bringIn: (card: HTMLElement) => boolean };
+type BringIn = (card: HTMLElement) => boolean;
+
+function SampleItems({ samples, bringIn }: Readonly<{ samples: readonly Sample[]; bringIn: BringIn }>) {
+  return samples.map((sample) => (
+    <li key={sample.subject} className="landing-card">
+      <SampleCard sample={sample} bringIn={bringIn} />
+    </li>
+  ));
+}
+
+type SampleCardProps = { sample: Sample; bringIn: BringIn };
 
 const SampleCard = memo(function SampleCard({ sample, bringIn }: Readonly<SampleCardProps>) {
   const [turns, setTurns] = useState(0);

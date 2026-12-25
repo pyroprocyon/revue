@@ -33,6 +33,12 @@ export function applyAppearance({ storageKey, darkQuery, themeColors }: Appearan
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColors[theme]);
 }
 
+/** Shows a page in dark whatever the learner chose, until {@link applyAppearance} runs again. */
+export function showDarkAppearance() {
+  document.documentElement.dataset.theme = 'dark';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', appearanceSettings.themeColors.dark);
+}
+
 export function watchAppearance(settings: AppearanceSettings, apply: typeof applyAppearance) {
   apply(settings);
   matchMedia(settings.darkQuery).addEventListener('change', () => apply(settings));

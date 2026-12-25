@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { historySet, natureSet } from '../test/fixtures';
+import { stubReducedMotion } from '../test/reducedMotion';
 import { jsonResponse, renderApp, stubFetch } from '../test/renderApp';
 import { shouldWaitForSession, saveSignedInHint } from '../shared/navigation/signedInHint';
 
@@ -160,18 +161,16 @@ describe('App', () => {
     );
   });
 
-  it('opens the study guide and lets visitors continue browsing', async () => {
+  it('opens How it works from its card between the sample questions', async () => {
+    stubReducedMotion();
     stubFetch(200, [historySet, natureSet]);
     renderApp('/');
 
-    const studyNav = await screen.findByRole('navigation', { name: 'Study', hidden: true });
-    const guideLink = within(studyNav).getByText('How it works');
-    fireEvent.click(guideLink);
+    const cards = await screen.findByRole('list', { name: 'Sample questions. Turn a card to check your answer.' });
+    fireEvent.click(within(cards).getByRole('link', { name: /How it works/ }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'How spaced repetition works' })).toBeDefined();
-    expect(screen.getByText('Answer from memory.')).toBeDefined();
-    fireEvent.click(screen.getByRole('link', { name: 'Browse reviewers' }));
-    expect(await screen.findByRole('heading', { name: 'Reviewers' })).toBeDefined();
+    expect(await screen.findByRole('heading', { level: 1, name: 'How rare can you go?' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Try one' })).toBeDefined();
   });
 
   it('lets a visitor turn a sample card to its answer and back with the focus on the side that shows', async () => {
@@ -180,7 +179,7 @@ describe('App', () => {
 
     const samples = await screen.findByRole('list', { name: 'Sample questions. Turn a card to check your answer.' });
     const cards = within(samples).getAllByRole('listitem');
-    expect(cards).toHaveLength(7);
+    expect(cards).toHaveLength(8);
     const card = cards.find((item) => within(item).queryByText('Law of demand'))!;
     const [question, answer] = [...card.querySelectorAll('button')];
     expect(question.textContent).toContain('Anong law yan?');

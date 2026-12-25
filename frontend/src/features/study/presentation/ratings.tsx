@@ -1,4 +1,4 @@
-// The four recall ratings, shared by the trial's rating buttons and the How it works page.
+// The four recall ratings, shared by the rating buttons, the trial and the question after an exam.
 // They are the grades the scheduler uses, from weakest to strongest recall; "Again" shows as Missed.
 
 import { RATING_MEANINGS, type Rating } from '../domain/ratings';

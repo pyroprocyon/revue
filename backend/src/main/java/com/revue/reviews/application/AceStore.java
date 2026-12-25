@@ -2,17 +2,23 @@ package com.revue.reviews.application;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** Reads a learner's Aces from their review history. */
 public interface AceStore {
-    /**
-     * The learner's reviewed cards. {@code aces} and {@code started} leave out cards in Recently deleted.
-     * {@code newAcesByDay} keeps them until they are erased, because the learner did earn those Aces.
-     */
-    record ReviewedCards(int aces, int started, SortedMap<LocalDate, Integer> newAcesByDay) {
+    /** Every card the learner ever started, erased ones too. */
+    record CardHistory(int started, SortedMap<LocalDate, Integer> newAcesByDay) {
+        public CardHistory {
+            newAcesByDay = Collections.unmodifiableSortedMap(new TreeMap<>(newAcesByDay));
+        }
+
+        public int aces() {
+            return newAcesByDay.values().stream().mapToInt(Integer::intValue).sum();
+        }
     }
 
     /**
@@ -41,12 +47,12 @@ public interface AceStore {
     record Memories(int jokersCaught, @Nullable Joker best, @Nullable LongestMemory longest) {
     }
 
-    ReviewedCards reviewedCards(UUID learner);
+    CardHistory cardHistory(UUID learner);
 
     Memories memories(UUID learner, boolean withLongest);
 
     StudyDays studyDays(UUID learner, Instant now);
 
-    /** The day each milestone was reached, kept from before its cards were erased. */
+    /** Milestones whose cards were erased before Revue kept the counts of erased cards. */
     SortedMap<Integer, LocalDate> keptMilestones(UUID learner);
 }

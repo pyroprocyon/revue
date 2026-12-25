@@ -13,3 +13,7 @@ export function motionDuration(token: DurationToken) {
   if (Number.isNaN(amount)) return 0;
   return value.endsWith('ms') ? amount : amount * 1000;
 }
+
+export function prefersReducedMotion() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}

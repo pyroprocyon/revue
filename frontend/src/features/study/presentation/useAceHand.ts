@@ -42,7 +42,7 @@ function addShelfLight(surface: HTMLElement) {
 }
 
 /** Moves the cards outside React, because a drag changes them on every frame. */
-function startHand(shelf: HTMLElement, showInFront: (index: number) => void): Hand {
+function startHand(shelf: HTMLElement, first: number, showInFront: (index: number) => void): Hand {
   const hand = shelf.querySelector<HTMLElement>('.ace-hand')!;
   const plank = shelf.querySelector<HTMLElement>('.ace-plank')!;
   const cards = [...hand.querySelectorAll<HTMLElement>('.ace-card')].map((card) => {
@@ -61,8 +61,8 @@ function startHand(shelf: HTMLElement, showInFront: (index: number) => void): Ha
   const last = cards.length - 1;
   let shape: HandShape = handShape({ width: 0, height: 0 }, cards.length);
   let cornersFit = true;
-  let position = last;
-  let target = last;
+  let position = first;
+  let target = first;
   let velocity = 0;
   let frame = 0;
   let frameTime = 0;
@@ -235,17 +235,18 @@ function startHand(shelf: HTMLElement, showInFront: (index: number) => void): Ha
   };
 }
 
-/** `count` is the number of cards. The newest starts in front. */
-export function useAceHand(count: number) {
+/** `count` is the number of cards. The card at `first` starts in front. */
+export function useAceHand(count: number, first: number) {
   const shelfRef = useRef<HTMLElement>(null);
   const handRef = useRef<Hand>(null);
-  const [front, setFront] = useState({ index: count - 1, moved: false });
+  const [opening] = useState(first);
+  const [front, setFront] = useState({ index: opening, moved: false });
   useLayoutEffect(() => {
     if (!shelfRef.current) return;
-    const hand = startHand(shelfRef.current, (index) => setFront({ index, moved: true }));
+    const hand = startHand(shelfRef.current, opening, (index) => setFront({ index, moved: true }));
     handRef.current = hand;
     return () => hand.stop();
-  }, [count]);
+  }, [count, opening]);
   const show = useCallback((index: number) => handRef.current?.show(index), []);
   return { shelfRef, front, show };
 }

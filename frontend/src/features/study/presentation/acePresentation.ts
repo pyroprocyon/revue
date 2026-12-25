@@ -1,6 +1,20 @@
 import { cardNoun, countText } from '../../../shared/ui/cardCount';
-import type { Aces, Joker, LongestMemory } from '../application/aces';
+import {
+  ACES_FOR_THE_KING,
+  ACES_FOR_THE_QUEEN,
+  reachedOn,
+  type Aces,
+  type Joker,
+  type LongestMemory,
+} from '../application/aces';
 import { dateFormat } from './dateFormat';
+
+export const ROYALS = {
+  queen: { name: 'The Queen of Hearts', comesAt: ACES_FOR_THE_QUEEN },
+  king: { name: 'The King of Aces', comesAt: ACES_FOR_THE_KING },
+} as const;
+
+export type Royal = keyof typeof ROYALS;
 
 export function aceNoun(aces: number) {
   return aces === 1 ? 'Ace' : 'Aces';
@@ -30,6 +44,14 @@ export function reachedOnText(date: string, { today }: Pick<Aces, 'today'>) {
   return date.slice(0, 4) === today.slice(0, 4) ? dayText(date) : dayWithYearText(date);
 }
 
+/** "The Queen of Hearts, 612 of 4,000 Aces" */
+export function royalText(who: Royal, aces: Pick<Aces, 'count' | 'milestones' | 'today'>) {
+  const { name, comesAt } = ROYALS[who];
+  const cameOn = reachedOn(aces, comesAt);
+  if (cameOn === null) return `${name}, ${countText(aces.count)} of ${aceCountText(comesAt)}`;
+  return `${name}, ${aceCountText(comesAt)}, ${reachedOnText(cameOn, aces)}`;
+}
+
 export const NO_BREAK_SPACE = '\u00a0';
 
 export function cardsStartedText(cards: number) {
@@ -37,7 +59,7 @@ export function cardsStartedText(cards: number) {
 }
 
 export function daysStudiedText(days: number) {
-  return `${countText(days)} ${days === 1 ? 'day' : 'days'} studied`;
+  return `${countText(days)} ${dayNoun(days)} studied`;
 }
 
 const LONGEST_QUESTION = 140;
@@ -61,8 +83,12 @@ function timesText(times: number) {
   return times === 2 ? 'twice' : `${countText(times)}${NO_BREAK_SPACE}times`;
 }
 
+export function dayNoun(days: number) {
+  return days === 1 ? 'day' : 'days';
+}
+
 function daysText(days: number) {
-  return `${countText(days)}${NO_BREAK_SPACE}${days === 1 ? 'day' : 'days'}`;
+  return `${countText(days)}${NO_BREAK_SPACE}${dayNoun(days)}`;
 }
 
 const DAY_MS = 86_400_000;
@@ -78,7 +104,7 @@ export function jokerStoryText({ timesMissed, caughtOn, daysBetweenReviews }: Jo
   return `It fooled you ${timesText(timesMissed)}. ${caughtOnText(caughtOn, aces)}, after ${daysText(daysBetweenReviews)}, it couldn’t.`;
 }
 
-/** "Still by heart after 64 days, your longest gap." */
+/** "Still by heart after 64 days." */
 export function longestMemoryText({ days }: LongestMemory) {
-  return `Still by heart after ${daysText(days)}, your longest gap.`;
+  return `Still by heart after ${daysText(days)}.`;
 }

@@ -177,7 +177,7 @@
       inset-block-start: calc(-1 * var(--page-top-gutter));
     }
 
-    :has(> .phone-page-header):has(:is(input, textarea):focus) > .phone-page-header {
+    :has(> .phone-page-header):has(:is(input:not([type='range']), textarea):focus) > .phone-page-header {
       position: static;
 
       > .pinned-fill {

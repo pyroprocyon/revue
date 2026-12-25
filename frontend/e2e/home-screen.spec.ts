@@ -122,7 +122,7 @@ test('Help keeps words intact on a narrow phone with enlarged text', async ({ pa
     await document.fonts.ready;
   });
   const labels = page.locator('.help-directory-row > span');
-  await expect(labels).toHaveCount(3);
+  await expect(labels).toHaveCount(4);
   const brokenWords = await labels.evaluateAll((spans) =>
     spans.flatMap((span) => {
       const text = span.firstChild!;

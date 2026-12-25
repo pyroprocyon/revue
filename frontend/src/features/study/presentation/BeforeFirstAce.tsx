@@ -6,6 +6,7 @@ import { JokerFace } from './AceCharacters';
 import { cardsStartedText, daysStudiedText, NO_BREAK_SPACE } from './acePresentation';
 import { JokerRecord } from './AceRecords';
 import { CardBack } from './CardBack';
+import { HowItWorksTextLink } from './HowItWorksTextLink';
 
 export function BeforeFirstAce({ aces }: Readonly<{ aces: Aces }>) {
   const { bestJoker, cardsStarted, daysStudied, firstAceExpected } = aces;
@@ -42,7 +43,7 @@ export function BeforeFirstAce({ aces }: Readonly<{ aces: Aces }>) {
           <h3>Your first Ace is still face down</h3>
           <p>
             {`It turns over when Revue can wait 30${NO_BREAK_SPACE}days or more to ask a card again.`}
-            {hasStarted && firstAceExpected && ' The first usually comes within a month.'}
+            {hasStarted && firstAceExpected && ' The first usually comes within a month.'} <HowItWorksTextLink />
           </p>
           {!hasStarted && (
             <Link to={TODAY_PATH} className={indigoGlassButton}>

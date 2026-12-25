@@ -68,8 +68,12 @@ describe('Your wins', () => {
     expect(screen.getByText('1,078 days studied')).toBeDefined();
     expect(screen.getByText('1,780 cards started')).toBeDefined();
     const dates = shelf.getAllByRole('listitem').map((date) => date.textContent);
-    expect(dates).toEqual(['1 Ace, Oct 14, 2025', '500 Aces, Nov 2', '1,000 Aces, Today']);
-    expect(screen.queryByText('Your milestones stay when you delete cards.')).toBeNull();
+    expect(dates).toEqual([
+      '1 Ace, Oct 14, 2025',
+      '500 Aces, Nov 2',
+      '1,000 Aces, Today',
+      'The Queen of Hearts, 1,204 of 4,000 Aces',
+    ]);
     expect(screen.queryByText(/A card becomes an Ace/)).toBeNull();
   });
 
@@ -78,7 +82,6 @@ describe('Your wins', () => {
     const earlier = shelf.getByRole('button', { name: 'Earlier milestone' });
     const later = shelf.getByRole('button', { name: 'Later milestone' });
     expect(front(shelf)).toBe('');
-    expect(later.getAttribute('aria-disabled')).toBe('true');
     earlier.focus();
     fireEvent.click(earlier);
     expect(front(shelf)).toBe('500 Aces, Nov 2');
@@ -89,8 +92,50 @@ describe('Your wins', () => {
     expect(document.activeElement).toBe(earlier);
     fireEvent.keyDown(earlier, { key: 'ArrowRight' });
     expect(front(shelf)).toBe('500 Aces, Nov 2');
-    fireEvent.keyDown(earlier, { key: 'End' });
+    fireEvent.click(later);
     expect(front(shelf)).toBe('1,000 Aces, Today');
+    expect(shelf.getByText('1,204 and counting')).toBeDefined();
+    fireEvent.keyDown(earlier, { key: 'End' });
+    expect(front(shelf)).toBe('The Queen of Hearts, 1,204 of 4,000 Aces');
+    expect(shelf.getByText('The Queen of Hearts')).toBeDefined();
+    expect(later.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it.each([
+    { newest: 'the Queen', numbers: [2500, 4000], plank: 'The Queen of Hearts', count: 4_004 },
+    { newest: 'the King', numbers: [2500, 4000, 5000], plank: 'The King of Aces', count: 5_004 },
+    { newest: 'a milestone after him', numbers: [4000, 5000, 7500], plank: '7,504 and counting', count: 7_504 },
+  ])('opens on the newest card when it is $newest', async ({ numbers, plank, count }) => {
+    const milestones = numbers.map((aces) => ({ aces, reachedOn: '2026-12-22' }));
+    const shelf = await openAces({ ...manyAces, count, milestones });
+    expect(shelf.getByText(plank)).toBeDefined();
+  });
+
+  it('gives the Queen and the King the places of the 4,000 and 5,000 Ace cards, after the numbers', async () => {
+    const milestones = [2500, 4000, 5000, 7500].map((aces) => ({ aces, reachedOn: '2026-12-22' }));
+    const shelf = await openAces({ ...manyAces, count: 7504, milestones });
+    expect(shelf.getAllByRole('listitem').map((card) => card.textContent)).toEqual([
+      '2,500 Aces, Dec 22',
+      '7,500 Aces, Dec 22',
+      'The Queen of Hearts, 4,000 Aces, Dec 22',
+      'The King of Aces, 5,000 Aces, Dec 22',
+    ]);
+  });
+
+  it('lets the King wait behind the Queen once she comes', async () => {
+    const milestones = [2500, 4000].map((aces) => ({ aces, reachedOn: '2026-12-22' }));
+    const shelf = await openAces({ ...manyAces, count: 4004, milestones });
+    fireEvent.keyDown(shelf.getByRole('button', { name: 'Earlier milestone' }), { key: 'End' });
+    expect(front(shelf)).toBe('The King of Aces, 4,004 of 5,000 Aces');
+    expect(shelf.getByText('The King of Aces')).toBeDefined();
+  });
+
+  it('leaves the Queen out until 10 Aces', async () => {
+    const milestones = [{ aces: 1, reachedOn: '2026-12-01' }];
+    const shelf = await openAces({ ...beforeFirstAce, count: 9, milestones });
+    expect(shelf.getByText('9 and counting')).toBeDefined();
+    expect(shelf.queryByText(/Queen/)).toBeNull();
+    expect(shelf.queryByRole('button')).toBeNull();
   });
 
   it('never lets a drag on the shelf select or move text', async () => {
@@ -98,15 +143,6 @@ describe('Your wins', () => {
     const shelf = screen.getByRole('region', { name: 'Milestones' });
     for (const type of ['selectstart', 'dragstart'])
       expect(fireEvent(shelf, new Event(type, { bubbles: true, cancelable: true })), type).toBe(false);
-  });
-
-  it('still explains an Ace after the only Ace is deleted', async () => {
-    await openAces({
-      ...beforeFirstAce,
-      milestones: [{ aces: 1, reachedOn: '2026-12-01' }],
-    });
-    expect(screen.getByText('Your milestones stay when you delete cards.')).toBeDefined();
-    expect(screen.getByText(/^A card becomes an Ace/)).toBeDefined();
   });
 
   it('puts a milestone reached while the page is open in front', async () => {
@@ -117,7 +153,8 @@ describe('Your wins', () => {
     aces = manyAces;
     await act(() => queryClient.refetchQueries());
     expect(await screen.findByText('1,000 Aces, Today')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Later milestone' }).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Later milestone' }));
+    expect(screen.getByText('The Queen of Hearts')).toBeDefined();
   });
 
   it('shows the best Joker and the longest memory', async () => {
@@ -126,9 +163,9 @@ describe('Your wins', () => {
     expect(records.getByRole('heading', { name: 'One of 214 Jokers caught' })).toBeDefined();
     expect(records.getByText('What does a foreign key do?')).toBeDefined();
     expect(records.getByText('It fooled you 3 times. On Dec 9, after 41 days, it couldn’t.')).toBeDefined();
-    expect(records.getByRole('heading', { name: 'Your Queen of Hearts' })).toBeDefined();
+    expect(records.getByRole('heading', { name: 'Your longest memory' })).toBeDefined();
     expect(records.getByText('What does a primary key do?')).toBeDefined();
-    expect(records.getByText('Still by heart after 64 days, your longest gap.')).toBeDefined();
+    expect(records.getByText('Still by heart after 64 days.')).toBeDefined();
   });
 
   it.each([
@@ -201,17 +238,6 @@ describe('Your wins', () => {
     expect(shelf.queryByRole('button')).toBeNull();
     expect(screen.getByText('64 cards started')).toBeDefined();
     expect(screen.getByText(/^A card becomes an Ace/)).toBeDefined();
-  });
-
-  it.each([
-    [320, '320 and counting'],
-    [0, '1,780 cards started'],
-  ])('keeps the milestones when deleting cards leaves %i Aces', async (count, nameplate) => {
-    const shelf = await openAces({ ...manyAces, count });
-    expect(shelf.getByText(nameplate)).toBeDefined();
-    expect(screen.getAllByText('1,780 cards started')).toHaveLength(1);
-    expect(screen.getByText('Your milestones stay when you delete cards.')).toBeDefined();
-    expect(shelf.getAllByRole('listitem')).toHaveLength(3);
   });
 
   it('loads again after a failed read', async () => {

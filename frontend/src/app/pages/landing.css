@@ -37,7 +37,6 @@
   padding-block: max(.125rem, var(--reading-header-inset)) .125rem;
 }
 
-.landing-study-nav,
 .landing-accounts {
   display: none;
 }
@@ -122,20 +121,16 @@
   }
 }
 
-:is(.landing-study-nav, .landing-menu-links) a {
+.landing-menu-links a {
   display: flex;
   min-height: var(--spacing-target);
   align-items: center;
+  gap: .75rem;
   margin: 0;
-  border-radius: var(--radius-control);
   padding: .5rem .75rem;
   @apply text-label font-semibold;
   color: var(--color-ink);
   overflow-wrap: anywhere;
-}
-
-.landing-menu-links a {
-  gap: .75rem;
   border-radius: var(--landing-menu-row-radius);
   corner-shape: squircle;
 
@@ -189,11 +184,6 @@
 
 .landing-menu-create .landing-menu-icon {
   background: transparent;
-}
-
-.landing-menu-accounts {
-  margin-top: .25rem;
-  padding-top: .25rem;
 }
 
 .landing-menu-appearance {
@@ -462,6 +452,112 @@
   color: var(--color-accent);
 }
 
+.landing-invitation {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: calc(var(--card-padding) + 2px);
+  background: var(--invitation-edge);
+  box-shadow: 0 .5rem 1.5rem color-mix(in srgb, var(--invitation-glow) 38%, transparent);
+  color: var(--invitation-ink);
+
+  > .landing-card-text {
+    justify-content: flex-end;
+  }
+
+  .landing-card-action {
+    margin-top: .25rem;
+    color: var(--invitation-action);
+  }
+
+  @variant strong-contrast {
+    border: 1px solid var(--color-ink);
+    background: var(--color-surface);
+    box-shadow: none;
+    color: var(--color-ink);
+
+    > :is(.landing-invitation-edge, .landing-invitation-face, .landing-invitation-light) {
+      display: none;
+    }
+
+    .landing-card-action,
+    .landing-invitation-heart {
+      color: var(--color-accent);
+    }
+  }
+}
+
+/* A turning layer under the face, because animating the gradient itself would repaint the card on every frame. */
+.landing-invitation-edge {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--card-width) + var(--card-height));
+  aspect-ratio: 1;
+  background: var(--invitation-edge);
+  translate: -50% -50%;
+}
+
+.landing-invitation-face {
+  position: absolute;
+  z-index: -1;
+  inset: 2px;
+  border-radius: calc(var(--surface-radius) - 2px);
+  corner-shape: squircle;
+  background: var(--invitation-face);
+}
+
+.landing-invitation-title {
+  max-width: 8em;
+  font-size: calc(var(--card-answer-size) * 1.15);
+  font-weight: 700;
+  letter-spacing: -.03em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.landing-invitation-heart {
+  position: absolute;
+  z-index: -1;
+  top: 11%;
+  right: 7%;
+  width: min(32%, 6rem);
+  color: var(--invitation-heart);
+}
+
+.landing-invitation-light {
+  position: absolute;
+  z-index: -1;
+  inset: -10% -60%;
+  background: linear-gradient(112deg, transparent 42%, var(--invitation-light) 50%, transparent 58%);
+  transform: translateX(60%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-invitation-edge {
+    animation: landing-invitation-turn var(--duration-turn) linear infinite;
+    --duration-turn: 6000ms;
+  }
+
+  .landing-invitation-light {
+    animation: landing-invitation-shine var(--duration-shine) var(--duration-flip) ease-in-out 2;
+    --duration-shine: 1800ms;
+  }
+}
+
+@keyframes landing-invitation-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes landing-invitation-shine {
+  from {
+    transform: translateX(-60%);
+  }
+}
+
 .landing-cards-dots {
   display: none;
   justify-content: center;
@@ -588,6 +684,12 @@
 }
 
 @media (width >= 40rem) {
+  .landing-invitation-heart {
+    top: 8%;
+    right: 8%;
+    width: 31%;
+  }
+
   .landing-content {
     margin-block: auto;
     padding-block-end: 2rem;
@@ -662,17 +764,13 @@
     padding-inline: 1rem;
   }
 
-  .landing-menu {
-    margin-inline-start: 0;
-  }
-
+  .landing-menu,
   .landing-menu-links {
-    --landing-menu-min-top: 4.875rem;
-    width: min(14rem, calc(100vw - 2 * var(--public-page-gutter)));
+    display: none;
   }
 
-  .landing-menu-accounts {
-    display: none;
+  .landing-appearance {
+    display: block;
   }
 
   .landing-title {
@@ -779,24 +877,6 @@
     min-height: clamp(4.5rem, 9.5svh, 6rem);
   }
 
-  .landing-study-nav {
-    display: flex;
-    margin-inline-start: auto;
-  }
-
-  .landing-accounts {
-    margin-inline-start: 0;
-  }
-
-  .landing-menu,
-  .landing-menu-links {
-    display: none;
-  }
-
-  .landing-appearance {
-    display: block;
-  }
-
   .landing-content {
     padding-block: .25rem clamp(.25rem, (100svh - 45rem) * .06, 1.5rem);
   }
@@ -880,6 +960,16 @@
 
   .landing-cards-dots {
     display: none;
+  }
+}
+
+@variant wide-screen {
+  .landing-invitation .landing-card-reason {
+    letter-spacing: -.02em;
+
+    @media (height < 52rem) {
+      display: none;
+    }
   }
 }
 

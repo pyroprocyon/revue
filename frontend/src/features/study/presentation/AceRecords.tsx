@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { countText } from '../../../shared/ui/cardCount';
 import type { Aces, Joker } from '../application/aces';
-import { JokerFace, QueenFace } from './AceCharacters';
-import { jokerStoryText, longestMemoryText, shortQuestion } from './acePresentation';
+import { JokerFace } from './AceCharacters';
+import { dayNoun, jokerStoryText, longestMemoryText, shortQuestion } from './acePresentation';
 
 /** One card the learner turned around, and the card they still knew after their longest gap. */
 export function AceRecords({ aces }: Readonly<{ aces: Aces }>) {
@@ -17,10 +17,10 @@ export function AceRecords({ aces }: Readonly<{ aces: Aces }>) {
       {bestJoker && <JokerRecord aces={aces} joker={bestJoker} />}
       {longestMemory && (
         <RecordCard
-          title="Your Queen of Hearts"
+          title="Your longest memory"
           question={longestMemory.question}
           story={longestMemoryText(longestMemory)}
-          character={<QueenFace />}
+          picture={<DayCount days={longestMemory.days} />}
         />
       )}
     </section>
@@ -38,8 +38,18 @@ export function JokerRecord({
       title={jokersCaught === 1 ? 'Your first Joker caught' : `One of ${countText(jokersCaught)} Jokers caught`}
       question={joker.question}
       story={jokerStoryText(joker, aces)}
-      character={!faceIsOnTheShelf && <JokerFace />}
+      picture={!faceIsOnTheShelf && <JokerFace />}
     />
+  );
+}
+
+/** The story beside it says the same in words. */
+function DayCount({ days }: Readonly<{ days: number }>) {
+  return (
+    <span aria-hidden="true" className="ace-record-days" data-long={days >= 1000 || undefined}>
+      <b>{countText(days)}</b>
+      <span>{dayNoun(days)}</span>
+    </span>
   );
 }
 
@@ -49,8 +59,8 @@ function RecordCard({
   title,
   question,
   story,
-  character,
-}: Readonly<{ title: string; question: string; story: string; character: ReactNode }>) {
+  picture,
+}: Readonly<{ title: string; question: string; story: string; picture: ReactNode }>) {
   const shownQuestion = shortQuestion(question);
   return (
     <div className="ace-record rounded-card pearl-card">
@@ -61,7 +71,7 @@ function RecordCard({
         </p>
         <p className="ace-record-story">{story}</p>
       </div>
-      {character && <span className="ace-record-card">{character}</span>}
+      {picture && <span className="ace-record-card">{picture}</span>}
     </div>
   );
 }

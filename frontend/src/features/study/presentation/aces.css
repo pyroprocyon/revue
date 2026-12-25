@@ -126,7 +126,7 @@
 }
 
 .ace-card {
-  --ace-cast-light: var(--ace-spectrum-violet, var(--ace-gem-light, var(--gem-3)));
+  --ace-cast-light: var(--ace-spectrum-violet, var(--gem-3));
 
   position: absolute;
   bottom: 0;
@@ -228,7 +228,7 @@
   background: var(--ace-moving-light);
   opacity: 0.55;
 
-  :is([data-finish^='onyx'], [data-finish='spectrum']) > & {
+  :is([data-finish='spectrum'], [data-finish='queen'], [data-finish='king']) > & {
     opacity: 0.22;
   }
 }
@@ -239,7 +239,7 @@
   background: var(--ace-shade);
 }
 
-.ace-card:is([data-finish^='onyx'], [data-finish='spectrum']) {
+.ace-card[data-finish='spectrum'] {
   border: 2px solid transparent;
   background:
     var(--ace-face) padding-box,
@@ -410,6 +410,8 @@
 
   @media (width < 23rem) {
     > p {
+      /* Reaches into the empty edges of the buttons, so the Queen's name stays on one line in Safari. */
+      margin-inline: -0.5rem;
       @apply text-section;
     }
 
@@ -419,6 +421,10 @@
   }
 
   @container (width < 14rem) {
+    > p {
+      margin-inline: 0;
+    }
+
     > button {
       width: 1.5rem;
     }
@@ -435,10 +441,10 @@
   text-align: center;
   @apply text-body;
 
-  > p:not(.aces-note) {
+  > p {
     white-space: nowrap;
 
-    + p:not(.aces-note)::before {
+    + p::before {
       content: '·' / '';
       margin-right: 0.5rem;
     }
@@ -447,17 +453,10 @@
   @container (width < 20rem) {
     flex-direction: column;
 
-    > p:not(.aces-note) + p:not(.aces-note)::before {
+    > p + p::before {
       content: none;
     }
   }
-}
-
-.aces-note {
-  flex-basis: 100%;
-  margin-top: 0.25rem;
-  text-wrap: balance;
-  @apply text-label;
 }
 
 .aces-words {
@@ -630,6 +629,35 @@
 
   > .ace-character {
     width: 85%;
+  }
+
+  > .ace-record-days {
+    color: var(--ace-record-ink);
+    text-align: center;
+
+    > * {
+      display: block;
+    }
+
+    > b {
+      letter-spacing: -0.035em;
+      @apply text-title leading-none;
+    }
+
+    &[data-long] > b {
+      @apply text-section leading-none;
+    }
+
+    @container (width >= 40rem) {
+      &:not([data-long]) > b {
+        @apply text-title-lg leading-none;
+      }
+    }
+
+    > span {
+      margin-top: 0.25rem;
+      @apply text-caption font-semibold;
+    }
   }
 
   @container (width >= 40rem) {
