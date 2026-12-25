@@ -24,7 +24,7 @@ export function BeforeFirstAce({ aces }: Readonly<{ aces: Aces }>) {
               <JokerFace />
             </span>
           )}
-          <span className="first-ace-card first-ace-back">
+          <span className="first-ace-card first-ace-back face-down-card">
             <CardBack />
           </span>
         </div>

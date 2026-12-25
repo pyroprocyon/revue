@@ -365,6 +365,11 @@ class ReviewHttpTests {
             .endsWith("2026-12-20");
         assertThat(month.valueStream().noneMatch(day -> day.get("studied").asBoolean())).isTrue();
         assertThat(body(learner.send(get("/api/v1/cards/due?topic=set-" + set))).get("studyDays").isEmpty()).isTrue();
+
+        var topicSummary = "/api/v1/cards/due?summaryOnly=true&topic=set-" + set;
+        assertThat(body(learner.send(get(topicSummary))).get("daysStudied").asInt()).isEqualTo(3);
+        assertThat(body(other.send(get(topicSummary))).get("daysStudied").asInt()).isEqualTo(1);
+        assertThat(body(learner.send(get("/api/v1/cards/due?summaryOnly=true"))).get("daysStudied").isNull()).isTrue();
     }
 
     @Test

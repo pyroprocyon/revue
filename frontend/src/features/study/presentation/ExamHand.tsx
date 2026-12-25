@@ -1,7 +1,7 @@
 import './deck-metals.css';
 import './exam-aces.css';
 import './exam-hand.css';
-import { useEffect, useId, useState, type AnimationEvent } from 'react';
+import { useEffect, useId } from 'react';
 import { countText } from '../../../shared/ui/cardCount';
 import { aceBadge, deckMetal, type AceShare } from '../application/examAces';
 import type { Exam } from '../application/exams';
@@ -9,6 +9,7 @@ import { aceNoun, keeperNoun } from './acePresentation';
 import { handWasDealt, rememberDealtHand } from './dealtHands';
 import { examNoun } from './examPresentation';
 import { HeartMark } from './RevueHeart';
+import { useEntranceMotion } from './useEntranceMotion';
 
 /** A past exam's Keepers and Aces as two cards, as they were on exam day. */
 export function ExamHand({
@@ -17,13 +18,8 @@ export function ExamHand({
   hand,
 }: Readonly<{ username: string; exam: Exam; hand: AceShare }>) {
   const headingId = useId();
-  const [dealing, setDealing] = useState(() => !handWasDealt(username, id));
+  const { moving: dealing, endMotion: endDeal } = useEntranceMotion(() => !handWasDealt(username, id));
   useEffect(() => rememberDealtHand(username, id), [username, id]);
-
-  /** A deal left in the page would play again when the session check closes and reopens the sheet. */
-  function endDeal({ currentTarget }: AnimationEvent<HTMLElement>) {
-    if (!currentTarget.getAnimations?.({ subtree: true }).length) setDealing(false);
-  }
 
   const { keepers, aces } = hand;
   return (

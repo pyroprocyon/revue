@@ -16,9 +16,13 @@ import {
   type StudyCard,
   type StudyQueue,
 } from '../application/reviews';
+import { downloadDayCard, useDayCardArt, type DayCardArt } from './dayCardDownload';
+import { dayAfter, finishTitle, nextDayText, type DayCardFinish, type NextStudyDay } from './dayCardFinish';
 import { useBatchQueue, useReviewGateway, useSubmitRating, useTodayQueue } from './ReviewProvider';
 import { SavedCard } from './SavedCard';
 import { forgetReview, pausedReview, rememberReview } from './pausedReview';
+import { dayCardWasShown, rememberShownDayCard } from './shownDayCard';
+import { useEntranceMotion } from './useEntranceMotion';
 import { RatingButtons } from './RatingButtons';
 import type { Rating } from './ratings';
 import { countDueCards, nextReviewText, reviewAction } from './reviewPresentation';
@@ -28,7 +32,7 @@ import { StudyCompletionPanel } from './StudyCompletionPanel';
 import { StudyTopicAction, StudyTopicTitle, upNextLabel } from './StudyHandoffParts';
 import { REVIEW_BATCH_SIZE } from '../../../shared/product/studyRules';
 import { InlineWarning, ProblemMessage } from '../../../shared/ui/InlineWarning';
-import { cardNoun } from '../../../shared/ui/cardCount';
+import { cardNoun, countText } from '../../../shared/ui/cardCount';
 import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { TODAY_PATH, isReviewTopic, reviewTopicPath } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
@@ -48,12 +52,11 @@ export function ReviewPage({ includeNew = false }: Readonly<{ includeNew?: boole
 
 function TopicReview({ selection }: Readonly<{ selection: ReviewSelection }>) {
   const [finished, setFinished] = useState<{ count: number; note: string; title: string } | null>(null);
-  const [showCompletion, setShowCompletion] = useState(false);
+  const [completion, setCompletion] = useState<ShownCompletion | null>(null);
   const reviewed = useRef(new Set<string>());
-  const revealCompletion = useCallback(() => setShowCompletion(true), []);
   return (
     <div className="review-flow pb-4 sm:pb-6">
-      {!showCompletion && (
+      {!completion && (
         <LoadBatch
           selection={selection}
           finishing={finished !== null}
@@ -67,17 +70,25 @@ function TopicReview({ selection }: Readonly<{ selection: ReviewSelection }>) {
           count={finished.count}
           title={finished.title}
           note={finished.note}
-          visible={showCompletion}
-          onReveal={revealCompletion}
+          shown={completion}
+          onReveal={setCompletion}
           onContinue={() => {
             setFinished(null);
-            setShowCompletion(false);
+            setCompletion(null);
           }}
         />
       )}
     </div>
   );
 }
+
+type ShownDayCard = DayCardFinish & { Art: DayCardArt };
+
+/** How long the last card may stay while the day card's number loads. */
+const DAY_CARD_WAIT_MS = 2000;
+
+/** Fixed when the finish appears, so a later answer never moves or resizes the card. */
+type ShownCompletion = { dayCard: ShownDayCard | null; hasNextTopic: boolean };
 
 type Finish = (title: string, note?: string) => void;
 type BatchCallbacks = { finishing: boolean; onFinish: Finish; onConfirmed: (id: string) => void };
@@ -163,6 +174,11 @@ function ReviewBatch({ cards, finishing, onFinish, onConfirmed }: Readonly<{ car
   const submitRating = useSubmitRating();
   const { prepareRating } = useReviewGateway();
   useEffect(prepareRating, [prepareRating]);
+  useEffect(() => {
+    void (document.fonts?.ready ?? Promise.resolve()).then(downloadDayCard).catch(() => {
+      // The finish shows the trophy instead.
+    });
+  }, []);
   useEffect(() => {
     const button = retryButton.current;
     if (status === 'unknown' && button && document.activeElement === document.body) requestFocus(button);
@@ -302,7 +318,7 @@ function ReviewCompletion({
   count,
   title,
   note,
-  visible,
+  shown,
   onReveal,
   onContinue,
 }: Readonly<{
@@ -310,8 +326,8 @@ function ReviewCompletion({
   count: number;
   title: string;
   note: string;
-  visible: boolean;
-  onReveal: () => void;
+  shown: ShownCompletion | null;
+  onReveal: (completion: ShownCompletion) => void;
   onContinue: () => void;
 }>) {
   const { username } = useOutletContext<{ username: string }>();
@@ -349,21 +365,34 @@ function ReviewCompletion({
   const otherTopics = today?.topics?.filter((topic) => topic.id !== selection.topic && topic.dueCards > 0) ?? [];
   const nextTopic = otherTopics[0];
   const checkingNextReview = (!topic && query.isFetching) || (caughtUp && !today && learnerWide.isFetching);
-  const showChecking = useFirstLoadNotice(checkingNextReview);
-  const readyToReveal = !checkingNextReview || showChecking || Boolean(note);
-  useLayoutEffect(() => {
-    if (!visible && readyToReveal) onReveal();
-  }, [visible, readyToReveal, onReveal]);
-
-  if (!visible) return null;
-
   const celebrated = count > 0;
+  const { Art, downloading } = useDayCardArt(celebrated);
+  const waiting = checkingNextReview || downloading;
+  const waitedLongEnough = useFirstLoadNotice(waiting, celebrated ? DAY_CARD_WAIT_MS : undefined);
+  const showChecking = waitedLongEnough && checkingNextReview;
+  const onlyHasNote = Boolean(note) && !celebrated;
+  const readyToReveal = !waiting || waitedLongEnough || onlyHasNote;
+  const daysStudied = celebrated ? topic?.daysStudied : null;
+  const next = nextStudyDay(today);
+  const hasNextTopic = nextTopic !== undefined;
+  useLayoutEffect(() => {
+    if (shown || !readyToReveal) return;
+    onReveal({ dayCard: dayCardToShow(username, Art, daysStudied, next), hasNextTopic });
+  }, [shown, readyToReveal, onReveal, Art, daysStudied, username, next, hasNextTopic]);
+  const dayCard = shown?.dayCard ?? null;
+  useEffect(() => {
+    if (dayCard) rememberShownDayCard(username, dayCard.day);
+  }, [dayCard, username]);
+
+  if (!shown) return null;
+
   return (
     <StudyCompletionPanel
-      className={`review-result ${celebrated ? 'review-completion' : 'screen-enter result-panel mt-3'}`}
+      className={`review-result ${celebrated ? 'review-completion' : 'screen-enter result-panel mt-3'} ${dayCardClass(shown)}`}
       summary={
         <ReviewCompletionSummary
           count={count}
+          dayCard={dayCard}
           status={topic ? remainingText(remaining, topic.availableCards, title) : title}
         />
       }
@@ -375,7 +404,7 @@ function ReviewCompletion({
           {query.isError && (
             <QueueError error={query.error} retry={() => void query.refetch()} busy={query.isFetching} />
           )}
-          {!nextTopic && <NextReviewDate today={today} />}
+          <NextStudyLines dayCard={dayCard} next={next} today={today} />
         </div>
         {nextTopic && <ReviewHandoff topic={nextTopic} actionRef={reviewActionRef} />}
         <CompletionActions
@@ -391,37 +420,71 @@ function ReviewCompletion({
   );
 }
 
+function NextStudyLines({
+  dayCard,
+  next,
+  today,
+}: Readonly<{ dayCard: ShownDayCard | null; next: NextStudyDay | null; today: StudyQueue | undefined }>) {
+  return (
+    <>
+      {dayCard?.isNew && dayCard.day === 1 && (
+        <p className="text-label font-medium text-pretty">
+          You get a card for every day you review. Skip a day and you keep them all.
+        </p>
+      )}
+      {next && (
+        <p className="review-completion-next text-label font-semibold text-balance text-accent">
+          {dayCard ? nextDayText(dayCard.day + 1, next.date) : nextReviewLine(today)}
+        </p>
+      )}
+    </>
+  );
+}
+
 function confirmedCompletionQueue(query: ReturnType<typeof useTodayQueue>) {
   return query.isSuccess && query.isFetchedAfterMount ? query.data : undefined;
 }
 
-function ReviewCompletionSummary({ count, status }: Readonly<{ count: number; status: string }>) {
+function dayCardToShow(
+  username: string,
+  Art: DayCardArt | undefined,
+  day: number | null | undefined,
+  next: NextStudyDay | null,
+): ShownDayCard | null {
+  if (!Art || !day) return null;
+  return { Art, day, isNew: !dayCardWasShown(username, day), next };
+}
+
+function dayCardClass({ dayCard, hasNextTopic }: ShownCompletion) {
+  if (!dayCard) return '';
+  const showsSmallCard = !dayCard.isNew && !dayCard.next;
+  return `day-finish ${showsSmallCard ? 'is-quiet' : ''} ${hasNextTopic ? 'has-next-topic' : ''}`;
+}
+
+function ReviewCompletionSummary({
+  count,
+  status,
+  dayCard,
+}: Readonly<{ count: number; status: string; dayCard: ShownDayCard | null }>) {
   const heading = useFocusOnMount<HTMLHeadingElement>();
+  const { moving, endMotion } = useEntranceMotion(() => dayCard?.isNew ?? false);
   const celebrated = count > 0;
   const CountHeading = celebrated ? 'h2' : 'h1';
   return (
-    <div className={celebrated ? 'review-completion-summary' : undefined}>
+    <div
+      className={celebrated ? 'review-completion-summary' : undefined}
+      data-turning={moving || undefined}
+      onAnimationEnd={endMotion}
+    >
       {celebrated ? (
-        <div className="review-celebration" aria-hidden="true">
-          <span className="review-celebration-mark">
-            <Trophy className="size-8" />
-          </span>
-          <div className="review-confetti">
-            <span />
-            <span />
-            <span />
-            <span />
-            <span />
-            <span />
-          </div>
-        </div>
+        <CelebrationArt dayCard={dayCard} />
       ) : (
         <span className="mb-6 grid size-14 place-items-center rounded-control bg-accent-soft text-accent">
           <Layers aria-hidden="true" className="size-6" />
         </span>
       )}
       <div className="min-w-0 wrap-anywhere">
-        {celebrated && <h1 className={`mb-1 ${pageTitle} lg:text-title-lg`}>Nice work!</h1>}
+        {celebrated && <h1 className={`mb-1 text-balance ${pageTitle} lg:text-title-lg`}>{finishTitle(dayCard)}</h1>}
         <CountHeading
           {...heading}
           className={celebrated ? 'text-body font-medium outline-none' : 'text-title font-bold outline-none'}
@@ -434,17 +497,39 @@ function ReviewCompletionSummary({ count, status }: Readonly<{ count: number; st
   );
 }
 
+function CelebrationArt({ dayCard }: Readonly<{ dayCard: ShownDayCard | null }>) {
+  if (dayCard) return <dayCard.Art day={dayCard.day} isNew={dayCard.isNew} next={dayCard.next} />;
+  return (
+    <div className="review-celebration" aria-hidden="true">
+      <span className="review-celebration-mark">
+        <Trophy className="size-8" />
+      </span>
+      <div className="review-confetti">
+        <span />
+        <span />
+        <span />
+        <span />
+        <span />
+        <span />
+      </div>
+    </div>
+  );
+}
+
 /**
  * Overall claims come only from the learner's full Today summary; new cards are never counted as due. The previous
  * server's summary has no topics and an older next-date rule, so it supports no overall claim.
  */
-function NextReviewDate({ today }: Readonly<{ today: StudyQueue | undefined }>) {
-  if (!today?.topics || today.dueCards > 0 || today.newCards > 0 || !today.nextReviewDate) return null;
-  return (
-    <p className="review-completion-next text-label font-semibold text-accent">
-      Next review: {nextReviewText(today.nextReviewDate)}
-    </p>
-  );
+function nextStudyDay(today: StudyQueue | undefined): NextStudyDay | null {
+  const todayDate = today?.studyDays?.at(-1)?.date;
+  if (!today?.topics || !todayDate || today.dueCards > 0 || today.newCards > 0) return null;
+  const waitsForNewCards = (today.unintroducedCards ?? 0) > 0;
+  const date = waitsForNewCards ? dayAfter(todayDate) : today.nextReviewDate;
+  return date ? { date, today: todayDate } : null;
+}
+
+function nextReviewLine(today: StudyQueue | undefined) {
+  return today?.nextReviewDate ? `Next review: ${nextReviewText(today.nextReviewDate)}` : null;
 }
 
 function ReviewHandoff({ topic, actionRef }: Readonly<{ topic: ReviewTopic; actionRef: Ref<HTMLAnchorElement> }>) {
@@ -493,7 +578,9 @@ function CompletionActions({
     <div ref={actionFrame} className={celebrated || hasNextTopic ? group : 'flex flex-wrap justify-end gap-3'}>
       {hasNextTopic && (
         <p className="text-label text-muted">
-          {dueElsewhere === 1 ? '1 card is due in another topic.' : `${dueElsewhere} cards are due in other topics.`}
+          {dueElsewhere === 1
+            ? '1 card is due in another topic.'
+            : `${countText(dueElsewhere)} cards are due in other topics.`}
         </p>
       )}
       <Link ref={backRef} to={TODAY_PATH} state={TODAY_JUST_READ} className={back}>
@@ -514,7 +601,7 @@ function CompletionActions({
 }
 
 function remainingText(remaining: number, available: number, title: string) {
-  if (remaining > 0) return `${remaining} ${remaining === 1 ? 'card remains' : 'cards remain'} in ${title}`;
+  if (remaining > 0) return `${countText(remaining)} ${remaining === 1 ? 'card remains' : 'cards remain'} in ${title}`;
   return available > 0 ? `Review complete for ${title}` : `No cards are available in ${title} right now.`;
 }
 

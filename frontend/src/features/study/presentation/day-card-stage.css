@@ -1,0 +1,390 @@
+@reference "../../../index.css";
+
+@utility day-card-beside-words {
+  --card-height: 88px;
+
+  .review-completion-summary {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .day-card-hearts {
+    display: none;
+  }
+}
+
+/* Large text: a small card above the words. */
+@utility day-card-above-words {
+  display: grid;
+  grid-template-columns: none;
+
+  .day-card-stage {
+    --card-height: 104px;
+    margin-inline: 0;
+  }
+
+  /* The date grows with the text, so the next card stays clear of the first one. */
+  .day-card-next {
+    margin-inline-start: calc(var(--card-height) * 0.16);
+  }
+}
+
+.day-finish {
+  --card-height: min(184px, max(92px, calc(100dvh - 27rem)));
+  container: day-finish / inline-size;
+
+  &:has([data-has-next]) {
+    --card-height: min(184px, max(92px, calc(100dvh - 27rem)), calc((100vw - 56px) * 0.62));
+  }
+
+  &.is-quiet {
+    --card-height: 112px;
+  }
+}
+
+.day-card-stage {
+  forced-color-adjust: none;
+  user-select: none;
+  --turn-from: 0;
+  --heart-reach: calc(50vw - 36px);
+  --heart-spread: 1;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding-block: calc(var(--card-height) * 0.04);
+
+  /* The card turns in the middle, then makes room for the next one. */
+  &[data-has-next] {
+    --turn-from: 0.29;
+    --heart-spread: 1.2;
+  }
+}
+
+.day-card-turn {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  rotate: -5deg;
+}
+
+.day-card-turn > .day-card-old-side {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.day-card-next {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin-inline-start: calc(var(--card-height) * -0.14);
+  rotate: 7deg;
+  translate: 0 calc(var(--card-height) * 0.05);
+}
+
+.day-card-tag {
+  position: absolute;
+  inset: calc(var(--card-height) * -0.05) calc(var(--card-height) * -0.07) auto auto;
+  display: grid;
+  justify-items: center;
+  overflow: hidden;
+  border-radius: calc(var(--card-height) * 0.055);
+  background: var(--next-day-paper);
+  color: var(--next-day-ink);
+  box-shadow: var(--next-day-shadow);
+  line-height: 1;
+  white-space: nowrap;
+  rotate: 3deg;
+
+  > span {
+    width: 100%;
+    padding: calc(var(--card-height) * 0.028) calc(var(--card-height) * 0.05);
+    background: var(--next-day-band);
+    color: var(--next-day-paper);
+    font-size: max(var(--text-caption), calc(var(--card-height) * 0.075));
+    font-weight: 650;
+    text-align: center;
+  }
+
+  > b {
+    padding: calc(var(--card-height) * 0.03) calc(var(--card-height) * 0.05);
+    font-size: max(var(--text-caption), calc(var(--card-height) * 0.135));
+    font-weight: 750;
+    letter-spacing: -0.03em;
+  }
+}
+
+.day-card-stage-rays {
+  position: absolute;
+  z-index: -1;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  width: calc(var(--card-height) * 3);
+  aspect-ratio: 1;
+  margin: calc(var(--card-height) * -1.5);
+  border-radius: 50%;
+  background: repeating-conic-gradient(var(--finish-ray) 0 9deg, transparent 9deg 24deg);
+  mask: radial-gradient(currentColor 18%, transparent 62%);
+}
+
+.day-card-hearts {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+
+  > span {
+    --heart-size: calc(var(--card-height) * 0.09);
+    --heart-x: calc(var(--x) * var(--card-height) * var(--heart-spread));
+    position: absolute;
+    inset: calc(var(--heart-size) / -2) auto auto calc(var(--heart-size) / -2);
+    width: var(--heart-size);
+    transform: translate(
+        clamp(-1 * var(--heart-reach), var(--heart-x), var(--heart-reach)),
+        calc(var(--y) * var(--card-height))
+      )
+      rotate(var(--turn)) scale(var(--scale));
+  }
+}
+
+.day-card-heart {
+  display: block;
+  width: 100%;
+}
+
+/* Behind a second card these hearts would show only as slivers. */
+[data-has-next] > .day-card-hearts > :is(:nth-child(2), :nth-child(5), :nth-child(7)) {
+  display: none;
+}
+
+.day-finish.is-quiet .review-completion-summary {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+
+@media (width < 40rem) and (height < 38rem) {
+  .day-finish {
+    .review-completion-summary {
+      row-gap: 0.5rem;
+      padding-block: 0.75rem;
+    }
+
+    .review-completion-follow {
+      padding-block-start: 0.5rem;
+    }
+  }
+
+  .study-layout:has(.day-finish) > main {
+    padding-block: 0.5rem;
+  }
+}
+
+/* On a short phone the card moves beside the words, so the next deck's button stays in view. */
+@media (width < 40rem) and (height < 43rem) {
+  .day-finish.has-next-topic {
+    @apply day-card-beside-words;
+  }
+}
+
+/* A phone on its side has no room above the words. */
+@media (width < 40rem) and (height < 26rem) {
+  .day-finish.day-finish {
+    @apply day-card-beside-words;
+  }
+}
+
+@media (width >= 40rem) {
+  .day-finish {
+    --card-height: min(232px, max(110px, calc(100dvh - 22rem)));
+
+    &:has([data-has-next]) {
+      --card-height: min(232px, max(110px, calc(100dvh - 22rem)));
+    }
+
+    &.is-quiet {
+      --card-height: 120px;
+    }
+
+    .review-completion-summary {
+      min-height: 12rem;
+      padding-block: 1.75rem;
+    }
+  }
+
+  .day-card-stage {
+    --heart-spread: 1;
+    flex: none;
+    margin-inline-end: 4rem;
+
+    &[data-has-next] {
+      --heart-spread: 1;
+      margin-inline-end: 1.75rem;
+    }
+
+    .is-quiet & {
+      margin-inline-end: 1rem;
+    }
+  }
+
+  /* These hearts would land on the words beside the card. */
+  .day-card-hearts > :is(:nth-child(1), :nth-child(2), :nth-child(5), :nth-child(7)) {
+    display: none;
+  }
+}
+
+@container day-finish (width < 14rem) {
+  .day-finish.day-finish .review-completion-summary.review-completion-summary {
+    @apply day-card-above-words;
+  }
+}
+
+@media (width >= 40rem) {
+  @container day-finish (width < 28rem) {
+    .day-finish.day-finish .review-completion-summary.review-completion-summary {
+      @apply day-card-above-words;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-turning] {
+    /* The card is edge-on 44% into its turn. The sunrise and the burst start there. */
+    --card-edge-on: calc(var(--duration-press) + var(--duration-flip) * 0.44);
+
+    h1 {
+      animation: day-card-fade var(--duration-leave) ease-out var(--card-edge-on) backwards;
+    }
+
+    .day-card-turn {
+      animation: day-card-lift var(--duration-flip) var(--ease-smooth) var(--duration-press) backwards;
+    }
+
+    .day-card-old-side {
+      animation: day-card-turn-away var(--duration-flip) linear var(--duration-press) backwards;
+    }
+
+    .day-card {
+      animation: day-card-turn-in var(--duration-flip) linear var(--duration-press) backwards;
+    }
+
+    .day-card-orb {
+      animation: day-card-orb-rise var(--duration-flip) var(--ease-smooth) var(--card-edge-on) backwards;
+    }
+
+    .day-card-number {
+      animation: day-card-number-rise var(--duration-flip) var(--ease-smooth) var(--card-edge-on) backwards;
+    }
+
+    .day-card-rays-open {
+      transform-box: view-box;
+      transform-origin: 62.5px calc(var(--orb-y) * 1px);
+      animation: day-card-rays-open var(--duration-flip) var(--ease-enter) var(--card-edge-on) backwards;
+    }
+
+    .day-card-stage-rays {
+      animation: day-card-rays-open var(--duration-flip) var(--ease-enter) var(--card-edge-on) backwards;
+    }
+
+    .day-card-hearts > span {
+      animation: day-card-heart-burst var(--duration-flip) var(--ease-enter) var(--card-edge-on) backwards;
+    }
+
+    .day-card-next {
+      animation: day-card-next-in var(--duration-rise) var(--ease-bouncy)
+        calc(var(--card-edge-on) + var(--duration-leave)) backwards;
+    }
+  }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .day-card-stage-rays,
+  .day-card-hearts {
+    display: none;
+  }
+}
+
+@keyframes day-card-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes day-card-turn-away {
+  0% {
+    opacity: 1;
+    transform: scaleX(1);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  44% {
+    opacity: 1;
+    transform: scaleX(0);
+  }
+  44.1%,
+  100% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+@keyframes day-card-turn-in {
+  0%,
+  44% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  44.1% {
+    opacity: 1;
+    transform: scaleX(0);
+    animation-timing-function: cubic-bezier(0.1, 0.6, 0.3, 1);
+  }
+}
+
+@keyframes day-card-lift {
+  0% {
+    transform: translateX(calc(var(--turn-from) * var(--card-height))) rotate(5deg);
+  }
+  48% {
+    transform: translate(calc(var(--turn-from) * var(--card-height)), -6%) rotate(2deg) scale(1.06);
+  }
+}
+
+@keyframes day-card-orb-rise {
+  from {
+    transform: translateY(34px);
+  }
+}
+
+@keyframes day-card-number-rise {
+  from {
+    transform: translateY(19.4cqh);
+  }
+}
+
+@keyframes day-card-rays-open {
+  from {
+    opacity: 0;
+    transform: scale(0.55) rotate(-24deg);
+  }
+}
+
+@keyframes day-card-heart-burst {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  25% {
+    opacity: 1;
+  }
+}
+
+@keyframes day-card-next-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--card-height) * -0.45)) rotate(-10deg);
+  }
+  30% {
+    opacity: 1;
+  }
+}

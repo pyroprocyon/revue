@@ -147,17 +147,3 @@
   --ace-character-eye: #3a2032;
   --ace-character-eye-light: #fff;
 }
-.first-ace-back {
-  --card-back-paper: #fff;
-  --card-back-edge: #cfd3ea;
-  --card-back-panel: #eeedff;
-  --card-back-line: #6f6be0;
-  --card-back-heart: #4a43c9;
-}
-[data-theme='dark'] .first-ace-back {
-  --card-back-paper: #4a4857;
-  --card-back-edge: #8a85c4;
-  --card-back-panel: #2c2a3a;
-  --card-back-line: #a29cff;
-  --card-back-heart: #aeb3ff;
-}

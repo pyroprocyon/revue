@@ -217,42 +217,6 @@
 
 .first-ace-back {
   --first-ace-edge: var(--card-back-edge);
-
-  background: var(--card-back-paper);
-}
-
-.card-back {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.card-back-panel {
-  fill: var(--card-back-panel);
-}
-
-.card-back-clearing {
-  stop-color: var(--card-back-panel);
-}
-
-.card-back-stitch,
-.card-back-frame {
-  fill: none;
-  stroke: var(--card-back-line);
-}
-
-.card-back-stitch {
-  stroke-width: 0.9;
-  opacity: 0.55;
-}
-
-.card-back-frame {
-  opacity: 0.75;
-}
-
-.card-back-heart {
-  fill: var(--card-back-heart);
 }
 
 .ace-gem {

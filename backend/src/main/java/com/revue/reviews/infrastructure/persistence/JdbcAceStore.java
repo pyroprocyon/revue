@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Works out Aces from the review logs, and keeps the milestones that erasing cards would lose. */
+/** Works out Aces from the review logs, and keeps the milestones and study days that erasing cards would lose. */
 @Repository
 public class JdbcAceStore implements AceStore {
     private static final String REVIEWED_CARDS = """
@@ -115,7 +115,8 @@ public class JdbcAceStore implements AceStore {
     public StudyDays studyDays(UUID learner, Instant now) {
         var parameters = Map.of("learner", learner, JdbcReviewStore.NOW_PARAMETER, now.atOffset(ZoneOffset.UTC));
         return named.queryForObject(
-            "select count(*) as days, min(day) as first_day from (" + JdbcReviewStore.STUDIED_DAYS + ") studied_days",
+            "select (" + JdbcReviewStore.DAYS_STUDIED + ") as days, min(day) as first_day from ("
+                + JdbcReviewStore.STUDIED_DAYS + ") studied_days",
             parameters,
             (row, _) -> new StudyDays(row.getInt("days"), row.getObject("first_day", LocalDate.class)));
     }
@@ -129,14 +130,19 @@ public class JdbcAceStore implements AceStore {
         return kept;
     }
 
-    /** Runs before cards are erased, because their review logs hold the days the milestones were reached. */
+    /** Runs before cards are erased, because their review logs hold the study days and when milestones were reached. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void keepMilestones(UUID learner) {
+    public void keepStudyHistory(UUID learner) {
         var reached = AceMilestones.reached(reviewedCards(learner).newAcesByDay());
         jdbc.batchUpdate(
             """
                 insert into ace_milestones(user_id, aces, reached_on) values (?, ?, ?) on conflict (user_id, aces) do nothing
                 """,
             reached.entrySet().stream().map(day -> new Object[] {learner, day.getKey(), day.getValue()}).toList());
+        jdbc.update("""
+            insert into kept_study_days(user_id, day)
+            select distinct user_id, local_review_date from review_logs where user_id = ?
+            on conflict (user_id, day) do nothing
+            """, learner);
     }
 }

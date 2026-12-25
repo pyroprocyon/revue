@@ -38,6 +38,7 @@ const ready: StudyQueue = {
   topics: [{ id: 'set-1', title: 'Plant life', dueCards: 1 }],
 };
 const done: StudyQueue = { ...ready, dueCards: 0, cards: [], topics: [], nextReviewDate: '2026-11-14' };
+const doneForToday: StudyQueue = { ...done, studyDays: [{ date: '2026-11-13', studied: true }] };
 const plantLife = { id: 'set-1', title: 'Plant life', dueCards: 4 };
 const genetics = { id: 'deck-2', title: 'Genetics', dueCards: 7 };
 const anatomy = { id: 'deck-3', title: 'Anatomy', dueCards: 3 };
@@ -274,7 +275,7 @@ describe('saved daily study', () => {
     renderApp('/review/set-1/start');
     fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
-    await screen.findByText('Checking your remaining cards…');
+    await screen.findByText('Checking your remaining cards…', undefined, { timeout: 3000 });
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     fireEvent.click(screen.getByRole('link', { name: 'Back to Today' }));
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
@@ -974,7 +975,7 @@ describe('saved daily study', () => {
     renderApp('/review/set-1/start');
     fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
-    if (state === 'loading') await screen.findByText('Checking your remaining cards…');
+    if (state === 'loading') await screen.findByText('Checking your remaining cards…', undefined, { timeout: 3000 });
     else await screen.findByRole('alert');
     expect(screen.getByRole('heading', { name: '1 card reviewed' })).toBeDefined();
     const exit = screen.getByRole('link', { name: 'Back to Today' });
@@ -1245,8 +1246,83 @@ describe('saved daily study', () => {
     }
   });
 
+  it('turns the day card over at the first finish of the day and keeps it small at the next one', async () => {
+    async function rateOneCard() {
+      fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
+    }
+    finishTopic({ ...ready, daysStudied: 23 }, ready);
+    await rateOneCard();
+    const summary = (await screen.findByRole('heading', { name: 'Day 23 is yours!' })).closest('[data-turning]');
+    expect(summary).not.toBeNull();
+    expect(screen.queryByText(/^You get a card for every day/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review 1 card' }));
+    await rateOneCard();
+    const nextFinish = await screen.findByRole('heading', { name: 'Nice work!' });
+    expect(nextFinish.closest('[data-turning]')).toBeNull();
+    expect(nextFinish.closest('.is-quiet')?.querySelector('.day-card')?.textContent).toBe('Day23Sunset');
+  });
+
+  it('waits for a slow day count, so the day card still leads the finish', async () => {
+    const { fetcher } = api(ready);
+    const respond = fetcher.getMockImplementation()!;
+    let rated = false;
+    fetcher.mockImplementation(async (path, init) => {
+      if (path.startsWith('/api/v1/reviews/')) rated = true;
+      if (!rated || !path.startsWith('/api/v1/cards/due')) return respond(path, init);
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      return jsonResponse(200, path.includes('topic=') ? { ...done, daysStudied: 23 } : doneForToday);
+    });
+    renderApp('/review/set-1/start');
+    await rateTheOnlyCard();
+    await screen.findByRole('heading', { name: '1 card reviewed' }, { timeout: 2000 });
+    expect(screen.getByRole('heading', { name: 'Day 23 is yours!' })).toBeDefined();
+    expect(document.querySelector('.day-card-tag')?.textContent).toBe('SatNov 14');
+  });
+
+  it('shows the day card with the note when the last card was refused after a saved one', async () => {
+    const second = { ...card, id: '24', question: 'What do roots do?' };
+    const { fetcher } = api({ ...ready, dueCards: 2, cards: [card, second] });
+    const respond = fetcher.getMockImplementation()!;
+    let refused = false;
+    fetcher.mockImplementation(async (path, init) => {
+      if (path === '/api/v1/reviews/24') {
+        refused = true;
+        return jsonResponse(409, { reason: 'NOT_DUE' });
+      }
+      if (!refused || !path.startsWith('/api/v1/cards/due')) return respond(path, init);
+      return jsonResponse(200, path.includes('topic=') ? { ...done, daysStudied: 23 } : doneForToday);
+    });
+    renderApp('/review/set-1/start');
+    for (const { question } of [card, second]) {
+      await screen.findByRole('heading', { name: question });
+      fireEvent.click(screen.getByRole('button', { name: 'Show answer' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
+    }
+    expect(await screen.findByRole('heading', { name: 'Day 23 is yours!' })).toBeDefined();
+    expect(screen.getByText(/already reviewed or changed in another tab/)).toBeDefined();
+  });
+
+  it('says cards are ready tomorrow when only the daily limit holds new cards back', async () => {
+    finishTopic({ ...done, daysStudied: 5 }, { ...doneForToday, unintroducedCards: 60, nextReviewDate: '2026-11-21' });
+    await rateTheOnlyCard();
+    expect(await screen.findByText('Day 6 is next. Cards are ready Saturday, Nov 14.')).toBeDefined();
+  });
+
+  it('explains the first day card and says when the next one is ready', async () => {
+    finishTopic({ ...done, daysStudied: 1 }, doneForToday);
+    await rateTheOnlyCard();
+    expect(await screen.findByRole('heading', { name: 'Day 1 is yours!' })).toBeDefined();
+    expect(
+      screen.getByText('You get a card for every day you review. Skip a day and you keep them all.'),
+    ).toBeDefined();
+    expect(screen.getByText('Day 2 is next. Cards are ready Saturday, Nov 14.')).toBeDefined();
+    expect(screen.queryByText(/^Next review/)).toBeNull();
+  });
+
   it('takes the next review date from the full Today summary, not from the finished topic', async () => {
-    finishTopic({ ...done, nextReviewDate: '2026-11-20' }, { ...done, nextReviewDate: '2026-11-14' });
+    finishTopic({ ...done, nextReviewDate: '2026-11-20' }, doneForToday);
     await rateTheOnlyCard();
     const next = await screen.findByText(/^Next review/);
     expect(next.textContent).toContain('Nov 14');

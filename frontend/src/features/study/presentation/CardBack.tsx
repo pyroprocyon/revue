@@ -1,9 +1,11 @@
+import './card-back.css';
 import { useId } from 'react';
 import { HEART_BACK_CARD, HEART_FRONT_CARD } from '../../../shared/ui/heartShape';
 
 const PANEL = { x: 8, y: 8, width: 109, height: 159, rx: 9 };
 const WEAVE = { x: 11.5, y: 11.5, width: 102, height: 152, rx: 6.5 };
 
+/** Sits inside an element with the `face-down-card` class, which gives it its colors. */
 export function CardBack() {
   const id = useId();
   return (

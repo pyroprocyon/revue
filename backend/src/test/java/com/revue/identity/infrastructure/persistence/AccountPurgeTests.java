@@ -54,6 +54,7 @@ class AccountPurgeTests {
         Map.entry("exam_date_collections", BY_USER),
         Map.entry("exam_dates", BY_USER),
         Map.entry("exam_forecasts", BY_USER),
+        Map.entry("kept_study_days", BY_USER),
         Map.entry("practice_reveals", BY_USER),
         Map.entry("review_logs", BY_USER),
         Map.entry("saved_sets", BY_USER),
@@ -350,6 +351,7 @@ class AccountPurgeTests {
             """, learner, deck);
         addExamWithResultAndForecast(learner, deck);
         jdbc.update("insert into ace_milestones(user_id, aces, reached_on) values (?, 1, current_date)", learner);
+        jdbc.update("insert into kept_study_days(user_id, day) values (?, current_date)", learner);
         jdbc.update("""
             insert into signup_invites(id, token_hash, created_at, expires_at, redeemed_at, redeemed_by_user_id)
             values (gen_random_uuid(), encode(sha256(gen_random_uuid()::text::bytea), 'hex'),

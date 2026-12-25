@@ -1,4 +1,4 @@
-const NON_BREAKING_SPACE = ' ';
+export const NON_BREAKING_SPACE = ' ';
 
 /** `toLocaleString` took 5 ms of opening Today at 4x CPU, so only a count that needs a comma uses it. */
 export function countText(count: number): string {
