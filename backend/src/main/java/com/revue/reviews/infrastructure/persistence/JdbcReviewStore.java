@@ -64,6 +64,14 @@ public class JdbcReviewStore implements ReviewStore {
         """ + COUNTS_AS_STUDY + """
         )
         """;
+    /** How many Manila days the learner ever studied. Deleting cards never takes a day away. */
+    static final String DAYS_STUDIED = """
+        select count(*) from (
+            select local_review_date from review_logs where user_id = :learner
+            union
+            select day from kept_study_days where user_id = :learner
+        ) days_ever_studied
+        """;
     static final String NEW_CARD_ALLOWANCE = """
         select greatest(0, (
         """ + NEW_CARD_LIMIT + """
@@ -330,6 +338,10 @@ public class JdbcReviewStore implements ReviewStore {
             .addValue("includeNew", includeNew)
             .addValue(DEFAULT_LIMIT_PARAMETER, DEFAULT_DAILY_NEW_CARD_LIMIT)
             .addValue("studyWindowDays", STUDY_WINDOW_DAYS);
+        boolean isTopicSummary = topic != null && limit == 0;
+        Long daysStudied = isTopicSummary
+            ? named.queryForObject(DAYS_STUDIED, Map.of(LEARNER_PARAMETER, learner), Long.class)
+            : null;
         return named.query(QUEUE, parameters, rows -> {
             rows.next();
             boolean missingSchedules = rows.getBoolean("missing_schedules");
@@ -364,7 +376,8 @@ public class JdbcReviewStore implements ReviewStore {
                 topicTitle,
                 unintroduced,
                 continuation == null ? null : json.readValue(continuation, Continuation.class),
-                recoveryExpiry == null ? null : Duration.between(now, recoveryExpiry.toInstant()).toMillis());
+                recoveryExpiry == null ? null : Duration.between(now, recoveryExpiry.toInstant()).toMillis(),
+                daysStudied);
             return new QueueRead(queue, missingSchedules);
         });
     }

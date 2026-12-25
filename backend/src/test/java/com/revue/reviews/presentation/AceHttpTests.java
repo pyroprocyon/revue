@@ -100,7 +100,7 @@ class AceHttpTests {
     }
 
     @Test
-    void deletingDecksLowersTheCountsButKeepsTheMilestones() throws Exception {
+    void deletingDecksLowersTheCardCountsButKeepsTheMilestonesAndStudyDays() throws Exception {
         var learner = new Learner();
         String deck = learner.deck("Cell Biology", 10);
         for (long card : learner.cards(deck)) {
@@ -120,11 +120,11 @@ class AceHttpTests {
 
         learner.deleteDeck(deck, "Cell Biology");
         endUndoWindows();
-        assertThat(learner.aces().get("daysStudied").asInt()).isEqualTo(1);
+        assertThat(learner.aces().get("daysStudied").asInt()).isEqualTo(2);
         deckCleanup.purgeExpired();
         assertThat(learner.cards(deck)).isEmpty();
         assertThat(learner.aces().get("count").asInt()).isEqualTo(1);
-        assertThat(learner.aces().get("daysStudied").asInt()).isEqualTo(1);
+        assertThat(learner.aces().get("daysStudied").asInt()).isEqualTo(2);
         assertThat(milestones(learner.aces())).isEqualTo(reached);
 
         learner.reviewed(keptCard, TODAY.minusDays(1), 31);

@@ -288,7 +288,7 @@ test('review completion keeps one centered card and a focused exit while the nex
     await page.getByRole('button', { name: 'Show answer' }).click();
     await page.getByRole('button', { name: /^Good:/ }).click();
     await expect(page.getByText('Review complete for Published test set')).toBeVisible();
-    const title = page.getByRole('heading', { name: 'Nice work!', exact: true });
+    const title = page.getByRole('heading', { name: 'Day 1 is yours!', exact: true });
     const back = page.getByRole('link', { name: 'Back to Today', exact: true });
     const completion = page.locator('.review-completion');
     const summary = completion.locator('.review-completion-summary');
@@ -299,6 +299,7 @@ test('review completion keeps one centered card and a focused exit while the nex
         return Math.abs(top + height / 2 - (pageTop + window.innerHeight) / 2);
       });
     await expect(title).toBeVisible();
+    await expect(summary).not.toHaveAttribute('data-turning');
     await expect(completion).toHaveCSS('overflow', 'clip');
     await expect(summary).toHaveCSS('border-top-left-radius', '0px');
     await expect(summary).toHaveCSS('border-top-right-radius', '0px');
@@ -355,6 +356,98 @@ test('review completion keeps one centered card and a focused exit while the nex
   } finally {
     release();
   }
+});
+
+test('the day card turns over once a day and leaves the next deck’s button in view on short phones', async ({
+  page,
+}) => {
+  const deck = 'PHARMACOLOGY: AUTONOMIC NERVOUS SYSTEM MEDICATIONS';
+  const nextDeck = { id: 'deck-2', title: 'COMMUNITY HEALTH NURSING 2 FINALS: DENGUE, LEPTOSP', dueCards: 1143 };
+  const summary = {
+    ...{ totalCards: 1200, availableCards: 1200, dueCards: 0, newCards: 0, unintroducedCards: 0 },
+    ...{ nextReviewDate: '2026-12-01' },
+    ...{ topicTitle: deck, topics: [], newTopics: [], cards: [], studyDays: [{ date: '2026-11-30', studied: true }] },
+  };
+  const card = {
+    ...{ id: '9', question: 'Which receptor?', answer: 'Beta 1.', setTitle: deck, contentVersion: 1, version: 0 },
+    ...{ explanation: null, memoryHook: null, source: null, keyIdeas: [], publisherName: null },
+  };
+  let rated = false;
+  let todayAnswers = Promise.resolve();
+  let todayAfter = { ...summary, dueCards: nextDeck.dueCards, topics: [nextDeck] };
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'day_learner' } }));
+  await page.route('**/api/v1/auth/csrf', (route) =>
+    route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', token: 'test', username: 'day_learner' } }),
+  );
+  await page.route('**/api/v1/reviews/*', (route) => {
+    rated = true;
+    const { requestId } = route.request().postDataJSON();
+    return route.fulfill({ json: { cardId: card.id, requestId, scheduleVersion: 1 } });
+  });
+  await page.route('**/api/v1/cards/due?*', async (route) => {
+    const forTopic = new URL(route.request().url()).searchParams.has('topic');
+    if (!rated) return route.fulfill({ json: { ...summary, dueCards: 1, cards: [card] } });
+    if (forTopic) return route.fulfill({ json: { ...summary, daysStudied: 1078 } });
+    await todayAnswers;
+    return route.fulfill({ json: todayAfter });
+  });
+
+  async function rateOnlyCard() {
+    rated = false;
+    await page.goto('/review/deck-1');
+    await page.getByRole('button', { name: 'Show answer' }).click();
+    await page.getByRole('button', { name: /^Good:/ }).click();
+  }
+  async function finishReview() {
+    await rateOnlyCard();
+    await expect(page.locator('.day-card')).toContainText('1,078');
+    await page.evaluate(() => document.fonts.ready);
+  }
+  const start = page.getByRole('link', { name: 'Start with 5' });
+
+  for (const [width, height, title] of [
+    [320, 568, 'Day 1,078 is yours!'],
+    [360, 560, 'Nice work!'],
+    [375, 667, 'Nice work!'],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await finishReview();
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    await expect(page.locator('[data-turning]')).toHaveCount(0);
+    const button = (await start.boundingBox())!;
+    expect(button.y + button.height, `on ${width} × ${height}`).toBeLessThanOrEqual(height);
+  }
+
+  let answerToday!: () => void;
+  todayAnswers = new Promise((resolve) => (answerToday = resolve));
+  await finishReview();
+  const cardSize = () => page.locator('.day-card').evaluate((dayCard) => (dayCard as HTMLElement).offsetHeight);
+  const sizeBefore = await cardSize();
+  answerToday();
+  await expect(start).toBeVisible();
+  expect(await cardSize(), 'the card keeps its size when Up next arrives late').toBe(sizeBefore);
+
+  await page.evaluate(() => localStorage.removeItem('revue.shown-day-card.day_learner'));
+  todayAfter = { ...summary, topics: [] };
+  for (const [width, height, smallestWords] of [
+    [320, 568, 200],
+    [744, 1089, 400],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await finishReview();
+    await expect(page.locator('.day-card-tag')).toHaveText('TueDec 1');
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    const words = (await page.locator('.review-completion-status').boundingBox())!;
+    expect(words.width, `large text on ${width} × ${height}`).toBeGreaterThanOrEqual(smallestWords);
+  }
+
+  await page.route('**/assets/DayCardStage-*.css', (route) => route.abort(), { times: 1 });
+  await rateOnlyCard();
+  await expect(page.getByRole('heading', { name: 'Nice work!', exact: true })).toBeVisible();
+  await expect(page.locator('.review-celebration')).toBeVisible();
+  await expect(page.locator('.day-card')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Back to Today' })).toBeVisible();
 });
 
 async function overlapsOnPath(path: import('@playwright/test').Locator) {

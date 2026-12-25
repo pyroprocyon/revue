@@ -16,8 +16,8 @@ public interface AceStore {
     }
 
     /**
-     * The Manila days with a review, leaving out cards whose undo time has passed. {@code first} is null before the
-     * first one.
+     * The Manila days with a review. {@code count} never goes down, because it keeps the days of erased cards.
+     * {@code first} leaves out cards whose undo time has passed, and is null before the first one.
      */
     record StudyDays(int count, @Nullable LocalDate first) {
     }

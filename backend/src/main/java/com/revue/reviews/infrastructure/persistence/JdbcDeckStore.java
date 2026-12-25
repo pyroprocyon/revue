@@ -276,7 +276,7 @@ public class JdbcDeckStore implements DeckStore {
             update deck_deletions set purged_at = :now
             where owner_id = :owner and undo_until <= :now and restored_at is null and purged_at is null
             """, expired);
-        aces.keepMilestones(owner);
+        aces.keepStudyHistory(owner);
         named.update("delete from review_logs where card_id in (" + EXPIRED_CARDS + ")", expired);
         named.update("delete from schedules where card_id in (" + EXPIRED_CARDS + ")", expired);
         int cards = named.update("delete from cards where id in (" + EXPIRED_CARDS + ")", expired);
@@ -621,7 +621,7 @@ public class JdbcDeckStore implements DeckStore {
                 owner,
                 deletion.requestId());
             if (!ids.isEmpty()) {
-                aces.keepMilestones(owner);
+                aces.keepStudyHistory(owner);
                 deleteOwnedDecks(owner, selectionOf(owner, ids));
             }
         }
@@ -699,7 +699,7 @@ public class JdbcDeckStore implements DeckStore {
                 deletion.deckId(),
                 deletion.requestId());
             if (!ids.isEmpty()) {
-                aces.keepMilestones(deletion.owner());
+                aces.keepStudyHistory(deletion.owner());
                 deleteSelectedCards(deletion, ids);
             }
         }

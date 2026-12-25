@@ -1841,7 +1841,7 @@ class DeckHttpTests {
     }
 
     @Test
-    void clearingExpiredDeletionsKeepsTheDaysAceMilestonesWereReached() throws Exception {
+    void clearingExpiredDeletionsKeepsAceMilestonesAndStudyDays() throws Exception {
         var owner = new Browser();
         var deck = owner.createDeck("Aces");
         final var ace = owner.addRatedCard(deck, "Known for a long time");
@@ -1856,6 +1856,9 @@ class DeckHttpTests {
         assertThat(rowsFor("review_logs", ace)).isZero();
         assertThat(jdbc.queryForList("select aces from ace_milestones where user_id = ?", Integer.class, owner.id))
             .containsExactly(1);
+        var deckSummary = get("/api/v1/cards/due").param("topic", "deck-" + deck.substring(deck.lastIndexOf('/') + 1))
+            .param("summaryOnly", "true");
+        assertThat(body(owner.send(deckSummary)).get("daysStudied").asInt()).isEqualTo(1);
     }
 
     @Test

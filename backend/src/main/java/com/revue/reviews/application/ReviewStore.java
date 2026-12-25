@@ -116,7 +116,10 @@ public interface ReviewStore {
     record Continuation(@Nullable String topicTitle, long dueCards, long newCards, long unintroducedCards) {
     }
 
-    /** One calculation supplies both Today and the next batch. */
+    /**
+     * One calculation supplies both Today and the next batch. {@code daysStudied} counts every Manila day the learner
+     * ever reviewed on, in any topic. Only a topic's summary has it, for the finish of a review.
+     */
     record Queue(
         long totalCards,
         long availableCards,
@@ -130,7 +133,8 @@ public interface ReviewStore {
         @Nullable String topicTitle,
         long unintroducedCards,
         @Nullable Continuation continuation,
-        @Nullable Long recoveryRefreshAfterMs) {
+        @Nullable Long recoveryRefreshAfterMs,
+        @Nullable Long daysStudied) {
     }
 
     /** The projected queue and whether it includes new cards that still need stored schedules. */

@@ -1,0 +1,151 @@
+/* The fifteen hours of the day cards. Both themes show the same card, as they do for the Aces. */
+.day-card {
+  --day-star: #fff;
+  --day-moon-shadow: #9aa2e6;
+}
+.day-card-stage {
+  --day-card-shadow: 0 1px 2px #0b102859, 0 6px 18px #0b10284d;
+  --finish-heart-coral: #ff8a98;
+  --finish-heart-gold: #ffd25c;
+  --finish-heart-violet: #cfc9ff;
+  --finish-ray: #ffffff17;
+  --next-day-paper: #fff;
+  --next-day-ink: #17134a;
+  --next-day-band: #4a43c9;
+  --next-day-shadow: 0 1px 2px #0b102859, 0 3px 8px #0b102840;
+}
+[data-hour='first-light'] {
+  --sky-top: #2a2980;
+  --sky-middle: #a85ab8;
+  --sky-low: #ffb199;
+  --day-light: #ffe6b8;
+  --day-ray: #ff9f80;
+  --day-hill: #462a82;
+  --day-ground: #26165a;
+}
+[data-hour='sunrise'] {
+  --sky-top: #4753cf;
+  --sky-middle: #f58f9a;
+  --sky-low: #ffd89c;
+  --day-light: #fff0b8;
+  --day-ray: #ffa95c;
+  --day-hill: #693b90;
+  --day-ground: #39206a;
+}
+[data-hour='morning'] {
+  --sky-top: #2f7df0;
+  --sky-middle: #86c5ff;
+  --sky-low: #ffeccb;
+  --day-light: #fff4c2;
+  --day-ray: #ffc458;
+  --day-hill: #3850c4;
+  --day-ground: #212a84;
+}
+[data-hour='bright-sky'] {
+  --sky-top: #1670ea;
+  --sky-middle: #4fb6ff;
+  --sky-low: #cdf2ff;
+  --day-light: #fff7cc;
+  --day-ray: #ffcf4d;
+  --day-hill: #147e79;
+  --day-ground: #0a4a5b;
+}
+[data-hour='high-noon'] {
+  --sky-top: #0759d6;
+  --sky-middle: #229cff;
+  --sky-low: #a0e8ff;
+  --day-light: #fffbe0;
+  --day-ray: #ffd52e;
+  --day-hill: #137f53;
+  --day-ground: #08493d;
+}
+[data-hour='snack-time'] {
+  --sky-top: #1b82c6;
+  --sky-middle: #74cbd6;
+  --sky-low: #ffe9a6;
+  --day-light: #fff3b0;
+  --day-ray: #ffb534;
+  --day-hill: #487d3c;
+  --day-ground: #234e2f;
+}
+[data-hour='golden-hour'] {
+  --sky-top: #e4672f;
+  --sky-middle: #ffb14f;
+  --sky-low: #ffeaa6;
+  --day-light: #fffbe4;
+  --day-ray: #ff7f3a;
+  --day-hill: #7f3a2e;
+  --day-ground: #4b1f24;
+}
+[data-hour='sunset'] {
+  --sky-top: #3b2799;
+  --sky-middle: #dd4b8b;
+  --sky-low: #ffab5c;
+  --day-light: #ffeaa4;
+  --day-ray: #ff7650;
+  --day-hill: #482280;
+  --day-ground: #261152;
+}
+[data-hour='blue-hour'] {
+  --sky-top: #1a1f6e;
+  --sky-middle: #4a57bd;
+  --sky-low: #d79bd2;
+  --day-light: #fdf4d6;
+  --day-ray: #c4bcff;
+  --day-hill: #2a2f80;
+  --day-ground: #171950;
+}
+[data-hour='nightfall'] {
+  --sky-top: #0d1654;
+  --sky-middle: #2946a8;
+  --sky-low: #7c8fe6;
+  --day-light: #fdf4d6;
+  --day-ray: #a9bcff;
+  --day-hill: #1c2b74;
+  --day-ground: #0f194c;
+}
+[data-hour='starlight'] {
+  --sky-top: #080e3c;
+  --sky-middle: #1e2c86;
+  --sky-low: #5560cb;
+  --day-light: #fdf4d6;
+  --day-ray: #b4bcff;
+  --day-hill: #182260;
+  --day-ground: #0b113a;
+}
+[data-hour='full-moon'] {
+  --sky-top: #050926;
+  --sky-middle: #1a2170;
+  --sky-low: #4d49b8;
+  --day-light: #fdf4d6;
+  --day-ray: #c9c3ff;
+  --day-hill: #171b58;
+  --day-ground: #090c30;
+}
+[data-hour='quiet-hours'] {
+  --sky-top: #090d38;
+  --sky-middle: #222680;
+  --sky-low: #554fbe;
+  --day-light: #fdf4d6;
+  --day-ray: #bdb6ff;
+  --day-hill: #1c1d60;
+  --day-ground: #0d0f3a;
+}
+[data-hour='moonset'] {
+  --sky-top: #13154e;
+  --sky-middle: #36369a;
+  --sky-low: #7d68ca;
+  --day-light: #fdf4d6;
+  --day-ray: #bdb0ff;
+  --day-hill: #26236e;
+  --day-ground: #141448;
+}
+[data-hour='almost-dawn'] {
+  --sky-top: #1f1f6c;
+  --sky-middle: #6049ac;
+  --sky-low: #d18fbf;
+  --day-light: #fdf0d2;
+  --day-ray: #d9b6f0;
+  --day-hill: #372878;
+  --day-ground: #1d1850;
+}

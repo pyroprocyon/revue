@@ -32,6 +32,7 @@ export type StudyQueue = {
   recoveryRefreshAfterMs?: number | null;
   topicTitle?: string | null;
   unintroducedCards?: number;
+  daysStudied?: number | null;
 };
 /** Whole milliseconds, or null when the learner left the page. The typed text itself is never sent. */
 export type Reveal = { revealMs: number | null; answerTyped: boolean };
