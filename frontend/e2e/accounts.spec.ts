@@ -937,7 +937,7 @@ test('a signed-in learner can visit public pages and complete an unsaved trial',
     ['/sets', 'Reviewers'],
     [preview, 'Watawat at Lupang Hinirang'],
     [`/s/${history.shareCode}`, 'Watawat at Lupang Hinirang'],
-    ['/how-it-works', 'How spaced repetition works'],
+    ['/how-it-works', 'How rare can you go?'],
     ['/missing-page', 'Page not found'],
   ]) {
     await page.goto(route);

@@ -694,7 +694,11 @@ function sampleCards(page: Page) {
   return page.getByRole('list', { name: 'Sample questions. Turn a card to check your answer.' }).getByRole('listitem');
 }
 
-test('the phone landing page fits a sample card and offers a keyboard-accessible menu', async ({ page }) => {
+function howItWorksCard(page: Page) {
+  return sampleCards(page).getByRole('link', { name: 'How it works' });
+}
+
+test('the phone landing page fits its middle card and offers a keyboard-accessible menu', async ({ page }) => {
   for (const [width, height] of [
     [320, 568],
     [375, 553],
@@ -711,7 +715,7 @@ test('the phone landing page fits a sample card and offers a keyboard-accessible
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
     await expect(page.getByRole('link', { name: 'Start studying' })).toBeInViewport({ ratio: 1 });
-    await expect(sampleCards(page).filter({ hasText: 'Economics' })).toBeInViewport({ ratio: 1 });
+    await expect(howItWorksCard(page)).toBeInViewport({ ratio: 1 });
     await expect(page.getByText('Ace: a card likely to stick for a month or more.')).toBeInViewport({ ratio: 1 });
     await expectAcesTextInsideItsCards(page, `${width} x ${height}`);
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
@@ -733,13 +737,10 @@ test('the phone landing page fits a sample card and offers a keyboard-accessible
   expect(appearanceCorners.actionRadius).toBeGreaterThanOrEqual(24);
   expect(appearanceCorners.sideInset).toBe(corners.sideInset);
   expect(appearanceCorners.bottomInset).toBeCloseTo(appearanceCorners.sideInset, 0);
-  await expect(navigation.getByRole('link', { name: 'How it works' })).toHaveCSS(
-    'border-top-right-radius',
-    `${corners.actionRadius}px`,
-  );
+  await expect(createAccount).toHaveCSS('border-top-right-radius', `${corners.actionRadius}px`);
   await expect(page.locator('a[href="/sets"]')).toHaveCount(1);
   await page.keyboard.press('Tab');
-  await expect(navigation.getByRole('link', { name: 'How it works' })).toBeFocused();
+  await expect(createAccount).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(navigation).toBeHidden();
   await expect(menu).toBeFocused();
@@ -750,7 +751,7 @@ test('the phone landing page fits a sample card and offers a keyboard-accessible
   });
   await page.keyboard.press('Enter');
   await expect(navigation).toBeInViewport({ ratio: 1 });
-  for (const name of ['How it works', 'Create account', 'Sign in']) {
+  for (const name of ['Create account', 'Sign in']) {
     await page.keyboard.press('Tab');
     await expect(navigation.getByRole('link', { name })).toBeFocused();
   }
@@ -761,9 +762,8 @@ test('the phone landing page fits a sample card and offers a keyboard-accessible
     document.documentElement.style.removeProperty('font-size');
   });
 
-  await menu.click();
-  await navigation.getByRole('link', { name: 'How it works' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'How spaced repetition works' })).toBeVisible();
+  await howItWorksCard(page).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'How rare can you go?' })).toBeVisible();
 });
 
 test('sample cards scroll to the middle, turn, and keep the keyboard on the side that shows', async ({
@@ -784,8 +784,22 @@ test('sample cards scroll to the middle, turn, and keep the keyboard on the side
       const { x, width } = (await cards.nth(index).boundingBox())!;
       return x + width / 2;
     };
-    const [economics, biology] = [cards.nth(3), cards.nth(4)];
+    const [economics, biology] = [cards.nth(4), cards.nth(5)];
+    const bringIn = async (card: Locator, from: 'left' | 'right') => {
+      const { x, y, width, height } = (await card.boundingBox())!;
+      await page.touchscreen.tap(
+        from === 'right' ? Math.min(x + 24, 385) : Math.max(x + width - 24, 5),
+        y + height / 2,
+      );
+    };
     expect(await middleOf(3)).toBeCloseTo(195, 0);
+    await bringIn(economics, 'right');
+    await expect.poll(() => middleOf(4)).toBeCloseTo(195, 0);
+    await bringIn(cards.nth(3), 'left');
+    await expect.poll(() => middleOf(3)).toBeCloseTo(195, 0);
+    await expect(page).toHaveURL(`${pilot.origin}/`);
+    await bringIn(economics, 'right');
+    await expect.poll(() => middleOf(4)).toBeCloseTo(195, 0);
 
     const devtools = await context.newCDPSession(page);
     const box = (await economics.boundingBox())!;
@@ -803,11 +817,10 @@ test('sample cards scroll to the middle, turn, and keep the keyboard on the side
     await expect(economics.getByRole('button', { name: /Law of demand/ })).toBeFocused();
     await tapSlidingBy(-12);
     await expect(economics.getByRole('button', { name: /Anong law yan/ })).toBeFocused();
-    await expect.poll(() => middleOf(3)).toBeCloseTo(195, 0);
-
-    const side = (await biology.boundingBox())!;
-    await page.touchscreen.tap(Math.min(side.x + 24, 385), side.y + side.height / 2);
     await expect.poll(() => middleOf(4)).toBeCloseTo(195, 0);
+
+    await bringIn(biology, 'right');
+    await expect.poll(() => middleOf(5)).toBeCloseTo(195, 0);
     await expect(biology.getByRole('button', { name: /Show answer/ })).toBeVisible();
 
     await biology.getByRole('button', { name: /Show answer/ }).tap();
@@ -819,27 +832,27 @@ test('sample cards scroll to the middle, turn, and keep the keyboard on the side
 
     await page.keyboard.press('Shift+Tab');
     await expect(economics.getByRole('button', { name: /Anong law yan/ })).toBeFocused();
-    await expect.poll(() => middleOf(3)).toBeCloseTo(195, 0);
+    await expect.poll(() => middleOf(4)).toBeCloseTo(195, 0);
     await page.keyboard.press('Shift+Tab');
-    await expect.poll(() => middleOf(2)).toBeCloseTo(195, 0);
-    await page.keyboard.press('Tab');
     await expect.poll(() => middleOf(3)).toBeCloseTo(195, 0);
+    await page.keyboard.press('Tab');
+    await expect.poll(() => middleOf(4)).toBeCloseTo(195, 0);
     await page.keyboard.press('Enter');
     await expect(economics.getByRole('button', { name: /Law of demand/ })).toBeFocused();
 
     await page.setViewportSize({ width: 1376, height: 988 });
-    await expect.poll(async () => (await cards.nth(1).boundingBox())!.x).toBeGreaterThan(0);
+    await expect.poll(async () => (await cards.nth(2).boundingBox())!.x).toBeGreaterThan(0);
     await page.setViewportSize({ width: 390, height: 763 });
-    await expect.poll(() => middleOf(3)).toBeCloseTo(195, 0);
+    await expect.poll(() => middleOf(4)).toBeCloseTo(195, 0);
 
     const secondFinger = { x: 100, y: y + 40, id: 2 };
     await touch('touchStart', { x: 195, y, id: 1 });
     for (const x of [215, 235, 255]) await touch('touchMove', { x, y, id: 1 });
-    await expect.poll(() => middleOf(3)).toBeCloseTo(235, -1);
+    await expect.poll(() => middleOf(4)).toBeCloseTo(235, -1);
     await touch('touchStart', { x: 255, y, id: 1 }, secondFinger);
     await touch('touchEnd', secondFinger);
     await touch('touchMove', { x: 275, y, id: 1 });
-    await expect.poll(() => middleOf(3)).toBeCloseTo(255, -1);
+    await expect.poll(() => middleOf(4)).toBeCloseTo(255, -1);
   } finally {
     await context.close();
   }
@@ -857,7 +870,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await page.goto('/');
     const cards = sampleCards(page);
-    await expect(cards).toHaveCount(7);
+    await expect(cards).toHaveCount(8);
     const center = width / 2;
     const middleOf = async (index: number) => {
       const { x, width: cardWidth } = (await cards.nth(index).boundingBox())!;
@@ -879,28 +892,31 @@ for (const [width, height] of [
     await drag(100);
     await page.mouse.up();
     await expect.poll(() => middleOf(3)).toBeCloseTo(center, -1);
+    await expect(page).toHaveURL(/\/$/);
 
     await page.mouse.move(center, cardMiddle);
-    for (const next of [4, 5, 6, 0, 1, 2, 3]) {
+    for (const next of [4, 5, 6, 7, 0, 1, 2, 3]) {
       await page.mouse.wheel(0, 100);
       await expect.poll(() => middleOf(next)).toBeCloseTo(center, -1);
     }
     await page.mouse.wheel(0, -100);
     await expect.poll(() => middleOf(2)).toBeCloseTo(center, -1);
-    await page.mouse.wheel(0, 100);
-    await expect.poll(() => middleOf(3)).toBeCloseTo(center, -1);
+    for (const next of [3, 4]) {
+      await page.mouse.wheel(0, 100);
+      await expect.poll(() => middleOf(next)).toBeCloseTo(center, -1);
+    }
     await expect(cards.locator('button:not([inert])').filter({ hasText: 'Back to question' })).toHaveCount(0);
 
-    await cards.nth(3).locator('button:not([inert])').click();
-    const answer = cards.nth(3).getByRole('button', { name: /Law of demand/ });
+    await cards.nth(4).locator('button:not([inert])').click();
+    const answer = cards.nth(4).getByRole('button', { name: /Law of demand/ });
     await expect(answer).toBeFocused();
 
     await drag(-10);
     await page.mouse.move(center, 20, { steps: 4 });
     await page.mouse.up();
-    await expect.poll(() => middleOf(3)).toBeCloseTo(center, -1);
+    await expect.poll(() => middleOf(4)).toBeCloseTo(center, -1);
     await answer.press('Enter');
-    await expect(cards.nth(3).getByRole('button', { name: /Anong law yan/ })).toBeFocused();
+    await expect(cards.nth(4).getByRole('button', { name: /Anong law yan/ })).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   });
 }
@@ -921,7 +937,7 @@ test('a gentle touchpad swipe moves the sample cards by one', async ({ page }) =
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   const cards = sampleCards(page);
-  await expect(cards).toHaveCount(7);
+  await expect(cards).toHaveCount(8);
   await cards.nth(3).evaluate(async (card) => {
     for (const deltaY of [4, 12, 30, 40, 32, 20, 11, 6, 3]) {
       card.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }));
@@ -956,11 +972,12 @@ test('the landing page keeps one centered layout on tablets and every wide scree
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
     const context = `${width} x ${height}`;
+    await expect(howItWorksCard(page), context).toBeInViewport({ ratio: 1 });
     const hero = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
     const header = (await page.getByRole('banner').boundingBox())!;
     const aces = (await page.getByRole('region', { name: 'Study with Revue' }).boundingBox())!;
     const cards = await sampleCards(page).evaluateAll((items) =>
-      items.map((item) => item.querySelector('button')!.getBoundingClientRect()),
+      items.map((item) => item.querySelector('button, a')!.getBoundingClientRect()),
     );
     const whole = cards.filter(({ left, right }) => left >= 0 && right <= width);
     expect(whole, context).toHaveLength(wholeCards);
@@ -988,18 +1005,17 @@ test('the landing page keeps one centered layout on tablets and every wide scree
       const create = (await createAccountLink.boundingBox())!;
       expect(signIn.y).toBeCloseTo(create.y);
       expect(signIn.x).toBeGreaterThan(create.x + create.width);
+      await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeHidden();
+      await expect(page.getByRole('button', { name: 'Appearance', exact: true })).toBeVisible();
     }
     if (width === 820) {
       expect(Math.abs(spaceAbove - spaceBelow)).toBeLessThan(24);
-      const menu = page.getByRole('button', { name: 'Menu', exact: true });
-      await menu.click();
-      const navigation = page.getByRole('navigation', { name: 'Menu' });
-      await expect(navigation.getByRole('link', { name: 'How it works' })).toBeVisible();
+      await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+      await expect(page.getByRole('group', { name: 'Appearance' })).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press('Escape');
     } else if (width > height) {
       expect(spaceAbove, context).toBeGreaterThanOrEqual(4);
       expect(Math.abs(spaceAbove - spaceBelow), context).toBeLessThan(24);
-      await expect(page.getByRole('link', { name: 'How it works' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeHidden();
       const title = page.getByRole('heading', { level: 1 });
       const lineHeight = await title.evaluate((element) => Number.parseFloat(getComputedStyle(element).lineHeight));
       expect((await title.boundingBox())!.height, context).toBeLessThan(lineHeight * 1.9);
@@ -1034,6 +1050,7 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
   await expectWordOnOneLine(title, 'feeling.');
   const sample = sampleCards(page).filter({ hasText: 'Economics' });
   await expectWordOnOneLine(sample.getByText('Nagmahal yung milk tea'), 'bumibili.');
+  await expectWordOnOneLine(howItWorksCard(page).getByText('See how you earn them.'), 'earn');
   await expectAcesTextInsideItsCards(page, '320 x 568 at 200% text');
   const start = page.getByRole('link', { name: 'Start studying' });
   const backdrop = page.locator('.page-framing');
@@ -1161,13 +1178,6 @@ test('invitation and guide text keep room for whole words at 320 pixels with 200
   expect(gapDifference).toBeLessThan(1);
   await browse.click();
   await expect(page.getByRole('heading', { name: 'Reviewers' })).toBeVisible();
-  await page.goto('/how-it-works');
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = '200%';
-  });
-  await expectWordOnOneLine(page.getByRole('heading', { name: 'How spaced repetition works' }), 'repetition');
-  await expectWordOnOneLine(page.getByText('Answer from memory.', { exact: true }), 'Answer');
-  await expectWordOnOneLine(page.getByText('Practice again later.', { exact: true }), 'Practice');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
@@ -1975,13 +1985,13 @@ test('the middle sample card and the sign-in card glow in light and dark', async
     await expect(signIn).toHaveCSS('box-shadow', glow);
   }
   await page.goto('/');
-  await expect(sampleCards(page)).toHaveCount(7);
+  await expect(sampleCards(page)).toHaveCount(8);
   for (const [colorScheme, glow] of glows) {
     await page.emulateMedia({ colorScheme });
     const cardGlows = page.locator('.landing-card-glow');
     await expect(cardGlows.nth(3)).toHaveCSS('box-shadow', glow);
     const strengths = await cardGlows.evaluateAll((items) => items.map((item) => getComputedStyle(item).opacity));
-    expect(strengths).toEqual(['0', '0', '0', '1', '0', '0', '0']);
+    expect(strengths).toEqual(['0', '0', '0', '1', '0', '0', '0', '0']);
   }
 });
 
@@ -2298,13 +2308,14 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
 
       if (destination === 'Help' && width >= 768 && textSize === '100%') {
         const directory = page.getByRole('navigation', { name: 'Help and policies' });
-        const [support, privacy, terms] = await Promise.all(
-          ['Contact support', 'Privacy notice', 'Terms'].map(async (name) => {
+        const [howItWorks, support, privacy, terms] = await Promise.all(
+          ['How it works', 'Contact support', 'Privacy notice', 'Terms'].map(async (name) => {
             const link = directory.getByRole('link', { name, exact: true });
             await expectTouchTarget(link);
             return (await link.boundingBox())!;
           }),
         );
+        expect(howItWorks.y + howItWorks.height).toBeLessThanOrEqual(support.y);
         expect(privacy.x).toBeCloseTo(support.x);
         expect(terms.x).toBeCloseTo(support.x);
         expect(support.y + support.height).toBeLessThanOrEqual(privacy.y);
@@ -2739,7 +2750,7 @@ test('public header and content share gutters at narrow and wide sizes', async (
   const otherPublicPages = [
     { path: '/sets/watawat-at-lupang-hinirang', heading: 'Watawat at Lupang Hinirang' },
     { path: '/sign-in', heading: 'Welcome back' },
-    { path: '/how-it-works', heading: 'How spaced repetition works' },
+    { path: '/how-it-works', heading: 'How rare can you go?' },
     { path: '/help', heading: 'Help' },
     { path: '/privacy', heading: 'Privacy notice' },
     { path: '/terms', heading: 'Terms' },

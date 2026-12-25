@@ -1,7 +1,7 @@
 import './landing.css';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, BookOpen, LogIn, Menu, SunMoon, UserRoundPlus, type LucideIcon } from 'lucide-react';
-import { useEffect, useId, type ReactNode } from 'react';
+import { ArrowRight, LogIn, Menu, SunMoon, UserRoundPlus, type LucideIcon } from 'lucide-react';
+import { useEffect, useId } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import { usePublicContentQueries } from '../../features/catalog/presentation/PublicContentProvider';
 import { HOW_IT_WORKS_PATH, JOIN_PATH, SETS_PATH, TODAY_PATH } from '../../shared/navigation/paths';
@@ -65,9 +65,6 @@ function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: bo
   return (
     <>
       <HomeLink />
-      <nav aria-label="Study" className="landing-study-nav">
-        <HowItWorksLink />
-      </nav>
       <nav aria-label="Account" className={`landing-accounts ${showAccountLinks ? '' : 'invisible'}`}>
         <Link to={JOIN_PATH} className={indigoGlassOutlineButton}>
           Create account
@@ -85,9 +82,8 @@ function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: bo
         </button>
         {/* oxlint-disable-next-line revue/browser-support -- Safari on iOS before 18.3 closes it on an outside tap only while the page listens for pointerdown, which touchFocus.ts does. */}
         <nav id={menuId} popover="auto" aria-label="Menu" className="landing-menu-links rounded-card">
-          <HowItWorksLink leading={<LandingMenuIcon icon={BookOpen} />} />
           {showAccountLinks && (
-            <div className="landing-menu-accounts border-t border-line">
+            <div>
               <Link to={JOIN_PATH} className="pressable landing-menu-create">
                 <LandingMenuIcon icon={UserRoundPlus} />
                 Create account
@@ -124,15 +120,6 @@ function LandingNavigation({ showAccountLinks }: Readonly<{ showAccountLinks: bo
         </div>
       </div>
     </>
-  );
-}
-
-function HowItWorksLink({ leading }: Readonly<{ leading?: ReactNode }>) {
-  return (
-    <Link to={HOW_IT_WORKS_PATH} className="pressable">
-      {leading}
-      How it works
-    </Link>
   );
 }
 

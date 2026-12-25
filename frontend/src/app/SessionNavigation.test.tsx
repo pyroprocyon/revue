@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { focusManager } from '@tanstack/react-query';
 import { historyCards, historySet, reviewerGroups } from '../test/fixtures';
+import { stubReducedMotion } from '../test/reducedMotion';
 import { jsonResponse, renderApp } from '../test/renderApp';
 import { blueAccentButton, secondaryButton } from '../shared/ui/buttonStyles';
 import { shouldWaitForSession, saveSignedInHint } from '../shared/navigation/signedInHint';
@@ -261,10 +262,11 @@ describe('session-dependent navigation', () => {
   it('opens the study guide for a legacy home link after the session check', async () => {
     saveSignedInHint(true);
     const session = pendingSession();
+    stubReducedMotion();
     const { router } = renderApp('/#how-it-works');
-    expect(screen.queryByRole('heading', { name: 'How spaced repetition works' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'How rare can you go?' })).toBeNull();
     await session.finish(false);
-    await screen.findByRole('heading', { level: 1, name: 'How spaced repetition works' });
+    await screen.findByRole('heading', { level: 1, name: 'How rare can you go?' });
     expect(router.state.location.pathname).toBe('/how-it-works');
   });
 

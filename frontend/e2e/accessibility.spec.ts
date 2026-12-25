@@ -185,11 +185,11 @@ test('the Wins page has no serious accessibility violation before and after the 
   };
   const manyAces = {
     today,
-    count: 5021,
-    cardsStarted: 5180,
+    count: 4021,
+    cardsStarted: 4180,
     daysStudied: 1096,
     firstAceExpected: false,
-    milestones: [1, 25, 50, 100, 500, 1000, 2000, 5000].map((aces) => ({ aces, reachedOn: today })),
+    milestones: [1, 25, 100, 500, 1000, 2500, 4000].map((aces) => ({ aces, reachedOn: today })),
     jokersCaught: 214,
     bestJoker,
     longestMemory: { question: 'What does a primary key do?', days: 64 },
@@ -202,8 +202,8 @@ test('the Wins page has no serious accessibility violation before and after the 
 
   aces = manyAces;
   await page.goto('/wins');
-  await expect(page.getByText('5,021 and counting')).toBeVisible();
-  await expectAccessible(page, 'Wins');
+  await expect(page.locator('.ace-plank').getByText('The Queen of Hearts')).toBeVisible();
+  await expectAccessible(page, 'Wins on the day the Queen comes');
 });
 
 test('paste import has no serious accessibility violation in the paste and preview steps', async ({ page, pilot }) => {

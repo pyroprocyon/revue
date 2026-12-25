@@ -1,0 +1,411 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+
+const TO_THE_FIRST_ACE = ['Try one', 'Show answer', 'I knew it', 'I still know it', 'I still know it', 'Turn it over'];
+const TO_THE_END = ['Collect more', 'See them all', 'Who’s next?', 'Meet two more'];
+const TO_THE_FIRST_ACE_AFTER_A_MISS = [
+  'Try one',
+  'Show answer',
+  'Not yet',
+  'I know it now',
+  'I still know it',
+  'I still know it',
+  'Turn it over',
+];
+
+function title(page: Page) {
+  return page.getByRole('heading', { level: 1 });
+}
+
+function backgroundsOfPageAndVeil(page: Page) {
+  return page.evaluate(() =>
+    ['.page-framing', '.story-veil'].map((layer) => {
+      const { backgroundColor, backgroundImage } = getComputedStyle(document.querySelector(layer)!);
+      return `${backgroundColor} ${backgroundImage}`;
+    }),
+  );
+}
+
+async function dragAcross(page: Page, target: ReturnType<Page['locator']>, distance: number) {
+  const { x, y, width, height } = (await target.boundingBox())!;
+  const start = { x: x + width / 2 - distance / 2, y: y + height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + distance, start.y, { steps: 6 });
+  await page.mouse.up();
+}
+
+/** Runs inside the page, because separate steps are too slow to press the button while the flick still deals cards. */
+async function flickTheHandAndPress(page: Page, name: string) {
+  const button = await page.getByRole('button', { name }).elementHandle();
+  await page.locator('.story-hand').evaluate(async (hand, pressed) => {
+    const send = (type: string, clientX: number) =>
+      hand.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1, button: 0, clientX, clientY: 200 }),
+      );
+    send('pointerdown', 240);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    send('pointermove', 190);
+    send('pointerup', 190);
+    await new Promise(requestAnimationFrame);
+    (pressed as HTMLElement).click();
+  }, button);
+}
+
+const EVERY_PATH = [
+  { path: 'the whole story', buttons: [...TO_THE_FIRST_ACE, ...TO_THE_END], lastTitle: 'Your turn.' },
+  { path: 'a missed question', buttons: TO_THE_FIRST_ACE_AFTER_A_MISS, lastTitle: 'It’s an Ace.' },
+];
+for (const { path, buttons, lastTitle } of EVERY_PATH) {
+  test(`every screen of How it works fits without scrolling, through ${path}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const pageSize = () =>
+      page.evaluate(() => {
+        const { scrollWidth, scrollHeight } = document.documentElement;
+        return { width: scrollWidth, height: scrollHeight };
+      });
+    for (const [width, height] of [
+      [320, 568],
+      [375, 667],
+      [390, 763],
+      [744, 1089],
+      [1024, 568],
+      [1133, 744],
+      [1280, 600],
+      [1366, 650],
+      [1440, 900],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/');
+      await page.goto('/how-it-works');
+      await page.evaluate(() => document.fonts.ready);
+      for (const button of buttons) {
+        const context = `${button} at ${width} x ${height}`;
+        expect(await pageSize(), context).toEqual({ width, height });
+        await page.getByRole('button', { name: button, exact: true }).click();
+      }
+      await expect(title(page)).toHaveText(lastTitle);
+      expect(await pageSize(), `${lastTitle} at ${width} x ${height}`).toEqual({ width, height });
+    }
+  });
+}
+
+test('a visitor earns the first Ace, deals the hand, and goes back with the browser', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.goto('/how-it-works');
+  for (const button of TO_THE_FIRST_ACE) await page.getByRole('button', { name: button, exact: true }).click();
+  await expect(title(page)).toHaveText('It’s an Ace.');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  const [darkPage, darkVeil] = await backgroundsOfPageAndVeil(page);
+  expect(darkVeil).toBe(darkPage);
+  await page.getByRole('button', { name: 'Collect more' }).click();
+  await expect(title(page)).toHaveText('Collect more Aces.');
+
+  const slider = page.getByRole('slider', { name: 'Number of Aces' });
+  await expect(slider).toBeVisible();
+  await dragAcross(page, page.locator('.story-hand'), -110);
+  await expect(slider).not.toHaveAttribute('aria-valuetext', '1 Ace');
+  await slider.press('End');
+  await expect(slider).toHaveAttribute('aria-valuetext', '2,500 Aces');
+
+  await page.getByRole('button', { name: 'Who’s next?' }).click();
+  await expect(title(page)).toHaveText('Think you can get both?');
+  await page.getByRole('button', { name: 'Meet two more' }).click();
+  await expect(title(page)).toHaveText('Your turn.');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  const [lightPage, lightVeil] = await backgroundsOfPageAndVeil(page);
+  expect(lightVeil).toBe(lightPage);
+  await page.goBack();
+  await expect(title(page)).toHaveText('Think you can get both?');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('link', { name: 'Revue', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Start studying' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
+test('a drag turns the first Ace over, and one tap deals every card until a touch or Back stops it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.clock.install();
+  await page.goto('/how-it-works');
+  for (const button of TO_THE_FIRST_ACE.slice(0, -1))
+    await page.getByRole('button', { name: button, exact: true }).click();
+  await expect(title(page)).toHaveText('You earned a card.');
+  const card = page.locator('.story-turning-ace');
+  await expect.poll(() => card.evaluate((element) => element.getAnimations().length)).toBe(0);
+  await dragAcross(page, card, 30);
+  await expect(title(page)).toHaveText('You earned a card.');
+  await dragAcross(page, card, 180);
+  await expect(title(page)).toHaveText('It’s an Ace.');
+
+  const seeThemAll = page.getByRole('button', { name: 'See them all' });
+  const slider = page.getByRole('slider', { name: 'Number of Aces' });
+  const place = async () => Number(await slider.inputValue());
+  const letMoreCardsCome = () => page.clock.runFor(1500);
+  await page.getByRole('button', { name: 'Collect more' }).click();
+  await seeThemAll.click();
+  await expect.poll(place).toBeGreaterThan(0);
+  await page.locator('.story-hand').hover();
+  await page.mouse.down();
+  const stoppedAt = await place();
+  await letMoreCardsCome();
+  expect(await place()).toBe(stoppedAt);
+  expect(stoppedAt).toBeLessThan(5);
+  await page.mouse.up();
+
+  await slider.press('Home');
+  await seeThemAll.click();
+  await expect.poll(place).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(title(page)).toHaveText('It’s an Ace.');
+  await letMoreCardsCome();
+  await page.getByRole('button', { name: 'Collect more' }).click();
+  await expect(seeThemAll).toBeVisible();
+  await slider.press('Home');
+  await flickTheHandAndPress(page, 'See them all');
+  await expect(slider).toHaveAttribute('aria-valuetext', '2,500 Aces');
+  await expect(title(page)).toHaveText('Two more to go.');
+  await expect(page.getByRole('button', { name: 'Who’s next?' })).toBeVisible();
+});
+
+test('Skip still works in the moment between the burst and the new words', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  for (const framesAfterBurst of [1, 2, 3]) {
+    // Opening the same address again would reload the screen the story was left on.
+    await page.goto('about:blank');
+    await page.goto('/how-it-works');
+    for (const button of TO_THE_FIRST_ACE.slice(0, -1))
+      await page.getByRole('button', { name: button, exact: true }).click();
+    await expect(title(page)).toHaveText('You earned a card.');
+    await page.evaluate(async (frames) => {
+      const press = (name: string) =>
+        [...document.querySelectorAll('button')].find((button) => button.textContent === name)?.click();
+      const nextFrame = () => new Promise(requestAnimationFrame);
+      press('Turn it over');
+      while (document.querySelector('.story-burst[data-waiting]')) await nextFrame();
+      for (let frame = 0; frame < frames; frame += 1) await nextFrame();
+      press('Skip');
+      const longerThanTheBurstWaits = 12;
+      for (let frame = 0; frame < longerThanTheBurstWaits; frame += 1) await nextFrame();
+    }, framesAfterBurst);
+    await expect(title(page), `${framesAfterBurst} frames after the burst`).toHaveText('Your turn.');
+  }
+});
+
+test('How it works survives a quick Back and Forward, a new device theme, and a return to the first card', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.goto('/how-it-works');
+  for (const button of TO_THE_FIRST_ACE) await page.getByRole('button', { name: button, exact: true }).click();
+  await expect(title(page)).toHaveText('It’s an Ace.');
+  const veilMoves = () => page.locator('.story-veil').evaluate((veil) => veil.getAnimations().length);
+  await expect.poll(veilMoves).toBe(0);
+
+  await page.evaluate(async () => {
+    const nextPop = () => new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
+    const back = nextPop();
+    history.back();
+    await back;
+    const forward = nextPop();
+    history.forward();
+    await forward;
+  });
+  await expect(title(page)).toHaveText('It’s an Ace.');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect.poll(veilMoves).toBe(0);
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+  await page.getByRole('button', { name: 'Collect more' }).click();
+  const slider = page.getByRole('slider', { name: 'Number of Aces' });
+  await expect(slider).toBeVisible();
+  const firstCard = page.locator('.story-hand > .story-card').first();
+  const flights = () =>
+    firstCard.evaluate(
+      (card) =>
+        card
+          .getAnimations()
+          .filter(({ effect }) => (effect as KeyframeEffect).getKeyframes().some((frame) => 'translate' in frame))
+          .length,
+    );
+  await expect.poll(flights).toBe(0);
+  await slider.press('ArrowRight');
+  await expect(slider).toHaveAttribute('aria-valuetext', '25 Aces');
+  await slider.press('ArrowLeft');
+  await expect(slider).toHaveAttribute('aria-valuetext', '1 Ace');
+  expect(await flights()).toBe(0);
+});
+
+test('How it works keeps words whole at 320 pixels with 200% text', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/how-it-works');
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = '200%';
+    await document.fonts.ready;
+  });
+  for (const button of [...TO_THE_FIRST_ACE, ...TO_THE_END]) {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), button).toBe(320);
+    await page.getByRole('button', { name: button, exact: true }).click();
+  }
+  await expect(title(page)).toHaveText('Your turn.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+for (const [width, height] of [
+  [390, 763],
+  [1440, 900],
+])
+  test(`the buttons stay in one place on every screen of How it works at ${width} x ${height}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width, height });
+    await page.goto('/how-it-works');
+    const left = async (name: string) => (await page.getByRole('button', { name, exact: true }).boundingBox())?.x;
+    const skip = await left('Skip');
+    await page.getByRole('button', { name: 'Try one' }).click();
+    const back = await left('Back');
+    const mainButton = page.locator('.story-actions').getByRole('button').last();
+    const places = async () => [
+      await left('Back'),
+      await left('Skip'),
+      Math.round((await mainButton.boundingBox())?.y ?? 0),
+    ];
+    const mainButtonTop = (await places())[2];
+    for (const button of [...TO_THE_FIRST_ACE.slice(1), ...TO_THE_END]) {
+      await expect.poll(places, button).toEqual([back, skip, mainButtonTop]);
+      await page.getByRole('button', { name: button, exact: true }).click();
+    }
+    await expect(title(page)).toHaveText('Your turn.');
+    expect(await left('Back')).toBe(back);
+  });
+
+test('one light rests on the front card of the fan, not on every card', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/how-it-works');
+  const awayFromItsCard = await page.locator('.story-fan .ace-card-light').evaluateAll((lights) =>
+    lights.map((light) => {
+      const translate = parseFloat(getComputedStyle(light).translate);
+      return Number.isNaN(translate) ? 0 : translate;
+    }),
+  );
+  expect(awayFromItsCard.at(-1)).toBe(0);
+  expect(new Set(awayFromItsCard).size).toBe(awayFromItsCard.length);
+});
+
+test('the card under the pointer lifts with the light on it, and the light returns to the front card', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/how-it-works');
+  const cards = page.locator('.story-fan .story-card');
+  /** How far the farthest of the five lights is from this place, or from the middle of the front card. */
+  const lightsAwayFrom = (x?: number) =>
+    page.locator('.story-fan').evaluate((fan, place) => {
+      const center = (element: Element) => {
+        const { left, width } = element.getBoundingClientRect();
+        return left + width / 2;
+      };
+      const wanted = place ?? center(fan.lastElementChild!);
+      const lights = [...fan.querySelectorAll('.ace-card-light')];
+      return Math.max(...lights.map((light) => Math.abs(center(light) - wanted)));
+    }, x);
+  await cards
+    .last()
+    .evaluate((card) => Promise.all(card.getAnimations({ subtree: true }).map(({ finished }) => finished)));
+  await expect.poll(() => lightsAwayFrom(), 'at rest').toBeLessThan(12);
+
+  const first = (await cards.first().boundingBox())!;
+  const strip = first.x + 50;
+  await page.mouse.move(strip, first.y + first.height / 2);
+  await expect.poll(() => lightsAwayFrom(strip), 'under the pointer').toBeLessThan(40);
+  const lifts = await cards.evaluateAll((all) =>
+    all.map((card) => parseFloat((card as HTMLElement).style.translate.split(' ')[1] ?? '0')),
+  );
+  expect(Math.min(...lifts), 'the first card is the highest').toBe(lifts[0]);
+  expect(lifts[0]).toBeLessThan(0);
+
+  await page.mouse.move(5, 5);
+  await expect.poll(() => lightsAwayFrom(), 'after the pointer leaves').toBeLessThan(12);
+});
+
+for (const [width, height, textSize] of [
+  [320, 568, '100%'],
+  [320, 568, '125%'],
+  [390, 763, '200%'],
+  [744, 1133, '200%'],
+  [640, 800, '175%'],
+  [960, 600, '100%'],
+  [1366, 650, '125%'],
+] as const)
+  test(`the Keeper fits and leaves the question uncovered at ${width} x ${height} with ${textSize} text`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width, height });
+    await page.goto('/how-it-works');
+    await page.evaluate((size) => (document.documentElement.style.fontSize = size), textSize);
+    for (const button of ['Try one', 'Show answer', 'I knew it', 'I still know it'])
+      await page.getByRole('button', { name: button, exact: true }).click();
+    for (const part of ['.story-question', '.story-calendar', '.story-keeper']) {
+      const box = (await page.locator(part).boundingBox())!;
+      expect(box.x, part).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, part).toBeLessThanOrEqual(width);
+    }
+    const covered = await page.locator('.story-question-face > p').evaluate((question) => {
+      const words = document.createRange();
+      words.selectNodeContents(question);
+      return [...words.getClientRects()].flatMap(({ left, right, top, bottom, height }) => {
+        const points: string[] = [];
+        for (let x = left + 1; x < right; x += 3)
+          for (let y = top + height / 4; y < bottom - height / 4; y += 3)
+            if (document.elementsFromPoint(x, y).some((element) => element.matches('.story-keeper')))
+              points.push(`${x},${y}`);
+        return points;
+      });
+    });
+    expect(covered).toEqual([]);
+  });
+
+test('petting Scout shows hearts that only fade with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/how-it-works');
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await page.getByRole('button', { name: 'Pet Scout' }).click();
+  await expect(page.locator('.story-love').first()).toHaveCSS('animation-name', 'story-fade-away');
+});
+
+test('a visitor who caught a Joker sees a ring around it', async ({ page }) => {
+  await page.goto('/how-it-works');
+  for (const button of ['Try one', 'Show answer', 'Not yet', 'I know it now'])
+    await page.getByRole('button', { name: button, exact: true }).click();
+  await expect(title(page)).toHaveText('4 days later. Still know it?');
+  await page.getByRole('button', { name: 'Skip' }).click();
+  const ring = page.locator('.story-cast .story-ring');
+  await expect(ring).toHaveCSS('border-top-style', 'solid');
+  expect(await ring.evaluate((element) => element.clientWidth)).toBeGreaterThan(20);
+});
+
+test('the Queen and the King show their faces with high contrast', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce', contrast: 'more' });
+  await page.goto('/how-it-works');
+  for (const button of [...TO_THE_FIRST_ACE, 'Collect more', 'See them all', 'Who’s next?'])
+    await page.getByRole('button', { name: button, exact: true }).click();
+  await expect(page.locator('.royal-portrait').filter({ visible: true })).toHaveCount(2);
+});
+
+test('the edge of the How it works card on the landing page turns, but not with reduced motion', async ({ page }) => {
+  await page.goto('/');
+  const turns = () =>
+    page
+      .locator('.landing-invitation-edge')
+      .evaluate((edge) => edge.getAnimations().map((animation) => animation.effect?.getComputedTiming().iterations));
+  expect(await turns()).toEqual([Infinity]);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await turns()).toEqual([]);
+});

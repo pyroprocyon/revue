@@ -44,3 +44,15 @@
     var(--spectrum-green)
   );
 }
+.landing-invitation {
+  --invitation-ink: #121a45;
+  --invitation-action: #3d3fa8;
+  --invitation-heart: #7d82f0;
+  --invitation-light: #ffffffe6;
+  --invitation-glow: #5b7fc4;
+  --invitation-edge: conic-gradient(#6fdcf2, #a58cff 22%, #ff9fd6 44%, #ffd59a 62%, #86ecc9 80%, #6fdcf2);
+  --invitation-face:
+    linear-gradient(118deg, transparent 22%, #ffffffd9 42%, transparent 62%),
+    radial-gradient(75% 65% at 88% 12%, #b9c9ff80, transparent),
+    linear-gradient(165deg, #f1f6ff, #dfe8fc 50%, #c4cff6);
+}

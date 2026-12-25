@@ -1,6 +1,8 @@
 package com.revue.reviews.domain;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
@@ -8,8 +10,9 @@ import java.util.TreeMap;
 public final class AceMilestones {
     /** A card becomes an Ace the first time its next review is set at least this many days ahead. */
     public static final int MIN_INTERVAL_DAYS = 30;
-    private static final int[] BEFORE_THE_FIRST_THOUSAND = {1, 10, 25, 50, 100, 250, 500};
-    private static final int THOUSAND = 1000;
+    /** The Queen comes at 4,000 Aces and the King at 5,000. */
+    private static final int[] FIRST_MILESTONES = {1, 25, 100, 500, 1000, 2500, 4000, 5000};
+    private static final int GAP_AFTER_THE_KING = 2500;
 
     private AceMilestones() {
     }
@@ -29,12 +32,21 @@ public final class AceMilestones {
         return reached;
     }
 
+    /** Returns every milestone a learner with this many Aces has reached. */
+    public static List<Integer> upTo(int aces) {
+        var milestones = new ArrayList<Integer>();
+        for (int milestone = nextAfter(0); milestone <= aces; milestone = nextAfter(milestone)) {
+            milestones.add(milestone);
+        }
+        return milestones;
+    }
+
     private static int nextAfter(int aces) {
-        for (int milestone : BEFORE_THE_FIRST_THOUSAND) {
+        for (int milestone : FIRST_MILESTONES) {
             if (milestone > aces) {
                 return milestone;
             }
         }
-        return (aces / THOUSAND + 1) * THOUSAND;
+        return (aces / GAP_AFTER_THE_KING + 1) * GAP_AFTER_THE_KING;
     }
 }

@@ -1,0 +1,215 @@
+.royal-card {
+  --card-radius: 1.125rem;
+  --rim-width: 3.5px;
+  --rim-outer-cut: calc(var(--rim-width) * 0.56);
+  --rim-inner-cut: calc(var(--rim-width) * 0.44);
+
+  --ace-cast-light: var(--royal-cast-light);
+
+  background: none;
+
+  @container (width >= 40rem) {
+    --rim-width: 4.5px;
+  }
+
+  > .ace-card-front {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 0.25rem 6.5cqh;
+    color: var(--royal-quiet-ink);
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  &:not([data-has-come]) > .ace-card-front {
+    padding-bottom: 7.5cqh;
+  }
+}
+
+.royal-rim {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--royal-rim-base);
+
+  /* The face of the card covers all but the rim. */
+  &::after {
+    position: absolute;
+    inset: var(--rim-width);
+    border-radius: calc(var(--card-radius) - var(--rim-width));
+    background: var(--ace-face);
+    box-shadow: var(--royal-face-edge);
+    content: '';
+  }
+}
+
+/* The colors turn on a layer of their own, because animating the gradient itself would repaint the card on every frame. */
+.royal-rim-colors {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 180%;
+  aspect-ratio: 1;
+  background: var(--royal-rim-colors);
+  translate: -50% -50%;
+}
+
+.royal-rim-cut {
+  position: absolute;
+  inset: 0;
+  padding: var(--rim-outer-cut);
+  border-radius: inherit;
+  background: var(--royal-outer-cut);
+  box-shadow: inset 0 0 0 0.75px var(--royal-rim-edge);
+  mask:
+    linear-gradient(currentColor 0 0) content-box exclude,
+    linear-gradient(currentColor 0 0);
+
+  + .royal-rim-cut {
+    inset: var(--rim-outer-cut);
+    padding: var(--rim-inner-cut);
+    border-radius: calc(var(--card-radius) - var(--rim-outer-cut));
+    background: var(--royal-inner-cut);
+    box-shadow: none;
+  }
+}
+
+.royal-card:not([data-has-come]) > .royal-rim {
+  background: var(--royal-dim-rim-base);
+
+  > .royal-rim-colors,
+  > .royal-rim-cut {
+    opacity: 0.62;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .royal-card[data-has-come] .royal-rim-colors {
+    animation: royal-rim-turn var(--duration-turn) linear infinite;
+    --duration-turn: 9000ms;
+  }
+
+  /* The King's light turns the other way from the Queen's. */
+  .royal-card[data-finish='king'] .royal-rim-colors {
+    animation-direction: reverse;
+  }
+
+  .royal-card[data-behind] .royal-rim-colors {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes royal-rim-turn {
+  to {
+    transform: rotate(-1turn);
+  }
+}
+
+.royal-portrait {
+  position: absolute;
+  top: 4.3%;
+  left: 13.2%;
+  width: 73.6%;
+  /* The number over it fades on every frame of a swipe, which would redraw the face and its glow each time. */
+  will-change: transform;
+
+  > .ace-character {
+    display: block;
+    width: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 0 10px var(--royal-glow));
+  }
+
+  .royal-card:not([data-has-come]) > & {
+    top: 3.4%;
+    left: 24%;
+    width: 52%;
+
+    > .ace-character {
+      filter: grayscale(1) brightness(0.34) sepia(1) hue-rotate(205deg) saturate(2.4)
+        drop-shadow(0 0 1px var(--royal-dim-outline)) drop-shadow(0 0 12px var(--royal-dim-glow));
+    }
+  }
+}
+
+.royal-count {
+  /* The tight letter spacing also trims the space after the last digit. */
+  margin-left: -0.035em;
+  color: var(--ace-ink);
+  font-size: 16.5cqh;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1;
+
+  .royal-card:not([data-has-come]) & {
+    font-size: 18cqh;
+  }
+}
+
+.royal-progress {
+  width: 86%;
+  height: max(3px, 1.7cqh);
+  margin-block: 3.6cqh 3cqh;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--royal-track);
+
+  > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--royal-progress);
+  }
+}
+
+.royal-words {
+  font-size: max(var(--text-caption), 6.5cqh);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+@container (height < 12rem) {
+  .royal-count,
+  .royal-card:not([data-has-come]) .royal-count {
+    font-size: 15cqh;
+  }
+
+  .royal-portrait,
+  .royal-card:not([data-has-come]) > .royal-portrait {
+    top: 3.4%;
+  }
+
+  .royal-card:not([data-has-come]) > .royal-portrait {
+    left: 28%;
+    width: 44%;
+  }
+
+  .royal-words {
+    font-size: 7.9cqh;
+  }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .royal-rim,
+  .royal-portrait {
+    display: none;
+  }
+
+  .royal-card > .ace-card-front,
+  .royal-count {
+    color: inherit;
+  }
+
+  .royal-progress {
+    border: 1px solid;
+    background: none;
+
+    > span {
+      background: currentColor;
+      forced-color-adjust: none;
+    }
+  }
+}

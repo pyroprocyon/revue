@@ -1,0 +1,1629 @@
+@reference "../../../../index.css";
+
+.public-page-surface:has(.story) {
+  container-name: story-page;
+}
+
+.story-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: var(--veil);
+  opacity: 0;
+  pointer-events: none;
+
+  @variant plain-surfaces {
+    background: var(--veil-plain);
+  }
+}
+
+.story-navigation {
+  display: flex;
+  gap: 0.5rem;
+  margin-inline: auto -0.5rem;
+}
+
+.story {
+  /* Longer than the shared times, because these moments celebrate and nothing waits for them. */
+  --duration-deal: 560ms;
+  --duration-sweep: 900ms;
+  --duration-burst: 1150ms;
+  --duration-rays: 1600ms;
+  --duration-leaf-tears: 300ms;
+  --duration-between-leaves: 150ms;
+  --card-height: min(22rem, max(9rem, 100dvh - 27.5rem));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(8rem, 1fr) auto auto;
+  gap: min(1rem, 16px);
+  min-width: 0;
+  min-height: calc(
+    100dvh - 3.5rem - var(--public-page-top) - max(var(--public-page-gap), var(--phone-bottom-inset))
+  );
+
+  &:has(> .story-schedule) {
+    grid-template-rows: auto minmax(8rem, 1fr) auto auto;
+  }
+
+  h1 {
+    outline: none;
+    text-wrap: balance;
+  }
+}
+
+.story-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  isolation: isolate;
+}
+
+.story-say {
+  display: grid;
+  gap: min(1rem, 16px);
+}
+
+.story-words {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+
+  > p {
+    max-width: 36rem;
+    text-wrap: balance;
+  }
+
+  > .story-note {
+    @apply text-label;
+    color: var(--color-muted-on-page);
+  }
+}
+
+.story-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+
+  > * {
+    flex: 1 1 8.5rem;
+  }
+
+  > :last-child:not(:first-child) {
+    flex-basis: 10rem;
+  }
+}
+
+/* The button stays in one place from screen to screen. */
+.story:is([data-screen='collection'], [data-screen='royals']) .story-words {
+  min-height: 8.5rem;
+}
+
+/* The card stays in place when it turns into the Ace. */
+.story:is([data-screen='faceDown'], [data-screen='firstAce']) .story-words {
+  min-height: 6.75rem;
+}
+
+@media (width < 40rem) and (height >= 36.5rem) {
+  .story:has(.story-question) .story-words {
+    min-height: 7.125rem;
+  }
+}
+
+.story-question-tap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  cursor: pointer;
+}
+
+.story-card {
+  position: relative;
+  display: block;
+  flex: none;
+  container-type: size;
+  aspect-ratio: 5 / 7;
+  height: var(--card-height);
+  text-align: start;
+
+  > .ace-card {
+    left: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: min(1.125rem, 10cqh);
+    transform: none;
+    will-change: auto;
+
+    > :is(.ace-card-left, .ace-card-right) {
+      display: none;
+    }
+
+    > .ace-card-shade {
+      display: none;
+    }
+
+    > .ace-card-front {
+      padding: 0.5rem 0.5rem 0.75rem;
+
+      > span {
+        font-size: clamp(var(--text-label), 7.2cqh, var(--text-section));
+        line-height: 1.25;
+      }
+
+      > time {
+        font-size: var(--text-label);
+        line-height: 1.3;
+      }
+    }
+  }
+}
+
+/* On the dark screens the soft shadow is two gradients. Blurring it for each card took most of the paint time in WebKit. */
+:is([data-screen='faceDown'], [data-screen='firstAce'], [data-screen='collection']) .story-card {
+  &:not(.story-turning-ace)::before {
+    content: '';
+    position: absolute;
+    /* It passes every side of the card, because Chromium draws a turned layer's own edges jagged. */
+    inset: -4px -4px -1.75rem -1.25rem;
+    z-index: -1;
+    background:
+      radial-gradient(50% 50% at 100% 50%, var(--story-shadow) 30%, transparent) 0 0 / 2rem calc(100% - 1.75rem),
+      radial-gradient(50% 100% at 50% 0, var(--story-shadow) 40%, transparent) 100% 100% / calc(100% - 1.25rem) 3rem;
+    background-repeat: no-repeat;
+    pointer-events: none;
+  }
+
+  > .ace-card {
+    box-shadow:
+      inset 0 0 0 1px var(--ace-edge),
+      inset 0 1px 0 var(--ace-top-light);
+  }
+}
+
+.story-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: min(1.125rem, 10cqh);
+  box-shadow: 0 0 0 1px var(--first-ace-edge);
+}
+
+.story-turning-ace {
+  cursor: grab;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+
+  > * {
+    will-change: transform;
+  }
+
+  > .ace-card {
+    transform: scaleX(0);
+  }
+}
+
+/* Taking the back out of the page in the middle of the turn would hold up the burst. */
+.story-won > .first-ace-back {
+  visibility: hidden;
+}
+
+.story-glow {
+  position: absolute;
+  inset: -4% calc(50% - 26rem);
+  z-index: -1;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--glow) 52%, transparent),
+    color-mix(in srgb, var(--glow) 16%, transparent) 55%,
+    transparent
+  );
+  opacity: 0;
+  transition: opacity var(--duration-flip) ease-out;
+  pointer-events: none;
+
+  &[data-shown] {
+    opacity: 1;
+  }
+
+  [data-screen='faceDown'] &[data-shown] {
+    opacity: 0.6;
+  }
+}
+
+.story-fan {
+  --card-height: min(18rem, max(8rem, 100dvh - 26rem), (100vw - 3rem) * 0.76);
+  --fan-step: 18%;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: calc(var(--card-height) * 0.86 + 2.5rem);
+  touch-action: pan-y pinch-zoom;
+
+  > .story-card {
+    grid-area: 1 / 1;
+    transform: translate(calc(var(--place) * var(--fan-step)), calc(var(--place) * var(--place) * 2.2%))
+      rotate(calc(var(--place) * 8deg));
+    transition: translate var(--duration-spring) var(--ease-snappy);
+    will-change: transform;
+  }
+
+  /* One light for the whole fan. It rests on the front card, and is 2.2 cards wide. */
+  .ace-card-light {
+    translate: calc((var(--light-place, 2) - var(--place)) * var(--fan-step) / 2.2);
+    will-change: transform;
+  }
+}
+
+.story-question {
+  position: relative;
+  display: grid;
+  width: min(100%, 22rem);
+  rotate: -2deg;
+}
+
+.story-question-face {
+  position: relative;
+  display: grid;
+  grid-area: 1 / 1;
+  align-content: center;
+  gap: 0.75rem;
+  min-height: min(19rem, 33dvh);
+  padding: min(1.25rem, 20px);
+  background: var(--color-surface);
+  box-shadow:
+    var(--shadow-raised),
+    0 0 0 1px color-mix(in srgb, var(--color-accent) 24%, transparent);
+
+  > p {
+    font-size: var(--text-title);
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+    text-wrap: balance;
+
+    &[data-answer] {
+      font-size: min(var(--text-section), 6vw);
+      font-weight: 600;
+      line-height: 1.3;
+    }
+  }
+
+  &[data-turns-away] {
+    opacity: 0;
+  }
+
+  @variant forced-colors {
+    border: 1px solid CanvasText;
+  }
+}
+
+.story-subject {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 0.25rem;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-size: var(--text-label);
+}
+
+.story-calendar {
+  --torn-delay: calc(var(--days) * var(--duration-between-leaves));
+  position: absolute;
+  top: -1.75rem;
+  right: -0.25rem;
+  width: 4rem;
+  height: 4.5rem;
+  rotate: 8deg;
+
+  &[data-quick] {
+    --duration-between-leaves: 62ms;
+  }
+}
+
+/* It lies on the question card, across from the calendar. */
+.story-keeper {
+  position: absolute;
+  right: 0.5rem;
+  bottom: -1.25rem;
+  display: grid;
+  align-content: end;
+  justify-items: start;
+  gap: 0.125rem;
+  width: 4.5rem;
+  height: 5.75rem;
+  padding: 0.5rem;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: var(--plate-face);
+  box-shadow:
+    var(--shadow-raised),
+    inset 0 0 0 1px var(--plate-edge),
+    inset 0 1.5px 0 var(--plate-top-light),
+    inset 0 -1.5px 0 var(--plate-bottom-shade);
+  color: var(--plate-ink);
+  font-size: var(--text-label);
+  font-weight: 700;
+  line-height: 1;
+  rotate: 8deg;
+
+  > :is(b, span) {
+    position: relative;
+  }
+
+  > b {
+    font-size: var(--text-title-lg);
+    letter-spacing: -0.035em;
+    line-height: 1;
+  }
+
+  @variant forced-colors {
+    border: 1px solid CanvasText;
+    background-color: Canvas;
+  }
+}
+
+.story-keeper-mark {
+  position: absolute;
+  top: 10%;
+  right: -33%;
+  width: 100%;
+  opacity: 0.13;
+}
+
+.story-leaf {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  overflow: hidden;
+  padding-top: 1.5rem;
+  border-radius: 0.75rem;
+  background: var(--color-surface);
+  box-shadow:
+    var(--shadow-raised),
+    0 0 0 1px color-mix(in srgb, var(--color-ink) 12%, transparent);
+  color: var(--color-ink);
+  font-size: var(--text-title);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+
+  > b {
+    position: absolute;
+    inset: 0 0 auto;
+    padding: 0.25rem 0;
+    background: var(--color-accent-fill);
+    color: var(--color-on-accent);
+    font-size: var(--text-label);
+    letter-spacing: 0;
+    line-height: 1rem;
+    text-align: center;
+  }
+}
+
+.story-torn-leaf {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+
+  > .story-leaf {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-ink) 12%, transparent);
+  }
+}
+
+.story-burst {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  pointer-events: none;
+
+  > * {
+    position: absolute;
+    translate: -50% -50%;
+  }
+}
+
+.story-flying-heart {
+  width: 2rem;
+  scale: var(--fly-size);
+  color: var(--fly-color);
+  opacity: 0;
+}
+
+.story-rays {
+  width: max(46rem, var(--card-height) * 2.2);
+  aspect-ratio: 1;
+  color: var(--story-ray);
+  opacity: 0.3;
+}
+
+.story-ring {
+  width: 16rem;
+  aspect-ratio: 1;
+  border: 3px solid var(--story-ring);
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.story-burst[data-waiting] > * {
+  opacity: 0;
+  animation: none;
+  will-change: transform, opacity;
+}
+
+.story-collection {
+  --card-height: min(18rem, max(7.5rem, 100dvh - 31.5rem), (100vw - 2.5rem) * 0.68);
+  --hand-spread: 1;
+  position: relative;
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+
+  &[data-waiting] {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+  }
+}
+
+.story-hand {
+  position: relative;
+  display: grid;
+  align-items: start;
+  justify-items: center;
+  width: 100%;
+  height: calc(var(--card-height) * 1.1 + 0.75rem);
+  isolation: isolate;
+  cursor: grab;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+
+  > .story-card {
+    grid-area: 1 / 1;
+    transform-origin: 50% 120%;
+    transition:
+      transform var(--duration-spring) var(--ease-snappy),
+      opacity var(--duration-fade);
+    will-change: transform;
+  }
+}
+
+/* It lies beside the card's drawing, so a new shade doesn't restyle the whole card. */
+.story-hand > .story-card > .ace-card-shade {
+  border-radius: min(1.125rem, 10cqh);
+}
+
+.story-slider {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 30rem);
+  margin-inline: auto;
+
+  > div {
+    @apply font-semibold;
+    display: flex;
+    justify-content: space-between;
+    margin-top: -0.25rem;
+    font-size: var(--text-label);
+  }
+
+  > input {
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: var(--spacing-target-fixed);
+    margin: 0;
+    border-radius: 99px;
+    background: none;
+    cursor: pointer;
+    touch-action: pan-y pinch-zoom;
+
+    @variant focus-visible {
+      @apply focus-ring-inset;
+    }
+
+    &::-webkit-slider-runnable-track {
+      height: 12px;
+      border-radius: 99px;
+      background: var(--story-slider);
+
+      @variant forced-colors {
+        forced-color-adjust: none;
+        background: CanvasText;
+      }
+    }
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      width: 40px;
+      height: 28px;
+      margin-top: -8px;
+      border-radius: 99px;
+      background: var(--story-thumb);
+      box-shadow:
+        0 1px 3px color-mix(in srgb, var(--color-elevation) 40%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--color-elevation) 15%, transparent);
+
+      @variant forced-colors {
+        forced-color-adjust: none;
+        border: 2px solid Canvas;
+        background: Highlight;
+        box-shadow: none;
+      }
+    }
+
+    &::-moz-range-track {
+      height: 12px;
+      border-radius: 99px;
+      background: var(--story-slider);
+
+      @variant forced-colors {
+        forced-color-adjust: none;
+        background: CanvasText;
+      }
+    }
+
+    &::-moz-range-thumb {
+      width: 40px;
+      height: 28px;
+      border: 0;
+      border-radius: 99px;
+      background: var(--story-thumb);
+      box-shadow:
+        0 1px 3px color-mix(in srgb, var(--color-elevation) 40%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--color-elevation) 15%, transparent);
+
+      @variant forced-colors {
+        forced-color-adjust: none;
+        border: 2px solid Canvas;
+        background: Highlight;
+        box-shadow: none;
+      }
+    }
+  }
+}
+
+.scout-face {
+  display: block;
+  width: 100%;
+}
+
+.story-schedule {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  font-size: var(--text-label);
+  font-weight: 600;
+  line-height: 1.25;
+
+  > ol {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) 2.2fr 2.5fr;
+    gap: 0.5rem;
+  }
+
+  li {
+    display: grid;
+    align-content: start;
+    gap: 0.25rem;
+    color: var(--color-muted-on-page);
+
+    &[data-earned] {
+      color: var(--color-ink);
+    }
+
+    b {
+      font-weight: 700;
+    }
+  }
+}
+
+.story-schedule-bar {
+  overflow: hidden;
+  height: 0.5rem;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+
+  @variant forced-colors {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  [data-earned] > &::after {
+    content: '';
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-accent);
+
+    @variant forced-colors {
+      background: CanvasText;
+    }
+  }
+}
+
+.story-royals {
+  display: grid;
+  justify-items: center;
+  gap: 1.5rem;
+  width: 100%;
+}
+
+.story-royal-pair {
+  --card-height: min(11rem, 24dvh);
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+
+  > .story-card {
+    rotate: 4deg;
+
+    &:first-child {
+      rotate: -4deg;
+    }
+
+    > .royal-card {
+      --ace-face: var(--story-royal-face);
+      --card-radius: min(1.125rem, 10cqh);
+      --rim-width: max(2px, 2.6cqh);
+      --royal-face-edge: inset 0 0 0 1px var(--story-royal-edge);
+      box-shadow: var(--story-royal-shadow);
+
+      .royal-rim-cut {
+        display: none;
+      }
+
+      /* It only crosses the card once. */
+      .ace-card-light {
+        opacity: 0;
+      }
+
+      .royal-rim-colors {
+        opacity: 1;
+
+        &::after {
+          content: '';
+          position: absolute;
+          inset: 0;
+          background: var(--story-royal-veil);
+        }
+      }
+
+      /* Without words under it, the face fills the card, and high contrast must not hide it. */
+      .royal-portrait {
+        display: block;
+        top: 50%;
+        left: 9.5%;
+        width: 81%;
+        translate: 0 -50%;
+      }
+
+      &[data-finish='king'] {
+        .royal-portrait {
+          translate: 0 -56.5%;
+        }
+
+        .royal-rim-colors {
+          rotate: 40deg;
+        }
+      }
+    }
+  }
+}
+
+.story-paces {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 30rem;
+  font-size: var(--text-body);
+  line-height: 1.25;
+
+  > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.25rem;
+
+    &::before,
+    &::after {
+      grid-area: 2 / 1 / 3 / -1;
+      height: 0.5rem;
+      border-radius: 99px;
+      content: '';
+    }
+
+    &::before {
+      background: var(--story-pace-track);
+
+      @variant forced-colors {
+        border: 1px solid CanvasText;
+      }
+    }
+
+    &::after {
+      width: max(0.5rem, var(--share));
+      background: var(--story-pace);
+      transform-origin: left;
+
+      @variant forced-colors {
+        forced-color-adjust: none;
+        background: CanvasText;
+      }
+    }
+  }
+
+  dd {
+    font-weight: 700;
+  }
+}
+
+.story-scout {
+  border-radius: 1.25rem;
+  cursor: pointer;
+  touch-action: manipulation;
+
+  @variant focus-visible {
+    @apply focus-ring;
+  }
+}
+
+/* Scout comes up from behind its lower edge. */
+.story-scout-hideout {
+  display: block;
+  clip-path: inset(-25% -25% 0);
+}
+
+.story-love {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  z-index: 1;
+  width: 2rem;
+  scale: var(--fly-size);
+  translate: -50% -50%;
+  color: var(--fly-color);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.story-cast {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+  margin-inline: auto;
+
+  > li {
+    display: grid;
+    grid-template-columns: 5.5rem 1fr;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: 1.25rem;
+    background: var(--color-surface);
+    box-shadow:
+      var(--shadow-raised),
+      0 0 0 1px color-mix(in srgb, var(--color-ink) 8%, transparent);
+    font-size: var(--text-body);
+    line-height: 1.4;
+
+    @variant forced-colors {
+      border: 1px solid CanvasText;
+    }
+  }
+
+  .story-cast-art {
+    position: relative;
+    display: block;
+
+    > .story-ring {
+      --story-ring: var(--story-caught);
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 54%;
+      translate: -50% -50%;
+    }
+
+    > svg {
+      position: relative;
+    }
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+  }
+
+  h2 {
+    font-size: var(--text-body);
+    font-weight: 700;
+  }
+
+  p {
+    text-wrap: balance;
+  }
+
+  .story-soon {
+    color: var(--color-muted-on-page);
+    font-size: var(--text-label);
+  }
+}
+
+@media (width < 24.375rem) {
+  .story-words > h1 {
+    font-size: calc(var(--text-title) - 1px);
+  }
+}
+
+@media (width < 23rem) {
+  .story,
+  .story-say {
+    gap: 0.75rem;
+  }
+
+  .story-words {
+    gap: 0.25rem;
+  }
+
+  .story-calendar {
+    top: -1.25rem;
+    right: 0;
+  }
+
+  .story-keeper {
+    bottom: -0.75rem;
+    width: 4.25rem;
+    height: 4.5rem;
+  }
+
+  .story-cast {
+    gap: 0.5rem;
+
+    > li {
+      grid-template-columns: 3.75rem 1fr;
+      gap: 0.75rem;
+      padding: 0.5rem 0.75rem;
+      line-height: 1.3;
+    }
+  }
+}
+
+@media (width < 40rem) and (height < 36.5rem) {
+  .story-question:has(.story-calendar) {
+    top: 0.625rem;
+
+    > .story-question-face {
+      min-height: 28dvh;
+    }
+  }
+
+  .story-royals {
+    gap: 1.25rem;
+  }
+
+  .story-royal-pair {
+    --card-height: 15dvh;
+  }
+
+  .story-paces {
+    gap: 0.5rem;
+    font-size: var(--text-label);
+
+    > div {
+      gap: 0.125rem;
+    }
+  }
+
+  .story-question-face {
+    gap: 0.5rem;
+    padding-block: 0.75rem;
+
+    > p[data-answer] {
+      font-size: var(--text-body);
+    }
+  }
+}
+
+@media (width >= 40rem) {
+  .story {
+    --card-height: min(32rem, max(10rem, 100dvh - 34rem));
+    gap: 1.5rem;
+    min-height: min(100dvh - 9rem, 68rem);
+  }
+
+  .story-say {
+    gap: 1.5rem;
+    justify-items: center;
+    text-align: center;
+  }
+
+  .story-words {
+    justify-items: center;
+
+    > .story-text {
+      font-size: var(--text-section);
+      line-height: 1.35;
+    }
+  }
+
+  .story-actions {
+    justify-content: center;
+
+    > * {
+      flex: 0 0 auto;
+      min-width: min(20rem, 100%);
+    }
+
+    > :first-child:not(:last-child) {
+      min-width: 12rem;
+    }
+  }
+
+  .story-question {
+    width: min(100%, 34rem);
+  }
+
+  .story-question-face {
+    min-height: 21rem;
+    padding: 2.25rem;
+
+    > p {
+      font-size: var(--text-title-lg);
+
+      &[data-answer] {
+        font-size: var(--text-title);
+      }
+    }
+  }
+
+  .story-calendar {
+    top: -1.5rem;
+    right: -0.5rem;
+    scale: 1.5;
+  }
+
+  .story-keeper {
+    right: 1.5rem;
+    width: 6.5rem;
+    height: 8.25rem;
+    padding: 0.75rem;
+    border-radius: 1rem;
+    font-size: var(--text-section);
+  }
+
+  .story-schedule {
+    max-width: 32rem;
+    margin-inline: auto;
+  }
+
+  .story-royal-pair {
+    --card-height: min(17rem, 26dvh);
+  }
+
+  .story-cast {
+    max-width: 36rem;
+    gap: 1.25rem;
+
+    > li {
+      grid-template-columns: 8.5rem 1fr;
+      gap: 1.5rem;
+      padding: 1.5rem 1.75rem;
+    }
+
+    h2 {
+      font-size: var(--text-title-sm);
+    }
+
+    .story-soon {
+      font-size: var(--text-body);
+    }
+  }
+
+  .story-fan {
+    --card-height: min(32rem, max(9rem, 100dvh - 31rem), (100vw - 6rem) * 0.54);
+    --fan-step: 32%;
+  }
+
+  .story-collection {
+    --card-height: min(26rem, 56vw, max(8rem, 100dvh - 42rem));
+    --hand-spread: 1.35;
+    /* Close to the hand, so a card that is dealt doesn't cross the words. */
+    --dealt-from: 0.35;
+    gap: 1.5rem;
+  }
+}
+
+@media (width >= 40rem) and (height < 50rem) {
+  .story-calendar {
+    top: -0.375rem;
+    scale: 1;
+  }
+
+  .story-keeper {
+    right: 1rem;
+    bottom: -2rem;
+    width: 4.25rem;
+    height: 5rem;
+    padding: 0.5rem;
+    border-radius: 0.75rem;
+    font-size: var(--text-label);
+  }
+
+  .story-question-face {
+    min-height: min(21rem, 30dvh);
+    padding: 1.5rem 2rem;
+  }
+
+  /* The Keeper stands on the bottom of the card, under the words. */
+  .story-question:has(> .story-keeper) .story-question-face {
+    padding-bottom: 3.5rem;
+  }
+}
+
+@media (width >= 40rem) and (height < 30rem) {
+  .story-cast {
+    gap: 0.5rem;
+
+    > li {
+      grid-template-columns: 4.5rem 1fr;
+      gap: 1rem;
+      padding: 0.5rem 1rem;
+    }
+
+    h2 {
+      font-size: var(--text-body);
+    }
+
+    .story-soon {
+      font-size: var(--text-label);
+    }
+  }
+}
+
+/* Short, wide windows put the words beside the cards. */
+@media (width >= 60rem) and (height < 66rem) {
+  .story,
+  .story:has(> .story-schedule) {
+    --card-height: min(32rem, 100dvh - 20rem);
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto auto 1fr;
+    column-gap: 4rem;
+    min-height: min(100dvh - 11.5rem, 46rem);
+  }
+
+  .story-stage {
+    grid-row: 1 / 6;
+    grid-column: 1;
+  }
+
+  .story-schedule {
+    grid-row: 2;
+    grid-column: 2;
+    align-self: end;
+    width: min(100%, 27rem);
+    max-width: none;
+    /* In a short window it rises into the gap above, so the button stays in place and nothing scrolls. */
+    margin: -2.5rem 0 1rem;
+  }
+
+  .story-say {
+    grid-row: 3;
+    grid-column: 2;
+    justify-items: start;
+    text-align: start;
+  }
+
+  .story[data-screen] .story-words {
+    align-content: end;
+    justify-items: start;
+    min-height: 10.5rem;
+  }
+
+  .story-actions {
+    grid-row: 4;
+    grid-column: 2;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    width: min(100%, 27rem);
+
+    > *,
+    > :first-child:not(:last-child) {
+      flex: 0 1 auto;
+      min-width: 0;
+    }
+
+    > :last-child {
+      flex: 1 1 auto;
+      max-width: 20rem;
+    }
+  }
+
+  .story-question {
+    width: min(100%, 34rem);
+  }
+
+  .story-question-face > p {
+    font-size: min(var(--text-title-lg), 3vw);
+
+    &[data-answer] {
+      font-size: min(var(--text-title), 2.2vw);
+    }
+  }
+
+  .story-fan {
+    --card-height: min(24rem, 100dvh - 20rem, 30vw);
+    --fan-step: 20%;
+  }
+
+  .story-collection {
+    --card-height: min(23rem, 100dvh - 26rem, 30vw);
+  }
+}
+
+@media (width >= 64rem) and (height >= 66rem) {
+  .story {
+    min-height: min(100dvh - 12rem, 72rem);
+  }
+
+  .story-question {
+    width: min(100%, 40rem);
+  }
+
+  .story-question-face {
+    min-height: 25rem;
+    padding: 3rem;
+  }
+}
+
+@media (width < 60rem) and (height < 30rem) {
+  .story {
+    --card-height: 10rem;
+    min-height: 0;
+  }
+
+  .story-fan {
+    --card-height: 7rem;
+  }
+
+  .story-collection {
+    --card-height: 9rem;
+  }
+
+  .story-question-face {
+    min-height: 8rem;
+  }
+}
+
+/* On a tall tablet with large text, the calendar would cover the schedule, and the Keeper the question. */
+@media (width >= 40rem) and (width < 60rem) and (height >= 50rem), (width >= 60rem) and (height >= 66rem) {
+  @container story-page (width < 40rem) {
+    .story-calendar {
+      top: 0.5rem;
+      right: 0.5rem;
+    }
+
+    .story-question:has(> .story-keeper) .story-question-face {
+      padding-bottom: 7.5rem;
+    }
+  }
+}
+
+/* With large text the page is narrow when it is measured in rem. The Keeper moves below the question, not over it. */
+@container story-page (width < 20rem) {
+  .story-calendar {
+    top: -0.25rem;
+  }
+
+  .story-keeper {
+    position: relative;
+    inset: auto;
+    grid-area: 2 / 1;
+    justify-self: end;
+    margin: -0.5rem 0.5rem 0 0;
+  }
+}
+
+@container story-page (width < 16rem) {
+  .story {
+    --card-height: 9rem;
+    min-height: 0;
+  }
+
+  .story-fan,
+  .story-collection {
+    --card-height: 7rem;
+  }
+
+  .story .story-words {
+    min-height: 0;
+  }
+
+  .story-question-face {
+    min-height: 0;
+  }
+
+  .story-calendar {
+    top: -2rem;
+    right: -1rem;
+    scale: 0.6;
+  }
+
+  .story-schedule > ol,
+  .story-cast > li {
+    grid-template-columns: 1fr;
+  }
+
+  .story-cast .story-cast-art {
+    width: 4rem;
+  }
+
+  .story-royal-pair {
+    --card-height: 5.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .story-say {
+    animation: story-rise var(--duration-rise) var(--ease-smooth) backwards;
+  }
+
+  .story-fan > .story-card {
+    animation: story-dealt var(--duration-deal) calc((var(--order) + 1) * var(--duration-press)) var(--ease-bouncy)
+      backwards;
+  }
+
+  .story-fan .ace-card-light {
+    animation: story-sweep var(--duration-sweep) var(--duration-sheet) ease-out backwards;
+  }
+
+  [data-screen='question'] .story-question {
+    animation: story-lift var(--duration-rise) var(--ease-bouncy) backwards;
+  }
+
+  /* It lands as the last calendar pages fall. */
+  .story-keeper {
+    animation: story-stamp var(--duration-spring) var(--duration-sweep) var(--ease-snappy) backwards;
+  }
+
+  .story-question[data-turned] > .story-question-face {
+    animation: story-turn-in calc(var(--duration-flip) * 0.6) calc(var(--duration-flip) * 0.45) var(--ease-bouncy) both;
+
+    &[data-turns-away] {
+      animation: story-turn-away calc(var(--duration-flip) * 0.45) ease-in both;
+    }
+  }
+
+  .story-calendar {
+    animation: story-pin var(--duration-rise) var(--torn-delay) var(--ease-snappy) backwards;
+  }
+
+  .story-schedule li[aria-current] > .story-schedule-bar::after {
+    animation: story-fill var(--duration-flip) var(--ease-smooth) backwards;
+  }
+
+  [data-screen='faceDown'] .story-schedule li[aria-current] > .story-schedule-bar::after {
+    animation-delay: var(--duration-flip);
+  }
+
+  .story-turning-ace {
+    animation: story-turn-in var(--duration-spring) var(--duration-spring) var(--ease-bouncy) backwards;
+  }
+
+  .story-changing-title {
+    animation: story-appear var(--duration-fade) ease-out;
+  }
+
+  .story-royals {
+    --lights-up: var(--duration-spring);
+  }
+
+  .story-royal-pair > .story-card {
+    animation: story-come-out var(--duration-flip) var(--lights-up) ease-out backwards;
+
+    &:last-child {
+      --lights-up: var(--duration-flip);
+    }
+
+    .ace-card-light {
+      animation: story-cross var(--duration-sweep) calc(var(--lights-up) + var(--duration-flip)) ease-in-out;
+    }
+
+    .royal-rim-colors::after {
+      animation: story-light-up var(--duration-sweep) calc(var(--lights-up) + var(--duration-flip)) ease-in-out;
+    }
+  }
+
+  .story-cast .story-ring {
+    animation-delay: var(--duration-sweep);
+    animation-fill-mode: none;
+  }
+
+  .story-joker > svg {
+    animation: story-turn-in var(--duration-spring) var(--duration-spring) var(--ease-bouncy) backwards;
+  }
+
+  .story-scout {
+    transition: scale var(--duration-press) ease-out;
+
+    &:active {
+      scale: 0.95;
+    }
+
+    .scout-face {
+      animation: story-pop-up var(--duration-rise) var(--duration-flip) var(--ease-bouncy) backwards;
+    }
+  }
+
+  .story-love {
+    --after: calc(var(--order) * 0.5 * var(--duration-press));
+    animation: story-love var(--duration-sweep) var(--after) ease-out both;
+
+    /* Scout greets the visitor once, after coming up. */
+    .story-scout:not([data-petted]) > & {
+      animation-delay: calc(var(--duration-flip) + var(--duration-rise) + var(--after));
+    }
+  }
+
+  .story-cast > li {
+    animation: story-lift var(--duration-rise) var(--ease-bouncy) backwards;
+
+    &:last-child {
+      animation-delay: var(--duration-press);
+    }
+  }
+
+  .story-paces > div::after {
+    /* The longer the wait, the longer its bar takes. */
+    animation: story-grow calc(var(--duration-sweep) * (0.5 + var(--order) * 0.5))
+      calc(2 * var(--duration-flip) + var(--order) * var(--duration-fade)) var(--ease-smooth) backwards;
+  }
+
+  .story-torn-leaf {
+    animation: story-tear var(--duration-leaf-tears) calc(var(--order) * var(--duration-between-leaves)) ease-in both;
+  }
+
+  .story-won {
+    animation: story-win var(--duration-flip) var(--ease-bouncy);
+
+    .ace-card-light {
+      animation: story-sweep var(--duration-sweep) var(--duration-leave) ease-out backwards;
+    }
+  }
+
+  .story-flying-heart {
+    animation: story-burst var(--duration-burst) calc(var(--fly-order) * 0.4 * var(--duration-press)) ease-out both;
+  }
+
+  .story-rays {
+    animation: story-rays var(--duration-rays) ease-out both;
+  }
+
+  .story-ring {
+    animation: story-ring var(--duration-flip) ease-out both;
+  }
+
+  .story-collection[data-joined] > .story-slider {
+    animation: story-appear var(--duration-leave) var(--duration-spring) ease-out backwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-say,
+  .story-stage > * {
+    animation: story-appear var(--duration-leave) ease-out !important;
+  }
+
+  .story-won > .ace-card,
+  .story-burst:not([data-waiting]) > .story-rays {
+    animation: story-appear var(--duration-leave) ease-out;
+  }
+
+  [data-petted] > .story-love {
+    transform: translate(var(--fly-x), var(--fly-y));
+    animation: story-fade-away var(--duration-sweep) ease-out both !important;
+  }
+}
+
+@keyframes story-fade-away {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes story-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes story-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes story-dealt {
+  from {
+    opacity: 0;
+    transform: translate(0, 9rem) rotate(0) scale(0.8);
+  }
+
+  40% {
+    opacity: 1;
+  }
+}
+
+@keyframes story-lift {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.94);
+  }
+}
+
+@keyframes story-turn-away {
+  from {
+    opacity: 1;
+  }
+
+  99% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+@keyframes story-turn-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes story-pin {
+  from {
+    transform: translate(-7rem, 5.5rem) scale(1.9) rotate(-8deg);
+  }
+}
+
+@keyframes story-tear {
+  from,
+  60% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(3.5rem, -5rem) rotate(var(--tilt));
+  }
+}
+
+@keyframes story-fill {
+  from {
+    transform: translateX(-101%);
+  }
+}
+
+@keyframes story-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes story-come-out {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes story-cross {
+  from {
+    opacity: 0.55;
+    transform: translateX(-70%);
+  }
+
+  to {
+    opacity: 0.55;
+    transform: translateX(70%);
+  }
+}
+
+@keyframes story-light-up {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes story-pop-up {
+  from {
+    transform: translateY(62%);
+  }
+}
+
+@keyframes story-love {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+
+  25% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(var(--fly-x), var(--fly-y)) rotate(20deg);
+  }
+}
+
+@keyframes story-win {
+  35% {
+    transform: scale(1.12) translateY(-10px);
+  }
+}
+
+@keyframes story-stamp {
+  from {
+    opacity: 0;
+    transform: translateY(-1rem) rotate(-14deg) scale(1.8);
+  }
+}
+
+@keyframes story-sweep {
+  from {
+    transform: translateX(-70%);
+  }
+}
+
+@keyframes story-burst {
+  from {
+    opacity: 0;
+  }
+
+  12%,
+  65% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(var(--fly-x), var(--fly-y)) rotate(var(--fly-turn));
+  }
+}
+
+@keyframes story-rays {
+  from {
+    opacity: 0;
+    transform: scale(0.3) rotate(-24deg);
+  }
+
+  35% {
+    opacity: 1;
+  }
+}
+
+@keyframes story-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(0.5);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}

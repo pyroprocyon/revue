@@ -2,14 +2,14 @@ import './help-directory.css';
 import { pageTitle } from '../../shared/ui/LayoutParts';
 import { useCallback, useRef, type Ref } from 'react';
 import { Link, useLocation } from 'react-router';
-import { TODAY_PATH, HOME_PATH, PRIVACY_PATH, TERMS_PATH } from '../../shared/navigation/paths';
+import { TODAY_PATH, HOME_PATH, HOW_IT_WORKS_PATH, PRIVACY_PATH, TERMS_PATH } from '../../shared/navigation/paths';
 import { OPENED_FROM_HELP, routeState } from '../../shared/navigation/routeState';
 import { usePublicSession } from '../../shared/navigation/publicSession';
 import { BackButton, HomeLink } from '../../shared/ui/HeaderLinks';
 import { PageLayout } from '../../shared/ui/PageLayout';
 import { SupportLink } from '../../shared/ui/SupportLink';
 import { WorkspaceLayout } from '../../shared/ui/WorkspaceLayout';
-import { ArrowUpRight, ChevronRight, FileText, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, FileText, Mail, ShieldCheck, Sparkles } from 'lucide-react';
 import { PinnedFill } from '../../shared/ui/PinnedFill';
 
 const helpLink = 'help-directory-row pressable';
@@ -77,6 +77,11 @@ function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sec
       </div>
       <nav aria-label="Help and policies" className={`@container/help mt-4 ${signedIn ? 'sm:mt-0' : ''}`}>
         <div className="help-directory-links rounded-card pearl-card p-2">
+          <Link to={HOW_IT_WORKS_PATH} className={helpLink}>
+            <Sparkles aria-hidden="true" className={helpIcon} />
+            <span className="flex-1">How it works</span>
+            <ChevronRight aria-hidden="true" className={linkArrow} />
+          </Link>
           <SupportLink className={helpLink}>
             <Mail aria-hidden="true" className={helpIcon} />
             <span className="flex-1">Contact support</span>

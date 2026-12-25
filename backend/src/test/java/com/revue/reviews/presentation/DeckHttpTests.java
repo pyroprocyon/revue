@@ -1841,7 +1841,7 @@ class DeckHttpTests {
     }
 
     @Test
-    void clearingExpiredDeletionsKeepsAceMilestonesAndStudyDays() throws Exception {
+    void clearingExpiredDeletionsKeepsTheAceAndStudyDays() throws Exception {
         var owner = new Browser();
         var deck = owner.createDeck("Aces");
         final var ace = owner.addRatedCard(deck, "Known for a long time");
@@ -1854,7 +1854,7 @@ class DeckHttpTests {
         fillCardText(deck, DeckService.MAX_TEXT_BYTES_PER_LEARNER - 10);
         assertThat(owner.send(post(deck + "/cards"), card("Exact", "Limit")).getResponse().getStatus()).isEqualTo(201);
         assertThat(rowsFor("review_logs", ace)).isZero();
-        assertThat(jdbc.queryForList("select aces from ace_milestones where user_id = ?", Integer.class, owner.id))
+        assertThat(jdbc.queryForList("select aces from kept_card_counts where user_id = ?", Integer.class, owner.id))
             .containsExactly(1);
         var deckSummary = get("/api/v1/cards/due").param("topic", "deck-" + deck.substring(deck.lastIndexOf('/') + 1))
             .param("summaryOnly", "true");

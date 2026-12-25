@@ -6,13 +6,10 @@ type Cut = 'smooth' | 'faceted' | 'rimmed';
 
 const cuts: Record<AceFinish, Cut> = {
   'deep-indigo': 'smooth',
-  'bright-indigo': 'smooth',
+  sapphire: 'smooth',
   emerald: 'faceted',
   ruby: 'faceted',
   diamond: 'faceted',
-  'onyx-violet': 'rimmed',
-  'onyx-cyan': 'rimmed',
-  'onyx-pink': 'rimmed',
   spectrum: 'rimmed',
 };
 
@@ -21,12 +18,6 @@ const FRONT = { centerX: 15.5251, degrees: -45, dimming: 0, rimOpacity: 1, sheen
 type Place = typeof BACK;
 
 const rimColors = [
-  [0, 'var(--ace-rim-1)'],
-  [0.4, 'var(--ace-rim-2)'],
-  [0.7, 'var(--ace-rim-3)'],
-  [1, 'var(--ace-rim-4)'],
-] as const;
-const spectrumColors = [
   [0, 'var(--ace-spectrum-cyan)'],
   [0.3, 'var(--ace-spectrum-violet)'],
   [0.52, 'var(--ace-spectrum-pink)'],
@@ -35,8 +26,7 @@ const spectrumColors = [
 ] as const;
 
 const BEZEL_WIDTH = 0.55;
-const RIM_WIDTH = 0.5;
-const SPECTRUM_RIM_WIDTH = 0.75;
+const RIM_WIDTH = 0.75;
 const FACET_LIT_BY_THE_RIM = 0.6;
 
 export function GemHeart({ finish }: Readonly<{ finish: AceFinish }>) {
@@ -51,15 +41,14 @@ export function GemHeart({ finish }: Readonly<{ finish: AceFinish }>) {
 function Stone({ finish, place }: Readonly<{ finish: AceFinish; place: Place }>) {
   const id = useId();
   const cut = cuts[finish];
+  const rimmed = cut === 'rimmed';
   const { centerX, degrees, rimOpacity, sheenOpacity } = place;
-  const everyColor = finish === 'spectrum';
-  const rimWidth = everyColor ? SPECTRUM_RIM_WIDTH : RIM_WIDTH;
   return (
     <g transform={`translate(${centerX} 17.9185) rotate(${degrees})`}>
       <StoneShape grownBy={BEZEL_WIDTH} fill="var(--gem-bezel)" />
-      {cut === 'rimmed' && (
+      {rimmed && (
         <>
-          <RimGradient id={`${id}-rim`} colors={everyColor ? spectrumColors : rimColors} place={place} />
+          <RimGradient id={`${id}-rim`} place={place} />
           <StoneShape grownBy={0} fill={`url(#${id}-rim)`} opacity={rimOpacity} />
         </>
       )}
@@ -68,11 +57,11 @@ function Stone({ finish, place }: Readonly<{ finish: AceFinish; place: Place }>)
       ) : (
         <>
           <clipPath id={`${id}-edge`}>
-            <StoneShape grownBy={cut === 'rimmed' ? -rimWidth : 0} />
+            <StoneShape grownBy={rimmed ? -RIM_WIDTH : 0} />
           </clipPath>
           <g clipPath={`url(#${id}-edge)`}>
-            <CutStone id={id} rimmed={cut === 'rimmed'} place={place} />
-            {everyColor && <polygon points={TABLE_POINTS} fill={`url(#${id}-rim)`} opacity={sheenOpacity} />}
+            <CutStone id={id} rimmed={rimmed} place={place} />
+            {rimmed && <polygon points={TABLE_POINTS} fill={`url(#${id}-rim)`} opacity={sheenOpacity} />}
           </g>
         </>
       )}
@@ -123,15 +112,11 @@ function CutStone({ id, rimmed, place: { degrees, dimming, inFront } }: StonePro
   );
 }
 
-function RimGradient({
-  id,
-  colors,
-  place: { inFront },
-}: StoneProps & Readonly<{ colors: readonly (readonly [offset: number, color: string])[] }>) {
+function RimGradient({ id, place: { inFront } }: StoneProps) {
   const left = inFront ? 6 : -9;
   return (
     <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={left} y1="-11" x2={-left} y2="11">
-      {colors.map(([offset, color]) => (
+      {rimColors.map(([offset, color]) => (
         <stop key={offset} offset={offset} stopColor={color} />
       ))}
     </linearGradient>

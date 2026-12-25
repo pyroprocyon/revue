@@ -1,0 +1,89 @@
+/* The colors of How it works, kept out of theme.css so that only this page downloads them. The cards' own colors are in ace-finishes.css. */
+.story {
+  --story-slider: linear-gradient(
+    90deg,
+    #4a54c8,
+    #2f9bf2,
+    #12a377,
+    #e0306e,
+    #b7d3ff,
+    #ff8ad1
+  );
+  --story-thumb: #fff;
+  --story-shadow: #00000080;
+  --story-caught: #ff7676;
+  --love-1: #ff7676;
+  --love-2: #5a48ff;
+  --love-3: #b18cff;
+  --story-pace-track: #ffffff1f;
+  --story-pace: linear-gradient(90deg, #8f8bff, #d9d2ff);
+}
+.story-royal-pair {
+  --story-royal-face:
+    radial-gradient(75% 52% at 50% 46%, #4a45a8a0, transparent),
+    linear-gradient(160deg, #25223f, #0d0c1a 60%, #030207);
+  --story-royal-edge: #ffffff26;
+  --story-royal-shadow: 0 0 2.4rem #6a63ff40, 0 0.6rem 1.4rem #000a;
+
+  [data-finish='queen'] {
+    --story-royal-veil: #3d3980bf;
+  }
+
+  [data-finish='king'] {
+    --story-royal-veil: #4f4a9080;
+  }
+}
+.story-burst {
+  --burst-1: #8d98ff;
+  --burst-2: #c9b8ff;
+  --burst-3: #ff8a93;
+  --burst-4: #fff;
+  --burst-5: #8d98ff;
+  --story-ray: #aab2ff55;
+  --story-ring: #c9ceff;
+}
+.story-burst[data-every-color] {
+  --burst-1: #7ff0ff;
+  --burst-2: #b18cff;
+  --burst-3: #ff8ad1;
+  --burst-4: #ffd27a;
+  --burst-5: #7dffcf;
+}
+.story-glow {
+  --glow: #6f7dff;
+}
+.story-glow[data-glow='sapphire'] {
+  --glow: #3fa2f5;
+}
+.story-glow[data-glow='emerald'] {
+  --glow: #1fc48f;
+}
+.story-glow[data-glow='ruby'] {
+  --glow: #ff4f86;
+}
+.story-glow[data-glow='diamond'] {
+  --glow: #a9ccff;
+}
+.story-glow[data-glow='spectrum'] {
+  --glow: #b18cff;
+}
+/* The two page backgrounds again, because the veil needs the next theme's before the page changes. */
+.story-veil {
+  --veil: linear-gradient(180deg, #fff 14%, #f1eeff 48%, #e4e0ff);
+  --veil-plain: #fff;
+}
+.story-veil[data-covers='dark'] {
+  --veil: #141416;
+  --veil-plain: #141416;
+}
+.scout-face {
+  --scout-fur: #7c80ad;
+  --scout-fold: #5d6090;
+  --scout-ear: #ffb3c6;
+  --scout-ear-deep: #f08fae;
+  --scout-collar: #6c6ef7;
+  --scout-tag-coral: #ff6b7d;
+  --scout-tag-indigo: #5a48ff;
+  --scout-mouth: #6b2350;
+  --scout-tongue: #ff8496;
+}

@@ -3,7 +3,6 @@ package com.revue.reviews.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
@@ -14,19 +13,28 @@ class AceMilestonesTests {
 
     @Test
     void datesEachMilestoneByTheDayTheTotalReachedIt() {
-        var reached = AceMilestones.reached(new TreeMap<>(Map.of(FIRST, 9, LATER, 1, LATER.plusDays(1), 14)));
+        var reached = AceMilestones.reached(new TreeMap<>(Map.of(FIRST, 24, LATER, 1, LATER.plusDays(1), 74)));
 
-        assertThat(reached).containsExactly(Map.entry(1, FIRST), Map.entry(10, LATER));
+        assertThat(reached).containsExactly(Map.entry(1, FIRST), Map.entry(25, LATER));
     }
 
     @Test
-    void oneDayCanPassSeveralMilestonesAndEveryThousandCounts() {
-        var reached = AceMilestones.reached(new TreeMap<>(Map.of(FIRST, 999, LATER, 2001)));
+    void oneDayCanPassSeveralMilestones() {
+        var reached = AceMilestones.reached(new TreeMap<>(Map.of(FIRST, 999, LATER, 4001)));
 
-        assertThat(reached.headMap(1000).keySet()).containsExactlyElementsOf(List.of(1, 10, 25, 50, 100, 250, 500));
+        assertThat(reached.headMap(1000).keySet()).containsExactly(1, 25, 100, 500);
         assertThat(reached.headMap(1000).values()).containsOnly(FIRST);
-        assertThat(reached.tailMap(1000))
-            .containsExactly(Map.entry(1000, LATER), Map.entry(2000, LATER), Map.entry(3000, LATER));
+        assertThat(reached.tailMap(1000)).containsExactly(
+            Map.entry(1000, LATER),
+            Map.entry(2500, LATER),
+            Map.entry(4000, LATER),
+            Map.entry(5000, LATER));
+    }
+
+    @Test
+    void everyTwentyFiveHundredIsMilestoneAfterTheKing() {
+        assertThat(AceMilestones.upTo(12_499)).endsWith(5000, 7500, 10_000);
+        assertThat(AceMilestones.upTo(0)).isEmpty();
     }
 
     @Test

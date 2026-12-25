@@ -902,11 +902,11 @@ test('the Wins page fits every screen, keeps its title in place, and its shelf f
     route.fulfill({
       json: {
         today: '2026-11-30',
-        count: 5021,
-        cardsStarted: 5180,
+        count: 3921,
+        cardsStarted: 4080,
         daysStudied: 1096,
         firstAceExpected: false,
-        milestones: [1, 10, 25, 50, 100, 250, 500, 1000, 2000, 3000, 4000, 5000].map((aces) => ({
+        milestones: [1, 25, 100, 500, 1000, 2500].map((aces) => ({
           aces,
           reachedOn: '2025-11-30',
         })),
@@ -927,7 +927,7 @@ test('the Wins page fits every screen, keeps its title in place, and its shelf f
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/wins');
   const shelf = page.getByRole('region', { name: 'Milestones' });
-  const nameplate = shelf.getByText('5,021 and counting');
+  const nameplate = shelf.getByText('3,921 and counting');
   const front = shelf.locator('.ace-card:not([data-behind])');
   const joker = page.getByRole('heading', { name: 'One of 2,140 Jokers caught' });
   const inPlace = [
@@ -963,42 +963,43 @@ test('the Wins page fits every screen, keeps its title in place, and its shelf f
   await page.setViewportSize({ width: 390, height: 763 });
   const earlier = shelf.getByRole('button', { name: 'Earlier milestone' });
   const later = shelf.getByRole('button', { name: 'Later milestone' });
-  await expect(front).toContainText('5,000');
+  await expect(front).toContainText('2,500');
   await earlier.click();
-  await expect(front).toContainText('4,000');
+  await expect(front).toContainText('1,000');
   await earlier.press('Home');
   await expect(earlier).toHaveAttribute('aria-disabled', 'true');
   await expect(front.locator('b')).toHaveText('1');
   await later.press('End');
-  await expect(front).toContainText('5,000');
-  await shelf.locator('.ace-card', { hasText: '3k' }).click({ position: { x: 12, y: 40 } });
-  await expect(front).toContainText('3,000');
+  await expect(front).toContainText('3,921');
+  await expect(shelf.locator('.ace-plank')).toHaveText('The Queen of Hearts');
+  await shelf.locator('.ace-card', { hasText: '1k' }).click({ position: { x: 12, y: 40 } });
+  await expect(front).toContainText('1,000');
   await later.press('End');
-  await expect(front).toContainText('5,000');
+  await expect(front).toContainText('3,921');
   const hand = (await shelf.locator('.ace-hand').boundingBox())!;
   await page.mouse.move(hand.x + hand.width / 2, hand.y + hand.height / 2);
   await page.mouse.down();
   await page.mouse.move(hand.x + hand.width / 2 + 120, hand.y + hand.height / 2, { steps: 6 });
   await page.mouse.up();
-  await expect(front).not.toContainText('5,000');
+  await expect(front).not.toContainText('3,921');
   await expect(front).toHaveCount(1);
   await later.press('End');
-  await expect(front).toContainText('5,000');
-  const newest = (await front.boundingBox())!;
-  await page.mouse.click(newest.x - 20, hand.y + hand.height - 5);
-  await expect(front, 'a tap on the foot of a card brings it to the front').toContainText('4,000');
+  await expect(front).toContainText('3,921');
+  const queen = (await front.boundingBox())!;
+  await page.mouse.click(queen.x - 20, hand.y + hand.height - 5);
+  await expect(front, 'a tap on the foot of a card brings it to the front').toContainText('2,500');
 
   await earlier.press('Home');
-  for (let card = 0; card < 5; card++) await later.click();
-  await expect(front).toContainText('250');
+  for (let card = 0; card < 3; card++) await later.click();
+  await expect(front).toContainText('500');
   const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
   await expect.poll(pageWidth, 'cards waiting past the edge must not widen the page').toBe(390);
   await later.press('End');
-  await expect(front).toContainText('5,000');
+  await expect(front).toContainText('3,921');
   await page.mouse.move(hand.x + hand.width - 40, hand.y + hand.height / 2);
   await page.mouse.down();
   await page.mouse.move(hand.x - 160, hand.y + hand.height / 2, { steps: 8 });
-  await expect(front, 'the last card keeps its words when pulled too far').toContainText('5,000');
+  await expect(front, 'the last card keeps its words when pulled too far').toContainText('3,921');
   await page.mouse.up();
   await page.mouse.move(hand.x + hand.width / 2, hand.y + hand.height / 2);
   await expect(later).toHaveAttribute('aria-disabled', 'true');
@@ -1037,7 +1038,7 @@ test('the Wins page fits every screen, keeps its title in place, and its shelf f
     return atOnce === shown();
   });
   expect(jumped, 'jumps to the next card with reduced motion').toBe(true);
-  await expect(front.locator('b')).toHaveText('10');
+  await expect(front.locator('b')).toHaveText('25');
 
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
@@ -1117,6 +1118,61 @@ test('before the first Ace, the Wins page keeps its words and its way to Today a
   expect(cardHeight, 'a tall tablet has room for a large card').toBeGreaterThan(340);
 });
 
+test('the words of the Queen and the King stay on their cards, dimmed and in color', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'aces_learner' } }));
+  let count = 0;
+  await page.route('**/api/v1/me/aces', (route) =>
+    route.fulfill({
+      json: {
+        today: '2026-11-30',
+        count,
+        cardsStarted: 12_000,
+        daysStudied: 1096,
+        firstAceExpected: false,
+        milestones: [2500, 4000, 5000]
+          .filter((aces) => aces <= count)
+          .map((aces) => ({ aces, reachedOn: '2026-11-30' })),
+        jokersCaught: 0,
+        bestJoker: null,
+        longestMemory: null,
+      },
+    }),
+  );
+  const front = page.locator('.ace-card:not([data-behind])');
+  const room = () =>
+    front.evaluate((card) => {
+      const words = [...card.querySelectorAll('.royal-count, .royal-words')].map((line) => {
+        const text = document.createRange();
+        text.selectNodeContents(line);
+        return text.getBoundingClientRect();
+      });
+      const { left, right } = card.getBoundingClientRect();
+      return Math.min(...words.flatMap((line) => [line.left - left, right - line.right]));
+    });
+  for (const [aces, name, words] of [
+    [3999, 'The Queen of Hearts', 'of 4,000 Aces'],
+    [4000, 'The Queen of Hearts', '4,000'],
+    [4999, 'The King of Aces', 'of 5,000 Aces'],
+    [5000, 'The King of Aces', '5,000'],
+  ] as const) {
+    count = aces;
+    await page.goto('/wins');
+    if (words.startsWith('of')) await page.getByRole('button', { name: 'Later milestone' }).press('End');
+    await expect(front).toContainText(words);
+    await expect(page.locator('.ace-plank')).toHaveText(name);
+    for (const [width, height] of [
+      [320, 568],
+      [390, 763],
+      [844, 390],
+      [1280, 720],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(room, `${words} on ${width} x ${height}`).toBeGreaterThanOrEqual(6);
+    }
+  }
+});
+
 test('a very long number stays on its card, and a second failed try keeps the focus on Try again', async ({ page }) => {
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'aces_learner' } }));
@@ -1128,11 +1184,11 @@ test('a very long number stays on its card, and a second failed try keeps the fo
       ? route.fulfill({
           json: {
             today: '2026-11-30',
-            count: 57_021,
+            count: 57_521,
             cardsStarted: 58_000,
             daysStudied: 1096,
             firstAceExpected: false,
-            milestones: [{ aces: 57_000, reachedOn: '2026-11-30' }],
+            milestones: [4000, 5000, 57_500].map((aces) => ({ aces, reachedOn: '2026-11-30' })),
             jokersCaught: 0,
             bestJoker: null,
             longestMemory: null,
@@ -1148,8 +1204,9 @@ test('a very long number stays on its card, and a second failed try keeps the fo
   await expect(tryAgain).toBeFocused();
   answers = true;
   await tryAgain.press('Enter');
-  const number = page.locator('.ace-card-front b');
-  await expect(number).toHaveText('57,000');
+  const front = page.locator('.ace-card:not([data-behind])');
+  const number = front.locator('.ace-card-front b');
+  await expect(number).toHaveText('57,500');
   for (const [width, height] of [
     [320, 568],
     [390, 763],
@@ -1165,6 +1222,53 @@ test('a very long number stays on its card, and a second failed try keeps the fo
       });
     await expect.poll(room, `${width} x ${height}`).toBeGreaterThanOrEqual(8);
   }
+
+  await page.getByRole('button', { name: 'Later milestone' }).click();
+  await expect(page.locator('.ace-plank')).toHaveText('The Queen of Hearts');
+  await page.setViewportSize({ width: 366, height: 763 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '150%';
+  });
+  const roomBesideHerName = () =>
+    page.locator('.ace-plank').evaluate((plank) => {
+      const name = document.createRange();
+      name.selectNodeContents(plank.querySelector('p')!);
+      const { left, right } = name.getBoundingClientRect();
+      const [earlier, later] = [...plank.querySelectorAll('svg')].map((arrow) => arrow.getBoundingClientRect());
+      return Math.min(left - earlier.right, later.left - right);
+    });
+  await expect.poll(roomBesideHerName, 'large text keeps her name off the arrows').toBeGreaterThan(0);
+});
+
+test('the Queen’s rim turns only while she is in front, and stays still with reduced motion', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'aces_learner' } }));
+  await page.route('**/api/v1/me/aces', (route) =>
+    route.fulfill({
+      json: {
+        today: '2026-11-30',
+        count: 4000,
+        cardsStarted: 4300,
+        daysStudied: 400,
+        firstAceExpected: false,
+        milestones: [2500, 4000].map((aces) => ({ aces, reachedOn: '2026-11-30' })),
+        jokersCaught: 0,
+        bestJoker: null,
+        longestMemory: null,
+      },
+    }),
+  );
+  const turning = () =>
+    page
+      .locator('[data-finish="queen"] .royal-rim-colors')
+      .evaluate((colors) => colors.getAnimations().map((animation) => animation.playState));
+  await page.goto('/wins');
+  await expect(page.locator('.ace-plank')).toHaveText('The Queen of Hearts');
+  await expect.poll(turning).toEqual(['running']);
+  await page.getByRole('button', { name: 'Earlier milestone' }).click();
+  await expect.poll(turning).toEqual(['paused']);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(turning).toEqual([]);
 });
 
 test('Today puts the path above the review card, and the review card fills the row when nothing sits beside it', async ({
