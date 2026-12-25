@@ -9,7 +9,12 @@ const DAY_LIMIT_END =
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 
-async function refuseOnce(page: Page, path: string, limit: 'network-busy' | 'network-day-limit') {
+async function refuseOnce(
+  page: Page,
+  path: string,
+  limit: 'network-busy' | 'network-day-limit',
+  passwordResetHelps?: boolean,
+) {
   const seconds = limit === 'network-busy' ? EIGHT_MINUTES : EIGHTEEN_HOURS;
   await page.route(
     `**${path}`,
@@ -18,7 +23,7 @@ async function refuseOnce(page: Page, path: string, limit: 'network-busy' | 'net
         status: 429,
         headers: { 'Retry-After': String(seconds) },
         contentType: 'application/problem+json',
-        json: { type: `/problems/${limit}` },
+        json: { type: `/problems/${limit}`, passwordResetHelps },
       }),
     { times: 1 },
   );
@@ -56,9 +61,9 @@ test('a learner on a busy network signs up, signs in and asks for a code from an
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await refuseOnce(page, '/api/v1/auth/login', 'network-busy');
   await press(page, 'Sign in');
-  await expectRefusal(page, /^Too many wrong tries from your network\. Wait 8\sminutes/, 'Try again');
+  await expectRefusal(page, /^Too many wrong tries from your network\. Wait 8\sminutes.*still here\.$/, 'Try again');
   await expect(page.getByRole('alert')).toMatchAriaSnapshot(
-    '- alert: Too many wrong tries from your network. Wait a few minutes, or try another connection, such as mobile data or Wi-Fi. Your entries are still here.',
+    '- alert: Too many wrong tries from your network. Wait a few minutes. Your entries are still here.',
   );
   await press(page, 'Try again');
   await expect(page).toHaveURL('/today');
@@ -83,16 +88,27 @@ test('large text leaves a refused new code and its reason in view', async ({ pag
   await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
 });
 
-test('a long refusal leaves Try again in view on a phone held sideways', async ({ page }) => {
-  await page.setViewportSize({ width: 667, height: 375 });
-  await page.goto('/sign-in');
-  await page.getByLabel('Username or email', { exact: true }).fill('sideways');
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await refuseOnce(page, '/api/v1/auth/login', 'network-busy');
-  await press(page, 'Sign in');
-  await expect(page.getByRole('alert')).toBeFocused();
-  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toBeInViewport({ ratio: 1 });
-});
+for (const { screen, viewport, textSize } of [
+  { screen: 'the smallest phone', viewport: { width: 320, height: 568 }, textSize: '100%' },
+  { screen: 'the smallest phone with large text', viewport: { width: 320, height: 568 }, textSize: '150%' },
+  { screen: 'a phone held sideways', viewport: { width: 667, height: 375 }, textSize: '100%' },
+]) {
+  test(`a refusal for wrong passwords leaves both actions in view on ${screen}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/sign-in');
+    await page.addStyleTag({ content: `html { font-size: ${textSize} !important }` });
+    await page.getByLabel('Username or email', { exact: true }).fill('ana_reyes');
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await refuseOnce(page, '/api/v1/auth/login', 'network-busy', true);
+    await press(page, 'Sign in');
+
+    await expect(page.getByRole('alert')).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Try again', exact: true })).toBeInViewport({ ratio: 1 });
+    // Large text gives the link a fractional height, and the page scrolls by whole pixels.
+    await expect(page.getByRole('link', { name: 'Reset password', exact: true })).toBeInViewport({ ratio: 0.99 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+  });
+}
 
 test('a learner on a busy network resets the password from another connection', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });

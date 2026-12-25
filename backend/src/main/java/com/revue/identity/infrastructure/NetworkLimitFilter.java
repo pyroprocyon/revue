@@ -1,6 +1,8 @@
 package com.revue.identity.infrastructure;
 
+import com.revue.identity.domain.AccountName;
 import com.revue.identity.infrastructure.ClientNetwork.Network;
+import com.revue.identity.infrastructure.NetworkAttempts.CountedTries;
 import com.revue.identity.infrastructure.NetworkAttempts.Window;
 import com.revue.identity.infrastructure.NetworkLimitSettings.Mode;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -13,6 +15,7 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -39,6 +42,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Order(Ordered.HIGHEST_PRECEDENCE + 3)
 @EnableConfigurationProperties(NetworkLimitSettings.class)
 class NetworkLimitFilter extends OncePerRequestFilter {
+    static final String NETWORK = NetworkLimitFilter.class.getName() + ".network";
+
     private static final Logger LOG = LoggerFactory.getLogger(NetworkLimitFilter.class);
 
     private final NetworkLimitSettings settings;
@@ -77,9 +82,10 @@ class NetworkLimitFilter extends OncePerRequestFilter {
             return;
         }
         Network network = identified.get();
+        request.setAttribute(NETWORK, network);
         request.setAttribute(AccountOperationLogFilter.NETWORK_ID, network.id());
-        List<NetworkLimit> limits = NetworkLimit.on(request);
-        Optional<Window> used = lastEndingUsedWindow(network, limits);
+        List<CountedTries> counted = countedTriesOf(request, network);
+        Optional<Window> used = lastEndingUsedWindow(counted);
         used.ifPresent(this::countRefusal);
         if (used.isPresent() && settings.mode() == Mode.ENFORCE) {
             refuse(request, response, used.get());
@@ -90,13 +96,35 @@ class NetworkLimitFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             status = response.getStatus();
         } finally {
-            countAnswer(network, limits, status);
+            countAnswer(counted, status);
         }
     }
 
-    private Optional<Window> lastEndingUsedWindow(Network network, List<NetworkLimit> limits) {
-        return limits.stream()
-            .map(limit -> attempts.currentWindow(network, limit))
+    private List<CountedTries> countedTriesOf(HttpServletRequest request, Network network) {
+        List<CountedTries> counted = new ArrayList<>();
+        for (NetworkLimit limit : NetworkLimit.on(request)) {
+            if (limit.countsEachNameApart()) {
+                typedName(request).map(name -> new CountedTries(network, limit, networks.nameHash(network, name)))
+                    .ifPresent(counted::add);
+            } else {
+                counted.add(new CountedTries(network, limit, null));
+            }
+        }
+        return counted;
+    }
+
+    private static Optional<String> typedName(HttpServletRequest request) {
+        String[] names = request.getParameterValues("username");
+        if (names == null) {
+            // Spring's @RequestParam also accepts this spelling, so sign-in would read a name that nobody counts.
+            names = request.getParameterValues("username[]");
+        }
+        return names == null || names.length != 1 ? Optional.empty() : AccountName.typed(names[0]).value();
+    }
+
+    private Optional<Window> lastEndingUsedWindow(List<CountedTries> counted) {
+        return counted.stream()
+            .map(attempts::currentWindow)
             .filter(window -> attempts.counted(window) >= most(window.limit()))
             .max(Comparator.comparing(Window::end));
     }
@@ -105,11 +133,11 @@ class NetworkLimitFilter extends OncePerRequestFilter {
         return limit.most() * settings.scale();
     }
 
-    private void countAnswer(Network network, List<NetworkLimit> limits, int status) {
-        for (NetworkLimit limit : limits) {
-            if (limit.counts(status)) {
-                Window window = attempts.currentWindow(network, limit);
-                if (attempts.count(window) == most(limit)) {
+    private void countAnswer(List<CountedTries> counted, int status) {
+        for (CountedTries tries : counted) {
+            if (tries.limit().counts(status)) {
+                Window window = attempts.currentWindow(tries);
+                if (attempts.count(window) == most(tries.limit())) {
                     logLimitReached(window);
                 }
             }
@@ -126,11 +154,13 @@ class NetworkLimitFilter extends OncePerRequestFilter {
 
     private void refuse(HttpServletRequest request, HttpServletResponse response, Window window) throws IOException {
         request.setAttribute(AccountOperationLogFilter.DENIAL_REASON, window.limit().logName());
-        var problem = ProblemDetail.forStatusAndDetail(
-            HttpStatus.TOO_MANY_REQUESTS,
-            "Too many tries from your network. Wait, or try another connection.");
+        var problem = ProblemDetail
+            .forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, "Too many tries. Wait, then try again.");
         problem
             .setType(URI.create(window.limit().lastsAday() ? "/problems/network-day-limit" : "/problems/network-busy"));
+        if (window.limit().countsEachNameApart()) {
+            problem.setProperty("passwordResetHelps", true);
+        }
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(secondsUntil(window.end())));
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
@@ -151,7 +181,7 @@ class NetworkLimitFilter extends OncePerRequestFilter {
         try {
             LOG.atWarn()
                 .addKeyValue("event.name", "auth.network_limit_reached")
-                .addKeyValue(AccountOperationLogFilter.NETWORK_ID_FIELD, window.network().id())
+                .addKeyValue(AccountOperationLogFilter.NETWORK_ID_FIELD, window.tries().network().id())
                 .addKeyValue("limit.name", window.limit().logName())
                 .addKeyValue("limit.most", most(window.limit()))
                 .addKeyValue("limit.window_end", window.end().toString())

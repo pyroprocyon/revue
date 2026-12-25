@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -26,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 class NetworkLimitFilterTests {
     private static final String HEADER = "CF-Connecting-IP";
     private static final String CLASSROOM = "203.0.113.7";
+    private static final String MOBILE_DATA = "198.51.100.23";
     private static final String LOGIN = "/api/v1/auth/login";
     private static final String REGISTER = "/api/v1/auth/register";
     private static final String LIMIT_REACHED = "A network reached a limit";
@@ -62,7 +64,8 @@ class NetworkLimitFilterTests {
         var refused = send(CLASSROOM, path, countedStatus);
         assertThat(refused.getStatus()).isEqualTo(429);
         assertThat(refused.getHeader("Retry-After")).isEqualTo(Long.toString(secondsLeft));
-        assertThat(refused.getContentAsString()).contains("\"/problems/" + problem + "\"");
+        assertThat(refused.getContentAsString()).contains("\"/problems/" + problem + "\"")
+            .doesNotContain("passwordResetHelps");
         assertThat(refusals(limit, "enforce")).isEqualTo(1);
 
         clock.advance(Duration.ofSeconds(secondsLeft).minusMillis(1));
@@ -107,6 +110,73 @@ class NetworkLimitFilterTests {
         assertThat(send("2001:db8:1:2:ffff::1", LOGIN, 401).getStatus()).isEqualTo(429);
         assertThat(send("2001:db8:1:3::1", LOGIN, 401).getStatus()).isEqualTo(401);
         assertThat(send(CLASSROOM, LOGIN, 401).getStatus()).isEqualTo(401);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ana, ana", "ana, ANA", "ana, ' Ana '", "ana@example.com, ' Ana@Example.com '"})
+    void oneNameIsRefusedAfterFiveWrongTriesHoweverItIsTyped(String name, String typedAgain) throws Exception {
+        for (int request = 1; request <= 5; request++) {
+            assertThat(signIn(CLASSROOM, 401, name).getStatus()).as("try %d", request).isEqualTo(401);
+        }
+
+        var refused = signIn(CLASSROOM, 401, typedAgain);
+        assertThat(refused.getStatus()).isEqualTo(429);
+        assertThat(refused.getHeader("Retry-After")).isEqualTo("600");
+        assertThat(refused.getContentAsString()).contains("/problems/network-busy");
+        assertThat(refusals("network_sign_in_name", "enforce")).isEqualTo(1);
+        assertThat(refusals("network_sign_in", "enforce")).isZero();
+        assertThat(signIn(CLASSROOM, 401, "ben").getStatus()).as("another name here").isEqualTo(401);
+        assertThat(signIn(MOBILE_DATA, 401, name).getStatus()).as("this name elsewhere").isEqualTo(401);
+
+        clock.advance(Duration.ofMinutes(10).minusMillis(1));
+        assertThat(signIn(CLASSROOM, 200, name).getStatus()).isEqualTo(429);
+        clock.advance(Duration.ofMillis(1));
+        assertThat(signIn(CLASSROOM, 200, name).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void nameInTheOtherSpellingThatSpringReadsSharesTheCount() throws Exception {
+        for (int request = 1; request <= 5; request++) {
+            signIn(CLASSROOM, 401, "ana");
+        }
+        var otherSpelling = request(CLASSROOM, LOGIN);
+        otherSpelling.addParameter("username[]", "ana");
+
+        assertThat(send(otherSpelling, 401).getStatus()).isEqualTo(429);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {200, 409, 429, 503})
+    void onlyWrongTriesCountForAname(int status) throws Exception {
+        for (int request = 1; request <= 6; request++) {
+            assertThat(signIn(CLASSROOM, status, "ana").getStatus()).isEqualTo(status);
+        }
+    }
+
+    @Test
+    void signInWithTwoNamesOrTextThatIsNoNameCountsOnlyForTheNetwork() throws Exception {
+        for (int request = 1; request <= 60; request++) {
+            assertThat(signIn(CLASSROOM, 401, "ana", "ben").getStatus()).isEqualTo(401);
+            assertThat(signIn(CLASSROOM, 401, "not a name").getStatus()).isEqualTo(401);
+        }
+
+        assertThat(signIn(CLASSROOM, 401, "ana", "ben").getStatus()).isEqualTo(429);
+        assertThat(refusals("network_sign_in", "enforce")).isEqualTo(1);
+    }
+
+    @Test
+    void refusalOverBothSignInLimitsIsCountedForTheNetwork() throws Exception {
+        for (int request = 1; request <= 115; request++) {
+            signIn(CLASSROOM, 401, "made-up-" + request);
+        }
+        for (int request = 1; request <= 5; request++) {
+            signIn(CLASSROOM, 401, "ana");
+        }
+
+        assertThat(signIn(CLASSROOM, 401, "ana").getStatus()).isEqualTo(429);
+
+        assertThat(refusals("network_sign_in", "enforce")).isEqualTo(1);
+        assertThat(refusals("network_sign_in_name", "enforce")).isZero();
     }
 
     @Test
@@ -203,9 +273,19 @@ class NetworkLimitFilterTests {
     }
 
     private MockHttpServletResponse send(String address, String path, int status) throws Exception {
+        return send(request(address, path), status);
+    }
+
+    private MockHttpServletResponse send(MockHttpServletRequest request, int status) throws Exception {
         var response = new MockHttpServletResponse();
-        filter.doFilter(request(address, path), response, answer(status));
+        filter.doFilter(request, response, answer(status));
         return response;
+    }
+
+    private MockHttpServletResponse signIn(String address, int status, String... names) throws Exception {
+        var request = request(address, LOGIN);
+        request.addParameter("username", names);
+        return send(request, status);
     }
 
     private static FilterChain answer(int status) {

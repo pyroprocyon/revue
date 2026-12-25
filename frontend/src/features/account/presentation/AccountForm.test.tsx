@@ -336,8 +336,8 @@ describe('a form refused because of its network', () => {
   const HOUR_S = 3600;
   const TRY_ANOTHER = 'try another connection, such as mobile data or Wi-Fi';
 
-  function refusedByNetwork(type: string, seconds: number) {
-    return Response.json({ type }, { status: 429, headers: { 'Retry-After': String(seconds) } });
+  function refusedByNetwork(type: string, seconds: number, passwordResetHelps?: boolean) {
+    return Response.json({ type, passwordResetHelps }, { status: 429, headers: { 'Retry-After': String(seconds) } });
   }
 
   async function submitTo(register: boolean, ...answers: Response[]) {
@@ -369,8 +369,15 @@ describe('a form refused because of its network', () => {
       'sign-in',
       false,
       refusedByNetwork(NETWORK_BUSY, 8 * MINUTE_S),
-      `Too many wrong tries from your network. Wait 8\u00a0minutes, or ${TRY_ANOTHER}. Your entries are still here.`,
-      `Too many wrong tries from your network. Wait a few minutes, or ${TRY_ANOTHER}. Your entries are still here.`,
+      'Too many wrong tries from your network. Wait 8\u00a0minutes. Your entries are still here.',
+      'Too many wrong tries from your network. Wait a few minutes. Your entries are still here.',
+    ],
+    [
+      'wrong passwords for one name',
+      false,
+      refusedByNetwork(NETWORK_BUSY, 8 * MINUTE_S, true),
+      'Too many wrong passwords. Reset your password by email, or wait 8\u00a0minutes.',
+      'Too many wrong passwords. Reset your password by email, or wait a few minutes.',
     ],
     [
       'signup, for ten minutes',
@@ -396,6 +403,25 @@ describe('a form refused because of its network', () => {
     await act(() => vi.advanceTimersByTimeAsync(18 * HOUR_S * 1000));
     expect(alert().textContent).toBe('You can try again now. Your entries are still here.');
     expect(screen.getByRole('button', { name: 'Try again' })).toHaveProperty('disabled', false);
+  });
+
+  it('offers a reset for the typed name until the wait is over', async () => {
+    await submitTo(false, refusedByNetwork(NETWORK_BUSY, 8 * MINUTE_S, true));
+    expect(screen.queryByRole('link', { name: 'Forgot password?' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' })).toHaveProperty('disabled', false);
+    const reset = screen.getByRole('link', { name: 'Reset password' });
+    reset.focus();
+
+    await act(() => vi.advanceTimersByTimeAsync(8 * MINUTE_S * 1000));
+    expect(reset.isConnected).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toBeTruthy();
+  });
+
+  it('keeps the usual actions when a reset can’t end the wait', async () => {
+    await submitTo(false, refusedByNetwork(NETWORK_BUSY, 8 * MINUTE_S));
+    expect(screen.queryByRole('link', { name: 'Reset password' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toBeTruthy();
   });
 
   it('signs in at once from another connection', async () => {

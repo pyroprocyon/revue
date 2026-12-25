@@ -11,10 +11,12 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
  * Philippine mobile carriers and schools put many phones behind one address, so the numbers fit a class of 45. Only
- * {@code EMAIL_DAY} stops earlier, because all networks share 60 verification codes a day.
+ * {@code EMAIL_DAY} stops earlier, because all networks share 60 verification codes a day. {@code SIGN_IN} alone would
+ * never stop someone who guesses at one name, because each name gets ten tries a minute from all networks together.
  */
 enum NetworkLimit {
-    SIGN_IN("network_sign_in", 120, Duration.ofMinutes(10), AccountRoutes.LOGIN, status -> status == 401),
+    SIGN_IN("network_sign_in", 120, Duration.ofMinutes(10), AccountRoutes.LOGIN, NetworkLimit::wasWrongSignIn),
+    SIGN_IN_NAME("network_sign_in_name", 5, Duration.ofMinutes(10), AccountRoutes.LOGIN, NetworkLimit::wasWrongSignIn),
     SIGNUP("network_signup", 150, Duration.ofMinutes(10), AccountRoutes.REGISTER, NetworkLimit::wasNotTurnedAway),
     SIGNUP_DAY("network_signup_day", 60, Duration.ofDays(1), AccountRoutes.REGISTER, NetworkLimit::succeeded),
     RESET_DAY("network_reset_day", 30, Duration.ofDays(1), AccountRoutes.PASSWORD_RESET_REQUEST,
@@ -50,6 +52,10 @@ enum NetworkLimit {
         return most;
     }
 
+    boolean countsEachNameApart() {
+        return this == SIGN_IN_NAME;
+    }
+
     boolean lastsAday() {
         return period.equals(Duration.ofDays(1));
     }
@@ -62,6 +68,10 @@ enum NetworkLimit {
     Instant windowEnd(Instant now) {
         long seconds = period.toSeconds();
         return Instant.ofEpochSecond((now.getEpochSecond() / seconds + 1) * seconds);
+    }
+
+    private static boolean wasWrongSignIn(int status) {
+        return status == 401;
     }
 
     private static boolean succeeded(int status) {

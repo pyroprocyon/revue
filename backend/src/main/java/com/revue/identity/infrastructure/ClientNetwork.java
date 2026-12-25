@@ -3,6 +3,7 @@ package com.revue.identity.infrastructure;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
 import java.time.Duration;
@@ -63,18 +64,23 @@ class ClientNetwork {
         }
     }
 
+    /** The same name has another hash on every network, so a hash can't show that two networks tried one name. */
+    String nameHash(Network network, String name) {
+        return hash((network.hash() + name).getBytes(StandardCharsets.UTF_8));
+    }
+
     private static byte[] networkPart(InetAddress address) {
         byte[] bytes = address.getAddress();
         return address instanceof Inet6Address ? Arrays.copyOf(bytes, IPV6_NETWORK_BYTES) : bytes;
     }
 
-    private String hash(byte[] network) {
+    private String hash(byte[] value) {
         try {
             Mac mac = Mac.getInstance(ALGORITHM);
             mac.init(key);
-            return HexFormat.of().formatHex(mac.doFinal(network));
+            return HexFormat.of().formatHex(mac.doFinal(value));
         } catch (GeneralSecurityException failure) {
-            throw new IllegalStateException("The network could not be hashed", failure);
+            throw new IllegalStateException("The value could not be hashed", failure);
         }
     }
 

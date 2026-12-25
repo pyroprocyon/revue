@@ -26,6 +26,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.scheduling.config.FixedRateTask;
 import org.springframework.scheduling.config.ScheduledTask;
@@ -35,7 +36,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @ExtendWith(OutputCaptureExtension.class)
-@SpringBootTest(properties = {"revue.content.publish=false", "REVUE_NETWORK_LIMITS=enforce"})
+@SpringBootTest(properties = "revue.content.publish=false")
 @ActiveProfiles("prod")
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, EmailTestConfiguration.class})
@@ -43,6 +44,8 @@ class NetworkLimitHttpTests {
     private static final String CLASSROOM = "203.0.113.7";
     private static final String MOBILE_DATA = "198.51.100.23";
     private static final int RESETS_A_DAY = 30;
+    private static final String NEW_PASSWORD = "sampaguita garland";
+    private static final int WRONG_SIGN_INS_FOR_ONE_NAME = 5;
 
     @Autowired
     private MockMvc mvc;
@@ -52,6 +55,8 @@ class NetworkLimitHttpTests {
     private FakeResend resend;
     @Autowired
     private HikariDataSource pool;
+    @Autowired
+    private JdbcTemplate jdbc;
     @Autowired
     private List<ScheduledTaskHolder> scheduledTaskHolders;
 
@@ -113,6 +118,60 @@ class NetworkLimitHttpTests {
     }
 
     @Test
+    void knownAndUnknownNamesAreRefusedAlikeAfterFiveWrongSignIns(CapturedOutput output) throws Exception {
+        var ana = EmailLearner.signedUp(mvc);
+        for (String name : List.of(ana.name, "nobody-has-this")) {
+            useUpWrongSignIns(CLASSROOM, name);
+        }
+
+        var refused = signIn(CLASSROOM, ana.name, PASSWORD);
+
+        assertThat(refused.getStatus()).isEqualTo(429);
+        assertThat(EmailLearner.json(refused).get("type").asString()).isEqualTo("/problems/network-busy");
+        assertThat(EmailLearner.json(refused).get("passwordResetHelps").asBoolean()).isTrue();
+        assertThat(refused.getContentAsString()).doesNotContain("another connection");
+        assertThat(seen(refused)).isEqualTo(seen(signIn(CLASSROOM, "nobody-has-this", PASSWORD)));
+        assertThat(StructuredEvents.named(output, "auth.login")).last()
+            .satisfies(event -> assertThat(event.at("/event/reason").asString()).isEqualTo("network_sign_in_name"));
+        assertThat(StructuredEvents.named(output, "auth.network_limit_reached")).hasSize(2)
+            .allSatisfy(event -> assertThat(event.at("/limit/name").asString()).isEqualTo("network_sign_in_name"));
+        assertThat(output.getAll()).doesNotContain(ana.name, "nobody-has-this", CLASSROOM);
+
+        jdbc.update("delete from authentication_attempts");
+        assertThat(signIn(MOBILE_DATA, ana.name, PASSWORD).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void resetLetsTheLearnerSignInAtOnceWithEitherNameAndOnlyThere() throws Exception {
+        var ana = EmailLearner.signedUp(mvc);
+        String address = ana.address("home");
+        ana.propose(address);
+        assertThat(ana.confirm(resend.awaitEmail(address, 1).code()).getStatus()).isEqualTo(200);
+        String otherLearner = "nobody-has-this";
+        for (String name : List.of(ana.name, address, otherLearner)) {
+            useUpWrongSignIns(CLASSROOM, name);
+            assertThat(signIn(CLASSROOM, name, PASSWORD).getStatus()).isEqualTo(429);
+        }
+        jdbc.update("delete from authentication_attempts");
+        useUpWrongSignIns(MOBILE_DATA, ana.name);
+
+        jdbc.update("delete from authentication_attempts");
+        var wrongCode = confirmReset(ana.name, "00000000");
+        assertThat(wrongCode.getStatus()).isEqualTo(400);
+        assertThat(signIn(CLASSROOM, ana.name, PASSWORD).getStatus()).isEqualTo(429);
+
+        assertThat(askForCode(CLASSROOM, ana.name).getStatus()).isEqualTo(202);
+        assertThat(confirmReset(ana.name, resend.awaitEmail(address, 2).code()).getStatus()).isEqualTo(204);
+
+        jdbc.update("delete from authentication_attempts");
+        assertThat(signIn(CLASSROOM, otherLearner, NEW_PASSWORD).getStatus()).isEqualTo(429);
+        assertThat(signIn(MOBILE_DATA, ana.name, NEW_PASSWORD).getStatus()).isEqualTo(429);
+        assertThat(signIn(CLASSROOM, ana.name, NEW_PASSWORD).getStatus()).isEqualTo(200);
+        guest = new LockedOutBrowser(mvc);
+        assertThat(signIn(CLASSROOM, address, NEW_PASSWORD).getStatus()).isEqualTo(200);
+    }
+
+    @Test
     void refusedRequestNeedsNoDatabaseConnectionAndNoSession() throws Exception {
         for (int request = 1; request <= RESETS_A_DAY; request++) {
             askForCode(CLASSROOM, "made-up-" + request);
@@ -139,8 +198,8 @@ class NetworkLimitHttpTests {
     void wrongSignInNamesItsNetworkInTheLogAndRightOneDoesNot(CapturedOutput output) throws Exception {
         var ana = EmailLearner.signedUp(mvc);
 
-        var wrong = guest.send(AccountBrowser.login(ana.name, "incorrect").header("CF-Connecting-IP", CLASSROOM));
-        var right = guest.send(AccountBrowser.login(ana.name, PASSWORD).header("CF-Connecting-IP", CLASSROOM));
+        var wrong = signIn(CLASSROOM, ana.name, "incorrect");
+        var right = signIn(CLASSROOM, ana.name, PASSWORD);
 
         assertThat(wrong.getStatus()).isEqualTo(401);
         assertThat(right.getStatus()).isEqualTo(200);
@@ -154,7 +213,7 @@ class NetworkLimitHttpTests {
         var ana = EmailLearner.signedUp(mvc);
         assertThat(ana.requestDeletion().getStatus()).isLessThan(300);
 
-        var answer = guest.send(AccountBrowser.login(ana.name, PASSWORD).header("CF-Connecting-IP", CLASSROOM));
+        var answer = signIn(CLASSROOM, ana.name, PASSWORD);
 
         assertThat(answer.getStatus()).isEqualTo(409);
         assertThat(StructuredEvents.named(output, "account.deletion_recovery_opened")).singleElement()
@@ -197,6 +256,25 @@ class NetworkLimitHttpTests {
             .header("CF-Connecting-IP", address)
             .header("X-Forwarded-For", madeUp)
             .header("Forwarded", "for=" + madeUp);
+    }
+
+    private MockHttpServletResponse confirmReset(String name, String code) throws Exception {
+        return guest.send(
+            post("/api/v1/auth/password-reset/confirm").contentType("application/x-www-form-urlencoded")
+                .param("name", name)
+                .param("code", code)
+                .param("newPassword", NEW_PASSWORD)
+                .header("CF-Connecting-IP", CLASSROOM));
+    }
+
+    private void useUpWrongSignIns(String address, String name) throws Exception {
+        for (int request = 1; request <= WRONG_SIGN_INS_FOR_ONE_NAME; request++) {
+            assertThat(signIn(address, name, "incorrect").getStatus()).as("try %d", request).isEqualTo(401);
+        }
+    }
+
+    private MockHttpServletResponse signIn(String address, String name, String password) throws Exception {
+        return guest.send(AccountBrowser.login(name, password).header("CF-Connecting-IP", address));
     }
 
     private MockHttpServletResponse askForCode(String address, String name) throws Exception {
