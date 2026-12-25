@@ -8,9 +8,40 @@
   --ace-hand-room: max(48dvh, 9.5rem);
   --ace-hand-height: min(12.75rem, var(--ace-hand-room), max(9.5rem, calc(100dvh - 33rem)));
 
+  --shelf-width: 100%;
+  --shelf-back: color-mix(in srgb, var(--color-accent) 20%, var(--color-surface));
+  --shelf-front: color-mix(in srgb, var(--color-accent) 5%, var(--color-surface));
+  --shelf-face: var(--color-surface);
+  --shelf-face-low: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface));
+  --shelf-edge: var(--color-surface);
+  --shelf-violet-light: color-mix(in srgb, var(--logo-indigo-start) 65%, var(--color-surface));
+  --shelf-light-center: 50%;
+  --shelf-light-reach: calc(var(--ace-hand-height) * 0.63);
+  --card-contact: color-mix(in srgb, var(--color-elevation) 40%, transparent);
+
   position: relative;
   isolation: isolate;
   user-select: none;
+
+  [data-theme='dark'] & {
+    --shelf-back: color-mix(in srgb, var(--color-accent) 4%, var(--color-surface));
+    --shelf-front: color-mix(in srgb, var(--color-accent) 26%, var(--color-surface));
+    --shelf-face: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface));
+    --shelf-face-low: var(--color-surface);
+    --shelf-edge: color-mix(in srgb, var(--color-accent) 75%, var(--color-surface));
+    --shelf-violet-light: color-mix(in srgb, var(--color-accent) 70%, var(--logo-indigo-start));
+    --card-contact: color-mix(in srgb, var(--color-elevation) 70%, transparent);
+  }
+
+  &:has(> .first-ace-hand):not([data-joker]) {
+    --shelf-width: min(100%, calc(var(--ace-hand-height) * 0.93 * 5 / 7 + 4rem));
+  }
+
+  &[data-joker] {
+    --shelf-light-center: calc(
+      50% + 0.625rem + min(var(--ace-hand-height), (50cqw - 1.5rem) * 1.5) * 0.93 * 5 / 14
+    );
+  }
 
   [data-new] > & {
     --ace-hand-height: min(11.75rem, var(--ace-hand-room), max(9.5rem, calc(100dvh - 32.5rem)));
@@ -53,9 +84,50 @@
   &[data-still] {
     cursor: default;
   }
+
+  &::before,
+  &.first-ace-hand::after,
+  > .shelf-light-area {
+    position: absolute;
+    z-index: -1;
+    bottom: -6px;
+    left: 50%;
+    width: var(--shelf-width);
+    height: 12px;
+    clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 100%, 0 100%);
+    transform: translateX(-50%);
+    content: '';
+  }
+
+  &::before {
+    background: linear-gradient(var(--shelf-back), var(--shelf-front));
+  }
+
+  &.first-ace-hand::after,
+  .shelf-light {
+    background: radial-gradient(
+      var(--shelf-light-reach) 26px at var(--shelf-light-center) 60%,
+      color-mix(in srgb, currentColor 78%, transparent),
+      transparent
+    );
+  }
+}
+
+.shelf-light,
+.first-ace-hand::after,
+.first-ace-hand + .ace-plank::after {
+  color: var(--shelf-violet-light);
+}
+
+.shelf-light {
+  position: absolute;
+  inset: 0 -50%;
+  will-change: transform;
 }
 
 .ace-card {
+  --ace-cast-light: var(--ace-spectrum-violet, var(--ace-gem-light, var(--gem-3)));
+
   position: absolute;
   bottom: 0;
   left: 50%;
@@ -65,6 +137,7 @@
   border-radius: 1.125rem;
   background: var(--ace-face);
   box-shadow:
+    0 5px 7px -3px var(--card-contact, transparent),
     0 10px 26px color-mix(in srgb, var(--color-elevation) 33%, transparent),
     inset 0 0 0 1px var(--ace-edge),
     inset 0 1px 0 var(--ace-top-light);
@@ -195,6 +268,7 @@
   overflow: hidden;
   border-radius: min(1.125rem, 12cqh);
   box-shadow:
+    0 5px 7px -3px var(--card-contact),
     0 10px 26px color-mix(in srgb, var(--color-elevation) 45%, transparent),
     0 0 0 1px var(--first-ace-edge);
   transform-origin: 50% 100%;
@@ -204,14 +278,14 @@
   --first-ace-edge: var(--ace-record-edge);
 
   background: var(--ace-record-face);
-  transform: rotate(-4deg);
+  transform: translateY(-2.2cqh) rotate(-4deg);
 
   > .ace-character {
     width: 86%;
   }
 
   + .first-ace-back {
-    transform: rotate(3deg);
+    transform: translateY(-2.2cqh) rotate(3deg);
   }
 }
 
@@ -256,36 +330,55 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  width: var(--shelf-width);
   min-height: 3.25rem;
   margin: -8px auto 0;
-  border-radius: 0.75rem;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-ink) 20%, var(--color-surface)),
-    color-mix(in srgb, var(--color-ink) 5%, var(--color-surface)) 30%,
-    var(--color-surface)
-  );
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--color-ink) 55%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 14%, transparent),
-    0 14px 26px -8px color-mix(in srgb, var(--color-elevation) 45%, transparent);
+  /* It overlaps the cards' feet, which must still take a tap or a swipe. */
+  pointer-events: none;
+
+  &::before,
+  .first-ace-hand + &::after,
+  > .shelf-light-area {
+    position: absolute;
+    z-index: -1;
+    inset: 14px 0 0;
+    overflow: hidden;
+    border-radius: 0 0 0.5rem 0.5rem;
+    content: '';
+  }
+
+  &::before {
+    background: linear-gradient(var(--shelf-face), var(--shelf-face-low));
+    box-shadow:
+      inset 0 1px 0 var(--shelf-edge),
+      inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 13%, transparent),
+      0 16px 24px -10px color-mix(in srgb, var(--color-elevation) 55%, transparent);
+  }
+
+  .first-ace-hand + &::after,
+  .shelf-light {
+    background: radial-gradient(
+      var(--shelf-light-reach) 34px at var(--shelf-light-center) 0,
+      color-mix(in srgb, currentColor 42%, transparent),
+      transparent
+    );
+    box-shadow: inset 0 1px 0 color-mix(in srgb, currentColor 35%, transparent);
+  }
 
   &[data-bare] {
     min-height: 1.5rem;
-  }
 
-  .first-ace-hand + & {
-    width: min(100%, calc(var(--ace-hand-height) * 0.93 * 5 / 7 + 4rem));
-  }
-
-  [data-joker] > .first-ace-hand + & {
-    width: 100%;
+    &::before,
+    .first-ace-hand + &::after,
+    > .shelf-light-area {
+      border-radius: 0 0 5px 5px;
+    }
   }
 
   > p {
     flex: 1;
     min-width: 0;
-    padding-block: 0.5rem;
+    padding-block: calc(0.5rem + 8px) calc(0.5rem - 8px);
     letter-spacing: -0.02em;
     text-align: center;
     @apply text-title-sm font-bold;
@@ -295,10 +388,19 @@
     display: grid;
     flex: none;
     place-items: center;
+    top: 7px;
+    pointer-events: auto;
     width: 3.25rem;
-    height: 3.25rem;
+    height: calc(3.25rem - 14px);
     color: var(--color-accent);
     @apply pressable rounded-control;
+
+    /* Keeps the 48 px tap target, which the shelf's front is too short for. */
+    &::before {
+      position: absolute;
+      inset: -14px 0 0;
+      content: '';
+    }
 
     &[aria-disabled='true'] {
       opacity: 0.28;
@@ -419,6 +521,10 @@
 }
 
 @container (width >= 40rem) {
+  .ace-shelf[data-joker] {
+    --shelf-light-center: calc(75% + 0.25rem);
+  }
+
   [data-joker] > .first-ace-hand {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -566,6 +672,29 @@
     box-shadow: none;
     color: var(--color-ink);
   }
+
+  .first-ace-card {
+    box-shadow: 0 0 0 1px var(--first-ace-edge);
+  }
+
+  .ace-hand::before {
+    bottom: -8px;
+    height: 3px;
+    background: var(--color-ink);
+    clip-path: none;
+  }
+
+  .ace-plank::before {
+    border: 1px solid var(--color-ink);
+    background: var(--color-surface);
+    box-shadow: none;
+  }
+
+  .shelf-light-area,
+  .first-ace-hand::after,
+  .first-ace-hand + .ace-plank::after {
+    display: none;
+  }
 }
 
 @media (forced-colors: active) {
@@ -579,8 +708,12 @@
     border: 1px solid CanvasText;
   }
 
-  .ace-plank {
-    border: 1px solid CanvasText;
+  .ace-hand::before {
+    background: CanvasText;
+  }
+
+  .ace-plank::before {
+    border-color: CanvasText;
     background: Canvas;
   }
 }

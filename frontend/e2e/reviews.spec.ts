@@ -896,6 +896,11 @@ test('the You page fits every screen, keeps its title and switch in place, and i
   await page.mouse.up();
   await expect(front).not.toContainText('5,000');
   await expect(front).toHaveCount(1);
+  await later.press('End');
+  await expect(front).toContainText('5,000');
+  const newest = (await front.boundingBox())!;
+  await page.mouse.click(newest.x - 20, hand.y + hand.height - 5);
+  await expect(front, 'a tap on the foot of a card brings it to the front').toContainText('4,000');
 
   await earlier.press('Home');
   for (let card = 0; card < 5; card++) await later.click();

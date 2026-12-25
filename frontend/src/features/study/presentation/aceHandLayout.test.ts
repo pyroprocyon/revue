@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handShape, placeCard } from './aceHandLayout';
+import { handShape, placeCard, placeShelfLight } from './aceHandLayout';
 
 const phone = { width: 358, height: 204 };
 const desktop = { width: 846, height: 296 };
@@ -34,6 +34,40 @@ describe('the hand of cards', () => {
     const worded = (position: number) => placesWith(phone, 7, position).map(({ frontText }) => frontText > 0);
     expect(worded(6)).toEqual([false, false, false, false, false, false, true]);
     expect(worded(5.5)).toEqual([false, false, false, false, false, true, true]);
+  });
+
+  it('stands every card on the shelf by its lowest corner', () => {
+    for (const space of [phone, desktop]) {
+      const { cardWidth } = handShape(space, 12);
+      for (const position of [0, 5.5, 11]) {
+        const lowestPoints = placesWith(space, 12, position).map(({ lift, scale, turn }) => {
+          const cornerDrop = (cardWidth / 2) * scale * Math.sin((Math.abs(turn) * Math.PI) / 180);
+          return cornerDrop - lift;
+        });
+        for (const lowest of lowestPoints) expect(lowest).toBeCloseTo(1);
+      }
+    }
+  });
+
+  it('puts the light under the front card, and turns it off halfway to the next one', () => {
+    const shape = handShape(phone, 7);
+    expect(placeShelfLight(shape, 6, 0)).toEqual({ x: placeCard(shape, 6, 6).x, strength: 1 });
+    expect(placeShelfLight(shape, 5.75, 0).strength).toBeCloseTo(0.5);
+    expect(placeShelfLight(shape, 5.5, 0).strength).toBe(0);
+  });
+
+  it('keeps the light on when a drag pulls the last or first card past the end', () => {
+    const shape = handShape(phone, 7);
+    expect(placeShelfLight(shape, 6.4, 0)).toEqual(placeShelfLight(shape, 6, 0));
+    expect(placeShelfLight(shape, -0.4, 0)).toEqual(placeShelfLight(shape, 0, 0));
+  });
+
+  it('dims the light on a jump across several cards, but not on a move to the next card', () => {
+    const shape = handShape(phone, 7);
+    const strengthAt = (cardsPerMs: number) => placeShelfLight(shape, 3, cardsPerMs).strength;
+    expect(strengthAt(-0.0055)).toBe(1);
+    expect(strengthAt(0.0105)).toBeCloseTo(0.5);
+    expect(strengthAt(-0.02)).toBe(0);
   });
 
   it('narrows the shelf for a few cards when there is room', () => {
