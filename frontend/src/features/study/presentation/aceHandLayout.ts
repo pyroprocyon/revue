@@ -15,6 +15,9 @@ const LEAVING_CARD_FADE = 1.4;
 /** How sharply the words change places when a card comes to the front. */
 const WORDS_FADE = 9;
 const LIGHT_PERCENT_PER_CARD = 46;
+const CARDS_STAND_BELOW_HAND_PX = 1;
+/** In cards per ms. A tap to the next card peaks near 0.0053, so it never dims the light. */
+const FASTEST_FULLY_LIT_MOVE = 0.007;
 
 const clamp = (value: number, least: number, most: number) => Math.min(most, Math.max(least, value));
 
@@ -24,7 +27,7 @@ export function handShape({ width, height }: HandSpace, count: number) {
   const cardWidth = height * CARD_HEIGHT_SHARE * CARD_RATIO;
   const shown = Math.min(cards, Math.max(1, count));
   const step = Math.min(cardWidth * 0.4, (width - cardWidth * TURNED_CARD_ROOM) / Math.max(1, shown - 1));
-  return { count, cards, shown, turn, shrink, step, shelfWidth: shelfWidth() };
+  return { count, cards, shown, turn, shrink, step, cardWidth, shelfWidth: shelfWidth() };
 
   /** Undefined fills the space. */
   function shelfWidth() {
@@ -39,23 +42,37 @@ export type HandShape = ReturnType<typeof handShape>;
 
 /** `position` is the card in front. Between two whole numbers, one card gives way to the next. */
 export function placeCard(shape: HandShape, index: number, position: number) {
-  const { count, cards, shown, turn, shrink, step } = shape;
+  const { count, cards, shown, turn, shrink, step, cardWidth } = shape;
   const offset = index - position;
   const distance = Math.abs(offset);
   const furthest = cards - 1;
   const firstShown = clamp(position - furthest / 2, 0, Math.max(0, count - cards));
   const place = clamp(index - firstShown, -LEAVING_CARD_SLIDE, shown - 1 + LEAVING_CARD_SLIDE);
   const pastTheHand = Math.max(0, firstShown - index, index - (firstShown + furthest));
+  const cardTurn = clamp(offset, -furthest, furthest) * turn;
+  const scale = 1 - Math.min(distance, furthest) * shrink;
+  const lowerCornerDrop = (cardWidth / 2) * scale * Math.sin((Math.abs(cardTurn) * Math.PI) / 180);
   return {
     offset,
     x: (place - (shown - 1) / 2) * step,
-    lift: 3 * Math.max(0, 1 - distance),
-    turn: clamp(offset, -furthest, furthest) * turn,
-    scale: 1 - Math.min(distance, furthest) * shrink,
+    lift: lowerCornerDrop - CARDS_STAND_BELOW_HAND_PX,
+    turn: cardTurn,
+    scale,
     opacity: clamp(1 - pastTheHand * LEAVING_CARD_FADE, 0, 1),
     frontText: clamp((0.6 - distance) * WORDS_FADE, 0, 1),
     cornerText: clamp((distance - 0.5) * WORDS_FADE, 0, 1),
     shade: Math.min(distance, 4) * 0.05,
     light: clamp(offset, -4, 4) * LIGHT_PERCENT_PER_CARD,
+  };
+}
+
+/** The light is out halfway between two cards, where its color changes, and on fast moves, where it would flicker. */
+export function placeShelfLight(shape: HandShape, position: number, cardsPerMs: number) {
+  const onTheHand = clamp(position, 0, shape.count - 1);
+  const nearnessToOneCard = 1 - 2 * Math.abs(onTheHand - Math.round(onTheHand));
+  const calmness = clamp(2 - Math.abs(cardsPerMs) / FASTEST_FULLY_LIT_MOVE, 0, 1);
+  return {
+    x: placeCard(shape, onTheHand, onTheHand).x,
+    strength: nearnessToOneCard * calmness,
   };
 }

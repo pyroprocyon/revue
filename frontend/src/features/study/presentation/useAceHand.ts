@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { handShape, placeCard, type HandShape } from './aceHandLayout';
+import { handShape, placeCard, placeShelfLight, type HandShape } from './aceHandLayout';
 
 const DRAG_STARTS_AT_PX = 6;
 const LONGEST_FRAME_MS = 34;
@@ -30,6 +30,17 @@ function springToward(target: number, position: number, velocity: number, elapse
 type Hand = { show: (index: number) => void; stop: () => void };
 type Drag = { x: number; position: number; trail: { x: number; time: number }[] };
 
+/** A custom property on the shelf restyled every card on each frame, about 7 times the style work in Chromium at 4x CPU slowdown. */
+function addShelfLight(surface: HTMLElement) {
+  const area = document.createElement('span');
+  const light = document.createElement('span');
+  area.className = 'shelf-light-area';
+  light.className = 'shelf-light';
+  area.append(light);
+  surface.append(area);
+  return { area, light };
+}
+
 /** Moves the cards outside React, because a drag changes them on every frame. */
 function startHand(shelf: HTMLElement, showInFront: (index: number) => void): Hand {
   const hand = shelf.querySelector<HTMLElement>('.ace-hand')!;
@@ -43,8 +54,10 @@ function startHand(shelf: HTMLElement, showInFront: (index: number) => void): Ha
       right: part('right'),
       light: part('light'),
       shade: part('shade'),
+      castLight: getComputedStyle(card).getPropertyValue('--ace-cast-light'),
     };
   });
+  const shelfLights = [hand, plank].map(addShelfLight);
   const last = cards.length - 1;
   let shape: HandShape = handShape({ width: 0, height: 0 }, cards.length);
   let cornersFit = true;
@@ -76,12 +89,18 @@ function startHand(shelf: HTMLElement, showInFront: (index: number) => void): Ha
       light.style.transform = `translateX(${at.light.toFixed(2)}%)`;
       shade.style.opacity = at.shade.toFixed(3);
     });
+    const shelfLight = placeShelfLight(shape, position, drag ? 0 : velocity);
+    for (const { light } of shelfLights) {
+      light.style.color = cards[Math.round(position)]?.castLight ?? '';
+      light.style.transform = `translateX(${shelfLight.x.toFixed(2)}px)`;
+      light.style.opacity = shelfLight.strength.toFixed(3);
+    }
   };
   const measure = () => {
     const space = { width: hand.clientWidth, height: hand.clientHeight };
     if (space.width === 0) return;
     shape = handShape(space, cards.length);
-    plank.style.width = shape.shelfWidth === undefined ? '' : `${shape.shelfWidth}px`;
+    shelf.style.setProperty('--shelf-width', shape.shelfWidth === undefined ? '' : `${shape.shelfWidth}px`);
     cornersFit = cards.every(({ left }) => left.offsetWidth + CORNER_TEXT_ROOM_PX <= shape.step);
     place();
   };
@@ -211,6 +230,7 @@ function startHand(shelf: HTMLElement, showInFront: (index: number) => void): Ha
       listeners.abort();
       sizeChanges.disconnect();
       cancelAnimationFrame(frame);
+      for (const { area } of shelfLights) area.remove();
     },
   };
 }
