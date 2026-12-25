@@ -489,20 +489,25 @@ test('public account and policy pages keep one contact route without account coo
 
 test('privacy details and contact remain reachable with a keyboard and enlarged text', async ({ page }) => {
   await page.goto('/privacy');
-  await expect(page.getByText(/your quiz and exam names, dates and results/)).toContainText(
-    'improve the app and its exam predictions.',
+  await expect(page.getByText(/the quizzes and exams you add with their results/)).toContainText(
+    'improve the app and its exam predictions, and to plan paid features and prices.',
   );
-  await expect(page.getByText('Can’t sign in, or need your data fixed? Email us.')).toBeVisible();
+  await expect(page.getByText('Can’t sign in, need your data fixed, or want a copy of it? Email us.')).toBeVisible();
   const details = page.locator('details');
   await expect(details).not.toHaveAttribute('open');
   await details.locator('summary').focus();
   await page.keyboard.press('Enter');
   await expect(details).toHaveAttribute('open', '');
-  await expect(details).toContainText('backups can hold a copy for up to about 23 days');
-  await expect(details).toContainText('Service providers host it, store your data and run our support inbox.');
+  await expect(details).toContainText('backups can hold a copy for up to about 30 days');
+  await expect(details).toContainText(
+    'Other companies host it, store your data outside the Philippines and run our support inbox.',
+  );
   await expect(details).toContainText('They may see your IP address');
+  await expect(details).toContainText('We measure which pages are opened and how fast they load, without cookies.');
   await expect(details).toContainText('we count tries from each internet connection');
-  await expect(details).not.toContainText(/Render|Neon|Google/);
+  await expect(details).toContainText('On the Create account page, we may ask Cloudflare');
+  await expect(details).toContainText('keeps a copy of each account email we send you for 30 days.');
+  await expect(details).not.toContainText(/Render|Neon|Google|Resend|GitHub/);
   const content = page.getByRole('main');
   expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
   await page.getByRole('link', { name: 'Skip to content', exact: true }).focus();

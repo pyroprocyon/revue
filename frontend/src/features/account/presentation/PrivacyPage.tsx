@@ -11,16 +11,17 @@ export function PrivacyPage() {
     <PolicyPageLayout page="privacy">
       <PolicySection title="What we keep">
         <p>
-          We keep your username, your account’s dates, a protected version of your password, and your recovery email if
-          you add one. We use that email only to sign you in and to email you about your account. Cookies keep you
+          We keep your username, a protected version of your password, your account’s dates and, if you add one, your
+          recovery email. We use that email only for signing in and for messages about your account. Cookies keep you
           signed in.
         </p>
       </PolicySection>
       <PolicySection title="Your study activity">
         <p>
-          We save your reviewers, ratings, study dates and review schedules, your quiz and exam names, dates and
-          results, and how you use the app. We use this to run Revue, personalize your experience, and improve the app
-          and its exam predictions.
+          We save your decks and cards, saved reviewers, ratings and review schedules, the quizzes and exams you add
+          with their results, and how you use the app. We use this to run Revue and personalize your experience. We also
+          study everyone’s activity together to improve the app and its exam predictions, and to plan paid features and
+          prices.
         </p>
         <p>Sharing a reviewer never shares your account. If you remove a saved reviewer, your progress stays.</p>
       </PolicySection>
@@ -29,7 +30,7 @@ export function PrivacyPage() {
           Open You, then Account, and choose Delete account. You have 7 days to sign in and change your mind. Then we
           erase your account and study data, usually within a day.
         </p>
-        <p>Can’t sign in, or need your data fixed? Email us.</p>
+        <p>Can’t sign in, need your data fixed, or want a copy of it? Email us.</p>
         <PolicyCrossLink to={`${TERMS_PATH}#help-and-corrections`}>Contact us</PolicyCrossLink>
       </PolicySection>
       <details className="group border-t border-line">
@@ -41,35 +42,30 @@ export function PrivacyPage() {
         </summary>
         <div className="space-y-3 pb-2 text-label">
           <p>
-            Revue is run by its creator. Service providers host it, store your data and run our support inbox. They may
-            see your IP address and your requests to the app.
+            Revue is run by its creator. Other companies host it, store your data outside the Philippines and run our
+            support inbox. They may see your IP address and your requests to the app.
           </p>
+          <p>We measure which pages are opened and how fast they load, without cookies.</p>
           <p>
             To stop fake signups and password guessing, we count tries from each internet connection, using a scrambled
-            form of your IP address. The count ends within about a day and is never saved to your account. A refused try
-            leaves a short scrambled code in our server logs for about a week.
+            form of your IP address. The count ends within about a day. A wrong password or refused try leaves a short
+            scrambled code in our server logs for about a week. Neither is saved to your account.
           </p>
           <p>
-            On the Create account page, we may ask Cloudflare to check that you’re not a bot. Cloudflare gets your IP
-            address and details about your browser, and also uses them to improve its bot check.{' '}
+            On the Create account page, we may ask Cloudflare to check that you’re not a bot. It gets your IP address
+            and browser details, and also uses them to improve its check.{' '}
             <a href={CLOUDFLARE_NOTICE_URL} target="_blank" rel="noreferrer" className={textLink}>
               Read Cloudflare’s notice
               <NewTabNote />
             </a>
           </p>
+          <p>Our email service keeps a copy of each account email we send you for 30 days.</p>
           <p>
-            Our email service keeps a copy of each email we send you, with your address, in the United States for 30
-            days. If you email us, we use your address and message to reply.
+            After you ask us to delete your account, backups can hold a copy for up to about 30 days. Once the account
+            is gone, we keep a random account ID and the deletion times for 30 days, so a restored backup can’t bring it
+            back.
           </p>
-          <p>
-            After you delete your account, backups can hold a copy for up to about 23 days from your request. If we
-            restore a backup, a waiting deletion can take up to a week longer.
-          </p>
-          <p>
-            For 30 days after your account is gone, we keep a random account ID and the times of the deletion, so a
-            restored backup can’t bring it back.
-          </p>
-          <p>This notice can change. The latest version is always on this page.</p>
+          <p>This notice can change. The latest version is always here.</p>
         </div>
       </details>
     </PolicyPageLayout>
