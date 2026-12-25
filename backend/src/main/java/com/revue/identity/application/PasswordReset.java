@@ -24,6 +24,7 @@ public class PasswordReset {
     private final CodeHasher codeHasher;
     private final AuthenticationAdmission admission;
     private final AccountEmails emails;
+    private final WrongSignIns wrongSignIns;
     private final Clock clock;
     private final MinuteAllowance codeRequests = new MinuteAllowance(REQUESTS_A_MINUTE);
     private final MinuteAllowance confirmations = new MinuteAllowance(REQUESTS_A_MINUTE);
@@ -35,6 +36,7 @@ public class PasswordReset {
         CodeHasher codeHasher,
         AuthenticationAdmission admission,
         AccountEmails emails,
+        WrongSignIns wrongSignIns,
         Clock clock) {
         this.codes = codes;
         this.commit = commit;
@@ -42,6 +44,7 @@ public class PasswordReset {
         this.codeHasher = codeHasher;
         this.admission = admission;
         this.emails = emails;
+        this.wrongSignIns = wrongSignIns;
         this.clock = clock;
     }
 
@@ -80,7 +83,9 @@ public class PasswordReset {
         NewPasswordRules.requireAccepted(newPassword);
         var proved = prove(AccountName.typed(typedName), code, newPassword);
         var owner = proved.owner();
-        commit.savePassword(owner, proved.replacement())
+        var recoveryEmail = commit.savePassword(owner, proved.replacement());
+        wrongSignIns.forget(owner.username(), recoveryEmail.orElse(null));
+        recoveryEmail
             .ifPresent(address -> emails.tell(owner.accountId(), address, AccountEmails.Notice.PASSWORD_CHANGED));
     }
 

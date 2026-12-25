@@ -3,6 +3,22 @@ import { nextCodeTime } from './recoveryEmailProblems';
 
 type NetworkLimitTextProps = { limit: NetworkLimit; waitLabel: string | undefined; reason: string };
 
+/**
+ * The live time is hidden from screen readers, which would otherwise read the alert again every time it changes. They
+ * read a space after hidden text, so the punctuation that follows must be inside it.
+ */
+export function NetworkWait({ waitLabel, punctuation }: Readonly<{ waitLabel: string; punctuation: ',' | '.' }>) {
+  return (
+    <>
+      <span aria-hidden="true">
+        {waitLabel}
+        {punctuation}
+      </span>
+      <span className="sr-only">a few minutes{punctuation}</span>
+    </>
+  );
+}
+
 export function NetworkLimitText({ limit, waitLabel, reason }: Readonly<NetworkLimitTextProps>) {
   if (!waitLabel || !limit.retryDeadline) return 'You can try again now.';
   const anotherConnection = (
@@ -17,11 +33,9 @@ export function NetworkLimitText({ limit, waitLabel, reason }: Readonly<NetworkL
       </>
     );
   }
-  // Hidden from screen readers, which would otherwise read the alert again every time the wait changes.
   return (
     <>
-      {reason} Wait <span aria-hidden="true">{waitLabel},</span>
-      <span className="sr-only">a few minutes,</span> or try {anotherConnection}.
+      {reason} Wait <NetworkWait waitLabel={waitLabel} punctuation="," /> or try {anotherConnection}.
     </>
   );
 }

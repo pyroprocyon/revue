@@ -105,6 +105,36 @@ test('a locked-out learner sets a new password with a code and every old session
   await device.dispose();
 });
 
+test.describe('on one network', () => {
+  test.use({ extraHTTPHeaders: { 'CF-Connecting-IP': '203.0.113.45' } });
+
+  test('a reset lets a learner sign in at once after five wrong passwords', async ({ page, pilot, playwright }) => {
+    test.setTimeout(60_000);
+    const { username, address, device } = await learnerWithEmail(playwright, pilot);
+    await device.dispose();
+    const untilCountsRestart = () => 600_000 - (Date.now() % 600_000);
+    await expect.poll(untilCountsRestart, { timeout: 20_000 }).toBeGreaterThan(15_000);
+    await page.goto('/sign-in');
+    await nameField(page).fill(username);
+    const signIn = async (password: string) => {
+      await page.getByLabel('Password', { exact: true }).fill(password);
+      await page.getByRole('button', { name: /^(Sign in|Try again)$/ }).click();
+    };
+    for (let wrong = 1; wrong <= 5; wrong++) {
+      await signIn('not my password');
+      await expect(page.getByRole('alert')).toHaveText('Username, email or password is incorrect');
+    }
+    await signIn(PASSWORD);
+    await expect(page.getByRole('alert')).toHaveText(/^Too many wrong passwords\. Reset your password by email/);
+
+    await page.getByRole('link', { name: 'Reset password', exact: true }).click();
+    await expect(nameField(page)).toHaveValue(username);
+    await page.getByRole('button', { name: 'Send code', exact: true }).click();
+    await change(page, await resetCodeSentTo(pilot, address));
+    await signInWithNewPassword(page);
+  });
+});
+
 test('an email address finds the account and signs in with the new password', async ({ page, pilot, playwright }) => {
   const { address, device } = await learnerWithEmail(playwright, pilot);
   await device.dispose();

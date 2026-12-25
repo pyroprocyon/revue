@@ -41,6 +41,17 @@ class ClientNetworkTests {
     }
 
     @Test
+    void hashOfNameHidesItAndDiffersOnEachNetwork() {
+        var classroom = networks.of(from("203.0.113.7")).orElseThrow();
+        var mobileData = networks.of(from("198.51.100.23")).orElseThrow();
+
+        assertThat(networks.nameHash(classroom, "ana")).matches("[0-9a-f]{64}")
+            .isEqualTo(networks.nameHash(classroom, "ana"))
+            .isNotEqualTo(networks.nameHash(mobileData, "ana"))
+            .isNotEqualTo(networks.nameHash(classroom, "ben"));
+    }
+
+    @Test
     void headersThatTheVisitorCanWriteAreNeverRead() {
         var request = new MockHttpServletRequest();
         request.setRemoteAddr("203.0.113.7");

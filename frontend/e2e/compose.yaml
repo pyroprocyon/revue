@@ -69,6 +69,9 @@ services:
     environment:
       REVUE_EMAIL_API_KEY: synthetic-email-key
       REVUE_EMAIL_API_URL: http://inbox:8025
+      # Only a request that names an address in this header counts, so other tests meet no limit.
+      REVUE_NETWORK_LIMITS: enforce
+      REVUE_NETWORKLIMITS_ADDRESSHEADER: CF-Connecting-IP
       REVUE_PILOT_INVITE_CODE: ${REVUE_E2E_PILOT_INVITE_CODE:-}
       REVUE_SIGNUP_CHECK: ${REVUE_E2E_SIGNUP_CHECK:-off}
       # Cloudflare's public test keys, which accept any token.

@@ -152,14 +152,16 @@ function sessionReplaced() {
   announceSessionChange();
 }
 
-type Problem = { type?: string; detail?: string; username?: string };
+type Problem = { type?: string; detail?: string; username?: string; passwordResetHelps?: boolean };
 
 async function readProblem(response: Response): Promise<Problem | null> {
   return (await response.json().catch(() => null)) as Problem | null;
 }
 
 function networkLimit(problem: Problem | null, retryDeadline: AccountRetryDeadline | null): NetworkLimit | null {
-  if (problem?.type === '/problems/network-busy') return { outcome: 'network-busy', retryDeadline };
+  if (problem?.type === '/problems/network-busy') {
+    return { outcome: 'network-busy', retryDeadline, passwordResetHelps: problem.passwordResetHelps };
+  }
   if (problem?.type === '/problems/network-day-limit') return { outcome: 'network-day-limit', retryDeadline };
   return null;
 }

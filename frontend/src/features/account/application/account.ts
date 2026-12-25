@@ -34,6 +34,7 @@ export class AccountDeletionPendingError extends Error {
 export type NetworkLimit = {
   outcome: 'network-busy' | 'network-day-limit';
   retryDeadline: AccountRetryDeadline | null;
+  passwordResetHelps?: boolean;
 };
 
 export function isNetworkLimit(result: { outcome: string }): result is NetworkLimit {

@@ -20,22 +20,22 @@ class NetworkLimitSettingsTests {
         .withUserConfiguration(Settings.class);
 
     @Test
-    void limitsAreOffOutsideProductionAndOnlyObserveInIt() {
+    void limitsAreOffOutsideProductionAndRefuseInIt() {
         app.run(
             context -> assertThat(context.getBean(NetworkLimitSettings.class))
                 .isEqualTo(new NetworkLimitSettings(Mode.OFF, 1, null)));
         app.withPropertyValues(PRODUCTION)
             .run(
                 context -> assertThat(context.getBean(NetworkLimitSettings.class))
-                    .isEqualTo(new NetworkLimitSettings(Mode.OBSERVE, 1, "CF-Connecting-IP")));
+                    .isEqualTo(new NetworkLimitSettings(Mode.ENFORCE, 1, "CF-Connecting-IP")));
     }
 
     @Test
     void renderCanChangeTheModeAndTheScale() {
-        app.withPropertyValues(PRODUCTION, "REVUE_NETWORK_LIMITS=enforce", "REVUE_NETWORK_LIMITS_SCALE=10")
+        app.withPropertyValues(PRODUCTION, "REVUE_NETWORK_LIMITS=observe", "REVUE_NETWORK_LIMITS_SCALE=10")
             .run(
                 context -> assertThat(context.getBean(NetworkLimitSettings.class))
-                    .isEqualTo(new NetworkLimitSettings(Mode.ENFORCE, 10, "CF-Connecting-IP")));
+                    .isEqualTo(new NetworkLimitSettings(Mode.OBSERVE, 10, "CF-Connecting-IP")));
         app.withPropertyValues(PRODUCTION, "REVUE_NETWORK_LIMITS=off")
             .run(context -> assertThat(context.getBean(NetworkLimitSettings.class).mode()).isEqualTo(Mode.OFF));
     }

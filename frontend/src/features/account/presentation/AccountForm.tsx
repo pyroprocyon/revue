@@ -5,7 +5,7 @@ import { usePublicSession } from '../../../shared/navigation/publicSession';
 import { forgetLearnerBrowserData } from '../../../shared/navigation/learnerBrowserData';
 import { createdAccountState, routeState, type RouteState } from '../../../shared/navigation/routeState';
 import { KeyRound } from 'lucide-react';
-import { useEffect, useRef, useState, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type RefObject, type SubmitEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
   AccountDeletionPendingError,
@@ -13,11 +13,12 @@ import {
   RequestUnconfirmedError,
   SignupInviteRequiredError,
   SignupPausedError,
+  type NetworkLimit,
 } from '../application/account';
 import { SignupCheckMissingError } from '../application/signupCheck';
 import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 import { useAccountGateway } from './AccountProvider';
-import { NetworkLimitText } from './NetworkLimitText';
+import { NetworkLimitText, NetworkWait } from './NetworkLimitText';
 import { PasswordInput } from './PasswordInput';
 import { SignInInstead } from './SignInInstead';
 import type { SignupRefusal } from './SignupPausedPage';
@@ -30,7 +31,13 @@ import { PolicyLinks } from '../../../shared/ui/PolicyLinks';
 import { HomeLink } from '../../../shared/ui/HeaderLinks';
 import { FormLayout } from '../../../shared/ui/FormLayout';
 import { MessageScreen } from '../../../shared/ui/MessageScreen';
-import { indigoGlassButton, textLink, textLinkTarget } from '../../../shared/ui/buttonStyles';
+import {
+  indigoGlassButton,
+  pairedButton,
+  secondaryButton,
+  textLink,
+  textLinkTarget,
+} from '../../../shared/ui/buttonStyles';
 import {
   ACCOUNT_DELETION_PATH,
   FORGOT_PASSWORD_PATH,
@@ -60,9 +67,12 @@ function retryMessage(register: boolean, waiting: boolean) {
   return waiting ? `${action} is busy. Your entries are still here.` : `${action} was busy. You can try again now.`;
 }
 
-function networkLimitReason(register: boolean, isDayLimit: boolean) {
-  if (isDayLimit) return 'Many accounts were made from your network today.';
-  return register ? 'Too many tries from your network.' : 'Too many wrong tries from your network.';
+type SignInLimitTextProps = { passwordResetHelps: boolean; waitLabel: string };
+
+function SignInLimitText({ passwordResetHelps, waitLabel }: Readonly<SignInLimitTextProps>) {
+  const wait = <NetworkWait waitLabel={waitLabel} punctuation="." />;
+  if (passwordResetHelps) return <>Too many wrong passwords. Reset your password by email, or wait {wait}</>;
+  return <>Too many wrong tries from your network. Wait {wait} Your entries are still here.</>;
 }
 
 type RetryTextProps = { error: AccountRateLimitedError; register: boolean; waitLabel: string | undefined };
@@ -70,10 +80,14 @@ type RetryTextProps = { error: AccountRateLimitedError; register: boolean; waitL
 function RetryText({ error: { networkLimit }, register, waitLabel }: Readonly<RetryTextProps>) {
   const waiting = waitLabel !== undefined;
   if (!networkLimit) return retryMessage(register, waiting);
+  if (!register && waiting) {
+    return <SignInLimitText passwordResetHelps={networkLimit.passwordResetHelps === true} waitLabel={waitLabel} />;
+  }
   const isDayLimit = networkLimit.outcome === 'network-day-limit';
+  const reason = isDayLimit ? 'Many accounts were made from your network today.' : 'Too many tries from your network.';
   return (
     <>
-      <NetworkLimitText limit={networkLimit} waitLabel={waitLabel} reason={networkLimitReason(register, isDayLimit)} />
+      <NetworkLimitText limit={networkLimit} waitLabel={waitLabel} reason={reason} />
       {!(isDayLimit && waiting) && ' Your entries are still here.'}
     </>
   );
@@ -115,6 +129,21 @@ function passwordAfterError(error: unknown, typed: string) {
   return error instanceof SignupCheckMissingError ? typed : '';
 }
 
+function resetEndsTheWait(networkLimit: NetworkLimit | null, waitLabel: string | undefined) {
+  return networkLimit?.passwordResetHelps === true && waitLabel !== undefined;
+}
+
+function useFocusAfterResetOffer(submitRef: RefObject<HTMLButtonElement | null>, offersReset: boolean) {
+  useEffect(() => {
+    if (!offersReset) return;
+    const submitButton = submitRef.current;
+    return () => {
+      const focusWasLost = document.activeElement === document.body;
+      if (focusWasLost) submitButton?.focus({ preventScroll: true });
+    };
+  }, [submitRef, offersReset]);
+}
+
 type AccountFormProps = Readonly<{
   register?: boolean;
   signupCheck?: SignupCheck;
@@ -139,10 +168,11 @@ export function AccountForm({ register = false, signupCheck, onSignupPaused }: A
   const mayHaveAccount = useRef(false);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!error) return;
     // The page scrolls smoothly, and the scroll that focus() can start would cancel an unfinished one.
-    submitRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    actionsRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
     errorRef.current?.focus();
   }, [error]);
 
@@ -212,7 +242,14 @@ export function AccountForm({ register = false, signupCheck, onSignupPaused }: A
     }
   }
 
+  const offersReset = resetEndsTheWait(networkLimit, waitLabel);
+  useFocusAfterResetOffer(submitRef, offersReset);
   const typedName: RouteState = { accountName: username.trim() };
+  const resetLink = {
+    to: pathWithReturnTo(FORGOT_PASSWORD_PATH, returnPath),
+    state: typedName,
+    onClick: () => void navigate(signInLink, { replace: true, state: { ...stateOfThisPage, ...typedName } }),
+  };
   const passwordId = register ? 'new-password' : 'current-password';
   const warning = error && (
     <ProblemMessage id="account-error" ref={errorRef} tabIndex={-1} className="rounded-inset focus-visible:focus-ring">
@@ -276,20 +313,26 @@ export function AccountForm({ register = false, signupCheck, onSignupPaused }: A
           )}
         </FieldLayout>
         {warning}
-        <button ref={submitRef} className={`${indigoGlassButton} w-full`} type="submit" disabled={submitDisabled}>
-          {actionLabel}
-        </button>
-      </form>
-      {register ? (
-        <SignInInstead returnTo={returnPath} />
-      ) : (
-        <div className="mt-3 flex justify-center border-t border-line text-center text-label text-muted">
-          <Link
-            to={pathWithReturnTo(FORGOT_PASSWORD_PATH, returnPath)}
-            state={typedName}
-            onClick={() => void navigate(signInLink, { replace: true, state: { ...stateOfThisPage, ...typedName } })}
-            className={`${textLink} ${textLinkTarget}`}
+        <div ref={actionsRef} className="flex flex-wrap gap-3">
+          <button
+            ref={submitRef}
+            className={offersReset ? `${secondaryButton} ${pairedButton}` : `${indigoGlassButton} w-full`}
+            type="submit"
+            disabled={submitDisabled}
           >
+            {actionLabel}
+          </button>
+          {offersReset && (
+            <Link {...resetLink} className={`${indigoGlassButton} ${pairedButton}`}>
+              Reset password
+            </Link>
+          )}
+        </div>
+      </form>
+      {register && <SignInInstead returnTo={returnPath} />}
+      {!register && !offersReset && (
+        <div className="mt-3 flex justify-center border-t border-line text-center text-label text-muted">
+          <Link {...resetLink} className={`${textLink} ${textLinkTarget}`}>
             Forgot password?
           </Link>
         </div>
