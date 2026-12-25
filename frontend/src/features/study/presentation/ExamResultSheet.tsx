@@ -7,11 +7,14 @@ import { DeckActionModal } from '../../../shared/ui/DeckActionModal';
 import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { useRepeatedTapGuard } from '../../../shared/ui/useRepeatedTapGuard';
+import { examTotals } from '../application/examAces';
 import { holdsAnswer, type Exam, type ExamChoice } from '../application/exams';
 import { ExamFeelQuestion } from './ExamFeelQuestion';
+import { ExamHand } from './ExamHand';
 import { examDayAndTypeText, examNoun, examResultText, examScoreText } from './examPresentation';
-import { useRemoveExamResult, useSaveExamResult, writeUnconfirmed } from './ExamProvider';
+import { useExamAces, useRemoveExamResult, useSaveExamResult, writeUnconfirmed } from './ExamProvider';
 import { dueTodayText, type DueCards } from './pausePresentation';
+import { useExamHandSheet } from './useExamHandSheet';
 import { usePauseDecks } from './usePauseDecks';
 
 export type ResultSheetButton = 'score' | 'edit' | 'pause';
@@ -61,6 +64,10 @@ export function ExamResultSheet({
   const removal = useRemoveExamResult(username, { onDone: onRemoved, onChangedElsewhere });
   const pausing = usePauseDecks(username, { onDone: onPaused, onChangedElsewhere });
   const writing = answer.isPending || pausing.isPending;
+  const { data: aces } = useExamAces(username, exam, onChangedElsewhere);
+  const hand = aces && examTotals(aces.decks);
+  const hasHand = hand !== undefined && hand.keepers > 0;
+  const content = useExamHandSheet(hasHand && !removing);
 
   useLayoutEffect(() => {
     if (!removing && focusNext) ({ score, edit, pause, remove })[focusNext].current?.focus();
@@ -104,7 +111,8 @@ export function ExamResultSheet({
         closing={!writing}
         onClose={onClose}
       />
-      <div aria-busy={pausing.isPending} className="dialog-scroll" {...tapGuard}>
+      <div ref={content} aria-busy={pausing.isPending} className="dialog-scroll" {...tapGuard}>
+        {hasHand && <ExamHand username={username} exam={exam} hand={hand} />}
         <p className={`text-label font-semibold ${exam.result ? 'mb-2' : 'mb-1'}`}>How did it go?</p>
         <div className="grid gap-3">
           <ExamFeelQuestion

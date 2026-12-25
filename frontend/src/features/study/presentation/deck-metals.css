@@ -70,6 +70,8 @@
   --plate-ink: #e2edff;
   --count-shine: linear-gradient(180deg, #fff 22%, #e0edff 47%, #b4ccff 57%, #f2edff 86%);
   --tag-glow: 0 1px 2px #0b102873, 0 1px 6px #7fa4ffa6;
+  --hand-glow: 0 1px 2px #0b102873, 0 3px 12px #7fa4ff80;
+  --hand-mark: #b9d0ff;
 
   &[data-badge='medium'] {
     --tag-glow: 0 1px 2px #0b102873, 0 1px 4px #7fa4ff66;
@@ -77,6 +79,7 @@
 
   &[data-badge='diamond'] {
     --plate-ink: #121a45;
+    --hand-mark: #5f7fd0;
     --plate-face:
       linear-gradient(118deg, transparent 24%, #fff 40%, transparent 54%),
       linear-gradient(135deg, #e6f6ff, #c3d4ff 38%, #dcc8fb 66%, #c9efff);

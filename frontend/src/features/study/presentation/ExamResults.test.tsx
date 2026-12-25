@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, renderApp, requestBodyJson } from '../../../test/renderApp';
+import type { ExamAces } from '../application/examAces';
 import type { Exam, ExamOverview, ExamResult } from '../application/exams';
 
 const TODAY = '2026-12-16';
@@ -25,6 +26,13 @@ const biology = exam('Biology midterm', -1);
 const english = exam('English midterm', -1);
 const science = exam('Science exam', 1);
 
+const noKeepers: ExamAces = { decks: [], dueBeforeExam: false, studyDone: { cards: 0, days: 0 } };
+
+function countedAcrossTwoDecks(cards: number, keepers: number, aces: number): ExamAces {
+  const first = { id: 'deck-1', cards: cards - 1, keepers: keepers - 1, aces };
+  return { decks: [first, { id: 'deck-2', cards: 1, keepers: 1, aces: 0 }], dueBeforeExam: false, studyDone: null };
+}
+
 type Write = { path: string; method?: string; body?: unknown };
 
 function server(saved: Exam[]) {
@@ -37,6 +45,7 @@ function server(saved: Exam[]) {
     examReads: 0,
     answeredExamReads: Infinity,
     readQueue: undefined as Promise<unknown> | undefined,
+    readAces: (): Response | Promise<Response> => jsonResponse(200, noKeepers),
   };
   const overview = (): ExamOverview => {
     const nearest = state.exams.find(({ daysLeft }) => daysLeft >= 0);
@@ -74,6 +83,7 @@ function server(saved: Exam[]) {
       if (state.examReads > state.answeredExamReads) return new Promise(() => {});
       return jsonResponse(200, overview());
     }
+    if (path.endsWith('/aces')) return state.readAces();
     if (path.startsWith('/api/v1/me/exams/')) {
       const write = { path, method: init?.method, body: init?.body ? requestBodyJson(init) : undefined };
       state.writes.push(write);
@@ -746,5 +756,98 @@ describe('a past exam in the list', () => {
     changes.disconnect();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(alerts).toEqual([]);
+  });
+});
+
+describe('the hand on a past exam', () => {
+  const physics = exam('Physics midterm', -3, { id: '6f1d2c3b', result: answered() });
+  const hand = (day = 'exam') => screen.findByRole('region', { name: `Your hand on ${day} day` });
+
+  function serveCounts(counts: ExamAces, saved = physics) {
+    const api = server([saved]);
+    api.readAces = () => jsonResponse(200, counts);
+    renderApp('/today');
+    return api;
+  }
+
+  it('adds up the decks, and the cards show the share that became Keepers and Aces', async () => {
+    serveCounts(countedAcrossTwoDecks(60, 42, 11));
+    await openPast('Physics midterm');
+    const [keepers, aces] = [...(await hand()).querySelectorAll<HTMLElement>('.exam-hand-card')];
+    expect([keepers.textContent, keepers.dataset.metal]).toEqual(['42 Keepers', 'gold']);
+    expect([aces.textContent, aces.dataset.badge]).toEqual(['11 Aces', 'thin']);
+    expect(screen.getByText('Keepers can wait a week for a review. Aces can wait a month.')).toBeDefined();
+  });
+
+  it('leaves out the Aces card without an Ace', async () => {
+    const quiz = exam('Physics midterm', -3, { type: 'QUIZ' });
+    serveCounts(
+      { decks: [{ id: 'deck-1', cards: 20, keepers: 1, aces: 0 }], dueBeforeExam: false, studyDone: null },
+      quiz,
+    );
+    await openPast('Physics midterm');
+    expect((await hand('quiz')).querySelector('.exam-hand-cards')?.textContent).toBe('1 Keeper');
+    expect(screen.getByText('A Keeper can wait a week or more for its next review.')).toBeDefined();
+  });
+
+  it.each([
+    ['no card became a Keeper', () => jsonResponse(200, noKeepers)],
+    ['the counts can’t load', () => jsonResponse(503)],
+  ])('shows the sheet without a hand when %s', async (_, readAces) => {
+    const api = server([physics]);
+    const reads = vi.fn(readAces);
+    api.readAces = reads;
+    renderApp('/today');
+    const sheet = await openPast('Physics midterm');
+    await waitFor(() => expect(reads).toHaveBeenCalled());
+    await act(async () => {});
+    expect(sheet.getByText('How did it go?')).toBeDefined();
+    expect(sheet.queryByRole('region')).toBeNull();
+  });
+
+  it('reads the counts of the latest past exam while the list shows, so its hand is there when the sheet opens', async () => {
+    const api = server([exam('Chemistry final', -20, { id: '7a2e3d4c', result: answered() }), physics]);
+    const reads = vi.fn(() => jsonResponse(200, countedAcrossTwoDecks(60, 42, 11)));
+    api.readAces = reads;
+    renderApp('/today');
+    fireEvent.click(await screen.findByRole('button', { name: /^Quizzes and exams/ }));
+    await waitFor(() => expect(reads).toHaveBeenCalledOnce());
+    fireEvent.click(await screen.findByRole('button', { name: /^Physics midterm.*Exam/ }));
+    expect(screen.getByRole('region', { name: 'Your hand on exam day' })).toBeDefined();
+    expect(reads).toHaveBeenCalledOnce();
+  });
+
+  it('ignores a tap aimed before a late hand moved the answers', async () => {
+    const api = server([physics]);
+    let sendCounts = () => {};
+    api.readAces = () =>
+      new Promise<Response>((resolve) => {
+        sendCounts = () => resolve(jsonResponse(200, countedAcrossTwoDecks(60, 42, 11)));
+      });
+    renderApp('/today');
+    const sheet = await openPast('Physics midterm');
+    await act(async () => sendCounts());
+    await hand();
+    press('Badly');
+    expect(api.writes).toEqual([]);
+
+    await act(async () => vi.advanceTimersByTime(600));
+    press('Very well');
+    await sheet.findByText(/Nice work/);
+    expect(api.writes.map(({ body }) => body)).toEqual([{ feel: 'VERY_WELL' }]);
+  });
+
+  it('deals the cards only the first time this browser shows them', async () => {
+    serveCounts(countedAcrossTwoDecks(60, 42, 11));
+    const sheet = await openPast('Physics midterm');
+    expect((await hand()).dataset.dealing).toBe('true');
+
+    click('Remove result');
+    click('Keep');
+    expect((await hand()).dataset.dealing).toBeUndefined();
+
+    fireEvent.click(sheet.getByRole('button', { name: 'Close' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Physics midterm/ }));
+    expect((await hand()).dataset.dealing).toBeUndefined();
   });
 });

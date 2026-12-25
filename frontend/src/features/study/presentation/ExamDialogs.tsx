@@ -7,6 +7,7 @@ import {
   type ExamDraft,
   type ExamOverview,
   type ExamType,
+  pastExams,
   upcomingExams,
 } from '../application/exams';
 import { ExamForm } from './ExamForm';
@@ -48,7 +49,9 @@ export function ExamDialogs({
   newExam,
   onNewExamChange,
 }: ExamDialogsProps) {
-  useEarlyExamAces(username, view.kind === 'list' ? upcomingExams(overview.exams)[0] : undefined);
+  const listed = view.kind === 'list' ? overview.exams : [];
+  useEarlyExamAces(username, upcomingExams(listed)[0]);
+  useEarlyExamAces(username, pastExams(listed).find(hasResultSheet));
 
   /** Returning to the list would put the message on top of it. */
   function finish(title: string) {

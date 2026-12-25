@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { aceBadge, deckMetal, strongestFirst, type DeckAces } from './examAces';
+import { aceBadge, deckMetal, examTotals, strongestFirst, type DeckAces } from './examAces';
 
 const deck = (id: string, keepers: number, aces: number, cards: number): DeckAces => ({ id, keepers, aces, cards });
 
@@ -31,6 +31,11 @@ it.each([
   [1, 1, 'diamond'],
 ])('gives %i Aces of %i cards the %s badge', (aces, cards, badge) => {
   expect(aceBadge(deck('deck-1', cards, aces, cards))).toBe(badge);
+});
+
+it('adds up an exam’s decks', () => {
+  expect(examTotals([deck('one', 14, 6, 20), deck('two', 3, 0, 9)])).toEqual({ cards: 29, keepers: 17, aces: 6 });
+  expect(examTotals([])).toEqual({ cards: 0, keepers: 0, aces: 0 });
 });
 
 it('puts the largest share of Keepers first, then of Aces, then the most Keepers, then the order it was given', () => {

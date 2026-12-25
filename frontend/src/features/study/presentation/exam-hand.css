@@ -1,0 +1,338 @@
+@reference "../../../index.css";
+
+.exam-hand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin: 0.125rem 0 1rem;
+  padding-inline-start: 0.5rem;
+}
+
+/* The heading comes first in the page, so a screen reader that jumps to it reads the counts next. */
+.exam-hand-cards {
+  display: flex;
+  order: -1;
+  flex: none;
+  padding-block: 0.5rem 0.25rem;
+}
+
+.exam-hand-card {
+  @apply text-caption font-semibold;
+  --card-side: calc(0.5rem + 1px);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.125rem;
+  overflow: hidden;
+  width: min(5.25rem, 42vw);
+  height: 6.75rem;
+  padding: var(--card-side);
+  border-radius: 0.9375rem;
+  corner-shape: squircle;
+  line-height: 1.1;
+
+  > b {
+    position: relative;
+    font-size: var(--text-title-lg);
+    font-weight: 750;
+    letter-spacing: -0.045em;
+    line-height: 1;
+
+    &[data-long] {
+      font-size: var(--text-title-sm);
+    }
+  }
+
+  > span {
+    position: relative;
+  }
+
+  > .exam-hand-mark {
+    position: absolute;
+    inset-block-start: -0.75rem;
+    inset-inline-end: -1.5rem;
+    width: 5.5rem;
+    opacity: 0.15;
+  }
+
+  &.deck-plate {
+    rotate: -6deg;
+
+    &:last-child {
+      rotate: -3deg;
+    }
+  }
+
+  &.ace-tag {
+    --rim: 2px;
+    flex-flow: column nowrap;
+    align-content: normal;
+    align-items: flex-start;
+    row-gap: 0.125rem;
+    margin-block-start: 0.5rem;
+    margin-inline-start: -0.125rem;
+    border-radius: 0.9375rem;
+    padding: calc(var(--card-side) + 1px - var(--rim));
+    box-shadow: var(--hand-glow);
+    rotate: 6deg;
+
+    &[data-badge='medium'] {
+      --rim: 3px;
+    }
+
+    &:is([data-badge='thick'], [data-badge='diamond']) {
+      --rim: 4px;
+    }
+
+    > b {
+      font-size: var(--text-title-lg);
+      font-weight: 750;
+      line-height: 1;
+
+      &[data-long] {
+        font-size: var(--text-title-sm);
+      }
+    }
+
+    > .exam-hand-mark {
+      color: var(--hand-mark);
+      opacity: 0.2;
+    }
+
+    &[data-badge='diamond'] > .exam-hand-mark {
+      opacity: 0.3;
+    }
+  }
+}
+
+.exam-hand-words {
+  display: grid;
+  flex: 1 1 7rem;
+  gap: 0.25rem;
+  min-width: 0;
+
+  > h3 {
+    @apply text-body font-semibold text-balance;
+  }
+
+  > p {
+    @apply text-label text-pretty text-muted;
+  }
+}
+
+@media (width < 23rem) or (height < 37rem) {
+  .exam-hand {
+    gap: 0.5rem 0.75rem;
+    padding-inline-start: 0.25rem;
+  }
+
+  .exam-hand-card {
+    --card-side: 0.5rem;
+    width: min(4.625rem, 42vw);
+    height: 6rem;
+
+    &.ace-tag {
+      margin-inline-start: 0.125rem;
+    }
+
+    &:is(.deck-plate, .ace-tag) > b {
+      font-size: var(--text-title);
+
+      &[data-long] {
+        font-size: var(--text-section);
+      }
+    }
+  }
+
+  .exam-hand-words > p {
+    @apply text-caption;
+  }
+}
+
+/* The sheet that slides away is a copy in a div, so it never deals the cards again. */
+@media (prefers-reduced-motion: no-preference) {
+  dialog .exam-hand[data-dealing] {
+    --deal-step: var(--duration-fade);
+
+    .exam-hand-card {
+      animation: exam-hand-deal var(--duration-rise) var(--ease-bouncy) calc(2 * var(--deal-step)) backwards;
+    }
+
+    .ace-tag {
+      animation-delay: calc(3 * var(--deal-step));
+    }
+
+    .exam-hand-words {
+      animation: exam-hand-words var(--duration-fade) ease-out calc(4 * var(--deal-step)) backwards;
+    }
+  }
+}
+
+@keyframes exam-hand-deal {
+  from {
+    opacity: 0;
+    transform: translate(7rem, 1rem) rotate(20deg);
+  }
+
+  35% {
+    opacity: 1;
+  }
+}
+
+@keyframes exam-hand-words {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Measuring the sheet moves the hand for a moment, and Chromium would then move the scroll position after it. */
+.deck-actions-dialog:has(.exam-hand) {
+  overflow-x: hidden;
+  overflow-anchor: none;
+}
+
+.dialog-scroll:has(> .exam-hand) {
+  overflow-x: hidden;
+  overflow-anchor: none;
+  scroll-padding-block: 1rem min(2.25rem, 36px);
+
+  &::before {
+    content: '';
+    display: block;
+    position: sticky;
+    inset-block-start: -0.25rem;
+    z-index: 2;
+    flex: none;
+    height: 1px;
+    margin-block-end: -1px;
+    margin-inline: calc(-1 * var(--spacing-compact-gutter));
+    background: var(--color-line);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--duration-fade);
+  }
+
+  &[data-content-above]::before {
+    opacity: 1;
+  }
+}
+
+/* A sticky element stops at the padding around it, so the offset moves it over that padding to the sheet's edge. */
+:is(.dialog-scroll:has(> .exam-hand), .deck-actions-dialog:has(> [data-scrolls-as-one]))::after {
+  content: '';
+  display: block;
+  position: sticky;
+  inset-block-end: calc(-1 * var(--sheet-end-padding, var(--spacing-compact-gutter)));
+  z-index: 2;
+  order: 3;
+  flex: none;
+  height: min(1.75rem, 28px);
+  margin-block-start: max(-1.75rem, -28px);
+  margin-inline: calc(-1 * var(--spacing-compact-gutter));
+  background: linear-gradient(to top, var(--color-surface), transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fade);
+}
+
+.dialog-scroll[data-content-below]::after,
+.deck-actions-dialog:has(> [data-scrolls-as-one][data-content-below])::after {
+  opacity: 1;
+}
+
+/* Today gives its buttons room for the page's top bar, which a sheet doesn't have. */
+.dialog-scroll:has(> .exam-hand) button {
+  scroll-margin-block: 0;
+}
+
+.dialog-scroll[data-answers-first] {
+  display: flex;
+  flex-direction: column;
+
+  > * {
+    flex: none;
+  }
+
+  > .exam-hand {
+    order: 1;
+    margin-block: 1rem 0;
+  }
+
+  > .exam-hand ~ .action-group,
+  > .exam-hand ~ [role='alert'] {
+    order: 2;
+  }
+}
+
+/* The title scrolls away too, and a slim bar keeps Close in reach. Its size stays fixed, so a row of large text still
+   fits under it on a phone held sideways. */
+.deck-actions-dialog:has(> [data-scrolls-as-one]) {
+  --sheet-start: var(--sheet-start-padding, var(--spacing-compact-gutter));
+  --close-gap: min(0.5rem, 8px);
+  --close-bar: calc(var(--spacing-target-fixed) + 2 * var(--close-gap));
+  scroll-padding-block: calc(var(--close-bar) + var(--close-gap)) min(2.25rem, 36px);
+
+  > header {
+    display: contents;
+
+    &::before {
+      content: '';
+      position: sticky;
+      inset-block-start: calc(-1 * var(--sheet-start));
+      z-index: 2;
+      flex: none;
+      height: var(--close-bar);
+      margin: calc(-1 * var(--sheet-start)) calc(-1 * var(--spacing-compact-gutter))
+        calc(var(--sheet-start) - var(--close-bar));
+      border-block-end: 1px solid var(--color-line);
+      background: var(--color-surface);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--duration-fade);
+    }
+
+    > div {
+      order: 1;
+      flex: none;
+      margin-block-end: 0.75rem;
+      padding-inline-end: calc(var(--spacing-target-fixed) + min(0.75rem, 12px));
+    }
+
+    > button {
+      position: sticky;
+      inset-block-start: calc(var(--close-gap) - var(--sheet-start));
+      z-index: 3;
+      flex: none;
+      align-self: flex-end;
+      margin-block-end: calc(-1 * var(--spacing-target-fixed));
+    }
+  }
+
+  &:has(> [data-content-above]) > header::before {
+    opacity: 1;
+  }
+
+  > .dialog-scroll {
+    order: 2;
+    flex: none;
+    min-block-size: 0;
+    overflow: visible;
+
+    &::before,
+    &::after {
+      content: none;
+    }
+  }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .exam-hand-mark {
+    display: none;
+  }
+
+  .exam-hand-card.ace-tag {
+    box-shadow: none;
+  }
+}

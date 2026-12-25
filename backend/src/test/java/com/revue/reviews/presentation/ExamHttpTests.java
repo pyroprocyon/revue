@@ -1128,6 +1128,26 @@ class ExamHttpTests {
             .isEqualTo("%s 4 Keepers 2 Aces of 5, %s 0 Keepers 0 Aces of 2".formatted(cells, reviewer));
     }
 
+    @Test
+    void stopsCountingCardsKeepersAndAcesAfterExamDay() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 6);
+        var cards = learner.cards(deck);
+        var examDayEnd = Instant.parse("2026-12-13T15:59:59.999Z");
+        for (long card : cards.subList(0, 5)) {
+            learner.addedAt(card, examDayEnd);
+        }
+        learner.addedAt(cards.get(5), examDayEnd.plusMillis(1));
+        learner.reviewed(cards.get(0), 40, 30);
+        learner.reviewed(cards.get(1), 3, 7);
+        learner.reviewed(cards.get(2), 10, 7);
+        learner.reviewed(cards.get(2), 2, 30);
+        learner.reviewed(cards.get(3), 2, 30);
+
+        UUID exam = learner.pastExam(3, deck);
+        assertThat(learner.keepersAndAces(exam)).isEqualTo(deck + " 3 Keepers 1 Aces of 5");
+    }
+
     @ParameterizedTest
     @CsvSource({"2026-12-20, false, true", "2026-12-21, false, false", "2026-12-20, true, false"})
     void saysWhenKeeperIsDueBeforeTheExam(LocalDate nextReview, boolean paused, boolean due) throws Exception {
@@ -1446,6 +1466,7 @@ class ExamHttpTests {
                     post("/api/v1/decks/" + deck + "/import").contentType("application/json")
                         .header("Idempotency-Key", UUID.randomUUID())
                         .content(json.writeValueAsString(Map.of("cards", drafts)))));
+            moveToTestClock("deck-" + deck);
             return "deck-" + deck;
         }
 
@@ -1470,7 +1491,13 @@ class ExamHttpTests {
                 select ?, gen_random_uuid()::text, n, 'Question', 'Answer', now(), now() from generate_series(1, ?) n
                 """, set, cards);
             body(send(post("/api/v1/sets/" + set + "/save")));
+            moveToTestClock("set-" + set);
             return "set-" + set;
+        }
+
+        /** Revue dates new cards with the database's clock, which the mocked clock doesn't move. */
+        private void moveToTestClock(String topic) {
+            cards(topic).forEach(card -> addedAt(card, now.get()));
         }
 
         List<Long> cards(String topic) {
@@ -1571,6 +1598,10 @@ class ExamHttpTests {
                     next_review_date = coalesce(next_review_date, ?)
                 where user_id = ? and card_id = ?
                 """, nextReview, nextReview, id, card);
+        }
+
+        void addedAt(long card, Instant time) {
+            jdbc.update("update cards set created_at = ? where id = ?", Timestamp.from(time), card);
         }
 
         void makeDue(String topic, int cards, String date) {

@@ -18,9 +18,17 @@ const LARGEST_KEEPER_SHARE_FIRST = [
   [1 / 6, 'copper'],
 ] as const;
 
+/** How much of a deck, or of a whole exam, became Keepers and Aces. */
+export type AceShare = Pick<DeckAces, 'cards' | 'keepers' | 'aces'>;
+
+export function examTotals(decks: readonly AceShare[]): AceShare {
+  const total = (count: keyof AceShare) => decks.reduce((sum, deck) => sum + deck[count], 0);
+  return { cards: total('cards'), keepers: total('keepers'), aces: total('aces') };
+}
+
 export type DeckMetal = (typeof LARGEST_KEEPER_SHARE_FIRST)[number][1] | 'iron' | 'black-steel';
 
-export function deckMetal({ keepers, aces, cards }: DeckAces): DeckMetal {
+export function deckMetal({ keepers, aces, cards }: AceShare): DeckMetal {
   if (aces === cards) return 'black-steel';
   return LARGEST_KEEPER_SHARE_FIRST.find(([smallest]) => keepers / cards >= smallest)?.[1] ?? 'iron';
 }
@@ -33,7 +41,7 @@ const LARGEST_ACE_SHARE_FIRST = [
 
 export type AceBadge = (typeof LARGEST_ACE_SHARE_FIRST)[number][1] | 'thin';
 
-export function aceBadge({ aces, cards }: DeckAces): AceBadge {
+export function aceBadge({ aces, cards }: AceShare): AceBadge {
   return LARGEST_ACE_SHARE_FIRST.find(([smallest]) => aces / cards >= smallest)?.[1] ?? 'thin';
 }
 
