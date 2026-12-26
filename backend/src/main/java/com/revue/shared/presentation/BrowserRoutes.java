@@ -31,7 +31,7 @@ public class BrowserRoutes {
     private static final Set<String> RESERVED_ROOTS = Set.of("api", "actuator", "assets");
     private static final Set<String> PUBLIC_LAYOUTS = Set.of("publicPages", "guestPages");
     private static final Set<String> WORKSPACE_LAYOUTS = Set
-        .of("signupPages", "accountPages", "youPages", "libraryPages", "redirects", "focusedPages");
+        .of("signupPages", "accountPages", "libraryPages", "redirects", "focusedPages");
 
     private final List<Route> routes;
 

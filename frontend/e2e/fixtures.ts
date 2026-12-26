@@ -462,8 +462,7 @@ export async function chooseFromMoreActions(page: Page, action: string) {
 }
 
 export async function openAccount(page: Page) {
-  await page.getByRole('navigation', { name: 'Your workspace' }).getByRole('link', { name: 'You' }).click();
-  await page.getByRole('navigation', { name: 'You', exact: true }).getByRole('link', { name: 'Account' }).click();
+  await page.getByRole('navigation', { name: 'Your workspace' }).getByRole('link', { name: 'Account' }).click();
 }
 
 export async function signOut(page: Page) {

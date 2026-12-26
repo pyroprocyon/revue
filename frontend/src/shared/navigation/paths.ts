@@ -1,14 +1,7 @@
 import routeDefinitions from './browser-routes.json' with { type: 'json' };
 
 type BrowserLayout =
-  | 'publicPages'
-  | 'guestPages'
-  | 'signupPages'
-  | 'accountPages'
-  | 'youPages'
-  | 'libraryPages'
-  | 'redirects'
-  | 'focusedPages';
+  'publicPages' | 'guestPages' | 'signupPages' | 'accountPages' | 'libraryPages' | 'redirects' | 'focusedPages';
 type UnmountedLayout = Exclude<keyof typeof routeDefinitions, BrowserLayout>;
 
 export const browserRoutes = routeDefinitions satisfies Record<BrowserLayout, Record<string, string>> &
@@ -59,7 +52,7 @@ export const REGISTER_PATH = browserRoutes.guestPages.register;
 export const JOIN_PATH = browserRoutes.guestPages.join;
 export const SIGNUP_EMAIL_PATH = browserRoutes.signupPages.signupEmail;
 export const ACCOUNT_DELETION_PATH = browserRoutes.guestPages.accountDeletion;
-export const ACCOUNT_PATH = browserRoutes.youPages.account;
+export const ACCOUNT_PATH = browserRoutes.accountPages.account;
 export const DAILY_NEW_CARDS_ID = 'daily-new-cards-label';
 export const DAILY_NEW_CARDS_PATH = `${ACCOUNT_PATH}#${DAILY_NEW_CARDS_ID}`;
 export const RECOVERY_EMAIL_HASH = '#recovery-email';
@@ -99,8 +92,7 @@ export function practicePath(deckId: string): string {
 }
 
 export const TODAY_PATH = browserRoutes.accountPages.today;
-export const ACES_PATH = browserRoutes.youPages.aces;
-export const REVIEW_PATH = browserRoutes.redirects.review;
+export const ACES_PATH = browserRoutes.accountPages.aces;
 export const REVIEW_TOPIC_ROUTE = browserRoutes.focusedPages.reviewTopic;
 export const START_TOPIC_ROUTE = browserRoutes.focusedPages.startTopic;
 

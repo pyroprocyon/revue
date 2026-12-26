@@ -212,7 +212,8 @@
       inset-inline: calc(50% - var(--workspace-width) / 2 - var(--content-off-center)) calc(50% - var(--workspace-width) / 2 + var(--content-off-center));
     }
 
-    .workspace-layout[data-heading-help] .workspace-chrome .workspace-help {
+    /* Pinned over an account notice, Help's fill would cut a dark box out of the card. */
+    .workspace-layout[data-heading-help]:not(:has(:is(input, textarea):focus, .account-notice)) .workspace-chrome .workspace-help {
       position: sticky;
       grid-column: 2;
       grid-row: 1 / -1;
@@ -223,33 +224,6 @@
 
       &:active {
         transform: none;
-      }
-    }
-
-    /* You keeps the logo row above its title, so both stay where they rest. */
-    .workspace-layout[data-main-tab]:not([data-compact]) {
-      --phone-logo-top: calc(var(--standalone-top-clearance) + var(--workspace-header-inset));
-      --phone-heading-top: calc(var(--phone-logo-top) + var(--spacing-target) + 1rem);
-      --page-header-reach: 0px;
-      grid-template-rows: calc(var(--workspace-header-inset) + var(--spacing-target)) minmax(0, 1fr);
-
-      &:not(:has(:is(input, textarea):focus)) :is(.workspace-brand, .workspace-help) {
-        position: sticky;
-        grid-row: 1 / -1;
-        align-self: start;
-        inset-block-start: var(--phone-logo-top);
-        z-index: calc(var(--layer-sticky) + 1);
-      }
-
-      &:not(:has(:is(input, textarea):focus)) .workspace-brand > .pinned-fill {
-        display: block;
-        inset-block: calc(-1 * var(--phone-logo-top)) -1rem;
-        inset-inline: calc(-1 * var(--phone-left-inset)) auto;
-        inline-size: var(--workspace-width);
-      }
-
-      .workspace-page-header > .pinned-fill {
-        inset-block-start: var(--pinned-fill-overlap);
       }
     }
 
@@ -373,7 +347,7 @@
   grid-column: 1 / -1;
   grid-row: 2;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.25rem;
   @apply rounded-control;
   background: var(--color-surface);
@@ -570,6 +544,10 @@
     --workspace-active-offset: calc(3 * var(--workspace-tab-step));
   }
 
+  .workspace-navigation:has(> :nth-child(5)[aria-current='page']) {
+    --workspace-active-offset: calc(4 * var(--workspace-tab-step));
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     .workspace-navigation::before {
       transition:
@@ -586,7 +564,7 @@
     --workspace-nav-bottom: var(--phone-dock-inset);
     --workspace-action-rail-base: calc(var(--workspace-nav-bottom) + 4rem);
     --workspace-tab-width: var(--spacing-target);
-    --workspace-active-tab-width: 6.875rem;
+    --workspace-active-tab-width: min(6.875rem, 100cqi - 4 * var(--spacing-target) - 3.5rem - 2px);
     --workspace-tab-gap: 0.25rem;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -683,6 +661,9 @@
   .workspace-navigation .workspace-link:nth-child(4) {
     --workspace-tab-offset: calc(3 * var(--workspace-tab-step));
   }
+  .workspace-navigation .workspace-link:nth-child(5) {
+    --workspace-tab-offset: calc(4 * var(--workspace-tab-step));
+  }
 
   .workspace-navigation .workspace-link[aria-current='page'] {
     width: var(--workspace-active-tab-width);
@@ -752,6 +733,20 @@
   }
 }
 
+@container workspace (20rem <= width < 22rem) {
+  .workspace-layout {
+    --workspace-active-tab-width: 6.125rem;
+    --workspace-tab-gap: 0rem;
+  }
+  .workspace-navigation {
+    margin-inline: 0.5rem;
+    padding: 0.25rem;
+  }
+  .workspace-navigation .workspace-link-content {
+    gap: 0.25rem;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .workspace-layout:not([data-main-tab]) .workspace-page,
   .screen-enter {
@@ -772,17 +767,6 @@
   .workspace-chrome {
     gap: 0.25rem;
     padding-bottom: 0.5rem;
-  }
-  .workspace-layout[data-main-tab]:not([data-compact]) .workspace-chrome {
-    display: flex;
-    flex-wrap: wrap;
-  }
-  .workspace-layout[data-main-tab]:not([data-compact]) .workspace-navigation {
-    flex-basis: 100%;
-    order: 1;
-  }
-  .workspace-layout[data-main-tab]:not([data-compact]) .workspace-help {
-    margin-inline-start: auto;
   }
   .workspace-home-link {
     min-width: 0;
@@ -840,7 +824,7 @@
 
 @container workspace (width >= 40rem) {
   .workspace-navigation {
-    --workspace-active-tab-width: 7.125rem;
+    --workspace-active-tab-width: min(7.125rem, (100cqi - 2 * var(--spacing-tablet-gutter) - 0.5rem - 2px) / 5);
     --workspace-tab-step: var(--workspace-active-tab-width);
     position: relative;
     display: flex;
@@ -1002,10 +986,10 @@
   }
 }
 
-/* You has no rows pinned below its title, so its header also stays put on laptop screens too short for the lists. */
+/* Wins and Account have no rows pinned below their titles, so their header also stays put on laptop screens too short for the lists. */
 @media (40rem <= height < 52rem) {
   @container workspace (width >= 64rem) {
-    .workspace-layout[data-main-tab]:not([data-compact], [data-typing]) {
+    .workspace-layout[data-pinned-on-laptops]:not([data-typing]) {
       --workspace-pinned-header-top: calc(
         var(--page-top-gutter) + var(--workspace-header-inset) + var(--workspace-brand-line) + 1rem
       );
@@ -1066,7 +1050,7 @@
 
 /* The keyboard leaves too little room for a pinned header on a sideways tablet, where it covered the field. */
 @container workspace (width >= 40rem) {
-  .workspace-layout[data-main-tab][data-typing]:not([data-compact]) {
+  .workspace-layout[data-pinned-on-laptops][data-typing] {
     :is(.workspace-chrome, .workspace-brand, .workspace-help, .workspace-page-header) {
       position: relative;
       inset: auto;
@@ -2215,6 +2199,9 @@
   .workspace-navigation:has(> :nth-child(4)[aria-current='page'])::before {
     animation-name: tab-fade-4 !important;
   }
+  .workspace-navigation:has(> :nth-child(5)[aria-current='page'])::before {
+    animation-name: tab-fade-5 !important;
+  }
 
   @starting-style {
     .review-detail-dialog[open],
@@ -2240,6 +2227,11 @@
   }
 }
 @keyframes tab-fade-4 {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tab-fade-5 {
   from {
     opacity: 0;
   }

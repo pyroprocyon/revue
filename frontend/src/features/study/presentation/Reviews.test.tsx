@@ -1078,8 +1078,7 @@ describe('saved daily study', () => {
     expect(screen.queryByText('All caught up')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Browse reviewers' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Revue' }).getAttribute('href')).toBe('/today');
-    fireEvent.click(screen.getByRole('link', { name: 'You' }));
-    fireEvent.click(await screen.findByRole('link', { name: 'Account' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Account' }));
     expect(await screen.findByRole('heading', { name: 'Your account' })).toBeDefined();
   });
 
@@ -1501,8 +1500,7 @@ describe('signed-in navigation without flicker', () => {
     await screen.findByRole('region', { name: 'Up next' });
 
     holdQueue = true;
-    fireEvent.click(screen.getByRole('link', { name: 'You' }));
-    fireEvent.click(await screen.findByRole('link', { name: 'Account' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Account' }));
     await screen.findByRole('heading', { name: 'Your account' });
     fireEvent.click(screen.getByRole('link', { name: 'Today' }));
     expect(await screen.findByRole('region', { name: 'Up next' })).toBeDefined();

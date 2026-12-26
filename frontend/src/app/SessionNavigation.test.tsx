@@ -276,7 +276,7 @@ describe('session-dependent navigation', () => {
     expect(backdrop).toBeDefined();
 
     await session.finish(true);
-    await screen.findByRole('link', { name: 'You' });
+    await screen.findByRole('link', { name: 'Wins' });
     expect(document.querySelectorAll('.page-framing')).toHaveLength(1);
     expect(document.querySelector('.page-framing')).toBe(backdrop);
   });
