@@ -171,11 +171,11 @@ test('Today and the review card have no serious accessibility violation', async 
   await expectCardAccessibleOnBothSides(page, 'review');
 });
 
-test('the You page has no serious accessibility violation before and after the first Ace', async ({ page, pilot }) => {
+test('the Wins page has no serious accessibility violation before and after the first Ace', async ({ page, pilot }) => {
   const { today } = await registerLearner(page, pilot.origin);
-  await page.goto('/you');
+  await page.goto('/wins');
   await expect(page.getByRole('link', { name: 'Go to Today' })).toBeVisible();
-  await expectAccessible(page, 'You before the first Ace');
+  await expectAccessible(page, 'Wins before the first Ace');
 
   const bestJoker = {
     question: 'What does a foreign key do?',
@@ -196,14 +196,14 @@ test('the You page has no serious accessibility violation before and after the f
   };
   let aces: object = { ...manyAces, count: 0, milestones: [], longestMemory: null };
   await page.route('**/api/v1/me/aces', (route) => route.fulfill({ json: aces }));
-  await page.goto('/you');
+  await page.goto('/wins');
   await expect(page.getByRole('heading', { name: 'One of 214 Jokers caught' })).toBeVisible();
-  await expectAccessible(page, 'You with a Joker before the first Ace');
+  await expectAccessible(page, 'Wins with a Joker before the first Ace');
 
   aces = manyAces;
-  await page.goto('/you');
+  await page.goto('/wins');
   await expect(page.getByText('5,021 and counting')).toBeVisible();
-  await expectAccessible(page, 'You');
+  await expectAccessible(page, 'Wins');
 });
 
 test('paste import has no serious accessibility violation in the paste and preview steps', async ({ page, pilot }) => {

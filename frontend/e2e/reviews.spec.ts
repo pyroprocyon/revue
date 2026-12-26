@@ -5,6 +5,7 @@ import {
   openSignup,
   skipRecoveryEmail,
   moveClockPastSessionReuse,
+  openAccount,
   openAnswerField,
   revealAndCheckTapsOnMissed,
   waitForCardTurn,
@@ -153,7 +154,7 @@ test('saved review survives a lost response, exact retry, reload and removal @st
   await page.getByRole('link', { name: 'Back to Today', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Nice work today!', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'You', exact: true }).click();
+  await page.getByRole('link', { name: 'Wins', exact: true }).click();
   await expect(page.getByText('1 card started')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Your first Ace is still face down' })).toBeVisible();
   await page.getByRole('link', { name: 'Library', exact: true }).click();
@@ -815,6 +816,12 @@ test('the review card fills the row on wide screens once the exams load without 
     await expect(reviewCard).toBeVisible();
     answerExams();
     await expect(examFacts).toBeVisible();
+    await expect
+      .poll(
+        () => page.evaluate(() => localStorage.getItem('revue.exam-card-shown.path_learner')),
+        'the browser remembers the exam card',
+      )
+      .toBe('1');
 
     await page.reload();
     await expect(reviewCard).toBeVisible();
@@ -885,7 +892,7 @@ test('Start stays in view under Nice work today! with the longest names on short
   }
 });
 
-test('the You page fits every screen, keeps its title and switch in place, and its shelf follows a drag, the arrows and the keys', async ({
+test('the Wins page fits every screen, keeps its title in place, and its shelf follows a drag, the arrows and the keys', async ({
   page,
 }) => {
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
@@ -918,22 +925,16 @@ test('the You page fits every screen, keeps its title and switch in place, and i
     }),
   );
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto('/you');
+  await page.goto('/wins');
   const shelf = page.getByRole('region', { name: 'Milestones' });
   const nameplate = shelf.getByText('5,021 and counting');
   const front = shelf.locator('.ace-card:not([data-behind])');
   const joker = page.getByRole('heading', { name: 'One of 2,140 Jokers caught' });
-  const switcher = page.getByRole('navigation', { name: 'You', exact: true });
   const inPlace = [
-    page.getByRole('link', { name: 'Revue', exact: true }),
-    page.getByRole('heading', { level: 1, name: 'You' }),
-    switcher,
+    page.getByRole('link', { name: 'Help', exact: true }),
+    page.getByRole('heading', { level: 1, name: 'Wins' }),
   ];
   const tops = () => Promise.all(inPlace.map(async (part) => (await part.boundingBox())!.y));
-  const [wins, account] = await switcher
-    .getByRole('link')
-    .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().width));
-  expect(wins, 'both halves of the switch').toBeCloseTo(account, 0);
   for (const [width, height] of [
     [320, 568],
     [390, 763],
@@ -1040,12 +1041,12 @@ test('the You page fits every screen, keeps its title and switch in place, and i
 
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  await switcher.getByRole('link', { name: 'Account' }).click();
+  await openAccount(page);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
-test('before the first Ace, the You page keeps its words and its way to Today above the navigation', async ({
+test('before the first Ace, the Wins page keeps its words and its way to Today above the navigation', async ({
   page,
 }) => {
   const caughtJoker = {
@@ -1089,7 +1090,7 @@ test('before the first Ace, the You page keeps its words and its way to Today ab
       [390, 763],
     ]) {
       await page.setViewportSize({ width, height });
-      await page.goto('/you');
+      await page.goto('/wins');
       const goToToday = page.getByRole('link', { name: 'Go to Today' });
       await expect(goToToday).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
@@ -1099,7 +1100,7 @@ test('before the first Ace, the You page keeps its words and its way to Today ab
   }
 
   learner = caughtJoker;
-  await page.goto('/you');
+  await page.goto('/wins');
   const rule = page.getByText('The first usually comes within a month.');
   await expect(rule).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
@@ -1110,7 +1111,7 @@ test('before the first Ace, the You page keeps its words and its way to Today ab
   await expect.poll(pageWidth, 'large text must not widen the page').toBe(320);
 
   await page.setViewportSize({ width: 744, height: 1089 });
-  await page.goto('/you');
+  await page.goto('/wins');
   await expect(rule).toBeVisible();
   const cardHeight = (await page.locator('.first-ace-back').boundingBox())!.height;
   expect(cardHeight, 'a tall tablet has room for a large card').toBeGreaterThan(340);
@@ -1140,7 +1141,7 @@ test('a very long number stays on its card, and a second failed try keeps the fo
       : route.fulfill({ status: 503 });
   });
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto('/you');
+  await page.goto('/wins');
   const tryAgain = page.getByRole('button', { name: 'Try again' });
   await tryAgain.press('Enter');
   await expect.poll(() => reads).toBe(2);

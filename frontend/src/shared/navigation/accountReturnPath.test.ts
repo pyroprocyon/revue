@@ -4,7 +4,8 @@ import { safeAccountReturnPath } from './accountReturnPath';
 describe('account return destination', () => {
   it('permits only a local set preview or supported workspace destination', () => {
     expect(safeAccountReturnPath('/library')).toBe('/library');
-    for (const path of ['/today', '/you', '/review', '/account']) expect(safeAccountReturnPath(path)).toBe(path);
+    for (const path of ['/today', '/wins', '/account', '/review', '/you'])
+      expect(safeAccountReturnPath(path)).toBe(path);
     expect(safeAccountReturnPath('/library?user=other')).toBeNull();
     expect(safeAccountReturnPath('/sets/human-body')).toBe('/sets/human-body');
     for (const path of [

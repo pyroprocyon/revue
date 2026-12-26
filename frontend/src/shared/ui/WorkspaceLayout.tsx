@@ -1,5 +1,5 @@
 import { useRef, type MouseEvent, type ReactNode } from 'react';
-import { BookOpen, House, LibraryBig, UserRound } from 'lucide-react';
+import { BookOpen, House, LibraryBig, Trophy, UserRound } from 'lucide-react';
 import { Link, matchPath, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
 import {
   ACCOUNT_PATH,
@@ -32,7 +32,8 @@ const destinations = [
   { to: TODAY_PATH, label: 'Today', icon: House },
   { to: LIBRARY_PATH, label: 'Library', icon: LibraryBig },
   { to: PUBLISHED_PATH, label: 'Browse', icon: BookOpen },
-  { to: ACES_PATH, label: 'You', icon: UserRound },
+  { to: ACES_PATH, label: 'Wins', icon: Trophy },
+  { to: ACCOUNT_PATH, label: 'Account', icon: UserRound },
 ];
 
 function navigationLink(isCurrent: boolean) {
@@ -58,9 +59,8 @@ export function WorkspaceLayout({
   const pasteCards = useMatch(PASTE_CARDS_ROUTE);
   const recentlyDeleted = useMatch(RECENTLY_DELETED_PATH);
   const library = useMatch(LIBRARY_PATH);
-  const aces = useMatch(ACES_PATH);
+  const wins = useMatch(ACES_PATH);
   const account = useMatch(ACCOUNT_PATH);
-  const you = aces !== null || account !== null;
   const published = useMatch(PUBLISHED_PATH);
   const help = useMatch(HELP_PATH);
   const [params] = useSearchParams();
@@ -68,8 +68,8 @@ export function WorkspaceLayout({
   const navigate = useNavigate();
   const savedSet = library && params.get('shelf') === 'saved' && params.has('set');
   const libraryShelf = library && !savedSet;
-  const compact = Boolean(today || libraryShelf || published || help);
-  const mainTab = Boolean(today || libraryShelf || published || you);
+  const mainTab = Boolean(today || libraryShelf || published || wins || account);
+  const compact = mainTab || help !== null;
   const hasPhoneLibraryBack = (deck !== null && newDeck === null) || savedSet || recentlyDeleted !== null;
   const backTo = savedSet ? `${LIBRARY_PATH}?${savedSetListParams(params)}` : LIBRARY_PATH;
   const backState = savedSet ? routeState(location) : undefined;
@@ -96,7 +96,8 @@ export function WorkspaceLayout({
         data-compact={compactHeader(compact, newDeck !== null || pasteCards !== null)}
         data-main-tab={mainTab || undefined}
         data-saved-set={savedSet || undefined}
-        data-heading-help={Boolean(today || published) || undefined}
+        data-heading-help={Boolean(today || published || wins || account) || undefined}
+        data-pinned-on-laptops={Boolean(wins || account) || undefined}
         data-help-page={Boolean(help) || undefined}
         data-typing={keyboardOpen || undefined}
       >
@@ -123,12 +124,13 @@ export function WorkspaceLayout({
             )}
             <nav aria-label="Your workspace" className="workspace-navigation" inert={navigationDisabled}>
               {destinations.map(({ to, label, icon: Icon }) => {
-                const isCurrent =
-                  to === ACES_PATH ? you : matchPath({ path: to, end: false }, location.pathname) !== null;
+                const isCurrent = matchPath({ path: to, end: false }, location.pathname) !== null;
                 return (
                   <Link
                     key={to}
                     to={to}
+                    // The page can have a hash that this link lacks, and Back would then stop at it twice.
+                    replace={to === location.pathname && location.search === ''}
                     aria-label={label}
                     aria-current={isCurrent ? 'page' : undefined}
                     className={navigationLink(isCurrent)}
@@ -142,7 +144,7 @@ export function WorkspaceLayout({
                 );
               })}
             </nav>
-            <WorkspaceHelpLink showLabelOnPhone={you} />
+            <WorkspaceHelpLink />
             <PinnedFill />
           </header>
         </div>

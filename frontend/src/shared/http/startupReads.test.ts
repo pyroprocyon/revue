@@ -50,7 +50,7 @@ function startAccountReads() {
       savedSetLimit: 50,
       todayPath: '/today',
       examsPath: EXAMS_PATH,
-      acesPath: '/you',
+      acesPath: '/wins',
       acesReadPath: ACES_READ_PATH,
       reviewPattern: '^/review/([^/]+)$',
       startPattern: '^/review/([^/]+)/start$',
@@ -202,7 +202,7 @@ describe('startup reads', () => {
   });
 
   it('sends the Aces read before the account answers', () => {
-    history.replaceState(null, '', '/you');
+    history.replaceState(null, '', '/wins');
     localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
     const { fetcher } = stubFetch();
     startAccountReads();

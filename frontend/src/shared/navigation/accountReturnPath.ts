@@ -8,11 +8,11 @@ import {
   PASTE_CARDS_ROUTE,
   PUBLISHED_PATH,
   RECENTLY_DELETED_PATH,
-  REVIEW_PATH,
   REVIEW_TOPIC_ROUTE,
   SET_ROUTE,
   START_TOPIC_ROUTE,
   TODAY_PATH,
+  browserRoutes,
   isCardPageCursor,
   isPositiveLongId,
   isReviewTopic,
@@ -25,8 +25,8 @@ const PRIVATE_RETURN_PATHS: ReadonlySet<string> = new Set([
   PUBLISHED_PATH,
   TODAY_PATH,
   ACES_PATH,
-  REVIEW_PATH,
   ACCOUNT_PATH,
+  ...Object.values(browserRoutes.redirects),
 ]);
 const MAX_RETURN_PATH_LENGTH = 128;
 const MAX_WORKSPACE_RETURN_PATH_LENGTH = 2_048;

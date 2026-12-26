@@ -600,9 +600,9 @@ test.describe('workspace touch navigation', () => {
     const tabs = page.locator('nav[aria-label="Your workspace"]');
     try {
       await page.goto('/library');
-      await tabs.locator('a[href="/you"]').tap();
-      await expect(page).toHaveURL('/you');
-      const title = page.getByRole('heading', { name: 'You', exact: true });
+      await tabs.locator('a[href="/wins"]').tap();
+      await expect(page).toHaveURL('/wins');
+      const title = page.getByRole('heading', { name: 'Wins', exact: true });
       await expect(title).toHaveCount(0);
       release();
       await expect(title).toBeVisible();

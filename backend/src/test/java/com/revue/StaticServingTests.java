@@ -344,6 +344,7 @@ class StaticServingTests {
             "/library/decks/42",
             "/library/decks/42/paste",
             "/published",
+            "/wins",
             "/you",
             "/account",
             "/review",

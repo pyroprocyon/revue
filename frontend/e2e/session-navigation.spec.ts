@@ -339,10 +339,10 @@ test(`not-found navigation waits for the account at 320px`, async ({ page }) => 
 for (const { from, link, code, heading } of [
   { from: '/', link: 'Start studying', code: 'SetsPage', heading: /^Get that/ },
   { from: '/help', link: 'Terms', code: 'TermsPage', heading: 'Help' },
-  { from: '/you', link: 'Account', code: 'AccountPage', heading: 'Your wins' },
+  { from: '/wins', link: 'Account', code: 'AccountPage', heading: 'Your wins' },
 ]) {
   test(`Back from a page whose code is still loading shows ${from} again`, async ({ page, pilot }) => {
-    if (from === '/you') await registerLearner(page, pilot.origin);
+    if (from === '/wins') await registerLearner(page, pilot.origin);
     let releaseCode!: () => void;
     const heldCode = new Promise<void>((resolve) => {
       releaseCode = resolve;

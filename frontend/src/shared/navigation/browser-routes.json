@@ -23,10 +23,8 @@
   },
   "accountPages": {
     "today": "/today",
-    "published": "/published"
-  },
-  "youPages": {
-    "aces": "/you",
+    "published": "/published",
+    "aces": "/wins",
     "account": "/account"
   },
   "libraryPages": {
@@ -37,7 +35,8 @@
     "pasteCards": "/library/decks/:deckId/paste"
   },
   "redirects": {
-    "review": "/review"
+    "review": "/review",
+    "you": "/you"
   },
   "focusedPages": {
     "reviewTopic": "/review/:topic",

@@ -41,9 +41,9 @@ const wideSize = { marker: 92, flag: 56, day: 1.4, startAt: 0.24, labelGap: 16, 
 const shortSize = { marker: 56, flag: 36, day: 1, startAt: 0.5, labelGap: 8, captionGap: 6, drop: 58, foot: 30 };
 const SHORT_DROP_WITH_NOTHING_DUE = 44;
 
-/** Where the hill behind the path starts and dips, as shares of the height. */
-const phoneHill = [0.66, 0.4, 0.66] as const;
-const wideHill = [0.6, 0.3, 0.68] as const;
+/** Where the hill behind the path starts, rises and dips, and its highest point, as shares of the height. */
+const phoneHill = [0.66, 0.4, 0.66, 0.54] as const;
+const wideHill = [0.6, 0.3, 0.68, 0.48] as const;
 const usualFront = { left: 30, dip: 62, right: 44 };
 const shortFront = { left: 14, dip: 34, right: 24 };
 
@@ -83,7 +83,7 @@ function drawPath(
 ) {
   const usualSize = roomy ? wideSize : phoneSize;
   const sizes = { ...layouts[layout], ...(shortScreen ? shortSize : usualSize) };
-  const [hillStart, hillRise, hillDip] = roomy ? wideHill : phoneHill;
+  const [hillStart, hillRise, hillDip, hillPeak] = roomy ? wideHill : phoneHill;
   const front = shortScreen ? shortFront : usualFront;
   const { width, gutter } = space;
   const markerRadius = sizes.marker / 2;
@@ -141,6 +141,7 @@ function drawPath(
     dayScale: sizes.day,
     horizonY: bottom,
     hills: {
+      behindTop: height * hillPeak,
       behind: `M0 ${height * hillStart}C${width * 0.25} ${height * hillRise} ${width * 0.5} ${height * hillDip} ${width} ${top + height * 0.18}V${height}H0Z`,
       path: `M0 ${bottom}L${curve(0, 1)}L${width} ${top}V${height}H0Z`,
       front: `M0 ${height - front.left}C${width * 0.3} ${height - front.dip} ${width * 0.62} ${height + 6} ${width} ${height - front.right}V${height}H0Z`,
