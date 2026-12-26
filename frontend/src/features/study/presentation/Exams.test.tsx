@@ -271,11 +271,11 @@ describe('exams on Today', () => {
   });
 
   it.each([
-    ['load late', 'a card last time', true, overview([])],
-    ['load late', 'no card last time', false, overview([])],
-    ['can’t load', 'a card last time', true, 'fails' as const],
-    ['can’t load', 'no card last time', false, 'fails' as const],
-  ])('keeps the main card in place when the exams %s after %s', async (_, _lastTime, cardWasShown, exams) => {
+    ['load', 'a card last time', true, overview([])],
+    ['load', 'no card last time', false, overview([])],
+    ['fail to load', 'a card last time', true, 'fails' as const],
+    ['fail to load', 'no card last time', false, 'fails' as const],
+  ])('holds the exam card’s place until the exams %s, after %s', async (_, _lastTime, cardWasShown, exams) => {
     rememberExamCard('learner', cardWasShown);
     let answer = () => {};
     api(exams);
@@ -292,8 +292,27 @@ describe('exams on Today', () => {
     answer();
     if (exams === 'fails') await waitFor(() => expect(layout.querySelector('.today-ahead')).toBeNull());
     else await screen.findByRole('button', { name: /^Add a quiz or exam date/ });
-    expect(heldColumn() !== null).toBe(cardWasShown);
+    expect(heldColumn()).toBeNull();
     if (exams !== 'fails') expect(examCardWasShown('learner')).toBe(false);
+  });
+
+  it('doesn’t hold the exam card’s place again while a failed read of the exams is repeated', async () => {
+    rememberExamCard('learner', true);
+    api('fails');
+    renderApp('/today');
+    const layout = (await screen.findByRole('link', { name: /Start/ })).closest('.today-overview')!;
+    const heldColumn = () => layout.querySelector('.today-status[data-holds-column]');
+    await waitFor(() => expect(layout.querySelector('.today-ahead')).toBeNull());
+
+    const respond = vi.mocked(fetch).getMockImplementation()!;
+    const repeatedRead = vi.fn(() => new Promise<Response>(() => {}));
+    vi.mocked(fetch).mockImplementation((path, init) =>
+      path === '/api/v1/me/exams' ? repeatedRead() : respond(path, init),
+    );
+    await returnToTheTab();
+    await waitFor(() => expect(repeatedRead).toHaveBeenCalled());
+    await waitFor(() => expect(layout.querySelector('.today-ahead')).not.toBeNull());
+    expect(heldColumn()).toBeNull();
   });
 
   it('remembers that an exam card stood beside the main card', async () => {

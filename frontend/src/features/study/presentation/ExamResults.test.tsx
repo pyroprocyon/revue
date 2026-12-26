@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, renderApp, requestBodyJson } from '../../../test/renderApp';
+import { examCardWasShown } from './examCardMemory';
 import type { ExamAces } from '../application/examAces';
 import type { Exam, ExamOverview, ExamResult } from '../application/exams';
 
@@ -257,6 +258,18 @@ describe('the question on Today', () => {
     renderApp('/today');
     await screen.findByRole('button', { name: 'Yes' });
     expect(picture().classList).not.toContain('today-room-below');
+  });
+
+  it.each([
+    ['nothing else to ask', [biology], false],
+    ['another test to ask about', [biology, english], true],
+  ])('expects a card on the next visit after an answer only with %s', async (_, exams, expected) => {
+    server(exams);
+    renderApp('/today');
+    await sayYes();
+    await tap('Badly');
+    await heading('Thank you for telling us.');
+    await waitFor(() => expect(examCardWasShown('learner')).toBe(expected));
   });
 
   it('is gone when the learner comes back to Today', async () => {

@@ -757,6 +757,82 @@ test('the review card keeps its height when the exams load after the topics on a
   expect((await card.boundingBox())!.height).toBe(height);
 });
 
+test('the review card fills the row on wide screens once the exams load without a card', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      json: {
+        topics: [{ id: 'deck-1', title: 'Cells', dueCards: 9 }],
+        studyDays: [{ date: '2026-11-30', studied: true }],
+        cards: [],
+        totalCards: 9,
+        availableCards: 9,
+        dueCards: 9,
+        newCards: 0,
+        nextReviewDate: null,
+      },
+    }),
+  );
+  const midterm = {
+    id: '00000000-0000-4000-8000-000000000000',
+    name: 'Biology midterm',
+    date: '2026-12-05',
+    type: 'EXAM',
+    daysLeft: 5,
+    covers: ['deck-1'],
+  };
+  let hasExam = true;
+  let answerExams = () => {};
+  await page.route('**/api/v1/me/exams', async (route) => {
+    await new Promise<void>((resolve) => (answerExams = resolve));
+    await route.fulfill({
+      json: {
+        today: '2026-11-30',
+        latestDate: '2027-11-30',
+        exams: hasExam ? [midterm] : [],
+        choices: [{ id: 'deck-1', title: 'Cells', savedReviewer: false, paused: false, hasCards: true }],
+        nearest: hasExam ? { date: midterm.date, newCards: null, studyDone: { cards: 41, days: 6 } } : null,
+        nextStartDay: null,
+      },
+    });
+  });
+  const reviewCard = page.getByRole('region', { name: 'Up next' });
+  const path = page.getByRole('region', { name: 'Study days and next exam' });
+  const examFacts = page.locator('.today-status > *');
+  const roomBesideReviewCard = async () => {
+    const [card, scene] = await boundsInOneFrame(reviewCard, path);
+    return scene.width - card.width;
+  };
+  for (const [width, height] of [
+    [1032, 1332],
+    [1376, 988],
+  ]) {
+    const context = `on ${width} × ${height}`;
+    await page.setViewportSize({ width, height });
+    hasExam = true;
+    await page.goto('/today');
+    await expect(reviewCard).toBeVisible();
+    answerExams();
+    await expect(examFacts).toBeVisible();
+
+    await page.reload();
+    await expect(reviewCard).toBeVisible();
+    const beforeExams = await reviewCard.boundingBox();
+    answerExams();
+    await expect(examFacts).toBeVisible();
+    expect(await reviewCard.boundingBox(), `stays in place beside an exam card ${context}`).toEqual(beforeExams);
+
+    hasExam = false;
+    await page.reload();
+    await expect(reviewCard).toBeVisible();
+    expect(await roomBesideReviewCard(), `expects the exam card again ${context}`).toBeGreaterThan(300);
+    answerExams();
+    await expect(path.getByRole('button', { name: /^Add a quiz or exam date/ })).toBeVisible();
+    expect(await roomBesideReviewCard(), `leaves no empty space ${context}`).toBe(0);
+  }
+});
+
 test('Start stays in view under Nice work today! with the longest names on short phones', async ({ page }) => {
   const exam = { id: '00000000-0000-4000-8000-000000000000', type: 'EXAM', date: '2026-12-05', daysLeft: 5 };
   const examName = 'COMMUNITY HEALTH NURSING 2 COMPREHENSIVE FINALS: WEDNESDAY M';

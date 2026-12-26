@@ -54,7 +54,7 @@ export function TodayOverview({
   const otherDueTopics = topics.filter(isOther);
   const otherTopics = [...topics, ...newTopics].filter(isOther);
   const { data: exams, isPending: examsLoading, isFetched: examsAnswered } = useStartedExamsRead(username);
-  const [holdsStatusColumn] = useState(examsLoading && overview.totalCards > 0 && expectsExamCard);
+  const holdsExamCardPlace = !examsAnswered && overview.totalCards > 0 && expectsExamCard;
   const largeText = useLargeText(plan);
   const showsPath =
     overview.totalCards > 0 ||
@@ -101,13 +101,12 @@ export function TodayOverview({
           topicsToday={[...topics, ...newTopics]}
           path={path}
           largeText={largeText}
-          holdsColumn={holdsStatusColumn}
           onQuestionChange={setShownQuestion}
         />
       ) : (
         <>
           {path && <TodayPath {...path} largeText={largeText} examsLoading={examsLoading} />}
-          {holdsStatusColumn && <div className="today-status" data-holds-column />}
+          {holdsExamCardPlace && <div className="today-status" data-holds-column />}
         </>
       )}
     </div>
