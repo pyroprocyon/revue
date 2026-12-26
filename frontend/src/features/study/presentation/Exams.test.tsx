@@ -315,6 +315,30 @@ describe('exams on Today', () => {
     expect(heldColumn()).toBeNull();
   });
 
+  it('keeps the date and decks of an exam that ends while its form is open', async () => {
+    const examDay = { ...midterm, date: '2026-12-16', daysLeft: 0 };
+    let exam: Exam = examDay;
+    const writes = api(
+      () => overview([exam]),
+      async () => jsonResponse(200, overview([exam])),
+    );
+    renderApp('/today');
+    const form = await openSavedExam();
+    fireEvent.change(form.getByLabelText('Date'), { target: { value: '2026-12-20' } });
+    toggleDeck('Genetics');
+    openDeckChoices();
+
+    exam = { ...examDay, daysLeft: -1, result: null, askAfter: null };
+    await returnToTheTab();
+    await screen.findByText('The date and decks stay as they were on exam day.');
+    expect(screen.queryByRole('dialog', { name: 'Choose decks' })).toBeNull();
+    expect(isUnavailable(screen.getByRole('button', { name: 'Save changes' }))).toBe(true);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0].body).toEqual({ name: 'Renamed', date: '2026-12-16', type: 'EXAM', covers: ['deck-1'] });
+  });
+
   it('remembers that an exam card stood beside the main card', async () => {
     api(overview([midterm], { studyDone: { cards: 3, days: 2 } }));
     renderApp('/today');

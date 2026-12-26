@@ -147,11 +147,14 @@ public class ExamService {
         return read(learners.current(), today());
     }
 
-    /** Creates the exam or replaces it, so an exact retry leaves one exam. */
+    /**
+     * Creates the exam or replaces it, so an exact retry leaves one exam. A past exam keeps its decks, because its
+     * Keepers and Aces are counted from them. Its date can move until it has a result, because tests get postponed.
+     */
     @Transactional
     public Exams save(UUID id, ExamDraft draft) {
         String name = checkedName(draft.name());
-        List<String> covers = checkedCovers(draft.covers());
+        List<String> covers = checkedDecks(draft.covers());
         if (draft.type() == null || draft.date() == null) {
             throw new ExamProblem(ExamProblem.Kind.INVALID_EXAM);
         }
@@ -161,6 +164,13 @@ public class ExamService {
         LocalDate today = DailyReviewScheduler.studyDate(now);
         List<SavedExam> saved = store.exams(learner);
         Optional<SavedExam> previous = withId(saved, id);
+        Optional<SavedExam> past = previous.filter(other -> other.exam().date().isBefore(today));
+        if (past.filter(other -> changesWhatIsOver(other, exam)).isPresent()) {
+            throw new ExamProblem(ExamProblem.Kind.EXAM_CHANGED);
+        }
+        if (past.isEmpty() && covers.isEmpty()) {
+            throw new ExamProblem(ExamProblem.Kind.INVALID_EXAM);
+        }
         boolean keepsDate = previous.map(other -> other.exam().date()).filter(exam.date()::equals).isPresent();
         if (!keepsDate && (exam.date().isBefore(today) || exam.date().isAfter(latestDate(today)))) {
             throw new ExamProblem(ExamProblem.Kind.INVALID_DATE);
@@ -171,10 +181,15 @@ public class ExamService {
         store.save(learner, exam, previous);
         boolean needsForecast = previous.isEmpty()
             || !Collections.disjoint(exam.changesFrom(previous.get().exam()), FORECAST_FIELDS);
-        if (needsForecast && !exam.date().isBefore(today)) {
+        if (needsForecast) {
             store.addForecast(learner, id, forecast(learner, exam, now), MAX_FORECASTS_PER_EXAM);
         }
         return read(learner, today);
+    }
+
+    private static boolean changesWhatIsOver(SavedExam past, Exam exam) {
+        Set<ExamField> changes = exam.changesFrom(past.exam());
+        return changes.contains(ExamField.DECKS) || past.result() != null && changes.contains(ExamField.DATE);
     }
 
     private Forecast forecast(UUID learner, Exam exam, Instant now) {
@@ -408,14 +423,6 @@ public class ExamService {
         } catch (IllegalArgumentException invalid) {
             throw new ExamProblem(ExamProblem.Kind.INVALID_RESULT, invalid);
         }
-    }
-
-    private static List<String> checkedCovers(@Nullable List<@Nullable String> covers) {
-        List<String> checked = checkedDecks(covers);
-        if (checked.isEmpty()) {
-            throw new ExamProblem(ExamProblem.Kind.INVALID_EXAM);
-        }
-        return checked;
     }
 
     private static List<String> checkedDecks(@Nullable List<@Nullable String> topics) {

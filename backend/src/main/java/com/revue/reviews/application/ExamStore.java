@@ -53,8 +53,7 @@ public interface ExamStore {
         NAME,
         DATE,
         TYPE,
-        DECKS,
-        RESULT
+        DECKS
     }
 
     /** How a past exam went, as the learner answered, and when the answer last changed. */
@@ -132,7 +131,7 @@ public interface ExamStore {
     /**
      * Creates or replaces the learner's exam with this ID. A covered deck in Recently deleted stays covered, so
      * restoring it brings it back, and so does a covered reviewer removed from the Library when it is saved again.
-     * A new date removes the result and the pause answer, because they belonged to the old one.
+     * A new date removes the pause answer and what Today put off, because they belonged to the old one.
      *
      * @throws ExamProblem with {@code DECK_UNAVAILABLE} when a covered deck or reviewer isn't in the learner's Library
      */

@@ -72,9 +72,8 @@ function server(saved: Exam[]) {
         return { ...saved, result, askAfter: saved.result ? saved.askAfter : null };
       }
       const draft = body as Pick<Exam, 'name' | 'date'>;
-      const moved = draft.date !== saved.date;
       const daysLeft = (Date.parse(draft.date) - Date.parse(TODAY)) / 86_400_000;
-      return { ...saved, ...draft, daysLeft, result: moved ? null : saved.result };
+      return { ...saved, ...draft, daysLeft };
     });
   }
 
@@ -518,7 +517,7 @@ describe('the question on Today', () => {
     fireEvent.click(notYet);
     const again = within(await screen.findByRole('dialog', { name: 'Change the date' }));
     fireEvent.change(again.getByLabelText('Date'), { target: { value: '2026-12-20' } });
-    expect(again.queryByText('A new date removes this result.')).toBeNull();
+    expect(again.queryByText('Decks it covers')).toBeNull();
     fireEvent.click(again.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByRole('button', { name: /days left.*Biology midterm/ })).toBeDefined();
     expect(api.writes[0].body).toEqual({
@@ -552,6 +551,20 @@ describe('the question on Today', () => {
     const add = await screen.findByRole('button', { name: /^Add a quiz or exam date/ });
     await waitFor(() => expect(document.activeElement).toBe(add));
     expect(screen.queryByText(/We couldn’t confirm the save/)).toBeNull();
+  });
+
+  it('closes the new date when another device answered first', async () => {
+    const api = server([biology]);
+    renderApp('/today');
+    await tap('Not yet');
+    const form = within(await screen.findByRole('dialog', { name: 'Change the date' }));
+    fireEvent.change(form.getByLabelText('Date'), { target: { value: '2026-12-20' } });
+    api.exams = [{ ...biology, result: answered({ score: 42, total: 50, scoreKind: 'POINTS' }) }];
+    api.refuse = refusal(409, 'EXAM_CHANGED');
+    fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('This quiz or exam changed on another device.')).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Did you take Biology midterm?')).toBeNull();
   });
 
   it('asks nothing when the server is older and sends no result', async () => {
@@ -683,23 +696,34 @@ describe('a past exam in the list', () => {
     expect(document.activeElement).toBe(button('Edit quiz'));
   });
 
-  it('sends no result with a new name, and says what a new date and Remove do to it', async () => {
+  it('keeps a past test’s date and decks, sends no result with a new name, and says what Remove does to it', async () => {
     const api = server([scoredQuiz]);
     renderApp('/today');
     const sheet = await openPast('Chemistry quiz');
     fireEvent.click(sheet.getByRole('button', { name: 'Edit quiz' }));
     const form = within(await screen.findByRole('dialog', { name: 'Edit quiz' }));
-    fireEvent.change(form.getByLabelText('Date'), { target: { value: '2026-12-20' } });
-    expect(form.getByText('A new date removes this result.')).toBeDefined();
-    fireEvent.change(form.getByLabelText('Date'), { target: { value: scoredQuiz.date } });
-    expect(form.queryByText('A new date removes this result.')).toBeNull();
+    expect(form.getByText('The date and decks stay as they were on quiz day.')).toBeDefined();
+    expect(form.queryByLabelText('Date')).toBeNull();
+    expect(form.queryByText('Decks it covers')).toBeNull();
     fireEvent.click(form.getByRole('button', { name: 'Remove' }));
     expect(screen.getByText(/^This removes the quiz, its countdown and its result\./)).toBeDefined();
     click('Keep');
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Chemistry test' } });
     click('Save changes');
     expect(await screen.findByText('Changes saved.')).toBeDefined();
-    expect(Object.keys(api.writes[0].body as object)).toEqual(['name', 'date', 'type', 'covers']);
+    const { date, type, covers } = scoredQuiz;
+    expect(api.writes[0].body).toEqual({ name: 'Chemistry test', date, type, covers });
+  });
+
+  it('renames a past test whose decks were all deleted', async () => {
+    const api = server([{ ...scoredQuiz, covers: [] }]);
+    renderApp('/today');
+    const sheet = await openPast('Chemistry quiz');
+    fireEvent.click(sheet.getByRole('button', { name: 'Edit quiz' }));
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Chemistry test' } });
+    click('Save changes');
+    expect(await screen.findByText('Changes saved.')).toBeDefined();
+    expect(api.writes[0].body).toMatchObject({ name: 'Chemistry test', covers: [] });
   });
 
   it('asks before it removes a result, and reports a removal it can’t confirm', async () => {

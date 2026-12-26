@@ -23,6 +23,7 @@ import {
   ExamFailure,
   isSameExam,
   type Exam,
+  type ExamChoice,
   type ExamDraft,
   type ExamOverview,
   type ExamType,
@@ -37,37 +38,41 @@ type ExamFormProps = Readonly<{
   username: string;
   overview: ExamOverview;
   saved?: Exam;
-  title?: string;
+  movesDate?: boolean;
   draft: ExamDraft;
   onDraftChange: (fields: Partial<ExamDraft>) => void;
   onClose: () => void;
   onSaved: () => void;
   onRemoved?: () => void;
+  onChangedElsewhere?: () => void;
 }>;
 
 export function ExamForm({
   username,
   overview,
   saved,
-  title = saved ? `Edit ${examNoun(saved.type)}` : 'New quiz or exam',
+  movesDate = false,
   draft,
   onDraftChange,
   onClose,
   onSaved,
   onRemoved,
+  onChangedElsewhere,
 }: ExamFormProps) {
   const headingId = useId();
   const [step, setStep] = useState<'form' | 'decks' | 'remove'>('form');
   const previousStep = useRef(step);
   const chooseButton = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
-  const save = useSaveExam(username, onSaved);
+  const save = useSaveExam(username, onSaved, onChangedElsewhere);
   const remove = useRemoveExam(username, () => onRemoved?.());
   const writing = save.isPending || remove.isPending;
-  const covers = draft.covers.filter((id) => overview.choices.some((choice) => choice.id === id));
-  const exam = { ...draft, covers };
-  const dateAllowed = canUseExamDate(draft.date, overview, saved?.date);
-  const complete = draft.name.trim() !== '' && dateAllowed && draft.type !== null && covers.length > 0;
+  const locked = lockedFields(saved, movesDate);
+  const exam = examToSave(draft, saved, locked, overview.choices);
+  const { covers } = exam;
+  const dateAllowed = canUseExamDate(exam.date, overview, saved?.date);
+  const complete =
+    draft.name.trim() !== '' && dateAllowed && draft.type !== null && (locked.decks || covers.length > 0);
   const changed = !(saved && isSameExam(exam, saved));
   const canSave = complete && changed && !writing;
 
@@ -98,9 +103,9 @@ export function ExamForm({
   }, [step]);
 
   const choices = choicesByTitle(overview.choices);
-  const hasChoices = choices.length > 0;
-  if (!hasChoices && step === 'decks') setStep('form');
-  if (hasChoices && step === 'decks') {
+  const canChooseDecks = choices.length > 0 && !locked.decks;
+  if (!canChooseDecks && step === 'decks') setStep('form');
+  if (canChooseDecks && step === 'decks') {
     const backToForm = () => setStep('form');
     return (
       <DeckActionModal headingId={headingId} view="decks" onBack={backToForm} onCloseGesture={backToForm}>
@@ -145,7 +150,7 @@ export function ExamForm({
       onCloseGesture={saved && changed ? undefined : onClose}
       saving={writing}
     >
-      <ExamSheetHeading id={headingId} title={title} closing={!writing} onClose={onClose} />
+      <ExamSheetHeading id={headingId} title={formTitle(saved, movesDate)} closing={!writing} onClose={onClose} />
       <form className="dialog-column" aria-busy={writing} onSubmit={submit}>
         <div className="dialog-scroll grid gap-4 sm:gap-5">
           <TextField
@@ -156,23 +161,29 @@ export function ExamForm({
             maxLength={EXAM_NAME_MAX_LENGTH}
             readOnly={writing}
           />
-          <ExamDateField
-            date={draft.date}
-            earliest={overview.today}
-            latest={overview.latestDate}
-            problem={draft.date !== '' && !dateAllowed}
-            removesResult={Boolean(saved?.result) && draft.date !== saved?.date}
-            readOnly={writing}
-            onChange={(date) => change({ date })}
-          />
+          {!locked.date && (
+            <ExamDateField
+              date={draft.date}
+              earliest={overview.today}
+              latest={overview.latestDate}
+              problem={draft.date !== '' && !dateAllowed}
+              readOnly={writing}
+              onChange={(date) => change({ date })}
+            />
+          )}
           <ExamTypeField type={draft.type} onChange={(type) => change({ type })} />
-          <CoveredDecksField
-            choices={choices}
-            covers={covers}
-            lostAll={saved?.covers.length === 0}
-            chooseButton={chooseButton}
-            onChoose={writing ? undefined : () => setStep('decks')}
-          />
+          {!locked.decks && (
+            <CoveredDecksField
+              choices={choices}
+              covers={covers}
+              lostAll={saved?.covers.length === 0}
+              chooseButton={chooseButton}
+              onChoose={writing ? undefined : () => setStep('decks')}
+            />
+          )}
+          {saved && locked.date && (
+            <FieldHint>The date and decks stay as they were on {examNoun(saved.type)} day.</FieldHint>
+          )}
         </div>
         <div className="pinned-sheet-actions grid min-w-0 gap-4 sm:mt-1 sm:gap-5">
           {save.error && changed && <ProblemMessage>{saveProblem(save.error, overview)}</ProblemMessage>}
@@ -187,6 +198,32 @@ export function ExamForm({
       </form>
     </DeckActionModal>
   );
+}
+
+type LockedFields = Readonly<{ date: boolean; decks: boolean }>;
+
+function lockedFields(saved: Exam | undefined, movesDate: boolean): LockedFields {
+  const isPast = saved !== undefined && saved.daysLeft < 0;
+  return { date: isPast && !movesDate, decks: isPast };
+}
+
+function examToSave(
+  draft: ExamDraft,
+  saved: Exam | undefined,
+  locked: LockedFields,
+  choices: readonly ExamChoice[],
+): ExamDraft {
+  return {
+    ...draft,
+    date: saved && locked.date ? saved.date : draft.date,
+    covers:
+      saved && locked.decks ? saved.covers : draft.covers.filter((id) => choices.some((choice) => choice.id === id)),
+  };
+}
+
+function formTitle(saved: Exam | undefined, movesDate: boolean) {
+  if (!saved) return 'New quiz or exam';
+  return movesDate ? 'Change the date' : `Edit ${examNoun(saved.type)}`;
 }
 
 function ExamFormButtons({
@@ -264,7 +301,6 @@ function ExamDateField({
   earliest,
   latest,
   problem,
-  removesResult,
   readOnly,
   onChange,
 }: Readonly<{
@@ -272,7 +308,6 @@ function ExamDateField({
   earliest: string;
   latest: string;
   problem: boolean;
-  removesResult: boolean;
   readOnly: boolean;
   onChange: (date: string) => void;
 }>) {
@@ -312,9 +347,6 @@ function ExamDateField({
       {showsProblem && (
         <FieldWarning id={problemId}>Choose a date from today to {examDayWithYearText(latest)}.</FieldWarning>
       )}
-      <output className="mt-2 block text-label font-semibold empty:hidden">
-        {removesResult && 'A new date removes this result.'}
-      </output>
       <FieldHint id={hintId} className="mt-2">
         Counts down on Today. It doesn’t change when cards come due.
       </FieldHint>

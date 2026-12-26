@@ -799,9 +799,9 @@ class ExamHttpTests {
             .satisfies(forecast -> assertThat(forecast).containsEntry("days_left", 0));
 
         now.set(Instant.parse("2026-12-20T04:00:00Z"));
-        learner.save(exam, "Biology quiz", TODAY, "QUIZ", first, second);
-        assertThat(learner.forecasts(exam)).as("after a deck change on a past exam").hasSize(3);
-        learner.save(exam, "Biology quiz", "2026-12-23", "QUIZ", first, second);
+        learner.save(exam, "Renamed quiz", TODAY, "QUIZ", first);
+        assertThat(learner.forecasts(exam)).as("after a new name on a past exam").hasSize(3);
+        learner.save(exam, "Renamed quiz", "2026-12-23", "QUIZ", first);
         assertThat(learner.forecasts(exam)).hasSize(4)
             .last()
             .satisfies(
@@ -976,27 +976,58 @@ class ExamHttpTests {
     }
 
     @Test
-    void onlyMovingTheExamClearsTheResult(CapturedOutput output) throws Exception {
+    void answeredExamKeepsItsDateAndDecksWhileItsNameAndTypeChange(CapturedOutput output) throws Exception {
         var learner = new Learner();
+        final String biology = learner.deck("Cell Biology", 1);
         final String chemistry = learner.deck("Chemistry", 1);
-        UUID exam = learner.pastExam(1);
+        UUID exam = learner.pastExam(1, biology);
         String date = learner.exams().at("/exams/0/date").asString();
-        learner.acceptPrivacyNotice("2026-12");
         var result = learner.saveResult(exam, "{\"feel\":\"WELL\",\"score\":40,\"total\":50,\"scoreKind\":\"POINTS\"}")
             .at("/exams/0/result");
         learner.send(put(EXAMS + "/" + exam + "/ask-later"));
 
-        var renamed = learner.save(exam, "Past quiz", date, "QUIZ", chemistry);
+        var renamed = learner.save(exam, "Past quiz", date, "QUIZ", biology);
         assertThat(renamed.at("/exams/0/result/feel")).isEqualTo(result.get("feel"));
         assertThat(renamed.at("/exams/0/result/score")).isEqualTo(result.get("score"));
         assertThat(renamed.at("/exams/0/askAfter").isNull()).isFalse();
 
-        var moved = learner.save(exam, "Past quiz", "2026-12-30", "QUIZ", chemistry);
-        assertThat(moved.at("/exams/0/result").isNull()).isTrue();
-        assertThat(learner.resultColumns(exam)).hasSize(7).allSatisfy((_, value) -> assertThat(value).isNull());
+        for (var refused : List.of(
+            draft(exam, "Past quiz", "2026-12-30", "QUIZ", biology),
+            draft(exam, "Past quiz", date, "QUIZ", chemistry),
+            draft(exam, "Past quiz", date, "QUIZ", biology, chemistry),
+            draft(exam, "Past quiz", date, "QUIZ"))) {
+            assertRefused(learner.send(refused), 409, "EXAM_CHANGED");
+        }
+        assertThat(learner.exams()).isEqualTo(renamed);
         assertThat(StructuredEvents.named(output, "exam.changed"))
             .extracting(event -> event.at("/exam/changed_fields").toString())
-            .containsExactly("[\"name\",\"type\",\"decks\"]", "[\"date\",\"result\"]");
+            .containsExactly("[\"name\",\"type\"]");
+    }
+
+    @Test
+    void postponedExamMovesWithItsDecksUntilItHasResult() throws Exception {
+        var learner = new Learner();
+        String biology = learner.deck("Cell Biology", 1);
+        String chemistry = learner.deck("Chemistry", 1);
+        UUID exam = learner.pastExam(1, biology);
+        learner.send(put(EXAMS + "/" + exam + "/ask-later"));
+
+        assertRefused(learner.send(draft(exam, "Past midterm", "2026-12-30", "EXAM", chemistry)), 409, "EXAM_CHANGED");
+        var moved = learner.save(exam, "Past midterm", TODAY, "EXAM", biology);
+        assertThat(moved.at("/exams/0/date").asString()).isEqualTo(TODAY);
+        assertThat(moved.at("/exams/0/askAfter").isNull()).isTrue();
+        var changed = learner.save(exam, "Past midterm", TODAY, "EXAM", chemistry);
+        assertThat(changed.at("/exams/0/covers/0").asString()).isEqualTo(chemistry);
+    }
+
+    @Test
+    void pastExamWithoutDecksCanStillBeRenamed() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 1);
+        UUID exam = learner.pastExam(1, deck);
+        String date = learner.exams().at("/exams/0/date").asString();
+        learner.deleteDeck(deck, "Cell Biology");
+        assertThat(learner.save(exam, "Renamed", date, "EXAM").at("/exams/0/name").asString()).isEqualTo("Renamed");
     }
 
     @Test

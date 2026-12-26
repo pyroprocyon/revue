@@ -91,8 +91,7 @@ public class JdbcExamStore implements ExamStore {
         result_feel = null, result_score = null, result_total = null, result_score_kind = null, result_at = null,
             result_notice_version = null
         """;
-    private static final String SAVE_WITH_NEW_DATE = SAVE + ", result_ask_after = null, pause_answered = false, "
-        + CLEAR_RESULT;
+    private static final String SAVE_WITH_NEW_DATE = SAVE + ", result_ask_after = null, pause_answered = false";
     // Leaves the decks in Recently deleted and the reviewers removed from the Library, which the learner can't see.
     private static final String UNCOVER_LIBRARY = """
         delete from exam_date_collections covered
@@ -233,7 +232,7 @@ public class JdbcExamStore implements ExamStore {
 
     @Override
     public void save(UUID learner, Exam exam, Optional<SavedExam> previous) {
-        Set<ExamField> changes = previous.map(saved -> changes(saved, exam)).orElse(Set.of());
+        Set<ExamField> changes = previous.map(saved -> exam.changesFrom(saved.exam())).orElse(Set.of());
         if (previous.isPresent() && changes.isEmpty()) {
             return;
         }
@@ -242,23 +241,17 @@ public class JdbcExamStore implements ExamStore {
             .addValue("type", exam.type().name())
             .addValue(COVERS, exam.covers());
         jdbc.update(changes.contains(ExamField.DATE) ? SAVE_WITH_NEW_DATE : SAVE, parameters);
-        jdbc.update(UNCOVER_LIBRARY, parameters);
-        if (jdbc.update(COVER, parameters) != exam.covers().size()) {
-            throw new ExamProblem(ExamProblem.Kind.DECK_UNAVAILABLE);
+        if (previous.isEmpty() || changes.contains(ExamField.DECKS)) {
+            jdbc.update(UNCOVER_LIBRARY, parameters);
+            if (jdbc.update(COVER, parameters) != exam.covers().size()) {
+                throw new ExamProblem(ExamProblem.Kind.DECK_UNAVAILABLE);
+            }
         }
         if (previous.isEmpty()) {
             logAfterCommit("exam.created", learner, exam.id(), ABSENT, PRESENT, Set.of());
         } else {
             logAfterCommit("exam.changed", learner, exam.id(), PRESENT, PRESENT, changes);
         }
-    }
-
-    private static Set<ExamField> changes(SavedExam saved, Exam exam) {
-        Set<ExamField> changes = exam.changesFrom(saved.exam());
-        if (changes.contains(ExamField.DATE) && saved.result() != null) {
-            changes.add(ExamField.RESULT);
-        }
-        return changes;
     }
 
     @Override
