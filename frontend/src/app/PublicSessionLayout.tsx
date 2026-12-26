@@ -95,6 +95,9 @@ export function PublicSessionLayout() {
       )}
       <RouteErrorBoundary resetKey={location.pathname} fallback={<RouteErrorPage signedIn={status === 'signed-in'} />}>
         <Suspense
+          // After Back during a download, production's Preact draws the earlier page outside the document unless the
+          // boundary is new.
+          key={location.pathname}
           fallback={
             <WhenSlow>
               <LoadingStatus

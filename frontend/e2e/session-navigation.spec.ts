@@ -1,7 +1,15 @@
 import type { Page } from '@playwright/test';
-import { test, expect, moveClockPastSessionReuse } from './fixtures';
+import { test, expect, moveClockPastSessionReuse, registerLearner } from './fixtures';
 import { historyCards, reviewerGroups } from '../src/test/fixtures';
 import { SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
+
+async function runAndRender(page: Page, moduleUrl: string) {
+  await page.evaluate(async (url) => {
+    await import(url);
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  }, moduleUrl);
+}
 
 test('Today redirects after one account check and rechecks sign-in on reload', async ({ page, pilot }) => {
   const sessionReads: string[] = [];
@@ -109,11 +117,7 @@ test('a review that finishes loading waits for the new learner to be confirmed',
     releaseCode();
     const moduleUrl = (await moduleResponse).url();
     await (await styles).finished();
-    await page.evaluate(async (url) => {
-      await import(url);
-      await new Promise(requestAnimationFrame);
-      await new Promise(requestAnimationFrame);
-    }, moduleUrl);
+    await runAndRender(page, moduleUrl);
     expect(reviewReads).toEqual([{ learner: undefined, confirmed: false }]);
     await expect(page.getByText(previousQuestion)).toHaveCount(0);
     confirmLearner();
@@ -331,3 +335,35 @@ test(`not-found navigation waits for the account at 320px`, async ({ page }) => 
     release();
   }
 });
+
+for (const { from, link, code, heading } of [
+  { from: '/', link: 'Start studying', code: 'SetsPage', heading: /^Get that/ },
+  { from: '/help', link: 'Terms', code: 'TermsPage', heading: 'Help' },
+  { from: '/you', link: 'Account', code: 'AccountPage', heading: 'Your wins' },
+]) {
+  test(`Back from a page whose code is still loading shows ${from} again`, async ({ page, pilot }) => {
+    if (from === '/you') await registerLearner(page, pilot.origin);
+    let releaseCode!: () => void;
+    const heldCode = new Promise<void>((resolve) => {
+      releaseCode = resolve;
+    });
+    await page.route(`**/assets/${code}-*.js`, async (route) => {
+      await heldCode;
+      await route.continue();
+    });
+    await page.goto(from);
+    const previousPage = page.getByRole('heading', { name: heading });
+    await expect(previousPage).toBeVisible();
+
+    await page.getByRole('link', { name: link, exact: true }).click();
+    await expect(page.getByText(/^Loading/)).toBeVisible();
+    await page.goBack();
+    await expect(previousPage).toBeVisible();
+
+    const codeArrived = page.waitForResponse(`**/assets/${code}-*.js`);
+    releaseCode();
+    await runAndRender(page, (await codeArrived).url());
+    await expect(previousPage).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${from}$`));
+  });
+}

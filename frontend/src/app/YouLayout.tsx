@@ -38,6 +38,7 @@ export function YouLayout() {
       }
     >
       <Suspense
+        key={current}
         fallback={
           <WhenSlow>
             <LoadingStatus>Loading this page…</LoadingStatus>
