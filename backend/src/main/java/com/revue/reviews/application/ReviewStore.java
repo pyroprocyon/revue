@@ -118,7 +118,8 @@ public interface ReviewStore {
 
     /**
      * One calculation supplies both Today and the next batch. {@code daysStudied} counts every Manila day the learner
-     * ever reviewed on, in any topic. Only a topic's summary has it, for the finish of a review.
+     * ever reviewed on, in any topic. Only a topic's summary has it, for the finish of a review. {@code studyDay}
+     * is the number of the day card for today: the days studied before today, plus one. Only Today's summary has it.
      */
     record Queue(
         long totalCards,
@@ -134,7 +135,8 @@ public interface ReviewStore {
         long unintroducedCards,
         @Nullable Continuation continuation,
         @Nullable Long recoveryRefreshAfterMs,
-        @Nullable Long daysStudied) {
+        @Nullable Long daysStudied,
+        @Nullable Long studyDay) {
     }
 
     /** The projected queue and whether it includes new cards that still need stored schedules. */

@@ -650,7 +650,7 @@ describe('saved daily study', () => {
     api({ ...done, nextReviewDate, studyDays: [{ date: '2026-11-13', studied: true }] });
     renderApp('/today');
     const celebration = await screen.findByRole('region', { name: 'Nice work today!' });
-    expect(within(celebration).getByText('Today’s reviews are complete.')).toBeDefined();
+    expect(within(celebration).queryByText(/complete/)).toBeNull();
     if (nextReviewDate) {
       expect(within(celebration).getByText('Saturday, Nov 14').getAttribute('datetime')).toBe(nextReviewDate);
     } else {

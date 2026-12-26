@@ -16,6 +16,10 @@ export function shownDayCardKey(username: string) {
   return `revue.shown-day-card.${username}`;
 }
 
+export function shownSunriseKey(username: string) {
+  return `revue.shown-sunrise.${username}`;
+}
+
 /** Removes what this browser remembers about one learner's study, for a learner who asked to delete their account. */
 export function forgetLearnerBrowserData(username: string) {
   try {
@@ -23,6 +27,7 @@ export function forgetLearnerBrowserData(username: string) {
     localStorage.removeItem(examCardShownKey(username));
     localStorage.removeItem(dealtHandsKey(username));
     localStorage.removeItem(shownDayCardKey(username));
+    localStorage.removeItem(shownSunriseKey(username));
     sessionStorage.removeItem(DECK_UNDO_KEY);
   } catch {
     // With storage blocked, nothing was saved either.

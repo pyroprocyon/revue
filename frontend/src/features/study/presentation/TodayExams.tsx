@@ -25,7 +25,7 @@ import { rememberExamCard } from './examCardMemory';
 import { examCard, ExamCountdown, ExamEntryRow, ExamFacts, hasStudyFacts, type ExamEntry } from './ExamCountdown';
 import type { ExamDialogsProps, ExamView } from './ExamDialogs';
 import { examEntryText } from './examPresentation';
-import { laterRow, PauseDecks } from './ExamResultPrompt';
+import { PauseDecks } from './ExamResultPrompt';
 import type { DueCards } from './pausePresentation';
 import { isNewTopic, type TodayTopic } from './reviewPresentation';
 import { TodayPath, type TodayPathProps } from './TodayPath';
@@ -45,18 +45,17 @@ const line = <div className="mx-1 mt-3 mb-2 border-t border-line sm:mx-2" />;
 
 function ExamCard({
   question,
-  answeredToday,
   pauseQuestion,
   ahead,
-}: Readonly<{ question: ReactNode; answeredToday: boolean; pauseQuestion: ReactNode; ahead: ReactNode }>) {
+}: Readonly<{ question: ReactNode; pauseQuestion: ReactNode; ahead: ReactNode }>) {
   if (!question && !pauseQuestion && !ahead) return null;
   return (
     <div className={`@container ${examCard}`}>
       {question}
-      {question && pauseQuestion && !answeredToday && line}
-      {pauseQuestion && <div className={answeredToday ? laterRow : undefined}>{pauseQuestion}</div>}
-      {(question || pauseQuestion) && ahead && !answeredToday && line}
-      {ahead && <div className={answeredToday ? laterRow : undefined}>{ahead}</div>}
+      {question && pauseQuestion && line}
+      {pauseQuestion}
+      {(question || pauseQuestion) && ahead && line}
+      {ahead}
     </div>
   );
 }
@@ -85,7 +84,7 @@ export function TodayExams({
   username: string;
   overview: ExamOverview;
   topicsToday: readonly TodayTopic[];
-  path: Pick<TodayPathProps, 'days' | 'dueCards'> | null;
+  path: Omit<TodayPathProps, 'largeText' | 'examsLoading' | 'exam' | 'entry' | 'examButton'> | null;
   largeText: boolean;
   holdsColumn: boolean;
   /** Hiding a question can move the review card under the pointer, so Today guards itself against a second tap. */
@@ -151,7 +150,14 @@ export function TodayExams({
   const { prompt } = result;
   const pause = usePauseQuestion(username, overview, prompt, setCardFocus);
   const shownQuestion = [
-    prompt && [prompt.kind, prompt.exam.id, result.said(prompt.exam), prompt.exam.result?.feel].join(' '),
+    prompt &&
+      [
+        prompt.kind,
+        prompt.exam.id,
+        result.said(prompt.exam),
+        prompt.exam.result?.feel,
+        result.changing(prompt.exam),
+      ].join(' '),
     pause?.exam.id,
   ]
     .filter(Boolean)
@@ -161,7 +167,7 @@ export function TodayExams({
   const pauseQuestion = pause && (
     <PauseDecks
       key={pause.exam.id}
-      examName={pause.isUnderItsAnswer ? undefined : pause.exam.name}
+      examName={pause.exam.name}
       decks={pause.decks}
       dueCards={dueCards}
       failed={pause.failed}
@@ -204,7 +210,6 @@ export function TodayExams({
               <TodayExamQuestion prompt={prompt} today={overview.today} result={result} openView={openOnClick} />
             )
           }
-          answeredToday={prompt?.kind === 'savedToday'}
           pauseQuestion={pauseQuestion}
           ahead={countdown ?? entryRow}
         />

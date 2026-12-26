@@ -1,5 +1,5 @@
-import { Check, Flag, Gauge, Pause, type LucideIcon } from 'lucide-react';
-import { useId, type MouseEvent, type ReactNode } from 'react';
+import { Check, Flag, Pause, type LucideIcon } from 'lucide-react';
+import { useContext, useEffect, useId, useRef, type MouseEvent, type ReactNode } from 'react';
 import {
   accentSecondaryButton,
   neutralGlassOutlineButton,
@@ -8,11 +8,11 @@ import {
   secondaryButton,
 } from '../../../shared/ui/buttonStyles';
 import { CloseButton } from '../../../shared/ui/CloseButton';
+import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
-import type { Exam, ExamChoice, ExamFeel, ExamResultDraft } from '../application/exams';
-import { ExamCardRow } from './ExamCountdown';
-import { ExamFeelQuestion, scoreInvitation } from './ExamFeelQuestion';
-import { examFeelLabels, examScoreText, savedExamDayText } from './examPresentation';
+import type { Exam, ExamChoice, ExamFeel, ExamResult, ExamResultDraft } from '../application/exams';
+import { ExamFeelQuestion, replyTo, scoreInvitation } from './ExamFeelQuestion';
+import { savedExamDayText } from './examPresentation';
 import { dueTodayText, type DueCards } from './pausePresentation';
 
 type Open = (event: MouseEvent<HTMLButtonElement>) => void;
@@ -29,7 +29,7 @@ function Question({
 }: Readonly<{
   icon?: LucideIcon;
   title: string;
-  detail: string;
+  detail?: string;
   onHide?: () => void;
   children: ReactNode;
 }>) {
@@ -44,7 +44,7 @@ function Question({
           <h2 id={headingId} tabIndex={-1} className="text-body font-semibold text-balance wrap-anywhere outline-none">
             {title}
           </h2>
-          <p className="text-label text-pretty wrap-anywhere text-muted">{detail}</p>
+          {detail && <p className="text-label text-pretty wrap-anywhere text-muted">{detail}</p>}
         </div>
         {onHide && <CloseButton label="Hide this question" className={quietGlassOutline} onClick={onHide} />}
       </div>
@@ -114,10 +114,8 @@ export function HowExamWent({
   saveFailed,
   hideFailed,
   onPick,
+  onKeep,
   onHide,
-  onAddScore,
-  next,
-  onShowNext,
 }: Readonly<{
   exam: Exam;
   today: string;
@@ -127,19 +125,13 @@ export function HowExamWent({
   saveFailed: boolean;
   hideFailed: boolean;
   onPick: (feel: ExamFeel) => void;
+  onKeep: () => void;
   onHide: () => void;
-  onAddScore: Open;
-  next: Exam | null;
-  onShowNext: () => void;
 }>) {
   const question = `How did ${exam.name} go?`;
   return (
     <Question
-      detail={dayText(
-        exam,
-        today,
-        exam.result ? testsLeftText(testsToAnswer) : testsToAnswer > 1 && `${testsToAnswer} tests to answer`,
-      )}
+      detail={dayText(exam, today, !exam.result && testsToAnswer > 1 && `${testsToAnswer} tests to answer`)}
       title={question}
       onHide={exam.result ? undefined : onHide}
     >
@@ -149,40 +141,63 @@ export function HowExamWent({
           result={exam.result}
           saving={saving}
           failed={saveFailed}
-          answeredHere
+          answeredHere={false}
+          invitesScore={false}
           textInset="px-1"
           onPick={onPick}
+          onKeep={onKeep}
         />
-        {exam.result && (
-          <div className={next ? 'flex flex-wrap gap-2' : 'grid sm:flex sm:justify-end'}>
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              className={`${secondaryButton} ${next ? pairedButton : ''}`}
-              onClick={onAddScore}
-            >
-              Add your score
-            </button>
-            {next && (
-              <button
-                type="button"
-                className={`${accentSecondaryButton} ${pairedButton} wrap-anywhere`}
-                onClick={onShowNext}
-              >
-                Next: {next.name}
-              </button>
-            )}
-          </div>
-        )}
       </div>
       {hideFailed && <Failure>{HIDE_FAILED}</Failure>}
     </Question>
   );
 }
 
-function testsLeftText(tests: number) {
-  if (tests === 0) return false;
-  return tests === 1 ? '1 test left to answer' : `${tests} tests left to answer`;
+/** Never names the answer, because a bad result must not stay in view on Today. */
+export function ExamReply({
+  result,
+  next,
+  onChangeAnswer,
+  onAddScore,
+  onShowNext,
+}: Readonly<{
+  result: ExamResult;
+  next: Exam | null;
+  onChangeAnswer: () => void;
+  onAddScore: Open;
+  onShowNext: () => void;
+}>) {
+  const [title, detail] = replyTo(result);
+  const requestFocus = useContext(FocusRequestContext);
+  const reply = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (document.activeElement !== document.body) return;
+    requestFocus(reply.current?.querySelector('h2') ?? null);
+    reply.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [requestFocus]);
+  const button = `${secondaryButton} ${pairedButton} px-2!`;
+  return (
+    <div ref={reply} className="scroll-mb-24 sm:scroll-mb-4">
+      <Question title={title} detail={detail}>
+        <div className={`mt-2 mb-1 grid gap-3 ${contentInset}`}>
+          <p className="px-1 text-label text-pretty">{scoreInvitation}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={button} onClick={onChangeAnswer}>
+              Change answer
+            </button>
+            <button type="button" aria-haspopup="dialog" className={button} onClick={onAddScore}>
+              Add your score
+            </button>
+            {next && (
+              <button type="button" className={`${accentSecondaryButton} w-full wrap-anywhere`} onClick={onShowNext}>
+                Next: {next.name}
+              </button>
+            )}
+          </div>
+        </div>
+      </Question>
+    </div>
+  );
 }
 
 export function ExamScoreOut({
@@ -210,8 +225,7 @@ export function PauseDecks({
   onPause,
   onChoose,
 }: Readonly<{
-  /** Left out right under the exam's own answer. */
-  examName?: string;
+  examName: string;
   decks: readonly ExamChoice[];
   dueCards: DueCards;
   failed: 'keep' | 'pause' | false;
@@ -225,8 +239,8 @@ export function PauseDecks({
   return (
     <Question
       icon={Pause}
-      title={one ? `Pause ${decks[0].title}?` : `Pause decks from ${examName ?? 'this exam'}?`}
-      detail={one && examName ? `From ${examName} · ${due}` : due}
+      title={one ? `Pause ${decks[0].title}?` : `Pause decks from ${examName}?`}
+      detail={one ? `From ${examName} · ${due}` : due}
     >
       <div className={`mt-2 mb-1 flex flex-wrap gap-2 ${contentInset}`}>
         <button type="button" className={button} onClick={onKeep}>
@@ -250,36 +264,5 @@ export function PauseDecks({
         </Failure>
       )}
     </Question>
-  );
-}
-
-export const laterRow = 'border-t border-line pt-1';
-
-export function ExamSavedToday({
-  exam,
-  today,
-  onOpenList,
-  onAddScore,
-}: Readonly<{ exam: Exam; today: string; onOpenList: Open; onAddScore: Open }>) {
-  if (!exam.result) return null;
-  const score = examScoreText(exam.result);
-  return (
-    <>
-      <ExamCardRow icon={Flag} onClick={onOpenList}>
-        <span className="wrap-anywhere">
-          {exam.name}: {examFeelLabels[exam.result.feel]}
-        </span>
-        <span className="text-label font-normal text-muted tabular-nums">
-          {score ?? savedExamDayText(exam.date, today)}
-        </span>
-      </ExamCardRow>
-      {score === null && (
-        <div className={laterRow}>
-          <ExamCardRow icon={Gauge} onClick={onAddScore}>
-            Add your score
-          </ExamCardRow>
-        </div>
-      )}
-    </>
   );
 }

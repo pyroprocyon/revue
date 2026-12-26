@@ -452,7 +452,12 @@ test('the day card turns over once a day and leaves the next deck’s button in 
 
 async function overlapsOnPath(path: import('@playwright/test').Locator) {
   return path.evaluate((scene) => {
-    const lines = [...scene.querySelectorAll('.today-path-exam > *, .today-path-caption')];
+    const lines = [
+      ...scene.querySelectorAll(
+        '.today-path-exam > *, .today-path-caption, .today-path-day:not([data-hides-hour]) > *',
+      ),
+      ...scene.querySelectorAll('.today-path-day[data-hides-hour] > b'),
+    ];
     const words = lines.flatMap((line) => {
       const text = document.createRange();
       text.selectNodeContents(line);
@@ -550,6 +555,7 @@ test('nothing on Today’s path overlaps from a small phone to a tablet, and Con
     route.fulfill({
       json: {
         topics: [{ id: 'deck-1', title: longestTitle, dueCards: 1144, examName: names[0] }],
+        studyDay: 1203,
         studyDays: Array.from({ length: 30 }, (_, index) => ({
           date: `2026-11-${String(index + 1).padStart(2, '0')}`,
           studied: index !== 27,
@@ -656,7 +662,10 @@ test('nothing on Today’s path overlaps from a small phone to a tablet, and Con
     const { x, width } = (await path.boundingBox())!;
     return [x, width, await page.evaluate(() => document.documentElement.scrollWidth)];
   };
-  await expect.poll(besideCutout, 'reaches both edges beside a camera cutout').toEqual([0, 844, 844]);
+  await expect.poll(besideCutout, 'keeps clear of a camera cutout').toEqual([48, expect.any(Number), 844]);
+  const card = (await page.locator('.today-review-card').boundingBox())!;
+  const picture = (await path.boundingBox())!;
+  expect([picture.x, picture.width], 'as wide as the review card').toEqual([card.x, card.width]);
   await page.evaluate(() => document.documentElement.style.removeProperty('--phone-left-inset'));
 
   await page.addStyleTag({ content: '.workspace-content { min-height: 150vh; }' });
@@ -696,7 +705,7 @@ test('nothing on Today’s path overlaps from a small phone to a tablet, and Con
   const covered = (await softEdge.boundingBox())!;
   expect([covered.x, covered.width], 'covers the path from edge to edge').toEqual([0, 390]);
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
-  await expect(page.getByText('1,144 cards due today', { exact: true })).toBeVisible();
+  await expect(page.getByText('Day 1,203 · 1,144 cards due today', { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Next exam', exact: true }).getByRole('button')).toContainText(
     '5 days left',
   );
@@ -740,7 +749,7 @@ test('the review card keeps its height when the exams load after the topics on a
   await page.setViewportSize({ width: 360, height: 600 });
   await page.goto('/today');
   const card = page.getByRole('region', { name: 'Up next' });
-  await expect(card.getByText('9 cards due')).toBeVisible();
+  await expect(card.getByText('Cells', { exact: true })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const height = (await card.boundingBox())!.height;
   answerExams();
@@ -1145,7 +1154,7 @@ test('Today puts the path above the review card, and the review card fills the r
   await expect(path.getByRole('button', { name: /^Add a quiz or exam date/ })).toBeVisible();
   expect(await firstAction.boundingBox(), 'stays in place when the exams arrive late').toEqual(beforeExams);
   const [lateCard, lateScene] = await boundsInOneFrame(next, path);
-  expect(lateCard.width + 48, 'fills the row when the exams arrive late').toBe(lateScene.width);
+  expect(lateCard.width, 'fills the row when the exams arrive late').toBe(lateScene.width);
   await page.unroute('**/api/v1/me/exams');
 
   const sizes = [
@@ -1163,8 +1172,7 @@ test('Today puts the path above the review card, and the review card fills the r
     const card = (await next.boundingBox())!;
     const scene = (await path.boundingBox())!;
     expect(scene.y + scene.height).toBeLessThanOrEqual(card.y + 16);
-    if (width >= 1024) expect([scene.x, scene.width]).toEqual([card.x - 24, card.width + 48]);
-    else expect([scene.x, scene.width]).toEqual([0, width]);
+    expect([scene.x, scene.width]).toEqual([card.x, card.width]);
     await expect(firstAction).toBeInViewport({ ratio: 1 });
     await expect(days.locator('li')).toHaveCount(7);
     if (width >= 640) await expect(others.getByRole('link')).toHaveCount(1);

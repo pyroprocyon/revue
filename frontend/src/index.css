@@ -2306,6 +2306,13 @@
     --today-path-height: clamp(230px, 100svh - 29rem, 340px);
   }
 }
+@media (width < 40rem) and (height >= 44rem) {
+  .today-room-below {
+    --today-room: calc(100svh - var(--status-area-top) - var(--phone-dock-inset));
+    /* 29.5rem is the measured height of the rest of Today when no card stands below the review card. */
+    --today-path-height: clamp(204px, max(min(var(--today-room) - 29.5rem, 276px), var(--today-room) - 33.25rem), 340px);
+  }
+}
 
 @supports not (corner-shape: squircle) {
   :root {
@@ -3225,43 +3232,6 @@
   }
 }
 
-.today-path {
-  --today-path-line: var(--revue-indigo-ink);
-  order: -1;
-  position: relative;
-  margin-inline: calc(50% - var(--workspace-width) / 2 - var(--content-off-center)) calc(50% - var(--workspace-width) / 2 + var(--content-off-center));
-  padding-inline: calc(var(--workspace-width) / 2 - 50% + var(--content-off-center)) calc(var(--workspace-width) / 2 - 50% - var(--content-off-center));
-
-  @variant dark {
-    --today-path-line: var(--oc-white);
-  }
-
-  @media (width >= 64rem) {
-    grid-column: 1 / -1;
-    margin-inline: -24px;
-    padding-inline: 24px;
-  }
-
-  @media (width < 64rem) and (height < 38.75rem) {
-    margin-block-end: -8px;
-
-    &[data-nothing-due] {
-      margin-block-end: -12px;
-    }
-  }
-
-  &[data-large-text] {
-    --today-path-height: 120px;
-  }
-
-  @variant plain-surfaces {
-    --today-path-line: var(--color-ink);
-  }
-
-  @variant forced-colors {
-    --today-path-line: CanvasText;
-  }
-}
 .today-path-space {
   display: block;
   height: var(--today-path-height);
@@ -3276,20 +3246,6 @@
   inset: 0;
   width: 100%;
   height: 100%;
-}
-.today-hills {
-  mask-image: linear-gradient(var(--oc-white) 55%, transparent);
-
-  @media (width >= 64rem) {
-    mask-image:
-      linear-gradient(var(--oc-white) 55%, transparent),
-      linear-gradient(to right, transparent, var(--oc-white) 64px calc(100% - 64px), transparent);
-    mask-composite: intersect;
-  }
-
-  @variant plain-surfaces {
-    display: none;
-  }
 }
 .today-walked,
 .today-ahead {
@@ -3306,22 +3262,19 @@
   }
 }
 .today-past-day {
-  fill: var(--color-surface);
-  stroke: var(--today-path-line);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 3.5 3;
+  fill: var(--today-path-line);
 
   &[data-studied] {
     fill: var(--color-study-day-complete);
     stroke: var(--oc-white);
-    stroke-dasharray: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 }
 .today-day-ahead {
   fill: var(--oc-white);
-  stroke: var(--revue-indigo-ink);
+  stroke: var(--today-marker-ink);
   stroke-width: 2;
 }
 .today-path-exam {
@@ -3330,11 +3283,9 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  max-width: 80%;
   min-height: var(--spacing-target-fixed);
   padding: 4px 8px 0;
-  --today-exam-highlight: color-mix(in srgb, var(--color-accent) 14%, transparent);
-  color: color-mix(in srgb, var(--color-ink) 60%, var(--color-muted));
+  color: var(--today-path-words);
   text-align: end;
   text-wrap: balance;
   overflow-wrap: anywhere;
@@ -3380,25 +3331,29 @@
   > b {
     display: flex;
     align-items: baseline;
-    gap: 2px;
-    color: var(--color-ink);
+    justify-content: flex-end;
+    column-gap: 0.25rem;
     @apply text-body font-bold;
+  }
+
+  &[data-countdown] > b {
+    flex-wrap: wrap;
   }
 
   svg {
     align-self: center;
     flex-shrink: 0;
-    color: var(--color-muted);
   }
 }
 .today-path-exam-date {
-  margin-inline-start: 0.25rem;
-  color: color-mix(in srgb, var(--color-ink) 60%, var(--color-muted));
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  white-space: nowrap;
   @apply text-label font-normal;
 }
 @media (width < 23rem) {
   .today-path-exam {
-    max-width: 84%;
     @apply text-caption;
 
     > b {
@@ -3411,7 +3366,8 @@
   transform: translateX(-50%);
   padding: 0.25rem 0.75rem;
   border-radius: 1rem;
-  background: var(--color-surface);
+  background: var(--today-caption-paint);
+  color: var(--today-path-words);
   font-weight: 600;
   white-space: nowrap;
   @apply text-label;
@@ -3422,10 +3378,6 @@
   }
 }
 @media (width >= 40rem) and (height >= 38.75rem), (width >= 64rem) {
-  .today-path-exam {
-    max-width: 92%;
-  }
-
   .today-path-exam[data-countdown] > b {
     @apply text-title-sm;
   }
@@ -3483,22 +3435,14 @@
   display: grid;
   height: 100%;
   place-items: center;
-  border: calc(var(--today-marker-size) / 16) solid var(--logo-indigo-start);
   border-radius: 50%;
-  background: var(--color-surface);
-  box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--oc-white) var(--today-marker-halo), transparent),
-    0 6px 18px color-mix(in srgb, var(--color-elevation) 35%, transparent);
+  background: var(--today-marker-paint);
+  color: var(--today-marker-ink);
   font-size: calc(var(--today-marker-size) * 0.4);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
   line-height: 1;
-  --today-marker-halo: 55%;
-
-  @variant dark {
-    --today-marker-halo: 22%;
-  }
 
   &[data-digits='5'] {
     font-size: calc(var(--today-marker-size) * 0.265);
@@ -3506,24 +3450,6 @@
 
   &[data-digits='6'] {
     font-size: calc(var(--today-marker-size) * 0.215);
-  }
-
-  &[data-state='done'] {
-    border-color: var(--oc-white);
-    background: var(--color-study-day-complete);
-    color: var(--color-on-study-day-complete);
-  }
-
-  &[data-state='rest'] {
-    border-color: var(--color-line);
-
-    &::after {
-      content: '';
-      width: 14px;
-      height: 3px;
-      border-radius: 2px;
-      background: var(--color-muted);
-    }
   }
 
   &[data-changed] {

@@ -7,6 +7,11 @@ const phone: PathSpace = {
   gutter: 20,
   examHeight: 48,
   examTextWidth: 140,
+  examTextHeight: 42,
+  dayNumberWidth: 64,
+  dayNumberHeight: 28,
+  dayHourWidth: 76,
+  dayHourHeight: 20,
   captionWidth: 138,
   captionHeight: 28,
 };
@@ -63,6 +68,42 @@ describe('Today’s path', () => {
     expect(pathGeometry({ ...tablet, examTextWidth: 0 }, examDay).marker.y).toBe(besideCountdown);
   });
 
+  it('keeps the day in one place while the exams load, however long the exam’s name is', () => {
+    const labelWith = (exam: Partial<PathSpace>) => pathGeometry({ ...phone, ...exam }, content).dayLabel;
+    const loading = labelWith({ examTextWidth: 0, examTextHeight: 0 });
+    expect(loading).toMatchObject({ besideExam: true, left: phone.gutter });
+    expect(labelWith({ examTextWidth: 250, examTextHeight: 82, examHeight: 88 })).toEqual(loading);
+  });
+
+  it('leaves the exam’s words the rest of the first line, and all of it on a 320 px phone', () => {
+    const { exam, dayLabel } = pathGeometry(phone, content);
+    const examStart = phone.width - exam.place.right - exam.maxWidth;
+    expect(examStart).toBeGreaterThanOrEqual(dayLabel.left + phone.dayHourWidth);
+    const small = pathGeometry({ ...phone, width: 288, gutter: 16, height: 140 }, { ...content, shortScreen: true });
+    expect(small.exam.maxWidth).toBe(288 - 2 * small.exam.place.right);
+    expect(small.dayLabel.besideExam).toBe(false);
+    expect(small.dayLabel.top).toBeGreaterThanOrEqual(small.exam.place.top + phone.examTextHeight);
+  });
+
+  it('moves the sun below a day number that would touch it on a 320 px phone at 125% text', () => {
+    const small = { ...phone, width: 280, gutter: 16, height: 140, examHeight: 80, examTextHeight: 74 };
+    const { marker, markerSize, dayLabel } = pathGeometry(
+      { ...small, dayNumberWidth: 128 },
+      { ...content, shortScreen: true },
+    );
+    expect(dayLabel.left + dayLabel.width).toBeGreaterThan(marker.x - markerSize / 2);
+    expect(marker.y - markerSize / 2).toBeGreaterThanOrEqual(dayLabel.bottom);
+  });
+
+  it('shortens the sun’s rays only when the exam’s words stand above it', () => {
+    const examDay: PathContent = { ...content, layout: 'tablet', roomy: true, daysLeft: 0 };
+    const tablet = { ...phone, width: 680, examHeight: 130, examTextHeight: 126 };
+    const clear = pathGeometry({ ...tablet, examTextWidth: 20 }, examDay);
+    const under = pathGeometry({ ...tablet, examTextWidth: 500 }, examDay);
+    expect(under.rays).toBeLessThan(clear.rays);
+    expect(under.marker.y - (under.markerSize / 2) * under.rays).toBeGreaterThanOrEqual(under.wordsBottom);
+  });
+
   it('leaves out the day dots when they would touch', () => {
     expect(pathGeometry({ ...phone, width: 320 }, { ...content, daysLeft: 7 }).dayDots).toEqual([]);
   });
@@ -99,7 +140,7 @@ describe('Today’s path', () => {
     const places = [content, { ...content, shortScreen: true }, { ...content, daysLeft: null }].map(
       (shown) => pathGeometry(phone, { ...shown, layout }).exam.place,
     );
-    expect(places).toEqual(Array(3).fill({ top: 0, right: 12 }));
+    expect(places).toEqual([8, 2, 8].map((top) => ({ top, right: 12 })));
   });
 
   it('keeps a wide caption on the screen on exam day', () => {
@@ -118,7 +159,7 @@ describe('Today’s path', () => {
 
   it.each([204, 223, 331])('ends below the caption before the first day studied on a %i px path', (height) => {
     const path = pathGeometry({ ...phone, height }, { ...content, days: [], daysLeft: null });
-    expect(path.height).toBeGreaterThanOrEqual(path.caption.y + phone.captionHeight);
+    expect(path.height).toBeGreaterThanOrEqual(path.caption.y + phone.captionHeight + 8);
   });
 
   it('keeps the caption clear of the last day before today', () => {

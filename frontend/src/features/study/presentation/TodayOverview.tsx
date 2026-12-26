@@ -5,7 +5,6 @@ import { ContinueReview } from './ContinueReview';
 import { useStartedExamsRead } from './ExamProvider';
 import { TodayExams } from './TodayExams';
 import { TodayPath } from './TodayPath';
-import { examCardWasShown } from './examCardMemory';
 import { useLargeText } from './useLargeText';
 import { TodayRefreshProblem } from './TodayRefreshProblem';
 import { TodayReviewCard } from './TodayReviewCard';
@@ -16,13 +15,13 @@ import { StudyCompletionPanel } from './StudyCompletionPanel';
 import { examOfTopic, hasPausedCards, nextExams, type ExamOverview } from '../application/exams';
 import type { NewTopic, StudyQueue } from '../application/reviews';
 import type { useTodayOverview } from './ReviewProvider';
-import { cardNoun } from '../../../shared/ui/cardCount';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 import { useRepeatedTapGuard } from '../../../shared/ui/useRepeatedTapGuard';
 import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { LIBRARY_PATH, NEW_DECK_PATH } from '../../../shared/navigation/paths';
 import { examByDayText } from './examPresentation';
 import {
+  countNewCards,
   isNewTopic,
   newCardsText,
   nextReviewText,
@@ -37,11 +36,13 @@ export function TodayOverview({
   overview,
   username,
   pausedTopic,
+  expectsExamCard,
 }: Readonly<{
   query: ReturnType<typeof useTodayOverview>['query'];
   overview: StudyQueue;
   username: string;
   pausedTopic: string | null;
+  expectsExamCard: boolean;
 }>) {
   const [finished, setFinished] = useState(false);
   const plan = useRef<HTMLDivElement>(null);
@@ -53,13 +54,22 @@ export function TodayOverview({
   const otherDueTopics = topics.filter(isOther);
   const otherTopics = [...topics, ...newTopics].filter(isOther);
   const { data: exams, isPending: examsLoading, isFetched: examsAnswered } = useStartedExamsRead(username);
-  const [holdsStatusColumn] = useState(() => examsLoading && overview.totalCards > 0 && examCardWasShown(username));
+  const [holdsStatusColumn] = useState(examsLoading && overview.totalCards > 0 && expectsExamCard);
   const largeText = useLargeText(plan);
   const showsPath =
     overview.totalCards > 0 ||
     studyDays.some((day) => day.studied) ||
     Boolean(exams && nextExams(exams.exams).length > 0);
-  const path = showsPath ? { days: studyDays, dueCards: overview.dueCards } : null;
+  const path = showsPath
+    ? {
+        username,
+        day: overview.studyDay ?? null,
+        days: studyDays,
+        dueCards: overview.dueCards,
+        newCards: Math.min(overview.newCards, countNewCards(newTopics)),
+        hasRoomBelow: !expectsExamCard,
+      }
+    : null;
   const examsRead = { exams, firstExamsLoad: !examsAnswered };
   const cardsPaused = exams !== undefined && hasPausedCards(exams);
   const todayTopics = <TodayTopics queue={overview} cardsPaused={cardsPaused} examsRead={examsRead} />;
@@ -163,13 +173,11 @@ function TodayCelebration({
               Nice work today!
             </h2>
           </div>
-          <p id={nextStep} className="text-label text-pretty text-muted">
-            {compactTopic ? (
-              <NextForExam topic={compactTopic} {...examsRead} />
-            ) : (
-              celebrationText(canStartNewCards, examTopic)
-            )}
-          </p>
+          {canStartNewCards && (
+            <p id={nextStep} className="text-label text-pretty text-muted">
+              {compactTopic ? <NextForExam topic={compactTopic} {...examsRead} /> : celebrationText(examTopic)}
+            </p>
+          )}
         </>
       }
       actions={
@@ -200,7 +208,7 @@ function NextForExam({ topic, ...examsRead }: ExamsRead & Readonly<{ topic: NewT
   const { firstExamsLoad } = examsRead;
   return (
     <>
-      {firstExamsLoad && <span className="sr-only">{celebrationText(true, topic)}</span>}
+      {firstExamsLoad && <span className="sr-only">{celebrationText(topic)}</span>}
       <span className={firstExamsLoad ? 'invisible' : undefined}>
         Next for {examWords(topic, examsRead)}: {newCardsText(topic)} in {topic.title}.
       </span>
@@ -208,13 +216,11 @@ function NextForExam({ topic, ...examsRead }: ExamsRead & Readonly<{ topic: NewT
   );
 }
 
-function celebrationText(canStartNewCards: boolean, examTopic?: NewTopic) {
+function celebrationText(examTopic?: NewTopic) {
   if (examTopic) {
     return `Scheduled reviews complete. Next for ${examTopic.examName}: ${newCardsText(examTopic)} in ${examTopic.title}.`;
   }
-  return canStartNewCards
-    ? 'Scheduled reviews complete. Start new cards if you’d like.'
-    : 'Today’s reviews are complete.';
+  return 'Scheduled reviews complete. Start new cards if you’d like.';
 }
 
 function NextTopic({ topics, examsRead }: Readonly<{ topics: readonly TodayTopic[]; examsRead: ExamsRead }>) {
@@ -223,7 +229,7 @@ function NextTopic({ topics, examsRead }: Readonly<{ topics: readonly TodayTopic
     <TodayReviewCard
       kind="next"
       title={currentTopic.title}
-      detail={<TopicDetail topic={currentTopic} examsRead={examsRead} />}
+      detail={currentTopic.examName && <TopicDetail topic={currentTopic} examsRead={examsRead} />}
       to={topicPath(currentTopic)}
       action={topicAction(currentTopic)}
     >
@@ -233,25 +239,28 @@ function NextTopic({ topics, examsRead }: Readonly<{ topics: readonly TodayTopic
 }
 
 function TopicDetail({ topic, examsRead }: Readonly<{ topic: TodayTopic; examsRead: ExamsRead }>) {
-  const cards = isNewTopic(topic) ? newCardsText(topic) : `${topic.dueCards} ${cardNoun(topic.dueCards)} due`;
-  if (!topic.examName) return cards;
+  if (!isNewTopic(topic)) return <TopicExam topic={topic} {...examsRead} />;
   return (
     // A dot that would start a line is clipped at the edge.
     <span className="block overflow-x-clip">
       <span className="-ml-3 flex flex-wrap">
-        <span className="pl-3">{cards}</span>
-        <TopicExam topic={topic} {...examsRead} />
+        <span className="pl-3">{newCardsText(topic)}</span>
+        <TopicExam topic={topic} startsWithDot {...examsRead} />
       </span>
     </span>
   );
 }
 
-function TopicExam({ topic, ...examsRead }: ExamsRead & Readonly<{ topic: TodayTopic }>) {
+function TopicExam({
+  topic,
+  startsWithDot = false,
+  ...examsRead
+}: ExamsRead & Readonly<{ topic: TodayTopic; startsWithDot?: boolean }>) {
   const shortPhone = useMediaQuery('(width < 40rem) and (height < 38.75rem)');
   const holdsPlace = shortPhone && examsRead.firstExamsLoad;
   return (
     <span className={`flex max-w-full ${shortPhone ? 'basis-full' : ''}`}>
-      <span className="w-3 shrink-0 text-center"> · </span>
+      {startsWithDot && <span className="w-3 shrink-0 text-center"> · </span>}
       <span className={`min-w-0 wrap-anywhere ${holdsPlace ? 'invisible' : ''}`}>
         For {shortPhone ? examWords(topic, examsRead) : topic.examName}
       </span>

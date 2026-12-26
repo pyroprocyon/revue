@@ -7,6 +7,11 @@ export type PathSpace = {
   gutter: number;
   examHeight: number;
   examTextWidth: number;
+  examTextHeight: number;
+  dayNumberWidth: number;
+  dayNumberHeight: number;
+  dayHourWidth: number;
+  dayHourHeight: number;
   captionWidth: number;
   captionHeight: number;
 };
@@ -36,15 +41,31 @@ const wideSize = { marker: 92, flag: 56, day: 1.4, startAt: 0.24, labelGap: 16, 
 const shortSize = { marker: 56, flag: 36, day: 1, startAt: 0.5, labelGap: 8, captionGap: 6, drop: 58, foot: 30 };
 const SHORT_DROP_WITH_NOTHING_DUE = 44;
 
-/** Where the far and the middle hills start and dip, as shares of the height. Higher hills fill the space beside the label. */
-const phoneHills = { far: [0.7, 0.4, 0.44], middle: [0.66, 0.4, 0.66] } as const;
-const wideHills = { far: [0.42, 0.1, 0.42], middle: [0.6, 0.3, 0.68] } as const;
+/** Where the hill behind the path starts and dips, as shares of the height. */
+const phoneHill = [0.66, 0.4, 0.66] as const;
+const wideHill = [0.6, 0.3, 0.68] as const;
+const usualFront = { left: 30, dip: 62, right: 44 };
+const shortFront = { left: 14, dip: 34, right: 24 };
 
 const LOW_SCENE_PX = 230;
 const LAST_WEEK_DAYS = 7;
 const SMALLEST_DAY_DOT_GAP_PX = 14;
 const LABEL_GAP_PX = 8;
 const BADGE_REACH_PX = 4;
+const EXAM_TOP_PX = 8;
+const EXAM_TOP_ON_SHORT_SCREEN_PX = 2;
+const EXAM_PADDING_PX = 4;
+const EXAM_SIDE_PADDING_PX = 8;
+const DAY_GAP_PX = 10;
+/** The day's taller line stands this much higher, so both first lines share a baseline. */
+const DAY_ABOVE_EXAM_PX = 3;
+const SMALLEST_EXAM_SHARE = 0.55;
+const NARROWEST_WITH_DAY_BESIDE_EXAM_PX = 320;
+const SMALLEST_CAPTION_FOOT_PX = 8;
+
+const LONGEST_RAY_IN_RADII = 1.48;
+const SHORTEST_RAY_IN_RADII = 1.25;
+const RAY_GAP_PX = 3;
 
 /**
  * The curve is the same for everyone. After the first study day only time moves today along it, so it never reads as
@@ -62,12 +83,16 @@ function drawPath(
 ) {
   const usualSize = roomy ? wideSize : phoneSize;
   const sizes = { ...layouts[layout], ...(shortScreen ? shortSize : usualSize) };
-  const hillShares = roomy ? wideHills : phoneHills;
+  const [hillStart, hillRise, hillDip] = roomy ? wideHill : phoneHill;
+  const front = shortScreen ? shortFront : usualFront;
   const { width, gutter } = space;
   const markerRadius = sizes.marker / 2;
   const flagRadius = sizes.flag / 2;
 
-  const examBottom = space.examHeight;
+  const { examTop, examBottom, wordsTop, examTextBottom } = examRows(space, shortScreen);
+  const inside = width - 2 * gutter;
+  const roomBesideDay = inside - Math.max(space.dayNumberWidth, space.dayHourWidth) - DAY_GAP_PX;
+  const examTextLeft = width - gutter - space.examTextWidth;
   const restingTop = Math.max(space.height * 0.36, examBottom + sizes.labelGap + flagRadius);
   const drop = shortScreen && !cardsAreDue ? SHORT_DROP_WITH_NOTHING_DUE : sizes.drop;
   const restingBottom = Math.max(space.height * (space.height < LOW_SCENE_PX ? 0.84 : 0.8), restingTop + drop);
@@ -95,19 +120,34 @@ function drawPath(
   }));
 
   const caption = captionPlace();
-  const height = Math.max(space.height, bottom + sizes.foot, caption.y + space.captionHeight);
+  const dayLabel = dayPlace(space, {
+    gutter,
+    inside,
+    roomBesideDay,
+    wordsTop,
+    wordsBottom: examTextBottom || examBottom,
+  });
+  const height = Math.max(
+    space.height,
+    bottom + sizes.foot,
+    caption.y + space.captionHeight + SMALLEST_CAPTION_FOOT_PX,
+  );
 
   return {
     height,
-    labelOverlap: examBottom > 0 ? examBottom - highestBelowExam() : 0,
+    labelOverlap: overlapWithWords(),
     markerSize: sizes.marker,
     flagSize: sizes.flag,
     dayScale: sizes.day,
+    horizonY: bottom,
     hills: {
-      far: hill(hillShares.far, Math.max(height * 0.12, top - height * 0.26)),
-      middle: hill(hillShares.middle, top + height * 0.18),
-      near: `M0 ${bottom}L${curve(0, 1)}L${width} ${top}V${height}H0Z`,
+      behind: `M0 ${height * hillStart}C${width * 0.25} ${height * hillRise} ${width * 0.5} ${height * hillDip} ${width} ${top + height * 0.18}V${height}H0Z`,
+      path: `M0 ${bottom}L${curve(0, 1)}L${width} ${top}V${height}H0Z`,
+      front: `M0 ${height - front.left}C${width * 0.3} ${height - front.dip} ${width * 0.62} ${height + 6} ${width} ${height - front.right}V${height}H0Z`,
     },
+    dayLabel,
+    wordsBottom: Math.max(dayLabel.bottom, examTextBottom),
+    rays: rayLength(marker, markerRadius, { left: examTextLeft, bottom: examTextBottom }),
     walked: walkedLine(),
     ahead: hasDestination && !isExamDay ? `M${curve(today, 1)}` : null,
     pastDays,
@@ -117,14 +157,11 @@ function drawPath(
     flag: hasDestination ? pointAt(1) : null,
     exam: {
       hasRoomForNames: layout !== 'phone' && !shortScreen,
-      place: { top: 0, right: gutter - 8 },
-      reach: top + flagRadius,
+      place: { top: examTop, right: gutter - EXAM_SIDE_PADDING_PX },
+      reach: top + flagRadius - examTop,
+      maxWidth: (dayLabel.besideExam ? roomBesideDay : inside) + 2 * EXAM_SIDE_PADDING_PX,
     },
   };
-
-  function hill([start, rise, dip]: readonly [number, number, number], finish: number) {
-    return `M0 ${height * start}C${width * 0.25} ${height * rise} ${width * 0.5} ${height * dip} ${width} ${finish}V${height}H0Z`;
-  }
 
   /** `yAt` is a cubic in `share` and `xAt` is linear, so one Bézier segment draws any part of the curve exactly. */
   function curve(from: number, to: number) {
@@ -149,7 +186,7 @@ function drawPath(
   function dotsForDaysBetween(): Point[] {
     if (daysLeft === null || daysLeft < 2 || daysLeft > LAST_WEEK_DAYS) return [];
     const count = daysLeft - 1;
-    const first = shareAt(marker.x + markerRadius + 12);
+    const first = shareAt(marker.x + markerRadius * LONGEST_RAY_IN_RADII + 8);
     const last = shareAt(right - flagRadius - 10);
     if (count === 1) return [pointAt((first + last) / 2)];
     const gap = (last - first) / (count - 1);
@@ -168,9 +205,49 @@ function drawPath(
     return { x: lastXOnScreen, y: Math.max(underToday, lastDay.y + 16) };
   }
 
-  function highestBelowExam() {
-    const markerReach = markerRadius + BADGE_REACH_PX + sizes.labelGap / 2;
-    const markerIsUnderExam = marker.x + markerReach > width - gutter - space.examTextWidth;
-    return markerIsUnderExam ? marker.y - markerReach : Infinity;
+  function overlapWithWords() {
+    const markerReach = Math.max(
+      markerRadius + BADGE_REACH_PX + sizes.labelGap / 2,
+      markerRadius * SHORTEST_RAY_IN_RADII + RAY_GAP_PX,
+    );
+    const isUnderExam = examBottom > 0 && marker.x + markerReach > examTextLeft;
+    const isUnderDay = marker.x - markerReach < dayLabel.left + dayLabel.width;
+    return Math.max(isUnderExam ? examBottom : 0, isUnderDay ? dayLabel.bottom : 0) - (marker.y - markerReach);
   }
+}
+
+function examRows({ examHeight, examTextHeight }: PathSpace, shortScreen: boolean) {
+  const examTop = shortScreen ? EXAM_TOP_ON_SHORT_SCREEN_PX : EXAM_TOP_PX;
+  const wordsTop = examTop + EXAM_PADDING_PX;
+  return {
+    examTop,
+    examBottom: examHeight > 0 ? examTop + examHeight : 0,
+    wordsTop,
+    examTextBottom: examTextHeight > 0 ? wordsTop + examTextHeight : 0,
+  };
+}
+
+function rayLength(marker: Point, markerRadius: number, words: Readonly<{ left: number; bottom: number }>) {
+  const isClearOfWords = marker.x + markerRadius * LONGEST_RAY_IN_RADII < words.left - EXAM_SIDE_PADDING_PX;
+  if (isClearOfWords) return LONGEST_RAY_IN_RADII;
+  const room = (marker.y - words.bottom - RAY_GAP_PX) / markerRadius;
+  return Math.min(LONGEST_RAY_IN_RADII, Math.max(SHORTEST_RAY_IN_RADII, room));
+}
+
+/** The place depends only on the screen, the day and the text size, so it stays still when the exams arrive. */
+function dayPlace(
+  { width, dayNumberWidth, dayNumberHeight, dayHourWidth, dayHourHeight }: PathSpace,
+  exam: Readonly<{ gutter: number; inside: number; roomBesideDay: number; wordsTop: number; wordsBottom: number }>,
+) {
+  const besideExam =
+    exam.roomBesideDay >= exam.inside * SMALLEST_EXAM_SHARE && width >= NARROWEST_WITH_DAY_BESIDE_EXAM_PX;
+  const isOnFirstLine = besideExam || exam.wordsBottom === 0;
+  const top = isOnFirstLine ? exam.wordsTop - DAY_ABOVE_EXAM_PX : exam.wordsBottom + EXAM_PADDING_PX;
+  return {
+    left: exam.gutter,
+    width: besideExam ? Math.max(dayNumberWidth, dayHourWidth) : dayNumberWidth,
+    top,
+    bottom: top + dayNumberHeight + (besideExam ? dayHourHeight : 0),
+    besideExam,
+  };
 }

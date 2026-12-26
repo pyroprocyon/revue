@@ -132,8 +132,7 @@ const FIRST_DAY_THAT_ASKS_FOR_THE_SCORE = 3;
 export type TodayExamPrompt =
   | { kind: 'answered'; exam: Exam; testsToAnswer: number; next: Exam | null }
   | { kind: 'took'; exam: Exam; testsToAnswer: number }
-  | { kind: 'scoreOut'; exam: Exam }
-  | { kind: 'savedToday'; exam: Exam };
+  | { kind: 'scoreOut'; exam: Exam };
 
 /** `saving` keeps the answered exam on Today while a newer read no longer asks about it. */
 export function todayExamPrompt(
@@ -159,10 +158,7 @@ export function todayExamPrompt(
     };
   }
   if (unanswered.length > 0) return { kind: 'took', exam: unanswered[0], testsToAnswer: unanswered.length };
-  if (withoutScore.length > 0) return { kind: 'scoreOut', exam: withoutScore[0] };
-  const savedToday = pastExams(recent).find((exam) => exam.result?.savedOn === overview.today);
-  if (savedToday && upcomingExams(overview.exams).length === 0) return { kind: 'savedToday', exam: savedToday };
-  return null;
+  return withoutScore.length > 0 ? { kind: 'scoreOut', exam: withoutScore[0] } : null;
 }
 
 /** A past exam's active decks. A later test keeps the decks it covers in Today, so those aren't offered. */

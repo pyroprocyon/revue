@@ -31,9 +31,6 @@
   --logo-indigo-end: #661cf0;
   --logo-coral-start: #ff6a5c;
   --logo-coral-end: #f63a6a;
-  --today-hill-blue: #3f7bff;
-  --today-hill-violet: #8a3cf0;
-  --today-hill-pink: #d03ce0;
   --page-framing-top: var(--oc-white);
   --edge-highlight: var(--oc-white);
   --edge-highlight-on-fill: rgb(255 255 255 / 40%);
@@ -49,8 +46,6 @@
     --logo-coral-end: #ff5577;
     --oc-violet-0: #2d2c40;
     --oc-gray-6: #b6b6bf;
-    --today-hill-violet: #a45cff;
-    --today-hill-pink: #e45cf0;
     --page-framing-top: #141416;
     --edge-highlight: rgb(255 255 255 / 8%);
     --edge-highlight-on-fill: rgb(255 255 255 / 18%);
