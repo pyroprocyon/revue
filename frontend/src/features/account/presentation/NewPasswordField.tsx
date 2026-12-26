@@ -46,7 +46,7 @@ export function NewPasswordField({
       />
       {refusal === undefined ? (
         <FieldHint id={noteId} className="mt-1">
-          8–64 characters. Spaces are welcome.
+          8–64 characters
         </FieldHint>
       ) : (
         <ProblemMessage id={noteId} className="mt-3">

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountGateway } from '../application/account';
+import { signupConsentVersions } from '../application/signupConsent';
 import { cloudflareRefusal, NETWORK_DAY_LIMIT } from '../../../test/networkLimits';
 
 beforeEach(() => {
@@ -80,6 +81,16 @@ describe('account connection recovery', () => {
       '/api/v1/auth/login',
       expect.objectContaining({ headers: expect.objectContaining({ 'X-XSRF-TOKEN': 'new-csrf' }) }),
     );
+  });
+
+  it('sends the versions of the consent line and privacy notice with a signup', async () => {
+    const { httpAccount, fetcher } = await accountAnswering(Response.json({ username: 'student' }));
+
+    await httpAccount.register({ username: 'student', password: generatedPassword });
+
+    const sent = new URLSearchParams(fetcher.mock.lastCall![1]!.body as URLSearchParams);
+    expect(sent.get('signupConsentVersion')).toBe(signupConsentVersions.signupConsentVersion);
+    expect(sent.get('privacyNoticeVersion')).toBe(signupConsentVersions.privacyNoticeVersion);
   });
 
   it.each([

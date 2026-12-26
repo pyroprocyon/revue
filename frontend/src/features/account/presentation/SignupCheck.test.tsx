@@ -11,6 +11,7 @@ import {
   widgetReports,
 } from '../../../test/fakeTurnstile';
 import { forgetCsrfToken } from '../../../shared/http/sameOriginRequest';
+import { signupConsentVersions } from '../application/signupConsent';
 import { httpAccount } from '../infrastructure/httpAccount';
 import { AccountProvider } from './AccountProvider';
 import { RegisterPage } from './RegisterPage';
@@ -117,7 +118,7 @@ describe('Create account while the check is off', () => {
     await press(formButton());
 
     await screen.findByText('Account created');
-    expect(signups).toEqual([{ username: 'maria', password: PASSWORD }]);
+    expect(signups).toEqual([{ username: 'maria', password: PASSWORD, ...signupConsentVersions }]);
     expect(tokenRequests()).toBe(1);
     expect(fakeTurnstile.render).not.toHaveBeenCalled();
   });
@@ -148,7 +149,9 @@ describe('Create account while the check is on', () => {
     await press(formButton());
 
     await screen.findByText('Account created');
-    expect(signups).toEqual([{ username: 'maria', password: PASSWORD, signupCheckToken: 'token-1' }]);
+    expect(signups).toEqual([
+      { username: 'maria', password: PASSWORD, ...signupConsentVersions, signupCheckToken: 'token-1' },
+    ]);
   });
 
   it('sends a waiting press by itself once the token arrives', async () => {
@@ -180,7 +183,9 @@ describe('Create account while the check is on', () => {
     expect(signups).toEqual([]);
     expect(sheet()).toBeNull();
     await press(formButton());
-    expect(signups).toEqual([{ username: 'maria_clara', password: PASSWORD, signupCheckToken: 'token-1' }]);
+    expect(signups).toEqual([
+      { username: 'maria_clara', password: PASSWORD, ...signupConsentVersions, signupCheckToken: 'token-1' },
+    ]);
   });
 
   it('explains a slow check after 15 seconds, and says when it is ready after all', async () => {
@@ -521,8 +526,8 @@ describe('a setting that changes while the page is open', () => {
 
     await screen.findByText('Account created');
     expect(signups).toEqual([
-      { username: 'maria', password: PASSWORD },
-      { username: 'maria', password: PASSWORD, signupCheckToken: 'token-1' },
+      { username: 'maria', password: PASSWORD, ...signupConsentVersions },
+      { username: 'maria', password: PASSWORD, ...signupConsentVersions, signupCheckToken: 'token-1' },
     ]);
   });
 
@@ -536,7 +541,7 @@ describe('a setting that changes while the page is open', () => {
     await pressTryAgain();
 
     await screen.findByText('Account created');
-    expect(signups).toEqual([{ username: 'maria', password: PASSWORD }]);
+    expect(signups).toEqual([{ username: 'maria', password: PASSWORD, ...signupConsentVersions }]);
     expect(fakeTurnstile.remove).toHaveBeenCalled();
   });
 

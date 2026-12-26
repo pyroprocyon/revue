@@ -35,6 +35,7 @@ import {
 } from '../application/account';
 import { deadlineAfter } from '../application/retryDeadline';
 import { SignupCheckError } from '../application/signupCheck';
+import { signupConsentVersions } from '../application/signupConsent';
 import { DAILY_NEW_CARD_LIMITS } from '../../../shared/product/studyRules';
 import {
   csrfToken,
@@ -498,7 +499,7 @@ export const httpAccount: AccountGateway = {
   startSignupCheck: startTurnstile,
   async register({ username, password, signupCheckToken }: Signup) {
     const token: Record<string, string> = signupCheckToken === undefined ? {} : { signupCheckToken };
-    return postForProfile(REGISTER_PATH, { username, password, ...token });
+    return postForProfile(REGISTER_PATH, { username, password, ...signupConsentVersions, ...token });
   },
   async signIn(username, password) {
     return postForProfile(SIGN_IN_PATH, { username, password });

@@ -5,6 +5,7 @@ import com.revue.identity.domain.PasswordHash;
 import com.revue.identity.domain.Username;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,8 +24,14 @@ public class RegistrationCommit {
     @Transactional
     public Result registerUsername(UsernameRegistration prepared) {
         limits.lockedState().requireOpen();
-        Account account = Account.registerUsername(UUID.randomUUID(), prepared.username(), store.currentTime());
-        if (!store.insertUsernameAccount(account, prepared.passwordHash())) {
+        SignupConsent consent = prepared.consent();
+        Account account = Account.registerUsername(
+            UUID.randomUUID(),
+            prepared.username(),
+            consent == null ? null : consent.noticeVersion(),
+            store.currentTime());
+        String consentLineVersion = consent == null ? null : consent.lineVersion();
+        if (!store.insertUsernameAccount(account, prepared.passwordHash(), consentLineVersion)) {
             throw new AccountProblem(
                 AccountProblem.Kind.UNAVAILABLE_USERNAME,
                 "That username is unavailable. Choose another or sign in");
@@ -32,8 +39,8 @@ public class RegistrationCommit {
         return new Result(account.id(), account.credentialVersion());
     }
 
-    /** Prehashed credentials for a username registration. */
-    public record UsernameRegistration(Username username, PasswordHash passwordHash) {
+    /** Prehashed credentials for a username registration, with any consent versions its page sent. */
+    public record UsernameRegistration(Username username, PasswordHash passwordHash, @Nullable SignupConsent consent) {
         public UsernameRegistration {
             Objects.requireNonNull(username);
             Objects.requireNonNull(passwordHash);

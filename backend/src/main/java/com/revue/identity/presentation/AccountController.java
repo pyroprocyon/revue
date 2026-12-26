@@ -2,6 +2,7 @@ package com.revue.identity.presentation;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.revue.identity.application.AccountService;
+import com.revue.identity.application.SignupConsent;
 import com.revue.identity.application.SignupStatus;
 import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.Nullable;
@@ -74,13 +75,19 @@ public class AccountController {
     public record SignupAnswer(boolean paused) {
     }
 
-    /** Creates a username account. The page sends a token only while the signup check is on. */
+    /**
+     * Creates a username account. The page sends a token only while the signup check is on. A page opened before the
+     * consent line existed sends no versions.
+     */
     @PostMapping(path = "/api/v1/auth/register", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     public AccountService.Profile register(
         @RequestParam String username,
         @RequestParam String password,
+        @RequestParam(required = false) @Nullable String signupConsentVersion,
+        @RequestParam(required = false) @Nullable String privacyNoticeVersion,
         @RequestParam(required = false) @Nullable String signupCheckToken) {
-        return accounts.register(username, password, signupCheckToken);
+        SignupConsent consent = SignupConsent.shown(signupConsentVersion, privacyNoticeVersion).orElse(null);
+        return accounts.register(username, password, consent, signupCheckToken);
     }
 
     /** Authenticates a learner and establishes the browser session. The username field also takes a verified email. */

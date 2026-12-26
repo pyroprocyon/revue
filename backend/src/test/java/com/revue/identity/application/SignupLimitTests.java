@@ -188,7 +188,7 @@ class SignupLimitTests {
     }
 
     private static RegistrationCommit.UsernameRegistration newAccount() {
-        return new RegistrationCommit.UsernameRegistration(new Username(name()), new PasswordHash("{test}hash"));
+        return new RegistrationCommit.UsernameRegistration(new Username(name()), new PasswordHash("{test}hash"), null);
     }
 
     private static String name() {

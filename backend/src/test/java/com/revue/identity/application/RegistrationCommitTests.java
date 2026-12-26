@@ -30,6 +30,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 @SpringBootTest(properties = "revue.content.publish=false")
 @Import(TestcontainersConfiguration.class)
 class RegistrationCommitTests {
+    private static final SignupConsent CONSENT = new SignupConsent("2026-12-26", "2026-12-25");
+
     @Autowired
     RegistrationCommit registration;
     @Autowired
@@ -46,10 +48,11 @@ class RegistrationCommitTests {
             .containsEntry("email", null)
             .containsEntry("credential_version", 0L)
             .containsEntry("credential_reset_required", false)
-            .containsEntry("privacy_notice_version", null)
+            .containsEntry("privacy_notice_version", "2026-12-25")
+            .containsEntry("signup_consent_version", "2026-12-26")
             .containsEntry("email_verified_at", null)
             .containsEntry("deletion_request_id", null);
-        assertThat(row.get("privacy_accepted_at")).isNull();
+        assertThat(row.get("privacy_accepted_at")).isNotNull().isEqualTo(row.get("created_at"));
         assertThat(row.get("adult_confirmed_at")).isNull();
         assertThat(
             jdbc.queryForObject(
@@ -75,7 +78,8 @@ class RegistrationCommitTests {
         var original = registration.registerUsername(usernamePrepared(name));
         var retry = new RegistrationCommit.UsernameRegistration(
             new Username(name),
-            new PasswordHash("{test}replacement"));
+            new PasswordHash("{test}replacement"),
+            null);
         assertThatThrownBy(() -> registration.registerUsername(retry)).isInstanceOfSatisfying(
             AccountProblem.class,
             problem -> assertThat(problem.kind()).isEqualTo(AccountProblem.Kind.UNAVAILABLE_USERNAME));
@@ -91,7 +95,7 @@ class RegistrationCommitTests {
         doAnswer(invocation -> {
             invocation.callRealMethod();
             throw new IllegalStateException("Failure after the registration writes");
-        }).when(store).insertUsernameAccount(any(), any());
+        }).when(store).insertUsernameAccount(any(), any(), any());
         try {
             assertThatThrownBy(() -> registration.registerUsername(prepared))
                 .hasRootCauseInstanceOf(IllegalStateException.class);
@@ -162,7 +166,8 @@ class RegistrationCommitTests {
     private RegistrationCommit.UsernameRegistration usernamePrepared(String username) {
         return new RegistrationCommit.UsernameRegistration(
             new Username(username),
-            new PasswordHash("{test}encoded-placeholder"));
+            new PasswordHash("{test}encoded-placeholder"),
+            CONSENT);
     }
 
     private String username() {
