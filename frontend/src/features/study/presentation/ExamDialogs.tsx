@@ -24,7 +24,7 @@ import type { DueCards } from './pausePresentation';
 export type ExamView =
   | ExamListView
   | { kind: 'new'; back: ExamListView | null }
-  | { kind: 'edit'; saved: Exam; back: ExamView | null; title?: string }
+  | { kind: 'edit'; saved: Exam; back: ExamView | null; movesDate?: boolean }
   | { kind: 'exam'; saved: Exam; back: ExamListView; returnFocusTo?: ResultSheetButton }
   | { kind: 'score'; saved: Exam; back: ExamView | null }
   | { kind: 'pause'; saved: Exam; back: ExamView | null };
@@ -85,10 +85,11 @@ export function ExamDialogs({
         username={username}
         overview={overview}
         saved={view.saved}
-        title={view.title}
+        movesDate={view.movesDate}
         onClose={() => onViewChange(view.back)}
         onSaved={() => finish('Changes saved.')}
         onRemoved={(type) => finish(`${examTypeLabels[type]} removed.`)}
+        onChangedElsewhere={() => onViewChange(null)}
       />
     );
   }
@@ -182,10 +183,11 @@ function EditExam({
   username: string;
   overview: ExamOverview;
   saved: Exam;
-  title?: string;
+  movesDate?: boolean;
   onClose: () => void;
   onSaved: () => void;
   onRemoved: (type: ExamType) => void;
+  onChangedElsewhere: () => void;
 }>) {
   const [changes, setChanges] = useState<Partial<ExamDraft>>({});
   const latest = form.overview.exams.find((exam) => exam.id === saved.id) ?? saved;

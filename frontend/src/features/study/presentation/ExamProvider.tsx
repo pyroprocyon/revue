@@ -173,12 +173,13 @@ export function useExamWrite<Input>(
   });
 }
 
-export function useSaveExam(username: string, onSaved: () => void) {
+export function useSaveExam(username: string, onSaved: () => void, onChangedElsewhere?: () => void) {
   return useExamWrite(username, {
     write: (gateway, draft: ExamDraft) => gateway.saveExam(draft),
     wentThrough: ({ exams }, draft) => exams.some((exam) => exam.id === draft.id && isSameExam(draft, exam)),
     reordersQueue: true,
     onDone: onSaved,
+    onChangedElsewhere,
   });
 }
 

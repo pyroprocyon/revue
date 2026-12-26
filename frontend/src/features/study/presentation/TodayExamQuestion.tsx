@@ -121,7 +121,7 @@ export function TodayExamQuestion({
         testsToAnswer={prompt.testsToAnswer}
         hideFailed={putOffFailed}
         onHide={askLater}
-        onNotYet={openView({ kind: 'edit', saved: exam, back: null, title: 'Change the date' })}
+        onNotYet={openView({ kind: 'edit', saved: exam, back: null, movesDate: true })}
         onYes={() => result.sayYes(exam)}
       />
     );
