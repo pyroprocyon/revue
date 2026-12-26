@@ -23,12 +23,15 @@ export function PrivacyPage() {
           study everyone’s activity together to improve the app and its exam predictions, and to plan paid features and
           prices.
         </p>
-        <p>Sharing a reviewer never shares your account. If you remove a saved reviewer, your progress stays.</p>
+        <p>
+          Sharing a reviewer never shares your account. If you remove a saved reviewer, your progress stays. If you
+          delete cards, your milestones and the days you studied stay.
+        </p>
       </PolicySection>
       <PolicySection title="Delete your account">
         <p>
-          Open You, then Account, and choose Delete account. You have 7 days to sign in and change your mind. Then we
-          erase your account and study data, usually within a day.
+          Open Account and choose Delete account. You have 7 days to sign in and change your mind. Then we erase your
+          account and study data, usually within a day.
         </p>
         <p>Can’t sign in, need your data fixed, or want a copy of it? Email us.</p>
         <PolicyCrossLink to={`${TERMS_PATH}#help-and-corrections`}>Contact us</PolicyCrossLink>
@@ -65,7 +68,10 @@ export function PrivacyPage() {
             is gone, we keep a random account ID and the deletion times for 30 days, so a restored backup can’t bring it
             back.
           </p>
-          <p>This notice can change. The latest version is always here.</p>
+          <p>
+            This notice can change. The latest version is always here. When you create an account, we save which version
+            applied.
+          </p>
         </div>
       </details>
     </PolicyPageLayout>

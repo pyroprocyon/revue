@@ -1194,7 +1194,7 @@ test('the collection switch opens Saved by keyboard and keeps its count beside t
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({ path: info.outputPath(`library-${label}.png`), fullPage: true });
-    for (const label of ['Library', 'You']) {
+    for (const label of ['Library', 'Wins', 'Account']) {
       const link = page.getByRole('link', { name: label, exact: true });
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(48);
       const colors = await link.evaluate((element) => {
@@ -1259,20 +1259,20 @@ test('Library lists refresh at 30 seconds or after a browser return', async ({ p
   });
   const tabs = page.getByRole('navigation', { name: 'Your workspace' });
   const library = tabs.getByRole('link', { name: 'Library' });
-  const you = tabs.getByRole('link', { name: 'You' });
+  const wins = tabs.getByRole('link', { name: 'Wins' });
   const loadedAt = (await page.evaluate(() => Date.now())) + 1_000;
   await page.clock.setFixedTime(new Date(loadedAt));
   const savedSets = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/me/saved-sets');
   await library.click();
   await (await savedSets).finished();
   await expect(page.getByRole('link', { name: 'Create a deck' })).toBeVisible();
-  await you.click();
+  await wins.click();
   await page.clock.setFixedTime(new Date(loadedAt + 29_999));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await library.click();
   await expect(page.getByRole('link', { name: 'Create a deck' })).toBeVisible();
   expect(reads.sort()).toEqual(['/api/v1/decks', '/api/v1/me/saved-sets']);
-  await you.click();
+  await wins.click();
   await page.clock.setFixedTime(new Date(loadedAt + 30_000));
   const [decksAtExpiry, setsAtExpiry] = await Promise.all([
     page.waitForResponse('**/api/v1/decks'),
@@ -1281,7 +1281,7 @@ test('Library lists refresh at 30 seconds or after a browser return', async ({ p
   ]);
   await Promise.all([decksAtExpiry.finished(), setsAtExpiry.finished()]);
   expect(reads).toHaveLength(4);
-  await you.click();
+  await wins.click();
   await page.evaluate(() => {
     window.dispatchEvent(new Event('blur'));
     window.dispatchEvent(new Event('focus'));
@@ -1655,7 +1655,8 @@ test('tabs and buttons move with a small bounce, and only fade with reduced moti
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const [tab, fade] of [
     ['Library', 'tab-fade-2'],
-    ['You', 'tab-fade-4'],
+    ['Wins', 'tab-fade-4'],
+    ['Account', 'tab-fade-5'],
   ]) {
     const motion = await pillMotion(tab);
     expect(motion.name).toBe(fade);

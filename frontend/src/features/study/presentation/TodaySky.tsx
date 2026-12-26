@@ -2,17 +2,27 @@ import './day-card-hours.css';
 import './today-sky.css';
 import { useId, type CSSProperties, type ReactNode } from 'react';
 import { DayCardHorizon } from './DayCardHorizon';
-import type { dayCardScene } from './dayCardScene';
+import type { dayCardScene, Horizon } from './dayCardScene';
 import { STAR_OUTLINE, turnsAround } from './dayCardShapes';
 import type { pathGeometry } from './todayPathGeometry';
 
 const HORIZON_WIDTH = 125;
 const CARD_GROUND_Y = 140;
 const CARD_TALLEST_LANDMARK_Y = 99;
+const CARD_LANDMARKS_START_X = 88;
 const LARGEST_HORIZON_SCALE = 3.4;
-/** A wide picture shows only the outer part of the card's horizon, which slopes down into the hill. */
-const LANDMARK_CUT = { x: 46, y: 129 };
-const CHOCOLATE_HILLS_CUT = { x: 37, y: 128 };
+/**
+ * A wide picture shows only the outer part of the card's horizon, which then slopes down into the hill. Each cut lies on
+ * its horizon's outline, and the slope leaves it toward `bendY`, so the join shows no step.
+ */
+const LANDMARK_CUTS: Record<Exclude<Horizon, 'hills'>, { x: number; y: number; bendY: number }> = {
+  sea: { x: 46, y: 128, bendY: 128 },
+  mayon: { x: 46, y: 128.2, bendY: 126.4 },
+  'chocolate-hills': { x: 37, y: 128, bendY: 130 },
+  palms: { x: 46, y: 127.2, bendY: 125.2 },
+  city: { x: 47, y: 130, bendY: 130 },
+  mountains: { x: 47, y: 131, bendY: 131 },
+};
 const PHONE_HORIZON_SHARE = 0.75;
 const SUN_POINTS = 16;
 const SKY_BEAMS = 12;
@@ -47,7 +57,13 @@ export function TodaySky({ scene: { hour, horizon }, width, path }: SkyProps) {
   const scaleBelowDay = (horizonY - path.dayLabel.bottom - DAY_GAP_PX) / (CARD_GROUND_Y - CARD_TALLEST_LANDMARK_Y);
   const scale = Math.max(0, Math.min(phoneScale, LARGEST_HORIZON_SCALE, scaleBelowDay));
   const horizonEnd = HORIZON_WIDTH * scale;
-  const cut = horizon === 'chocolate-hills' ? CHOCOLATE_HILLS_CUT : LANDMARK_CUT;
+  const cut = horizon === 'hills' ? null : LANDMARK_CUTS[horizon];
+  const landmark = cut
+    ? {
+        end: (HORIZON_WIDTH - CARD_LANDMARKS_START_X) * scale,
+        top: horizonY - (CARD_GROUND_Y - CARD_TALLEST_LANDMARK_Y) * scale,
+      }
+    : { end: marker.x, top: hills.behindTop };
   const isSun = hour.light === 'sun';
   return (
     <svg
@@ -80,9 +96,11 @@ export function TodaySky({ scene: { hour, horizon }, width, path }: SkyProps) {
           <stop stopColor="var(--oc-white)" stopOpacity=".12" />
           <stop offset="1" stopColor="var(--oc-white)" />
         </linearGradient>
-        <clipPath id={`${id}landmark`}>
-          <rect x={cut.x} y="0" width={HORIZON_WIDTH - cut.x} height="175" />
-        </clipPath>
+        {cut && (
+          <clipPath id={`${id}landmark`}>
+            <rect x={cut.x} y="0" width={HORIZON_WIDTH - cut.x} height="175" />
+          </clipPath>
+        )}
         <mask id={`${id}words`} maskUnits="userSpaceOnUse" x="0" y="0" width={width} height={height}>
           <rect width={width} height={height} fill={`url(#${id}fade)`} />
         </mask>
@@ -105,6 +123,7 @@ export function TodaySky({ scene: { hour, horizon }, width, path }: SkyProps) {
           .filter(
             (star) =>
               star.y > wordsBottom + STAR_GAP_PX &&
+              (star.x > landmark.end + STAR_GAP_PX || star.y < landmark.top - STAR_GAP_PX) &&
               Math.hypot(star.x - marker.x, star.y - marker.y) > path.markerSize * STAR_CLEARANCE_IN_MOON_WIDTHS,
           )
           .map(({ x, y, size }) => (
@@ -116,13 +135,16 @@ export function TodaySky({ scene: { hour, horizon }, width, path }: SkyProps) {
             />
           ))
       )}
-      <g transform={`translate(${horizonEnd} ${horizonY - CARD_GROUND_Y * scale}) scale(${-scale} ${scale})`}>
-        <g clipPath={`url(#${id}landmark)`}>
-          <DayCardHorizon horizon={horizon} light={hour.light} />
+      {cut ? (
+        <g transform={`translate(${horizonEnd} ${horizonY - CARD_GROUND_Y * scale}) scale(${-scale} ${scale})`}>
+          <g clipPath={`url(#${id}landmark)`}>
+            <DayCardHorizon horizon={horizon} light={hour.light} />
+          </g>
+          <path d={`M${cut.x + 1} ${cut.y}Q20 ${cut.bendY} -10 142V175H${cut.x + 1}Z`} fill="var(--day-hill)" />
         </g>
-        <path d={`M${cut.x + 0.2} ${cut.y}Q20 ${cut.y + 2} -10 142V175H${cut.x + 0.2}Z`} fill="var(--day-hill)" />
-      </g>
-      {horizon === 'hills' && width > horizonEnd && <path d={hills.behind} fill="var(--day-hill)" />}
+      ) : (
+        <path d={hills.behind} fill="var(--day-hill)" />
+      )}
       <path d={hills.path} fill={`url(#${id}hill)`} />
       <path d={hills.front} fill="var(--day-ground)" />
     </svg>

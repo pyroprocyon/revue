@@ -268,8 +268,8 @@ test('phone headings stay exactly where they rest when the page scrolls', async 
     ['/today', 'Your review'],
     ['/library', 'Library'],
     ['/published', 'Reviewers'],
-    ['/you', 'You'],
-    ['/account', 'You'],
+    ['/wins', 'Wins'],
+    ['/account', 'Account'],
     ['/help', 'Help'],
     ['/privacy', 'Privacy'],
   ]) {
@@ -286,16 +286,15 @@ test('phone headings stay exactly where they rest when the page scrolls', async 
       expect(await headerTop(), `${path} scrolled ${scrolled} px`).toBe(topAtRest);
     }
     const fill = (await header.locator('> .pinned-fill').boundingBox())!;
-    if (title === 'You') {
-      const logoRowFill = await page.locator('.workspace-brand > .pinned-fill').boundingBox();
-      expect(logoRowFill, `${path} covers the strip above the heading`).toEqual({
-        x: 0,
-        y: 0,
-        width: 390,
-        height: fill.y + 2,
-      });
-    } else {
-      expect(fill.y, `${path} covers the strip above the heading`).toBe(0);
+    expect(fill.y, `${path} covers the strip above the heading`).toBe(0);
+    if (path === '/account') {
+      await page.getByRole('button', { name: 'Password', exact: true }).click();
+      await page.getByLabel('Current password', { exact: true }).focus();
+      await page.evaluate(() => window.scrollTo({ top: 300, behavior: 'instant' }));
+      await expect(
+        page.getByRole('link', { name: 'Help' }),
+        'Help leaves the form with its title',
+      ).not.toBeInViewport();
     }
   }
 });
@@ -1879,16 +1878,21 @@ test('compact account controls remain reachable at supported widths', async ({ p
     await expectTouchTarget(signOut);
     await expectTouchTarget(daily);
     await expectTouchTarget(library);
-    await expect(help.getByText('Help', { exact: true })).toBeVisible();
-    await expect(help.locator(':scope > svg')).toBeVisible();
     await expectTouchTarget(help);
-    await expect(brand.locator(':scope > svg')).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    const [wordmark, helpLink] = await Promise.all([
-      brand.getByText('Revue', { exact: true }).boundingBox(),
-      help.boundingBox(),
-    ]);
-    expect(wordmark!.x + wordmark!.width <= helpLink!.x || wordmark!.y + wordmark!.height <= helpLink!.y).toBe(true);
+    if (width < 640) {
+      await expect(help.getByText('Help', { exact: true })).toBeHidden();
+      await expect(brand).toBeHidden();
+    } else {
+      await expect(help.getByText('Help', { exact: true })).toBeVisible();
+      await expect(help.locator(':scope > svg')).toBeVisible();
+      await expect(brand.locator(':scope > svg')).toBeVisible();
+      const [wordmark, helpLink] = await Promise.all([
+        brand.getByText('Revue', { exact: true }).boundingBox(),
+        help.boundingBox(),
+      ]);
+      expect(wordmark!.x + wordmark!.width).toBeLessThanOrEqual(helpLink!.x);
+    }
     expect((await signOut.boundingBox())!.width).toBeLessThan(width * 0.65);
     if (textSize === '100%') {
       const [signOutTextEnd, choicesEnd] = await Promise.all([
@@ -2028,12 +2032,12 @@ test('a failed account check on an open page leaves its whole card in view', asy
   test.setTimeout(60_000);
   const devtools = await context.newCDPSession(page);
   for (const [path, width, height, topInset] of [
-    ['/you', 390, 763, 0],
-    ['/you', 1366, 650, 0],
-    ['/you', 1032, 1332, 0],
+    ['/wins', 390, 763, 0],
+    ['/wins', 1366, 650, 0],
+    ['/wins', 1032, 1332, 0],
     ['/library', 1032, 1332, 0],
     ['/library', 390, 844, 47],
-    ['/you', 390, 844, 47],
+    ['/wins', 390, 844, 47],
   ] as const) {
     await test.step(`${path} at ${width} × ${height} with a top inset of ${topInset}`, async () => {
       await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: topInset } });
@@ -2058,8 +2062,17 @@ test('a failed account check on an open page leaves its whole card in view', asy
         page.locator('.workspace-page-header > .pinned-fill').boundingBox(),
       ]);
       expect(headerFill!.y).toBeGreaterThanOrEqual(card!.y + card!.height);
-      const phoneLibraryHasNoLogoRow = path === '/library' && width < 640;
-      if (!phoneLibraryHasNoLogoRow) expect(logoRowFill!.y + logoRowFill!.height).toBeLessThanOrEqual(card!.y);
+      const hasLogoRow = width >= 640;
+      if (hasLogoRow) expect(logoRowFill!.y + logoRowFill!.height).toBeLessThanOrEqual(card!.y);
+      if (!hasLogoRow && path === '/wins') {
+        await page.setViewportSize({ width, height: 480 });
+        const help = page.getByRole('link', { name: 'Help' });
+        const helpAtRest = (await help.boundingBox())!.y;
+        await page.evaluate(() => window.scrollTo({ top: 90, behavior: 'instant' }));
+        const scrolled = await page.evaluate(() => window.scrollY);
+        expect(scrolled).toBeGreaterThan(0);
+        expect((await help.boundingBox())!.y, 'Help leaves with the card').toBeCloseTo(helpAtRest - scrolled, 0);
+      }
     });
   }
 });
@@ -2076,6 +2089,8 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
   const navigation = page.getByRole('navigation', { name: 'Your workspace' });
 
   for (const [width, height, textSize] of [
+    [320, 568, '100%'],
+    [360, 640, '100%'],
     [390, 844, '100%'],
     [640, 900, '100%'],
     [768, 1024, '100%'],
@@ -2095,7 +2110,8 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
     for (const [destination, title] of [
       ['Library', 'Library'],
       ['Browse', 'Reviewers'],
-      ['You', 'You'],
+      ['Wins', 'Wins'],
+      ['Account', 'Account'],
       ['Help', 'Help'],
       ['Today', 'Your review'],
     ]) {
@@ -2140,7 +2156,7 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
             return [x, y, width, height];
           }),
         );
-        expect(tabs).toHaveLength(4);
+        expect(tabs).toHaveLength(5);
         for (const [, , tabWidth, tabHeight] of tabs) {
           expect(tabWidth).toBe(tabs[0][2]);
           expect(tabHeight).toBeGreaterThanOrEqual(48);
@@ -2166,8 +2182,7 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
         expect(privacy.y + privacy.height).toBeLessThanOrEqual(terms.y);
       }
 
-      if (destination === 'You') {
-        await openAccount(page);
+      if (destination === 'Account') {
         const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
         await signOut.scrollIntoViewIfNeeded();
         await expect(signOut).toBeInViewport({ ratio: 1 });
@@ -2190,7 +2205,7 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
     for (const edge of headingEdges) expect(edge).toBeCloseTo(headingEdges[0]);
     if (tablet) {
       expect(headingEdges[0]).toBeCloseTo(32);
-      expect(tabletHeaderPositions).toHaveLength(5);
+      expect(tabletHeaderPositions).toHaveLength(6);
       for (const header of tabletHeaderPositions) expect(header).toEqual(tabletHeaderPositions[0]);
     }
   }
@@ -2496,10 +2511,10 @@ test('desktop workspace keeps the tabs in a rail on the left, level with the pag
   const navigation = page.getByRole('navigation', { name: 'Your workspace' });
   const box = async (locator: Locator) => (await locator.boundingBox())!;
   const logo = page.getByRole('link', { name: 'Revue', exact: true });
-  const [mark, today, you, help, nav, title] = await Promise.all([
+  const [mark, today, account, help, nav, title] = await Promise.all([
     box(logo.locator('svg')),
     box(navigation.getByRole('link', { name: 'Today', exact: true })),
-    box(navigation.getByRole('link', { name: 'You', exact: true })),
+    box(navigation.getByRole('link', { name: 'Account', exact: true })),
     box(page.getByRole('link', { name: 'Help', exact: true })),
     box(navigation),
     box(heading),
@@ -2507,8 +2522,8 @@ test('desktop workspace keeps the tabs in a rail on the left, level with the pag
   expect(nav.x).toBeCloseTo(144, 0);
   expect(title.x).toBeCloseTo(nav.x + nav.width + 24, 0);
   expect(nav.y - title.y).toBeCloseTo(6, 0);
-  expect(today.x).toBeCloseTo(you.x, 0);
-  expect(you.y).toBeGreaterThan(today.y + today.height);
+  expect(today.x).toBeCloseTo(account.x, 0);
+  expect(account.y).toBeGreaterThan(today.y + today.height);
   expect(help.y + help.height / 2).toBeCloseTo(mark.y + mark.height / 2, 0);
   expect(help.x + help.width).toBeCloseTo(1296, 0);
   await page.setViewportSize({ width: 1440, height: 500 });
@@ -2802,8 +2817,8 @@ test('the floating phone navigation stays above the bottom edge while a long pag
   const bar = page.getByRole('navigation', { name: 'Your workspace' });
   await expect(page.locator('#root')).toHaveCSS('padding-block-start', '0px');
   await expect(page.locator('html')).toHaveCSS('overscroll-behavior-y', 'auto');
-  await expect(bar.getByRole('link', { name: 'You' })).toHaveAttribute('aria-current', 'page');
-  await expect(bar.getByText('You', { exact: true })).toHaveCSS('opacity', '1');
+  await expect(bar.getByRole('link', { name: 'Account' })).toHaveAttribute('aria-current', 'page');
+  await expect(bar.getByText('Account', { exact: true })).toHaveCSS('opacity', '1');
   await expect(bar.getByText('Library', { exact: true })).toHaveCSS('opacity', '0');
   await expectTouchTarget(bar.getByRole('link', { name: 'Library' }));
   expect((await bar.boundingBox())!.width).toBeLessThan(screen.width);

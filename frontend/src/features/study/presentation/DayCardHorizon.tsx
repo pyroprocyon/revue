@@ -38,14 +38,14 @@ function Sailboat() {
         ))}
       </g>
       <path
-        d="M104 126 V108 Q113 116 113 126Z M102 126 V111 Q95 118 95 126Z M91 128 H118 Q115 133 110 133 H99 Q94 133 91 128Z"
+        d="M102.4 125.5V104.5H103.6V105.5Q113 113.5 113 124H103.6V125.5H118Q115 130.5 110 130.5H99Q94 130.5 91 125.5Z M101.2 108.5V124H94.5Q94.5 115.5 101.2 108.5Z"
         fill="var(--day-ground)"
       />
     </>
   );
 }
 
-const PALMS = ['translate(14 131) scale(.72)', 'translate(24 132) scale(-.5 .5)', 'translate(113 132) scale(-.62 .62)'];
+const PALMS = ['translate(14 131) scale(.72)', 'translate(24 132) scale(-.5 .5)', 'translate(113 134) scale(-.62 .62)'];
 const PALM_LEAF_TURNS = [-150, -115, -70, -25, 15];
 
 function Palms() {
@@ -60,7 +60,7 @@ function Palms() {
 }
 
 const WINDOWS = [
-  [3, 118],
+  [5.2, 118],
   [12, 110],
   [12, 116],
   [28.5, 117],
@@ -68,7 +68,7 @@ const WINDOWS = [
   [102, 107],
   [102, 113],
   [111, 115],
-  [119, 125],
+  [117.4, 125],
 ];
 
 function LitWindows() {

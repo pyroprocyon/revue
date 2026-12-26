@@ -50,7 +50,7 @@ const TURNS_OVER = 'It turns over when Revue can wait 30 days or more to ask a c
 
 function openPage(aces: Aces) {
   serve(() => jsonResponse(200, aces));
-  return renderApp('/you');
+  return renderApp('/wins');
 }
 
 async function openAces(aces: Aces) {
@@ -112,7 +112,7 @@ describe('Your wins', () => {
   it('puts a milestone reached while the page is open in front', async () => {
     let aces: Aces = { ...manyAces, milestones: manyAces.milestones.slice(0, 2) };
     serve(() => jsonResponse(200, aces));
-    const { queryClient } = renderApp('/you');
+    const { queryClient } = renderApp('/wins');
     fireEvent.click(await screen.findByRole('button', { name: 'Earlier milestone' }));
     aces = manyAces;
     await act(() => queryClient.refetchQueries());
@@ -217,7 +217,7 @@ describe('Your wins', () => {
   it('loads again after a failed read', async () => {
     let answer = jsonResponse(500);
     serve(() => answer);
-    renderApp('/you');
+    renderApp('/wins');
     const tryAgain = await screen.findByRole('button', { name: 'Try again' });
     expect(screen.getByText('Your wins couldn’t load')).toBeDefined();
     answer = jsonResponse(200, manyAces);
@@ -230,7 +230,7 @@ describe('Your wins', () => {
   it('keeps the problem and the focus in place while it tries again and fails', async () => {
     let answer: Response | Promise<Response> = jsonResponse(500);
     serve(() => answer);
-    renderApp('/you');
+    renderApp('/wins');
     const tryAgain = await screen.findByRole('button', { name: 'Try again' });
     let fail!: (response: Response) => void;
     answer = new Promise((resolve) => (fail = resolve));
@@ -245,7 +245,7 @@ describe('Your wins', () => {
   it('leaves focus alone when the learner moved on during a retry', async () => {
     let answer = jsonResponse(500);
     serve(() => answer);
-    renderApp('/you');
+    renderApp('/wins');
     const tryAgain = await screen.findByRole('button', { name: 'Try again' });
     answer = jsonResponse(200, manyAces);
     fireEvent.click(tryAgain);
@@ -257,15 +257,15 @@ describe('Your wins', () => {
 
   it('sends an expired session to sign in, with the way back here', async () => {
     serve(() => jsonResponse(401));
-    const { router } = renderApp('/you');
+    const { router } = renderApp('/wins');
     await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'));
-    expect(router.state.location.search).toBe('?returnTo=%2Fyou');
+    expect(router.state.location.search).toBe('?returnTo=%2Fwins');
   });
 
   it('keeps showing the Aces when a refresh fails', async () => {
     let answer = jsonResponse(200, manyAces);
     const fetcher = serve(() => answer);
-    const { queryClient } = renderApp('/you');
+    const { queryClient } = renderApp('/wins');
     await screen.findByText('1,204 and counting');
     answer = jsonResponse(500);
     await act(async () => {

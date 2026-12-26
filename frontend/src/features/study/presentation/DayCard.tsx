@@ -32,7 +32,7 @@ export function DayCard({ day }: Readonly<{ day: number }>) {
           <stop offset=".78" stopColor="var(--sky-low)" />
         </linearGradient>
         <rect width="125" height="175" fill={`url(#${skyId})`} />
-        {hour.light === 'moon' ? <Stars /> : <SkyBeams y={hour.orbY} />}
+        {hour.light === 'moon' ? <Stars behindPalms={horizon === 'palms'} /> : <SkyBeams y={hour.orbY} />}
         <g className="day-card-orb">
           {hour.light === 'moon' ? <Moon y={hour.orbY} shadowX={hour.shadowX} /> : <Sun y={hour.orbY} />}
         </g>
@@ -112,8 +112,9 @@ function SkyBeams({ y }: OrbProps) {
   );
 }
 
-function Stars() {
-  return STARS.map(({ x, y, scale }) => (
+/** A palm's leaves would cover most of the lowest star and leave a white speck. */
+function Stars({ behindPalms }: Readonly<{ behindPalms: boolean }>) {
+  return (behindPalms ? STARS.slice(0, -1) : STARS).map(({ x, y, scale }) => (
     <path
       key={`${x} ${y}`}
       transform={`translate(${x} ${y}) scale(${scale})`}

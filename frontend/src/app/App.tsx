@@ -58,7 +58,7 @@ import {
   RECOVERY_EMAIL_HASH,
 } from '../shared/navigation/paths';
 import { mountBrowserPages } from './browserPages';
-import { YouLayout } from './YouLayout';
+import { PageUnderTitle } from './PageUnderTitle';
 
 const { Page: PublicRoutes } = deferredPage(() => import('./PublicRoutes').then(({ PublicRoutes }) => PublicRoutes));
 
@@ -155,10 +155,17 @@ export function App() {
                           <PublishedPage />
                         </DeferredWorkspacePage>
                       ),
+                      aces: (
+                        <PageUnderTitle title="Wins">
+                          <AcesPage />
+                        </PageUnderTitle>
+                      ),
+                      account: (
+                        <PageUnderTitle title="Account">
+                          <AccountPage />
+                        </PageUnderTitle>
+                      ),
                     })}
-                    <Route element={<YouLayout />}>
-                      {mountBrowserPages(browserRoutes.youPages, { aces: <AcesPage />, account: <AccountPage /> })}
-                    </Route>
                     <Route element={<LibraryBrowsingLayout />}>
                       <Route element={<UnsavedDeckChanges />}>
                         {mountBrowserPages(browserRoutes.libraryPages, {
@@ -206,7 +213,10 @@ export function App() {
                       ),
                     })}
                   </Route>
-                  {mountBrowserPages(browserRoutes.redirects, { review: <Navigate to={TODAY_PATH} replace /> })}
+                  {mountBrowserPages(browserRoutes.redirects, {
+                    review: <Navigate to={TODAY_PATH} replace />,
+                    you: <Navigate to={ACES_PATH} replace />,
+                  })}
                   <Route
                     element={
                       <AccountLayout layout="study" loadingHeader={<ReviewHeading />} feedback={DeckUndoFeedback} />

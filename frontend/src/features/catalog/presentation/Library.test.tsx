@@ -620,8 +620,7 @@ describe('saved shared sets', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Remove$/ }));
     await waitFor(() => expect(finish).toBeDefined());
 
-    fireEvent.click(screen.getByRole('link', { name: 'You' }));
-    fireEvent.click(await screen.findByRole('link', { name: 'Account' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Account' }));
     await screen.findByRole('heading', { name: 'Your account' });
     await act(async () => {
       finish(jsonResponse(204));
