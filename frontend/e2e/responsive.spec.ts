@@ -27,7 +27,6 @@ test('practice preview arranges the sample and actions for phone, tablet and des
   const share = page.getByRole('button', { name: 'Share', exact: true });
   const copy = page.getByRole('button', { name: 'Copy link' });
   await expect(page.getByText('Trial progress and ratings aren’t saved.')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Sign in to save' })).toHaveCount(0);
   await expect(sample).toBeVisible();
   await expect(trial).toHaveCSS('background-image', /^linear-gradient\(/);
   await expect(dock).toHaveCSS('backdrop-filter', 'none');

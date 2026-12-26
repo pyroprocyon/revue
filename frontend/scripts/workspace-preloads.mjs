@@ -75,7 +75,7 @@ const publicPages = {
   [SET_SHARE_ROUTE]: 'features/catalog/presentation/SetPage',
   [SIGN_IN_PATH]: 'features/account/presentation/AccountForm',
   [TERMS_PATH]: 'features/account/presentation/TermsPage',
-  [TRIAL_ROUTE]: 'features/study/presentation/TrialPage',
+  [TRIAL_ROUTE]: 'app/pages/TrialPage',
 };
 
 function moduleFiles(manifest, entry, visited = new Set()) {

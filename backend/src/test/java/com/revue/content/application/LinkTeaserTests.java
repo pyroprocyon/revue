@@ -49,7 +49,7 @@ class LinkTeaserTests {
             cards.isEmpty() ? null : cards.getFirst().question());
         return new PublicSetQueries.Reviewer(
             overview,
-            new TrialCards("Set " + id, "Revue", cards),
+            new TrialCards("Set " + id, "Revue", overview.shareCode(), false, cards),
             OffsetDateTime.parse("2026-12-11T00:00:00Z"));
     }
 

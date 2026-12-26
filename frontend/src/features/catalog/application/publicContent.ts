@@ -24,6 +24,8 @@ export type TrialCard = {
 export type TrialCards = {
   setTitle: string;
   publisherName: string;
+  shareCode: string;
+  saveAllowed: boolean;
   cards: TrialCard[];
 };
 

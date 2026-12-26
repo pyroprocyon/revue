@@ -103,6 +103,7 @@ describe('Set preview', () => {
 
   it('shows the second trial question and groups the trial and Library actions', async () => {
     const fetchMock = vi.fn(async (path: string) => {
+      if (path === '/api/v1/auth/session') return jsonResponse(200, { signedIn: true });
       if (path === `${SET_API}/demo-cards`) return jsonResponse(200, historyCards);
       if (path === '/api/v1/sets/1/save') return jsonResponse(200, { saved: false });
       return jsonResponse(200, { ...historySet, saveAllowed: true });

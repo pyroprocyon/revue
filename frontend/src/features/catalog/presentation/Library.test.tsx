@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { historySet } from '../../../test/fixtures';
 import { jsonResponse, renderApp } from '../../../test/renderApp';
 import { libraryKeys } from '../../../shared/cache/queryKeys';
+import { SIGNED_IN_HINT_KEY } from '../../../shared/navigation/signedInHint';
 
 const setPath = '/sets/watawat-at-lupang-hinirang';
 const savePath = `/api/v1/sets/${Number.parseInt(historySet.shareCode, 36)}/save`;
@@ -88,12 +89,35 @@ describe('saved shared sets', () => {
     expect(readSavedReviewers).toHaveBeenCalledTimes(1);
   });
 
-  it('sends signed-out visitors to sign-in with a fixed preview return and never saves implicitly', async () => {
+  it('shows signed-out visitors only the trial, and asks nothing about saving', async () => {
     const fetcher = api({ signedIn: false });
     renderApp(setPath);
-    const signIn = await screen.findByRole('link', { name: 'Sign in to save' });
-    expect(signIn.getAttribute('href')).toBe('/sign-in?returnTo=%2Fsets%2Fwatawat-at-lupang-hinirang');
-    expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([]);
+    const actions = await screen.findByRole('group', { name: 'Reviewer actions' });
+    await waitFor(() => expect(fetcher).toHaveBeenCalledWith('/api/v1/auth/session', expect.anything()));
+    expect(within(actions).queryByText(/save/i)).toBeNull();
+    expect(actions.children).toHaveLength(2);
+    expect(fetcher.mock.calls.filter(([path]) => path === savePath)).toEqual([]);
+  });
+
+  it('removes the save action when a remembered session has ended', async () => {
+    localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+    const fetcher = api({ signedIn: false });
+    const answer = fetcher.getMockImplementation()!;
+    let answerSession!: (response: Response) => void;
+    const heldSession = new Promise<Response>((resolve) => {
+      answerSession = resolve;
+    });
+    fetcher.mockImplementation((path, init) => {
+      if (path === '/api/v1/auth/session') return heldSession;
+      return path === savePath ? Promise.resolve(jsonResponse(500)) : answer(path, init);
+    });
+    renderApp(setPath);
+    await screen.findByRole('button', { name: 'Check again' });
+
+    answerSession(jsonResponse(200, { signedIn: false }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull());
+    expect(screen.queryByRole('link', { name: 'Sign in to save' })).toBeNull();
   });
 
   it('waits for confirmation then exposes Library and sends a CSRF-protected explicit POST', async () => {
@@ -177,6 +201,7 @@ describe('saved shared sets', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (path: string, init?: RequestInit) => {
+        if (path === '/api/v1/auth/session') return jsonResponse(200, { signedIn: true });
         if (path === '/api/v1/public-sets/watawat-at-lupang-hinirang')
           return jsonResponse(200, { ...historySet, saveAllowed: true });
         if (path === '/api/v1/auth/csrf')
@@ -195,6 +220,50 @@ describe('saved shared sets', () => {
     await waitFor(() => expect(posted).toBe(true));
     expect(await screen.findByRole('button', { name: 'Save to Library' })).toBeDefined();
     expect(screen.queryByText('Saved')).toBeNull();
+  });
+
+  it('checks the saved status again after it couldn’t load', async () => {
+    const fetcher = api();
+    const answerAfterFailure = fetcher.getMockImplementation()!;
+    fetcher.mockImplementation(async (path, init) =>
+      path === savePath ? jsonResponse(500) : answerAfterFailure(path, init),
+    );
+    renderApp(setPath);
+    expect((await screen.findByRole('alert')).textContent).toBe('Saved status couldn’t load.');
+
+    fetcher.mockImplementation(answerAfterFailure);
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+
+    expect(await screen.findByRole('button', { name: 'Save to Library' })).toBeDefined();
+  });
+
+  it('offers sign-in, with focus, when Check again finds that the session ended', async () => {
+    localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+    const fetcher = api();
+    const answer = fetcher.getMockImplementation()!;
+    let status = 500;
+    fetcher.mockImplementation(async (path, init) => (path === savePath ? jsonResponse(status) : answer(path, init)));
+    renderApp(setPath);
+    const checkAgain = await screen.findByRole('button', { name: 'Check again' });
+
+    status = 401;
+    checkAgain.focus();
+    fireEvent.click(checkAgain);
+
+    const signIn = await screen.findByRole('link', { name: 'Sign in to save' });
+    await waitFor(() => expect(document.activeElement).toBe(signIn));
+  });
+
+  it('keeps the save action for a remembered learner when the session check fails', async () => {
+    localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+    const fetcher = api();
+    const answer = fetcher.getMockImplementation()!;
+    fetcher.mockImplementation(async (path, init) =>
+      path === '/api/v1/auth/session' ? jsonResponse(500) : answer(path, init),
+    );
+    renderApp(setPath);
+    await waitFor(() => expect(fetcher).toHaveBeenCalledWith('/api/v1/auth/session', expect.anything()));
+    expect(await screen.findByRole('button', { name: 'Save to Library' })).toBeDefined();
   });
 
   it('loads already saved state without another write', async () => {

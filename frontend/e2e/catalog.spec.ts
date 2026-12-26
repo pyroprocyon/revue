@@ -214,16 +214,19 @@ test('the Browse preview keeps both study buttons pinned and Copy link tappable 
   await expect.poll(async () => (await trial.boundingBox())!.x).toBeGreaterThan((await save.boundingBox())!.x);
 });
 
-test('Sign in to save opens the form when membership rejects a recent session', async ({ page }) => {
+test('Sign in to save opens the form when a save finds that the session ended', async ({ page }) => {
   const reviewer = { ...historySet, subject: 'History', saveAllowed: true };
   await mockReviewers(page, [reviewer]);
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'catalog_learner' } }));
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: false } }));
   await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang', (route) => route.fulfill({ json: reviewer }));
-  await page.route('**/api/v1/sets/1/save', (route) => route.fulfill({ status: 401 }));
+  await page.route('**/api/v1/sets/1/save', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 401 }) : route.fulfill({ json: { saved: false } }),
+  );
 
   await page.goto('/published?subject=History');
   await page.locator('a[href="/sets/watawat-at-lupang-hinirang"]').filter({ visible: true }).first().click();
+  await page.getByRole('button', { name: 'Save to Library' }).click();
   await page.getByRole('link', { name: 'Sign in to save' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fsets%2Fwatawat-at-lupang-hinirang$/);
@@ -272,11 +275,10 @@ for (const [method, notification] of [
     const oldRequestIntercepted = new Promise<void>((resolve) => {
       markOldRequestIntercepted = resolve;
     });
-    let signedIn = method === 'POST';
     let learner = 'old_learner';
     let saved = false;
     let intercepted = false;
-    await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn } }));
+    await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
     await page.route('**/api/v1/auth/csrf', (route) =>
       route.fulfill({ json: { token: learner, headerName: 'X-XSRF-TOKEN', username: learner } }),
     );
@@ -305,7 +307,6 @@ for (const [method, notification] of [
       if (method === 'POST') await save.click();
       await oldRequestIntercepted;
 
-      signedIn = true;
       learner = 'new_learner';
       if (otherTab) {
         await otherTab.evaluate(() => localStorage.setItem('revue.session-revision', 'new_learner'));
@@ -587,6 +588,7 @@ test('a slow preview keeps its sample label and study actions in place', async (
     showMembership = resolve;
   });
   const question = historyCards.cards[1]!.question;
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang', (route) =>
     route.fulfill({ json: { ...historySet, saveAllowed: true } }),
   );

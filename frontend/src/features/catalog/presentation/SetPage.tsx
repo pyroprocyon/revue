@@ -218,9 +218,7 @@ function SetDetails({
         <fieldset ref={actionFrame} className="set-detail-study">
           <legend className="sr-only">Reviewer actions</legend>
           {publicSet.saveAllowed && (
-            <div className="min-h-target">
-              <SaveSetAction key={publicSet.setKey} shareCode={publicSet.shareCode} setKey={publicSet.setKey} />
-            </div>
+            <SaveSetAction key={publicSet.setKey} shareCode={publicSet.shareCode} setKey={publicSet.setKey} />
           )}
           <TrialAction
             setKey={publicSet.setKey}

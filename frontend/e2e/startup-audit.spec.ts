@@ -38,7 +38,7 @@ const saveablePreviewRoute: Route = {
   name: 'Saveable reviewer preview',
   path: '/sets/published-test-set',
   readySelector: '.set-detail-header h1',
-  settledSelector: '.set-detail-study a[href^="/sign-in?returnTo="]',
+  settledSelector: '.set-detail-study button:disabled',
 };
 const reviewCardHeading = '[data-card-frame] .review-front h2';
 
@@ -609,22 +609,6 @@ test('reviewer preview stays unsettled until trial availability is known', async
   } finally {
     availability.release();
   }
-});
-
-test('saveable reviewer startup waits for a usable save action after a failed membership read', async ({
-  page,
-  pilot,
-}) => {
-  pilot.addSaveableSet();
-  await page.route('**/api/v1/sets/*/save', (route) => route.fulfill({ status: 500 }), { times: 1 });
-  await page.addInitScript(observeStartup, saveablePreviewRoute);
-  await page.goto(saveablePreviewRoute.path);
-  await page.waitForFunction(() => performance.getEntriesByName('startup-ready').length > 0);
-  await expect(page.getByText('Saved status couldn’t load.')).toBeVisible();
-  expect(await page.evaluate(() => performance.getEntriesByName('startup-settled').length)).toBe(0);
-  await page.getByRole('button', { name: 'Check again' }).click();
-  await expect(page.getByRole('link', { name: 'Sign in to save' })).toBeVisible();
-  await page.waitForFunction(() => performance.getEntriesByName('startup-settled').length > 0);
 });
 
 test('reports cold mobile startup on simulated 3G', async ({ browser, pilot }, info) => {

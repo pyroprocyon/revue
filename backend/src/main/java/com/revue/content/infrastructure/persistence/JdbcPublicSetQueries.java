@@ -125,7 +125,12 @@ class JdbcPublicSetQueries implements PublicSetQueries {
         }
 
         Reviewer reviewer() {
-            var trial = new TrialCards(overview.title(), overview.publisherName(), firstCards);
+            var trial = new TrialCards(
+                overview.title(),
+                overview.publisherName(),
+                overview.shareCode(),
+                overview.saveAllowed(),
+                firstCards);
             return new Reviewer(withSampleQuestion(), trial, lastModified);
         }
 
