@@ -4,7 +4,12 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /** The five trial cards. The trial runs in the browser and shows each answer only after the visitor flips the card. */
-public record TrialCards(String setTitle, String publisherName, List<TrialCard> cards) {
+public record TrialCards(
+    String setTitle,
+    String publisherName,
+    String shareCode,
+    boolean saveAllowed,
+    List<TrialCard> cards) {
 
     /** Copies the trial cards so callers cannot change the response after construction. */
     public TrialCards {

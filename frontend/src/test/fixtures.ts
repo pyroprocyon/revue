@@ -43,5 +43,7 @@ function trialCard(number: number): TrialCard {
 export const historyCards: TrialCards = {
   setTitle: 'Watawat at Lupang Hinirang',
   publisherName: 'Revue',
+  shareCode: historySet.shareCode,
+  saveAllowed: false,
   cards: [1, 2, 3, 4, 5].map(trialCard),
 };

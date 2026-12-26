@@ -3,7 +3,6 @@ import { Navigate, Route, Routes, useSearchParams } from 'react-router';
 import { safeAccountReturnPath } from '../shared/navigation/accountReturnPath';
 import { GuestRoute, PublicSessionLayout } from './PublicSessionLayout';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { httpPublicContent } from '../features/catalog/infrastructure/httpPublicContent';
 import { deferredPage } from '../shared/navigation/deferredPage';
 import { pageModule } from '../shared/navigation/usePageModule';
 import { LoadingStatus } from '../shared/ui/LoadingFeedback';
@@ -36,7 +35,7 @@ const SetPage = deferredPublicPage(() =>
   import('../features/catalog/presentation/SetPage').then(({ SetPage }) => SetPage),
 );
 const { Page: TrialPage, preload: loadTrialPage } = deferredPage(() =>
-  import('../features/study/presentation/TrialPage').then(({ TrialPage }) => TrialPage),
+  import('./pages/TrialPage').then(({ TrialPage }) => TrialPage),
 );
 const { Page: SetsPage } = deferredPage(() =>
   import('../features/catalog/presentation/SetsPage').then(({ SetsPage }) => SetsPage),
@@ -78,7 +77,7 @@ export function PublicRoutes() {
           sets: <SetsPage />,
           setPreview: <SetPage preloadTrialPage={loadTrialPage} />,
           sharedSet: <SetPage preloadTrialPage={loadTrialPage} />,
-          trial: <TrialPage reader={httpPublicContent} />,
+          trial: <TrialPage />,
           forgotPassword: <ForgotPasswordPage />,
           privacy: <PrivacyPage />,
           terms: <TermsPage />,

@@ -3,7 +3,7 @@ import { DisclosureChevron, disclosureRow } from '../../../shared/ui/Disclosure'
 import { rateTrial, startTrial, trialSummary } from '../domain/trialSession';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Flag, BookOpen } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { PublicContentReader, PublicSet, TrialCard, TrialCards } from '../../catalog/application/publicContent';
 import {
@@ -34,18 +34,24 @@ import { RATINGS, RecallMeter, type Rating } from './ratings';
 
 const trialPrimaryButton = `${blueAccentButton} [--focus-ring-color:var(--color-saved-set)]`;
 
+type TrialPageProps = Readonly<{
+  reader: Pick<PublicContentReader, 'trialCards'>;
+  SaveOffer: ComponentType<{ shareCode: string; setKey: string }>;
+}>;
+
 /** "Try 5 cards": a set's first five cards, practiced in the browser and never saved. */
-export function TrialPage({ reader }: Readonly<{ reader: Pick<PublicContentReader, 'trialCards'> }>) {
+export function TrialPage({ reader, SaveOffer }: TrialPageProps) {
   const { setKey = '' } = useParams();
   const { trialPreviewKey } = routeState(useLocation());
-  return <TrialEntry key={setKey} setKey={setKey} reader={reader} previewKey={trialPreviewKey} />;
+  return <TrialEntry key={setKey} setKey={setKey} reader={reader} SaveOffer={SaveOffer} previewKey={trialPreviewKey} />;
 }
 
 function TrialEntry({
   setKey,
   reader,
+  SaveOffer,
   previewKey,
-}: Readonly<{ setKey: string; reader: Pick<PublicContentReader, 'trialCards'>; previewKey?: string }>) {
+}: TrialPageProps & Readonly<{ setKey: string; previewKey?: string }>) {
   const queryClient = useQueryClient();
   const [preview] = useState(() =>
     previewKey === undefined
@@ -96,10 +102,14 @@ function TrialEntry({
       </MessageScreen>
     );
   }
-  return <Trial setKey={setKey} initialContent={trialCards.data.value} />;
+  return <Trial setKey={setKey} initialContent={trialCards.data.value} SaveOffer={SaveOffer} />;
 }
 
-function Trial({ setKey, initialContent }: Readonly<{ setKey: string; initialContent: TrialCards }>) {
+function Trial({
+  setKey,
+  initialContent,
+  SaveOffer,
+}: Pick<TrialPageProps, 'SaveOffer'> & Readonly<{ setKey: string; initialContent: TrialCards }>) {
   // A running trial keeps its starting batch, even when the query refreshes for the next visit.
   const [trial, setTrial] = useState(() => ({
     content: initialContent,
@@ -111,7 +121,14 @@ function Trial({ setKey, initialContent }: Readonly<{ setKey: string; initialCon
   const cardIndex = ratings.length;
 
   if (cardIndex === cardCount) {
-    return <TrialFinished setKey={setKey} cards={content.cards} ratings={ratings} />;
+    return (
+      <TrialFinished
+        setKey={setKey}
+        cards={content.cards}
+        ratings={ratings}
+        saveOffer={content.saveAllowed && <SaveOffer shareCode={content.shareCode} setKey={setKey} />}
+      />
+    );
   }
   const card = content.cards[cardIndex];
 
@@ -151,10 +168,11 @@ type TrialFinishedProps = {
   setKey: string;
   cards: TrialCard[];
   ratings: readonly Rating[];
+  saveOffer: ReactNode;
 };
 
 /** The end of the trial: each card with its rating and when an account would show it again. */
-function TrialFinished({ setKey, cards, ratings }: Readonly<TrialFinishedProps>) {
+function TrialFinished({ setKey, cards, ratings, saveOffer }: Readonly<TrialFinishedProps>) {
   const session = usePublicSession();
   const [lastLink] = useState<SetLink>(() => (session === 'signed-in' ? 'details' : 'browse'));
   const primaryLinkBySession = {
@@ -188,11 +206,12 @@ function TrialFinished({ setKey, cards, ratings }: Readonly<TrialFinishedProps>)
         actions={
           <div className="trial-result-actions border-t border-line px-compact-gutter py-3 sm:px-6">
             <ButtonRow>
-              <SetLinks setKey={setKey} primary={primaryLinkBySession[session]} last={lastLink} />
+              <SetLinks setKey={setKey} primary={saveOffer ? 'none' : primaryLinkBySession[session]} last={lastLink} />
             </ButtonRow>
           </div>
         }
       >
+        {saveOffer}
         <section aria-label="Example schedule" className="border-t border-line px-compact-gutter pt-4 sm:px-6">
           <h2 className="mb-2 text-section font-bold">Example schedule</h2>
           {groups.map((group, index) => (
@@ -257,8 +276,8 @@ type SetLink = 'browse' | 'details';
 
 type SetLinksProps = {
   setKey: string;
-  /** No emphasis while the session is unknown; both public destinations remain usable. */
-  primary?: 'another-set' | 'back-to-set';
+  /** Undefined while the session is unknown. A save offer above takes the emphasis from both links. */
+  primary?: 'another-set' | 'back-to-set' | 'none';
   last?: SetLink;
 };
 
@@ -275,7 +294,11 @@ function SetLinks({
         <button type="button" className={secondaryButton} onClick={() => void navigate(-1)}>
           View topic details
         </button>
-        <button type="button" className={trialPrimaryButton} onClick={() => void navigate(-2)}>
+        <button
+          type="button"
+          className={primary === 'none' ? secondaryButton : trialPrimaryButton}
+          onClick={() => void navigate(-2)}
+        >
           Browse reviewers
         </button>
       </>

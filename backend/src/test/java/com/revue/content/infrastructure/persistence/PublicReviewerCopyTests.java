@@ -293,6 +293,8 @@ class PublicReviewerCopyTests {
         var cards = new TrialCards(
             title,
             "Revue",
+            overview.shareCode(),
+            false,
             List.of(new TrialCards.TrialCard("card", "First?", "Answer", null, null)));
         return new Reviewer(overview, cards, OffsetDateTime.of(2026, 12, 1, 0, 0, 0, 0, ZoneOffset.UTC));
     }

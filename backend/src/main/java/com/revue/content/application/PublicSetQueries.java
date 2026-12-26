@@ -20,6 +20,10 @@ public interface PublicSetQueries {
         long cardCount,
         boolean saveAllowed,
         @Nullable String sampleQuestion) {
+        /** The short code in this set's share link. */
+        public String shareCode() {
+            return Long.toString(id, 36);
+        }
     }
 
     /** A subject and its count of active reviewers eligible to save. */

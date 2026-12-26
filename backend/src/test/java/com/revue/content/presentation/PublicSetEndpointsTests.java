@@ -354,9 +354,14 @@ class PublicSetEndpointsTests {
                 set("weather", "Weather", cards("w-a", "w-b", "w-c", "w-d", "w-e", "w-f")),
                 set("history", "History", cards("g", "a", "c", "d", "e", "f"))));
 
+        jdbc.update("update sets set save_allowed = true where set_key = 'history'");
+        long historyId = jdbc.queryForObject("select id from sets where set_key = 'history'", Long.class);
+
         mvc.perform(get(PUBLIC_SETS + "/history/demo-cards"))
             .andExpect(status().isOk())
             .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-cache, must-revalidate, private"))
+            .andExpect(jsonPath("$.shareCode").value(Long.toString(historyId, 36)))
+            .andExpect(jsonPath("$.saveAllowed").value(true))
             .andExpect(jsonPath("$.setTitle").value("History"))
             .andExpect(jsonPath("$.publisherName").value("Revue"))
             .andExpect(jsonPath("$.cards[*].key").value(contains("g", "a", "c", "d", "e")))
@@ -366,6 +371,7 @@ class PublicSetEndpointsTests {
             .andExpect(jsonPath("$.cards[0].source").value("Source g."))
             // The flashcard shows no memory hook, so the trial doesn't receive it.
             .andExpect(jsonPath("$.cards[0].memoryHook").doesNotExist());
+        mvc.perform(get(PUBLIC_SETS + "/weather/demo-cards")).andExpect(jsonPath("$.saveAllowed").value(false));
         mvc.perform(get(PUBLIC_SETS + "/history"))
             .andExpect(
                 jsonPath("$.sampleQuestion").value(oneOf("Question a?", "Question c?", "Question d?", "Question e?")));

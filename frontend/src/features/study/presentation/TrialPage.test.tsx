@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { TrialPage } from './TrialPage';
 import { PublicSessionContext, type PublicSessionStatus } from '../../../shared/navigation/publicSession';
 import { publicContentKeys } from '../../catalog/application/publicContentQueries';
 import { cloudflareRefusal } from '../../../test/networkLimits';
+import { SIGNED_IN_HINT_KEY } from '../../../shared/navigation/signedInHint';
 import { historyCards, historySet } from '../../../test/fixtures';
 import { jsonResponse, renderApp, stubApi, stubFetch } from '../../../test/renderApp';
 
@@ -260,6 +261,7 @@ describe('Five-card trial', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(5);
     expect(screen.getByText('1 card')).toBeDefined();
     expect(screen.getByText(/This practice wasn’t saved./)).toBeDefined();
+    expect(screen.queryByText('Keep reviewing these cards')).toBeNull();
     expect(screen.getByRole('link', { name: 'Browse reviewers' }).getAttribute('href')).toBe('/sets');
     expect(screen.getByRole('link', { name: 'View topic details' }).getAttribute('href')).toBe(
       '/sets/watawat-at-lupang-hinirang',
@@ -366,7 +368,7 @@ describe('Five-card trial', () => {
         <PublicSessionContext value={session}>
           <MemoryRouter initialEntries={['/sets/watawat-at-lupang-hinirang/try']}>
             <Routes>
-              <Route path="/sets/:setKey/try" element={<TrialPage reader={reader} />} />
+              <Route path="/sets/:setKey/try" element={<TrialPage reader={reader} SaveOffer={() => null} />} />
             </Routes>
           </MemoryRouter>
         </PublicSessionContext>
@@ -399,7 +401,7 @@ describe('Five-card trial', () => {
         <MemoryRouter initialEntries={['/sets/watawat-at-lupang-hinirang/try']}>
           <Link to="/sets/other-set/try">Next trial</Link>
           <Routes>
-            <Route path="/sets/:setKey/try" element={<TrialPage reader={reader} />} />
+            <Route path="/sets/:setKey/try" element={<TrialPage reader={reader} SaveOffer={() => null} />} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -409,5 +411,144 @@ describe('Five-card trial', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Next trial' }));
     expect(await screen.findByRole('heading', { name: 'Other Question 1?' })).toBeDefined();
     expect(screen.getByText('Card 1 of 5')).toBeDefined();
+  });
+});
+
+describe('the save offer after a trial', () => {
+  const savePath = `/api/v1/sets/${Number.parseInt(historySet.shareCode, 36)}/save`;
+  const reviewerPage = '/sets/watawat-at-lupang-hinirang';
+
+  function signInFromAnotherTab() {
+    act(() => {
+      localStorage.setItem('revue.session-revision', 'other-tab-signed-in');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'revue.session-revision' }));
+    });
+  }
+
+  type Learner = {
+    signedIn: boolean;
+    saved?: boolean;
+    saveAnswer?: () => Response;
+    sessionAnswer?: () => Response;
+    pageState?: unknown;
+  };
+
+  async function finishSavableTrial({
+    signedIn,
+    saved = false,
+    saveAnswer = () => jsonResponse(200, {}),
+    sessionAnswer = () => jsonResponse(200, { signedIn }),
+    pageState,
+  }: Learner) {
+    if (signedIn) localStorage.setItem(SIGNED_IN_HINT_KEY, 'true');
+    const fetcher = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/v1/auth/session') return sessionAnswer();
+      if (path === '/api/v1/auth/csrf')
+        return jsonResponse(200, { token: 'csrf', headerName: 'X-XSRF-TOKEN', username: 'learner' });
+      if (path.endsWith('/demo-cards')) return jsonResponse(200, { ...historyCards, saveAllowed: true });
+      if (path !== savePath) return jsonResponse(404);
+      if (init?.method !== 'POST') return jsonResponse(200, { saved });
+      const answer = saveAnswer();
+      saved = answer.ok;
+      return answer;
+    });
+    vi.stubGlobal('fetch', fetcher);
+    renderApp(`${reviewerPage}/try`, pageState);
+    await screen.findByRole('heading', { name: 'Question 1?' });
+    for (let card = 0; card < 5; card++) showAnswerAndRate('Good');
+    return fetcher;
+  }
+
+  it('sends a signed-out visitor to Create account and back, and keeps the other links quiet', async () => {
+    const fetcher = await finishSavableTrial({ signedIn: false });
+
+    const offer = screen.getByRole('region', { name: 'Keep reviewing these cards' });
+    expect(offer.textContent).toContain('Save this reviewer with a free account. Each card comes back when it’s due.');
+    const save = within(offer).getByRole('link', { name: 'Save this reviewer' });
+    expect(save.getAttribute('href')).toBe('/register?returnTo=%2Fsets%2Fwatawat-at-lupang-hinirang');
+    expect(offer.nextElementSibling).toBe(screen.getByRole('region', { name: 'Example schedule' }));
+    const browse = screen.getByRole('link', { name: 'Browse reviewers' });
+    expect(browse.className).toBe(screen.getByRole('link', { name: 'View topic details' }).className);
+    expect(fetcher.mock.calls.filter(([path]) => path === savePath)).toEqual([]);
+  });
+
+  it('saves for a signed-in learner, then opens the Library', async () => {
+    await finishSavableTrial({ signedIn: true });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save to Library' }));
+
+    const offer = await screen.findByRole('region', { name: 'You can keep reviewing' });
+    expect(offer.textContent).toContain('Saved to your Library. Its cards start as new in Today.');
+    expect(within(offer).getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe(
+      '/library?shelf=saved&set=1',
+    );
+  });
+
+  it('tells a learner who already saved it that its cards are in Today', async () => {
+    await finishSavableTrial({ signedIn: true, saved: true });
+    expect(await screen.findByRole('region', { name: 'You can keep reviewing' })).toBeDefined();
+  });
+
+  it('keeps Browse reviewers quiet for a learner who came from Browse', async () => {
+    await finishSavableTrial({ signedIn: true, pageState: { fromPublished: true } });
+    const browse = screen.getByRole('button', { name: 'Browse reviewers' });
+    expect(browse.className).toBe(screen.getByRole('button', { name: 'View topic details' }).className);
+  });
+
+  it('says only that the reviewer is gone when it can no longer be saved', async () => {
+    await finishSavableTrial({ signedIn: true, saveAnswer: () => jsonResponse(404) });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save to Library' }));
+
+    const problem = await screen.findByText('This reviewer is no longer available to save.');
+    expect(problem.closest('section')!.textContent).not.toContain('Save this reviewer');
+  });
+
+  it('drops a failed save when another tab changes the account', async () => {
+    await finishSavableTrial({ signedIn: true, saveAnswer: () => jsonResponse(500) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save to Library' }));
+    await screen.findByRole('button', { name: 'Try saving again' });
+
+    signInFromAnotherTab();
+
+    expect(await screen.findByRole('button', { name: 'Save to Library' })).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('recognizes a remembered learner when the session check fails', async () => {
+    await finishSavableTrial({ signedIn: true, saved: true, sessionAnswer: () => jsonResponse(500) });
+    expect(await screen.findByRole('link', { name: 'Open Library' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Save this reviewer' })).toBeNull();
+  });
+
+  it('still offers an account to a signed-out visitor whose browser blocks storage', async () => {
+    const blocked = () => {
+      throw new DOMException('Storage blocked', 'SecurityError');
+    };
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked });
+    const fetcher = await finishSavableTrial({ signedIn: false });
+    expect(await screen.findByRole('link', { name: 'Save this reviewer' })).toBeDefined();
+    expect(fetcher.mock.calls.filter(([path]) => path === savePath)).toEqual([]);
+  });
+
+  it('lets the visitor save here after signing in from another tab', async () => {
+    let signedIn = false;
+    await finishSavableTrial({ signedIn, sessionAnswer: () => jsonResponse(200, { signedIn }) });
+    expect(screen.getByRole('link', { name: 'Save this reviewer' })).toBeDefined();
+
+    signedIn = true;
+    signInFromAnotherTab();
+
+    expect(await screen.findByRole('button', { name: 'Save to Library' })).toBeDefined();
+  });
+
+  it('offers only a sign-in after the server refuses a save because the session ended', async () => {
+    await finishSavableTrial({ signedIn: true, saveAnswer: () => jsonResponse(401) });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save to Library' }));
+
+    const signIn = await screen.findByRole('link', { name: 'Sign in to save' });
+    expect(signIn.getAttribute('href')).toBe('/sign-in?returnTo=%2Fsets%2Fwatawat-at-lupang-hinirang');
+    expect(screen.queryByRole('link', { name: 'Save this reviewer' })).toBeNull();
   });
 });

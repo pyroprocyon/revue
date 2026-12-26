@@ -932,6 +932,46 @@ test('retired-set removal warns, supports keyboard cancellation and fits narrow 
   expect(writes).toBe(1);
 });
 
+test('a visitor who finishes a trial creates an account and saves that reviewer @student-journey', async ({
+  page,
+  pilot,
+}) => {
+  pilot.addSaveableSet();
+  await openSignup(page, pilot.signupUrl);
+  const reviewer = await (await page.request.get('/api/v1/public-sets/published-test-set')).json();
+  const cards = [1, 2, 3, 4, 5].map((card) => ({
+    key: `card-${card}`,
+    question: `Question ${card}?`,
+    answer: 'Answer',
+  }));
+  await page.route('**/api/v1/public-sets/published-test-set/demo-cards', (route) =>
+    route.fulfill({
+      json: {
+        setTitle: reviewer.title,
+        publisherName: 'Revue',
+        shareCode: reviewer.shareCode,
+        saveAllowed: true,
+        cards,
+      },
+    }),
+  );
+  await page.goto('/sets/published-test-set/try');
+  for (let card = 0; card < 5; card++) {
+    await page.getByRole('button', { name: 'Show answer' }).click();
+    await page.getByRole('button', { name: /^Good:/ }).click();
+  }
+
+  await page.getByRole('link', { name: 'Save this reviewer' }).click();
+  await page.getByRole('textbox', { name: 'Username' }).fill(`trial_${randomUUID().replaceAll('-', '').slice(0, 20)}`);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await skipRecoveryEmail(page);
+
+  await expect(page).toHaveURL(/\/sets\/published-test-set$/);
+  await page.getByRole('button', { name: 'Save to Library' }).click();
+  await expect(page.getByRole('link', { name: 'Open Library', exact: true })).toBeVisible();
+});
+
 test('explicit save survives sign-in return, duplicate save, reload and another learner @student-journey', async ({
   page,
   browser,
@@ -945,8 +985,7 @@ test('explicit save survives sign-in return, duplicate save, reload and another 
   await openAccount(page);
   await signOut(page);
   await expect(page).toHaveURL(/\/sign-in$/);
-  await page.goto('/sets/published-test-set');
-  await page.getByRole('link', { name: 'Sign in to save' }).click();
+  await page.goto('/sign-in?returnTo=%2Fsets%2Fpublished-test-set');
   await signIn(page, name);
   await expect(page).toHaveURL(/\/sets\/published-test-set$/);
   await expect(page.getByRole('button', { name: 'Save to Library' })).toBeVisible();

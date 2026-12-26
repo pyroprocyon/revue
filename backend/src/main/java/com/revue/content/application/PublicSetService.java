@@ -130,7 +130,7 @@ public class PublicSetService {
             set.subject(),
             set.cardCount(),
             set.cardCount() >= TRIAL_CARD_COUNT,
-            Long.toString(set.id(), 36),
+            set.shareCode(),
             set.saveAllowed());
     }
 
