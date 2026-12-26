@@ -32,9 +32,11 @@ const WAVES = [
 function Sailboat() {
   return (
     <>
-      {WAVES.map((wave) => (
-        <rect key={wave.y} {...wave} height="1.5" rx=".75" fill="var(--day-light)" opacity=".75" />
-      ))}
+      <g className="day-card-glints">
+        {WAVES.map((wave) => (
+          <rect key={wave.y} {...wave} height="1.5" rx=".75" fill="var(--day-light)" opacity=".75" />
+        ))}
+      </g>
       <path
         d="M104 126 V108 Q113 116 113 126Z M102 126 V111 Q95 118 95 126Z M91 128 H118 Q115 133 110 133 H99 Q94 133 91 128Z"
         fill="var(--day-ground)"

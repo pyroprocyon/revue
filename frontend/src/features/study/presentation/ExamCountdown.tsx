@@ -134,7 +134,7 @@ export function ExamEntryRow({ entry }: Readonly<{ entry: ExamEntry }>) {
   );
 }
 
-export function ExamCardRow({
+function ExamCardRow({
   icon: Icon,
   onClick,
   children,

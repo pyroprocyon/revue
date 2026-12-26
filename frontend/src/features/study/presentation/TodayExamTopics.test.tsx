@@ -125,6 +125,14 @@ describe('an exam’s topics on Today', () => {
     expect(screen.queryByRole('region', { name: 'Study days and next exam' })).toBeNull();
   });
 
+  it('shows the day’s number and only the new cards that today’s limit leaves', async () => {
+    api({ ...onlyNewCards, studyDay: 23, newCards: 12, newTopics: [cells, genetics] });
+    renderApp('/today');
+    const path = await screen.findByRole('region', { name: 'Study days and next exam' });
+    expect(path.textContent).toContain('Study day Day 23Sunset');
+    expect(path.textContent).toContain('12 new cards today');
+  });
+
   it('starts the exam’s first new topic when nothing is due and nothing was studied today', async () => {
     api({ ...onlyNewCards, newTopics: [cells, genetics] });
     renderApp('/today');
@@ -308,7 +316,7 @@ describe('an exam’s topics on Today', () => {
     const next = within(await screen.findByRole('region', { name: 'Up next' }));
     const review = next.getByRole('link', { name: 'Review 2 cards' });
     expect(review.getAttribute('href')).toBe('/review/deck-4');
-    expect(descriptionOf(review)).toBe('Heredity2 cards due · For Biology midterm');
+    expect(descriptionOf(review)).toBe('HeredityFor Biology midterm');
     const others = within(next.getByRole('list', { name: 'Other topics' })).getAllByRole('link');
     expect(others.map((row) => [row.getAttribute('href'), descriptionOf(row)])).toEqual([
       ['/review/deck-3', '7 due'],

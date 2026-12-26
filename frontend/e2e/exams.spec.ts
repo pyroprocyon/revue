@@ -159,8 +159,9 @@ test('a learner answers how an exam went, then adds, changes and removes its sco
   const answers = page.getByRole('group', { name: 'How did Biology midterm go?' });
   await expect(page.getByRole('heading', { name: 'How did Biology midterm go?' })).toBeFocused();
   await answers.getByRole('button', { name: 'Not well' }).click();
-  await expect(page.getByText('Thank you for telling us. We’re with you for the next one.')).toBeVisible();
-  await expect(answers.getByRole('button', { name: 'Not well' })).toBeFocused();
+  await expect(page.getByText('We’re with you for the next one.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Thank you for telling us.' })).toBeFocused();
+  await expect(answers).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Add your score' }).click();
   const score = page.getByRole('dialog', { name: 'Biology midterm score' });
@@ -168,11 +169,12 @@ test('a learner answers how an exam went, then adds, changes and removes its sco
   await score.getByLabel('Total').fill('50');
   await score.getByRole('button', { name: 'Save score' }).click();
   await expect(page.getByText('Score saved.')).toBeVisible();
-  const result = page.getByRole('button', { name: /^Biology midterm: Not well/ });
-  await expect(result).toContainText('42.5 of 50');
+  const entry = page.getByRole('button', { name: /^Quizzes and exams/ });
+  await expect(entry).toBeVisible();
+  await expect(page.getByText(/Not well|42\.5/)).toHaveCount(0);
 
   await page.reload();
-  await result.click();
+  await entry.click();
   const list = page.getByRole('dialog', { name: 'Quizzes and exams' });
   await list.getByRole('button', { name: /Not well · 42.5 of 50/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Biology midterm', exact: true });
@@ -180,15 +182,15 @@ test('a learner answers how an exam went, then adds, changes and removes its sco
   await score.getByText('Percent', { exact: true }).click();
   await score.getByRole('textbox', { name: 'Percent' }).fill('84');
   await score.getByRole('button', { name: 'Save score' }).click();
-  await expect(result).toContainText('84%');
+  await expect(page.getByText('Score saved.')).toBeVisible();
 
-  await result.click();
+  await entry.click();
   await list.getByRole('button', { name: /Not well · 84%/ }).click();
   await sheet.getByRole('button', { name: 'Remove result' }).click();
   await page.getByRole('dialog', { name: 'Remove result?' }).getByRole('button', { name: 'Remove' }).click();
   await expect(page.getByText('Result removed.')).toBeVisible();
   await expect(page.getByText('Did you take')).toHaveCount(0);
-  await page.getByRole('button', { name: /^Quizzes and exams/ }).click();
+  await entry.click();
   await expect(list.getByRole('button', { name: /^Biology midterm/ })).toContainText('Add your result');
 });
 
@@ -215,7 +217,7 @@ test('a learner pauses two decks after an exam, and Today keeps the one a later 
 
   await page.getByRole('button', { name: 'Yes' }).click();
   await page.getByRole('button', { name: 'Not well' }).click();
-  await expect(page.getByRole('heading', { name: 'Pause decks from this exam?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pause decks from Midterm?' })).toBeVisible();
   await page.getByRole('button', { name: 'Choose decks' }).click();
   const sheet = page.getByRole('dialog', { name: 'Pause decks' });
   await expect(sheet.getByText('Chemistry stays in Today for Finals.')).toBeVisible();
@@ -283,9 +285,13 @@ test.describe('phone exam result', () => {
     await expect(page.getByRole('heading', { name: 'How did Biology midterm go?' })).toBeFocused();
     expect(answers).toEqual([]);
 
-    await doubleTap('Badly', 0.5, 'Well');
-    await expect(page.getByText('Thank you for telling us. We’re with you for the next one.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Badly' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Badly', exact: true }).scrollIntoViewIfNeeded();
+    const badly = (await page.getByRole('button', { name: 'Badly', exact: true }).boundingBox())!;
+    const finger = { x: badly.x + badly.width / 2, y: badly.y + badly.height / 2 };
+    await page.touchscreen.tap(finger.x, finger.y);
+    await expect(page.getByRole('heading', { name: 'Thank you for telling us.' })).toBeVisible();
+    await page.touchscreen.tap(finger.x, finger.y);
+    await expect(page.getByRole('heading', { name: 'Thank you for telling us.' })).toBeVisible();
     expect(answers).toEqual([{ feel: 'BADLY' }]);
   });
 

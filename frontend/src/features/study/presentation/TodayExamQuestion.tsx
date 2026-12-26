@@ -13,7 +13,7 @@ import {
 } from '../application/exams';
 import type { ExamView } from './ExamDialogs';
 import { useAskExamLater, useSaveExamResult, writeUnconfirmed } from './ExamProvider';
-import { ExamSavedToday, ExamScoreOut, HowExamWent, TookExam } from './ExamResultPrompt';
+import { ExamReply, ExamScoreOut, HowExamWent, TookExam } from './ExamResultPrompt';
 import { usePauseDecks } from './usePauseDecks';
 
 /** Each request is a new object, so the card takes focus again. A removed button leaves focus lost on the page. */
@@ -22,6 +22,7 @@ export type CardFocus = Readonly<{ onlyIfLost: boolean }>;
 export function useTodayExamResult(username: string, overview: ExamOverview, onFocusCard: (focus: CardFocus) => void) {
   const [tookId, setTookId] = useState<string>();
   const [answeredId, setAnsweredId] = useState<string>();
+  const [changingId, setChangingId] = useState<string>();
   const focusCard = () => onFocusCard({ onlyIfLost: false });
   const focusCardIfLost = () => onFocusCard({ onlyIfLost: true });
   const answer = useSaveExamResult(username, { onChangedElsewhere: focusCardIfLost });
@@ -39,6 +40,7 @@ export function useTodayExamResult(username: string, overview: ExamOverview, onF
   return {
     prompt: todayExamPrompt(overview, answeredId ? { id: answeredId, saving: answer.isPending } : undefined),
     said: (exam: Exam) => exam.id === tookId,
+    changing: (exam: Exam) => exam.id === changingId,
     saving: answer.isPending ? answer.variables.draft : undefined,
     answerFailed: ({ id, result }: Exam) =>
       writeUnconfirmed(answer.error) && answer.variables?.id === id && !holdsAnswer(result, answer.variables.draft),
@@ -54,7 +56,16 @@ export function useTodayExamResult(username: string, overview: ExamOverview, onF
       if (busy) return;
       later.reset();
       setAnsweredId(exam.id);
+      setChangingId(undefined);
       answer.mutate({ id: exam.id, draft: { feel } });
+    },
+    changeAnswer(exam: Exam) {
+      setChangingId(exam.id);
+      focusCard();
+    },
+    keepAnswer() {
+      answer.reset();
+      setChangingId(undefined);
     },
     askLater(exam: Exam) {
       if (!busy) later.mutate(exam.id);
@@ -87,9 +98,6 @@ export function TodayExamQuestion({
 }>) {
   const { exam } = prompt;
   const addScore = openView({ kind: 'score', saved: exam, back: null });
-  if (prompt.kind === 'savedToday') {
-    return <ExamSavedToday exam={exam} today={today} onOpenList={openView({ kind: 'list' })} onAddScore={addScore} />;
-  }
   const askLater = () => result.askLater(exam);
   const putOffFailed = result.putOffFailed(exam);
   if (prompt.kind === 'scoreOut') {
@@ -118,6 +126,19 @@ export function TodayExamQuestion({
       />
     );
   }
+  const answerFailed = result.answerFailed(exam);
+  if (exam.result && !result.saving && !answerFailed && !result.changing(exam)) {
+    return (
+      <ExamReply
+        key={`reply ${exam.id}`}
+        result={exam.result}
+        next={prompt.kind === 'answered' ? prompt.next : null}
+        onChangeAnswer={() => result.changeAnswer(exam)}
+        onAddScore={addScore}
+        onShowNext={() => result.showNext()}
+      />
+    );
+  }
   return (
     <HowExamWent
       key={exam.id}
@@ -125,13 +146,11 @@ export function TodayExamQuestion({
       today={today}
       testsToAnswer={prompt.testsToAnswer}
       saving={result.saving}
-      saveFailed={result.answerFailed(exam)}
+      saveFailed={answerFailed}
       hideFailed={putOffFailed}
       onPick={(feel) => result.answer(exam, feel)}
+      onKeep={() => result.keepAnswer()}
       onHide={askLater}
-      onAddScore={addScore}
-      next={prompt.kind === 'answered' ? prompt.next : null}
-      onShowNext={() => result.showNext()}
     />
   );
 }
@@ -156,7 +175,6 @@ export function usePauseQuestion(
   };
   return {
     exam,
-    isUnderItsAnswer: prompt?.kind === 'answered' && prompt.exam === exam,
     decks: offered,
     failed: failed && (pause.variables?.paused.length ? 'pause' : 'keep'),
     keepAll: () => answer([]),

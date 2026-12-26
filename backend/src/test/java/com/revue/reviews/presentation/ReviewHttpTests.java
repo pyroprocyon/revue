@@ -373,6 +373,25 @@ class ReviewHttpTests {
     }
 
     @Test
+    void todayKeepsTheSameStudyDayBeforeAndAfterItsReviews() throws Exception {
+        var learner = new Browser();
+        long set = publication(4);
+        learner.save(set);
+        var today = "/api/v1/cards/due?summaryOnly=true";
+        now.set(Instant.parse("2026-11-13T15:59:59Z"));
+        assertThat(body(learner.send(get(today))).get("studyDay").asInt()).isEqualTo(1);
+        long card = body(learner.send(get("/api/v1/cards/due"))).get("cards").get(0).get("id").asLong();
+        assertThat(learner.rate(card, rating("GOOD", 0)).getResponse().getStatus()).isEqualTo(200);
+        assertThat(body(learner.send(get(today))).get("studyDay").asInt()).isEqualTo(1);
+
+        now.set(Instant.parse("2026-11-13T16:00:00Z"));
+        assertThat(body(learner.send(get(today))).get("studyDay").asInt()).isEqualTo(2);
+        for (String other : List.of("/api/v1/cards/due", today + "&topic=set-" + set)) {
+            assertThat(body(learner.send(get(other))).get("studyDay").isNull()).isTrue();
+        }
+    }
+
+    @Test
     void readyQueuesAndLibraryReadsDoNotWaitForAnotherStudyTransaction() throws Exception {
         var learner = new Browser();
         long set = publication(2);

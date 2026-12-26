@@ -30,7 +30,7 @@ export function TodayReviewCard({ kind, title, detail, to, action, children }: R
             </h2>
             <div id={topicId} className="grid min-w-0 gap-0.5">
               <StudyTopicTitle title={title} />
-              <p className="text-label text-muted">{detail}</p>
+              {detail && <p className="text-label text-muted">{detail}</p>}
             </div>
           </div>
         </div>

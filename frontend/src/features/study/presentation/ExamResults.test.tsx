@@ -144,7 +144,7 @@ async function sayYes() {
 }
 
 async function openPast(name: string) {
-  fireEvent.click(await screen.findByRole('button', { name: /^(Quizzes and exams|Science exam|Biology midterm:)/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /^(Quizzes and exams|Science exam)/ }));
   const list = within(await screen.findByRole('dialog', { name: 'Quizzes and exams' }));
   fireEvent.click(list.getByRole('button', { name: new RegExp(`^${name}`) }));
   return within(await screen.findByRole('dialog', { name }));
@@ -179,10 +179,11 @@ describe('the question on Today', () => {
     expect(well.getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByText(/Nice work/)).toBeNull();
 
-    expect((await screen.findByText(/Nice work/)).textContent).toBe('Saved.Nice work. You studied for it on 18 days.');
+    const reply = await heading('Nice work.');
+    expect(reply.nextSibling?.textContent).toBe('You studied for it on 18 days.');
     expect(screen.getByText('Any score helps, high or low.')).toBeDefined();
-    expect(screen.queryByText('Good or bad, your answer helps us.')).toBeNull();
-    expect(document.activeElement).toBe(well);
+    expect(screen.queryByRole('button', { pressed: true })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(reply));
     expect(button('Add your score')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Hide this question' })).toBeNull();
     expect(api.writes).toEqual([
@@ -192,11 +193,11 @@ describe('the question on Today', () => {
   });
 
   it.each([
-    ['Badly', 18, 'Saved.Thank you for telling us. We’re with you for the next one.'],
-    ['Not well', 0, 'Saved.Thank you for telling us. We’re with you for the next one.'],
-    ['Well', 0, 'Saved.Nice work.'],
-    ['Very well', 1, 'Saved.Nice work. You studied for it on 1 day.'],
-  ])('replies to %s after %i study days', async (label, studyDays, reply) => {
+    ['Badly', 18, 'Thank you for telling us.', 'We’re with you for the next one.'],
+    ['Not well', 0, 'Thank you for telling us.', 'We’re with you for the next one.'],
+    ['Well', 0, 'Nice work.', undefined],
+    ['Very well', 1, 'Nice work.', 'You studied for it on 1 day.'],
+  ])('replies to %s after %i study days', async (label, studyDays, title, detail) => {
     const api = server([biology]);
     api.refuse = ({ body }) => {
       const result = answered({ ...(body as object), savedOn: TODAY, studyDays });
@@ -206,7 +207,9 @@ describe('the question on Today', () => {
     renderApp('/today');
     await sayYes();
     await tap(label);
-    expect((await screen.findByText('Saved.', { selector: 'span' })).parentElement?.textContent).toBe(reply);
+    const reply = await heading(title);
+    expect(reply.nextSibling?.textContent).toBe(detail);
+    expect(reply.closest('section')?.textContent).not.toContain(label);
   });
 
   it('ignores the second half of a double click on Yes and on an answer that moved when it was saved', async () => {
@@ -217,10 +220,55 @@ describe('the question on Today', () => {
     press('Not well', 2);
     press('Badly');
     await screen.findByText(/Thank you for telling us/);
+    press('Change answer', 2);
+    expect(screen.queryByRole('button', { name: 'Badly' })).toBeNull();
+    press('Change answer');
     press('Well', 2);
     press('Very well');
     await screen.findByText(/Nice work/);
     expect(api.writes.map(({ body }) => body)).toEqual([{ feel: 'BADLY' }, { feel: 'VERY_WELL' }]);
+  });
+
+  it('shows the choices again to change an answer, and choosing the same one keeps it', async () => {
+    const api = server([biology]);
+    renderApp('/today');
+    await sayYes();
+    await tap('Badly');
+    await heading('Thank you for telling us.');
+    await tap('Change answer');
+    const question = await heading('How did Biology midterm go?');
+    await waitFor(() => expect(document.activeElement).toBe(question));
+    expect(answers()).toHaveLength(3);
+    expect(screen.queryByText('Any score helps, high or low.')).toBeNull();
+    await tap('Badly');
+    const reply = await heading('Thank you for telling us.');
+    await waitFor(() => expect(document.activeElement).toBe(reply));
+    expect(api.writes).toHaveLength(1);
+  });
+
+  it('keeps the picture’s height during a visit, and makes room for the question on the next one', async () => {
+    const picture = () => screen.getByRole('region', { name: 'Study days and next exam' });
+    server([biology]);
+    const firstVisit = renderApp('/today');
+    await screen.findByRole('button', { name: 'Yes' });
+    expect(picture().classList).toContain('today-room-below');
+    firstVisit.unmount();
+
+    renderApp('/today');
+    await screen.findByRole('button', { name: 'Yes' });
+    expect(picture().classList).not.toContain('today-room-below');
+  });
+
+  it('is gone when the learner comes back to Today', async () => {
+    server([biology]);
+    const { unmount } = renderApp('/today');
+    await sayYes();
+    await tap('Badly');
+    await heading('Thank you for telling us.');
+    unmount();
+    renderApp('/today');
+    await screen.findByRole('button', { name: /^Quizzes and exams/ });
+    expect(screen.queryByText(/Thank you|Badly|Biology midterm/)).toBeNull();
   });
 
   it('ignores the second half of a double click on Hide when the review button takes its place', async () => {
@@ -260,20 +308,18 @@ describe('the question on Today', () => {
     expect(question.nextSibling?.textContent).toBe('Tue, Dec 15 · 2 tests to answer');
     save();
     await screen.findByText(/Nice work/);
-    expect(question.nextSibling?.textContent).toBe('Tue, Dec 15 · 1 test left to answer');
+    expect(button('Next: English midterm')).toBeDefined();
   });
 
-  it('keeps the first exam and the focus until Next, then counts and asks about the others', async () => {
+  it('keeps the first exam until Next, then counts and asks about the others', async () => {
     server([biology, english, exam('Filipino midterm', -1)]);
     renderApp('/today');
     expect((await heading('Did you take Biology midterm?')).nextSibling?.textContent).toBe(
       'Tue, Dec 15 · 3 tests to answer',
     );
-    const question = await sayYes();
-    const badly = await tap('Badly');
+    await sayYes();
+    await tap('Badly');
     const next = await screen.findByRole('button', { name: 'Next: English midterm' });
-    expect(question.nextSibling?.textContent).toBe('Tue, Dec 15 · 2 tests left to answer');
-    expect(document.activeElement).toBe(badly);
 
     fireEvent.click(next);
     const nextQuestion = await heading('Did you take English midterm?');
@@ -320,12 +366,16 @@ describe('the question on Today', () => {
     await screen.findByText(/Nice work/);
     let fail = () => {};
     api.refuse = () => new Promise((resolve) => (fail = () => resolve(jsonResponse(500))));
+    await tap('Change answer');
     await tap('Badly');
     await waitFor(() => expect(button('Badly').getAttribute('aria-pressed')).toBe('true'));
     fail();
     await screen.findByRole('alert');
     expect(button('Well').getAttribute('aria-pressed')).toBe('true');
     expect(button('Badly').getAttribute('aria-pressed')).toBe('false');
+    await tap('Well');
+    expect(await heading('Nice work.')).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('ignores a second tap while the first is being saved, and finishes a save whose answer was lost', async () => {
@@ -391,7 +441,7 @@ describe('the question on Today', () => {
   it.each([
     ['on the path', 8],
     ['in the card, without a path', 0],
-  ])('keeps one way to the list %s, from the question to the saved result', async (_, cards) => {
+  ])('keeps one way to the list %s, from the question to the reply', async (_, cards) => {
     server([biology]).cards = cards;
     renderApp('/today');
     const isTheOnlyEntry = () => {
@@ -416,15 +466,14 @@ describe('the question on Today', () => {
     await waitFor(() => expect(document.activeElement).toBe(entry));
   });
 
-  it.each(['scoreOut', 'savedToday'])('keeps the way to the list in the card at large text: %s', async (kind) => {
-    const saved = answered({ savedOn: kind === 'savedToday' ? TODAY : '2026-12-13' });
-    server([exam('Biology midterm', -3, { result: saved, askAfter: null })]);
+  it('keeps the way to the list in the card at large text', async () => {
+    server([exam('Biology midterm', -3, { result: answered({ savedOn: '2026-12-13' }), askAfter: null })]);
     document.documentElement.style.fontSize = '32px';
     try {
       renderApp('/today');
       const card = await screen.findByRole('button', { name: /^Quizzes and exams/ });
       expect(card.closest('.today-status')).not.toBeNull();
-      expect(kind === 'savedToday' ? button(/^Biology midterm: Well/) : button('Not yet')).toBeDefined();
+      expect(button('Not yet')).toBeDefined();
     } finally {
       document.documentElement.style.fontSize = '';
     }
@@ -551,11 +600,11 @@ describe('the score', () => {
     expect(await screen.findByText('Score saved.')).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(api.writes.at(-1)?.body).toEqual({ score: 42.5, total: 50, scoreKind: 'POINTS' });
-    expect(button(/^Biology midterm: Badly/).textContent).toBe('Biology midterm: Badly42.5 of 50');
+    expect(screen.queryByText(/Badly|42\.5/)).toBeNull();
     expect(button(/^Quizzes and exams/).textContent).toBe('Quizzes and examsAdd your next date');
   });
 
-  it('ends the Saved card, and focus moves to the next exam’s question', async () => {
+  it('ends the reply, and focus moves to the next exam’s question', async () => {
     server([biology, english]);
     renderApp('/today');
     await sayYes();

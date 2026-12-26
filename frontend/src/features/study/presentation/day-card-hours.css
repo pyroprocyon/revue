@@ -1,5 +1,5 @@
 /* The fifteen hours of the day cards. Both themes show the same card, as they do for the Aces. */
-.day-card {
+[data-hour] {
   --day-star: #fff;
   --day-moon-shadow: #9aa2e6;
 }

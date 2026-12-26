@@ -114,7 +114,7 @@
 .loading-path {
   min-block-size: var(--today-path-height);
   border: 0;
-  background: linear-gradient(transparent 30%, var(--loading-soft));
+  background: var(--loading-soft);
 }
 
 [data-loading-shape='preview'] .loading-card { min-block-size: 8rem; }

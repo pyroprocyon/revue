@@ -67,7 +67,7 @@ public class JdbcReviewStore implements ReviewStore {
     /** How many Manila days the learner ever studied. Deleting cards never takes a day away. */
     static final String DAYS_STUDIED = """
         select count(*) from (
-            select local_review_date from review_logs where user_id = :learner
+            select local_review_date as day from review_logs where user_id = :learner
             union
             select day from kept_study_days where user_id = :learner
         ) days_ever_studied
@@ -179,6 +179,9 @@ public class JdbcReviewStore implements ReviewStore {
             from library left join exam_topics on covered_topic = topic_id where retired_at is null
         ), allowance as (
         """ + NEW_CARD_ALLOWANCE + """
+        ), before_today(days_studied) as (
+        """ + DAYS_STUDIED + """
+            where day < :today
         ), totals as (
             select (select count(*) from library) as total_cards, count(*) as available_cards,
                 count(*) filter (where unscheduled) > 0 as missing_schedules,
@@ -256,7 +259,9 @@ public class JdbcReviewStore implements ReviewStore {
                                 and card.deck_id = r.deck_id and card.deletion_id = r.request_id
                         )
                 ) pending_recovery
-            ) end as recovery_expiry
+            ) end as recovery_expiry, case when :limit = 0 and cast(:topic as text) is null then (
+                select days_studied + 1 from before_today
+            ) end as study_day
             from totals left join batch on true left join cards c on c.id = batch.id
             order by batch.queue_position
             """;
@@ -356,6 +361,7 @@ public class JdbcReviewStore implements ReviewStore {
             List<Topic> topics = topicList.readValue(rows.getString("topics"));
             List<NewTopic> newTopics = newTopicList.readValue(rows.getString("new_topics"));
             String continuation = rows.getString("continuation");
+            Long studyDay = rows.getObject("study_day", Long.class);
             var recoveryExpiry = rows.getObject("recovery_expiry", OffsetDateTime.class);
             List<Card> cards = new ArrayList<>();
             do {
@@ -377,7 +383,8 @@ public class JdbcReviewStore implements ReviewStore {
                 unintroduced,
                 continuation == null ? null : json.readValue(continuation, Continuation.class),
                 recoveryExpiry == null ? null : Duration.between(now, recoveryExpiry.toInstant()).toMillis(),
-                daysStudied);
+                daysStudied,
+                studyDay);
             return new QueueRead(queue, missingSchedules);
         });
     }

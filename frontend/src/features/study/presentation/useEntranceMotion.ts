@@ -8,5 +8,5 @@ export function useEntranceMotion(startsMoving: () => boolean) {
     if (!currentTarget.getAnimations?.({ subtree: true }).length) setMoving(false);
   }
 
-  return { moving, endMotion };
+  return { moving, startMotion: () => setMoving(true), endMotion };
 }

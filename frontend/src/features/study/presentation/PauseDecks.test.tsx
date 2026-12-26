@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deckKeys, libraryKeys, reviewKeys } from '../../../shared/cache/queryKeys';
 import { jsonResponse, renderApp, requestBodyJson } from '../../../test/renderApp';
 import type { Exam, ExamChoice, ExamOverview } from '../application/exams';
+import { rememberExamCard } from './examCardMemory';
 
 const TODAY = '2026-12-16';
 
@@ -170,7 +171,7 @@ describe('the pause question on Today', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('names the exam of an only deck, but not right under that exam’s own answer', async () => {
+  it('names the exam of an only deck, also under the reply to that exam’s answer', async () => {
     const older = exam('Prelims', -2, ['deck-1']);
     server([older, exam('Midterm', -1, ['deck-2'], { result: null }), finals], [biology, genetics]);
     renderApp('/today');
@@ -178,7 +179,7 @@ describe('the pause question on Today', () => {
     click('Yes');
     fireEvent.click(await screen.findByRole('button', { name: 'Well' }));
     const question = within(await screen.findByRole('region', { name: 'Pause Genetics?' }));
-    expect(question.getByText('No cards due today')).toBeDefined();
+    expect(question.getByText('From Midterm · No cards due today')).toBeDefined();
 
     click('Keep it');
     await heading('Pause Cell Biology?');
@@ -272,14 +273,6 @@ describe('the pause question on Today', () => {
     expect(api.pauses).toEqual([[]]);
   });
 
-  it('comes back under an exam answered today when no test is ahead', async () => {
-    const answered = { ...midterm, result: { ...midterm.result!, savedOn: TODAY } };
-    server([answered], [biology, genetics]);
-    renderApp('/today');
-    await heading('Pause decks from Midterm?');
-    expect(screen.getByRole('button', { name: /^Midterm: Well/ })).toBeDefined();
-  });
-
   it('says so under the question when keeping every deck fails', async () => {
     const api = server([midterm, finals], [biology, genetics]);
     api.refuse = () => jsonResponse(500);
@@ -344,6 +337,20 @@ describe('Today with no active cards', () => {
     answer();
     await heading('Your cards are paused');
     expect(screen.getByRole('region', { name: 'Study days and next exam' })).toBeDefined();
+  });
+
+  it.each([
+    ['tall', 'no card', false],
+    ['short', 'a card', true],
+  ])('holds a %s picture’s place while loading when %s stood below last time', async (_height, _card, shown) => {
+    rememberExamCard('learner', shown);
+    const api = server([], []);
+    api.queue = emptyQueue;
+    api.readExams = () => new Promise(() => {});
+    renderApp('/today');
+    const loading = await screen.findByText('Loading your review…');
+    const holdsTallPicture = loading.closest('.loading-placeholder')?.classList.contains('today-room-below');
+    expect(holdsTallPicture).toBe(!shown);
   });
 
   it('keeps the first-deck message while a failed read of the decks is retried', async () => {

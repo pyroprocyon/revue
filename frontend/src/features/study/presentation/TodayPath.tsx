@@ -1,26 +1,37 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { CalendarDays, Check, ChevronRight, Flag, Plus } from 'lucide-react';
 import { cardNoun, countText } from '../../../shared/ui/cardCount';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 import type { Exam } from '../application/exams';
 import type { StudyDay } from '../application/reviews';
+import { dayCardScene, type DayHour } from './dayCardScene';
 import type { ExamEntry } from './ExamCountdown';
 import { daysLeftText, sameDayNamesText, sameDayText, savedExamDayText } from './examPresentation';
 import { nextReviewText } from './reviewPresentation';
+import { rememberSunrise, sunriseWasShown } from './shownSunrise';
 import { pathGeometry, type PathLayout, type PathSpace } from './todayPathGeometry';
+import { TodayGlow, TodayRays, TodaySky } from './TodaySky';
+import { useEntranceMotion } from './useEntranceMotion';
 import { watchSizes } from '../../../shared/ui/watchSizes';
 
 const LISTED_DAYS = 7;
 const LARGEST_SHOWN_COUNT = 9999;
-const SMALLEST_GUTTER_PX = 20;
+const SMALLEST_GUTTER_PX = 16;
+const MOON_RADIUS = 33;
+const LONGEST_WAIT_FOR_EXAMS_MS = 1000;
 const STUDIED_DAY = 'M-11 0a11 11 0 1 0 22 0a11 11 0 1 0-22 0zM-4.6 0l3.3 3.5l5.9-6.6';
-const MISSED_DAY = 'M-10 0a10 10 0 1 0 20 0a10 10 0 1 0-20 0z';
+const MISSED_DAY = 'M-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0z';
 
 type ExamAhead = { exam: Exam; sameDay: readonly Exam[]; today: string };
 
 export type TodayPathProps = Readonly<{
+  username: string;
+  /** The day card that a review today wins. An older server doesn't send it. */
+  day: number | null;
   days: readonly StudyDay[];
   dueCards: number;
+  newCards: number;
+  hasRoomBelow: boolean;
   largeText: boolean;
   examsLoading?: boolean;
   exam?: ExamAhead;
@@ -29,8 +40,12 @@ export type TodayPathProps = Readonly<{
 }>;
 
 export function TodayPath({
+  username,
+  day,
   days,
   dueCards,
+  newCards,
+  hasRoomBelow,
   largeText,
   examsLoading = false,
   exam,
@@ -39,6 +54,10 @@ export function TodayPath({
 }: TodayPathProps) {
   const hasStudied = days.some((day) => day.studied);
   const studiedToday = days.at(-1)?.studied ?? false;
+  const cards = dueCards > 0 || studiedToday ? dueCards : newCards;
+  const dayScene = dayCardScene(day ?? 1);
+  const { hour } = dayScene;
+  const { rising, endSunrise } = useSunrise(username, day, studiedToday, examsLoading);
   const layout = usePathLayout();
   const { scene, space } = useSceneSpace();
   const showsFlag = exam !== undefined || (entry !== undefined && !largeText);
@@ -48,23 +67,42 @@ export function TodayPath({
     shortScreen: useMediaQuery('(width < 64rem) and (height < 38.75rem)'),
     roomy,
     days: hasStudied ? days : [],
-    cardsAreDue: dueCards > 0,
+    cardsAreDue: cards > 0,
     hasDestination: showsFlag || examsLoading,
     daysLeft: exam?.exam.daysLeft ?? null,
   });
-  const caption = markerCaption(dueCards, studiedToday);
+  const caption = markerCaption({ dueCards, cards, studiedToday, day });
   return (
     <>
       <section
         ref={scene}
         aria-label="Study days and next exam"
-        className="today-path"
+        className={`today-path ${hasRoomBelow ? 'today-room-below' : ''}`}
         data-large-text={largeText || undefined}
-        data-nothing-due={dueCards === 0 || undefined}
-        style={{ minHeight: path.height }}
+        data-sunrise={rising}
+        data-hour={hour.id}
+        data-light={hour.light}
+        style={{ minHeight: path.height, ...moonFace(hour) }}
+        onAnimationEnd={endSunrise}
       >
         <span className="today-path-space" />
+        <TodaySky scene={dayScene} width={space.width} path={path} />
+        <TodayGlow light={hour.light} path={path} />
         <PathDrawing width={space.width} path={path} showsDays={!largeText} addsExam={!exam} />
+        {day !== null && !largeText && (
+          <p
+            className="today-path-day"
+            data-hides-hour={!path.dayLabel.besideExam || undefined}
+            style={{ left: path.dayLabel.left, top: path.dayLabel.top }}
+          >
+            <b>
+              <span className="sr-only">Study day </span>
+              <span aria-hidden="true">Day </span>
+              {countText(day)}
+            </b>
+            <span aria-hidden="true">{hour.name}</span>
+          </p>
+        )}
         {examsLoading && !entry && !largeText && <span className="today-path-exam-space" />}
         {entry && !largeText && (
           <button
@@ -76,6 +114,7 @@ export function TodayPath({
             style={
               {
                 ...path.exam.place,
+                maxWidth: path.exam.maxWidth,
                 '--today-exam-reach': `${path.exam.reach}px`,
                 '--today-exam-text-width': `${space.examTextWidth}px`,
               } as CSSProperties
@@ -85,10 +124,11 @@ export function TodayPath({
             <ExamLabel exam={exam} entry={entry} namesSameDay={path.exam.hasRoomForNames} />
           </button>
         )}
-        <TodayMarker at={path.marker} size={path.markerSize} dueCards={dueCards} studiedToday={studiedToday} />
+        {hour.light === 'sun' && <TodayRays path={path} />}
+        <TodayMarker at={path.marker} size={path.markerSize} cards={cards} studiedToday={studiedToday} />
         {!largeText && (
           <p className="today-path-caption" style={{ left: path.caption.x, top: path.caption.y }}>
-            {dueCards > 0 && <span className="sr-only">{countText(dueCards)} </span>}
+            {cards > 0 && <span className="sr-only">{countText(cards)} </span>}
             {caption}
           </p>
         )}
@@ -105,7 +145,8 @@ export function TodayPath({
       </section>
       {largeText && (
         <p className="today-path-due text-center font-bold">
-          {dueCards > 0 && `${countText(dueCards)} `}
+          {day !== null && (cards > 0 || !studiedToday) && `Day ${countText(day)} · `}
+          {cards > 0 && `${countText(cards)} `}
           {caption}
         </p>
       )}
@@ -113,9 +154,46 @@ export function TodayPath({
   );
 }
 
-function markerCaption(dueCards: number, studiedToday: boolean) {
+/** The sun comes up once when Today opens for a new day, and once more after the first review of that day. */
+function useSunrise(username: string, day: number | null, studiedToday: boolean, examsLoading: boolean) {
+  const isNew = () => day !== null && !sunriseWasShown(username, day, studiedToday);
+  const { moving, startMotion, endMotion } = useEntranceMotion(isNew);
+  const [shown, setShown] = useState({ day, studiedToday });
+  if (shown.day !== day || shown.studiedToday !== studiedToday) {
+    setShown({ day, studiedToday });
+    if (isNew()) startMotion();
+  }
+
+  const [waitIsOver, setWaitIsOver] = useState(false);
+  const waits = examsLoading && !waitIsOver;
+  useEffect(() => {
+    if (!waits) return;
+    const timer = setTimeout(() => setWaitIsOver(true), LONGEST_WAIT_FOR_EXAMS_MS);
+    return () => clearTimeout(timer);
+  }, [waits]);
+  useEffect(() => {
+    if (moving && !waits && day !== null) rememberSunrise(username, day, studiedToday);
+  }, [moving, waits, username, day, studiedToday]);
+
+  const phase = waits ? 'waiting' : 'rising';
+  return { rising: moving ? phase : undefined, endSunrise: endMotion };
+}
+
+function moonFace(hour: DayHour) {
+  if (hour.light === 'sun' || hour.shadowX === null) return undefined;
+  return { '--today-moon-shadow-at': `${50 + (hour.shadowX / MOON_RADIUS) * 50}%` } as CSSProperties;
+}
+
+function markerCaption({
+  dueCards,
+  cards,
+  studiedToday,
+  day,
+}: Readonly<{ dueCards: number; cards: number; studiedToday: boolean; day: number | null }>) {
   if (dueCards > 0) return `${cardNoun(dueCards)} due today`;
-  return studiedToday ? 'Studied today' : 'No cards due today';
+  if (cards > 0) return `new ${cardNoun(cards)} today`;
+  if (!studiedToday) return 'No cards due today';
+  return day === null ? 'Studied today' : `Day ${countText(day)} is yours!`;
 }
 
 function DestinationIcon({ hasExam, opens }: Readonly<{ hasExam: boolean; opens?: ExamEntry['opens'] }>) {
@@ -142,12 +220,19 @@ function ExamLabel({
     );
   }
   const { exam, sameDay, today } = ahead;
+  const chevron = <ChevronRight aria-hidden="true" className="size-5" />;
   return (
     <>
       <b>
         {daysLeftText(exam.daysLeft)}{' '}
-        {exam.daysLeft > 0 && <span className="today-path-exam-date">{savedExamDayText(exam.date, today)}</span>}
-        <ChevronRight aria-hidden="true" className="size-5" />
+        {exam.daysLeft > 0 ? (
+          <span className="today-path-exam-date">
+            {savedExamDayText(exam.date, today)}
+            {chevron}
+          </span>
+        ) : (
+          chevron
+        )}
       </b>
       <span>
         <span className="today-path-exam-text">
@@ -176,12 +261,12 @@ function RecentDays({ days }: Readonly<{ days: readonly StudyDay[] }>) {
 function TodayMarker({
   at,
   size,
-  dueCards,
+  cards,
   studiedToday,
-}: Readonly<{ at: { x: number; y: number }; size: number; dueCards: number; studiedToday: boolean }>) {
-  const count = dueCards > LARGEST_SHOWN_COUNT ? `${countText(LARGEST_SHOWN_COUNT)}+` : countText(dueCards);
+}: Readonly<{ at: { x: number; y: number }; size: number; cards: number; studiedToday: boolean }>) {
+  const count = cards > LARGEST_SHOWN_COUNT ? `${countText(LARGEST_SHOWN_COUNT)}+` : countText(cards);
   const nothingDue = studiedToday ? 'done' : 'rest';
-  const state = dueCards > 0 ? 'due' : nothingDue;
+  const state = cards > 0 ? 'due' : nothingDue;
   const face = `${state} ${count} ${studiedToday}`;
   const [firstFace] = useState(face);
   return (
@@ -220,49 +305,30 @@ function PathDrawing({
   showsDays: boolean;
   addsExam: boolean;
 }>) {
-  const id = useId();
-  const { hills, height } = path;
-  const canvas = { viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'none', 'aria-hidden': true };
   return (
-    <>
-      <svg {...canvas} className="today-path-drawing today-hills">
-        <defs>
-          <linearGradient id={`${id}far`}>
-            <stop stopColor="var(--today-hill-violet)" stopOpacity="0" />
-            <stop offset="1" stopColor="var(--today-hill-pink)" stopOpacity=".4" />
-          </linearGradient>
-          <linearGradient id={`${id}middle`} x2="1" y2="1">
-            <stop stopColor="var(--today-hill-blue)" stopOpacity=".5" />
-            <stop offset="1" stopColor="var(--today-hill-blue)" stopOpacity=".1" />
-          </linearGradient>
-          <linearGradient id={`${id}near`} y1="1" x2="1" y2="0">
-            <stop stopColor="var(--logo-indigo-start)" stopOpacity=".35" />
-            <stop offset="1" stopColor="var(--today-hill-violet)" stopOpacity=".85" />
-          </linearGradient>
-        </defs>
-        <path d={hills.far} fill={`url(#${id}far)`} opacity=".55" />
-        <path d={hills.middle} fill={`url(#${id}middle)`} />
-        <path d={hills.near} fill={`url(#${id}near)`} />
-      </svg>
-      <svg {...canvas} className="today-path-drawing">
-        {path.walked && <path className="today-walked" d={path.walked} />}
-        {path.ahead && <path className="today-ahead" data-adds-exam={addsExam || undefined} d={path.ahead} />}
-        {showsDays &&
-          path.pastDays.map(({ date, studied, x, y }) => (
-            <path
-              key={date}
-              className="today-past-day"
-              data-studied={studied || undefined}
-              transform={`translate(${x} ${y}) scale(${path.dayScale})`}
-              d={studied ? STUDIED_DAY : MISSED_DAY}
-            />
-          ))}
-        {showsDays &&
-          path.dayDots.map(({ x, y }) => (
-            <circle key={x} className="today-day-ahead" cx={x} cy={y} r={4.5 * path.dayScale} />
-          ))}
-      </svg>
-    </>
+    <svg
+      viewBox={`0 0 ${width} ${path.height}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className="today-path-drawing"
+    >
+      {path.walked && <path className="today-walked" d={path.walked} />}
+      {path.ahead && <path className="today-ahead" data-adds-exam={addsExam || undefined} d={path.ahead} />}
+      {showsDays &&
+        path.pastDays.map(({ date, studied, x, y }) => (
+          <path
+            key={date}
+            className="today-past-day"
+            data-studied={studied || undefined}
+            transform={`translate(${x} ${y}) scale(${path.dayScale})`}
+            d={studied ? STUDIED_DAY : MISSED_DAY}
+          />
+        ))}
+      {showsDays &&
+        path.dayDots.map(({ x, y }) => (
+          <circle key={x} className="today-day-ahead" cx={x} cy={y} r={4.5 * path.dayScale} />
+        ))}
+    </svg>
   );
 }
 
@@ -279,6 +345,11 @@ const unmeasured: PathSpace = {
   gutter: 0,
   examHeight: 0,
   examTextWidth: 0,
+  examTextHeight: 0,
+  dayNumberWidth: 0,
+  dayNumberHeight: 0,
+  dayHourWidth: 0,
+  dayHourHeight: 0,
   captionWidth: 0,
   captionHeight: 0,
 };
@@ -305,21 +376,29 @@ function useSceneSpace() {
 }
 
 const labels = (scene: HTMLElement) =>
-  scene.querySelectorAll('.today-path-space, .today-path-exam, .today-path-exam-space, .today-path-caption');
+  scene.querySelectorAll(
+    '.today-path-space, .today-path-exam, .today-path-exam-space, .today-path-caption, .today-path-day > *',
+  );
 
 function measureScene(scene: HTMLElement): PathSpace {
   const box = (selector: string) => scene.querySelector<HTMLElement>(selector);
   const free = box('.today-path-space');
   const caption = box('.today-path-caption');
+  const examTitle = box('.today-path-exam > b');
+  const examText = box('.today-path-exam-text');
+  const dayNumber = box('.today-path-day > b');
+  const dayHour = box('.today-path-day > span');
   return {
     width: scene.clientWidth,
     height: free?.offsetHeight ?? 0,
     gutter: Math.max(SMALLEST_GUTTER_PX, free?.offsetLeft ?? 0),
     examHeight: box('.today-path-exam, .today-path-exam-space')?.offsetHeight ?? 0,
-    examTextWidth: Math.max(
-      box('.today-path-exam > b')?.offsetWidth ?? 0,
-      box('.today-path-exam-text')?.offsetWidth ?? 0,
-    ),
+    examTextWidth: Math.max(examTitle?.offsetWidth ?? 0, examText?.offsetWidth ?? 0),
+    examTextHeight: (examTitle?.offsetHeight ?? 0) + (examText?.offsetHeight ?? 0),
+    dayNumberWidth: dayNumber?.offsetWidth ?? 0,
+    dayNumberHeight: dayNumber?.offsetHeight ?? 0,
+    dayHourWidth: dayHour?.offsetWidth ?? 0,
+    dayHourHeight: dayHour?.offsetHeight ?? 0,
     captionWidth: caption?.offsetWidth ?? 0,
     captionHeight: caption?.offsetHeight ?? 0,
   };

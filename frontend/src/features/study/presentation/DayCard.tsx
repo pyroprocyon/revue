@@ -4,6 +4,7 @@ import { useId, type CSSProperties } from 'react';
 import { countText } from '../../../shared/ui/cardCount';
 import { DayCardHorizon } from './DayCardHorizon';
 import { dayCardScene, type DayHour } from './dayCardScene';
+import { STAR_OUTLINE, turnsAround } from './dayCardShapes';
 
 const MIDDLE_X = 62.5;
 const ORB_RADIUS = 33;
@@ -48,10 +49,6 @@ export function DayCard({ day }: Readonly<{ day: number }>) {
 }
 
 type OrbProps = Readonly<{ y: DayHour['orbY'] }>;
-
-function turnsAround(count: number) {
-  return Array.from({ length: count }, (_, index) => (index * 360) / count);
-}
 
 function Sun({ y }: OrbProps) {
   const glowId = useId();
@@ -121,7 +118,7 @@ function Stars() {
       key={`${x} ${y}`}
       transform={`translate(${x} ${y}) scale(${scale})`}
       fill="var(--day-star)"
-      d="M0 -5 C.5 -1.2 1.2 -.5 5 0 1.2 .5 .5 1.2 0 5 -.5 1.2 -1.2 .5 -5 0 -1.2 -.5 -.5 -1.2 0 -5Z"
+      d={STAR_OUTLINE}
     />
   ));
 }

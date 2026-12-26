@@ -147,12 +147,9 @@ describe('what Today asks after an exam', () => {
     expect(ask([chemistry, answered], answered.id)).toMatchObject({ testsToAnswer: 0, next: { name: 'Chemistry' } });
   });
 
-  it('shows the latest exam answered today only while no exam is ahead', () => {
-    const saved = result({ savedOn: today, ...scored });
-    const exams = [past(5, { result: saved }, 'Chemistry'), past(2, { result: saved }, 'English')];
-    expect(ask(exams)).toMatchObject({ kind: 'savedToday', exam: { name: 'English' } });
-    expect(ask([...exams, ahead])).toBeNull();
-    expect(ask([past(30, { result: saved })])).toBeNull();
+  it('never leaves a result answered today on Today', () => {
+    expect(ask([past(2, { result: result({ savedOn: today }) })])).toBeNull();
+    expect(ask([past(5, { result: result({ savedOn: today, ...scored }) })])).toBeNull();
   });
 
   it.each([

@@ -14,6 +14,10 @@ export function countDueCards(topics: readonly ReviewTopic[]) {
   return topics.reduce((count, topic) => count + topic.dueCards, 0);
 }
 
+export function countNewCards(topics: readonly NewTopic[]) {
+  return topics.reduce((count, topic) => count + topic.newCards, 0);
+}
+
 export function reviewAction(count: number) {
   return count >= REVIEW_BATCH_SIZE ? startFullBatch : `Review ${count} ${cardNoun(count)}`;
 }

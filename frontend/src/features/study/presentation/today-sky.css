@@ -1,0 +1,191 @@
+@reference "../../../index.css";
+
+.today-path {
+  --today-path-line: var(--oc-white);
+  --today-path-words: var(--oc-white);
+  /* The largest share of the day card's own color that keeps white words at 4.5:1 under the sun's beams. */
+  --today-sky-share: 100%;
+  --today-sky-top: color-mix(in srgb, var(--sky-top) var(--today-sky-share), var(--day-ground));
+  --today-hill-lit: color-mix(in srgb, var(--day-hill) 86%, var(--day-light));
+  --today-hill-shaded: color-mix(in srgb, var(--day-hill) 45%, var(--day-ground));
+  --today-caption-paint: color-mix(in srgb, var(--day-ground) 82%, transparent);
+  --today-marker-paint: var(--day-light);
+  --today-marker-ink: var(--day-ground);
+  --today-exam-highlight: color-mix(in srgb, var(--oc-white) 18%, transparent);
+  --focus-ring-color: var(--today-path-words);
+  --duration-sunrise: 1100ms;
+  order: -1;
+  position: relative;
+  overflow: hidden;
+  padding-inline: 16px;
+  background: var(--today-sky-top);
+  @apply rounded-card;
+
+  @media (width >= 40rem) {
+    padding-inline: 20px;
+  }
+
+  @media (width >= 64rem) {
+    grid-column: 1 / -1;
+    padding-inline: 24px;
+  }
+
+  &[data-hour='golden-hour'] {
+    --today-sky-share: 68%;
+  }
+
+  &[data-hour='morning'],
+  &[data-hour='snack-time'] {
+    --today-sky-share: 76%;
+  }
+
+  &[data-hour='bright-sky'] {
+    --today-sky-share: 88%;
+  }
+
+  &[data-large-text] {
+    --today-path-height: 120px;
+  }
+
+  &[data-light='moon'] {
+    --today-marker-paint: radial-gradient(
+      circle at var(--today-moon-shadow-at, -100%) 50%,
+      var(--day-moon-shadow) 51%,
+      var(--day-light) 52%
+    );
+  }
+
+  @media (width < 64rem) and (height < 38.75rem) {
+    margin-block-end: -8px;
+  }
+
+  @media (prefers-contrast: more), (forced-colors: active) {
+    --today-path-line: var(--color-ink);
+    --today-path-words: var(--color-ink);
+    --today-caption-paint: var(--color-surface);
+    --today-marker-paint: var(--color-surface);
+    --today-marker-ink: var(--color-ink);
+    --today-exam-highlight: color-mix(in srgb, var(--color-accent) 14%, transparent);
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+
+    &[data-light='moon'] {
+      --today-marker-paint: var(--color-surface);
+    }
+
+    .today-sky,
+    .today-orb {
+      display: none;
+    }
+
+    .today-marker-face {
+      border: 4px solid var(--logo-indigo-start);
+    }
+  }
+
+  @variant forced-colors {
+    --today-path-line: CanvasText;
+  }
+}
+
+.today-path-day {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  justify-items: start;
+  color: var(--today-path-words);
+  white-space: nowrap;
+
+  > b {
+    letter-spacing: -0.02em;
+    @apply text-title-sm font-bold;
+  }
+
+  > span {
+    font-weight: 600;
+    @apply text-label;
+  }
+
+  &[data-hides-hour] > span {
+    visibility: hidden;
+  }
+
+  @media (width < 40rem) and (height < 38.75rem) {
+    > b {
+      @apply text-body;
+    }
+
+    > span {
+      @apply text-caption;
+    }
+  }
+}
+
+.today-sky .day-card-glints {
+  display: none;
+}
+
+.today-orb {
+  position: absolute;
+  pointer-events: none;
+
+  > svg {
+    overflow: visible;
+    width: 100%;
+    height: 100%;
+  }
+
+  &[data-under-words] {
+    mask-image: linear-gradient(transparent calc(var(--covered) - 1px), var(--oc-white) calc(var(--covered) + 12px));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .today-path[data-sunrise] {
+    .today-marker,
+    .today-orb {
+      animation: today-sunrise var(--duration-sunrise) var(--ease-enter) backwards var(--today-sunrise-play, running);
+    }
+
+    .today-rays {
+      animation: today-rays-open var(--duration-flip) calc(var(--duration-sunrise) * 0.6) var(--ease-bouncy) backwards var(--today-sunrise-play, running);
+    }
+
+    .today-sky-beams {
+      animation: today-light-fade var(--duration-flip) calc(var(--duration-sunrise) * 0.7) ease-out backwards var(--today-sunrise-play, running);
+    }
+
+    .today-marker-badge {
+      animation: today-badge-pop var(--duration-rise) var(--duration-sunrise) var(--ease-bouncy) backwards var(--today-sunrise-play, running);
+    }
+  }
+
+  .today-path[data-sunrise='waiting'] {
+    --today-sunrise-play: paused;
+  }
+}
+
+@keyframes today-sunrise {
+  from {
+    translate: -88px 40px;
+  }
+}
+
+@keyframes today-rays-open {
+  from {
+    transform: scale(0.55) rotate(-24deg);
+  }
+}
+
+@keyframes today-light-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes today-badge-pop {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+}
