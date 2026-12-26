@@ -18,6 +18,7 @@ import {
   nearestExamHasNothingDue,
   showsExams,
   nextExams,
+  todayExamPrompt,
   type ExamDraft,
   type ExamOverview,
 } from '../application/exams';
@@ -78,7 +79,6 @@ export function TodayExams({
   topicsToday,
   path,
   largeText,
-  holdsColumn,
   onQuestionChange,
 }: Readonly<{
   username: string;
@@ -86,7 +86,6 @@ export function TodayExams({
   topicsToday: readonly TodayTopic[];
   path: Omit<TodayPathProps, 'largeText' | 'examsLoading' | 'exam' | 'entry' | 'examButton'> | null;
   largeText: boolean;
-  holdsColumn: boolean;
   /** Hiding a question can move the review card under the pointer, so Today guards itself against a second tap. */
   onQuestionChange: (shown: string) => void;
 }>) {
@@ -190,8 +189,9 @@ export function TodayExams({
       <ExamCountdown {...facts} today={overview.today} nothingDueToday={nothingDue} onOpen={openList} />
     ));
   const entryRow = entry && !nearestExam && !pathShowsExam && <ExamEntryRow entry={entry} />;
-  const cardIsShown = Boolean(prompt || pauseQuestion || countdown || entryRow);
-  useEffect(() => rememberExamCard(username, cardIsShown), [username, cardIsShown]);
+  const promptNextVisit = todayExamPrompt(overview);
+  const showsCardNextVisit = Boolean(promptNextVisit || pauseQuestion || countdown || entryRow);
+  useEffect(() => rememberExamCard(username, showsCardNextVisit), [username, showsCardNextVisit]);
   return (
     <>
       {path && (
@@ -203,7 +203,7 @@ export function TodayExams({
           examButton={examOnPath}
         />
       )}
-      <div ref={area} className="today-status" data-holds-column={holdsColumn || undefined}>
+      <div ref={area} className="today-status">
         <ExamCard
           question={
             prompt && (

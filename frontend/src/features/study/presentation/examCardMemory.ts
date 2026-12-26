@@ -1,6 +1,6 @@
 import { examCardShownKey } from '../../../shared/navigation/learnerBrowserData';
 
-/** Whether an exam card stood beside the review card last time, so Today can keep its place before the exams load. */
+/** Whether Today should expect an exam card on this visit, so it can keep its place before the exams load. */
 export function examCardWasShown(username: string): boolean {
   try {
     return localStorage.getItem(examCardShownKey(username)) !== null;
