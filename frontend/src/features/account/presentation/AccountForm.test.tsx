@@ -89,7 +89,7 @@ describe('pilot account forms', () => {
     const password = screen.getByLabelText('Password') as HTMLInputElement;
     expect(document.querySelectorAll('input[name^="password"]')).toHaveLength(1);
     expect(password.minLength).toBe(8);
-    expect(screen.getByText('8–64 characters. Spaces are welcome.')).toBeTruthy();
+    expect(screen.getByText('8–64 characters')).toBeTruthy();
 
     expect(password.type).toBe('password');
     fireEvent.change(password, { target: { value: testPassword } });

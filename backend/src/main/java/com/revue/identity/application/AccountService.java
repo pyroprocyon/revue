@@ -60,7 +60,11 @@ public class AccountService {
      * the password and creates an account. For the next minutes, this browser can add the account's first recovery
      * email without the password.
      */
-    public Profile register(String rawUsername, String password, @Nullable String signupCheckToken) {
+    public Profile register(
+        String rawUsername,
+        String password,
+        @Nullable SignupConsent consent,
+        @Nullable String signupCheckToken) {
         if (!hasSignupGrant()) {
             throw new AccountProblem(
                 AccountProblem.Kind.INVITE_REQUIRED,
@@ -74,7 +78,7 @@ public class AccountService {
         try (var _ = admission.enter(username.value())) {
             hash = hasher.encode(password);
         }
-        var result = createAccount(new RegistrationCommit.UsernameRegistration(username, hash));
+        var result = createAccount(new RegistrationCommit.UsernameRegistration(username, hash, consent));
         var identity = new AccountSession.Identity(result.accountId(), result.credentialVersion());
         session.establish(identity);
         session.storeSignupProof(new SignupProof(identity, clock.instant().plus(SignupProof.LIFETIME)));

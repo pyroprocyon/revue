@@ -29,8 +29,11 @@ import java.sql.Connection;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +58,9 @@ import tools.jackson.databind.json.JsonMapper;
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class UsernameAccountHttpTests {
+    private static final String LINE_VERSION = "signupConsentVersion";
+    private static final String NOTICE_VERSION = "privacyNoticeVersion";
+
     @Autowired
     MockMvc mvc;
 
@@ -575,6 +581,55 @@ class UsernameAccountHttpTests {
         var request = signup(username(), PASSWORD).param("privacy", "false").param("adult", "false");
         assertThat(browser.send(request).getResponse().getStatus()).isEqualTo(200);
         assertThat(browser.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void savesShownConsentVersionsAndNothingForOlderPages() throws Exception {
+        String consenting = username();
+        assertThat(signupStatus(consenting, Map.of(LINE_VERSION, "2026-12-26", NOTICE_VERSION, "2026-12-25")))
+            .isEqualTo(200);
+        String earlierPage = username();
+        assertThat(signupStatus(earlierPage, Map.of())).isEqualTo(200);
+
+        assertThat(consentOf(consenting)).containsEntry("signup_consent_version", "2026-12-26")
+            .containsEntry("privacy_notice_version", "2026-12-25")
+            .doesNotContainEntry("privacy_accepted_at", null);
+        assertThat(consentOf(earlierPage)).hasSize(3).allSatisfy((_, value) -> assertThat(value).isNull());
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+        2026-12-26,
+        , 2026-12-25
+        2026-12-26, latest
+        <b>, 2026-12-25
+        """)
+    void refusesConsentVersionsThatNoPageSends(@Nullable String line, @Nullable String notice) throws Exception {
+        String name = username();
+        Map<String, String> versions = new HashMap<>();
+        if (line != null) {
+            versions.put(LINE_VERSION, line);
+        }
+        if (notice != null) {
+            versions.put(NOTICE_VERSION, notice);
+        }
+
+        assertThat(signupStatus(name, versions)).isEqualTo(400);
+        assertThat(jdbc.queryForObject("select count(*) from users where username = ?", Integer.class, name)).isZero();
+    }
+
+    private int signupStatus(String name, Map<String, String> versions) throws Exception {
+        Browser browser = new Browser();
+        browser.invite();
+        var request = signup(name, PASSWORD);
+        versions.forEach(request::param);
+        return browser.send(request).getResponse().getStatus();
+    }
+
+    private Map<String, Object> consentOf(String name) {
+        return jdbc.queryForMap(
+            "select signup_consent_version, privacy_notice_version, privacy_accepted_at from users where username = ?",
+            name);
     }
 
     @Test

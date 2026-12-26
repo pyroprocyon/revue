@@ -126,7 +126,7 @@ test('a learner registers with eight characters, reloads, signs out and signs ba
   await expect(page.getByLabel('Invite code')).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: /email/i })).toHaveCount(0);
   await expect(page.getByRole('checkbox')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /privacy/i })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Privacy notice (opens in a new tab)' })).toBeVisible();
   const notice = context.waitForEvent('page');
   await page.getByRole('link', { name: 'Terms (opens in a new tab)' }).click();
   const terms = await notice;
@@ -917,7 +917,7 @@ test('signup shows the one new password as it is typed, and can hide it again', 
   const request = page.waitForRequest((sent) => sent.url().endsWith('/api/v1/auth/register'));
   await password.press('Enter');
   const sent = new URLSearchParams((await request).postData() ?? '');
-  expect([...sent.keys()].sort()).toEqual(['password', 'username']);
+  expect([...sent.keys()].sort()).toEqual(['password', 'privacyNoticeVersion', 'signupConsentVersion', 'username']);
   expect(sent.get('password')).toBe(PASSWORD);
   await skipRecoveryEmail(page);
   await expect(page).toHaveURL(/\/today$/);

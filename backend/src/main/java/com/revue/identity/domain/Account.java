@@ -45,9 +45,23 @@ public record Account(
         return new Account(id, email, now, null, null, 0, false, now, privacyVersion, now, null, null);
     }
 
-    public static Account registerUsername(UUID id, Username username, Instant now) {
+    /** Creates a username account. Without a notice version, the account records no privacy acceptance. */
+    public static Account registerUsername(UUID id, Username username, @Nullable String privacyVersion, Instant now) {
         Objects.requireNonNull(username);
-        return new Account(id, null, now, null, null, 0, false, null, null, null, null, username);
+        Instant privacyAcceptedAt = privacyVersion == null ? null : now;
+        return new Account(
+            id,
+            null,
+            now,
+            null,
+            null,
+            0,
+            false,
+            privacyAcceptedAt,
+            privacyVersion,
+            null,
+            null,
+            username);
     }
 
     public Access accessAt(Instant now) {

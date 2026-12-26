@@ -21,6 +21,7 @@ import { useAccountGateway } from './AccountProvider';
 import { NetworkLimitText, NetworkWait } from './NetworkLimitText';
 import { PasswordInput } from './PasswordInput';
 import { SignInInstead } from './SignInInstead';
+import { SignupNotes } from './SignupNotes';
 import type { SignupRefusal } from './SignupPausedPage';
 import { forgetResetCodeRequest } from './resetCodeRequest';
 import { hasUnconfirmedPasswordChange, noteUnconfirmedPasswordChange } from './unconfirmedPasswordChange';
@@ -290,7 +291,7 @@ export function AccountForm({ register = false, signupCheck, onSignupPaused }: A
           />
           {register && (
             <FieldHint as="span" id="username-help" className="mt-1 block">
-              3–32 letters, numbers, underscores or hyphens.
+              3–32 letters, numbers, _ or -
             </FieldHint>
           )}
         </FieldLayout>
@@ -308,7 +309,7 @@ export function AccountForm({ register = false, signupCheck, onSignupPaused }: A
           />
           {register && (
             <FieldHint as="span" id="password-help" className="mt-1 block">
-              8–64 characters. Spaces are welcome.
+              8–64 characters
             </FieldHint>
           )}
         </FieldLayout>
@@ -329,7 +330,12 @@ export function AccountForm({ register = false, signupCheck, onSignupPaused }: A
           )}
         </div>
       </form>
-      {register && <SignInInstead returnTo={returnPath} />}
+      {register && (
+        <>
+          <SignInInstead returnTo={returnPath} />
+          <SignupNotes />
+        </>
+      )}
       {!register && !offersReset && (
         <div className="mt-3 flex justify-center border-t border-line text-center text-label text-muted">
           <Link {...resetLink} className={`${textLink} ${textLinkTarget}`}>

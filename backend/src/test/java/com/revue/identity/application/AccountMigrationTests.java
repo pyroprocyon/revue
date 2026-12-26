@@ -145,7 +145,8 @@ class AccountMigrationTests {
             "deletion_requested_at = now(), purge_after = now() + interval '7 days'",
             "deletion_request_id = '00000000-0000-0000-0000-000000000001', "
                 + "deletion_requested_at = now(), purge_after = now()",
-            "credential_version = -1", "privacy_accepted_at = now()", "email = 'Upper@Example.com'"}) {
+            "credential_version = -1", "privacy_accepted_at = now()", "signup_consent_version = '2026-12-26'",
+            "email = 'Upper@Example.com'"}) {
             assertThatThrownBy(() -> jdbc.update("update users set " + invalid + " where id = ?", id))
                 .isInstanceOf(DataIntegrityViolationException.class);
         }

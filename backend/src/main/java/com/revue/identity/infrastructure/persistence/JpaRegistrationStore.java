@@ -6,6 +6,7 @@ import com.revue.identity.domain.PasswordHash;
 import com.revue.shared.infrastructure.AfterCommit;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Repository;
@@ -27,11 +28,14 @@ public class JpaRegistrationStore implements RegistrationStore {
     }
 
     @Override
-    public boolean insertUsernameAccount(Account account, PasswordHash passwordHash) {
+    public boolean insertUsernameAccount(
+        Account account,
+        PasswordHash passwordHash,
+        @Nullable String consentLineVersion) {
         boolean inserted = entityManager.createNativeQuery("""
             insert into users (id, username, password_hash, created_at, credential_version,
-            \tcredential_reset_required)
-            values (:id, :username, :password, :created, :version, false)
+            \tcredential_reset_required, privacy_accepted_at, privacy_notice_version, signup_consent_version)
+            values (:id, :username, :password, :created, :version, false, :accepted, :notice, :consentLine)
             on conflict (username) do nothing
             """)
             .setParameter("id", account.id())
@@ -39,6 +43,9 @@ public class JpaRegistrationStore implements RegistrationStore {
             .setParameter("password", passwordHash.value())
             .setParameter("created", account.createdAt())
             .setParameter("version", account.credentialVersion())
+            .setParameter("accepted", account.privacyAcceptedAt())
+            .setParameter("notice", account.privacyNoticeVersion())
+            .setParameter("consentLine", consentLineVersion)
             .executeUpdate() == 1;
         if (inserted) {
             AfterCommit.log(

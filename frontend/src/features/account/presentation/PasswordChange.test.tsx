@@ -183,11 +183,11 @@ describe('changing the password in Account', () => {
     serve(refused('/problems/password-not-accepted', reason));
     renderApp('/account');
     await openForm();
-    expect(screen.getByText('8–64 characters. Spaces are welcome.')).toBeDefined();
+    expect(screen.getByText('8–64 characters')).toBeDefined();
     await change();
 
     expect(await problem()).toBe(reason);
-    expect(screen.queryByText('8–64 characters. Spaces are welcome.')).toBeNull();
+    expect(screen.queryByText('8–64 characters')).toBeNull();
     expect(document.activeElement).toBe(field('New password'));
     expect(field('New password').getAttribute('aria-invalid')).toBe('true');
     expect(field('Current password').value).toBe(currentPassword);
