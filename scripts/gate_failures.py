@@ -13,7 +13,8 @@ from local_docker import CACHE
 
 RECORD = CACHE / "gate-failures.jsonl"
 REMEMBERED_DAYS = 30
-# A broken app or database fails many tests at once. Recording them would blame each test for one shared cause.
+# One shared cause, such as a broken database, fails many tests at once. Recording them would blame each test for it.
+# The browser tests stop at their first failure, so this limit does not cover them.
 MOST_SEPARATE_FAILURES = 20
 LONGEST_ERROR = 200
 # playwright.config.ts and vite.config.ts write the first two reports. Maven writes the third without configuration.

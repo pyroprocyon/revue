@@ -35,7 +35,7 @@ if [[ ! -f frontend/node_modules/.package-lock.json ]]; then
 fi
 (
     cd backend
-    ./mvnw --batch-mode --no-transfer-progress test-compile \
+    ./mvnw --batch-mode --no-transfer-progress -Dcheckstyle.skip -Dspotless.check.skip test-compile \
         org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath \
         "-Dmdep.outputFile=$work/classpath" -Dmdep.includeScope=test
 )

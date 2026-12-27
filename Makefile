@@ -88,10 +88,19 @@ backend-test: check-docker check-java ## Run backend verification, including dat
 	@test -d "$(BACKEND_DIR)" || { echo "Missing $(BACKEND_DIR)/. Run make test from the repo root."; exit 1; }
 	cd "$(BACKEND_DIR)" && $(BACKEND_TEST)
 
+.PHONY: backend-compile
+backend-compile: check-java
+	cd "$(BACKEND_DIR)" && ./mvnw -Dcheckstyle.skip -Dspotless.check.skip test-compile
+
 frontend-test: frontend-install ## Install locked frontend packages and run unit tests
 	cd "$(FRONTEND_DIR)" && bash "$(NODE_RUN)" bash -c '$(FRONTEND_TEST)'
 
-frontend-install: ## Install frontend packages with the pinned Node version
+# npm writes this file last, once every package is in place.
+INSTALLED_PACKAGES := $(FRONTEND_DIR)/node_modules/.package-lock.json
+
+frontend-install: $(INSTALLED_PACKAGES) ## Install frontend packages with the pinned Node version, unless they are already current
+
+$(INSTALLED_PACKAGES): $(addprefix $(FRONTEND_DIR)/,package-lock.json package.json .npmrc) .nvmrc
 	cd "$(FRONTEND_DIR)" && bash "$(NODE_RUN)" npm ci --prefer-offline
 
 build: frontend-install ## Type-check and build the frontend for production
