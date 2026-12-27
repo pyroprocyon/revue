@@ -322,6 +322,23 @@ test('the policy list stays in view and leads back to Help', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible();
 });
 
+test('Skip to content reaches the page without losing the way back to Help', async ({ page }) => {
+  await page.setViewportSize({ width: 1133, height: 500 });
+  await page.goto('/help');
+  await page.getByRole('link', { name: 'Privacy notice' }).click();
+  const backToHelp = page.getByRole('button', { name: 'Back to Help' });
+  await expect(backToHelp).toBeVisible();
+
+  await page.getByRole('link', { name: 'Skip to content' }).focus();
+  await page.keyboard.press('Enter');
+  const content = page.getByRole('main');
+  await expect(content).toBeFocused();
+  await expect.poll(async () => Math.round((await content.boundingBox())!.y)).toBe(0);
+
+  await backToHelp.click();
+  await expect(page).toHaveURL(/\/help$/);
+});
+
 for (const control of ['Terms', 'Revue', 'Skip to content'] as const) {
   test(`direct Help keeps focus on ${control} after sign-in confirmation`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
