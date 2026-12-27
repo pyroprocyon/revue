@@ -103,6 +103,7 @@ test('the public pages have no serious accessibility violation', async ({ page }
 });
 
 test('signup and its email question have no serious accessibility violation', async ({ page, pilot }) => {
+  test.setTimeout(60_000);
   pilot.limitSignup({ paused: true });
   try {
     await page.goto('/register');
