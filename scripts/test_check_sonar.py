@@ -158,6 +158,16 @@ class ServerLifecycleTests(unittest.TestCase):
         self.assertFalse((quality.REPORTS / "sonar-gate.json").exists())
         self.assertIn("revue-sonar-test", run.call_args.args)
 
+    def test_the_server_ends_by_itself_when_nothing_is_left_to_remove_it(self):
+        with patch.object(quality, "run") as run:
+            quality.start_server("revue-sonar-test")
+        arguments = run.call_args.args
+        image = arguments.index(quality.IMAGE)
+        self.assertIn("--rm", arguments[:image])
+        self.assertEqual(arguments[image - 2:image], ("--entrypoint", "timeout"))
+        self.assertEqual(arguments[image + 1:],
+                         ("--kill-after=30s", quality.LONGEST_SERVER_LIFE, quality.SERVER_ENTRYPOINT))
+
     def test_failed_analysis_still_removes_its_own_server(self):
         started = []
 

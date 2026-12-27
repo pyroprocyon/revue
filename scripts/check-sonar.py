@@ -29,6 +29,8 @@ ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "backend/target/quality"
 IMAGE = "sonarqube:26.11.0.134175-community@sha256:1ce197471f5f2bac347694a336862fd2c23e9f57c6edb46acebbfbe70f2c7d9c"
 PROJECT = "revue"
+SERVER_ENTRYPOINT = "/opt/sonarqube/docker/entrypoint.sh"
+LONGEST_SERVER_LIFE = "2h"
 SERVER_LOG_SECONDS = 30
 SERVER_REMOVAL_SECONDS = 60
 
@@ -175,6 +177,8 @@ def analysis_lock():
 
 
 def start_server(container):
+    """Starts a server that also ends by itself, because a killed gate cannot remove it. On December 27, 2026, such a
+    server held 2.4 GB of WSL's memory after its gate was gone."""
     # A failed run must not leave an earlier passing result looking current.
     for filename in ("sonar-issues.json", "sonar-gate.json", "sonar-hotspots.json", "sonar-scope.json",
                      "sonar-scanner.log", "sonar-server.log"):
@@ -183,7 +187,8 @@ def start_server(container):
     print("Starting disposable SonarQube for Java, TypeScript and Python analysis", flush=True)
     run("docker", "run", "--detach", "--rm", "--name", container,
         "--publish", binding, "--env", "SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true",
-        "--env", "SONAR_TELEMETRY_ENABLE=false", IMAGE, stdout=subprocess.DEVNULL)
+        "--env", "SONAR_TELEMETRY_ENABLE=false", "--entrypoint", "timeout", IMAGE,
+        "--kill-after=30s", LONGEST_SERVER_LIFE, SERVER_ENTRYPOINT, stdout=subprocess.DEVNULL)
 
 
 def stop_server(container):

@@ -3,6 +3,7 @@ import importlib.util
 import io
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import tempfile
@@ -25,6 +26,12 @@ BROWSER_REPORT = gate_failures.JUNIT_REPORTS["browser"]
 BACKEND_REPORT = gate_failures.JUNIT_REPORTS["backend"].replace("*", "SignupTests")
 
 
+def plan_with_outdated_packages(*command):
+    """Lists what make would run after a lock file change, because only outdated packages are reinstalled."""
+    return subprocess.run((command[0], "-n", "--no-print-directory", "-W", "frontend/package-lock.json", *command[1:]),
+                          cwd=local.ROOT, capture_output=True, text=True, check=True).stdout
+
+
 class MakeEntryPointTests(unittest.TestCase):
     def test_browser_targets_select_critical_or_full_suite(self):
         for target, script in (("e2e", "test:e2e:student"), ("browser-regressions", "test:e2e")):
@@ -37,10 +44,12 @@ class MakeEntryPointTests(unittest.TestCase):
         for target, launcher in (("quality-local", "python3 scripts/quality-local-analysis.py"),
                                  ("quality", "python3 scripts/check-sonar.py lint browser-regressions check")):
             with self.subTest(target=target):
-                plan = subprocess.run(("make", "-n", "--no-print-directory", target), cwd=local.ROOT,
-                                      capture_output=True, text=True, check=True).stdout
+                plan = plan_with_outdated_packages("make", target)
                 self.assertNotIn("npm ci", plan)
                 self.assertEqual(plan.strip().splitlines()[-1], launcher)
+
+    def test_the_first_failed_browser_test_ends_the_browser_run(self):
+        self.assertIn("--max-failures=1", local.browser_tests())
 
     def test_a_separate_ide_scan_takes_a_heavy_check_turn(self):
         plan = subprocess.run(("make", "-n", "--no-print-directory", "sonar-ide-check"), cwd=local.ROOT,
@@ -48,17 +57,23 @@ class MakeEntryPointTests(unittest.TestCase):
         scan = next(line for line in plan.splitlines() if "scan-sonar-ide.sh" in line)
         self.assertTrue(scan.startswith("python3 scripts/heavy_check.py "))
 
-    def test_check_groups_together_run_make_check_without_reinstalling_packages(self):
-        def plan(command):
-            dry_run = (command[0], "-n", "--no-print-directory", *command[1:])
-            return subprocess.run(dry_run, cwd=local.ROOT, capture_output=True, text=True, check=True).stdout
-
-        before, during = plan(local.CHECKS_BEFORE_ANALYSIS), plan(local.CHECKS_DURING_ANALYSIS)
-        whole = plan((*local.WITHOUT_REINSTALL, "check"))
-        self.assertEqual(sorted((before + during).splitlines()), sorted(whole.splitlines()))
+    def test_the_checks_and_the_app_image_build_cover_make_check_without_reinstalling_packages(self):
+        checks, build, whole = (plan_with_outdated_packages(*command) for command in (
+            local.CHECKS_BEFORE_ANALYSIS, (*local.WITHOUT_REINSTALL, "build"), (*local.WITHOUT_REINSTALL, "check")))
+        self.assertIn("npm ci", plan_with_outdated_packages("make", "check"))
+        self.assertEqual(sorted((checks + build).splitlines()), sorted(whole.splitlines()))
         self.assertNotIn("npm ci", whole)
-        for part in ("./mvnw verify", "npm run build"):
-            self.assertIn(part, before)
+        self.assertIn("./mvnw verify", checks)
+        self.assertIn("npm run build", build)
+        self.assertIn("\nRUN npm run build\n", (local.ROOT / "Dockerfile").read_text())
+
+    def test_a_frontend_only_branch_compiles_the_backend_without_its_tests(self):
+        with patch("sys.stdout", new=io.StringIO()):
+            command = local.checks_before_analysis({"frontend/src/App.tsx"})
+        plan = plan_with_outdated_packages(*command)
+        self.assertIn("npm run lint", plan)
+        self.assertRegex(plan, r"\./mvnw .*test-compile")
+        self.assertNotIn("./mvnw verify", plan)
 
 
 class ToolingTestSelectionTests(unittest.TestCase):
@@ -99,7 +114,7 @@ class ToolingTestSelectionTests(unittest.TestCase):
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.git("mv", "scripts/tool.py", "tool.py")
 
-        self.assertIn(local.TOOLING_TEST, local.checks_during_analysis(local.paths_changed_from_main()))
+        self.assertIn(local.TOOLING_TEST, local.checks_before_analysis(local.paths_changed_from_main()))
 
     def test_missing_main_reference_means_the_changes_are_unknown(self):
         self.assertIsNone(local.paths_changed_from_main())
@@ -112,9 +127,38 @@ class ToolingTestSelectionTests(unittest.TestCase):
                  ({".github/workflows/ci.yml"}, True), ({"Makefile"}, True), ({"frontend/package-lock.json"}, True))
         for paths, expected in cases:
             with self.subTest(paths=paths), patch("sys.stdout", new=io.StringIO()):
-                checks = local.checks_during_analysis(paths)
+                checks = local.checks_before_analysis(paths)
                 self.assertEqual(local.TOOLING_TEST in checks, expected)
                 self.assertIn("frontend-test", checks)
+
+
+class BackendTestSelectionTests(unittest.TestCase):
+    def test_backend_tests_run_unless_only_frontend_files_they_do_not_read_changed(self):
+        cases = ((None, True), (set(), False), ({"frontend/src/App.tsx", "frontend/package-lock.json"}, False),
+                 ({"frontend/public/favicon.svg"}, True), ({"backend/pom.xml"}, True),
+                 ({"frontend/src/shared/navigation/browser-routes.json"}, True), ({"Makefile"}, True),
+                 ({"frontend/src/App.tsx", "content/public/set.json"}, True))
+        for paths, expected in cases:
+            with self.subTest(paths=paths), patch("sys.stdout", new=io.StringIO()):
+                checks = local.checks_before_analysis(paths)
+                self.assertEqual(local.BACKEND_TEST in checks, expected)
+                self.assertEqual(local.BACKEND_COMPILE in checks, not expected)
+
+    def test_a_lock_file_change_compiles_the_backend_and_still_runs_the_tooling_tests(self):
+        with patch("sys.stdout", new=io.StringIO()):
+            self.assertEqual(local.checks_before_analysis({"frontend/package-lock.json"}),
+                             (*local.WITHOUT_REINSTALL, "lint", local.BACKEND_COMPILE, "frontend-test",
+                              local.TOOLING_TEST))
+
+    def test_every_frontend_file_the_backend_reads_is_listed(self):
+        build = (local.ROOT / "backend/pom.xml").read_text()
+        resources = re.findall(r"<directory>\$\{project\.basedir}/\.\./(frontend/[^<]+)</directory>\s*"
+                               r"<includes>\s*<include>([^<]+)</include>\s*</includes>", build)
+        read = {f"{folder}/{file}" for folder, file in resources}
+        self.assertEqual(len(resources), build.count("/../frontend"))
+        for source in (local.ROOT / "backend/src").rglob("*.java"):
+            read.update(re.findall(r'"\.\./(frontend/[^"]*)"', source.read_text()))
+        self.assertEqual(read, local.FRONTEND_FILES_THE_BACKEND_READS)
 
 
 class AnalysisTests(unittest.TestCase):
@@ -141,8 +185,7 @@ class AnalysisTests(unittest.TestCase):
         self.analyze = self.patch(analysis, "analyze")
         self.patch(local, "paths_changed_from_main", return_value=None)
         self.ide_check = self.patch(local.subprocess, "run")
-        self.use(install=("true",), checks=("true",), checks_during_analysis=("true",), browser=("true",),
-                 scan=("true",))
+        self.use(install=("true",), checks=("true",), browser=("true",), scan=("true",))
 
     def patch(self, target, name, **options):
         patcher = patch.object(target, name, **options)
@@ -150,9 +193,9 @@ class AnalysisTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         return mock
 
-    def use(self, *, install=None, checks=None, checks_during_analysis=None, browser=None, scan=None):
+    def use(self, *, install=None, checks=None, browser=None, scan=None):
         for name, command in (("INSTALL", install), ("BROWSER_INSTALL", install), ("CHECKS_BEFORE_ANALYSIS", checks),
-                              ("CHECKS_DURING_ANALYSIS", checks_during_analysis), ("IDE_SCAN", scan)):
+                              ("IDE_SCAN", scan)):
             if command:
                 self.patch(local, name, new=command)
         if browser:
@@ -230,9 +273,8 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual([tuple(process.args) for process in self.started], [("false",)])
         self.assert_server_removed()
 
-    def test_failed_checks_stop_the_running_browser_tests_before_later_checks_start(self):
-        self.use(checks=("false",), checks_during_analysis=("true", "later checks"), browser=("sleep", "60"),
-                 scan=("true", "ide scan"))
+    def test_failed_checks_stop_the_running_browser_tests_before_the_analyses_start(self):
+        self.use(checks=("false",), browser=("sleep", "60"), scan=("true", "ide scan"))
         with self.assertRaises(subprocess.CalledProcessError) as failure:
             local.main()
         self.assertEqual(failure.exception.cmd, ("false",))
@@ -241,6 +283,13 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(self.process(("sleep", "60")).returncode, STOPPED)
         self.analyze.assert_not_called()
         self.assert_server_removed()
+
+    def test_the_checks_follow_what_the_branch_changed(self):
+        self.use(checks=("true", local.BACKEND_TEST))
+        self.patch(local, "paths_changed_from_main", return_value={"frontend/src/App.tsx"})
+        with patch("sys.stdout", new=io.StringIO()):
+            local.main()
+        self.process(("true", local.BACKEND_COMPILE))
 
     def test_failed_browser_tests_stop_the_running_checks(self):
         self.use(checks=("sleep", "60"), browser=("false",))
@@ -258,17 +307,6 @@ class AnalysisTests(unittest.TestCase):
             local.main()
         self.assertEqual(self.process(("sleep", "60")).returncode, STOPPED)
         self.assertEqual(self.process(("sleep", "61")).returncode, STOPPED)
-        self.assert_server_removed()
-
-    def test_analysis_starts_before_later_checks_and_their_failure_stops_the_rest(self):
-        self.use(checks_during_analysis=("false",), browser=("sleep", "60"), scan=("sleep", "62"))
-        with self.assertRaises(subprocess.CalledProcessError) as failure:
-            local.main()
-        self.assertEqual(failure.exception.cmd, ("false",))
-        self.analyze.assert_called_once_with(self.start_server.call_args.args[0])
-        self.assertEqual(self.process(("sleep", "60")).returncode, STOPPED)
-        self.assertEqual(self.process(("sleep", "62")).returncode, STOPPED)
-        self.ide_check.assert_not_called()
         self.assert_server_removed()
 
     def test_failed_ide_scan_stops_the_browser_tests_and_shows_the_scan_output(self):
@@ -295,15 +333,6 @@ class AnalysisTests(unittest.TestCase):
         self.ide_check.assert_not_called()
         self.assert_server_removed()
 
-    def test_browser_failure_stops_the_later_checks_still_running(self):
-        browser = self.browser_failing_after_the_analysis()
-        self.use(checks_during_analysis=("sleep", "60"), browser=browser)
-        with self.assertRaises(subprocess.CalledProcessError) as failure:
-            local.main()
-        self.assertEqual(failure.exception.cmd, browser)
-        self.assertEqual(self.process(("sleep", "60")).returncode, STOPPED)
-        self.assert_server_removed()
-
     def test_browser_failure_stops_the_ide_scan_still_running(self):
         browser = self.browser_failing_after_the_analysis()
         self.use(browser=browser, scan=("sleep", "62"))
@@ -314,12 +343,12 @@ class AnalysisTests(unittest.TestCase):
         self.ide_check.assert_not_called()
         self.assert_server_removed()
 
-    def test_failed_analysis_stops_the_browser_tests_later_checks_and_ide_scan(self):
-        self.use(checks_during_analysis=("sleep", "60"), browser=("sleep", "61"), scan=("sleep", "62"))
+    def test_failed_analysis_stops_the_browser_tests_and_ide_scan(self):
+        self.use(browser=("sleep", "61"), scan=("sleep", "62"))
         self.analyze.side_effect = RuntimeError("SonarQube analysis or quality gate failed")
         with self.assertRaises(RuntimeError):
             local.main()
-        for command in (("sleep", "60"), ("sleep", "61"), ("sleep", "62")):
+        for command in (("sleep", "61"), ("sleep", "62")):
             self.assertEqual(self.process(command).returncode, STOPPED)
         self.ide_check.assert_not_called()
         self.assert_server_removed()
