@@ -126,7 +126,6 @@ async function expectScreenOnVisibleArea(screen: Locator) {
 async function rateShownCard(page: Page, answer: string) {
   await page.getByRole('button', { name: 'Show answer' }).click();
   await expect(page.getByRole('heading', { name: answer, exact: true })).toBeFocused();
-  await expect(page.getByText('Personal card', { exact: true })).toBeVisible();
   await expect(page.getByText(/Published by/)).toHaveCount(0);
   await page.getByRole('button', { name: /^Good:/ }).click();
 }

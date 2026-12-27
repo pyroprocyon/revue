@@ -1450,10 +1450,10 @@ describe('saved daily study', () => {
     expect(detailAction()).toBe(details);
   });
 
-  it('labels a personal card instead of crediting a publisher', async () => {
+  it('credits nobody on a card from the learner’s own deck', async () => {
     api({ ...ready, cards: [{ ...card, publisherName: null, source: null }] });
     renderApp('/review/set-1/start');
-    expect(await screen.findByText('Personal card')).toBeDefined();
+    expect(await screen.findByRole('heading', { name: card.question })).toBeDefined();
     expect(screen.queryByText(/Published by/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Card details' })).toBeNull();
   });

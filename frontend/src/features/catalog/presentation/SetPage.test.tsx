@@ -62,6 +62,7 @@ describe('Set preview', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Watawat at Lupang Hinirang' })).toBeDefined();
     expect(screen.getByText('Five moments from Mactan to Malolos.')).toBeDefined();
+    expect(screen.getByText('Practice only')).toBeDefined();
     expect(screen.getByText('Published by Revue')).toBeDefined();
     expect(screen.queryByText('Not yet checked')).toBeNull();
     expect(screen.getByText('5 cards')).toBeDefined();
@@ -118,6 +119,7 @@ describe('Set preview', () => {
     expect(screen.getByRole('link', { name: 'Try 5 cards' }).getAttribute('href')).toBe(`${SET_PAGE}/try`);
     const actions = within(screen.getByRole('group', { name: 'Reviewer actions' }));
     expect(await actions.findByRole('button', { name: 'Save to Library' })).toBeDefined();
+    expect(screen.queryByText('Practice only')).toBeNull();
     expect(screen.queryByText('Trial progress and ratings aren’t saved.')).toBeNull();
     expect(actions.getByRole('link', { name: 'Try 5 cards' }).hasAttribute('aria-describedby')).toBe(false);
   });
