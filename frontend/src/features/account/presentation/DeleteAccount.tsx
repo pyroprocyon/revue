@@ -52,7 +52,7 @@ export function DeleteAccount({
   }, [open]);
 
   return (
-    <div className="@container mt-3">
+    <div className="@container">
       <section aria-labelledby={titleId} className={`rounded-card pearl-card ${open ? openCard : ''}`}>
         {open ? (
           <DeleteAccountForm

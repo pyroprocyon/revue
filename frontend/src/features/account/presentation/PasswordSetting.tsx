@@ -58,6 +58,7 @@ export function PasswordSetting({ username, busy, onBusyChange, onClose, ...row 
       label="Password"
       labelId={labelId}
       buttonRef={rowButton}
+      action={!row.open && 'Change'}
       value={changed && !row.open ? 'Changed just now' : undefined}
       valueIsDone
     >

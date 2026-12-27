@@ -213,7 +213,7 @@
     }
 
     /* Pinned over an account notice, Help's fill would cut a dark box out of the card. */
-    .workspace-layout[data-heading-help]:not(:has(:is(input, textarea):focus, .account-notice)) .workspace-chrome .workspace-help {
+    .workspace-layout[data-heading-help]:not(:has(:is(input:not([type='radio']), textarea):focus, .account-notice)) .workspace-chrome .workspace-help {
       position: sticky;
       grid-column: 2;
       grid-row: 1 / -1;
@@ -227,7 +227,7 @@
       }
     }
 
-    .workspace-content:has(:is(input, textarea):focus) .workspace-page-header {
+    .workspace-content:has(:is(input:not([type='radio']), textarea):focus) .workspace-page-header {
       position: static;
 
       > .pinned-fill {
@@ -1775,24 +1775,140 @@
 }
 
 .setting-disclosure-row {
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--setting-row-gap);
+  gap: 0.25rem var(--setting-row-gap);
   padding: 0.5rem var(--account-divider-inset);
   @apply list-row;
+}
+
+.setting-disclosure-words {
+  flex: 1 1 min(var(--setting-words-min, 6rem), calc(100% - 3.5rem));
+  min-inline-size: 0;
+}
+
+.setting-disclosure-notice {
+  --setting-words-min: 8.5rem;
+  padding-block: 0.75rem;
+}
+
+.setting-disclosure-word,
+.setting-disclosure-pill {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.setting-disclosure-word {
+  font-size: var(--text-label);
+}
+
+.setting-disclosure-pill {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  padding-inline: 1rem;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 60%, transparent);
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+.preference {
+  scroll-margin-block: 0.5rem calc(var(--workspace-action-rail-base, 0.5rem) + 0.5rem);
+  --daily-limit-height: 3.25rem;
+}
+
+.preference-row {
+  --daily-limit-height: 3rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem var(--account-divider-inset);
+}
+
+@layer components {
+  .choice-tile {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-control);
+    corner-shape: squircle;
+    background: var(--color-surface);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+    font-size: var(--text-label);
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+
+    &:has(> :checked) {
+      background: var(--color-accent-soft);
+      box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-accent) 70%, transparent);
+      color: var(--color-accent-strong);
+    }
+
+    @media (forced-colors: active) {
+      border: 1px solid CanvasText;
+
+      &:has(> :checked) {
+        border: 3px solid Highlight;
+      }
+    }
+  }
+}
+
+.appearance-picture {
+  display: grid;
+  align-content: center;
+  gap: 0.25rem;
+  inline-size: 100%;
+  block-size: 3rem;
+  padding: 0.5rem;
+  border-radius: 0.625rem;
+  background: var(--picture-page);
+  box-shadow: inset 0 0 0 1px var(--appearance-picture-edge);
+  forced-color-adjust: none;
+
+  &::before,
+  &::after {
+    content: '';
+    inline-size: 50%;
+    block-size: 0.375rem;
+    border-radius: 999px;
+    background: var(--appearance-picture-title);
+  }
+
+  &::after {
+    inline-size: 80%;
+    background: var(--appearance-picture-text);
+  }
+
+  &[data-appearance='light'] {
+    --picture-page: var(--oc-white);
+  }
+
+  &[data-appearance='dark'] {
+    --picture-page: var(--appearance-picture-dark);
+  }
+
+  &[data-appearance='system'] {
+    --picture-page: linear-gradient(105deg, var(--oc-white) 50%, var(--appearance-picture-dark) 50.5%);
+  }
 }
 
 .setting-disclosure-content {
   padding: 0 var(--account-divider-inset) var(--account-divider-inset);
 }
 
-.setting-disclosure-choice {
-  display: grid;
-  gap: 0.75rem;
-}
-
 @container (width < 12rem) {
   .setting-disclosure {
     --setting-row-gap: 4px;
+  }
+
+  .setting-disclosure-words {
+    flex-basis: 100%;
   }
 }
 
@@ -1801,11 +1917,50 @@
     padding-inline-start: calc(var(--account-divider-inset) + var(--setting-icon-size) + var(--setting-row-gap));
   }
 
-  .setting-disclosure-choice {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
-    align-items: center;
-    gap: 1.25rem;
-    padding-block-start: 0.5rem;
+  /* Chrome and Edge 116 lack subgrid, so there the controls start below the title. */
+  @supports (grid-template-rows: subgrid) {
+    .setting-disclosure:has(> .setting-disclosure-content > .setting-form) {
+      display: grid;
+      grid-template: auto 1fr / minmax(0, 1fr) calc(20rem + var(--account-divider-inset));
+      column-gap: 1.25rem;
+
+      > h3 {
+        z-index: 1;
+        grid-area: 1 / 1;
+      }
+
+      .setting-disclosure-row {
+        align-items: flex-start;
+        min-block-size: 3rem;
+        padding-block: 1rem 0.25rem;
+        padding-inline-end: 0;
+      }
+
+      /* The note continues the title's words, so a hover tint would end between two lines of text. */
+      .setting-disclosure-row:hover:not(:focus-visible, :active)::after {
+        opacity: 0;
+      }
+
+      > .setting-disclosure-content,
+      .setting-form {
+        display: grid;
+        grid-area: 1 / 1 / -1 / -1;
+        grid-template: subgrid / subgrid;
+        gap: normal;
+      }
+
+      > .setting-disclosure-content {
+        padding-block-start: 1rem;
+      }
+    }
+
+    .setting-form > :first-child {
+      grid-area: 2 / 1;
+    }
+
+    .setting-form > :last-child {
+      grid-area: 1 / 2 / -1;
+    }
   }
 }
 
@@ -2431,6 +2586,10 @@
 
 :where(:root:not([data-touch-focus])) .segmented-radio-option:has(input:focus-visible) {
   @apply focus-ring-inset;
+}
+
+:where(:root:not([data-touch-focus])) .choice-tile:has(input:focus-visible) {
+  @apply focus-ring;
 }
 
 @layer components {

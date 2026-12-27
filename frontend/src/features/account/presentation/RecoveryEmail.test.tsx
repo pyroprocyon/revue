@@ -11,7 +11,29 @@ const refusedForTheDay = limit(NETWORK_DAY_LIMIT, 18 * 3600);
 const DAY_LIMIT_TEXT =
   'Too many codes were sent from your network today. Try another connection, such as mobile data or Wi-Fi, or come back after 8:00\u00a0AM tomorrow.';
 
-const row = () => screen.getByText('Recovery email', { selector: 'h2 span' }).closest('button')!;
+const ADD = 'Add a recovery email: You’ll need it to reset a forgotten password.';
+const ENTER_CODE = 'Finish adding your email: Enter the code we sent you.';
+const NOT_CONFIRMED = 'Finish adding your email: It isn’t confirmed yet.';
+const CHANGING = 'Recovery email: Waiting for your code';
+const REMOVED = 'Recovery email: Not added';
+const FAILED = 'Recovery email: Couldn’t load, Try again';
+const saved = (address: string) => `Recovery email: ${address}`;
+
+/** A notice beside the username until an email is confirmed, then a row under Signing in. */
+const row = () =>
+  screen
+    .getByText(/^(Recovery email|Add a recovery email|Finish adding your email)$/, { selector: 'h3 span' })
+    .closest('button')!;
+const rowWords = () => {
+  const words = ['aria-labelledby', 'aria-describedby'].map((source) =>
+    row()
+      .getAttribute(source)!
+      .split(' ')
+      .map((id) => document.getElementById(id)!.textContent)
+      .join(', '),
+  );
+  return words.join(': ');
+};
 const region = () => within(row().closest('section')!);
 const field = (name: string) => region().getByLabelText<HTMLInputElement>(name);
 const button = (name: string) => region().getByRole('button', { name });
@@ -26,7 +48,7 @@ async function press(name: string) {
 }
 
 async function openRow(value: string) {
-  await waitFor(() => expect(row().textContent).toBe(`Recovery email${value}`));
+  await waitFor(() => expect(rowWords()).toBe(value));
   await act(async () => {
     fireEvent.click(row());
   });
@@ -71,13 +93,13 @@ describe('adding a recovery email', () => {
   it('sends a code, then confirms the address with it', async () => {
     const server = serve();
     const { router } = renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     expect(region().getByText('We only email you about this account.')).toBeDefined();
     expect(new FormData(field('Email address').form!).get('username')).toBe('learner');
 
     await sendCode('  Ana@Example.com ');
     expect(server.sent('propose')).toEqual([{ email: ana, password }]);
-    expect(row().textContent).toBe('Recovery emailEnter code');
+    expect(rowWords()).toBe(ENTER_CODE);
     expect(document.activeElement).toBe(field('8-digit code'));
     expect(region().getByRole('textbox', { description: `Code sent to ${ana}` })).toBeDefined();
     expect(router.state.location.hash).toBe('#recovery-email');
@@ -86,7 +108,7 @@ describe('adding a recovery email', () => {
     expect(server.sent('confirm')).toEqual([{ code: '12345678' }]);
     expect(await screen.findByText('Recovery email added')).toBeDefined();
     expect(isOpen()).toBe(false);
-    expect(row().textContent).toBe(`Recovery email${ana}`);
+    expect(rowWords()).toBe(saved(ana));
     expect(document.activeElement).toBe(row());
     expect(router.state.location.hash).toBe('');
   });
@@ -97,7 +119,7 @@ describe('adding a recovery email', () => {
   ])('stays where it is on the page when the code form comes and goes after %s', async (_, path) => {
     serve();
     renderApp(path);
-    await openRow('Not added');
+    await openRow(ADD);
     const scrollTo = vi.spyOn(window, 'scrollTo');
     await sendCode(ana);
     await enterCode();
@@ -108,7 +130,7 @@ describe('adding a recovery email', () => {
   it.each(['Cancel', 'Escape'])('closes with %s before anything is sent', async (way) => {
     const server = serve();
     renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     if (way === 'Cancel') await press('Cancel');
     else fireEvent.keyDown(field('Email address'), { key: 'Escape' });
     expect(isOpen()).toBe(false);
@@ -119,7 +141,7 @@ describe('adding a recovery email', () => {
   it('checks the address before sending it, and shows the server’s own reason', async () => {
     const server = serve({}, { propose: refuse(400, undefined, 'Check the email address.') });
     renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     await sendCode('ana@example');
     expect(await problem()).toBe('Check the email address.');
     expect(document.activeElement).toBe(field('Email address'));
@@ -135,7 +157,7 @@ describe('adding a recovery email', () => {
   it('asks for the password again after a wrong one and keeps the address', async () => {
     serve({}, { propose: refuse(400, '/problems/wrong-password') });
     renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     await sendCode(ana);
     expect(await problem()).toBe('That password isn’t right.');
     expect(document.activeElement).toBe(field('Revue password'));
@@ -147,7 +169,7 @@ describe('adding a recovery email', () => {
   it('waits a minute before another code to the same address, but not to a corrected one', async () => {
     const server = serve({}, { propose: limit('/problems/too-many-codes', 45) });
     renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     await sendCode(ana);
     expect(await problem()).toMatch(/^We just sent a code to this address\. You can send another in 4\d\sseconds/);
     expect(isUnavailable('Send code')).toBe(true);
@@ -156,7 +178,7 @@ describe('adding a recovery email', () => {
 
     delete server.answers.propose;
     await sendCode(newAna);
-    expect(row().textContent).toBe('Recovery emailEnter code');
+    expect(rowWords()).toBe(ENTER_CODE);
     expect(server.email.waiting).toBe(newAna);
   });
 
@@ -166,7 +188,7 @@ describe('adding a recovery email', () => {
       vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
       serve({}, { propose: limit(limitType, 18 * 3600) });
       renderApp('/account');
-      await openRow('Not added');
+      await openRow(ADD);
       await sendCode(ana);
       expect(await problem()).toBe('We can’t send a code until 8:00\u00a0AM tomorrow.');
       expect(isUnavailable('Send code')).toBe(true);
@@ -177,7 +199,7 @@ describe('adding a recovery email', () => {
     vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
     const server = serve({}, { propose: refusedForTheDay });
     renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     await sendCode(ana);
     await waitFor(async () => expect(await problem()).toBe(DAY_LIMIT_TEXT));
     expect(isUnavailable('Send code')).toBe(false);
@@ -193,7 +215,7 @@ describe('adding a recovery email', () => {
   it('checks the address and the password again after the network’s daily limit', async () => {
     const server = serve({}, { propose: refusedForTheDay });
     renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     await sendCode(ana);
     await sendCode('ana@');
     expect(await problem()).toBe('Check the email address.');
@@ -207,7 +229,7 @@ describe('adding a recovery email', () => {
   it('says when the network’s daily limit is over', async () => {
     serve({}, { propose: refusedForTheDay });
     renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     await sendCode(ana);
     await passTime(18 * 3_600_000 + 1_000);
     expect(await problem()).toBe('You can try again now.');
@@ -219,7 +241,7 @@ describe('adding a recovery email', () => {
   ])('counts down after %s, also for another address', async (_, propose) => {
     serve({}, { propose });
     renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     await sendCode(ana);
     expect(await problem()).toMatch(/^Too many tries\. You can try again in 4\d\sseconds/);
     type('Email address', newAna);
@@ -239,7 +261,7 @@ describe('adding a recovery email', () => {
       },
     );
     renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     await sendCode(ana);
     expect(await region().findByLabelText('8-digit code')).toBe(document.activeElement);
     // Revue doesn't know when that code was sent, so the server decides whether another one may go out.
@@ -262,7 +284,7 @@ describe('adding a recovery email', () => {
         },
       );
       renderApp('/account');
-      await openRow('Not added');
+      await openRow(ADD);
       server.answers.read = lost;
       await sendCode(ana);
       await waitFor(async () => expect(await problem()).toContain('We couldn’t confirm the request.'));
@@ -279,7 +301,7 @@ describe('adding a recovery email', () => {
   it('says that nothing changed when the request never arrived', async () => {
     const server = serve({}, { propose: lost });
     renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     await sendCode(ana);
     expect(await problem()).toContain('We couldn’t reach Revue. Your account hasn’t changed.');
     expect(field('Email address').value).toBe(ana);
@@ -302,7 +324,7 @@ describe('adding a recovery email', () => {
       },
     );
     const { router } = renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     await sendCode(ana);
     fireEvent.click(screen.getByRole('link', { name: 'Help' }));
     await screen.findByRole('heading', { level: 1, name: /help/i });
@@ -315,7 +337,7 @@ describe('adding a recovery email', () => {
     let answer!: (response: Response) => void;
     const server = serve({}, { propose: () => new Promise((resolve) => (answer = resolve)) });
     renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     await sendCode(ana);
     expect(isUnavailable('Sending…')).toBe(true);
     fireEvent.keyDown(field('Email address'), { key: 'Escape' });
@@ -334,7 +356,7 @@ describe('entering the code', () => {
   it('opens on the code again after a phone reloaded the page', async () => {
     serve();
     const { router } = renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     await sendCode(ana);
     const { pathname, hash } = router.state.location;
     cleanup();
@@ -350,7 +372,7 @@ describe('entering the code', () => {
   it('adds no step for Back when the learner presses Account again', async () => {
     serve({ waiting: ana });
     const { router } = renderApp(['/library', '/account']);
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     type('8-digit code', '1234');
     for (let press = 0; press < 2; press += 1) {
       await act(async () => {
@@ -373,7 +395,7 @@ describe('entering the code', () => {
   it('keeps a wrong code on screen so the learner can correct it', async () => {
     const server = serve({ waiting: ana }, { confirm: refuse(400, '/problems/code-not-accepted') });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await enterCode('1234567');
     expect(await problem()).toBe('Enter all 8 digits.');
     expect(document.activeElement).toBe(field('8-digit code'));
@@ -389,19 +411,19 @@ describe('entering the code', () => {
   it('replaces the field with a new code when the old one ended', async () => {
     const server = serve({ waiting: ana }, { confirm: refuse(400, '/problems/code-ended') });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await enterCode();
     expect(await problem()).toBe('This code no longer works. Send a new one.');
-    expect(row().textContent).toBe('Recovery emailNot confirmed');
+    expect(rowWords()).toBe(NOT_CONFIRMED);
     expect(region().queryByLabelText('8-digit code')).toBeNull();
     expect(document.activeElement).toBe(button('Send code'));
 
     fireEvent.click(row());
-    await openRow('Not confirmed');
+    await openRow(NOT_CONFIRMED);
     delete server.answers.confirm;
     await press('Send code');
     expect(server.sent('resend')).toHaveLength(1);
-    expect(row().textContent).toBe('Recovery emailEnter code');
+    expect(rowWords()).toBe(ENTER_CODE);
     expect(document.activeElement).toBe(field('8-digit code'));
     expect(field('8-digit code').value).toBe('');
     expect(region().getByText(/^Send again/).textContent).toMatch(/^Send again in \d+s/);
@@ -422,7 +444,7 @@ describe('entering the code', () => {
     vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
     serve({ waiting: ana }, { confirm: refuse(400, '/problems/code-ended'), resend });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await enterCode();
     await press('Send code');
     await waitFor(async () => expect(await problem()).toMatch(message));
@@ -433,7 +455,7 @@ describe('entering the code', () => {
     const pause = limit('/problems/too-many-codes', 45);
     serve({ waiting: ana }, { confirm: refuse(400, '/problems/code-ended'), propose: pause });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await enterCode();
     await press('Edit email');
     await sendCode(ana);
@@ -447,7 +469,7 @@ describe('entering the code', () => {
     vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
     const server = serve({ waiting: ana }, { confirm: refuse(400, '/problems/code-ended'), resend: refusedForTheDay });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await enterCode();
     await press('Send code');
     expect(await problem()).toBe(DAY_LIMIT_TEXT);
@@ -463,7 +485,7 @@ describe('entering the code', () => {
     vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
     serve({ waiting: ana }, { propose: refusedForTheDay });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await press('Edit email');
     await sendCode(ana);
     expect(await region().findByLabelText('8-digit code')).toBeDefined();
@@ -475,7 +497,7 @@ describe('entering the code', () => {
     vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
     serve({ waiting: ana }, { confirm: refuse(400, '/problems/code-ended'), propose: refusedForTheDay });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await enterCode();
     await press('Edit email');
     await sendCode(ana);
@@ -487,11 +509,11 @@ describe('entering the code', () => {
   it('asks for a different address when another account uses this one', async () => {
     serve({ waiting: ana }, { confirm: refuse(409, '/problems/email-in-use') });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await enterCode();
     expect(await problem()).toBe('Another Revue account uses this email. Use a different one.');
     expect(document.activeElement).toBe(button('Edit email'));
-    expect(row().textContent).toBe('Recovery emailNot confirmed');
+    expect(rowWords()).toBe(NOT_CONFIRMED);
 
     await press('Edit email');
     expect(field('Email address').value).toBe(ana);
@@ -502,14 +524,14 @@ describe('entering the code', () => {
     await press('Edit email');
     await sendCode(newAna);
     expect(field('8-digit code')).toBeDefined();
-    expect(row().textContent).toBe('Recovery emailEnter code');
+    expect(rowWords()).toBe(ENTER_CODE);
     expect(region().getByText(newAna)).toBeDefined();
   });
 
   it('corrects a mistyped address and can go back to the code', async () => {
     const server = serve({ waiting: ana });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await press('Edit email');
     await press('Back');
     expect(document.activeElement).toBe(button('Edit email'));
@@ -523,7 +545,7 @@ describe('entering the code', () => {
   it('sends another code after the pause and clears the old one', async () => {
     const server = serve();
     renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     await sendCode(ana);
     expect(region().getByText(/^Send again/).textContent).toMatch(/^Send again in (60|59)s/);
     expect(region().queryByRole('button', { name: 'Send a new code' })).toBeNull();
@@ -543,7 +565,7 @@ describe('entering the code', () => {
     vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
     serve({ waiting: ana }, { resend: limit(limitType, seconds) });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await press('Send a new code');
     expect(await problem()).toBe('We can’t send another code until 8:00\u00a0AM tomorrow. The newest one still works.');
     expect(region().queryByText('No email? Check spam.')).toBeNull();
@@ -556,7 +578,7 @@ describe('entering the code', () => {
     vi.setSystemTime(new Date(2026, 11, 23, 14, 0));
     serve({ waiting: ana }, { resend: refusedForTheDay });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await press('Send a new code');
     expect(await problem()).toBe(DAY_LIMIT_TEXT);
     expect(isUnavailable('Send a new code')).toBe(false);
@@ -569,7 +591,7 @@ describe('entering the code', () => {
   it('counts down when the last code was sent less than a minute ago', async () => {
     serve({ waiting: ana }, { resend: limit('/problems/too-many-codes', 30) });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await press('Send a new code');
     expect(region().getByText(/^Send again/).textContent).toMatch(/^Send again in (30|29)s/);
     expect(region().queryByRole('alert')).toBeNull();
@@ -579,7 +601,7 @@ describe('entering the code', () => {
   it('says that email is off and keeps the newest code usable', async () => {
     serve({ waiting: ana }, { resend: refuse(503, '/problems/email-unavailable') });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await press('Send a new code');
     expect(await problem()).toBe('We can’t send emails right now. Try again later.');
     await enterCode();
@@ -597,16 +619,16 @@ describe('entering the code', () => {
       },
     );
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await enterCode();
     expect(await screen.findByText('Recovery email added')).toBeDefined();
-    expect(row().textContent).toBe(`Recovery email${ana}`);
+    expect(rowWords()).toBe(saved(ana));
   });
 
   it('keeps the code for another try when it never arrived', async () => {
     serve({ waiting: ana }, { confirm: lost });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await enterCode();
     expect(await problem()).toBe('We couldn’t check the code. Check your connection and try again.');
     expect(field('8-digit code').value).toBe('1234 5678');
@@ -616,7 +638,7 @@ describe('entering the code', () => {
   it('can’t tell whether a lost request sent a new code, so it asks to check', async () => {
     serve({ waiting: ana }, { resend: lost });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await press('Send a new code');
     expect(await problem()).toBe('We couldn’t confirm the request. Check your connection and try again.');
     expect(field('8-digit code')).toBeDefined();
@@ -625,7 +647,7 @@ describe('entering the code', () => {
   it('brings the field back when it can’t tell whether a new code replaced an ended one', async () => {
     serve({ waiting: ana }, { confirm: refuse(400, '/problems/code-ended'), resend: lost });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await enterCode();
     await press('Send code');
     expect(await problem()).toBe('We couldn’t confirm the request. Check your connection and try again.');
@@ -641,13 +663,13 @@ describe('entering the code', () => {
       };
       serve({ waiting: ana }, { [action]: ended });
       renderApp('/account');
-      await openRow('Enter code');
+      await openRow(ENTER_CODE);
       if (action === 'confirm') await enterCode();
       else await press('Send a new code');
       expect(await problem()).toBe('That email wasn’t confirmed. Enter it again.');
       expect(field('Email address').value).toBe('');
       expect(document.activeElement).toBe(field('Email address'));
-      expect(row().textContent).toBe('Recovery emailNot added');
+      expect(rowWords()).toBe(ADD);
     },
   );
 
@@ -658,7 +680,7 @@ describe('entering the code', () => {
     };
     serve({ waiting: ana }, { confirm: replaced });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     field('8-digit code').focus();
     await enterCode();
     expect(await region().findByText(newAna)).toBeDefined();
@@ -669,7 +691,7 @@ describe('entering the code', () => {
   it('keeps the focus on the row when another tab confirmed the address', async () => {
     const server = serve({ waiting: ana });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     field('8-digit code').focus();
     Object.assign(server.email, { verified: ana, waiting: null });
     await returnToPage();
@@ -680,7 +702,7 @@ describe('entering the code', () => {
   it('stays confirmed when an older read of the saved state arrives late', async () => {
     const server = serve({ waiting: ana });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     let arrive = () => {};
     server.answers.read = (email) => {
       const older = jsonResponse(200, email);
@@ -695,18 +717,18 @@ describe('entering the code', () => {
       arrive();
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    expect(row().textContent).toBe(`Recovery email${ana}`);
+    expect(rowWords()).toBe(saved(ana));
   });
 
   it('asks for the address again after a password change ended it', async () => {
     serve({ waiting: ana });
     renderApp('/account');
-    await waitFor(() => expect(row().textContent).toBe('Recovery emailEnter code'));
+    await waitFor(() => expect(rowWords()).toBe(ENTER_CODE));
     fireEvent.click(screen.getByRole('button', { name: 'Password' }));
     fireEvent.change(screen.getByLabelText('Current password'), { target: { value: password } });
     fireEvent.change(screen.getByLabelText('New password'), { target: { value: crypto.randomUUID() } });
     fireEvent.click(screen.getByRole('button', { name: 'Change' }));
-    await waitFor(() => expect(row().textContent).toBe('Recovery emailNot added'));
+    await waitFor(() => expect(rowWords()).toBe(ADD));
   });
 
   it('drops the address on Cancel', async () => {
@@ -716,7 +738,7 @@ describe('entering the code', () => {
     await press('Cancel');
     expect(server.sent('cancel')).toHaveLength(1);
     expect(isOpen()).toBe(false);
-    expect(row().textContent).toBe('Recovery emailNot added');
+    expect(rowWords()).toBe(ADD);
     expect(document.activeElement).toBe(row());
   });
 
@@ -727,11 +749,11 @@ describe('entering the code', () => {
   ])('closes on Escape from %s, keeps the address waiting and stays closed after a reload', async (_, control) => {
     const server = serve({ waiting: ana });
     const { router } = renderApp(['/help', '/account']);
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     expect(router.state.location.hash).toBe('#recovery-email');
     fireEvent.keyDown(control(), { key: 'Escape' });
     expect(isOpen()).toBe(false);
-    expect(row().textContent).toBe('Recovery emailEnter code');
+    expect(rowWords()).toBe(ENTER_CODE);
     expect(document.activeElement).toBe(row());
     expect(server.sent('cancel')).toHaveLength(0);
     expect(router.state.location.hash).toBe('');
@@ -744,7 +766,7 @@ describe('a confirmed recovery email', () => {
   it('changes to a new address and keeps the old one until then', async () => {
     const server = serve({ verified: ana });
     renderApp('/account');
-    await openRow(ana);
+    await openRow(saved(ana));
     await press('Change');
     expect(document.activeElement).toBe(field('New email address'));
     expect(region().getByText('Your current email stays until you confirm the new one.')).toBeDefined();
@@ -756,16 +778,16 @@ describe('a confirmed recovery email', () => {
     expect(region().getByText(ana).parentElement?.textContent).toBe(`${ana} stays until you confirm the new one.`);
     await enterCode();
     expect(await screen.findByText('Recovery email changed')).toBeDefined();
-    expect(row().textContent).toBe(`Recovery email${newAna}`);
+    expect(rowWords()).toBe(saved(newAna));
   });
 
   it('keeps the old address when the change is canceled', async () => {
     serve({ verified: ana, waiting: newAna });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(CHANGING);
     await press('Cancel');
     expect(await screen.findByText('Change canceled')).toBeDefined();
-    expect(row().textContent).toBe(`Recovery email${ana}`);
+    expect(rowWords()).toBe(saved(ana));
   });
 
   it.each([
@@ -782,7 +804,7 @@ describe('a confirmed recovery email', () => {
       },
     );
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(CHANGING);
     await press('Cancel');
     if (arrives) expect(await screen.findByText('Change canceled')).toBeDefined();
     else expect(await problem()).toContain('We couldn’t reach Revue. Your account hasn’t changed.');
@@ -792,7 +814,7 @@ describe('a confirmed recovery email', () => {
   it('is removed only with the password', async () => {
     const server = serve({ verified: ana }, { removal: refuse(400, '/problems/wrong-password') });
     renderApp('/account');
-    await openRow(ana);
+    await openRow(saved(ana));
     await press('Remove');
     expect(region().getByRole('form', { name: 'Remove recovery email?' })).toBeDefined();
     expect(document.activeElement).toBe(button('Keep'));
@@ -806,18 +828,18 @@ describe('a confirmed recovery email', () => {
     await press('Remove');
     expect(server.sent('removal').at(-1)).toEqual({ password });
     expect(await screen.findByText('Recovery email removed')).toBeDefined();
-    expect(row().textContent).toBe('Recovery emailNot added');
+    expect(rowWords()).toBe(REMOVED);
     expect(document.activeElement).toBe(row());
   });
 
   it('stays when the learner keeps it', async () => {
     serve({ verified: ana });
     renderApp('/account');
-    await openRow(ana);
+    await openRow(saved(ana));
     await press('Remove');
     await press('Keep');
     expect(isOpen()).toBe(false);
-    expect(row().textContent).toBe(`Recovery email${ana}`);
+    expect(rowWords()).toBe(saved(ana));
   });
 
   it.each([
@@ -834,7 +856,7 @@ describe('a confirmed recovery email', () => {
       },
     );
     renderApp('/account');
-    await openRow(ana);
+    await openRow(saved(ana));
     await press('Remove');
     type('Revue password', password);
     await press('Remove');
@@ -845,7 +867,7 @@ describe('a confirmed recovery email', () => {
   it('counts down after too many wrong passwords', async () => {
     serve({ verified: ana }, { removal: limit(undefined, 45) });
     renderApp('/account');
-    await openRow(ana);
+    await openRow(saved(ana));
     await press('Remove');
     type('Revue password', password);
     await press('Remove');
@@ -868,7 +890,7 @@ describe('the recovery email row', () => {
   it('offers only removal when email is off, and stays afterwards', async () => {
     serve({ available: false, verified: ana, waiting: newAna });
     renderApp('/account');
-    await openRow(ana);
+    await openRow(saved(ana));
     expect(region().getByText('We can’t send emails right now, so you can only remove it.')).toBeDefined();
     expect(region().queryByRole('button', { name: 'Change' })).toBeNull();
     await press('Remove');
@@ -881,7 +903,7 @@ describe('the recovery email row', () => {
   it('keeps the code on screen when email goes off before the learner comes back to the page', async () => {
     const server = serve({ waiting: ana });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     server.email.available = false;
     type('8-digit code', '1234');
     await returnToPage();
@@ -891,7 +913,7 @@ describe('the recovery email row', () => {
   it('says that email went off while the form was open', async () => {
     serve({}, { propose: refuse(503, '/problems/email-unavailable') });
     renderApp('/account');
-    await openRow('Not added');
+    await openRow(ADD);
     await sendCode(ana);
     expect(await problem()).toBe('We can’t send emails right now. Try again later.');
     expect(field('Email address').value).toBe(ana);
@@ -900,24 +922,61 @@ describe('the recovery email row', () => {
   it('can load again after a failure', async () => {
     const server = serve({ verified: ana }, { read: refuse(500) });
     renderApp('/account');
-    await openRow('Couldn’t load');
-    button('Try loading the email again').focus();
+    await waitFor(() => expect(rowWords()).toBe(FAILED));
     delete server.answers.read;
-    await press('Try loading the email again');
-    await waitFor(() => expect(row().textContent).toBe(`Recovery email${ana}`));
+    row().focus();
+    await openRow(FAILED);
+    await waitFor(() => expect(rowWords()).toBe(saved(ana)));
+    expect(isOpen()).toBe(false);
     expect(document.activeElement).toBe(row());
-    expect(button('Change')).toBeDefined();
   });
 
   it('stays when the learner loads it again and email turns out to be off', async () => {
     const server = serve({ available: false }, { read: refuse(500) });
     renderApp('/account');
-    await openRow('Couldn’t load');
-    button('Try loading the email again').focus();
+    await waitFor(() => expect(rowWords()).toBe(FAILED));
     delete server.answers.read;
-    await press('Try loading the email again');
-    await waitFor(() => expect(row().textContent).toBe('Recovery emailNot added'));
+    row().focus();
+    await openRow(FAILED);
+    await waitFor(() => expect(rowWords()).toBe(REMOVED));
     expect(document.activeElement).toBe(row());
+  });
+
+  it('asks for an email again when a load that failed on an earlier visit now works', async () => {
+    const server = serve({}, { read: refuse(500) });
+    const { router } = renderApp('/account');
+    await waitFor(() => expect(rowWords()).toBe(FAILED));
+    delete server.answers.read;
+    await act(() => router.navigate('/library'));
+    await act(() => router.navigate('/account'));
+    await waitFor(() => expect(rowWords()).toBe(ADD));
+  });
+
+  it('stays hidden while email is off, even when a later refresh fails', async () => {
+    const server = serve({ available: false });
+    const { router } = renderApp('/account');
+    await screen.findByRole('radio', { name: '10 per day' });
+    server.answers.read = refuse(500);
+    await act(() => router.navigate('/library'));
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10 * 60_000);
+    const reads = () => vi.mocked(fetch).mock.calls.filter(([path]) => path === EMAIL).length;
+    const before = reads();
+    await act(() => router.navigate('/account'));
+    await screen.findByRole('radio', { name: '10 per day' });
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    await act(async () => {});
+    expect(screen.queryByText(/recovery email/i, { selector: 'h3 span' })).toBeNull();
+  });
+
+  it('keeps its place under Signing in when a slow answer says that no email was added', async () => {
+    let answer = () => {};
+    serve({}, { read: (email) => new Promise((resolve) => (answer = () => resolve(jsonResponse(200, email)))) });
+    renderApp('/account');
+    await waitFor(() => expect(rowWords()).toBe('Recovery email: Loading…'));
+    const place = row();
+    await act(async () => answer());
+    await waitFor(() => expect(rowWords()).toBe(REMOVED));
+    expect(row()).toBe(place);
   });
 
   it.each([
@@ -956,7 +1015,7 @@ describe('the recovery email row', () => {
   it('says that the email hasn’t changed when another tab changed the sign-in', async () => {
     serve({ waiting: ana }, { confirm: () => jsonResponse(403) });
     renderApp('/account');
-    await openRow('Enter code');
+    await openRow(ENTER_CODE);
     await enterCode();
     expect(await problem()).toBe(
       'Your sign-in changed in another tab, so your recovery email hasn’t changed. Try again.',

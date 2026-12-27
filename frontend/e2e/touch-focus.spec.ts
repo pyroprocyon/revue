@@ -154,26 +154,27 @@ test('reviewer search uses a frosted edge and keeps a stronger ring in high cont
   await expect(subject).toBeFocused();
 });
 
+test('the Account title stays pinned after a tap on a choice, and leaves room for the keyboard in a form', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/me/study-settings', (route) => route.fulfill({ json: { dailyNewCardLimit: 10 } }));
+  await page.goto('/account');
+  const header = page.locator('.workspace-page-header');
+  const choice = page.getByRole('radio', { name: '20 per day' });
+  await choice.locator('..').tap();
+  await expect(choice).toBeFocused();
+  await expect(header).toHaveCSS('position', 'sticky');
+
+  await page.getByRole('button', { name: 'Password' }).tap();
+  await page.getByLabel('Current password', { exact: true }).tap();
+  await expect(header).toHaveCSS('position', 'static');
+});
+
 test('daily limit choices show a ring for keyboard selection and use the selected style on touch', async ({ page }) => {
   await page.route('**/api/v1/me/study-settings', (route) => route.fulfill({ json: { dailyNewCardLimit: 10 } }));
   await page.goto('/account');
-  await page.getByRole('button', { name: 'Daily new cards' }).tap();
-  const choices = page.getByRole('group', { name: 'Daily new cards' });
   const limit = page.getByRole('radio', { name: '20 per day' });
   const label = limit.locator('..');
-  await expect(choices).toBeVisible();
-  const corner = await choices.evaluate((element) => {
-    const frame = element.getBoundingClientRect();
-    const option = element.querySelector('label')!.getBoundingClientRect();
-    return {
-      inlineInset: option.left - frame.left,
-      blockInset: option.top - frame.top,
-      frameRadius: Math.min(frame.height / 2, Number.parseFloat(getComputedStyle(element).borderTopLeftRadius)),
-      optionRadius: option.height / 2,
-    };
-  });
-  expect(corner.inlineInset).toBeCloseTo(corner.blockInset);
-  expect(corner.frameRadius).toBeCloseTo(corner.optionRadius + corner.blockInset);
   await label.tap();
   await expect(limit).toBeChecked();
   await expect(label).toHaveCSS('outline-style', 'none');

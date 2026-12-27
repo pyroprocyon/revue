@@ -90,10 +90,10 @@ describe('changing the password in Account', () => {
     const server = serve(changed);
     renderApp('/account');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Appearance' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Install Revue' }));
     await openForm();
     expect(isOpen()).toBe(true);
-    expect(screen.getByRole('button', { name: 'Appearance' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Install Revue' }).getAttribute('aria-expanded')).toBe('false');
     expect(screen.getByText('This signs out your other devices.')).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: /^Delete account/ }));
@@ -141,7 +141,7 @@ describe('changing the password in Account', () => {
     expect(await screen.findByText('Password changed')).toBeDefined();
     expect(screen.getByText('Your other devices are signed out.')).toBeDefined();
     expect(isOpen()).toBe(false);
-    expect(row().textContent).toBe('PasswordChanged just now');
+    expect(row().textContent).toBe('PasswordChanged just nowChange');
     expect(document.activeElement).toBe(row());
     expect(sessionRevision()).not.toBe(revision);
   });
@@ -152,10 +152,8 @@ describe('changing the password in Account', () => {
     await openForm();
     await change();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Daily new cards' }));
-    fireEvent.click(await screen.findByRole('radio', { name: '20 per day' }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('radio', { name: '20 per day' }));
     });
     const tokens = [...server.writes(CHANGE), ...server.writes(SETTINGS)].map(([, init]) =>
       new Headers(init?.headers).get('X-XSRF-TOKEN'),
@@ -454,7 +452,7 @@ describe('changing the password in Account', () => {
     fireEvent.keyDown(field('New password'), { key: 'Escape' });
     fireEvent.submit(field('New password').form!);
     fireEvent.click(row());
-    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Install Revue' }));
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(isOpen()).toBe(true);
     expect(field('New password').readOnly).toBe(true);
@@ -483,7 +481,7 @@ describe('changing the password in Account', () => {
     await act(async () => answer(await changed()));
     expect(await screen.findByText('Password changed')).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Welcome back' })).toBeNull();
-    expect(row().textContent).toBe('PasswordChanged just now');
+    expect(row().textContent).toBe('PasswordChanged just nowChange');
     expect(document.activeElement).toBe(row());
   });
 });

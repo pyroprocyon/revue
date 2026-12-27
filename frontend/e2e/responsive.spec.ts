@@ -1893,8 +1893,8 @@ test('compact account controls remain reachable at supported widths', async ({ p
   await expect(page.getByRole('heading', { name: 'Your account', exact: true })).toBeVisible();
   const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
   const prompt = page.getByRole('region', { name: 'Sign out of Revue?' });
-  const daily = page.getByRole('button', { name: 'Daily new cards' });
-  await daily.click();
+  const daily = page.getByRole('radio', { name: '20 per day' }).locator('..');
+  const looks = page.getByRole('group', { name: 'Appearance' });
   const library = page.getByRole('link', { name: 'Library', exact: true });
   const help = page.getByRole('link', { name: 'Help', exact: true });
   const brand = page.getByRole('link', { name: 'Revue', exact: true });
@@ -1929,27 +1929,24 @@ test('compact account controls remain reachable at supported widths', async ({ p
     }
     expect((await signOut.boundingBox())!.width).toBeLessThan(width * 0.65);
     if (textSize === '100%') {
-      const [signOutTextEnd, choicesEnd] = await Promise.all([
-        signOut.evaluate(
-          (button) => button.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(button).paddingRight),
-        ),
-        page
-          .getByRole('group', { name: 'Daily new cards' })
-          .evaluate((choices) => choices.getBoundingClientRect().right),
-      ]);
-      expect(signOutTextEnd).toBeCloseTo(choicesEnd, 0);
-
       const choices = (await page.getByRole('group', { name: 'Daily new cards' }).boundingBox())!;
+      const pictures = (await looks.boundingBox())!;
+      expect(pictures.x).toBeCloseTo(choices.x, 0);
+      expect(pictures.width).toBeCloseTo(choices.width, 0);
+      const besideTitle =
+        choices.x > (await page.getByText('For all your decks and reviewers.').boundingBox())!.x + 100;
+      expect(besideTitle, `choices beside their title at ${width}px`).toBe(width >= 640);
       await signOut.click();
       const [stay, leave] = await Promise.all(
         ['Stay signed in', 'Sign out'].map((name) => prompt.getByRole('button', { name }).boundingBox()),
       );
-      expect(stay!.x).toBeCloseTo(choices.x, 0);
-      expect(leave!.x + leave!.width).toBeCloseTo(choices.x + choices.width, 0);
+      if (besideTitle) {
+        expect(stay!.x).toBeCloseTo(choices.x, 0);
+        expect(leave!.x + leave!.width).toBeCloseTo(choices.x + choices.width, 0);
+      }
       expect(stay!.width).toBeCloseTo(leave!.width, 0);
       expect(stay!.y).toBeCloseTo(leave!.y, 0);
       await page.keyboard.press('Escape');
-      await daily.click();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
@@ -2327,7 +2324,6 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
         await signOut.scrollIntoViewIfNeeded();
         await expect(signOut).toBeInViewport({ ratio: 1 });
         if (width >= 768 && textSize === '100%') {
-          await page.getByRole('button', { name: 'Daily new cards' }).click();
           const hint = page.getByText('For all your decks and reviewers.');
           const choices = page.getByRole('group', { name: 'Daily new cards' });
           await expect(choices).toBeVisible();

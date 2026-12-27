@@ -1,8 +1,10 @@
 import { SegmentedChoice, segmentedControl, segmentedOption } from '../../../shared/ui/SegmentedChoice';
 import { Download, Share } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useCallback, useContext, useId, useRef, useState } from 'react';
+import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
+import { AccountGroup } from './AccountGroup';
 import { installRevue, useInstallOffer } from './homeScreenInstall';
 import { SettingDisclosure } from './SettingDisclosure';
 
@@ -54,20 +56,59 @@ function PhoneInstructions({ phone }: Readonly<{ phone: Phone }>) {
   );
 }
 
-type InstallRevueProps = { open: boolean; unavailable: boolean; onOpenChange: (open: boolean) => void };
+function installAction(browserCanInstall: boolean, open: boolean) {
+  if (browserCanInstall) return 'Install';
+  return open ? 'Close' : 'See how';
+}
 
-export function InstallRevue({ open, unavailable, onOpenChange }: Readonly<InstallRevueProps>) {
+/** The page keeps this, because a new width moves the row to another part of the page and builds it again. */
+export function useInstallSetup() {
+  const [error, setError] = useState(false);
+  const [selectedPhone, setSelectedPhone] = useState<Phone>();
+  const removed = useRef<{ heldFocus: boolean; controls: HTMLElement[] }>(null);
+  const requestFocus = useContext(FocusRequestContext);
+
+  const rowButton = useCallback(
+    (button: HTMLButtonElement) => {
+      const { heldFocus = false, controls = [] } = removed.current ?? {};
+      removed.current = null;
+      if (heldFocus && document.activeElement === document.body) requestFocus(button);
+      // A paused page holds no focus, but it may be waiting to give it back to a control that is gone now.
+      else controls.forEach((control) => requestFocus(button, control));
+      return () => {
+        const row = button.closest('section');
+        removed.current = {
+          heldFocus: row?.contains(document.activeElement) ?? false,
+          controls: [...(row?.querySelectorAll('button') ?? [])],
+        };
+      };
+    },
+    [requestFocus],
+  );
+  return { error, setError, selectedPhone, setSelectedPhone, rowButton };
+}
+
+type InstallRevueProps = {
+  setup: ReturnType<typeof useInstallSetup>;
+  /** The page's preferences card already holds the row. Otherwise the row brings its own card. */
+  inCard: boolean;
+  open: boolean;
+  unavailable: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+export function InstallRevue({ setup, inCard, open, unavailable, onOpenChange }: Readonly<InstallRevueProps>) {
   const labelId = useId();
   const offer = useInstallOffer();
-  const [error, setError] = useState(false);
+  const { error, setError, selectedPhone, setSelectedPhone, rowButton } = setup;
   const detectedPhone = phoneFromAgent(navigator.userAgent);
-  const [selectedPhone, setSelectedPhone] = useState<Phone>();
   const phone = detectedPhone ?? selectedPhone;
   const standalone =
     window.matchMedia?.('(display-mode: standalone)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone;
   const phoneChoice = useRef<HTMLFieldSetElement>(null);
   useActionFrame(phoneChoice, open && !offer && !detectedPhone);
+
   if (offer === 'installed' || standalone) return null;
 
   async function openSetup() {
@@ -85,15 +126,18 @@ export function InstallRevue({ open, unavailable, onOpenChange }: Readonly<Insta
     }
   }
 
-  return (
+  const visibility = !offer && !error ? 'lg:pointer-fine:hidden' : '';
+  const row = (
     <SettingDisclosure
       icon={Download}
       label="Install Revue"
       labelId={labelId}
+      buttonRef={rowButton}
       open={offer ? undefined : open}
       unavailable={unavailable || offer === 'prompting'}
       onPress={() => void openSetup()}
-      className={!offer && !error ? 'lg:pointer-fine:hidden' : ''}
+      className={inCard ? visibility : ''}
+      action={installAction(offer !== null, open)}
     >
       <div className="space-y-3 text-label">
         {error && (
@@ -125,5 +169,11 @@ export function InstallRevue({ open, unavailable, onOpenChange }: Readonly<Insta
         {phone && <PhoneInstructions phone={phone} />}
       </div>
     </SettingDisclosure>
+  );
+  if (inCard) return row;
+  return (
+    <AccountGroup title="On your phone" className={visibility}>
+      {row}
+    </AccountGroup>
   );
 }
