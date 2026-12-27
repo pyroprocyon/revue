@@ -232,7 +232,7 @@ describe('Five-card trial', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Watawat at Lupang Hinirang' })).toBeDefined();
   });
 
-  it('ends with when each card would come back, says nothing was saved, and never calls the server again', async () => {
+  it('ends with when each card would come back, says nothing was saved, and sends only the two step counts', async () => {
     const fetchMock = await openTrial();
     const initialRequests = fetchMock.mock.calls.length;
 
@@ -267,7 +267,11 @@ describe('Five-card trial', () => {
       '/sets/watawat-at-lupang-hinirang',
     );
     expect(trialLinkNames()).toEqual(['View topic details', 'Browse reviewers']);
-    expect(fetchMock).toHaveBeenCalledTimes(initialRequests);
+    const laterRequests = fetchMock.mock.calls.slice(initialRequests) as unknown as [string, RequestInit][];
+    expect(laterRequests.map(([path, { body }]) => `${path} ${String(body as URLSearchParams)}`)).toEqual([
+      '/api/v1/step-counts step=trial_start&reviewer=watawat-at-lupang-hinirang&from=',
+      '/api/v1/step-counts step=trial_finish&reviewer=watawat-at-lupang-hinirang&from=',
+    ]);
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/public-sets/watawat-at-lupang-hinirang/demo-cards',
       expect.anything(),

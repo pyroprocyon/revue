@@ -10,6 +10,7 @@ import { watchKeyboardDismissal } from './app/keyboardDismissal';
 import { watchTouchFocus } from './app/touchFocus';
 import { watchPagePreloadErrors } from './shared/navigation/pageLoads';
 import { watchForAppUpdates } from './shared/navigation/appUpdate';
+import { noteLandingPage } from './shared/funnel/stepCounts';
 import { createQueryClient } from './shared/cache/queryClient';
 import './index.css';
 
@@ -24,6 +25,7 @@ watchTouchFocus();
 watchKeyboardDismissal();
 watchPagePreloadErrors();
 preloadWorkspacePage(window.location);
+noteLandingPage(window.location);
 const queryClient = createQueryClient();
 const history = createBrowserHistory();
 watchForAppUpdates(history);

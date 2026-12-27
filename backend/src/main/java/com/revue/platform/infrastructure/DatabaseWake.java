@@ -2,8 +2,7 @@ package com.revue.platform.infrastructure;
 
 import static org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.pathPattern;
 
-import com.zaxxer.hikari.HikariDataSource;
-import com.zaxxer.hikari.HikariPoolMXBean;
+import com.revue.shared.infrastructure.DatabaseConnections;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -61,7 +60,7 @@ class DatabaseWake extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
         throws ServletException, IOException {
-        if (poolHoldsNoConnection() && opening.compareAndSet(false, true)) {
+        if (!DatabaseConnections.anyOpen(dataSource) && opening.compareAndSet(false, true)) {
             Thread.ofVirtual().name("database-wake").start(this::openConnection);
         }
         chain.doFilter(request, response);
@@ -73,15 +72,6 @@ class DatabaseWake extends OncePerRequestFilter {
             && accepted != null
             && accepted.contains(MediaType.TEXT_HTML_VALUE)
             && !sessionCookies.readCookieValues(request).isEmpty();
-    }
-
-    private boolean poolHoldsNoConnection() {
-        try {
-            HikariPoolMXBean pool = dataSource.unwrap(HikariDataSource.class).getHikariPoolMXBean();
-            return pool == null || pool.getTotalConnections() == 0;
-        } catch (SQLException _) {
-            return false;
-        }
     }
 
     private void openConnection() {

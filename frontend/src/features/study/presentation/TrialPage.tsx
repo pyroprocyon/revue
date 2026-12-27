@@ -23,6 +23,8 @@ import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 import { PageLayout } from '../../../shared/ui/PageLayout';
 import { ButtonRow } from '../../../shared/ui/LayoutParts';
 import { StudyLayout } from '../../../shared/ui/StudyLayout';
+import { countTrialFinish, countTrialStart } from '../../../shared/funnel/stepCounts';
+import { useReviewerShown } from '../../../shared/funnel/useReviewerShown';
 import { usePublicSession } from '../../../shared/navigation/publicSession';
 import { routeState } from '../../../shared/navigation/routeState';
 import { SETS_PATH, setPath } from '../../../shared/navigation/paths';
@@ -115,6 +117,7 @@ function Trial({
     content: initialContent,
     session: startTrial(initialContent.cards.length),
   }));
+  useReviewerShown(setKey);
   const { content, session } = trial;
   const { ratings } = session;
   const cardCount = content.cards.length;
@@ -133,6 +136,8 @@ function Trial({
   const card = content.cards[cardIndex];
 
   function rate(rating: Rating) {
+    if (cardIndex === 0) countTrialStart(setKey);
+    if (cardIndex === cardCount - 1) countTrialFinish(setKey);
     setTrial((current) => ({ ...current, session: rateTrial(current.session, rating) }));
   }
 

@@ -77,6 +77,12 @@ class ProductionProfileTests {
     }
 
     @Test
+    void countsAloneWakeTheDatabaseAtMostEverySixHours() {
+        assertThat(environment.getRequiredProperty("revue.funnel.longest-wait", Duration.class))
+            .isEqualTo(Duration.ofHours(6));
+    }
+
+    @Test
     void requestsForwardedFromHttpsCountAsHttps() throws Exception {
         var cookies = AccountFixtures.signedIn(mvc);
         mvc.perform(get(RequestSchemeEndpoint.PATH).cookie(cookies).header("X-Forwarded-Proto", "https"))
