@@ -675,12 +675,8 @@ async function expectAcesTextInsideItsCards(page: Page, context: string) {
       const text = document.createRange();
       text.selectNodeContents(words.currentNode);
       const { width, left, right, bottom } = text.getBoundingClientRect();
-      const topic = innerWidth < 640 && words.currentNode.parentElement!.closest('li');
-      const card = (
-        topic ||
-        words.currentNode.parentElement!.closest('.landing-steps li, .landing-goal') ||
-        aces
-      ).getBoundingClientRect();
+      const cardAroundText = innerWidth < 640 ? 'li' : '.landing-steps li, .landing-goal';
+      const card = (words.currentNode.parentElement!.closest(cardAroundText) ?? aces).getBoundingClientRect();
       const tilt = 2;
       if (width > 0 && (left < card.left - tilt || right > card.right + tilt || bottom > card.bottom + tilt))
         spilled.push(words.currentNode.textContent!);
@@ -703,19 +699,25 @@ test('the phone landing page fits its middle card and offers a keyboard-accessib
     [320, 568],
     [375, 553],
     [390, 620],
+    [320, 640],
     [360, 640],
+    [320, 660],
     [430, 640],
     [375, 667],
     [390, 700],
     [390, 720],
     [390, 763],
     [430, 768],
+    [440, 776],
+    [430, 852],
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
     await expect(page.getByRole('link', { name: 'Start studying' })).toBeInViewport({ ratio: 1 });
     await expect(howItWorksCard(page)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText('Psychology midterm')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText('40 of 60 are Aces')).toBeInViewport({ ratio: 1 });
     await expect(page.getByText('Ace: a card likely to stick for a month or more.')).toBeInViewport({ ratio: 1 });
     await expectAcesTextInsideItsCards(page, `${width} x ${height}`);
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
@@ -764,6 +766,26 @@ test('the phone landing page fits its middle card and offers a keyboard-accessib
 
   await howItWorksCard(page).click();
   await expect(page.getByRole('heading', { level: 1, name: 'How rare can you go?' })).toBeVisible();
+});
+
+test('the phone landing page also fits with the wider edges of an Android phone', async ({ page }) => {
+  for (const [width, height] of [
+    [360, 700],
+    [393, 700],
+    [412, 700],
+    [412, 744],
+    [393, 800],
+    [412, 800],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.evaluate(async () => {
+      document.documentElement.setAttribute('data-android-phone', '');
+      await document.fonts.ready;
+    });
+    await expect(page.getByText('Ace: a card likely to stick for a month or more.')).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollHeight), `${width} x ${height}`).toBe(height);
+  }
 });
 
 test('sample cards scroll to the middle, turn, and keep the keyboard on the side that shows', async ({

@@ -3,7 +3,6 @@
   --plate-light: #ffffff80;
   --plate-shade: #00000030;
   --plate-border: 0px;
-  --plate-heart-strength: .11;
 }
 [data-plate='gold'] {
   --plate-ink: #2b1a04;
@@ -15,7 +14,6 @@
 [data-plate='diamond'] {
   --plate-ink: #121a45;
   --plate-line: #fff;
-  --plate-heart-strength: .13;
   --plate-face:
     linear-gradient(118deg, transparent 24%, #ffffffd9 38%, transparent 52%),
     linear-gradient(135deg, #d5f6ff, #a4d8ff 24%, #c9b8ff 48%, #ffc6ea 68%, #b8f0ff 88%);

@@ -1,11 +1,10 @@
 import './landing-plates.css';
-import { Brain, CalendarCheck, type LucideIcon } from 'lucide-react';
-import { useId, type CSSProperties } from 'react';
-import { HEART_BACK_CARD, HEART_FRONT_CARD, HEART_VIEW_BOX } from '../../shared/ui/heartShape';
+import { Brain, Calendar, CalendarCheck, Drama, MoonStar, Zap, type LucideIcon } from 'lucide-react';
+import { useId, type ComponentType, type CSSProperties } from 'react';
 
 type Plate = 'gold' | 'diamond' | 'rainbow';
 type StudyStep = { title: string; description: string; icon: LucideIcon; plate: Plate };
-type SampleTopic = { name: string; aces: number; cards: number; plate: Plate };
+type SampleTopic = { name: string; aces: number; cards: number; plate: Plate; picture: ComponentType };
 
 const STUDY_STEPS: StudyStep[] = [
   { title: 'Answer from memory.', description: 'Then flip the card to check.', icon: Brain, plate: 'gold' },
@@ -19,9 +18,9 @@ const STUDY_STEPS: StudyStep[] = [
 
 const SAMPLE_EXAM = 'Psychology midterm';
 const SAMPLE_TOPICS: SampleTopic[] = [
-  { name: 'Emotions', aces: 16, cards: 32, plate: 'gold' },
-  { name: 'Stress', aces: 14, cards: 18, plate: 'diamond' },
-  { name: 'Sleep', aces: 10, cards: 10, plate: 'rainbow' },
+  { name: 'Emotions', aces: 16, cards: 32, plate: 'gold', picture: MasksPicture },
+  { name: 'Stress', aces: 14, cards: 18, plate: 'diamond', picture: LightningPicture },
+  { name: 'Sleep', aces: 10, cards: 10, plate: 'rainbow', picture: SpectrumMoonPicture },
 ];
 const SAMPLE_ACES = SAMPLE_TOPICS.reduce((total, { aces }) => total + aces, 0);
 const SAMPLE_CARDS = SAMPLE_TOPICS.reduce((total, { cards }) => total + cards, 0);
@@ -47,7 +46,10 @@ export function LandingAces() {
           <div className="landing-goal-heading">
             <h2>Walk into class holding Aces.</h2>
             <p>
-              <span>{SAMPLE_EXAM}</span>{' '}
+              <span>
+                <Calendar aria-hidden="true" />
+                {SAMPLE_EXAM}
+              </span>{' '}
               <span>
                 {SAMPLE_ACES} of {SAMPLE_CARDS} are Aces
               </span>
@@ -68,18 +70,12 @@ export function LandingAces() {
   );
 }
 
-function Topic({ topic: { name, aces, cards, plate } }: Readonly<{ topic: SampleTopic }>) {
-  const full = aces === cards;
+function Topic({ topic: { name, aces, cards, plate, picture: Picture } }: Readonly<{ topic: SampleTopic }>) {
   const share: CSSProperties & { '--topic-share': string } = { '--topic-share': `${(100 * aces) / cards}%` };
   return (
     <li data-plate={plate}>
-      {!full && <PlateHeart />}
+      <Picture />
       <b>{name}</b>
-      {full && (
-        <span className="landing-topic-seal">
-          <SpectrumLineHeart />
-        </span>
-      )}
       <p>
         <strong>{aces}</strong> of {cards}
       </p>
@@ -88,35 +84,26 @@ function Topic({ topic: { name, aces, cards, plate } }: Readonly<{ topic: Sample
   );
 }
 
-function PlateHeart() {
-  return (
-    <svg aria-hidden="true" viewBox={HEART_VIEW_BOX} className="landing-plate-heart" fill="currentColor">
-      <path {...HEART_BACK_CARD} opacity=".72" />
-      <path {...HEART_FRONT_CARD} />
-    </svg>
-  );
+function MasksPicture() {
+  return <Drama aria-hidden="true" className="landing-topic-picture" />;
 }
 
-function SpectrumLineHeart() {
+function LightningPicture() {
+  return <Zap aria-hidden="true" className="landing-topic-picture" fill="currentColor" fillOpacity={0.3} />;
+}
+
+function SpectrumMoonPicture() {
   const id = useId();
-  const line = { stroke: `url(#${id}-line)`, strokeWidth: 1.1, fill: `url(#${id}-line)`, fillOpacity: 0.3 };
+  const spectrum = `url(#${id})`;
   return (
-    <svg aria-hidden="true" viewBox="3.6 6 28.8 23.8">
-      <linearGradient id={`${id}-line`} gradientUnits="userSpaceOnUse" x1="5" y1="8" x2="30" y2="28">
+    <MoonStar aria-hidden="true" className="landing-topic-picture" stroke={spectrum} fill={spectrum} fillOpacity={0.28}>
+      <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="3" y1="3" x2="22" y2="21">
         <stop stopColor="var(--spectrum-cyan)" />
         <stop offset=".3" stopColor="var(--spectrum-violet)" />
         <stop offset=".55" stopColor="var(--spectrum-pink)" />
         <stop offset=".78" stopColor="var(--spectrum-amber)" />
         <stop offset="1" stopColor="var(--spectrum-green)" />
       </linearGradient>
-      <mask id={`${id}-behind`} maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="40">
-        <rect width="40" height="40" fill="var(--plate-ink)" />
-        <path {...HEART_FRONT_CARD} />
-      </mask>
-      <g mask={`url(#${id}-behind)`}>
-        <path {...HEART_BACK_CARD} {...line} />
-      </g>
-      <path {...HEART_FRONT_CARD} {...line} />
-    </svg>
+    </MoonStar>
   );
 }
