@@ -83,7 +83,7 @@ function timesText(times: number) {
   return times === 2 ? 'twice' : `${countText(times)}${NO_BREAK_SPACE}times`;
 }
 
-export function dayNoun(days: number) {
+function dayNoun(days: number) {
   return days === 1 ? 'day' : 'days';
 }
 
@@ -99,9 +99,9 @@ function caughtOnText(date: string, aces: Pick<Aces, 'today'>) {
   return `On ${reachedOnText(date, aces)}`.replaceAll(/ (?!\d{4})/g, NO_BREAK_SPACE);
 }
 
-/** "It fooled you 3 times. On Dec 9, after 41 days, it couldn’t." */
+/** "Jinx got you 3 times. On Dec 9, after 41 days, he couldn’t." */
 export function jokerStoryText({ timesMissed, caughtOn, daysBetweenReviews }: Joker, aces: Pick<Aces, 'today'>) {
-  return `It fooled you ${timesText(timesMissed)}. ${caughtOnText(caughtOn, aces)}, after ${daysText(daysBetweenReviews)}, it couldn’t.`;
+  return `Jinx got you ${timesText(timesMissed)}. ${caughtOnText(caughtOn, aces)}, after ${daysText(daysBetweenReviews)}, he couldn’t.`;
 }
 
 /** "Still by heart after 64 days." */

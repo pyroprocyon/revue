@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react';
 
-/** Shared drawing parts of the Joker, the Queen, the King and Scout, on a 200 by 200 canvas. Their colors are CSS variables. */
+/** Shared drawing parts of the characters, on a 200 by 200 canvas. Their colors are CSS variables. */
 const CHARACTER_OUTLINE = 7;
 const INNER_LINE = 4.4;
 const LARGER_THAN_THE_CANVAS = 'M-200-200H400V400H-200Z';

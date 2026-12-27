@@ -162,16 +162,18 @@ describe('Your wins', () => {
     const records = within(screen.getByRole('region', { name: 'Your records' }));
     expect(records.getByRole('heading', { name: 'One of 214 Jokers caught' })).toBeDefined();
     expect(records.getByText('What does a foreign key do?')).toBeDefined();
-    expect(records.getByText('It fooled you 3 times. On Dec 9, after 41 days, it couldn’t.')).toBeDefined();
-    expect(records.getByRole('heading', { name: 'Your longest memory' })).toBeDefined();
+    expect(records.getByText('Jinx got you 3 times. On Dec 9, after 41 days, he couldn’t.')).toBeDefined();
+    expect(records.getByRole('heading', { name: 'Remi kept this one longest' })).toBeDefined();
     expect(records.getByText('What does a primary key do?')).toBeDefined();
     expect(records.getByText('Still by heart after 64 days.')).toBeDefined();
+    expect(records.getByText('Elephants can go 12 years. Beat that!')).toBeDefined();
+    expect(document.querySelectorAll('.ace-record-card > .ace-character')).toHaveLength(2);
   });
 
   it.each([
-    [1, '2026-12-23', 1, 'It fooled you once. Today, after 1 day, it couldn’t.'],
-    [2, '2026-12-22', 4, 'It fooled you twice. Yesterday, after 4 days, it couldn’t.'],
-    [12, '2025-12-22', 1000, 'It fooled you 12 times. On Dec 22, 2025, after 1,000 days, it couldn’t.'],
+    [1, '2026-12-23', 1, 'Jinx got you once. Today, after 1 day, he couldn’t.'],
+    [2, '2026-12-22', 4, 'Jinx got you twice. Yesterday, after 4 days, he couldn’t.'],
+    [12, '2025-12-22', 1000, 'Jinx got you 12 times. On Dec 22, 2025, after 1,000 days, he couldn’t.'],
   ])('tells the story of a Joker missed %i times', async (timesMissed, caughtOn, daysBetweenReviews, story) => {
     const bestJoker = { question: 'What is a use case?', timesMissed, caughtOn, daysBetweenReviews };
     await openAces({ ...manyAces, jokersCaught: 1, bestJoker });

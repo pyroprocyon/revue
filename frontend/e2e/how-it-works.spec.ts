@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
 const TO_THE_FIRST_ACE = ['Try one', 'Show answer', 'I knew it', 'I still know it', 'I still know it', 'Turn it over'];
-const TO_THE_END = ['Collect more', 'See them all', 'Who’s next?', 'Meet two more'];
+const TO_THE_END = ['Collect more', 'See them all', 'Who’s next?', 'Meet three more'];
 const TO_THE_FIRST_ACE_AFTER_A_MISS = [
   'Try one',
   'Show answer',
@@ -54,7 +54,7 @@ async function flickTheHandAndPress(page: Page, name: string) {
 
 const EVERY_PATH = [
   { path: 'the whole story', buttons: [...TO_THE_FIRST_ACE, ...TO_THE_END], lastTitle: 'Your turn.' },
-  { path: 'a missed question', buttons: TO_THE_FIRST_ACE_AFTER_A_MISS, lastTitle: 'It’s an Ace.' },
+  { path: 'a missed question', buttons: [...TO_THE_FIRST_ACE_AFTER_A_MISS, 'Skip'], lastTitle: 'Your turn.' },
 ];
 for (const { path, buttons, lastTitle } of EVERY_PATH) {
   test(`every screen of How it works fits without scrolling, through ${path}`, async ({ page }) => {
@@ -66,7 +66,10 @@ for (const { path, buttons, lastTitle } of EVERY_PATH) {
       });
     for (const [width, height] of [
       [320, 568],
+      [375, 553],
       [375, 667],
+      [390, 664],
+      [393, 659],
       [390, 763],
       [744, 1089],
       [1024, 568],
@@ -111,7 +114,7 @@ test('a visitor earns the first Ace, deals the hand, and goes back with the brow
 
   await page.getByRole('button', { name: 'Who’s next?' }).click();
   await expect(title(page)).toHaveText('Think you can get both?');
-  await page.getByRole('button', { name: 'Meet two more' }).click();
+  await page.getByRole('button', { name: 'Meet three more' }).click();
   await expect(title(page)).toHaveText('Your turn.');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   const [lightPage, lightVeil] = await backgroundsOfPageAndVeil(page);
@@ -378,6 +381,20 @@ test('petting Scout shows hearts that only fade with reduced motion', async ({ p
   await page.getByRole('button', { name: 'Skip' }).click();
   await page.getByRole('button', { name: 'Pet Scout' }).click();
   await expect(page.locator('.story-love').first()).toHaveCSS('animation-name', 'story-fade-away');
+});
+
+test('the edge of the Plus badge turns, but not with reduced motion', async ({ page }) => {
+  await page.goto('/how-it-works');
+  await page.getByRole('button', { name: 'Skip' }).click();
+  const turns = () =>
+    page
+      .locator('.story-plus-edge')
+      .evaluate((edge) =>
+        edge.getAnimations({ subtree: true }).map((animation) => animation.effect?.getComputedTiming().iterations),
+      );
+  expect(await turns()).toEqual([Infinity]);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await turns()).toEqual([]);
 });
 
 test('a visitor who caught a Joker sees a ring around it', async ({ page }) => {

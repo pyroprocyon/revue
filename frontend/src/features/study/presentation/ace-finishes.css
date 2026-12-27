@@ -164,7 +164,6 @@
 .first-ace-joker {
   --ace-record-face: linear-gradient(160deg, #fffaf5, #ffe3e6 55%, #d9d6ff);
   --ace-record-edge: #ffffffb0;
-  --ace-record-ink: #2a2360;
 }
 .ace-character,
 .scout-face {
@@ -188,6 +187,10 @@
   --joker-stripe: #f0813a;
   --joker-slate: #55588a;
   --joker-ear: #ffb3c6;
+  --remi-skin: #a4b5f2;
+  --remi-ear: #ffb9c9;
+  --remi-ear-fold: #f7a7bb;
+  --remi-mouth: #7c2347;
   --queen-hair: #6a6dfa;
   --queen-hair-shade: #4c4fdc;
   --queen-hair-light: #b9bbff;
