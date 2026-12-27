@@ -37,9 +37,6 @@
   grid-template-rows: minmax(8rem, 1fr) auto auto;
   gap: min(1rem, 16px);
   min-width: 0;
-  min-height: calc(
-    100dvh - 3.5rem - var(--public-page-top) - max(var(--public-page-gap), var(--phone-bottom-inset))
-  );
 
   &:has(> .story-schedule) {
     grid-template-rows: auto minmax(8rem, 1fr) auto auto;
@@ -48,6 +45,18 @@
   h1 {
     outline: none;
     text-wrap: balance;
+  }
+}
+
+@media (width < 40rem) {
+  .public-page-surface:has(.story) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .public-page-content:has(> .story),
+  .story {
+    flex: 1;
   }
 }
 

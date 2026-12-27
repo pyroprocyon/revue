@@ -93,6 +93,35 @@ for (const { path, buttons, lastTitle } of EVERY_PATH) {
   });
 }
 
+const PHONES_WITH_WIDER_EDGES = [
+  { phone: 'an iPhone 12 Home Screen app', height: 797, topClearance: '11px', bottomInset: '34px' },
+  { phone: 'an Android phone', height: 740, topClearance: '0px', bottomInset: '20px', isAndroid: true },
+];
+for (const { phone, height, topClearance, bottomInset, isAndroid = false } of PHONES_WITH_WIDER_EDGES) {
+  test(`every screen of How it works fits without scrolling on ${phone}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height });
+    await page.goto('/how-it-works');
+    await page.evaluate(
+      async ([clearance, inset, android]) => {
+        const root = document.documentElement;
+        root.toggleAttribute('data-android-phone', android);
+        root.style.setProperty('--standalone-top-clearance', clearance);
+        root.style.setProperty('--phone-bottom-inset', inset);
+        await document.fonts.ready;
+      },
+      [topClearance, bottomInset, isAndroid] as const,
+    );
+    const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+    for (const button of [...TO_THE_FIRST_ACE, ...TO_THE_END]) {
+      expect(await pageHeight(), button).toBe(height);
+      await page.getByRole('button', { name: button, exact: true }).click();
+    }
+    await expect(title(page)).toHaveText('Your turn.');
+    expect(await pageHeight(), 'Your turn.').toBe(height);
+  });
+}
+
 test('a visitor earns the first Ace, deals the hand, and goes back with the browser', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.setViewportSize({ width: 390, height: 763 });
