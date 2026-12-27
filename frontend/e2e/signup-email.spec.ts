@@ -77,12 +77,10 @@ test('a new learner can skip the question, and skip the code without losing it',
   await expect(page).toHaveURL('/library');
 
   await openAccount(page);
-  const row = page.getByRole('button', { name: 'Recovery email', exact: true });
-  await expect(row).toHaveAccessibleDescription('Enter code');
-  await row.click();
+  await page.getByRole('button', { name: 'Finish adding your email' }).click();
   await codeField(page).fill(await codeSentTo(pilot, address));
   await press(page, 'Confirm');
-  await expect(row).toHaveAccessibleDescription(address);
+  await expect(page.getByRole('button', { name: 'Recovery email', exact: true })).toHaveAccessibleDescription(address);
 });
 
 test('a mistyped address is corrected at signup, and its old code stops working', async ({ page, pilot }) => {

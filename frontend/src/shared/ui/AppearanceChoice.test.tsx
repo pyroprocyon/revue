@@ -44,7 +44,7 @@ describe('AppearanceChoice', () => {
     render(
       <>
         <p id="title">Appearance</p>
-        <AppearanceChoice labelledBy="title" />
+        <AppearanceChoice labelledBy="title" layout="pictures" />
       </>,
     );
     expect(radioChecked(screen.getByRole('radio', { name: 'Light' }))).toBe(true);

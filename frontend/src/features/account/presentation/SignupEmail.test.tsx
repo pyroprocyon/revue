@@ -96,7 +96,7 @@ describe('the email question after signup', () => {
     await press('Skip');
     await expectAt(app, '/account');
     expect(server.sent('cancel')).toHaveLength(0);
-    expect(await screen.findByRole('button', { name: 'Recovery email', description: 'Enter code' })).toBeDefined();
+    expect(await screen.findByRole('button', { name: 'Finish adding your email' })).toBeDefined();
   });
 
   it.each(['/signup-email', '/signup-email?returnTo=https%3A%2F%2Fexample.com'])(

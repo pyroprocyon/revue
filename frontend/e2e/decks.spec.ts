@@ -8,7 +8,6 @@ import {
   openAccount,
   openSignup,
   skipRecoveryEmail,
-  lowercaseOffsetBelowMiddle,
   moveClockPastSessionReuse,
   pauseClock,
   chooseFromMoreActions,
@@ -3154,38 +3153,9 @@ test('the Account daily allowance updates the deck pill and survives a reload', 
 
   const ten = page.getByRole('radio', { name: '10 per day' });
   const twenty = page.getByRole('radio', { name: '20 per day' });
-  const save = page.getByRole('button', { name: 'Save', exact: true });
-  const row = page.getByRole('button', { name: 'Daily new cards' });
   await openAccount(page);
-  await expect(row).toHaveAccessibleDescription('10 per day');
-  await row.click();
   await expect(ten).toBeChecked();
-  await expect(save).toHaveCount(0);
-  await ten.press('ArrowRight');
-  await expect(twenty).toBeChecked();
-  await expect(save).toBeEnabled();
-  const choices = page.getByRole('group', { name: 'Daily new cards' });
-  for (const viewport of [
-    { width: 390, height: 763 },
-    { width: 768, height: 1024 },
-    { width: 1280, height: 900 },
-  ]) {
-    await page.setViewportSize(viewport);
-    const [selector, action] = await Promise.all([choices.boundingBox(), save.boundingBox()]);
-    expect(action!.x - (selector!.x + selector!.width)).toBeCloseTo(8, 0);
-    expect(action!.y + action!.height / 2).toBeCloseTo(selector!.y + selector!.height / 2, 0);
-    expect(action!.width, `Save at ${viewport.width}px`).toBeCloseTo(action!.height, 0);
-    expect(action!.height).toBeGreaterThanOrEqual(48);
-    await expect(save).toHaveText('Save');
-    await expect(save.locator('svg')).toBeVisible();
-  }
   await page.setViewportSize({ width: 375, height: 667 });
-  expect(Math.abs(await lowercaseOffsetBelowMiddle(choices.locator('label').first()))).toBeLessThanOrEqual(0.5);
-  await twenty.press('ArrowLeft');
-  await expect(ten).toBeChecked();
-  await expect(save).toHaveCount(0);
-  await page.getByText('20 per day', { exact: true }).click();
-  const readyFill = await save.evaluate((button) => getComputedStyle(button).backgroundColor);
   let releaseSave!: () => void;
   const heldSave = new Promise<void>((resolve) => {
     releaseSave = resolve;
@@ -3194,40 +3164,41 @@ test('the Account daily allowance updates the deck pill and survives a reload', 
     await heldSave;
     await route.continue();
   });
-  await save.press('Enter');
-  const saving = page.getByRole('button', { name: 'Saving…', exact: true });
-  await expect(saving).toHaveCSS('opacity', '0.45');
-  await expect(saving).toHaveCSS('background-color', readyFill);
+  await ten.press('ArrowRight');
+  await expect(twenty).toBeChecked();
+  await expect(twenty).toBeFocused();
+  await expect(page.getByText('Daily limit saved.')).toHaveCount(0);
   releaseSave();
   await expect(page.getByText('Daily limit saved.')).toBeVisible();
-  await page.unroute('**/api/v1/me/study-settings');
-  await expect(save).toHaveCount(0);
   await expect(twenty).toBeFocused();
+  await page.unroute('**/api/v1/me/study-settings');
   await page.getByRole('navigation', { name: 'Your workspace' }).getByRole('link', { name: 'Library' }).click();
   await page.getByRole('link', { name: 'Open Daily practice' }).click();
   await expect(page.getByText('20 new cards left today', { exact: true })).toBeVisible();
 
   await openAccount(page);
   await page.reload();
-  await expect(row).toHaveAccessibleDescription('20 per day');
-  await row.click();
   await expect(twenty).toBeChecked();
-  await expect(save).toHaveCount(0);
-  await page.getByText('10 per day', { exact: true }).click();
-  await save.click();
+  await page.getByText('10 per day').click();
   await expect(page.getByText('Daily limit saved.')).toBeVisible();
   await expect(ten).toBeChecked();
-  await expect(save).toHaveCount(0);
 
+  await page.setViewportSize({ width: 320, height: 568 });
   await page.route('**/api/v1/me/study-settings', (route) => route.abort('failed'));
-  await page.getByText('20 per day', { exact: true }).click();
-  await save.click();
-  await expect(row).toHaveAccessibleDescription('Not confirmed');
-  const [label, value] = await Promise.all(
-    ['Daily new cards', 'Not confirmed'].map((text) => row.getByText(text, { exact: true }).boundingBox()),
-  );
-  expect(value!.y).toBeGreaterThanOrEqual(label!.y + label!.height);
-  expect(value!.x).toBeCloseTo(label!.x, 0);
+  await page.getByText('20 per day').click();
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await expect(page.getByRole('alert')).toHaveText('Couldn’t confirm this change.');
+  await expect(twenty).toBeChecked();
+  const navigation = page.getByRole('navigation', { name: 'Your workspace' });
+  const gapAboveNavigation = async () => {
+    const [button, bar] = await Promise.all([retry.boundingBox(), navigation.boundingBox()]);
+    return bar!.y - (button!.y + button!.height);
+  };
+  await expect.poll(gapAboveNavigation).toBeGreaterThanOrEqual(0);
+  await page.unroute('**/api/v1/me/study-settings');
+  await retry.press('Enter');
+  await expect(retry).toHaveCount(0);
+  await expect(twenty).toBeFocused();
 });
 
 test('a refreshed search preserves a draft after another tab changes the matching card', async ({

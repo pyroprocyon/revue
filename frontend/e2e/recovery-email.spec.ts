@@ -2,6 +2,9 @@ import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { test, expect, codeSentTo, longestAddress, registrationHeaders, PASSWORD } from './fixtures';
 
+/** The notice beside the username until an email is confirmed, then the row under Signing in. */
+const RECOVERY_EMAIL = /^(Add a recovery email|Finish adding your email|Recovery email)$/;
+
 async function openAccountOf(page: Page, username: string) {
   const registered = await page.request.post('/api/v1/auth/register', {
     form: { username, password: PASSWORD },
@@ -16,12 +19,12 @@ test('a learner adds, changes and removes a recovery email', async ({ page, pilo
   const address = `${username}@example.com`;
   const newAddress = `new.${address}`;
   await openAccountOf(page, username);
-  const row = page.getByRole('button', { name: 'Recovery email', exact: true });
-  const form = page.getByRole('region', { name: 'Recovery email', exact: true });
+  const row = page.getByRole('button', { name: RECOVERY_EMAIL });
+  const form = page.getByRole('region', { name: RECOVERY_EMAIL });
   const codeField = form.getByLabel('8-digit code', { exact: true });
   const press = (name: string) => form.getByRole('button', { name, exact: true }).click();
 
-  await expect(row).toHaveAccessibleDescription('Not added');
+  await expect(row).toHaveAccessibleName('Add a recovery email');
   await row.click();
   await form.getByLabel('Email address', { exact: true }).fill(address);
   await form.getByLabel('Revue password', { exact: true }).fill(PASSWORD);
@@ -44,6 +47,13 @@ test('a learner adds, changes and removes a recovery email', async ({ page, pilo
   await expect(page).toHaveURL(/\/account$/);
 
   await row.click();
+  const phone = page.viewportSize()!;
+  await page.setViewportSize({ width: 744, height: 1089 });
+  const rowBox = (await row.boundingBox())!;
+  const remove = (await form.getByRole('button', { name: 'Remove', exact: true }).boundingBox())!;
+  expect(remove.height, 'the buttons keep their own height').toBeLessThan(60);
+  expect(remove.y, 'the buttons sit below the address').toBeGreaterThanOrEqual(rowBox.y + rowBox.height);
+  await page.setViewportSize(phone);
   await press('Change');
   await form.getByLabel('New email address', { exact: true }).fill(newAddress.toUpperCase());
   await form.getByLabel('Revue password', { exact: true }).fill(PASSWORD);
@@ -76,13 +86,29 @@ test('a learner adds, changes and removes a recovery email', async ({ page, pilo
   });
 });
 
+test('an open form starts its fields level with the title on a tablet', async ({ page }) => {
+  await page.setViewportSize({ width: 744, height: 1089 });
+  await openAccountOf(page, `level_${randomUUID().slice(0, 12)}`);
+  for (const [setting, firstField] of [
+    ['Add a recovery email', 'Email address'],
+    ['Password', 'Current password'],
+  ] as const) {
+    await page.getByRole('button', { name: setting, exact: true }).click();
+    const form = page.getByRole('region', { name: setting, exact: true });
+    const title = (await form.getByRole('heading').getByText(setting, { exact: true }).boundingBox())!;
+    const label = (await form.getByText(firstField, { exact: true }).boundingBox())!;
+    expect(Math.abs(label.y - title.y), `${firstField} is level with ${setting}`).toBeLessThan(4);
+    expect(label.x).toBeGreaterThanOrEqual(title.x + title.width);
+  }
+});
+
 test('a mistyped address is corrected at once, and its old code stops working', async ({ page, pilot }) => {
   const username = `email_${randomUUID().slice(0, 12)}`;
   const mistyped = `${username}@example.con`;
   const address = `${username}@example.com`;
   await openAccountOf(page, username);
-  const row = page.getByRole('button', { name: 'Recovery email', exact: true });
-  const form = page.getByRole('region', { name: 'Recovery email', exact: true });
+  const row = page.getByRole('button', { name: RECOVERY_EMAIL });
+  const form = page.getByRole('region', { name: RECOVERY_EMAIL });
   const codeField = form.getByLabel('8-digit code', { exact: true });
   await row.click();
   await form.getByLabel('Email address', { exact: true }).fill(mistyped);
@@ -104,7 +130,7 @@ test('a mistyped address is corrected at once, and its old code stops working', 
   }
 
   await form.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(row).toHaveAccessibleDescription('Not added');
+  await expect(row).toHaveAccessibleName('Add a recovery email');
 });
 
 test('the longest addresses fit the smallest phone at twice the text size', async ({ page }) => {
@@ -122,7 +148,7 @@ test('the longest addresses fit the smallest phone at twice the text size', asyn
   );
   await page.goto('/account#recovery-email');
   await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
-  const form = page.getByRole('region', { name: 'Recovery email', exact: true });
+  const form = page.getByRole('region', { name: RECOVERY_EMAIL });
   const codeField = form.getByLabel('8-digit code', { exact: true });
   await codeField.fill('88888888');
   await form.getByRole('button', { name: 'Confirm', exact: true }).click();

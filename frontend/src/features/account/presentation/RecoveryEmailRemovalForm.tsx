@@ -104,7 +104,7 @@ export function RecoveryEmailRemovalForm({
       onSubmit={(event) => void submit(event)}
       className={settingForm}
     >
-      <div>
+      <div className="@min-[34rem]:pt-2">
         <InlineConfirmationHeading titleId={titleId} descriptionId={descriptionId} title="Remove recovery email?">
           Without it, you can’t reset a forgotten password, and you could lose this account.
         </InlineConfirmationHeading>

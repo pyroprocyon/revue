@@ -813,7 +813,7 @@ test('a learner saves an exam with the keyboard alone', async ({ page, pilot }) 
   await expect(page.getByText('Quiz removed.')).toBeVisible();
 });
 
-test('Change to 20 a day opens the daily limit, and the count follows the new limit', async ({ page, pilot }) => {
+test('Change to 20 a day shows the daily limit, and the count follows the new limit', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   const learner = await registerLearner(page, pilot.origin);
   const deck = await addDeck(page, learner, 'Cell Biology', 45);
@@ -831,7 +831,6 @@ test('Change to 20 a day opens the daily limit, and the count follows the new li
   const twenty = limit.getByText('20 per day');
   await expect(twenty).toBeInViewport({ ratio: 1 });
   await twenty.click();
-  await limit.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Daily limit saved.')).toBeVisible();
   await page.goBack();
   await expect(nextExam).toContainText('For Biology midterm5 cards won’t start in time at 20 a day');

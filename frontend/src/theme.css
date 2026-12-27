@@ -32,6 +32,10 @@
   --logo-coral-start: #ff6a5c;
   --logo-coral-end: #f63a6a;
   --page-framing-top: var(--oc-white);
+  --appearance-picture-dark: #161618;
+  --appearance-picture-title: #6f63f5;
+  --appearance-picture-text: #8f8f9c;
+  --appearance-picture-edge: rgb(128 128 140 / 45%);
   --edge-highlight: var(--oc-white);
   --edge-highlight-on-fill: rgb(255 255 255 / 40%);
   color-scheme: only light;

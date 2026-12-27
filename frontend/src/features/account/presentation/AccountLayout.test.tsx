@@ -606,48 +606,86 @@ describe('signed-in layout', () => {
   });
 });
 
-const settingRow = (name: string, value: string) => screen.findByRole('button', { name, description: value });
+const limitChoice = (name: string) => screen.findByRole<HTMLInputElement>('radio', { name });
 
 describe('account settings', () => {
-  it('shows each saved value in its row and opens one row or question at a time', async () => {
+  it('shows both choices at once, and opens one row or question at a time', async () => {
     setup();
-    const daily = await settingRow('Daily new cards', '10 per day');
-    const appearance = await settingRow('Appearance', 'System');
-    expect(screen.queryByRole('radio')).toBeNull();
+    expect((await limitChoice('10 per day')).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'System' }).checked).toBe(true);
+    const password = screen.getByRole('button', { name: 'Password' });
+    const install = screen.getByRole('button', { name: 'Install Revue' });
 
-    fireEvent.click(daily);
-    expect(daily.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(appearance);
-    expect(daily.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getByRole('radio', { name: 'System' })).toBeDefined();
+    fireEvent.click(password);
+    expect(password.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(install);
+    expect(password.getAttribute('aria-expanded')).toBe('false');
+    expect(install.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
-    expect(appearance.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(appearance);
+    expect(install.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(install);
     expect(screen.queryByRole('region', { name: 'Sign out of Revue?' })).toBeNull();
-    fireEvent.click(appearance);
-    expect(screen.queryByRole('radio')).toBeNull();
+    fireEvent.click(install);
+    expect(install.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('keeps the saved limit in the row and the unsaved choice inside it until the save is confirmed', async () => {
+  it('sends one save at a time and ends with the limit tapped last', async () => {
     const { gateway } = setup();
-    vi.mocked(gateway.saveStudySettings).mockResolvedValue({ dailyNewCardLimit: 20 });
-    const row = await settingRow('Daily new cards', '10 per day');
-    fireEvent.click(row);
-    fireEvent.click(screen.getByRole('radio', { name: '20 per day' }));
-    fireEvent.click(row);
-    await settingRow('Daily new cards', '10 per day');
-    fireEvent.click(row);
-    expect(screen.getByRole<HTMLInputElement>('radio', { name: '20 per day' }).checked).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await settingRow('Daily new cards', '20 per day');
+    const answers: (() => void)[] = [];
+    vi.mocked(gateway.saveStudySettings).mockImplementation(
+      (saved) => new Promise((resolve) => answers.push(() => resolve(saved))),
+    );
+    fireEvent.click(await limitChoice('20 per day'));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    fireEvent.click(await limitChoice('10 per day'));
+    expect((await limitChoice('10 per day')).checked).toBe(true);
+    expect(gateway.saveStudySettings).toHaveBeenCalledTimes(1);
+
+    await act(async () => answers[0]!());
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect((await limitChoice('10 per day')).checked).toBe(true);
+    await act(async () => answers[1]!());
+    expect(await screen.findByText('Daily limit saved.')).toBeDefined();
+    expect(vi.mocked(gateway.saveStudySettings).mock.calls).toEqual([
+      [{ dailyNewCardLimit: 20 }],
+      [{ dailyNewCardLimit: 10 }],
+    ]);
   });
 
-  it('says in the closed row that the daily limit could not load, and loads it again from the open row', async () => {
+  it('gives no warning under a newer choice when an earlier save fails', async () => {
+    const { gateway } = setup();
+    let failFirst = () => {};
+    let confirmSecond = () => {};
+    vi.mocked(gateway.saveStudySettings)
+      .mockReturnValueOnce(new Promise((_, reject) => (failFirst = () => reject(new Error('offline')))))
+      .mockImplementationOnce((saved) => new Promise((resolve) => (confirmSecond = () => resolve(saved))));
+    fireEvent.click(await limitChoice('20 per day'));
+    await waitFor(() => expect(gateway.saveStudySettings).toHaveBeenCalledTimes(1));
+    fireEvent.click(await limitChoice('10 per day'));
+    await act(async () => failFirst());
+    await waitFor(() => expect(gateway.saveStudySettings).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect((await limitChoice('10 per day')).checked).toBe(true);
+    await act(async () => confirmSecond());
+    expect(await screen.findByText('Daily limit saved.')).toBeDefined();
+  });
+
+  it('reads the daily limit while the recovery email is still on its way', async () => {
+    const { gateway } = setup(false, undefined, undefined, '/library');
+    vi.mocked(gateway.recoveryEmail).mockReturnValue(new Promise(() => {}));
+    fireEvent.click(await screen.findByRole('link', { name: 'Account' }));
+    await screen.findByText('first_student');
+    expect(gateway.studySettings).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(await limitChoice('10 per day')).toBeDefined();
+  });
+
+  it('says that the daily limit could not load, and loads it again', async () => {
     const { gateway } = setup(false, undefined, undefined, '/library');
     vi.mocked(gateway.studySettings).mockRejectedValueOnce(new Error('offline'));
     fireEvent.click(await screen.findByRole('link', { name: 'Account' }));
-    fireEvent.click(await settingRow('Daily new cards', 'Couldn’t load'));
-    const retry = screen.getByRole('button', { name: 'Try loading the limit again' });
+    expect((await screen.findByRole('alert')).textContent).toBe('Your daily limit couldn’t load.');
+    const retry = screen.getByRole('button', { name: 'Try again' });
     let failAgain!: (reason: Error) => void;
     vi.mocked(gateway.studySettings).mockReturnValueOnce(
       new Promise((_, reject) => {
@@ -660,29 +698,33 @@ describe('account settings', () => {
     expect(document.activeElement).toBe(retry);
     expect((await screen.findByRole('status')).textContent).toBe('Loading your daily limit…');
     failAgain(new Error('offline'));
-    await settingRow('Daily new cards', 'Couldn’t load');
     await waitFor(() => expect(retry.getAttribute('aria-disabled')).toBe('false'));
     fireEvent.click(retry);
-    await settingRow('Daily new cards', '10 per day');
-    const saved = screen.getByRole<HTMLInputElement>('radio', { name: '10 per day' });
+    const saved = await limitChoice('10 per day');
     expect(saved.checked).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(saved));
   });
 
-  it('opens the daily limit for a link that names it', async () => {
+  it('brings the daily limit into view for a link that names it', async () => {
+    const shown: Element[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      shown.push(this);
+    });
     setup(false, undefined, undefined, DAILY_NEW_CARDS_PATH);
-    expect(await screen.findByRole('radio', { name: '20 per day' })).toBeDefined();
+    await limitChoice('20 per day');
+    expect(shown).toContain(screen.getByRole('region', { name: 'Daily new cards' }));
   });
 
   it('keeps every row closed while a sign-out is on its way', async () => {
     const { gateway } = setup();
-    const appearance = await settingRow('Appearance', 'System');
+    const install = await screen.findByRole('button', { name: 'Install Revue' });
     vi.mocked(gateway.signOut).mockReturnValueOnce(new Promise<void>(() => {}));
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     const prompt = within(screen.getByRole('region', { name: 'Sign out of Revue?' }));
     fireEvent.click(prompt.getByRole('button', { name: 'Sign out' }));
-    fireEvent.click(appearance);
-    expect(appearance.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(install);
+    expect(install.getAttribute('aria-expanded')).toBe('false');
     expect(prompt.getByRole('button', { name: 'Signing out…' })).toBeDefined();
   });
 });
@@ -695,22 +737,16 @@ it('can save the original pace after an unconfirmed write changed it on the serv
     if (dailyNewCardLimit === 20) throw new Error('Response lost');
     return { dailyNewCardLimit };
   });
-  const row = await settingRow('Daily new cards', '10 per day');
-  fireEvent.click(row);
-  fireEvent.click(screen.getByRole('radio', { name: '20 per day' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await screen.findByText('Couldn’t confirm your daily limit. Try saving again.');
-  fireEvent.click(row);
-  await settingRow('Daily new cards', 'Not confirmed');
-  fireEvent.click(row);
+  fireEvent.click(await limitChoice('20 per day'));
+  await screen.findByText('Couldn’t confirm this change.');
+  expect((await limitChoice('20 per day')).checked).toBe(true);
   expect(storedLimit).toBe(20);
-  fireEvent.click(screen.getByRole('radio', { name: '10 per day' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  fireEvent.click(await limitChoice('10 per day'));
   await screen.findByText('Daily limit saved.');
   expect(storedLimit).toBe(10);
   expect(vi.mocked(gateway.saveStudySettings).mock.calls).toEqual([
     [{ dailyNewCardLimit: 20 }],
     [{ dailyNewCardLimit: 10 }],
   ]);
-  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
 });
