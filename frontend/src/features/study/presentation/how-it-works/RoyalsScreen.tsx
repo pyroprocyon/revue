@@ -45,7 +45,7 @@ export function RoyalsScreen({ go }: StoryScreenProps) {
         />
       </div>
       <div className="story-actions">
-        <StoryButton onClick={() => go('ending')}>Meet two more</StoryButton>
+        <StoryButton onClick={() => go('ending')}>Meet three more</StoryButton>
       </div>
     </>
   );

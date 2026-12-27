@@ -2,7 +2,11 @@ import type { ReactNode } from 'react';
 import { countText } from '../../../shared/ui/cardCount';
 import type { Aces, Joker } from '../application/aces';
 import { JokerFace } from './AceCharacters';
-import { dayNoun, jokerStoryText, longestMemoryText, shortQuestion } from './acePresentation';
+import { jokerStoryText, longestMemoryText, shortQuestion } from './acePresentation';
+import { RemiFace } from './RemiFace';
+
+/** Four zoo elephants reacted to the scent of relatives, one pair after 12 years apart (doi.org/10.3390/ani13040679). */
+const ELEPHANT_TRIVIA = 'Elephants can go 12 years. Beat that!';
 
 /** One card the learner turned around, and the card they still knew after their longest gap. */
 export function AceRecords({ aces }: Readonly<{ aces: Aces }>) {
@@ -17,10 +21,11 @@ export function AceRecords({ aces }: Readonly<{ aces: Aces }>) {
       {bestJoker && <JokerRecord aces={aces} joker={bestJoker} />}
       {longestMemory && (
         <RecordCard
-          title="Your longest memory"
+          title="Remi kept this one longest"
           question={longestMemory.question}
           story={longestMemoryText(longestMemory)}
-          picture={<DayCount days={longestMemory.days} />}
+          trivia={ELEPHANT_TRIVIA}
+          picture={<RemiFace />}
         />
       )}
     </section>
@@ -43,24 +48,15 @@ export function JokerRecord({
   );
 }
 
-/** The story beside it says the same in words. */
-function DayCount({ days }: Readonly<{ days: number }>) {
-  return (
-    <span aria-hidden="true" className="ace-record-days" data-long={days >= 1000 || undefined}>
-      <b>{countText(days)}</b>
-      <span>{dayNoun(days)}</span>
-    </span>
-  );
-}
-
 const LONGEST_LARGE_QUESTION = 64;
 
 function RecordCard({
   title,
   question,
   story,
+  trivia,
   picture,
-}: Readonly<{ title: string; question: string; story: string; picture: ReactNode }>) {
+}: Readonly<{ title: string; question: string; story: string; trivia?: string; picture: ReactNode }>) {
   const shownQuestion = shortQuestion(question);
   return (
     <div className="ace-record rounded-card pearl-card">
@@ -70,6 +66,7 @@ function RecordCard({
           {shownQuestion}
         </p>
         <p className="ace-record-story">{story}</p>
+        {trivia && <p className="ace-record-trivia">{trivia}</p>}
       </div>
       {picture && <span className="ace-record-card">{picture}</span>}
     </div>

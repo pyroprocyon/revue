@@ -26,7 +26,7 @@ const COLLAR_BELLS = [
   { x: 180, y: 178 },
 ] as const;
 
-/** A calico kitten in a jester's collar. The colors are in ace-finishes.css. */
+/** Jinx, a calico kitten in a jester's collar. The colors are in ace-finishes.css. */
 export function JokerFace() {
   const twoColors = useId();
   return (

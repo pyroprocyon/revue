@@ -780,6 +780,56 @@
   clip-path: inset(-25% -25% 0);
 }
 
+.story-plus {
+  position: relative;
+  isolation: isolate;
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  box-shadow: var(--plus-glow);
+  color: var(--plus-ink);
+  font-weight: 700;
+
+  @variant forced-colors {
+    border: 1px solid CanvasText;
+    color: CanvasText;
+  }
+}
+
+/* A turning layer under the face, because animating the gradient itself would repaint it on every frame. */
+.story-plus-edge {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+
+  &::before,
+  &::after {
+    position: absolute;
+    content: '';
+  }
+
+  &::before {
+    top: 50%;
+    left: 50%;
+    width: 130%;
+    aspect-ratio: 1;
+    background: var(--plus-edge);
+    translate: -50% -50%;
+  }
+
+  &::after {
+    inset: 0.125rem;
+    border-radius: inherit;
+    background: var(--plus-face);
+  }
+
+  @variant forced-colors {
+    display: none;
+  }
+}
+
 .story-love {
   position: absolute;
   top: 30%;
@@ -882,7 +932,15 @@
     width: 4.25rem;
     height: 4.5rem;
   }
+}
 
+@media (width < 40rem) and (height < 43rem) {
+  .story-cast {
+    gap: 0.5rem;
+  }
+}
+
+@media (width < 23rem), (width < 40rem) and (height <= 41.5rem) {
   .story-cast {
     gap: 0.5rem;
 
@@ -891,6 +949,25 @@
       gap: 0.75rem;
       padding: 0.5rem 0.75rem;
       line-height: 1.3;
+    }
+  }
+}
+
+@media (width < 40rem) and (height < 39.25rem) {
+  .story-cast {
+    gap: 0.25rem;
+
+    > li {
+      padding-block: 0.25rem;
+      font-size: var(--text-label);
+    }
+
+    h2 {
+      font-size: var(--text-label);
+    }
+
+    .story-soon {
+      font-size: var(--text-caption);
     }
   }
 }
@@ -1009,12 +1086,12 @@
 
   .story-cast {
     max-width: 36rem;
-    gap: 1.25rem;
+    gap: min(1.25rem, 1.5dvh);
 
     > li {
-      grid-template-columns: 8.5rem 1fr;
+      grid-template-columns: min(8.5rem, 15dvh) 1fr;
       gap: 1.5rem;
-      padding: 1.5rem 1.75rem;
+      padding: min(1.5rem, 2dvh) 1.75rem;
     }
 
     h2 {
@@ -1067,9 +1144,9 @@
   }
 }
 
-@media (width >= 40rem) and (height < 30rem) {
+@media (width >= 40rem) and (height < 30rem), (40rem <= width < 60rem) and (height < 50rem) {
   .story-cast {
-    gap: 0.5rem;
+    gap: 0.25rem;
 
     > li {
       grid-template-columns: 4.5rem 1fr;
@@ -1345,7 +1422,8 @@
     animation-fill-mode: none;
   }
 
-  .story-joker > svg {
+  .story-joker > svg,
+  .story-remi > svg {
     animation: story-turn-in var(--duration-spring) var(--duration-spring) var(--ease-bouncy) backwards;
   }
 
@@ -1361,6 +1439,16 @@
     }
   }
 
+  .story-plus {
+    animation: story-spring-out var(--duration-rise) calc(var(--duration-flip) + var(--duration-rise)) var(--ease-bouncy)
+      backwards;
+  }
+
+  .story-plus-edge::before {
+    --duration-turn: 3500ms;
+    animation: story-edge-turn var(--duration-turn) linear infinite;
+  }
+
   .story-love {
     --after: calc(var(--order) * 0.5 * var(--duration-press));
     animation: story-love var(--duration-sweep) var(--after) ease-out both;
@@ -1374,8 +1462,12 @@
   .story-cast > li {
     animation: story-lift var(--duration-rise) var(--ease-bouncy) backwards;
 
-    &:last-child {
+    &:nth-child(2) {
       animation-delay: var(--duration-press);
+    }
+
+    &:nth-child(3) {
+      animation-delay: calc(2 * var(--duration-press));
     }
   }
 
@@ -1484,6 +1576,19 @@
   to {
     opacity: 0;
     transform: scaleX(0);
+  }
+}
+
+@keyframes story-spring-out {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@keyframes story-edge-turn {
+  to {
+    transform: rotate(1turn);
   }
 }
 

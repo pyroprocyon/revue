@@ -18,6 +18,20 @@
   --story-pace-track: #ffffff1f;
   --story-pace: linear-gradient(90deg, #8f8bff, #d9d2ff);
 }
+.story-plus {
+  --plus-ink: #fff;
+  --plus-edge: conic-gradient(
+    #fff,
+    #7ff0ff 8%,
+    #b18cff 26%,
+    #ff8ad1 46%,
+    #ffd27a 66%,
+    #7dffcf 84%,
+    #fff
+  );
+  --plus-face: linear-gradient(160deg, #2b2947, #0a0914 70%);
+  --plus-glow: 0 0 0.75rem #b18cff8c;
+}
 .story-royal-pair {
   --story-royal-face:
     radial-gradient(75% 52% at 50% 46%, #4a45a8a0, transparent),

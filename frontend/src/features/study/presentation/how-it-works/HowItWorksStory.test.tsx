@@ -29,7 +29,7 @@ function themeShown() {
 }
 
 describe('How it works', () => {
-  it('lets a visitor earn an Ace, collect the rarest, then meet the Queen, the King, the Joker and Scout', async () => {
+  it('lets a visitor earn an Ace, collect the rarest, then meet the Queen, the King, Jinx, Remi and Scout', async () => {
     await openStory();
     expect(title()).toBe('How rare can you go?');
     const steps: [button: string, title: string][] = [
@@ -42,15 +42,18 @@ describe('How it works', () => {
       ['Collect more', 'Collect more Aces.'],
       ['See them all', 'Collect more Aces.'],
       ['Who’s next?', 'Think you can get both?'],
-      ['Meet two more', 'Your turn.'],
+      ['Meet three more', 'Your turn.'],
     ];
     for (const [button, nextTitle] of steps) {
       press(button);
       await waitFor(() => expect(title()).toBe(nextTitle));
       expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
     }
-    expect(screen.getByText('Miss a question, get it right another day, and you catch one.')).toBeDefined();
-    expect(screen.getByText('Coming soon with Plus, a paid plan')).toBeDefined();
+    expect(screen.getByText('Miss a question, get it right another day, and you catch him.')).toBeDefined();
+    const cast = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+    expect(cast).toEqual(['Jinx the Joker', 'Remi', 'Scout']);
+    expect(document.querySelectorAll('.story-joker > .ace-character, .story-remi > .ace-character')).toHaveLength(2);
+    expect(screen.getByText('Plus').closest('p')?.textContent).toBe('Coming soon with Plus, a paid plan');
     expect(screen.getByRole('link', { name: 'Browse reviewers' }).getAttribute('href')).toBe('/sets');
   });
 
@@ -69,7 +72,7 @@ describe('How it works', () => {
     }
     press('Skip');
     expect(
-      screen.getByText('You just caught one. You missed a question, then got it right another day.'),
+      screen.getByText('You just caught him. You missed a question, then got it right another day.'),
     ).toBeDefined();
   });
 
@@ -77,7 +80,7 @@ describe('How it works', () => {
     await openStory('question', 'answer');
     press('Not yet');
     press('Skip');
-    expect(screen.getByText('Miss a question, get it right another day, and you catch one.')).toBeDefined();
+    expect(screen.getByText('Miss a question, get it right another day, and you catch him.')).toBeDefined();
   });
 
   it('takes the caught Joker back when the visitor returns and says they knew the answer', async () => {
@@ -90,7 +93,7 @@ describe('How it works', () => {
     await waitFor(() => expect(title()).toBe('Did you know it?'));
     press('I knew it');
     press('Skip');
-    expect(screen.getByText('Miss a question, get it right another day, and you catch one.')).toBeDefined();
+    expect(screen.getByText('Miss a question, get it right another day, and you catch him.')).toBeDefined();
   });
 
   it('starts from the opening when the browser remembers a screen that no longer exists', async () => {
@@ -248,7 +251,7 @@ describe('How it works', () => {
       fireEvent.click(await screen.findByRole('button', { name: button }));
       expect(themeShown(), button).toBe('dark');
     }
-    press('Meet two more');
+    press('Meet three more');
     expect(themeShown()).toBe('light');
   });
 
