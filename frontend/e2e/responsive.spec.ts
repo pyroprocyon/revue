@@ -5,6 +5,7 @@ import {
   expect,
   lowercaseOffsetBelowMiddle,
   openAccount,
+  openAnswerField,
   moveClockPastSessionReuse,
   openSignup,
   skipRecoveryEmail,
@@ -424,6 +425,29 @@ async function showTodayWithDueCards(page: Page) {
   await page.route('**/api/v1/me/saved-sets?*', (route) =>
     route.fulfill({ json: { items: [], nextCursor: null, counts: { active: 0, paused: 0 } } }),
   );
+}
+
+async function showAccountSettings(page: Page) {
+  await page.route('**/api/v1/me/study-settings', (route) => route.fulfill({ json: { dailyNewCardLimit: 10 } }));
+  await page.route('**/api/v1/me/email', (route) =>
+    route.fulfill({ json: { available: true, verified: null, waiting: null } }),
+  );
+}
+
+/** The page scrolls itself in an animation frame, so a check right after a change can pass too early. */
+async function letPageScroll(page: Page) {
+  await page.evaluate(async () => {
+    for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
+  });
+}
+
+async function failNextAccountCheck(page: Page) {
+  await page.route('**/api/v1/me', (route) => route.fulfill({ status: 500 }));
+  await moveClockPastSessionReuse(page);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+  });
 }
 
 async function expectBarShowsBackdrop(bar: Locator, context: string) {
@@ -2075,6 +2099,111 @@ test('a failed account check on an open page leaves its whole card in view', asy
       }
     });
   }
+});
+
+test('a failed account check on a scrolled page shows Try again at once and keeps the learner’s place', async ({
+  page,
+}) => {
+  await showTodayWithDueCards(page);
+  await showAccountSettings(page);
+  for (const [width, height] of [
+    [1280, 500],
+    [390, 763],
+    [750, 341],
+  ]) {
+    await test.step(`${width} × ${height}`, async () => {
+      await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
+      await page.setViewportSize({ width, height });
+      await page.goto('/account');
+      await page.getByRole('button', { name: 'Password', exact: true }).click();
+      const password = page.getByLabel('Current password', { exact: true });
+      await password.fill('half-typed');
+      await page.evaluate(() => window.scrollTo({ top: 120, behavior: 'instant' }));
+      await letPageScroll(page);
+      const place = await page.evaluate(() => window.scrollY);
+      expect(place).toBeGreaterThan(0);
+
+      await failNextAccountCheck(page);
+      const tryAgain = page.getByRole('button', { name: 'Try again' });
+      await expect(tryAgain).toBeInViewport({ ratio: 1 });
+      const secondFailure = page.waitForResponse('**/api/v1/me');
+      await tryAgain.click();
+      await secondFailure;
+      await expect(tryAgain).toBeInViewport({ ratio: 1 });
+      await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
+      await tryAgain.click();
+
+      await expect(password).toBeFocused();
+      await expect(password).toHaveValue('half-typed');
+      expect(await page.evaluate(() => window.scrollY)).toBe(place);
+    });
+  }
+});
+
+test('a review paused by a failed account check never scrolls Try again away', async ({ page }) => {
+  const question = 'Water moves toward the side with more dissolved particles. '.repeat(12).trim();
+  const dueCards = {
+    json: {
+      totalCards: 1,
+      availableCards: 1,
+      dueCards: 1,
+      newCards: 0,
+      nextReviewDate: null,
+      cards: [
+        {
+          id: '23',
+          question,
+          answer: 'Osmosis',
+          explanation: null,
+          memoryHook: null,
+          source: 'Study notes',
+          setTitle: 'Biology',
+          publisherName: 'Revue',
+          contentVersion: 1,
+          version: 0,
+        },
+      ],
+    },
+  };
+  const tryAgain = page.getByRole('button', { name: 'Try again' });
+  const draft = page.getByRole('textbox', { name: 'Your answer (optional)' });
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
+  await page.setViewportSize({ width: 1280, height: 500 });
+
+  await test.step('while the learner types an answer', async () => {
+    await page.route('**/api/v1/cards/due?*', (route) => route.fulfill(dueCards));
+    await page.goto('/review/set-1');
+    await openAnswerField(page);
+    await draft.fill('half-typed');
+    await failNextAccountCheck(page);
+    await expect(tryAgain).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await letPageScroll(page);
+    await expect(tryAgain).toBeInViewport({ ratio: 1 });
+
+    await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
+    await tryAgain.click();
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue('half-typed');
+  });
+
+  await test.step('when the cards arrive after the failure', async () => {
+    let sendCards = () => {};
+    const cardsReady = new Promise<void>((resolve) => (sendCards = resolve));
+    await page.route('**/api/v1/cards/due?*', async (route) => {
+      await cardsReady;
+      await route.fulfill(dueCards);
+    });
+    const cardsRequested = page.waitForRequest('**/api/v1/cards/due?*');
+    await page.goto('/review/set-1');
+    await cardsRequested;
+    await failNextAccountCheck(page);
+    await expect(tryAgain).toBeVisible();
+    sendCards();
+    await expect(page.getByText(question)).toBeAttached();
+    await letPageScroll(page);
+    await expect(tryAgain).toBeInViewport({ ratio: 1 });
+  });
 });
 
 test('workspace navigation stays unique and reachable across layouts and enlarged text', async ({ page, pilot }) => {

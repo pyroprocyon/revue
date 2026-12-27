@@ -399,6 +399,10 @@
 /* A pinned page header's fill reaches above its title, and would cover the card's lower edge and shadow. */
 .account-notice {
   margin-block-end: max(1.5rem, calc(var(--page-header-reach, var(--workspace-content-top, 0px)) + 0.5rem));
+
+  button {
+    scroll-margin-block-end: calc(var(--workspace-action-rail-base, 0px) + 0.5rem);
+  }
 }
 
 @container workspace (width >= 20rem) {

@@ -1376,3 +1376,75 @@ for (const { cardCount, focusExit } of [
     }
   });
 }
+
+test('a long question that arrives during an account check starts at its first line', async ({ page }) => {
+  const longText = 'Water moves toward the side with more dissolved particles. '.repeat(8).trim();
+  const cards = ['23', '24'].map((id) => ({
+    id,
+    question: `Question ${id}. ${longText}`,
+    answer: longText,
+    explanation: null,
+    memoryHook: null,
+    source: '',
+    setTitle: 'Biology',
+    publisherName: 'Revue',
+    contentVersion: 1,
+    version: 0,
+  }));
+  let finishCheck = () => {};
+  let finishRating = () => {};
+  const checkFinished = new Promise<void>((resolve) => (finishCheck = resolve));
+  const ratingFinished = new Promise<void>((resolve) => (finishRating = resolve));
+  let checking = false;
+  await page.route('**/api/v1/me', async (route) => {
+    if (checking) await checkFinished;
+    await route.fulfill({ json: { username: 'focus_learner' } });
+  });
+  await page.route('**/api/v1/auth/csrf', (route) =>
+    route.fulfill({ json: { token: 'test-form-token', headerName: 'X-XSRF-TOKEN', username: 'focus_learner' } }),
+  );
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      json: { totalCards: 2, availableCards: 2, dueCards: 2, newCards: 0, nextReviewDate: null, cards },
+    }),
+  );
+  await page.route('**/api/v1/reviews/23', async (route) => {
+    await ratingFinished;
+    await route.fulfill({
+      json: {
+        cardId: '23',
+        requestId: route.request().postDataJSON().requestId,
+        scheduleVersion: 1,
+        reviewedAt: '2026-11-14T00:00:00Z',
+        recommendedReviewDate: '2026-11-15',
+        nextReviewDate: '2026-11-15',
+      },
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.goto('/review/set-1');
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  const ratingRequest = page.waitForRequest('**/api/v1/reviews/23');
+  await page.getByRole('button', { name: /^Good:/ }).click();
+  await ratingRequest;
+  const scrolledToRating = await page.evaluate(() => window.scrollY);
+  expect(scrolledToRating, 'The rating buttons sit far below the answer').toBeGreaterThan(763);
+
+  checking = true;
+  await moveClockPastSessionReuse(page);
+  const checkRequest = page.waitForRequest('**/api/v1/me');
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+  });
+  await checkRequest;
+  finishRating();
+  const question = page.locator('h2').filter({ hasText: 'Question 24.' });
+  await expect(question).toBeVisible();
+  finishCheck();
+
+  await expect(question).toBeFocused();
+  await expect.poll(async () => (await question.boundingBox())!.y).toBeGreaterThan(-1);
+  expect((await question.boundingBox())!.y).toBeLessThan(763 / 2);
+});

@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 import { blueAccentButton } from '../../../shared/ui/buttonStyles';
-import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
+import { FocusRequestContext, InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { RatingButtons } from './RatingButtons';
 import { CardDetails } from './ReviewDetail';
@@ -341,6 +341,8 @@ export function FlashCard({
   const fadingRevealRef = useRef<HTMLDivElement>(null);
   const recallHintDescription = showRecallHint && !answerShown ? recallHintId : undefined;
   const requestFocus = useContext(FocusRequestContext);
+  const interactionsPaused = useContext(InteractionPausedContext);
+  const newSideToShow = useRef(false);
   const beforeReveal = recallHintDescription ? (
     <p
       id={recallHintDescription}
@@ -353,10 +355,15 @@ export function FlashCard({
     questionDetails
   );
   useEffect(() => {
-    const heading = (showingBack ? answerRef : questionRef).current;
-    requestFocus(heading);
-    keepSideTextInView(heading, answerShown);
+    requestFocus((showingBack ? answerRef : questionRef).current);
+    newSideToShow.current = true;
   }, [showingBack, answerShown, requestFocus]);
+
+  useEffect(() => {
+    if (interactionsPaused || !newSideToShow.current) return;
+    newSideToShow.current = false;
+    keepSideTextInView((showingBack ? answerRef : questionRef).current, answerShown);
+  }, [interactionsPaused, showingBack, answerShown]);
 
   useLayoutEffect(() => {
     const frame = frameRef.current;

@@ -2,7 +2,7 @@ import { LAST_LEARNER_KEY } from '../../../shared/navigation/signedInHint';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
-import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router';
+import { MemoryRouter, Route, Routes, useNavigate, useOutletContext } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AccountGateway, AccountProfile } from '../application/account';
 import { DAILY_NEW_CARDS_PATH } from '../../../shared/navigation/paths';
@@ -57,7 +57,8 @@ function setup(
   const view = render(
     <QueryClientProvider client={client}>
       <AccountProvider gateway={gateway}>
-        <MemoryRouter initialEntries={[initialPath]}>
+        <MemoryRouter initialEntries={['/library', initialPath]}>
+          <BrowserBack />
           <Routes>
             <Route element={<AccountLayout />}>
               <Route path="/library" element={<h1>Library</h1>} />
@@ -82,6 +83,15 @@ function Draft() {
       <h1>{profile.username}</h1>
       <input aria-label="Draft" value={value} onChange={(event) => setValue(event.target.value)} />
     </>
+  );
+}
+
+function BrowserBack() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => void navigate(-1)}>
+      Browser Back
+    </button>
   );
 }
 
@@ -353,6 +363,25 @@ describe('signed-in layout', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     await waitFor(() => expect(screen.getByRole('button', { name: 'Sign out' }).closest('[inert]')).toBeNull());
+  });
+
+  it.each([
+    { leaves: false, outcome: 'puts the learner back where they were' },
+    { leaves: true, outcome: 'leaves the page that Back opened alone' },
+  ])('after a failed check passes, $outcome', async ({ leaves }) => {
+    const { gateway } = setup(true);
+    await screen.findByRole('textbox', { name: 'Draft' });
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(120);
+    const scrollTo = vi.spyOn(window, 'scrollTo');
+    vi.mocked(gateway.current).mockRejectedValueOnce(new Error('Offline'));
+    returnAfterWindowExpires();
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' });
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
+
+    if (leaves) fireEvent.click(screen.getByRole('button', { name: 'Browser Back' }));
+    fireEvent.click(tryAgain);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull());
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: leaves ? 0 : 120, behavior: 'instant' });
   });
 
   it('preserves drafts through session checks and a failed check followed by retry', async () => {
