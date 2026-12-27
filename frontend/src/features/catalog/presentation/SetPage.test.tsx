@@ -331,7 +331,7 @@ describe('Set preview', () => {
       });
       expect(screen.getByRole('button', { name: 'Copied. Copy link again' })).toBe(copy);
       expect(screen.getByText('Link copied.').className).toBe('sr-only');
-      expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/s/1`);
+      expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/s/1?from=share`);
 
       act(() => {
         vi.advanceTimersByTime(2000);
@@ -349,7 +349,9 @@ describe('Set preview', () => {
     renderApp(SET_PAGE);
     fireEvent.click(await screen.findByRole('button', { name: 'Copy link' }));
 
-    expect(await screen.findByText(`Couldn’t copy the link. Here it is: ${window.location.origin}/s/1`)).toBeDefined();
+    expect(
+      await screen.findByText(`Couldn’t copy the link. Here it is: ${window.location.origin}/s/1?from=share`),
+    ).toBeDefined();
   });
 
   it('offers the share sheet only where the browser has one', async () => {
@@ -367,6 +369,9 @@ describe('Set preview', () => {
     renderApp(SET_PAGE);
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
 
-    expect(share).toHaveBeenCalledWith({ title: 'Watawat at Lupang Hinirang', url: `${window.location.origin}/s/1` });
+    expect(share).toHaveBeenCalledWith({
+      title: 'Watawat at Lupang Hinirang',
+      url: `${window.location.origin}/s/1?from=share`,
+    });
   });
 });

@@ -972,6 +972,35 @@ test('a visitor who finishes a trial creates an account and saves that reviewer 
   await expect(page.getByRole('link', { name: 'Open Library', exact: true })).toBeVisible();
 });
 
+test('a tagged link counts its open, trial and signup once @student-journey', async ({ browser, pilot }) => {
+  const tag = `e2e-${randomUUID().slice(0, 8)}`;
+  const reviewer = 'watawat-at-lupang-hinirang';
+  pilot.addLinkTag(tag);
+  // The server doesn't count a browser that says it is headless.
+  const probe = await browser.newPage();
+  const userAgent = (await probe.evaluate(() => navigator.userAgent)).replace('Headless', '');
+  await probe.close();
+  const context = await browser.newContext({ baseURL: pilot.origin, userAgent });
+  const page = await context.newPage();
+  const { shareCode } = await (await page.request.get(`/api/v1/public-sets/${reviewer}`)).json();
+
+  await page.goto(`/s/${shareCode}?from=${tag}`);
+  await page.getByRole('link', { name: 'Try 5 cards' }).click();
+  for (let card = 0; card < 5; card++) {
+    await page.getByRole('button', { name: 'Show answer' }).click();
+    await page.getByRole('button', { name: /^Good:/ }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'You practiced 5 cards.' })).toBeVisible();
+  await page.goto(`/s/${shareCode}?from=${tag}`);
+  await expect(page.getByRole('link', { name: 'Try 5 cards' })).toBeVisible();
+  await register(page, pilot.signupUrl);
+
+  await expect
+    .poll(() => pilot.funnelTotals(tag))
+    .toEqual([`open ${reviewer} 1`, `signup ${reviewer} 1`, `trial_finish ${reviewer} 1`, `trial_start ${reviewer} 1`]);
+  await context.close();
+});
+
 test('explicit save survives sign-in return, duplicate save, reload and another learner @student-journey', async ({
   page,
   browser,

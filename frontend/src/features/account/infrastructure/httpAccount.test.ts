@@ -91,6 +91,21 @@ describe('account connection recovery', () => {
     const sent = new URLSearchParams(fetcher.mock.lastCall![1]!.body as URLSearchParams);
     expect(sent.get('signupConsentVersion')).toBe(signupConsentVersions.signupConsentVersion);
     expect(sent.get('privacyNoticeVersion')).toBe(signupConsentVersions.privacyNoticeVersion);
+    expect(sent.has('from')).toBe(false);
+    expect(sent.has('reviewer')).toBe(false);
+  });
+
+  it('tells the server which link and reviewer led to a signup', async () => {
+    const { httpAccount, fetcher } = await accountAnswering(Response.json({ username: 'student' }));
+    const { noteLandingPage, noteReviewerShown } = await import('../../../shared/funnel/stepCounts');
+    noteLandingPage({ pathname: '/', search: '?from=fb-bio' });
+    noteReviewerShown('human-body', '/sets/human-body');
+
+    await httpAccount.register({ username: 'student', password: generatedPassword });
+
+    const sent = new URLSearchParams(fetcher.mock.lastCall![1]!.body as URLSearchParams);
+    expect(sent.get('from')).toBe('fb-bio');
+    expect(sent.get('reviewer')).toBe('human-body');
   });
 
   it.each([

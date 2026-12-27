@@ -22,6 +22,7 @@ public class AccountService {
     private final SignupInvites invites;
     private final SignupStatus signupStatus;
     private final SignupCheck signupCheck;
+    private final SignupCount signupCount;
     private final Clock clock;
 
     public AccountService(
@@ -34,6 +35,7 @@ public class AccountService {
         SignupInvites invites,
         SignupStatus signupStatus,
         SignupCheck signupCheck,
+        SignupCount signupCount,
         Clock clock) {
         this.accounts = accounts;
         this.registration = registration;
@@ -44,6 +46,7 @@ public class AccountService {
         this.invites = invites;
         this.signupStatus = signupStatus;
         this.signupCheck = signupCheck;
+        this.signupCount = signupCount;
         this.clock = clock;
     }
 
@@ -64,7 +67,8 @@ public class AccountService {
         String rawUsername,
         String password,
         @Nullable SignupConsent consent,
-        @Nullable String signupCheckToken) {
+        @Nullable String signupCheckToken,
+        SignupSource source) {
         if (!hasSignupGrant()) {
             throw new AccountProblem(
                 AccountProblem.Kind.INVITE_REQUIRED,
@@ -79,6 +83,7 @@ public class AccountService {
             hash = hasher.encode(password);
         }
         var result = createAccount(new RegistrationCommit.UsernameRegistration(username, hash, consent));
+        signupCount.accountCreated(source);
         var identity = new AccountSession.Identity(result.accountId(), result.credentialVersion());
         session.establish(identity);
         session.storeSignupProof(new SignupProof(identity, clock.instant().plus(SignupProof.LIFETIME)));

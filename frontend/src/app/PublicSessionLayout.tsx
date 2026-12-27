@@ -11,6 +11,7 @@ import {
 } from '../features/account/presentation/confirmedProfile';
 import { DeckUndoFeedback } from '../features/catalog/presentation/DeckUndoFeedback';
 import { hasDeckUndoRecovery } from '../features/catalog/presentation/deckUndoHint';
+import { noteVisitorSession } from '../shared/funnel/stepCounts';
 import { forgetCsrfToken } from '../shared/http/sameOriginRequest';
 import { HELP_PATH, SIGN_IN_PATH, TODAY_PATH, TRIAL_ROUTE } from '../shared/navigation/paths';
 import { PublicSessionContext, publicSessionKey, usePublicSession } from '../shared/navigation/publicSession';
@@ -81,6 +82,10 @@ export function PublicSessionLayout() {
   const confirmedSignedIn = session.data;
   useEffect(() => {
     if (confirmedSignedIn !== undefined) saveSignedInHint(confirmedSignedIn);
+  }, [confirmedSignedIn]);
+  useEffect(() => {
+    noteVisitorSession(confirmedSignedIn);
+    return () => noteVisitorSession(undefined);
   }, [confirmedSignedIn]);
   const showHelpUndo =
     confirmedSignedIn === true &&

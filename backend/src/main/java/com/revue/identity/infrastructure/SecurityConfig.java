@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
@@ -27,6 +28,7 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
  * Web security configuration.
@@ -51,7 +53,9 @@ public class SecurityConfig {
         CookieCsrfTokenRepository csrf,
         SecurityContextRepository contexts) {
         var paths = PathPatternRequestMatcher.withDefaults();
+        var stepCounts = paths.matcher(HttpMethod.POST, "/api/v1/step-counts");
         var publicRoutes = new OrRequestMatcher(
+            stepCounts,
             paths.matcher("/actuator/health"),
             paths.matcher("/actuator/health/liveness"),
             paths.matcher(HttpMethod.GET, "/api/v1/public-sets"),
@@ -89,7 +93,7 @@ public class SecurityConfig {
             // back to it after sign-in. Revue never redirects to an address taken from the request,
             // and each saved request would write a session row to PostgreSQL. So turn it off.
             .requestCache(cache -> cache.disable())
-            .csrf(config -> config.csrfTokenRepository(csrf).csrfTokenRequestHandler(new LazySpaCsrfHandler()))
+            .csrf(config -> requireTokenExceptForStepCounts(config, csrf, stepCounts))
             .securityContext(config -> config.securityContextRepository(contexts))
             .logout(
                 config -> config.logoutRequestMatcher(AccountRoutes.LOGOUT)
@@ -111,6 +115,20 @@ public class SecurityConfig {
                     .logoutSuccessHandler((request, response, authentication) -> response.setStatus(204)))
             .addFilterBefore(new CurrentAccountFilter(accounts, publicRoutes), AuthorizationFilter.class);
         return http.build();
+    }
+
+    /**
+     * Asking for a token opens a database connection, so a counted visit could wake the paused hosted database. The
+     * step counts read no session, and another site could only add to a total.
+     */
+    @SuppressWarnings("java:S4502")
+    private static void requireTokenExceptForStepCounts(
+        CsrfConfigurer<HttpSecurity> config,
+        CookieCsrfTokenRepository csrf,
+        RequestMatcher stepCounts) {
+        config.csrfTokenRepository(csrf)
+            .csrfTokenRequestHandler(new LazySpaCsrfHandler())
+            .ignoringRequestMatchers(stepCounts);
     }
 
     @Bean

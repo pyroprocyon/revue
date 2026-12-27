@@ -42,6 +42,9 @@ type PilotApp = {
   emailsTo: (address: string) => { subject: string; text: string }[];
   /** The stored practice log of one deck, in the order it was written. */
   practiceLog: (deckId: string) => string[];
+  addLinkTag: (tag: string) => void;
+  /** The stored totals of one link tag, as "step reviewer total". */
+  funnelTotals: (tag: string) => string[];
 };
 type TestImage = { image: string; owner: string };
 
@@ -189,6 +192,22 @@ export const test = base.extend<object, WorkerFixtures>({
             where c.deck_id = :'deck_id' order by p.id;
           `,
               [`deck_id=${deckId}`],
+            );
+            return rows.split('\n').filter(Boolean);
+          },
+          addLinkTag(tag) {
+            fixtureSql("insert into link_tags (tag) values (:'tag');", [`tag=${tag}`]);
+          },
+          funnelTotals(tag) {
+            const rows = fixtureSql(
+              String.raw`
+            \set QUIET on
+            \pset format unaligned
+            \pset tuples_only on
+            select concat_ws(' ', step, reviewer, sum(total)) from funnel_totals
+            where tag = :'tag' group by step, reviewer order by step;
+          `,
+              [`tag=${tag}`],
             );
             return rows.split('\n').filter(Boolean);
           },

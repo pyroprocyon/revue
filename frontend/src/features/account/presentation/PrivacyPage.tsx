@@ -25,7 +25,7 @@ export function PrivacyPage() {
         </p>
         <p>
           Sharing a reviewer never shares your account. If you remove a saved reviewer, your progress stays. If you
-          delete cards, your milestones and the days you studied stay.
+          delete cards, your milestones, the days you studied and your daily card counts stay.
         </p>
       </PolicySection>
       <PolicySection title="Delete your account">
@@ -49,6 +49,12 @@ export function PrivacyPage() {
             support inbox. They may see your IP address and your requests to the app.
           </p>
           <p>We measure which pages are opened and how fast they load, without cookies.</p>
+          <p>
+            We count how often links are opened, trials are started and finished, and accounts are created, by reviewer
+            and by where the link was posted. For these counts we save only daily totals, never who did what. Until you
+            close the tab, your browser remembers the link you came from and which reviewers you opened and tried, so
+            each is counted once.
+          </p>
           <p>
             To stop fake signups and password guessing, we count tries from each internet connection, using a scrambled
             form of your IP address. The count ends within about a day. A wrong password or refused try leaves a short

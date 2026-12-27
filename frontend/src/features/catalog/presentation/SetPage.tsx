@@ -29,6 +29,7 @@ import { useFirstLoadNotice } from '../../../shared/ui/useFirstLoadNotice';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { usePageTitle } from '../../../shared/ui/usePageTitle';
 import { routeState } from '../../../shared/navigation/routeState';
+import { useReviewerShown } from '../../../shared/funnel/useReviewerShown';
 import { LIBRARY_PATH, PUBLISHED_PATH, setSharePath, trialPath } from '../../../shared/navigation/paths';
 
 /** One set's preview at /sets/:setKey, the page a classmate's shared link opens. */
@@ -121,6 +122,7 @@ function SetDetails({
   const sampleHeadingId = useId();
   const actionFrame = useRef<HTMLFieldSetElement>(null);
   useActionFrame(actionFrame);
+  useReviewerShown(publicSet.setKey);
   const { trialCardsQuery } = usePublicContentQueries();
   const trial = useQuery({
     ...trialCardsQuery(publicSet.setKey),
@@ -213,7 +215,11 @@ function SetDetails({
           </div>
         )}
         <div className={`set-detail-actions ${waitingForSample ? 'invisible' : ''}`} inert={waitingForSample}>
-          <ShareLinks key={publicSet.shareCode} title={publicSet.title} path={setSharePath(publicSet.shareCode)} />
+          <ShareLinks
+            key={publicSet.shareCode}
+            title={publicSet.title}
+            path={`${setSharePath(publicSet.shareCode)}?from=share`}
+          />
         </div>
         <fieldset ref={actionFrame} className="set-detail-study">
           <legend className="sr-only">Reviewer actions</legend>
