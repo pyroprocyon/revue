@@ -348,9 +348,24 @@ test('a double tap on Skip or Back on the last screen of How it works moves one 
   expect(await titlesAfterDoubleTap('Back', 'Try this one.')).toEqual(['Your turn.', 'Try this one.']);
 });
 
+test('the last screen of How it works has already loaded the reviewers that its button opens', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/how-it-works');
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await expect(title(page)).toHaveText('Your turn.');
+  await page.waitForLoadState('networkidle');
+  await context.setOffline(true);
+  await page.getByRole('link', { name: 'Browse reviewers' }).click();
+  await expect(title(page)).toHaveText('Reviewers');
+  await expect(page.locator('.reviewer-groups').getByRole('link').first()).toBeVisible();
+});
+
 test('one light rests on the front card of the fan, not on every card', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/how-it-works');
+  await expect(page.locator('.story-fan')).toBeVisible();
   const awayFromItsCard = await page.locator('.story-fan .ace-card-light').evaluateAll((lights) =>
     lights.map((light) => {
       const translate = parseFloat(getComputedStyle(light).translate);
@@ -473,7 +488,54 @@ test('the Queen and the King show their faces with high contrast', async ({ page
   await page.goto('/how-it-works');
   for (const button of [...TO_THE_FIRST_ACE, 'Collect more', 'See them all', 'Who’s next?'])
     await page.getByRole('button', { name: button, exact: true }).click();
-  await expect(page.locator('.royal-portrait').filter({ visible: true })).toHaveCount(2);
+  await expect(page.locator('[data-lit]')).toHaveCount(2);
+  await expect(page.locator('.royal-portrait').filter({ visible: true })).toHaveCount(4);
+});
+
+test('the Ace keeps its ready-drawn layers when it has turned and the burst starts', async ({ page }) => {
+  await page.goto('/how-it-works');
+  for (const button of TO_THE_FIRST_ACE.slice(0, -1))
+    await page.getByRole('button', { name: button, exact: true }).click();
+  const card = page.locator('.story-card[data-travels]');
+  const layers = () =>
+    card.evaluate((element) =>
+      [element, ...element.querySelectorAll('.ace-card, .ace-card-light')].map(
+        (part) => getComputedStyle(part).willChange,
+      ),
+    );
+  await expect.poll(layers).toEqual(['transform', 'transform', 'transform']);
+  await page.getByRole('button', { name: 'Turn it over', exact: true }).click();
+  await expect(card).toHaveClass(/story-won/);
+  expect(await layers()).toEqual(['transform', 'transform', 'transform']);
+});
+
+test('the colors of the Queen and the King stay in place until they have faded', async ({ page }) => {
+  await page.goto('/how-it-works');
+  for (const button of [...TO_THE_FIRST_ACE, 'Collect more', 'See them all', 'Who’s next?'])
+    await page.getByRole('button', { name: button, exact: true }).click();
+  const queen = page.getByRole('button', { name: 'Light up the Queen' });
+  await expect(queen).toHaveAttribute('data-lit');
+  await expect(queen).not.toHaveAttribute('data-lit');
+  const fadesFor = await queen
+    .locator('.royal-card[data-has-come]')
+    .evaluate((card) => getComputedStyle(card).transitionDuration.split(',')[0]);
+  for (const part of ['.royal-foil-colors', '.royal-sparkle']) {
+    await expect(queen.locator(part).first()).toHaveCSS('transition-delay', fadesFor);
+    await expect(queen.locator(part).first()).toHaveCSS('transition-duration', '0s');
+  }
+});
+
+test('the Queen and the King fade into color with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/how-it-works');
+  for (const button of [...TO_THE_FIRST_ACE, 'Collect more', 'See them all', 'Who’s next?'])
+    await page.getByRole('button', { name: button, exact: true }).click();
+  const colors = page.locator('.story-royal .royal-card[data-has-come]');
+  await expect(colors).toHaveCount(2);
+  for (const color of await colors.all()) {
+    await expect(color).toHaveCSS('transition-property', 'opacity');
+    await expect(color).toHaveCSS('transition-duration', '0.6s');
+  }
 });
 
 test('the edge of the How it works card on the landing page turns, but not with reduced motion', async ({ page }) => {

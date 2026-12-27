@@ -26,6 +26,10 @@
   &:not([data-has-come]) > .ace-card-front {
     padding-bottom: 7.5cqh;
   }
+
+  &[data-has-come] {
+    --rim-width: 3.06cqh;
+  }
 }
 
 .royal-rim {
@@ -77,6 +81,74 @@
   }
 }
 
+/* The card changes its cursor when it comes to the front. Inheriting that restyled 942 shapes in 25 ms at 4x CPU. */
+.royal-card svg {
+  cursor: default;
+  pointer-events: none;
+}
+
+.royal-foil,
+.royal-sparkles {
+  position: absolute;
+  inset: var(--rim-width);
+}
+
+.royal-foil {
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: calc(var(--card-radius) - var(--rim-width));
+  box-shadow: var(--foil-edge);
+
+  > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.royal-foil-colors {
+  position: absolute;
+  inset: -20% -120%;
+  background: var(--foil-moving-colors);
+  mix-blend-mode: hard-light;
+  opacity: 0.62;
+  will-change: transform;
+
+  [data-finish='king'] & {
+    mix-blend-mode: color-dodge;
+    opacity: 0.9;
+  }
+}
+
+.royal-sparkle {
+  position: absolute;
+  aspect-ratio: 1;
+  will-change: transform;
+
+  > svg {
+    display: block;
+    overflow: visible;
+  }
+}
+
+.royal-sparkle-haze {
+  stroke-width: 7;
+  stroke-opacity: 0.5;
+
+  [data-finish='king'] & {
+    stroke-width: 4.5;
+    stroke-opacity: 0.4;
+  }
+}
+
+.royal-sparkle-edge {
+  stroke-width: 3;
+
+  [data-finish='king'] & {
+    stroke-width: 2;
+  }
+}
+
 .royal-card:not([data-has-come]) > .royal-rim {
   background: var(--royal-dim-rim-base);
 
@@ -123,6 +195,20 @@
     filter: drop-shadow(0 0 10px var(--royal-glow));
   }
 
+  .royal-card[data-has-come] > & {
+    top: 2.2%;
+    left: 11%;
+    width: 78%;
+
+    > .ace-character {
+      filter: none;
+    }
+  }
+
+  .royal-card[data-finish='king'][data-has-come] > & {
+    top: -1.2%;
+  }
+
   .royal-card:not([data-has-come]) > & {
     top: 3.4%;
     left: 24%;
@@ -147,6 +233,11 @@
   .royal-card:not([data-has-come]) & {
     font-size: 18cqh;
   }
+}
+
+.royal-card[data-has-come] :is(.royal-count, .royal-words, .ace-card-left, .ace-card-right) {
+  paint-order: stroke;
+  -webkit-text-stroke: max(3px, 0.13em) var(--royal-ink-edge);
 }
 
 .royal-progress {
@@ -194,8 +285,15 @@
 
 @media (prefers-contrast: more), (forced-colors: active) {
   .royal-rim,
+  .royal-foil,
+  .royal-sparkles,
+  .royal-outline,
   .royal-portrait {
     display: none;
+  }
+
+  .royal-card[data-has-come] :is(.royal-count, .royal-words, .ace-card-left, .ace-card-right) {
+    -webkit-text-stroke: 0;
   }
 
   .royal-card > .ace-card-front,

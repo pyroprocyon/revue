@@ -37,7 +37,7 @@ const SetPage = deferredPublicPage(() =>
 const { Page: TrialPage, preload: loadTrialPage } = deferredPage(() =>
   import('./pages/TrialPage').then(({ TrialPage }) => TrialPage),
 );
-const { Page: SetsPage } = deferredPage(() =>
+const { Page: SetsPage, preload: loadSetsPage } = deferredPage(() =>
   import('../features/catalog/presentation/SetsPage').then(({ SetsPage }) => SetsPage),
 );
 const { Page: HowItWorksPage } = deferredPage(() =>
@@ -72,7 +72,7 @@ export function PublicRoutes() {
       <Route element={<PublicSessionLayout />}>
         {mountBrowserPages(browserRoutes.publicPages, {
           home: <LandingRoute />,
-          howItWorks: <HowItWorksPage />,
+          howItWorks: <HowItWorksPage preloadSetsPage={loadSetsPage} />,
           help: <HelpPage />,
           sets: <SetsPage />,
           setPreview: <SetPage preloadTrialPage={loadTrialPage} />,

@@ -1,6 +1,17 @@
 import { useId } from 'react';
 import { CharacterLine, CharacterShape, Mirrored } from './characterArt';
-import { circle, FINE_LINE, InkShape, Jewel, Pearl, PEARL_SILHOUETTE_LINE, SILHOUETTE_LINE } from './royalArt';
+import {
+  circle,
+  FINE_LINE,
+  InkShape,
+  Jewel,
+  Pearl,
+  PEARL_SILHOUETTE_LINE,
+  RAINBOW_EXTRA_WIDTH,
+  SILHOUETTE_LINE,
+  type RoyalFaceProps,
+  type SilhouetteProps,
+} from './royalArt';
 
 const EAR = 'M56 104C45 98 34.5 105 36.5 116.5C38 127 46 134.5 57 132Z';
 const FACE =
@@ -22,7 +33,8 @@ const CROWN_PEARLS = [
   { x: 100, y: -2, radius: 8 },
   { x: 169, y: 22, radius: 8 },
 ] as const;
-const CROWN_PLACE = 'translate(100 75.5) scale(.96) translate(-100 -92)';
+const CROWN_SCALE = 0.96;
+const CROWN_PLACE = `translate(100 75.5) scale(${CROWN_SCALE}) translate(-100 -92)`;
 const DIAMOND = {
   whole: 'var(--king-diamond)',
   topLeft: 'var(--character-light)',
@@ -34,9 +46,14 @@ const DIAMOND = {
 };
 
 /** Like the Queen's, his crown rises above the 200 by 200 canvas. His colors are in ace-finishes.css. */
-export function KingFace() {
+export function KingFace({ rainbowId }: RoyalFaceProps) {
   return (
     <svg viewBox="0 -38 200 200" aria-hidden="true" className="ace-character">
+      {rainbowId && (
+        <g className="royal-outline">
+          <Silhouette wider={RAINBOW_EXTRA_WIDTH} color={`url(#${rainbowId})`} />
+        </g>
+      )}
       <Silhouette />
       <Ear shade={0.08} />
       <Mirrored>
@@ -69,20 +86,27 @@ export function KingFace() {
 }
 
 /** The bold line around him. It sits behind everything, so the lines inside can stay fine. */
-function Silhouette() {
+function Silhouette({ wider = 0, color }: SilhouetteProps) {
+  const line = { width: SILHOUETTE_LINE + wider, color };
+  const crownLine = { width: SILHOUETTE_LINE + wider / CROWN_SCALE, color };
   return (
     <>
-      <CharacterLine d={EAR} width={SILHOUETTE_LINE} />
+      <CharacterLine d={EAR} {...line} />
       <Mirrored>
-        <CharacterLine d={EAR} width={SILHOUETTE_LINE} />
+        <CharacterLine d={EAR} {...line} />
       </Mirrored>
-      <CharacterLine d={FACE} width={SILHOUETTE_LINE} />
-      <CharacterLine d={HAIR} width={SILHOUETTE_LINE} />
+      <CharacterLine d={FACE} {...line} />
+      <CharacterLine d={HAIR} {...line} />
       <g transform={CROWN_PLACE}>
-        <CharacterLine d={CROWN} width={SILHOUETTE_LINE} />
-        <CharacterLine d={CROWN_BAND} width={SILHOUETTE_LINE} />
+        <CharacterLine d={CROWN} {...crownLine} />
+        <CharacterLine d={CROWN_BAND} {...crownLine} />
         {CROWN_PEARLS.map((pearl) => (
-          <CharacterLine key={pearl.x} d={circle(pearl)} width={PEARL_SILHOUETTE_LINE} />
+          <CharacterLine
+            key={pearl.x}
+            d={circle(pearl)}
+            width={PEARL_SILHOUETTE_LINE + wider / CROWN_SCALE}
+            color={color}
+          />
         ))}
       </g>
     </>

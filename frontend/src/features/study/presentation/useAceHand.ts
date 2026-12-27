@@ -1,9 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { handShape, placeCard, placeShelfLight, type HandShape } from './aceHandLayout';
+import { handShape, LIGHT_PERCENT_PER_CARD, placeCard, placeShelfLight, type HandShape } from './aceHandLayout';
+import { prefersReducedMotion } from '../../../shared/ui/motion';
+import { foilOf, followingLight, leanToward } from './foilLean';
+import { hasSettled, springToward } from './settlingSpring';
 
 const DRAG_STARTS_AT_PX = 6;
 const LONGEST_FRAME_MS = 34;
-const SPRING_PER_MS = Math.sqrt(210) / 1000;
 const VELOCITY_WINDOW_MS = 100;
 /** A release faster than this, in cards per ms, brings in one more card. */
 const FLICK_SPEED = 0.0012;
@@ -15,17 +17,6 @@ const WHEEL_STEP_PX = 50;
 const WHEEL_REST_MS = 180;
 const WHEEL_PAUSE_MS = 250;
 const CORNER_TEXT_ROOM_PX = 9;
-
-/** One step of a spring that settles on the target without swinging past it. */
-function springToward(target: number, position: number, velocity: number, elapsed: number) {
-  const distance = position - target;
-  const pull = velocity + SPRING_PER_MS * distance;
-  const decay = Math.exp(-SPRING_PER_MS * elapsed);
-  return {
-    position: target + (distance + pull * elapsed) * decay,
-    velocity: (velocity - SPRING_PER_MS * pull * elapsed) * decay,
-  };
-}
 
 type Hand = { show: (index: number) => void; stop: () => void };
 type Drag = { x: number; position: number; trail: { x: number; time: number }[] };
@@ -55,10 +46,13 @@ function startHand(shelf: HTMLElement, first: number, showInFront: (index: numbe
       light: part('light'),
       shade: part('shade'),
       castLight: getComputedStyle(card).getPropertyValue('--ace-cast-light'),
+      foil: foilOf(card),
     };
   });
   const shelfLights = [hand, plank].map(addShelfLight);
   const last = cards.length - 1;
+  const light = followingLight();
+  let pointer: { id: number; x: number; y: number } | undefined;
   let shape: HandShape = handShape({ width: 0, height: 0 }, cards.length);
   let cornersFit = true;
   let position = first;
@@ -74,11 +68,14 @@ function startHand(shelf: HTMLElement, first: number, showInFront: (index: numbe
   let wheelTurnedAt = 0;
 
   const place = () => {
-    cards.forEach(({ card, front, left, right, light, shade }, index) => {
+    const { across, down } = light.spot();
+    cards.forEach(({ card, front, left, right, light: band, shade, foil }, index) => {
       const at = placeCard(shape, index, position);
       const isBehind = Math.round(position) !== index;
       const cornerText = cornersFit ? at.cornerText : 0;
-      card.style.transform = `translate(calc(-50% + ${at.x.toFixed(2)}px), ${(-at.lift).toFixed(2)}px) rotate(${at.turn.toFixed(3)}deg) scale(${at.scale.toFixed(4)})`;
+      const nearness = foil ? Math.max(0, 1 - 2 * Math.abs(at.offset)) : 0;
+      const lean = leanToward({ across: across * nearness, down: down * nearness });
+      card.style.transform = `translate(calc(-50% + ${at.x.toFixed(2)}px), ${(-at.lift).toFixed(2)}px) rotate(${at.turn.toFixed(3)}deg) scale(${at.scale.toFixed(4)})${lean}`;
       card.style.opacity = at.opacity.toFixed(3);
       card.style.visibility = at.opacity === 0 ? 'hidden' : '';
       card.style.zIndex = String(last - Math.abs(Math.round(position) - index));
@@ -86,14 +83,15 @@ function startHand(shelf: HTMLElement, first: number, showInFront: (index: numbe
       front.style.opacity = at.frontText.toFixed(3);
       left.style.opacity = String(at.offset < 0 ? cornerText : 0);
       right.style.opacity = String(at.offset > 0 ? cornerText : 0);
-      light.style.transform = `translateX(${at.light.toFixed(2)}%)`;
+      band.style.transform = `translateX(${(at.light + across * nearness * LIGHT_PERCENT_PER_CARD).toFixed(2)}%)`;
+      foil?.shine(at.offset + across * nearness);
       shade.style.opacity = at.shade.toFixed(3);
     });
     const shelfLight = placeShelfLight(shape, position, drag ? 0 : velocity);
-    for (const { light } of shelfLights) {
-      light.style.color = cards[Math.round(position)]?.castLight ?? '';
-      light.style.transform = `translateX(${shelfLight.x.toFixed(2)}px)`;
-      light.style.opacity = shelfLight.strength.toFixed(3);
+    for (const { light: glow } of shelfLights) {
+      glow.style.color = cards[Math.round(position)]?.castLight ?? '';
+      glow.style.transform = `translateX(${shelfLight.x.toFixed(2)}px)`;
+      glow.style.opacity = shelfLight.strength.toFixed(3);
     }
   };
   const measure = () => {
@@ -104,20 +102,32 @@ function startHand(shelf: HTMLElement, first: number, showInFront: (index: numbe
     cornersFit = cards.every(({ left }) => left.offsetWidth + CORNER_TEXT_ROOM_PX <= shape.step);
     place();
   };
+  const aimLight = ({ x, y }: { x: number; y: number }) => {
+    const inFront = Math.round(position);
+    const space = hand.getBoundingClientRect();
+    const middle = space.x + space.width / 2 + placeCard(shape, inFront, inFront).x;
+    light.moveTo({
+      across: (x - middle) / (shape.cardWidth / 2),
+      down: (y - space.y - space.height / 2) / (space.height / 2),
+    });
+  };
   const move = (now: number) => {
     frame = 0;
     const elapsed = Math.max(0, Math.min(LONGEST_FRAME_MS, now - frameTime));
     frameTime = now;
+    if (pointer) aimLight(pointer);
+    let isMoving = light.keepsMovingAfter(elapsed);
     if (!drag) {
-      ({ position, velocity } = springToward(target, position, velocity, elapsed));
-      if (Math.abs(position - target) < 0.002 && Math.abs(velocity) < 0.0001) {
+      ({ position, velocity } = springToward(target, { position, velocity }, elapsed));
+      if (hasSettled(target, { position, velocity })) {
         position = target;
         velocity = 0;
       } else {
-        frame = requestAnimationFrame(move);
+        isMoving = true;
       }
     }
     place();
+    if (isMoving) frame = requestAnimationFrame(move);
   };
   const nextFrame = () => {
     if (frame) return;
@@ -127,13 +137,27 @@ function startHand(shelf: HTMLElement, first: number, showInFront: (index: numbe
   const show = (index: number) => {
     target = Math.min(last, Math.max(0, index));
     showInFront(target);
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    if (prefersReducedMotion()) {
       position = target;
       velocity = 0;
     }
     nextFrame();
   };
 
+  const leanToPointer = (event: PointerEvent) => {
+    const { pointerId, clientX, clientY } = event;
+    const isAnotherFinger = pointer && pointer.id !== pointerId && !event.isPrimary;
+    if (isAnotherFinger) return;
+    if (prefersReducedMotion()) return stopLeaning(event);
+    pointer = { id: pointerId, x: clientX, y: clientY };
+    nextFrame();
+  };
+  const stopLeaning = ({ pointerId }: PointerEvent) => {
+    if (pointer?.id !== pointerId) return;
+    pointer = undefined;
+    light.rest();
+    nextFrame();
+  };
   const pressHand = (event: PointerEvent) => {
     if (event.button !== 0 || press) return;
     press = { id: event.pointerId, x: event.clientX };
@@ -223,6 +247,10 @@ function startHand(shelf: HTMLElement, first: number, showInFront: (index: numbe
     shelf.addEventListener('dragstart', keepText, { signal });
     shelf.addEventListener('keydown', pressKey, { signal });
     shelf.addEventListener('wheel', turnWheel, { passive: false, signal });
+  }
+  if (cards.some(({ foil }) => foil)) {
+    for (const over of ['pointerdown', 'pointermove'] as const) hand.addEventListener(over, leanToPointer, { signal });
+    hand.addEventListener('pointerleave', stopLeaning, { signal });
   }
   return {
     show,

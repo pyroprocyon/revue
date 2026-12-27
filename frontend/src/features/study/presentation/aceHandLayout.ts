@@ -14,7 +14,7 @@ const LEAVING_CARD_SLIDE = 0.35;
 const LEAVING_CARD_FADE = 1.4;
 /** How sharply the words change places when a card comes to the front. */
 const WORDS_FADE = 9;
-const LIGHT_PERCENT_PER_CARD = 46;
+export const LIGHT_PERCENT_PER_CARD = 46;
 const CARDS_STAND_BELOW_HAND_PX = 1;
 /** In cards per ms. A tap to the next card peaks near 0.0053, so it never dims the light. */
 const FASTEST_FULLY_LIT_MOVE = 0.007;

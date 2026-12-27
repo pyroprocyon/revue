@@ -38,6 +38,7 @@
     linear-gradient(160deg, #25223f, #0d0c1a 60%, #030207);
   --story-royal-edge: #ffffff26;
   --story-royal-shadow: 0 0 2.4rem #6a63ff40, 0 0.6rem 1.4rem #000a;
+  --story-royal-lit-glow: 0 0 2.75rem 0.25rem #8f8bff80;
 
   [data-finish='queen'] {
     --story-royal-veil: #3d3980bf;

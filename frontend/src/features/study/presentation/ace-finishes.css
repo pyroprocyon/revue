@@ -154,6 +154,120 @@
     #2b2650
   );
 }
+[data-finish='queen'][data-has-come] {
+  --ace-ink: #221b57;
+  --royal-quiet-ink: #221b57;
+  --royal-ink-edge: #fff;
+  --royal-rim-base: #e8ecff;
+  --royal-face-edge: none;
+  --royal-outer-cut: linear-gradient(135deg, #fff, #ffffff30 40%, #5b62b83d 76%, #5b62b880);
+  --royal-inner-cut: linear-gradient(135deg, #5b62b866, #5b62b82e 40%, #ffffffb0 80%, #fff);
+  --royal-rim-colors: conic-gradient(
+    #fff,
+    #5fd4ff 4%,
+    #7f8dff 8%,
+    #fff 12%,
+    #ff8ccf 18%,
+    #fff 22%,
+    #ffe978 27%,
+    #7ff0bd 32%,
+    #fff 36%,
+    #62bcff 43%,
+    #b388ff 48%,
+    #fff 52%,
+    #ff7fc0 58%,
+    #ffc46e 63%,
+    #fff 67%,
+    #7ff2cc 74%,
+    #64b2ff 79%,
+    #fff 83%,
+    #c98cff 90%,
+    #fff
+  );
+  --foil-base-1: #ff6fae;
+  --foil-base-2: #e79bf2;
+  --foil-base-3: #b9bdf2;
+  --foil-base-4: #dfe6f4;
+  --foil-base-5: #7fd6f5;
+  --foil-base-6: #7d86ff;
+  --foil-shade: #4a4f9a;
+  --foil-deep: #4a2fb0;
+  --foil-dots: #fff;
+  --foil-edge: 0 0 0 1px #6a6fc070, 0 0 0 2px #ffffffb0;
+  --foil-moving-colors: repeating-linear-gradient(
+    112deg,
+    #ff7fbf 0 0,
+    #ffd36e 6%,
+    #8df5b8 11%,
+    #6fdcff 16%,
+    #8f8bff 21%,
+    #d884ff 26%,
+    #ff7fbf 31%
+  );
+}
+[data-finish='king'][data-has-come] {
+  --royal-quiet-ink: #fff;
+  --royal-ink-edge: #150b26;
+  --royal-rim-base: #1b1238;
+  --royal-face-edge: none;
+  --royal-rim-colors: conic-gradient(
+    #1b1238,
+    #5b7dd6 3%,
+    #7ff0ff 6%,
+    #fff 9%,
+    #b18cff 14%,
+    #4a3f86 20%,
+    #1b1238 27%,
+    #6b3a9a 34%,
+    #ff8ad1 38%,
+    #fff 41%,
+    #ffd27a 45%,
+    #b8813f 50%,
+    #1b1238 57%,
+    #3b3566 64%,
+    #5b7dd6 69%,
+    #fff 73%,
+    #ff8ad1 78%,
+    #7d3f78 84%,
+    #1b1238 91%,
+    #1b1238
+  );
+  --foil-base-1: #5a1c46;
+  --foil-base-2: #170d26;
+  --foil-base-3: #040308;
+  --foil-foot: #05040f;
+  --foil-glow-1: #ffc58a;
+  --foil-glow-2: #ff7a6b;
+  --foil-amber: #ffa53d;
+  --foil-ember: #ff8a3d;
+  --foil-red: #ff6b5e;
+  --foil-rose: #ff4f86;
+  --foil-purple: #8f6bff;
+  --foil-blue: #5f8bff;
+  --foil-dots: #ffe6b0;
+  --foil-edge: 0 0 0 1px #05040c, 0 0 0 1.75px #ffd27a8c;
+  --foil-moving-colors: repeating-linear-gradient(
+    112deg,
+    #000 0 0,
+    #a83a62 3%,
+    #b0663a 6%,
+    #9a3a8a 9%,
+    #5a4fc0 12%,
+    #3a6ac0 15%,
+    #000 19%,
+    #000 24%
+  );
+}
+.royal-card {
+  --foil-light: #fff;
+  --foil-cyan: #4fd8ff;
+  --foil-indigo: #7b7dff;
+  --foil-violet: #d05cff;
+  --foil-pink: #ff5fb0;
+  --foil-orange: #ffb04a;
+  --foil-yellow: #ffe95c;
+  --foil-green: #5fe89a;
+}
 .ace-card-light {
   --ace-moving-light: linear-gradient(112deg, transparent 42%, #ffffff70 50%, transparent 58%);
 }
