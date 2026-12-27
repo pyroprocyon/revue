@@ -271,6 +271,11 @@ for (const [width, height] of [
     await page.goto('/how-it-works');
     const left = async (name: string) => (await page.getByRole('button', { name, exact: true }).boundingBox())?.x;
     const skip = await left('Skip');
+    const rightEdge = async (name: string) => {
+      const { x, width } = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+      return Math.round(x + width);
+    };
+    const skipRightEdge = await rightEdge('Skip');
     await page.getByRole('button', { name: 'Try one' }).click();
     const back = await left('Back');
     const mainButton = page.locator('.story-actions').getByRole('button').last();
@@ -285,8 +290,34 @@ for (const [width, height] of [
       await page.getByRole('button', { name: button, exact: true }).click();
     }
     await expect(title(page)).toHaveText('Your turn.');
-    expect(await left('Back')).toBe(back);
+    expect(await rightEdge('Back')).toBe(skipRightEdge);
   });
+
+test('a double tap on Skip or Back on the last screen of How it works moves one screen only', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.goto('/how-it-works');
+  await page.getByRole('button', { name: 'Try one' }).click();
+  const titlesAfterDoubleTap = async (name: string, nextTitle: string) => {
+    const { x, y, width, height } = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+    await page.evaluate(() => {
+      const heading = () => document.querySelector('h1')?.textContent ?? '';
+      const titles = [heading()];
+      new MutationObserver(() => {
+        if (heading() !== titles.at(-1)) titles.push(heading());
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+      Object.assign(window, { titles });
+    });
+    const asQuickAsAFinger = 100;
+    await page.mouse.dblclick(x + width / 2, y + height / 2, { delay: asQuickAsAFinger });
+    await expect(title(page)).toHaveText(nextTitle);
+    const longerThanAStepBackTakes = 300;
+    await page.evaluate((wait) => new Promise((resolve) => setTimeout(resolve, wait)), longerThanAStepBackTakes);
+    return page.evaluate(() => (window as unknown as { titles: string[] }).titles);
+  };
+  expect(await titlesAfterDoubleTap('Skip', 'Your turn.')).toEqual(['Try this one.', 'Your turn.']);
+  expect(await titlesAfterDoubleTap('Back', 'Try this one.')).toEqual(['Your turn.', 'Try this one.']);
+});
 
 test('one light rests on the front card of the fan, not on every card', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
