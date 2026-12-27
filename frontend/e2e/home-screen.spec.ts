@@ -41,6 +41,32 @@ async function registerLearner(page: Page, signupUrl: string) {
   await expect(page).toHaveURL(/\/today$/);
 }
 
+async function zoomAfterSpreadingTwoFingers(page: Page) {
+  const touch = await page.context().newCDPSession(page);
+  const placeFingers = (type: 'touchStart' | 'touchMove', distanceFromMiddle: number) =>
+    touch.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: [195 - distanceFromMiddle, 195 + distanceFromMiddle].map((x, id) => ({ x, y: 350, id })),
+    });
+  await placeFingers('touchStart', 30);
+  for (let distance = 40; distance <= 150; distance += 10) await placeFingers('touchMove', distance);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  return page.evaluate(() => window.visualViewport!.scale);
+}
+
+test.describe('on a touch screen', () => {
+  test.use({ viewport: { width: 390, height: 797 }, isMobile: true, hasTouch: true });
+
+  test('spreading two fingers does not zoom the page', async ({ page }) => {
+    await page.goto('/how-it-works');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await zoomAfterSpreadingTwoFingers(page)).toBe(1);
+    await page.addStyleTag({ content: '* { touch-action: auto !important }' });
+    expect(await zoomAfterSpreadingTwoFingers(page), 'the same gesture without the rule').toBeGreaterThan(1);
+  });
+});
+
 test('launcher metadata and icons are public and a signed-out launch preserves Today', async ({ page, request }) => {
   await page.goto('/help');
   const manifestPath = await page.locator('link[rel=manifest]').getAttribute('href');

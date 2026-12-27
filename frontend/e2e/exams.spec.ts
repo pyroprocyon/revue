@@ -758,6 +758,24 @@ test('on the smallest phone, a past exam shows its answers and its hand, and onl
   expect((await hand.boundingBox())!.y).toBeGreaterThan((await answers.last().boundingBox())!.y);
 });
 
+test.describe('a phone turned sideways with a form open', () => {
+  test.use({ viewport: { width: 390, height: 763 }, isMobile: true, hasTouch: true });
+
+  test('still scrolls the form with a finger', async ({ page, pilot }) => {
+    const learner = await registerLearner(page, pilot.origin);
+    await addDeck(page, learner, 'Cell Biology', 2);
+    await page.goto('/today');
+    await page.getByRole('button', { name: /^Add a quiz or exam date/ }).tap();
+    const form = page.getByRole('dialog', { name: 'New quiz or exam' });
+    await expectSheetToSettle(form);
+    await page.setViewportSize({ width: 750, height: 340 });
+    await expectSheetToSettle(form);
+    const fields = form.locator('.dialog-scroll');
+    await swipe(page, fields, -80);
+    await expect.poll(() => fields.evaluate((part) => part.scrollTop)).toBeGreaterThan(0);
+  });
+});
+
 test('a learner saves an exam with the keyboard alone', async ({ page, pilot }) => {
   const learner = await registerLearner(page, pilot.origin);
   await addDeck(page, learner, 'Cell Biology', 2);
