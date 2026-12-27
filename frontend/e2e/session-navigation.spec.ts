@@ -297,6 +297,31 @@ test('direct Help controls work while the session check is pending', async ({ pa
   }
 });
 
+test('the policy list stays in view and leads back to Help', async ({ page }) => {
+  await page.setViewportSize({ width: 1133, height: 700 });
+  await page.goto('/help');
+  await page.getByRole('link', { name: 'Privacy notice' }).click();
+  const policyList = page.getByRole('navigation', { name: 'Policy navigation' });
+  const terms = policyList.getByRole('link', { name: 'Terms' });
+  await expect(policyList.getByRole('link', { name: 'Privacy notice' })).toHaveAttribute('aria-current', 'page');
+
+  await page.getByText('More privacy details').click();
+  await page.getByText('This notice can change.').scrollIntoViewIfNeeded();
+  await expect(terms).toBeInViewport({ ratio: 1 });
+
+  await page.getByRole('link', { name: 'Contact us' }).click();
+  await expect(page).toHaveURL(/\/terms#help-and-corrections$/);
+  await expect(terms).toHaveAttribute('aria-current', 'page');
+  await terms.click();
+  await expect(page).toHaveURL(/\/terms$/);
+  await expect(page.getByRole('heading', { name: 'Terms', level: 1 })).toBeFocused();
+  await policyList.getByRole('link', { name: 'Privacy notice' }).click();
+  await expect(page.getByRole('heading', { name: 'Privacy notice', level: 1 })).toBeFocused();
+  await page.getByRole('button', { name: 'Back to Help' }).click();
+  await expect(page).toHaveURL(/\/help$/);
+  await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible();
+});
+
 for (const control of ['Terms', 'Revue', 'Skip to content'] as const) {
   test(`direct Help keeps focus on ${control} after sign-in confirmation`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });

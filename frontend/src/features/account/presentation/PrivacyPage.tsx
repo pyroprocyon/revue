@@ -34,16 +34,18 @@ export function PrivacyPage() {
           account and study data, usually within a day.
         </p>
         <p>Can’t sign in, need your data fixed, or want a copy of it? Email us.</p>
-        <PolicyCrossLink to={`${TERMS_PATH}#help-and-corrections`}>Contact us</PolicyCrossLink>
+        <PolicyCrossLink to={`${TERMS_PATH}#help-and-corrections`} className="lg:-mb-3">
+          Contact us
+        </PolicyCrossLink>
       </PolicySection>
-      <details className="group border-t border-line">
+      <details className="group border-t border-line lg:not-open:-mb-3">
         <summary
-          className={`${disclosureRow} ${disclosureWithoutMarker} justify-between gap-2 rounded-inset py-3 text-label font-semibold text-accent focus-visible:focus-ring`}
+          className={`${disclosureRow} ${disclosureWithoutMarker} justify-between gap-2 rounded-inset py-3 lg:py-4 text-label font-semibold text-accent focus-visible:focus-ring`}
         >
           <span className="wrap-anywhere">More privacy details</span>
           <DisclosureChevron />
         </summary>
-        <div className="space-y-3 pb-2 text-label">
+        <div className="space-y-3 pb-2 text-label lg:pb-0">
           <p>
             Revue is run by its creator. Other companies host it, store your data outside the Philippines and run our
             support inbox. They may see your IP address and your requests to the app.

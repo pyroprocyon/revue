@@ -1,5 +1,5 @@
 import { useLayoutEffect, type ReactNode } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, FileText, ShieldCheck } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { HELP_PATH, PRIVACY_PATH, SIGN_IN_PATH, TERMS_PATH, TODAY_PATH } from '../../../shared/navigation/paths';
 import { routeState } from '../../../shared/navigation/routeState';
@@ -15,8 +15,8 @@ type PolicyPageProps = {
 };
 
 const policies = {
-  privacy: { title: 'Privacy notice', path: PRIVACY_PATH },
-  terms: { title: 'Terms', path: TERMS_PATH },
+  privacy: { title: 'Privacy notice', path: PRIVACY_PATH, Icon: ShieldCheck },
+  terms: { title: 'Terms', path: TERMS_PATH, Icon: FileText },
 };
 
 function helpHistoryDepth(location: { state: unknown }) {
@@ -24,17 +24,50 @@ function helpHistoryDepth(location: { state: unknown }) {
   return fromHelp === true ? 1 : (fromHelp ?? 0);
 }
 
-export function PolicyCrossLink({ to, children }: Readonly<{ to: string; children: ReactNode }>) {
+function useNextPolicyState() {
   const steps = helpHistoryDepth(useLocation());
+  return steps ? { fromHelp: steps + 1 } : undefined;
+}
+
+export function PolicyCrossLink({
+  to,
+  className = '',
+  children,
+}: Readonly<{ to: string; className?: string; children: ReactNode }>) {
+  const state = useNextPolicyState();
   return (
-    <Link
-      to={to}
-      state={steps ? { fromHelp: steps + 1 } : undefined}
-      className="pressable header-link -mx-2 max-w-full"
-    >
+    <Link to={to} state={state} className={`pressable header-link -mx-2 max-w-full ${className}`}>
       <span className="min-w-0 wrap-anywhere">{children}</span>
       <ArrowRight aria-hidden="true" />
     </Link>
+  );
+}
+
+function PolicyList({ page }: Readonly<Pick<PolicyPageProps, 'page'>>) {
+  const currentState = useLocation().state as unknown;
+  const nextState = useNextPolicyState();
+  return (
+    <nav
+      aria-label="Policy navigation"
+      className="pearl-card mt-6 hidden max-w-72 gap-1 rounded-card p-2 inset-radius [--inset-padding:0.5rem] lg:grid xl:max-w-none"
+    >
+      {Object.values(policies).map(({ title, path, Icon }) => {
+        const current = path === policies[page].path;
+        return (
+          <Link
+            key={path}
+            to={path}
+            replace={current}
+            state={current ? currentState : nextState}
+            aria-current={current ? 'page' : undefined}
+            className="pressable flex min-h-target items-center gap-3 rounded-(--inset-radius) px-3 py-2 text-body font-semibold text-ink [corner-shape:squircle] aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent-strong forced-colors:aria-[current=page]:underline"
+          >
+            <Icon aria-hidden="true" className="size-6 shrink-0 text-accent" />
+            <span className="min-w-0 wrap-anywhere">{title}</span>
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -55,8 +88,8 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
 
   return (
     <PageLayout top={<HomeLink />}>
-      <article className="w-full max-w-(--public-reading-width)">
-        <header>
+      <article className="w-full max-w-(--public-reading-width) lg:grid lg:max-w-none lg:grid-cols-[minmax(14rem,1fr)_minmax(0,var(--public-reading-width))] lg:items-start lg:gap-x-10 xl:grid-cols-[20rem_minmax(0,1fr)] xl:gap-x-16">
+        <header className="lg:sticky lg:top-8">
           <div className="mb-1 min-h-target">
             {helpDepth > 0 ? (
               <NavigationButton
@@ -77,10 +110,11 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
           <h1 {...headingFocus} className="public-page-title wrap-anywhere outline-none">
             {policies[page].title}
           </h1>
+          <PolicyList page={page} />
         </header>
-        <div className="pearl-card mt-(--public-page-gap) rounded-card p-(--public-card-padding) pb-2!">
-          <div className="space-y-4 text-body text-muted sm:space-y-6">{children}</div>
-          <nav aria-label="Policy navigation" className="mt-3 flex justify-end border-t border-line pt-2">
+        <div className="pearl-card mt-(--public-page-gap) rounded-card p-(--public-card-padding) max-lg:pb-2! lg:mt-0">
+          <div className="space-y-4 text-body text-muted sm:space-y-6 lg:space-y-5 lg:text-pretty">{children}</div>
+          <nav aria-label="Policy navigation" className="mt-3 flex justify-end border-t border-line pt-2 lg:hidden">
             <PolicyCrossLink to={other.path}>{other.title}</PolicyCrossLink>
           </nav>
         </div>
@@ -91,7 +125,7 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
 
 export function PolicySection({ id, title, children }: Readonly<{ id?: string; title: string; children: ReactNode }>) {
   return (
-    <section id={id} className="space-y-2 not-first:border-t not-first:border-line not-first:pt-4">
+    <section id={id} className="space-y-2 not-first:border-t not-first:border-line not-first:pt-4 lg:not-first:pt-5">
       <h2 className="text-section font-bold tracking-tight text-ink">{title}</h2>
       {children}
     </section>
