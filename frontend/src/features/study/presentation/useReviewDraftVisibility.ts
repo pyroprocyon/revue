@@ -148,7 +148,9 @@ function keepDraftVisible(
     if (room > 0 && focused) flow.style.setProperty(SCROLL_ROOM, `${room + DRAFT_CLEARANCE}px`);
     else flow.style.removeProperty(SCROLL_ROOM);
   }
-  if (Math.abs(distance) > 1) (scrollArea ?? window).scrollTo({ top: scrollTop + distance, behavior: 'instant' });
+  const paused = editor.closest('[inert]') !== null;
+  if (!paused && Math.abs(distance) > 1)
+    (scrollArea ?? window).scrollTo({ top: scrollTop + distance, behavior: 'instant' });
 }
 
 function visibleContentEdges(

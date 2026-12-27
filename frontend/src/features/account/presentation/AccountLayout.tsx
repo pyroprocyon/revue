@@ -1,7 +1,7 @@
 import { MessageCard } from '../../../shared/ui/MessageCard';
 import { CircleAlert } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 import type { AccountProfile } from '../application/account';
@@ -85,6 +85,8 @@ export function AccountLayout({
   const privateContent = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const pendingFocus = useRef<HTMLElement | null>(null);
+  const tryAgain = useRef<HTMLButtonElement>(null);
+  const scrollBeforeError = useRef<number | null>(null);
   const requestFocus = useCallback((target: HTMLElement | null, replaceDeferredFocusOf?: HTMLElement) => {
     if (replaceDeferredFocusOf && (pendingFocus.current ?? previousFocus.current) !== replaceDeferredFocusOf) return;
     if (privateContent.current?.inert) pendingFocus.current = target;
@@ -121,6 +123,21 @@ export function AccountLayout({
       focusTarget.focus({ preventScroll: requested === null });
     }
   }, [checking, verificationError]);
+
+  useLayoutEffect(() => {
+    scrollBeforeError.current = null;
+  }, [location.key]);
+
+  // The notice loads above the page. A scrolled browser keeps the content still, which leaves the notice off screen.
+  useLayoutEffect(() => {
+    if (verificationError) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      tryAgain.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    } else if (scrollBeforeError.current !== null) {
+      window.scrollTo({ top: scrollBeforeError.current, behavior: 'instant' });
+      scrollBeforeError.current = null;
+    }
+  }, [verificationError]);
 
   useEffect(() => {
     if (checking) return;
@@ -182,6 +199,7 @@ export function AccountLayout({
       } catch {
         if (pendingRequest === request) {
           discardPendingLoginReads();
+          scrollBeforeError.current = window.scrollY;
           setVerificationError(true);
         }
       } finally {
@@ -292,6 +310,7 @@ export function AccountLayout({
           title="Your account couldn’t load"
           message="Check your connection and try again."
           action="Try again"
+          actionRef={tryAgain}
           onAction={() => setAttempt((value) => value + 1)}
         />
       )}
@@ -361,8 +380,16 @@ function AccountNotice({
   title,
   message,
   action,
+  actionRef,
   onAction,
-}: Readonly<{ level: 'h1' | 'h2'; title: string; message: string; action: string; onAction: () => void }>) {
+}: Readonly<{
+  level: 'h1' | 'h2';
+  title: string;
+  message: string;
+  action: string;
+  actionRef?: Ref<HTMLButtonElement>;
+  onAction: () => void;
+}>) {
   return (
     <MessageCard
       as="section"
@@ -372,7 +399,7 @@ function AccountNotice({
       heading={level}
       className="account-notice"
       actions={
-        <button type="button" onClick={onAction} className={indigoGlassButton}>
+        <button ref={actionRef} type="button" onClick={onAction} className={indigoGlassButton}>
           {action}
         </button>
       }

@@ -130,6 +130,8 @@ function keptEnd(scope: HTMLElement, viewportBottom: number) {
 }
 
 function focusedTextField(scope: HTMLElement) {
+  // WebKit can keep the focus on a field for a frame after its page turns inert.
+  if (scope.closest('[inert]')) return null;
   const active = document.activeElement;
   return scope.contains(active) && isTextEntryField(active) ? active : null;
 }
