@@ -1617,8 +1617,7 @@
   }
 
   .deck-actions-dialog[data-sheet-drag] {
-    touch-action: none;
-    touch-action: pan-x pinch-zoom;
+    touch-action: pan-x;
   }
 
   .deck-actions-dialog[data-action-view='decks']:is([open], .action-sheet-leaving):has([type='search']) {
@@ -1627,13 +1626,11 @@
 
   .deck-actions-dialog[data-sheet-drag] [data-scrolls='true'] {
     touch-action: pan-y;
-    touch-action: pan-y pinch-zoom;
   }
 
   /* A scroll container allows panning again unless it has its own value, and the browser would then end the drag. */
   .deck-actions-dialog[data-sheet-drag] [data-scrolls='false'] {
-    touch-action: none;
-    touch-action: pan-x pinch-zoom;
+    touch-action: pan-x;
   }
 }
 
@@ -2489,6 +2486,12 @@
 @media (pointer: coarse) {
   html {
     overscroll-behavior-y: none;
+  }
+
+  /* Leaving out pinch-zoom keeps the page from zooming. Safari resets this value inside each scrolling area, so the
+     root alone isn't enough. */
+  * {
+    touch-action: pan-x pan-y;
   }
 }
 
