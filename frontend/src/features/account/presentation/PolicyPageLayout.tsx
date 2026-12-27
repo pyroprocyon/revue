@@ -5,6 +5,7 @@ import { HELP_PATH, PRIVACY_PATH, SIGN_IN_PATH, TERMS_PATH, TODAY_PATH } from '.
 import { routeState } from '../../../shared/navigation/routeState';
 import { usePublicSession } from '../../../shared/navigation/publicSession';
 import { HomeLink } from '../../../shared/ui/HeaderLinks';
+import { titleBesideCard } from '../../../shared/ui/LayoutParts';
 import { NavigationButton, NavigationLink } from '../../../shared/ui/NavigationLink';
 import { PageLayout } from '../../../shared/ui/PageLayout';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
@@ -88,7 +89,7 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
 
   return (
     <PageLayout top={<HomeLink />}>
-      <article className="w-full max-w-(--public-reading-width) lg:grid lg:max-w-none lg:grid-cols-[minmax(14rem,1fr)_minmax(0,var(--public-reading-width))] lg:items-start lg:gap-x-10 xl:grid-cols-[20rem_minmax(0,1fr)] xl:gap-x-16">
+      <article className={titleBesideCard}>
         <header className="lg:sticky lg:top-8">
           <div className="mb-1 min-h-target">
             {helpDepth > 0 ? (

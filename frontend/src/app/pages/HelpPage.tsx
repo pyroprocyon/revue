@@ -1,5 +1,5 @@
 import './help-directory.css';
-import { pageTitle } from '../../shared/ui/LayoutParts';
+import { pageTitle, titleBesideCard } from '../../shared/ui/LayoutParts';
 import { useCallback, useRef, type Ref } from 'react';
 import { Link, useLocation } from 'react-router';
 import { TODAY_PATH, HOME_PATH, HOW_IT_WORKS_PATH, PRIVACY_PATH, TERMS_PATH } from '../../shared/navigation/paths';
@@ -58,15 +58,12 @@ function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sec
   const title = signedIn ? `${pageTitle} lg:text-title-lg` : 'public-page-title';
 
   return (
-    <section
-      ref={sectionRef}
-      className={signedIn ? 'settings-page workspace-page' : 'w-full max-w-(--public-reading-width)'}
-    >
+    <section ref={sectionRef} className={signedIn ? 'settings-page workspace-page' : titleBesideCard}>
       <div className={signedIn ? 'workspace-page-header' : undefined}>
         <BackButton
           label="Back"
           fallbackPath={signedIn ? TODAY_PATH : HOME_PATH}
-          className={signedIn ? '@min-[40rem]/workspace:-mt-3' : ''}
+          className={signedIn ? '@min-[40rem]/workspace:-mt-3' : 'lg:mb-1'}
         />
         <div className={signedIn ? 'workspace-titlebar sm:mb-8 sm:flex sm:items-center' : undefined}>
           <h1 tabIndex={-1} className={`${title} outline-none`}>
@@ -75,7 +72,7 @@ function HelpContent({ signedIn, sectionRef }: Readonly<{ signedIn: boolean; sec
         </div>
         {signedIn && <PinnedFill />}
       </div>
-      <nav aria-label="Help and policies" className={`@container/help mt-4 ${signedIn ? 'sm:mt-0' : ''}`}>
+      <nav aria-label="Help and policies" className={`@container/help mt-4 ${signedIn ? 'sm:mt-0' : 'lg:mt-0'}`}>
         <div className="help-directory-links rounded-card pearl-card p-2">
           <Link to={HOW_IT_WORKS_PATH} className={helpLink}>
             <Sparkles aria-hidden="true" className={helpIcon} />
