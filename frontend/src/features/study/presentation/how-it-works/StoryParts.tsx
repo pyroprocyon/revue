@@ -14,9 +14,7 @@ export function variables(values: Record<`--${string}`, string | number>): Varia
   return values;
 }
 
-export const SampleAce = memo(function SampleAce({ aces }: Readonly<{ aces: number }>) {
-  return <AceCard aces={aces} note="Sample" />;
-});
+export const SampleAce = memo(AceCard);
 
 export const FaceDownCard = memo(function FaceDownCard() {
   return (

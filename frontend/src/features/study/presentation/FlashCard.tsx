@@ -517,9 +517,11 @@ export function FlashCard({
                 />
               }
               footer={
-                <div className="review-credit">
-                  <p>{attributionText(publisherName)}</p>
-                </div>
+                publisherName !== null && (
+                  <div className="review-credit">
+                    <p>Published by {publisherName}</p>
+                  </div>
+                )
               }
             >
               <h2
@@ -611,9 +613,6 @@ export function FlashCard({
     </div>
   );
 }
-
-const attributionText = (publisherName: string | null) =>
-  publisherName === null ? 'Personal card' : `Published by ${publisherName}`;
 
 type SideSwitchProps = Omit<ComponentProps<'button'>, 'type' | 'aria-label' | 'children'> & {
   to: 'answer' | 'question';

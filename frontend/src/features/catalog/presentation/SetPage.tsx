@@ -164,7 +164,7 @@ function SetDetails({
         <header className="set-detail-header">
           <p className="flex items-center gap-2 text-label font-semibold text-saved-set">
             <ReviewerSubjectIcon subject={publicSet.subject} setKey={publicSet.setKey} />
-            {publicSet.saveAllowed ? 'Reviewer' : 'Practice only'}
+            {!publicSet.saveAllowed && 'Practice only'}
           </p>
           <h1 className="public-page-title mt-3 wrap-anywhere">{publicSet.title}</h1>
           <FactLine

@@ -4,7 +4,7 @@ import { aceNoun } from './acePresentation';
 import { GemHeart } from './GemHeart';
 
 /** `note` is the small line under the number, such as the day the learner reached it. */
-export function AceCard({ aces, note }: Readonly<{ aces: number; note: string }>) {
+export function AceCard({ aces, note }: Readonly<{ aces: number; note?: string }>) {
   const finish = aceFinish(aces);
   return (
     <div className="ace-card" data-finish={finish} data-long-number={aces >= 10_000 || undefined}>
@@ -13,7 +13,7 @@ export function AceCard({ aces, note }: Readonly<{ aces: number; note: string }>
       <span className="ace-card-front">
         <b>{countText(aces)}</b>
         <span>{aceNoun(aces)}</span>
-        <time>{note}</time>
+        {note && <time>{note}</time>}
       </span>
     </div>
   );
