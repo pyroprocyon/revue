@@ -5,6 +5,11 @@ import { CharacterLine, CharacterShape } from './characterArt';
 export const SILHOUETTE_LINE = 10.6;
 export const PEARL_SILHOUETTE_LINE = 8.2;
 export const FINE_LINE = 3.4;
+export const RAINBOW_EXTRA_WIDTH = 9;
+export const LIGHT_EXTRA_WIDTH = 14;
+
+export type RoyalFaceProps = Readonly<{ rainbowId?: string }>;
+export type SilhouetteProps = Readonly<{ wider?: number; color?: string }>;
 
 const JEWEL =
   'M0 13.5C-9 7-14 1.5-14-5C-14-10.5-10-13.5-6.5-13.5C-3.5-13.5-1.2-12 0-9.5C1.2-12 3.5-13.5 6.5-13.5C10-13.5 14-10.5 14-5C14 1.5 9 7 0 13.5Z';

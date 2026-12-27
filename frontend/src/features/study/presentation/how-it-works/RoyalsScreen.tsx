@@ -1,4 +1,4 @@
-import { RoyalCard } from '../RoyalCard';
+import { PeekingRoyal } from './PeekingRoyal';
 import { StoryButton, StoryWords, variables } from './StoryParts';
 import type { StoryScreenProps } from './storyScreens';
 
@@ -19,13 +19,9 @@ export function RoyalsScreen({ go }: StoryScreenProps) {
       <div className="story-stage">
         <span className="story-glow" data-glow="deep-indigo" data-shown />
         <div className="story-royals">
-          <div aria-hidden="true" className="story-royal-pair">
-            <div className="story-card">
-              <RoyalCard who="queen" hasCome={false} />
-            </div>
-            <div className="story-card">
-              <RoyalCard who="king" hasCome={false} />
-            </div>
+          <div className="story-royal-pair">
+            <PeekingRoyal who="queen" name="the Queen" wakesAfterMs={1000} />
+            <PeekingRoyal who="king" name="the King" wakesAfterMs={1300} />
           </div>
           <dl className="story-paces">
             {PACES.map(({ name, wait, days }, index) => (

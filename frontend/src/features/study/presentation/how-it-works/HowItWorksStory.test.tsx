@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { stubReducedMotion } from '../../../../test/reducedMotion';
 import { jsonResponse, renderApp, stubFetch } from '../../../../test/renderApp';
 
@@ -209,6 +209,28 @@ describe('How it works', () => {
     expect(screen.getAllByRole('term').map((name) => name.textContent)).toEqual(['100 Aces', 'The Queen', 'The King']);
     expect(waits).toEqual(['6 weeks', '18 months', '22 months']);
     expect(screen.getByText('Your 4,000th Ace brings out the Queen. Your 5,000th, the King himself.')).toBeDefined();
+  });
+
+  it('shows the colors of the Queen and the King for a moment, then again on a tap', async () => {
+    await openStory('royals');
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    press('Light up the Queen');
+    const letPass = (ms: number) =>
+      act(() => {
+        vi.advanceTimersByTime(ms);
+      });
+    const cardsInColor = () =>
+      ['Queen', 'King'].filter((name) => screen.getByRole('button', { name: `Light up the ${name}` }).dataset.lit);
+    expect(cardsInColor()).toEqual(['Queen']);
+    letPass(1500);
+    press('Light up the Queen');
+    letPass(1500);
+    expect(cardsInColor()).toEqual(['Queen']);
+    letPass(500);
+    expect(cardsInColor()).toEqual([]);
   });
 
   it('goes back one screen with Back and with the browser, and leaves from the first screen', async () => {

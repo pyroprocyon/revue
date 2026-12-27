@@ -4,10 +4,15 @@ export function deferredPage<Props extends object>(load: () => Promise<FunctionC
   let loaded: FunctionComponent<Props> | undefined;
   let request: Promise<{ default: FunctionComponent<Props> }> | undefined;
   function preload() {
-    request ??= load().then((component) => {
-      loaded = component;
-      return { default: component };
-    });
+    request ??= load()
+      .then((component) => {
+        loaded = component;
+        return { default: component };
+      })
+      .catch((error: unknown) => {
+        request = undefined;
+        throw error;
+      });
     return request;
   }
   const LazyPage = lazy(preload);

@@ -27,6 +27,8 @@
   /* Longer than the shared times, because these moments celebrate and nothing waits for them. */
   --duration-deal: 560ms;
   --duration-sweep: 900ms;
+  --duration-reveal: 1400ms;
+  --duration-shimmer: 2600ms;
   --duration-burst: 1150ms;
   --duration-rays: 1600ms;
   --duration-leaf-tears: 300ms;
@@ -205,12 +207,18 @@
   touch-action: pan-y pinch-zoom;
   user-select: none;
 
-  > * {
-    will-change: transform;
-  }
-
   > .ace-card {
     transform: scaleX(0);
+  }
+}
+
+/* An iPhone once showed the burst with no card in front. The likely cause: its layers were made anew mid-burst. */
+:is(.story-turning-ace, .story-won) {
+  &,
+  > .ace-card,
+  > .first-ace-back,
+  .ace-card-light {
+    will-change: transform;
   }
 }
 
@@ -671,52 +679,86 @@
   justify-content: center;
   gap: 1rem;
 
-  > .story-card {
+  > .story-royal {
     rotate: 4deg;
+    border-radius: min(1.125rem, 10%);
+    cursor: pointer;
+    touch-action: manipulation;
+    will-change: transform;
 
     &:first-child {
       rotate: -4deg;
     }
 
+    @variant focus-visible {
+      @apply focus-ring;
+    }
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: var(--story-royal-lit-glow);
+      opacity: 0;
+      --reduced-motion-transition: opacity var(--duration-flip) ease-in-out;
+      transition: opacity var(--duration-flip) ease-in-out;
+    }
+
+    &[data-lit]::before,
+    &[data-lit] > .royal-card[data-has-come] {
+      opacity: 1;
+    }
+
     > .royal-card {
-      --ace-face: var(--story-royal-face);
       --card-radius: min(1.125rem, 10cqh);
       --rim-width: max(2px, 2.6cqh);
-      --royal-face-edge: inset 0 0 0 1px var(--story-royal-edge);
-      box-shadow: var(--story-royal-shadow);
 
-      .royal-rim-cut {
-        display: none;
-      }
-
-      /* It only crosses the card once. */
       .ace-card-light {
         opacity: 0;
       }
 
-      .royal-rim-colors {
-        opacity: 1;
+      &:not([data-has-come]) {
+        --ace-face: var(--story-royal-face);
+        --royal-face-edge: inset 0 0 0 1px var(--story-royal-edge);
+        box-shadow: var(--story-royal-shadow);
 
-        &::after {
-          content: '';
-          position: absolute;
-          inset: 0;
-          background: var(--story-royal-veil);
+        .royal-rim-cut {
+          display: none;
         }
+
+        .royal-rim-colors {
+          opacity: 1;
+
+          &::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: var(--story-royal-veil);
+          }
+        }
+      }
+
+      &[data-has-come] {
+        --rim-width: max(3px, 3.3cqh);
+        box-shadow: none;
+        opacity: 0;
+        --reduced-motion-transition: opacity var(--duration-flip) ease-in-out;
+        transition: opacity var(--duration-flip) ease-in-out;
       }
 
       /* Without words under it, the face fills the card, and high contrast must not hide it. */
       .royal-portrait {
         display: block;
         top: 50%;
-        left: 9.5%;
-        width: 81%;
+        left: 5.5%;
+        width: 89%;
         translate: 0 -50%;
       }
 
       &[data-finish='king'] {
         .royal-portrait {
-          translate: 0 -56.5%;
+          translate: 0 -55.9%;
         }
 
         .royal-rim-colors {
@@ -1406,23 +1448,72 @@
     animation: story-appear var(--duration-fade) ease-out;
   }
 
-  .story-royals {
-    --lights-up: var(--duration-spring);
-  }
-
-  .story-royal-pair > .story-card {
-    animation: story-come-out var(--duration-flip) var(--lights-up) ease-out backwards;
+  .story-royal-pair > .story-royal {
+    animation: story-come-out var(--duration-flip) var(--duration-spring) ease-out backwards;
+    transition: scale var(--duration-press) ease-out;
 
     &:last-child {
-      --lights-up: var(--duration-flip);
+      animation-delay: var(--duration-flip);
     }
 
-    .ace-card-light {
-      animation: story-cross var(--duration-sweep) calc(var(--lights-up) + var(--duration-flip)) ease-in-out;
+    &:active {
+      scale: 0.96;
     }
 
-    .royal-rim-colors::after {
-      animation: story-light-up var(--duration-sweep) calc(var(--lights-up) + var(--duration-flip)) ease-in-out;
+    > .royal-card[data-has-come] {
+      mask: linear-gradient(112deg, currentColor 36%, transparent 64%) 100% 0 / 376% 100% no-repeat;
+      transition:
+        opacity var(--duration-flip) ease-in-out,
+        mask-position 0s var(--duration-flip);
+    }
+
+    .royal-foil-colors {
+      transform: translateX(-34%);
+      transition: transform 0s var(--duration-flip);
+    }
+
+    .royal-sparkle {
+      opacity: 0;
+      transform: scale(0.6);
+      transition: 0s var(--duration-flip);
+      transition-property: opacity, transform;
+    }
+
+    &:not([data-lit]) .royal-rim-colors {
+      animation-play-state: paused;
+    }
+
+    &[data-lit] {
+      > .royal-card[data-has-come] {
+        mask-position: 0 0;
+        transition:
+          opacity var(--duration-spring) ease-in-out,
+          mask-position var(--duration-reveal) ease-in-out;
+      }
+
+      &::before {
+        transition: opacity var(--duration-reveal) ease-in-out;
+      }
+
+      .ace-card-light {
+        animation: story-cross var(--duration-reveal) ease-in-out;
+      }
+
+      .royal-rim-colors::after {
+        animation: story-light-up var(--duration-reveal) ease-in-out;
+      }
+
+      .royal-foil-colors {
+        transform: none;
+        transition: transform var(--duration-shimmer) ease-in-out;
+      }
+
+      .royal-sparkle {
+        opacity: 1;
+        transform: none;
+        transition: var(--duration-flip) calc(var(--duration-reveal) * (0.22 + 0.4 * var(--across))) ease-in-out;
+        transition-property: opacity, transform;
+      }
     }
   }
 
@@ -1647,7 +1738,7 @@
 @keyframes story-cross {
   from {
     opacity: 0.55;
-    transform: translateX(-70%);
+    transform: translateX(-56%);
   }
 
   to {
