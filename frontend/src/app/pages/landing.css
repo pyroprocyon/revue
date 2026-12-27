@@ -586,6 +586,14 @@
 }
 
 @media (width < 40rem) and (height <= 48.25rem) {
+  .landing-intro {
+    padding-top: .5rem;
+  }
+
+  .landing-message {
+    margin-top: .75rem;
+  }
+
   .landing-title {
     font-size: clamp(2.25rem, 12vw, 2.9375rem);
   }
@@ -1016,7 +1024,6 @@
 }
 
 .landing-steps,
-.landing-goal-heading > p,
 .landing-ace-note-card {
   display: none;
 }
@@ -1066,14 +1073,6 @@
   }
 }
 
-.landing-plate-heart {
-  position: absolute;
-  top: 18%;
-  right: -1.75rem;
-  width: min(88%, 6rem);
-  opacity: var(--plate-heart-strength);
-}
-
 .landing-ace-note {
   margin-top: .75rem;
   font-size: max(.8125rem, min(var(--text-label), 4vw));
@@ -1087,14 +1086,73 @@
 }
 
 @media (width < 40rem) {
+  .landing-content,
+  .landing-aces {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .landing-aces {
+    --topic-height: calc(clamp(5.5rem, 16svh, 9rem) - 1.125rem);
+    margin-top: .25rem;
+  }
+
+  .landing-aces-row,
+  .landing-goal,
+  .landing-goal-heading {
+    display: contents;
+  }
+
+  .landing-goal-heading > p {
+    display: flex;
+    flex: 2 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 .5rem;
+    min-height: max-content;
+    max-height: 2.125rem;
+    margin-top: .5rem;
+    padding-inline: .25rem;
+    font-size: max(.8125rem, min(.875rem, 3.7vw));
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -.01em;
+    text-align: start;
+
+    > :first-child {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+
+      > svg {
+        flex: none;
+        width: 1rem;
+        height: 1rem;
+        color: var(--color-accent);
+      }
+    }
+
+    > :last-child {
+      font-weight: 700;
+    }
+  }
+
+  .landing-topics {
+    flex: 3 0 auto;
+    min-height: max-content;
+    max-height: calc(var(--topic-height) + 1.5rem);
+    margin-top: .5rem;
+  }
+
   .landing-topics > li {
     @apply landing-plate;
-    height: clamp(5.5rem, 16svh, 9rem);
-    min-height: max-content;
+    min-height: var(--topic-height);
     padding: calc(.5rem - var(--plate-border));
     border-radius: .9375rem;
 
-    > :not(.landing-plate-heart) {
+    > :not(.landing-topic-picture) {
       position: relative;
     }
 
@@ -1126,40 +1184,54 @@
     --topic-bar: linear-gradient(currentColor 0 0);
   }
 
-  .landing-topics > :has(.landing-topic-seal) > p {
-    margin-top: 0;
+  .landing-topic-picture {
+    position: absolute;
+    top: .625rem;
+    right: .375rem;
+    width: clamp(1.125rem, 14.3vw - 1.75rem, 1.75rem);
+    height: auto;
+    opacity: .62;
+    stroke-width: 1.6;
+    transform: rotate(8deg);
+
+    [data-plate='diamond'] > & {
+      transform: rotate(5deg);
+    }
+
+    [data-plate='rainbow'] > & {
+      opacity: 1;
+      transform: rotate(-6deg);
+    }
   }
+}
 
-  .landing-topic-seal {
-    display: grid;
-    flex: 1 1 0;
-    align-items: end;
-    justify-items: end;
-    min-height: 0;
-    container-type: size;
-
-    > svg {
-      height: min(1.5rem, 100cqb);
-      aspect-ratio: 28.8 / 23.8;
-    }
-
-    @container (height < 1.25rem) {
-      > svg {
-        display: none;
-      }
-    }
+@media (width < 40rem) and (height >= 50rem) {
+  .landing-topic-picture {
+    top: 1.5rem;
+    right: .5rem;
+    width: 2.5rem;
+    stroke-width: 1.4;
   }
 }
 
 @media (width < 40rem) and (height <= 41rem) {
-  .landing-aces {
-    margin-top: .25rem;
+  .landing-ace-note {
+    margin-top: .5rem;
   }
 }
 
 @media (width < 40rem) and (height < 40rem) {
+  .landing-aces {
+    --topic-height: 4.125rem;
+  }
+
   .landing-aces h2 {
     font-size: 1.0625rem;
+  }
+
+  .landing-goal-heading > p {
+    margin-top: 0;
+    line-height: 1.2;
   }
 
   .landing-topics {
@@ -1167,8 +1239,6 @@
     margin-top: .25rem;
 
     > li {
-      height: 5rem;
-
       > b {
         font-size: .8125rem;
         letter-spacing: -.035em;
@@ -1184,8 +1254,15 @@
     }
   }
 
+  .landing-topics > li > .landing-topic-picture {
+    top: .375rem;
+    width: 1.125rem;
+    stroke-width: 1.9;
+    transform: none;
+  }
+
   .landing-ace-note {
-    margin-top: .5rem;
+    margin-top: .25rem;
   }
 }
 
@@ -1262,6 +1339,10 @@
     flex-wrap: wrap;
     gap: 0 .5rem;
     margin-top: .125rem;
+
+    svg {
+      display: none;
+    }
   }
 
   .landing-topics {
@@ -1283,8 +1364,7 @@
       font-size: 1.5rem;
     }
 
-    .landing-plate-heart,
-    .landing-topic-seal {
+    .landing-topic-picture {
       display: none;
     }
   }
@@ -1516,9 +1596,9 @@
 }
 
 @variant strong-contrast {
-  .landing-plate-heart,
-  .landing-topic-seal > svg {
-    display: none;
+  [data-plate='rainbow'] > .landing-topic-picture {
+    fill: currentColor;
+    stroke: currentColor;
   }
 }
 

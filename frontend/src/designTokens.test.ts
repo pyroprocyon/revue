@@ -62,8 +62,6 @@ const KEPT_VALUES: Record<string, string> = {
   'index.css --card-flip-edge-on: 132ms': 'The moment the turning card is edge-on, which follows from its curve.',
   'flash-card.css --card-flip-edge-on: 156ms':
     'The moment the study card is edge-on, which follows from its own curve.',
-  'landing.css @container (height < 1.25rem)':
-    'Hides the full topic’s heart when its name and count leave less than 20 px.',
   'exam-aces.css @container (height < 1.25rem)':
     'Hides a full deck’s small heart when its name and count leave less than 20 px.',
   'story.css font-size: calc(var(--text-title) - 1px)':
