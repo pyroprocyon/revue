@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -110,6 +111,31 @@ class UsernameAccountHttpTests {
         assertThat(sessionIdleTimeout(afterSignup)).isEqualTo((int) Duration.ofDays(30).toSeconds());
         assertThat(browser.send(get("/api/v1/auth/invite")).getResponse().getStatus()).isEqualTo(403);
         assertThat(browser.send(get("/api/v1/me")).getResponse().getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void reservedNameGetsTheAnswerOfAtakenOne() throws Exception {
+        Browser owner = new Browser();
+        owner.invite();
+        String taken = username();
+        assertThat(owner.send(signup(taken, PASSWORD)).getResponse().getStatus()).isEqualTo(200);
+        String reserved = "Revue_" + username().substring(0, 12);
+        Browser visitor = new Browser();
+        visitor.invite();
+
+        var takenAnswer = visitor.send(signup(taken, PASSWORD)).getResponse();
+        var reservedAnswer = visitor.send(signup(reserved, PASSWORD)).getResponse();
+
+        assertThat(takenAnswer.getStatus()).isEqualTo(409);
+        assertThat(reservedAnswer.getStatus()).isEqualTo(409);
+        assertThat(reservedAnswer.getContentAsString()).isEqualTo(takenAnswer.getContentAsString());
+        assertThat(
+            jdbc.queryForObject(
+                "select count(*) from users where username = ?",
+                Integer.class,
+                reserved.toLowerCase(Locale.ROOT)))
+            .isZero();
+        assertThat(visitor.send(signup(username(), PASSWORD)).getResponse().getStatus()).isEqualTo(200);
     }
 
     @Test

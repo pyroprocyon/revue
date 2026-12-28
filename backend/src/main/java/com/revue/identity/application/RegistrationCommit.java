@@ -31,7 +31,8 @@ public class RegistrationCommit {
             consent == null ? null : consent.noticeVersion(),
             store.currentTime());
         String consentLineVersion = consent == null ? null : consent.lineVersion();
-        if (!store.insertUsernameAccount(account, prepared.passwordHash(), consentLineVersion)) {
+        if (prepared.username().isReserved()
+            || !store.insertUsernameAccount(account, prepared.passwordHash(), consentLineVersion)) {
             throw new AccountProblem(
                 AccountProblem.Kind.UNAVAILABLE_USERNAME,
                 "That username is unavailable. Choose another or sign in");
