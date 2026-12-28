@@ -242,6 +242,10 @@ describe('Five-card trial', () => {
 
     const heading = screen.getByRole('heading', { level: 1, name: 'You practiced 5 cards.' });
     expect(document.activeElement).toBe(heading);
+    const answered = Array.from(document.querySelectorAll('.answered-cards > li'));
+    expect(answered.map((card) => card.querySelectorAll(String.raw`.fill-\(--rating-ink\)`).length)).toEqual([
+      4, 3, 2, 1, 3,
+    ]);
     expect(screen.getByRole('heading', { name: 'Example schedule' })).toBeDefined();
     expect(screen.getByText('Tomorrow').closest('details')?.open).toBe(true);
     expect(screen.getByText('In a few days').closest('details')?.open).toBe(false);

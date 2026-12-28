@@ -23,7 +23,7 @@ function SessionSaveOffer({ shareCode, setKey, session }: TrialSaveOfferProps & 
   return (
     <section
       aria-labelledby={headingId}
-      className="grid gap-3 border-t border-line bg-saved-set-soft px-compact-gutter py-4 sm:grid-cols-[minmax(0,1fr)_fit-content(18rem)] sm:items-center sm:gap-6 sm:px-6 sm:py-5"
+      className="grid gap-3 border-t border-line px-compact-gutter py-4 sm:grid-cols-[minmax(0,1fr)_fit-content(18rem)] sm:items-center sm:gap-6 sm:px-6 sm:py-5"
     >
       <div className={status === 'checking' ? 'invisible' : ''}>
         <h2 id={headingId} className="text-section font-bold tracking-tight">

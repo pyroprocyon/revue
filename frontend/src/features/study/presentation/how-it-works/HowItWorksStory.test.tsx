@@ -57,6 +57,14 @@ describe('How it works', () => {
     expect(screen.getByRole('link', { name: 'Browse reviewers' }).getAttribute('href')).toBe('/sets');
   });
 
+  it('keeps the Earth and the Sun off the card until the answer shows', async () => {
+    await openStory('question');
+    expect(document.querySelector('.story-sky')).not.toBeNull();
+    expect(document.querySelector('.story-earth')).toBeNull();
+    press('Show answer');
+    await waitFor(() => expect(document.querySelector('.story-earth')).not.toBeNull());
+  });
+
   it('asks a missed question again the next day, and later says that it caught a Joker', async () => {
     await openStory('question', 'answer');
     const steps: [button: string, title: string][] = [
@@ -181,6 +189,18 @@ describe('How it works', () => {
     await waitFor(() => expect(title()).toBe('It’s an Ace.'));
     expect(drawn()).toHaveLength(drawnBefore.length);
     drawn().forEach((element, index) => expect(element).toBe(drawnBefore[index]));
+  });
+
+  it('shows that the Ace sits out the next reviews, with room kept for it before the card turns', async () => {
+    const { container } = await openStory('faceDown');
+    const picture = () => container.querySelector('.story-next-reviews');
+    expect(picture()?.hasAttribute('data-waiting')).toBe(true);
+    press('Turn it over');
+    await waitFor(() => expect(title()).toBe('It’s an Ace.'));
+    expect(picture()?.hasAttribute('data-waiting')).toBe(false);
+    const describedBy = screen.getByRole('heading', { level: 1 }).getAttribute('aria-describedby');
+    expect(document.getElementById(describedBy ?? '')).toBe(picture());
+    expect(picture()?.textContent).toBe('Your next reviewsOff for a month or more');
   });
 
   it('stays on the hand after a double tap on the button that deals it', async () => {

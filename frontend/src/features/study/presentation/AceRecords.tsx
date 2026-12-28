@@ -25,6 +25,7 @@ export function AceRecords({ aces }: Readonly<{ aces: Aces }>) {
           question={longestMemory.question}
           story={longestMemoryText(longestMemory)}
           trivia={ELEPHANT_TRIVIA}
+          character="remi"
           picture={<RemiFace />}
         />
       )}
@@ -43,6 +44,7 @@ export function JokerRecord({
       title={jokersCaught === 1 ? 'Your first Joker caught' : `One of ${countText(jokersCaught)} Jokers caught`}
       question={joker.question}
       story={jokerStoryText(joker, aces)}
+      character="jinx"
       picture={!faceIsOnTheShelf && <JokerFace />}
     />
   );
@@ -55,8 +57,16 @@ function RecordCard({
   question,
   story,
   trivia,
+  character,
   picture,
-}: Readonly<{ title: string; question: string; story: string; trivia?: string; picture: ReactNode }>) {
+}: Readonly<{
+  title: string;
+  question: string;
+  story: string;
+  trivia?: string;
+  character: 'jinx' | 'remi';
+  picture: ReactNode;
+}>) {
   const shownQuestion = shortQuestion(question);
   return (
     <div className="ace-record rounded-card pearl-card">
@@ -68,7 +78,11 @@ function RecordCard({
         <p className="ace-record-story">{story}</p>
         {trivia && <p className="ace-record-trivia">{trivia}</p>}
       </div>
-      {picture && <span className="ace-record-card">{picture}</span>}
+      {picture && (
+        <span className="ace-record-card" data-character={character}>
+          {picture}
+        </span>
+      )}
     </div>
   );
 }

@@ -58,6 +58,8 @@ const EVERY_PATH = [
 ];
 for (const { path, buttons, lastTitle } of EVERY_PATH) {
   test(`every screen of How it works fits without scrolling, through ${path}`, async ({ page }) => {
+    // Each button waits for the animations of its screen, on every screen at 12 sizes.
+    test.slow();
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const pageSize = () =>
       page.evaluate(() => {
@@ -166,7 +168,7 @@ test('a drag turns the first Ace over, and one tap deals every card until a touc
     await page.getByRole('button', { name: button, exact: true }).click();
   await expect(title(page)).toHaveText('You earned a card.');
   const card = page.locator('.story-turning-ace');
-  await expect.poll(() => card.evaluate((element) => element.getAnimations().length)).toBe(0);
+  await expect(page.getByRole('button', { name: 'Turn it over' })).toBeEnabled();
   await dragAcross(page, card, 30);
   await expect(title(page)).toHaveText('You earned a card.');
   await dragAcross(page, card, 180);
@@ -194,7 +196,7 @@ test('a drag turns the first Ace over, and one tap deals every card until a touc
   await expect(title(page)).toHaveText('It’s an Ace.');
   await letMoreCardsCome();
   await page.getByRole('button', { name: 'Collect more' }).click();
-  await expect(seeThemAll).toBeVisible();
+  await expect(seeThemAll).toBeEnabled();
   await slider.press('Home');
   await flickTheHandAndPress(page, 'See them all');
   await expect(slider).toHaveAttribute('aria-valuetext', '2,500 Aces');
@@ -203,6 +205,8 @@ test('a drag turns the first Ace over, and one tap deals every card until a touc
 });
 
 test('Skip still works in the moment between the burst and the new words', async ({ page }) => {
+  // It plays the story up to the first Ace three times, and each button waits for the animations.
+  test.slow();
   await page.setViewportSize({ width: 390, height: 763 });
   for (const framesAfterBurst of [1, 2, 3]) {
     // Opening the same address again would reload the screen the story was left on.
@@ -211,6 +215,7 @@ test('Skip still works in the moment between the burst and the new words', async
     for (const button of TO_THE_FIRST_ACE.slice(0, -1))
       await page.getByRole('button', { name: button, exact: true }).click();
     await expect(title(page)).toHaveText('You earned a card.');
+    await expect(page.getByRole('button', { name: 'Turn it over' })).toBeEnabled();
     await page.evaluate(async (frames) => {
       const press = (name: string) =>
         [...document.querySelectorAll('button')].find((button) => button.textContent === name)?.click();
@@ -449,6 +454,73 @@ for (const [width, height, textSize] of [
     });
     expect(covered).toEqual([]);
   });
+
+/** Presses inside the page, because a button waits for less time than a separate step can take. */
+function goOnAndPressTooEarly(page: Page, name: string) {
+  return page.evaluate(async (pressed) => {
+    const story = document.querySelector<HTMLElement>('.story')!;
+    const nextFrame = () => new Promise(requestAnimationFrame);
+    const button = () => document.querySelector<HTMLElement>('.story-actions > :last-child')!;
+    const before = story.dataset.screen;
+    [...document.querySelectorAll('button')].find(({ textContent }) => textContent === pressed)!.click();
+    while (story.dataset.screen === before) await nextFrame();
+    const arrivedAt = story.dataset.screen;
+    const isWaiting = button().getAttribute('aria-disabled') === 'true';
+    button().click();
+    document.querySelector<HTMLElement>('.story-question-tap')?.click();
+    for (let frame = 0; frame < 3; frame += 1) await nextFrame();
+    return { arrivedAt, isWaiting, staysOn: story.dataset.screen };
+  }, name);
+}
+
+test('a button waits until the cards and the words have almost landed, but Back and Skip do not', async ({ page }) => {
+  await page.goto('/how-it-works');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  for (const [name, next] of [
+    ['Try one', 'question'],
+    ['Show answer', 'answer'],
+    ['I knew it', 'dayFour'],
+    ['I still know it', 'daySeventeen'],
+  ]) {
+    await expect(button(name)).toBeEnabled();
+    expect(await goOnAndPressTooEarly(page, name)).toEqual({ arrivedAt: next, isWaiting: true, staysOn: next });
+  }
+  await button('Back').click();
+  await expect(page.locator('.story')).toHaveAttribute('data-screen', 'dayFour');
+  await button('Skip').click();
+  await expect(page.locator('.story')).toHaveAttribute('data-screen', 'ending');
+});
+
+test('a button does not wait for the longest time allowed when its screen lands sooner', async ({ page }) => {
+  await page.goto('/how-it-works');
+  await page.getByRole('button', { name: 'Try one', exact: true }).click();
+  const waitedFor = await page.evaluate(async () => {
+    const story = document.querySelector<HTMLElement>('.story')!;
+    while (story.dataset.screen !== 'question') await new Promise(requestAnimationFrame);
+    const arrivedAt = performance.now();
+    while (document.querySelector('.story-actions > [aria-disabled]')) await new Promise(requestAnimationFrame);
+    return performance.now() - arrivedAt;
+  });
+  expect(waitedFor).toBeLessThan(1000);
+});
+
+test('touching the hand stops the dealing, and the button is ready again', async ({ page }) => {
+  await page.goto('/how-it-works');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  for (const step of [...TO_THE_FIRST_ACE, 'Collect more']) await button(step).click();
+  await button('See them all').click();
+  await expect(button('See them all')).toBeDisabled();
+  const waitedFor = await page.evaluate(async () => {
+    const touchedAt = performance.now();
+    document.querySelector('.story-hand')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    while (document.querySelector('.story-actions > [aria-disabled]')) await new Promise(requestAnimationFrame);
+    return performance.now() - touchedAt;
+  });
+  expect(waitedFor).toBeLessThan(500);
+  await button('See them all').click();
+  await button('Who’s next?').click();
+  await expect(button('Meet three more')).toBeEnabled();
+});
 
 test('petting Scout shows hearts that only fade with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });

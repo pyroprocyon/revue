@@ -93,7 +93,7 @@ const OWN_COLORS: Record<string, number> = {
   './index.css': 21,
   './shared/ui/appearance.ts': 2,
   './shared/ui/public-page.css': 10,
-  './shared/ui/surface-finishes.css': 35,
+  './shared/ui/surface-finishes.css': 31,
   './shared/ui/toast-viewport.css': 1,
 };
 const RAW_COLOR =

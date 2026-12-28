@@ -1107,6 +1107,7 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
   await expect(page.locator('.trial-result')).toHaveCSS('overflow', 'clip');
   await expect(page.locator('.trial-result-heading')).toHaveCSS('border-top-left-radius', '0px');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await expect(page.locator('.answered-cards')).toBeHidden();
   const later = page.locator('details').filter({ hasText: 'In a week or more' });
   await later.locator('summary').click();
   await expect(later).toHaveAttribute('open', '');
@@ -1114,6 +1115,46 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
   expect(await backdrop.boundingBox()).toEqual(viewportBounds);
   await page.getByRole('link', { name: 'View topic details', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Watawat at Lupang Hinirang' })).toBeVisible();
+});
+
+test('the answered cards at the end of a trial stay clear of the words', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/sets/watawat-at-lupang-hinirang/try');
+  for (let index = 0; index < 5; index += 1) {
+    await page.getByRole('button', { name: 'Show answer', exact: true }).click();
+    await page.getByRole('button', { name: /^Good:/ }).click();
+  }
+  const top = page.locator('.trial-result-heading');
+  for (const [width, textSize] of [
+    [360, 100],
+    [390, 100],
+    [404, 110],
+    [430, 120],
+    [640, 100],
+    [670, 110],
+    [744, 100],
+    [1032, 100],
+  ]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate((percent) => {
+      document.documentElement.style.fontSize = `${percent}%`;
+    }, textSize);
+    await expect(top.locator('.answered-cards')).toBeVisible();
+    const gap = await top.evaluate((element) => {
+      const cards = Array.from(element.querySelectorAll('.answered-cards > li'), (card) =>
+        card.getBoundingClientRect(),
+      );
+      const lines = Array.from(element.querySelectorAll('h1, :scope > p')).flatMap((words) => {
+        const range = document.createRange();
+        range.selectNodeContents(words);
+        return Array.from(range.getClientRects());
+      });
+      return Math.min(
+        ...cards.flatMap((card) => lines.map((line) => Math.max(card.left - line.right, card.top - line.bottom))),
+      );
+    });
+    expect(gap, `${width} px wide, text at ${textSize}%`).toBeGreaterThan(3);
+  }
 });
 
 test('trial sources appear only in Card details and links offer a 48-pixel target', async ({ page }) => {

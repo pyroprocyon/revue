@@ -10,7 +10,7 @@ import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import type { Aces } from '../application/aces';
-import { cardsStartedText, daysStudiedText } from './acePresentation';
+import { cardsStartedText, daysStudiedText, restingText } from './acePresentation';
 import { AceRecords, JokerRecord } from './AceRecords';
 import { AceShelf } from './AceShelf';
 import { BeforeFirstAce } from './BeforeFirstAce';
@@ -66,7 +66,7 @@ function AcesContent({ aces, takesFocus }: Readonly<{ aces: Aces; takesFocus: bo
 }
 
 function Milestones({ aces, isNew }: Readonly<{ aces: Aces; isNew: boolean }>) {
-  const { cardsStarted, daysStudied, milestones, bestJoker } = aces;
+  const { cardsStarted, daysStudied, milestones, resting, bestJoker } = aces;
   return (
     <>
       {/* A new milestone starts the shelf again, with that card in front. */}
@@ -74,6 +74,7 @@ function Milestones({ aces, isNew }: Readonly<{ aces: Aces; isNew: boolean }>) {
       <div className="aces-facts">
         <p>{daysStudiedText(daysStudied)}</p>
         <p>{cardsStartedText(cardsStarted)}</p>
+        {!isNew && resting > 0 && <p className="aces-resting">{restingText(resting)}</p>}
       </div>
       {isNew ? (
         <div className="aces-words" data-joker={bestJoker !== null || undefined}>

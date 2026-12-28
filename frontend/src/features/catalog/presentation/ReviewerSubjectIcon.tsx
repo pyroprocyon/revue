@@ -87,7 +87,20 @@ const reviewerIcons = new Map(
   }),
 );
 
-export function ReviewerSubjectIcon({ subject, setKey }: Readonly<{ subject: string | undefined; setKey?: string }>) {
+const LOOKS = {
+  flat: 'saved-set-icon',
+  glass: 'reviewer-glass-icon text-saved-set',
+  lead: 'reviewer-glass-icon reviewer-lead-icon text-saved-set',
+};
+
+type ReviewerSubjectIconProps = Readonly<{
+  subject: string | undefined;
+  setKey?: string;
+  /** Public reviewers are glass, and `lead` is the big one. Browse keeps flat icons, as the decks beside it do. */
+  look?: keyof typeof LOOKS;
+}>;
+
+export function ReviewerSubjectIcon({ subject, setKey, look = 'flat' }: ReviewerSubjectIconProps) {
   const key =
     subject
       ?.normalize('NFKC')
@@ -97,7 +110,7 @@ export function ReviewerSubjectIcon({ subject, setKey }: Readonly<{ subject: str
   const reviewerIcon = setKey ? reviewerIcons.get(setKey) : undefined;
   const icon = reviewerIcon ?? subjectIcons.get(key) ?? <BookOpen size={20} />;
   return (
-    <span aria-hidden="true" className="collection-icon saved-set-icon">
+    <span aria-hidden="true" className={`collection-icon ${LOOKS[look]}`}>
       {icon}
     </span>
   );

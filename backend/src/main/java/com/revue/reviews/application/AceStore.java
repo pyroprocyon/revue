@@ -51,6 +51,9 @@ public interface AceStore {
 
     Memories memories(UUID learner, boolean withLongest);
 
+    /** Cards the learner can still review whose next review is on this day or later. */
+    int cardsRestingUntil(UUID learner, LocalDate day);
+
     StudyDays studyDays(UUID learner, Instant now);
 
     /** Milestones whose cards were erased before Revue kept the counts of erased cards. */

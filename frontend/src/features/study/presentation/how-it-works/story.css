@@ -91,6 +91,133 @@
   }
 }
 
+.story-next-reviews {
+  display: none;
+  gap: 0.75rem;
+  color: var(--color-muted-on-page);
+  @apply text-label;
+
+  &[data-waiting] {
+    visibility: hidden;
+  }
+
+  > div {
+    display: grid;
+    align-content: space-between;
+    gap: 0.5rem;
+  }
+
+  b {
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+}
+
+.story-small-cards {
+  display: flex;
+  gap: 0.25rem;
+
+  > span {
+    display: grid;
+    place-items: center;
+    width: var(--small-card-width, 2.125rem);
+    aspect-ratio: 17 / 23;
+    border-radius: 0.375rem;
+
+    @variant forced-colors {
+      border: 1px solid CanvasText;
+    }
+  }
+}
+
+/* The night sky of the sample card, so the Ace is the brightest card here. */
+.story-small-review {
+  background: var(--small-sky);
+  box-shadow:
+    inset 0 0 0 1px var(--small-sky-edge),
+    0 1px 0 var(--story-shadow);
+
+  &::before {
+    width: 53%;
+    height: 2px;
+    border-radius: 99px;
+    background: var(--small-sky-line);
+    box-shadow:
+      0 5px var(--small-sky-line),
+      0 -5px var(--small-sky-line);
+    content: '';
+  }
+}
+
+.story-small-gap {
+  border: 1.5px dashed var(--small-sky-gap);
+
+  @variant forced-colors {
+    .story-small-cards > & {
+      border-style: dashed;
+    }
+  }
+}
+
+.story-small-ace {
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--gem-3) 70%, var(--gem-2)),
+    color-mix(in srgb, var(--gem-2) 80%, var(--gem-1)) 60%,
+    color-mix(in srgb, var(--gem-2) 40%, var(--gem-1))
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 60%, transparent);
+  rotate: 6deg;
+
+  > .ace-gem {
+    position: static;
+    width: 65%;
+  }
+}
+
+/* The glow is a gradient, because a blurred one held up the start of the next screen in Safari. */
+.story-small-cards:has(> .story-small-ace) {
+  position: relative;
+  width: max-content;
+  isolation: isolate;
+
+  &::before {
+    position: absolute;
+    inset: -42% -56%;
+    z-index: -1;
+    background: radial-gradient(
+      closest-side,
+      var(--small-ace-glow) 45%,
+      color-mix(in srgb, var(--small-ace-glow) 35%, transparent) 70%,
+      transparent
+    );
+    content: '';
+
+    @variant forced-colors {
+      display: none;
+    }
+  }
+}
+
+/* Smaller windows and larger text have no room for the picture, and the words below it say the same. */
+@media (height >= 39.5rem) {
+  @container story-page (width >= 22rem) {
+    .story-next-reviews {
+      display: flex;
+    }
+
+    .story:is([data-screen='faceDown'], [data-screen='firstAce']) {
+      --card-height: min(22rem, max(9rem, 100dvh - 29.75rem));
+    }
+  }
+
+  @container story-page (22rem <= width < 24rem) {
+    .story:is([data-screen='faceDown'], [data-screen='firstAce']) {
+      --card-height: min(22rem, max(9rem, 100dvh - 31.25rem));
+    }
+  }
+}
+
 .story-actions {
   display: flex;
   flex-wrap: wrap;
@@ -100,9 +227,39 @@
   > * {
     flex: 1 1 8.5rem;
   }
+}
 
-  > :last-child:not(:first-child) {
-    flex-basis: 10rem;
+.story-actions > .pressable {
+  transition:
+    transform var(--duration-spring) var(--ease-bouncy),
+    opacity var(--duration-fade) ease-out;
+}
+
+.story-answer {
+  --glass-edge-color: var(--rating-ink);
+  --glass-outline-soft: var(--rating-tint);
+  --glass-outline-strength: 100%;
+  --glass-outline-edge-strength: 70%;
+}
+
+.story-answer-icon {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--answer-icon);
+
+  .story-answer > & {
+    background: var(--rating-ink);
+    color: var(--color-surface);
+  }
+
+  @variant forced-colors {
+    .story-answer > & {
+      background: Canvas;
+      color: CanvasText;
+    }
   }
 }
 
@@ -222,6 +379,12 @@
   }
 }
 
+/* The front card has room around its count. Behind it, the count has to fit in the strip that shows. */
+:is(.story-turning-ace, .story-won, .story-hand > .story-card[data-lit]) > .ace-card > .ace-card-front {
+  --count-inset: max(0px, 4.5cqh - 0.5rem);
+  transform: translate(var(--count-inset), calc(var(--count-inset) * -0.6));
+}
+
 /* Taking the back out of the page in the middle of the turn would hold up the burst. */
 .story-won > .first-ace-back {
   visibility: hidden;
@@ -231,10 +394,13 @@
   position: absolute;
   inset: -4% calc(50% - 26rem);
   z-index: -1;
+  /* It fades in steps, because an even fade ends in a visible oval. */
   background: radial-gradient(
     closest-side,
-    color-mix(in srgb, var(--glow) 52%, transparent),
-    color-mix(in srgb, var(--glow) 16%, transparent) 55%,
+    color-mix(in srgb, var(--glow) 62%, transparent),
+    color-mix(in srgb, var(--glow) 38%, transparent) 30%,
+    color-mix(in srgb, var(--glow) 14%, transparent) 58%,
+    color-mix(in srgb, var(--glow) 4%, transparent) 80%,
     transparent
   );
   opacity: 0;
@@ -279,6 +445,29 @@
   display: grid;
   width: min(100%, 22rem);
   rotate: -2deg;
+
+  /* A gradient, because a blurred glow on the card made its turn stutter in Safari. */
+  &::before {
+    position: absolute;
+    inset: 60% 0 -24%;
+    background: radial-gradient(
+      closest-side,
+      var(--sky-glow),
+      color-mix(in srgb, var(--sky-glow) 60%, transparent) 30%,
+      color-mix(in srgb, var(--sky-glow) 22%, transparent) 60%,
+      color-mix(in srgb, var(--sky-glow) 5%, transparent) 82%,
+      transparent
+    );
+    content: '';
+
+    @variant plain-surfaces {
+      display: none;
+    }
+
+    @variant forced-colors {
+      display: none;
+    }
+  }
 }
 
 .story-question-face {
@@ -289,10 +478,11 @@
   gap: 0.75rem;
   min-height: min(19rem, 33dvh);
   padding: min(1.25rem, 20px);
-  background: var(--color-surface);
+  isolation: isolate;
+  background: var(--sky);
   box-shadow:
     var(--shadow-raised),
-    0 0 0 1px color-mix(in srgb, var(--color-accent) 24%, transparent);
+    0 0 0 1px var(--sky-edge);
 
   > p {
     font-size: var(--text-title);
@@ -312,8 +502,86 @@
     opacity: 0;
   }
 
+  @variant plain-surfaces {
+    background: var(--color-surface);
+  }
+
   @variant forced-colors {
     border: 1px solid CanvasText;
+  }
+}
+
+.story-sky {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+
+  > svg {
+    position: absolute;
+    right: -4%;
+    bottom: -10%;
+    height: 62%;
+    transition: opacity var(--duration-fade) ease-out;
+
+    @media (width >= 40rem) {
+      height: 54%;
+    }
+
+    /* The Keeper lands where the planet is. */
+    .story-question:has(> .story-keeper) & {
+      opacity: 0;
+    }
+  }
+
+  /* A few far stars, which stay when the planet makes room for the Keeper. Small tiles, because full-size gradients made the calendar stutter in Safari. */
+  &:not([data-answer])::before {
+    position: absolute;
+    inset: 0;
+    --far-star: radial-gradient(circle, var(--sky-far-star) 1.1px, transparent 1.9px);
+    background-image:
+      var(--far-star),
+      var(--far-star),
+      var(--far-star),
+      var(--far-star),
+      var(--far-star),
+      var(--far-star);
+    background-position:
+      9% 15%,
+      31% 9%,
+      52% 17%,
+      70% 8%,
+      16% 88%,
+      43% 92%;
+    background-repeat: no-repeat;
+    background-size: 0.25rem 0.25rem;
+    content: '';
+  }
+
+  &[data-answer] > svg {
+    top: 0;
+    right: 0;
+    bottom: auto;
+    height: 42%;
+
+    @media (width >= 52rem) and (height >= 66rem) {
+      height: 56%;
+    }
+  }
+
+  @variant plain-surfaces {
+    display: none;
+  }
+
+  @variant forced-colors {
+    display: none;
+  }
+
+  /* Large text needs the whole card. */
+  @container story-page (width < 16rem) {
+    display: none;
   }
 }
 
@@ -339,6 +607,22 @@
   &[data-quick] {
     --duration-between-leaves: 62ms;
   }
+
+  &::after {
+    position: absolute;
+    top: -0.25rem;
+    left: 0.75rem;
+    width: 0.25rem;
+    height: 0.625rem;
+    border-radius: 99px;
+    background: var(--calendar-ring);
+    box-shadow: 2.25rem 0 0 var(--calendar-ring);
+    content: '';
+
+    @variant forced-colors {
+      display: none;
+    }
+  }
 }
 
 /* It lies on the question card, across from the calendar. */
@@ -360,7 +644,8 @@
     var(--shadow-raised),
     inset 0 0 0 1px var(--plate-edge),
     inset 0 1.5px 0 var(--plate-top-light),
-    inset 0 -1.5px 0 var(--plate-bottom-shade);
+    inset 0 -1.5px 0 var(--plate-bottom-shade),
+    0 0.75rem 1.5rem -0.5rem var(--keeper-glow);
   color: var(--plate-ink);
   font-size: var(--text-label);
   font-weight: 700;
@@ -385,10 +670,10 @@
 
 .story-keeper-mark {
   position: absolute;
-  top: 10%;
-  right: -33%;
-  width: 100%;
-  opacity: 0.13;
+  top: -9%;
+  right: -29%;
+  width: 105%;
+  opacity: 0.15;
 }
 
 .story-leaf {
@@ -400,15 +685,21 @@
   overflow: hidden;
   padding-top: 1.5rem;
   border-radius: 0.75rem;
-  background: var(--color-surface);
+  background: var(--calendar-page);
   box-shadow:
-    var(--shadow-raised),
-    0 0 0 1px color-mix(in srgb, var(--color-ink) 12%, transparent);
-  color: var(--color-ink);
+    0 0 0 1px var(--calendar-edge),
+    0 0.1875rem 0 -1px var(--calendar-pages-below),
+    var(--shadow-raised);
+  color: var(--calendar-ink);
   font-size: var(--text-title);
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1;
+
+  @variant forced-colors {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
 
   > b {
     position: absolute;
@@ -429,7 +720,7 @@
   opacity: 0;
 
   > .story-leaf {
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-ink) 12%, transparent);
+    box-shadow: 0 0 0 1px var(--calendar-edge);
   }
 }
 
@@ -511,12 +802,26 @@
   }
 }
 
+.story-hand .ace-card-front {
+  transition: transform var(--duration-spring) var(--ease-snappy);
+}
+
 /* It lies beside the card's drawing, so a new shade doesn't restyle the whole card. */
 .story-hand > .story-card > .ace-card-shade {
   border-radius: min(1.125rem, 10cqh);
 }
 
 .story-slider {
+  /* Half of the handle, which is where its center starts and ends. */
+  --stop-inset: 20px;
+  --lit-until: calc(var(--stop-inset) + (100% - 2 * var(--stop-inset)) * var(--at));
+  --stop-mark: radial-gradient(circle, var(--story-stop-mark) 1.75px, var(--story-stop-edge) 2.25px, transparent 3px);
+  --story-track:
+    var(--stop-mark) 0 0 / 40px 100% no-repeat, var(--stop-mark) 20% 0 / 40px 100% no-repeat,
+    var(--stop-mark) 40% 0 / 40px 100% no-repeat, var(--stop-mark) 60% 0 / 40px 100% no-repeat,
+    var(--stop-mark) 80% 0 / 40px 100% no-repeat, var(--stop-mark) 100% 0 / 40px 100% no-repeat,
+    linear-gradient(90deg, transparent var(--lit-until), var(--story-track-ahead) 0), var(--story-slider);
+  --story-handle: radial-gradient(circle, var(--glow) 5px, transparent 5.75px), var(--story-thumb);
   position: relative;
   z-index: 1;
   width: min(100%, 30rem);
@@ -548,7 +853,7 @@
     &::-webkit-slider-runnable-track {
       height: 12px;
       border-radius: 99px;
-      background: var(--story-slider);
+      background: var(--story-track);
 
       @variant forced-colors {
         forced-color-adjust: none;
@@ -562,7 +867,7 @@
       height: 28px;
       margin-top: -8px;
       border-radius: 99px;
-      background: var(--story-thumb);
+      background: var(--story-handle);
       box-shadow:
         0 1px 3px color-mix(in srgb, var(--color-elevation) 40%, transparent),
         0 0 0 1px color-mix(in srgb, var(--color-elevation) 15%, transparent);
@@ -578,7 +883,7 @@
     &::-moz-range-track {
       height: 12px;
       border-radius: 99px;
-      background: var(--story-slider);
+      background: var(--story-track);
 
       @variant forced-colors {
         forced-color-adjust: none;
@@ -591,7 +896,7 @@
       height: 28px;
       border: 0;
       border-radius: 99px;
-      background: var(--story-thumb);
+      background: var(--story-handle);
       box-shadow:
         0 1px 3px color-mix(in srgb, var(--color-elevation) 40%, transparent),
         0 0 0 1px color-mix(in srgb, var(--color-elevation) 15%, transparent);
@@ -619,6 +924,10 @@
   font-weight: 600;
   line-height: 1.25;
 
+  > p {
+    color: var(--color-muted-on-page);
+  }
+
   > ol {
     display: grid;
     grid-template-columns: minmax(max-content, 1fr) 2.2fr 2.5fr;
@@ -626,10 +935,19 @@
   }
 
   li {
+    --wait: var(--color-accent);
     display: grid;
     align-content: start;
     gap: 0.25rem;
     color: var(--color-muted-on-page);
+
+    &:nth-child(2) {
+      --wait: var(--wait-keeper);
+    }
+
+    &:nth-child(3) {
+      --wait: var(--wait-ace);
+    }
 
     &[data-earned] {
       color: var(--color-ink);
@@ -658,7 +976,7 @@
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: var(--color-accent);
+    background: var(--wait);
 
     @variant forced-colors {
       background: CanvasText;
@@ -669,12 +987,12 @@
 .story-royals {
   display: grid;
   justify-items: center;
-  gap: 1.5rem;
+  gap: clamp(1.5rem, 4dvh, 2.5rem);
   width: 100%;
 }
 
 .story-royal-pair {
-  --card-height: min(11rem, 24dvh);
+  --card-height: min(11rem, 24dvh, 100dvh - 29.75rem);
   display: flex;
   justify-content: center;
   gap: 1rem;
@@ -781,6 +1099,15 @@
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 0.25rem;
+    --pace: var(--pace-hundred);
+
+    &:nth-child(2) {
+      --pace: var(--pace-queen);
+    }
+
+    &:nth-child(3) {
+      --pace: var(--pace-king);
+    }
 
     &::before,
     &::after {
@@ -800,7 +1127,7 @@
 
     &::after {
       width: max(0.5rem, var(--share));
-      background: var(--story-pace);
+      background: var(--pace);
       transform-origin: left;
 
       @variant forced-colors {
@@ -820,8 +1147,11 @@
   cursor: pointer;
   touch-action: manipulation;
 
+  /* The ring crosses the bright row and the page, so it has a light and a dark line. */
   @variant focus-visible {
     @apply focus-ring;
+    --focus-ring-color: var(--cast-ink);
+    box-shadow: 0 0 0 5px var(--cast-focus-edge);
   }
 }
 
@@ -895,24 +1225,72 @@
 }
 
 .story-cast {
+  --face: 8rem;
+  --face-rises: 2.25rem;
+
   display: grid;
-  gap: 0.75rem;
+  gap: 1.5rem;
   width: 100%;
   margin-inline: auto;
+  padding-top: 1.25rem;
 
   > li {
+    position: relative;
+    isolation: isolate;
     display: grid;
-    grid-template-columns: 5.5rem 1fr;
+    grid-template-columns: calc(var(--face) - 0.75rem) 1fr;
     align-items: center;
-    gap: 1rem;
-    padding: 0.75rem 1rem;
+    gap: 0.75rem;
+    min-height: 7rem;
+    padding: 0.75rem 0.75rem 0.75rem 0.5rem;
     border-radius: 1.25rem;
-    background: var(--color-surface);
-    box-shadow:
-      var(--shadow-raised),
-      0 0 0 1px color-mix(in srgb, var(--color-ink) 8%, transparent);
+    color: var(--cast-ink);
     font-size: var(--text-body);
     line-height: 1.4;
+
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+    }
+
+    &::before {
+      z-index: -2;
+      inset: 0;
+      /* As inner shadows, the two thin lines made the screen drop frames in Safari. */
+      border: 1px solid var(--cast-edge);
+      border-radius: inherit;
+      background:
+        linear-gradient(var(--cast-top-light), var(--cast-top-light)) 0 0 / 100% 1px no-repeat border-box,
+        linear-gradient(
+            100deg,
+            var(--cast-behind-face, var(--cast-bright)),
+            var(--cast-middle) var(--face),
+            var(--cast-deep)
+          )
+          border-box;
+
+      @variant forced-colors {
+        border: 0;
+      }
+    }
+
+    /* The glow under the row. As a blurred shadow, it made Safari draw the whole row again in every frame of its rise. */
+    &::after {
+      --glow: color-mix(in srgb, var(--cast-glow) 44%, transparent);
+      --glow-fades: var(--glow) 40%, color-mix(in srgb, var(--glow) 30%, transparent) 65%, transparent;
+      z-index: -3;
+      inset: auto 0 -1.5rem;
+      height: 3rem;
+      background:
+        radial-gradient(farthest-side at 100% 0, var(--glow-fades)) 0 0 / 3rem 100% no-repeat,
+        linear-gradient(var(--glow-fades)) 50% 0 / calc(100% - 6rem) 100% no-repeat,
+        radial-gradient(farthest-side at 0 0, var(--glow-fades)) 100% 0 / 3rem 100% no-repeat;
+
+      @variant plain-surfaces {
+        content: none;
+      }
+    }
 
     @variant forced-colors {
       border: 1px solid CanvasText;
@@ -922,6 +1300,15 @@
   .story-cast-art {
     position: relative;
     display: block;
+    width: var(--face);
+    margin: calc(var(--face-rises) * -1) 0 -0.25rem -0.25rem;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 24% 2% -8%;
+      background: radial-gradient(closest-side, var(--cast-shadow), transparent);
+    }
 
     > .story-ring {
       --story-ring: var(--story-caught);
@@ -943,8 +1330,9 @@
   }
 
   h2 {
-    font-size: var(--text-body);
+    font-size: var(--text-section);
     font-weight: 700;
+    line-height: 1.25;
   }
 
   p {
@@ -952,8 +1340,38 @@
   }
 
   .story-soon {
-    color: var(--color-muted-on-page);
     font-size: var(--text-label);
+  }
+}
+
+.story-cast-backdrop {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+
+  &::before,
+  &::after {
+    position: absolute;
+    content: '';
+  }
+
+  &::before {
+    inset-block: 0;
+    left: calc(var(--face) * 0.5);
+    width: 25rem;
+    background: var(--cast-pattern);
+    mask: radial-gradient(circle, currentColor 3.5rem, transparent 12.5rem);
+    translate: -50% 0;
+  }
+
+  @variant plain-surfaces {
+    display: none;
+  }
+
+  @variant forced-colors {
+    display: none;
   }
 }
 
@@ -973,6 +1391,14 @@
     gap: 0.25rem;
   }
 
+  .story:is([data-screen='faceDown'], [data-screen='firstAce']) .story-words {
+    min-height: 8.25rem;
+  }
+
+  .story-next-reviews {
+    --small-card-width: 1.75rem;
+  }
+
   .story-calendar {
     top: -1.25rem;
     right: 0;
@@ -985,28 +1411,54 @@
   }
 }
 
-@media (width < 40rem) and (height < 43rem) {
+@media (width < 40rem) and (height < 47.5rem) {
   .story-cast {
-    gap: 0.5rem;
+    gap: 1rem;
+    padding-top: 1rem;
   }
 }
 
-@media (width < 23rem), (width < 40rem) and (height <= 41.5rem) {
+@media (width < 40rem) and (height < 46.25rem) {
   .story-cast {
-    gap: 0.5rem;
+    --face: 6rem;
+    --face-rises: 1.25rem;
+
+    gap: 1rem;
+    padding-top: 0.5rem;
 
     > li {
-      grid-template-columns: 3.75rem 1fr;
-      gap: 0.75rem;
-      padding: 0.5rem 0.75rem;
+      min-height: 0;
+      padding-block: 0.5rem;
       line-height: 1.3;
     }
   }
 }
 
-@media (width < 40rem) and (height < 39.25rem) {
+@media (width < 23rem), (width < 40rem) and (height <= 41.5rem) {
   .story-cast {
-    gap: 0.25rem;
+    --face: 5.5rem;
+    --face-rises: 1rem;
+
+    gap: 0.75rem;
+
+    > li {
+      line-height: 1.25;
+    }
+
+    h2 {
+      font-size: var(--text-body);
+    }
+  }
+}
+
+@media (width < 40rem) and (height < 39.25rem), (24rem <= width < 40rem) and (height < 40.75rem),
+  (width < 22rem) and (height < 42.25rem) {
+  .story-cast {
+    --face: 4.5rem;
+    --face-rises: 0.5rem;
+
+    gap: 0.5rem;
+    padding-top: 0;
 
     > li {
       padding-block: 0.25rem;
@@ -1072,6 +1524,16 @@
     text-align: center;
   }
 
+  .story-next-reviews {
+    --small-card-width: 2.5rem;
+    gap: 2rem;
+    @apply text-body;
+
+    > div {
+      justify-items: center;
+    }
+  }
+
   .story-words {
     justify-items: center;
 
@@ -1089,8 +1551,8 @@
       min-width: min(20rem, 100%);
     }
 
-    > :first-child:not(:last-child) {
-      min-width: 12rem;
+    > :not(:only-child) {
+      min-width: 14rem;
     }
   }
 
@@ -1114,7 +1576,7 @@
   .story-calendar {
     top: -1.5rem;
     right: -0.5rem;
-    scale: 1.5;
+    scale: 1.3;
   }
 
   .story-keeper {
@@ -1126,9 +1588,14 @@
     font-size: var(--text-section);
   }
 
+  .story:is([data-screen='faceDown'], [data-screen='firstAce']) {
+    --card-height: min(22rem, max(10rem, 100dvh - 33.5rem));
+  }
+
   .story-schedule {
-    max-width: 32rem;
-    margin-inline: auto;
+    max-width: 34rem;
+    /* In a tall window it comes down to the card. */
+    margin: clamp(0rem, (100dvh - 64rem) * 0.35, 6rem) auto 0;
   }
 
   .story-royal-pair {
@@ -1136,13 +1603,17 @@
   }
 
   .story-cast {
-    max-width: 36rem;
-    gap: min(1.25rem, 1.5dvh);
+    --face: min(13rem, 18dvh);
+    --face-rises: min(3rem, 4dvh);
+
+    max-width: 40rem;
+    gap: min(3rem, 4dvh);
+    padding-top: min(2rem, 3dvh);
 
     > li {
-      grid-template-columns: min(8.5rem, 15dvh) 1fr;
       gap: 1.5rem;
-      padding: min(1.5rem, 2dvh) 1.75rem;
+      min-height: min(9rem, 14dvh);
+      padding: min(1.25rem, 1.5dvh) 1.75rem min(1.25rem, 1.5dvh) 1.25rem;
     }
 
     h2 {
@@ -1160,7 +1631,7 @@
   }
 
   .story-collection {
-    --card-height: min(26rem, 56vw, max(8rem, 100dvh - 42rem));
+    --card-height: min(26rem, 56vw, max(8rem, 100dvh - 38.5rem));
     --hand-spread: 1.35;
     /* Close to the hand, so a card that is dealt doesn't cross the words. */
     --dealt-from: 0.35;
@@ -1197,11 +1668,15 @@
 
 @media (width >= 40rem) and (height < 30rem), (40rem <= width < 60rem) and (height < 50rem) {
   .story-cast {
-    gap: 0.25rem;
+    --face: 5.5rem;
+    --face-rises: 0.75rem;
+
+    gap: 0.75rem;
+    padding-top: 0.5rem;
 
     > li {
-      grid-template-columns: 4.5rem 1fr;
       gap: 1rem;
+      min-height: 0;
       padding: 0.5rem 1rem;
     }
 
@@ -1220,9 +1695,10 @@
   .story,
   .story:has(> .story-schedule) {
     --card-height: min(32rem, 100dvh - 20rem);
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    grid-template-rows: auto 1fr auto auto 1fr;
+    grid-template-columns: minmax(0, 36rem) minmax(0, 26rem);
+    grid-template-rows: auto 1fr auto auto 1.4fr;
     column-gap: 4rem;
+    justify-content: center;
     min-height: min(100dvh - 11.5rem, 46rem);
   }
 
@@ -1235,10 +1711,10 @@
     grid-row: 2;
     grid-column: 2;
     align-self: end;
-    width: min(100%, 27rem);
+    width: 100%;
     max-width: none;
     /* In a short window it rises into the gap above, so the button stays in place and nothing scrolls. */
-    margin: -2.5rem 0 1rem;
+    margin: -4rem 0 1rem;
   }
 
   .story-say {
@@ -1251,30 +1727,63 @@
   .story[data-screen] .story-words {
     align-content: end;
     justify-items: start;
-    min-height: 10.5rem;
+    min-height: 11.5rem;
+
+    > h1 {
+      font-size: var(--text-title-lg);
+    }
+  }
+
+  .story:is([data-screen='faceDown'], [data-screen='firstAce']) {
+    --card-height: min(32rem, 100dvh - 20rem);
+
+    @media (height >= 43rem) {
+      /* The picture rises into the gap above, like the schedule, so the button stays in place. */
+      .story-say {
+        align-content: end;
+        height: 11.5rem;
+      }
+
+      .story-words {
+        min-height: auto;
+      }
+
+      .story-schedule {
+        margin-bottom: 4.5rem;
+      }
+    }
+
+    @media (height < 43rem) {
+      .story-next-reviews {
+        display: none;
+      }
+    }
+  }
+
+  .story-next-reviews > div {
+    justify-items: start;
   }
 
   .story-actions {
     grid-row: 4;
     grid-column: 2;
     flex-wrap: nowrap;
-    justify-content: flex-start;
-    width: min(100%, 27rem);
+    width: 100%;
 
     > *,
-    > :first-child:not(:last-child) {
-      flex: 0 1 auto;
+    > :not(:only-child) {
+      flex: 1 1 0;
       min-width: 0;
-    }
-
-    > :last-child {
-      flex: 1 1 auto;
-      max-width: 20rem;
     }
   }
 
   .story-question {
-    width: min(100%, 34rem);
+    width: 100%;
+  }
+
+  .story-question-face {
+    min-height: min(24rem, 100dvh - 17rem);
+    padding: 2.5rem;
   }
 
   .story-question-face > p {
@@ -1298,6 +1807,24 @@
 @media (width >= 64rem) and (height >= 66rem) {
   .story {
     min-height: min(100dvh - 12rem, 72rem);
+  }
+}
+
+@media (width >= 52rem) and (height >= 66rem) {
+  .story:is([data-screen='faceDown'], [data-screen='firstAce']) {
+    --card-height: clamp(22rem, 100dvh - 46rem, 28rem);
+
+    .story-say {
+      gap: 2rem;
+    }
+  }
+
+  .story-royal-pair {
+    --card-height: 21rem;
+  }
+
+  .story-schedule {
+    max-width: 40rem;
   }
 
   .story-question {
@@ -1388,8 +1915,14 @@
     grid-template-columns: 1fr;
   }
 
-  .story-cast .story-cast-art {
-    width: 4rem;
+  /* The words sit under the face here, on what would be the bright end. */
+  .story-cast > li {
+    --cast-behind-face: var(--cast-middle);
+  }
+
+  .story-cast {
+    --face: 4rem;
+    --face-rises: 0rem;
   }
 
   .story-royal-pair {
@@ -1426,6 +1959,11 @@
     &[data-turns-away] {
       animation: story-turn-away calc(var(--duration-flip) * 0.45) ease-in both;
     }
+  }
+
+  .story-earth {
+    transform-origin: 160px 40px;
+    animation: story-orbit var(--duration-rays) var(--duration-spring) var(--ease-smooth) backwards;
   }
 
   .story-calendar {
@@ -1517,9 +2055,22 @@
     }
   }
 
+  /* The bands in the three rows line up, so one light crosses them all. */
+  .story-cast-backdrop::after {
+    inset: 0 auto 0 0;
+    width: 45%;
+    background: linear-gradient(100deg, transparent, var(--cast-light), transparent);
+    transform: translateX(240%);
+    animation: story-cross-rows var(--duration-sweep) var(--duration-sweep) ease-in-out backwards;
+  }
+
   .story-cast .story-ring {
     animation-delay: var(--duration-sweep);
     animation-fill-mode: none;
+  }
+
+  .story-cast-art::before {
+    animation: story-appear var(--duration-spring) var(--duration-flip) ease-out backwards;
   }
 
   .story-joker > svg,
@@ -1750,6 +2301,18 @@
 @keyframes story-light-up {
   50% {
     opacity: 0;
+  }
+}
+
+@keyframes story-cross-rows {
+  from {
+    transform: translateX(-110%);
+  }
+}
+
+@keyframes story-orbit {
+  from {
+    transform: rotate(-74deg);
   }
 }
 

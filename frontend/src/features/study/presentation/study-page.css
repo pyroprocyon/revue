@@ -177,12 +177,23 @@ details[open] > .review-draft-toggle > .draft-icon::before {
     background-image: var(--tonal-control-gradient);
   }
 }
+.trial-result {
+  @apply study-card-blue study-card-rim;
+  --pearl-card-edge: var(--study-card-ring);
+  --pearl-card-shadow: var(--study-card-lip), var(--shadow-raised);
+  container: trial-result / inline-size;
+}
 .trial-result-heading {
-  background: radial-gradient(
-    ellipse 135% 100% at 110% -20%,
-    color-mix(in srgb, var(--color-saved-set) 10%, var(--color-surface)),
-    transparent 88%
-  ), var(--color-surface);
+  @apply pearl-card-sky;
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  --sky-glow: color-mix(in srgb, var(--color-reviewer-sky-glow) 62%, transparent);
+  background: var(--pearl-card-fill);
+
+  @variant plain-surfaces {
+    background: var(--color-surface);
+  }
 }
 .trial-timing-summary::-webkit-details-marker {
   display: none;

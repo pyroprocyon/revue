@@ -15,10 +15,14 @@ export type LongestMemory = Readonly<{ question: string; days: number }>;
 export const ACES_FOR_THE_QUEEN = 4000;
 export const ACES_FOR_THE_KING = 5000;
 
-/** `count`, `cardsStarted` and `daysStudied` include deleted cards, so they never go down. */
+/**
+ * `count`, `cardsStarted` and `daysStudied` include deleted cards, so they never go down. `resting` is how many of the
+ * Aces won't be asked for a month or more, so it goes up and down.
+ */
 export type Aces = Readonly<{
   today: string;
   count: number;
+  resting: number;
   cardsStarted: number;
   daysStudied: number;
   firstAceExpected: boolean;

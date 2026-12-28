@@ -4,7 +4,8 @@ import { motionDuration, prefersReducedMotion } from '../../../../shared/ui/moti
 import { aceFinish } from '../../application/aces';
 import { aceCountText } from '../acePresentation';
 import { ACE_STOPS, LAST_STOP } from './aceStops';
-import { Burst, FaceDownCard, followWithLight, SampleAce, StoryButton, StoryWords } from './StoryParts';
+import { NextReviews } from './NextReviews';
+import { Burst, FaceDownCard, followWithLight, SampleAce, StoryButton, StoryWords, variables } from './StoryParts';
 import type { StoryScreenProps } from './storyScreens';
 import { useCardTurn } from './useCardTurn';
 import { useDealingCards } from './useDealingCards';
@@ -88,14 +89,17 @@ export function CollectionScreen(props: CollectionScreenProps) {
       </div>
       {isFaceDown && (
         <div key="faceDown" className="story-say">
+          <NextReviews waiting />
           <StoryWords title="You earned a card." text="You still knew it weeks later. Turn it over." />
         </div>
       )}
       {screen === 'firstAce' && (
         <div key="firstAce" className="story-say">
+          <NextReviews id="story-next-reviews" />
           <StoryWords
             title="It’s an Ace."
-            text="This question can wait a month or more now. You keep the Ace, even if you forget the answer later."
+            text="It sits out your reviews, so there’s less to do each day. You keep the Ace, even if you forget the answer later."
+            describedBy="story-next-reviews"
           />
         </div>
       )}
@@ -206,7 +210,11 @@ function GrowingHand({ collecting, index, showCards, dealing, celebrating, trave
           </div>
         ))}
       </div>
-      <div className="story-slider">
+      <div
+        className="story-slider"
+        data-glow={aceFinish(ACE_STOPS[index].aces)}
+        style={variables({ '--at': index / LAST_STOP })}
+      >
         <input
           type="range"
           min={0}

@@ -33,11 +33,13 @@ public class AceService {
     /**
      * The learner's Aces, with the milestones from the fewest Aces to the most. Aces, cards started and days studied
      * include deleted cards, so they never go down. {@code firstAceExpected} is true while a learner is still in the
-     * month a first Ace usually takes. A Joker is a card the learner missed, then got right on a later day.
+     * month a first Ace usually takes. {@code resting} is how many of the Aces won't be asked for a month or more, so
+     * it goes up and down. A Joker is a card the learner missed, then got right on a later day.
      */
     public record Aces(
         LocalDate today,
         int count,
+        int resting,
         int cardsStarted,
         int daysStudied,
         boolean firstAceExpected,
@@ -72,6 +74,7 @@ public class AceService {
         return new Aces(
             today,
             mostKnownAces,
+            store.cardsRestingUntil(learner, today.plusDays(AceMilestones.MIN_INTERVAL_DAYS)),
             Math.max(cards.started(), mostKnownAces),
             studyDays.count(),
             isFirstAceExpected(studyDays.first(), today),

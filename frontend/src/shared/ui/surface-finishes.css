@@ -128,7 +128,7 @@ html:has(.page-framing) {
     z-index: -1;
     border-radius: max(0px, calc(var(--surface-radius) - 1px));
     corner-shape: inherit;
-    background: var(--color-surface);
+    background: var(--pearl-card-fill, var(--color-surface));
     pointer-events: none;
   }
 
@@ -161,6 +161,20 @@ html:has(.page-framing) {
   );
 }
 
+/* The blue sky of a public reviewer's sample question, and of the top of the trial's ending. */
+@utility pearl-card-sky {
+  --pearl-card-edge: color-mix(in srgb, var(--color-saved-set) 24%, var(--color-surface));
+  --pearl-card-fill:
+    radial-gradient(90% 120% at 100% 100%, var(--sky-glow, var(--color-reviewer-sky-glow)), transparent),
+    linear-gradient(160deg, var(--color-surface), var(--color-reviewer-sky));
+
+  @variant dark {
+    --pearl-card-fill:
+      radial-gradient(90% 120% at 100% 100%, var(--color-reviewer-sky-glow), transparent),
+      linear-gradient(160deg, var(--color-reviewer-sky), var(--color-page));
+  }
+}
+
 @utility pearl-card-elevated {
   --pearl-card-shadow: inset 0 1px 1px var(--edge-highlight), inset -1px -1px 1px #bac9ea2e, var(--shadow-glow);
 
@@ -174,6 +188,7 @@ html:has(.page-framing) {
   --study-card-accent-soft: var(--oc-violet-0);
   --study-answer-tint: #3c359d;
   --study-answer-depth: #211b47;
+  --study-card-light: var(--color-study-light);
 }
 
 @utility study-card-blue {
@@ -181,11 +196,11 @@ html:has(.page-framing) {
   --study-card-accent-soft: var(--color-saved-set-soft);
   --study-answer-tint: #185b9c;
   --study-answer-depth: #142749;
+  --study-card-light: var(--color-reviewer-light);
 }
 
 .pearl-card-inset,
 .revealed-answer-surface {
-  --study-card-edge-light: color-mix(in srgb, var(--study-card-accent) 32%, #c1d2ff);
   --revealed-answer-top: color-mix(in srgb, var(--study-answer-tint) 70%, var(--study-answer-depth));
   --revealed-answer-deep: color-mix(in srgb, var(--study-answer-depth) 84%, #090e23);
   --revealed-answer-base: linear-gradient(152deg, var(--revealed-answer-top), var(--revealed-answer-deep) 66%);
@@ -196,30 +211,38 @@ html:has(.page-framing) {
   }
 }
 
-.pearl-card-inset {
-  --pearl-card-wash: color-mix(in srgb, var(--study-card-accent) 9%, var(--color-surface));
-  background:
-    radial-gradient(ellipse 88% 70% at 107% -4%, var(--pearl-card-wash), transparent 78%),
-    radial-gradient(ellipse 80% 58% at 106% 119%, var(--pearl-card-wash), transparent 79%),
-    linear-gradient(141deg, var(--color-surface) 37%, #fdfdff),
-    var(--color-surface);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--study-card-edge-light) 51%, var(--color-surface)),
-    inset 1px 2px 1px var(--edge-highlight),
-    inset -1px -1px 1px #b7c8ec58,
-    var(--shadow-raised);
+/* The colored rim and thin bottom edge of a white study card. */
+@utility study-card-rim {
+  --study-question-light: var(--study-card-light);
+  --study-card-ring: color-mix(in srgb, var(--study-question-light) 32%, var(--color-surface));
+  --study-card-lip: 0 2px 0 color-mix(in srgb, var(--study-question-light) 38%, var(--color-surface));
 
   @variant dark {
-    background:
-      radial-gradient(ellipse 88% 70% at 107% -4%, var(--pearl-card-wash), transparent 78%),
-      radial-gradient(ellipse 80% 58% at 106% 119%, var(--pearl-card-wash), transparent 79%),
-      linear-gradient(141deg, var(--color-surface) 37%, var(--color-subtle)),
-      var(--color-surface);
-    box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--study-card-edge-light) 34%, var(--color-surface)),
-      inset 0 1px 0 var(--edge-highlight),
-      var(--shadow-raised);
+    --study-question-light: color-mix(in srgb, var(--study-card-light) 80%, var(--color-page));
   }
+}
+
+/* The glass behind a recall meter, in its rating's color. */
+@utility rating-glass {
+  background: radial-gradient(circle at 35% 18%, color-mix(in srgb, var(--color-surface) 65%, transparent), transparent 58%) var(--rating-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rating-ink) 18%, transparent);
+
+  @variant dark {
+    background-image: none;
+  }
+}
+
+.pearl-card-inset {
+  @apply study-card-rim;
+  background:
+    radial-gradient(ellipse 62% 74% at 104% -8%, color-mix(in srgb, var(--study-question-light) 20%, transparent), transparent),
+    radial-gradient(ellipse 78% 56% at 104% 114%, color-mix(in srgb, var(--study-question-light) 22%, transparent), transparent),
+    var(--color-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--study-card-ring),
+    inset 0 2px 0 var(--edge-highlight),
+    var(--study-card-lip),
+    var(--shadow-raised);
 
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
     background: var(--color-surface);
@@ -228,43 +251,54 @@ html:has(.page-framing) {
 }
 
 .revealed-answer-surface {
-  --revealed-answer-glow: color-mix(in srgb, var(--study-answer-tint) 69%, #596cd3);
   --revealed-answer-circle-diameter: clamp(328px, 62vw, 392px);
+  --answer-circle-fade-height: 104px;
   position: relative;
   isolation: isolate;
   overflow: hidden;
   color: var(--color-on-accent);
   background:
-    radial-gradient(ellipse 54% 65% at 102% 108%, color-mix(in srgb, var(--revealed-answer-glow) 52%, transparent), transparent 96%),
-    radial-gradient(ellipse 95% 116% at 7% -38%, var(--revealed-answer-top), transparent 88%),
-    radial-gradient(ellipse 58% 81% at 100% 1%, color-mix(in srgb, var(--revealed-answer-top) 63%, transparent), transparent 95%),
+    radial-gradient(ellipse 72% 96% at 0% -12%, color-mix(in srgb, var(--study-card-light) 46%, transparent), transparent),
+    radial-gradient(ellipse 58% 74% at 104% 110%, color-mix(in srgb, var(--study-card-light) 50%, transparent), transparent),
     var(--revealed-answer-base),
     var(--study-answer-depth);
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--study-card-edge-light) 50%, transparent),
-    inset 1px 1px 2px color-mix(in srgb, var(--study-card-edge-light) 36%, transparent),
-    inset -1px -1px 2px #03081888,
+    inset 0 0 0 1px color-mix(in srgb, var(--study-card-light) 42%, transparent),
+    inset 0 1.5px 0 var(--edge-highlight-on-fill),
+    0 2px 0 color-mix(in srgb, var(--study-card-light), var(--study-answer-depth)),
     var(--shadow-raised);
+
+  @media (width >= 40rem) {
+    --answer-circle-fade-height: 172px;
+  }
 
   &::before,
   &::after {
     --answer-circle-diameter: var(--revealed-answer-circle-diameter);
+    --answer-circle-drop: 22px;
+    --answer-circle-color: color-mix(in srgb, var(--study-card-light) 72%, var(--color-on-accent));
     content: '';
     position: absolute;
     z-index: -1;
     inset-inline-end: calc(-0.5 * var(--answer-circle-diameter) - 15px);
-    inset-block-end: calc(-0.5 * var(--answer-circle-diameter) - 22px);
+    inset-block-end: calc(-0.5 * var(--answer-circle-diameter) - var(--answer-circle-drop));
     inline-size: var(--answer-circle-diameter);
     block-size: var(--answer-circle-diameter);
-    border: 1.5px solid color-mix(in srgb, var(--study-card-edge-light) 48%, transparent);
+    border: 1.5px solid color-mix(in srgb, var(--answer-circle-color) 76%, transparent);
     border-radius: 50%;
+    /* Without the fade, the circles run through the answer's words on phones. */
+    mask-image: linear-gradient(
+      to top,
+      black calc(50% + var(--answer-circle-drop) + 0.35 * var(--answer-circle-fade-height)),
+      transparent calc(50% + var(--answer-circle-drop) + var(--answer-circle-fade-height))
+    );
     pointer-events: none;
   }
 
   &::after {
     --answer-circle-diameter: calc(var(--revealed-answer-circle-diameter) + 56px);
     border-width: 1px;
-    border-color: color-mix(in srgb, var(--study-card-edge-light) 35%, transparent);
+    border-color: color-mix(in srgb, var(--answer-circle-color) 62%, transparent);
   }
 
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
@@ -282,11 +316,6 @@ html:has(.page-framing) {
 .sample-leaf {
   pointer-events: none;
   border: 1px solid var(--sample-leaf-edge);
-  box-shadow: inset 0 1px 0 var(--edge-highlight), var(--shadow-raised);
-
-  @variant dark {
-    box-shadow: inset 0 1px 0 var(--edge-highlight);
-  }
 
   @variant plain-surfaces {
     display: none;
@@ -318,5 +347,51 @@ html:has(.page-framing) {
       color-mix(in srgb, rgb(110 150 255) 26%, var(--color-surface)),
       color-mix(in srgb, rgb(80 120 230) 14%, var(--color-surface))
     );
+  }
+}
+
+/*
+ * The glass of the outlined buttons, in the reviewer blue. It has no shadows. Blurred ones made the public reviewer list
+ * scroll unevenly in Safari, and even thin ones held up its first paint.
+ */
+@utility reviewer-glass-icon {
+  --glass-edge-color: var(--color-saved-set);
+  --glass-outline-soft: var(--color-saved-set-fill);
+  --glass-outline-strength: 10%;
+  --glass-outline-edge-strength: 32%;
+  --icon-glow: 9%;
+  @apply outlined-glass-surface;
+  --icon-edge-glow: color-mix(in srgb, var(--color-saved-set) var(--icon-glow), transparent);
+  background-image:
+    linear-gradient(90deg, var(--icon-edge-glow), transparent 14% 86%, var(--icon-edge-glow)),
+    linear-gradient(var(--icon-edge-glow), transparent 14% 80%, var(--icon-edge-glow)),
+    radial-gradient(ellipse at 18% 0%, var(--color-surface), transparent 75%),
+    linear-gradient(145deg, var(--color-surface), var(--soft-accent-fill));
+  box-shadow: none;
+  border-width: 1px;
+  border-style: solid;
+  border-bottom-color: color-mix(in srgb, var(--color-saved-set) 44%, var(--color-surface));
+
+  @variant dark {
+    --glass-outline-strength: 26%;
+  }
+}
+
+/* The icon that leads a public reviewer: on its own page, and on the first tiles of the list. */
+@utility reviewer-lead-icon {
+  --icon-tile-size: 3.5rem;
+
+  > svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  @variant sm {
+    --icon-tile-size: 4rem;
+
+    > svg {
+      width: 2rem;
+      height: 2rem;
+    }
   }
 }

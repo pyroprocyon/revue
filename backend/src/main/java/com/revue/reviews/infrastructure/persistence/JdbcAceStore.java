@@ -98,6 +98,20 @@ public class JdbcAceStore implements AceStore {
             left join longest on longest.card_id is distinct from joker.card_id
             left join cards longest_card on longest_card.id = longest.card_id
         """;
+    private static final String CARDS_RESTING = """
+        select count(*)
+        from (
+            select c.id from decks d
+            cross join lateral (select id, retired_at from cards where deck_id = d.id offset 0) c
+            where d.owner_id = :learner and d.deletion_id is null and c.retired_at is null
+            union all
+            select c.id from saved_sets saved
+            cross join lateral (select id, retired_at from cards where set_id = saved.set_id offset 0) c
+            where saved.user_id = :learner and c.retired_at is null
+        ) reviewable
+        join schedules s on s.user_id = :learner and s.card_id = reviewable.id
+        where s.next_review_date >= :day
+        """;
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
 
@@ -144,6 +158,11 @@ public class JdbcAceStore implements AceStore {
                 : new LongestMemory(longestQuestion, row.getInt("longest_gap"));
             return new Memories(row.getInt("jokers_caught"), joker, longest);
         }, learner, withLongest);
+    }
+
+    @Override
+    public int cardsRestingUntil(UUID learner, LocalDate day) {
+        return named.queryForObject(CARDS_RESTING, Map.of(LEARNER_PARAMETER, learner, "day", day), Integer.class);
     }
 
     @Override

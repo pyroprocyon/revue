@@ -17,12 +17,15 @@ import { StoryNavigation } from './StoryNavigation';
 import { hasCaughtJoker, type StoryScreen } from './storyScreens';
 import { useScreenChange, type ShownScreen } from './useScreenChange';
 import { useStoryPath } from './useStoryPath';
+import { useWaitForAnimations } from './useWaitForAnimations';
 
 export function HowItWorksStory({ ending }: Readonly<{ ending: StoryEnding }>) {
   const { path, screen, open, goBack } = useStoryPath();
   const { storyRef, veilRef, shown, isLeaving } = useScreenChange(screen);
   const hand = useSampleHand();
-  const tapGuard = useRepeatedTapGuard(`${shown.screen} ${hand.hasSeenAll}`);
+  const step = `${shown.screen} ${hand.hasSeenAll}`;
+  const tapGuard = useRepeatedTapGuard(step);
+  useWaitForAnimations(storyRef, step);
 
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });

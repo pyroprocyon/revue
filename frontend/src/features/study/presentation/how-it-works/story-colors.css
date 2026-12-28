@@ -1,3 +1,5 @@
+@reference "../../../../index.css";
+
 /* The colors of How it works, kept out of theme.css so that only this page downloads them. The cards' own colors are in ace-finishes.css. */
 .story {
   --story-slider: linear-gradient(
@@ -9,14 +11,39 @@
     #b7d3ff,
     #ff8ad1
   );
-  --story-thumb: #fff;
+  --story-thumb: linear-gradient(#fff, #e4e0fa);
+  --story-stop-mark: #ffffffd9;
+  --story-stop-edge: #12121766;
+  --story-track-ahead: #12121780;
   --story-shadow: #00000080;
   --story-caught: #ff7676;
   --love-1: #ff7676;
   --love-2: #5a48ff;
   --love-3: #b18cff;
+  --answer-icon: #ffffff2e;
   --story-pace-track: #ffffff1f;
-  --story-pace: linear-gradient(90deg, #8f8bff, #d9d2ff);
+  --pace-hundred: linear-gradient(90deg, #12a377, #4fe0b0);
+  --pace-queen: linear-gradient(90deg, #7fe3ff, #b8a2ff 45%, #ff9ddb);
+  --pace-king: linear-gradient(90deg, #7a5cff, #e0468f 55%, #ff9a5c);
+  --wait-keeper: linear-gradient(90deg, #d99a24, #a96a0c);
+  --wait-ace: linear-gradient(90deg, #4a54c8, #2f7fe8);
+  --calendar-page: linear-gradient(#fff 40%, #e9e5ff);
+  --calendar-pages-below: #cfc8fa;
+  --calendar-edge: #2b218f2e;
+  --calendar-ink: #1b1842;
+  --calendar-ring: #8f86d8;
+  --keeper-glow: #eab53a8c;
+  --small-sky: linear-gradient(160deg, #454075, #2a2650);
+  --small-sky-edge: #a9a0ff59;
+  --small-sky-line: #c9c2ffb3;
+  --small-sky-gap: #a9a0ff8c;
+  --small-ace-glow: #6f7dff8c;
+
+  @variant dark {
+    --wait-keeper: linear-gradient(90deg, #ffe28a, #eab53a);
+    --wait-ace: linear-gradient(90deg, #8f9bff, #5db4ff);
+    --calendar-ring: #d9d2ff;
+  }
 }
 .story-plus {
   --plus-ink: #fff;
@@ -31,6 +58,51 @@
   );
   --plus-face: linear-gradient(160deg, #2b2947, #0a0914 70%);
   --plus-glow: 0 0 0.75rem #b18cff8c;
+}
+.story-question {
+  --sky: radial-gradient(90% 120% at 100% 100%, #dcd6ff, transparent), linear-gradient(160deg, #fff, #f3f0ff);
+  --sky-edge: #4b3fd13d;
+  --sky-glow: #6e5cff80;
+  --sky-star: #a79bff;
+  /* On the light card they would look like dust. */
+  --sky-far-star: transparent;
+  --sky-orbit: #7a6ff0a6;
+  --planet-light: #a99bff;
+  --planet: #6a5cf5;
+  --planet-dark: #3a2ba8;
+  --ring-start: #ff8f7a;
+  --ring-end: #ffc46b;
+  --sun: #ffc24d;
+  --sun-deep: #ff8a5c;
+  --earth-sea: #2f8df5;
+  --earth-land: #4fd39a;
+
+  @variant dark {
+    --sky: radial-gradient(90% 120% at 100% 100%, #4a3bb8a6, transparent), linear-gradient(160deg, #26233f, #1b1930);
+    --sky-edge: #a9a0ff3d;
+    --sky-star: #d9d2ff;
+    --sky-far-star: #d9d2ffb3;
+    --sky-orbit: #c9c2ff80;
+  }
+}
+/* As bright in light as in dark, like the Ace cards. */
+.story-cast {
+  --cast-ink: #fff;
+  --cast-edge: #ffffff38;
+  --cast-top-light: #ffffff5c;
+  --cast-light: #ffffff66;
+  --cast-shadow: #12082e8c;
+  --cast-line: #ffffff1f;
+  --cast-focus-edge: #211a6b;
+}
+.story-cast > [data-character='jinx'] {
+  --cast-pattern: repeating-conic-gradient(from 45deg, var(--cast-line) 0 25%, transparent 0 50%) 0 0 / 2.75rem 4.25rem;
+}
+.story-cast > [data-character='remi'] {
+  --cast-pattern: repeating-radial-gradient(circle, transparent 0 1.125rem, var(--cast-line) 1.125rem 1.25rem);
+}
+.story-cast > [data-character='scout'] {
+  --cast-pattern: repeating-conic-gradient(var(--cast-line) 0 9deg, transparent 9deg 20deg);
 }
 .story-royal-pair {
   --story-royal-face:
@@ -64,22 +136,22 @@
   --burst-4: #ffd27a;
   --burst-5: #7dffcf;
 }
-.story-glow {
+:is(.story-glow, .story-slider) {
   --glow: #6f7dff;
 }
-.story-glow[data-glow='sapphire'] {
+:is(.story-glow, .story-slider)[data-glow='sapphire'] {
   --glow: #3fa2f5;
 }
-.story-glow[data-glow='emerald'] {
+:is(.story-glow, .story-slider)[data-glow='emerald'] {
   --glow: #1fc48f;
 }
-.story-glow[data-glow='ruby'] {
+:is(.story-glow, .story-slider)[data-glow='ruby'] {
   --glow: #ff4f86;
 }
-.story-glow[data-glow='diamond'] {
+:is(.story-glow, .story-slider)[data-glow='diamond'] {
   --glow: #a9ccff;
 }
-.story-glow[data-glow='spectrum'] {
+:is(.story-glow, .story-slider)[data-glow='spectrum'] {
   --glow: #b18cff;
 }
 /* The two page backgrounds again, because the veil needs the next theme's before the page changes. */
