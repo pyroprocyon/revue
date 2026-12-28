@@ -655,6 +655,7 @@ function CardSide({ label, hidden, progress, back = false, headerAction, footer,
         <div className="review-copy">{children}</div>
       </section>
       {footer}
+      <span className="review-face-rim" />
       <span className="review-face-shade" />
     </section>
   );

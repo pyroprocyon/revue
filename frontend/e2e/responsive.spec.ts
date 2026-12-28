@@ -1887,6 +1887,7 @@ test('forced colors keeps the answer ratings visibly separate and keyboard acces
   await page.goto('/sets/watawat-at-lupang-hinirang/try');
   await page.getByRole('button', { name: 'Show answer' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'July 4. Naging Republic Day na lang yun noong 1964' })).toBeFocused();
+  await expect(page.locator('.review-back .review-face-rim')).toHaveCSS('border-bottom-width', '3px');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Card details' })).toBeFocused();
   for (const rating of ['Missed', 'Hard', 'Good', 'Easy']) {
