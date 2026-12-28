@@ -84,7 +84,7 @@ class SearchPageFilterTests {
             .contains(
                 "<title>Reviewers · Revue</title>",
                 "<link rel=\"canonical\" href=\"https://revuetayo.com/sets\" />",
-                "<meta property=\"og:image\" content=\"https://revuetayo.com/icons/revue-share-3.png\" />",
+                "<meta property=\"og:image\" content=\"https://revuetayo.com/icons/revue-share-4.jpg\" />",
                 "<meta property=\"og:image:alt\" content=\"Revue. Try 5 cards. No account needed.\" />")
             .contains("<main class=\"crawler-text\">", """
                 <h2>Start here</h2>
@@ -117,6 +117,26 @@ class SearchPageFilterTests {
                 "<h2>Sample question</h2>\n<p>Who led the Battle of Mactan?</p>",
                 "<a href=\"/sets/philippine-history/try\">Try 5 cards</a>",
                 "<a href=\"/sets\">All reviewers</a>");
+    }
+
+    @Test
+    void howItWorksHasItsOwnLinkPreviewButStaysOutOfSearch() throws Exception {
+        for (String path : new String[] {"/how-it-works", "/how-it-works/"}) {
+            var response = send(appFilter(), path);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getHeader("X-Robots-Tag")).isEqualTo("noindex");
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-cache");
+            assertThat(response.getContentAsString()).containsOnlyOnce("property=\"og:image\"")
+                .contains(
+                    "<title>Revue</title>",
+                    "<meta property=\"og:title\" content=\"Revue · How rare can you go?\" />",
+                    "content=\"Remember what you study, and it turns into cards like these.\"",
+                    "<meta property=\"og:image\" content=\"https://revuetayo.com/icons/revue-share-how-it-works-1.jpg\" />",
+                    "id=\"root\"")
+                .doesNotContain("revue-share-4", "rel=\"canonical\"", "og:url", "crawler-text");
+        }
+        verifyNoInteractions(catalog);
     }
 
     @Test

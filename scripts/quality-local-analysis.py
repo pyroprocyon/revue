@@ -41,7 +41,8 @@ BACKEND_COMPILE = "backend-compile"
 CHECKS_BEFORE_ANALYSIS = (*WITHOUT_REINSTALL, "lint", BACKEND_TEST, "frontend-test", TOOLING_TEST)
 # Hosted CI runs the backend tests on every PR, and main's commits passed them there.
 FRONTEND_FOLDER = "frontend/"
-FRONTEND_FILES_THE_BACKEND_READS = {"frontend/public/favicon.svg", "frontend/src/shared/navigation/browser-routes.json"}
+FRONTEND_FILES_THE_BACKEND_READS = {"frontend/public/favicon.svg", "frontend/src/shared/navigation/browser-routes.json",
+                                    "frontend/src/theme.css"}
 # Hosted CI runs the tooling tests on every PR. Locally they only repeat main's result unless their inputs changed.
 TOOLING_INPUT_FOLDERS = ("scripts/", ".githooks/", ".github/", "backend/config/release/")
 TOOLING_INPUT_FILES = {"Makefile", "Dockerfile", ".dockerignore", "compose.yaml", "sonar-project.properties",

@@ -135,7 +135,7 @@ class ToolingTestSelectionTests(unittest.TestCase):
 class BackendTestSelectionTests(unittest.TestCase):
     def test_backend_tests_run_unless_only_frontend_files_they_do_not_read_changed(self):
         cases = ((None, True), (set(), False), ({"frontend/src/App.tsx", "frontend/package-lock.json"}, False),
-                 ({"frontend/public/favicon.svg"}, True), ({"backend/pom.xml"}, True),
+                 ({"frontend/public/favicon.svg"}, True), ({"frontend/src/theme.css"}, True), ({"backend/pom.xml"}, True),
                  ({"frontend/src/shared/navigation/browser-routes.json"}, True), ({"Makefile"}, True),
                  ({"frontend/src/App.tsx", "content/public/set.json"}, True))
         for paths, expected in cases:

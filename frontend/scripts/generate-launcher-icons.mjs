@@ -1,10 +1,13 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { Resvg } from '@resvg/resvg-js';
+import jpeg from 'jpeg-js';
 
 const publicDir = new URL('../public/', import.meta.url);
 const mark = readFileSync(new URL('favicon.svg', publicDir), 'utf8');
 const outputDir = new URL('icons/', publicDir);
 const legacyFaviconSizes = [16, 32];
+// As JPEG, the two pictures take 149 KB instead of 587 KB as PNG (December 28, 2026).
+const SHARE_PICTURE_QUALITY = 86;
 rmSync(outputDir, { recursive: true, force: true });
 mkdirSync(outputDir, { recursive: true });
 
@@ -109,7 +112,29 @@ for (const { name, ...frame } of icons) {
   writeFileSync(new URL(`${name}.png`, outputDir), png);
 }
 
-// The words are outlines of Inter ExtraBold, because resvg can't read the WOFF2 font that the app ships.
-const sharePicture = readFileSync(new URL('share-picture.svg', import.meta.url), 'utf8').replace('<!-- mark -->', mark);
+function replaceRequired(text, search, replacement) {
+  if (!text.includes(search) || !replacement) throw new Error(`Cannot replace ${search} with ${replacement}`);
+  return text.replace(search, replacement);
+}
+
+const theme = readFileSync(new URL('../src/theme.css', import.meta.url), 'utf8');
+const markOnDark = ['indigo-start', 'indigo-end', 'coral-start', 'coral-end'].reduce((svg, name) => {
+  const [light, dark] = Array.from(
+    theme.matchAll(new RegExp(`--logo-${name}: (#[0-9a-f]{6});`, 'g')),
+    ([, color]) => color,
+  );
+  return replaceRequired(svg, light, dark);
+}, mark);
+const stage = readFileSync(new URL('share-stage.svg', import.meta.url), 'utf8');
+
+function sharePicture(name) {
+  const picture = readFileSync(new URL(name, import.meta.url), 'utf8');
+  const svg = replaceRequired(replaceRequired(picture, '<!-- stage -->', stage), '<!-- mark -->', markOnDark);
+  const { pixels: data, width, height } = new Resvg(svg).render();
+  return jpeg.encode({ data, width, height }, SHARE_PICTURE_QUALITY).data;
+}
+
+// The words are outlines of Inter, because resvg can't read the WOFF2 font that the app ships.
 // Chat apps keep a picture by its address, so a new design needs a new number here and wherever the address appears.
-writeFileSync(new URL('revue-share-3.png', outputDir), new Resvg(sharePicture).render().asPng());
+writeFileSync(new URL('revue-share-4.jpg', outputDir), sharePicture('share-picture.svg'));
+writeFileSync(new URL('revue-share-how-it-works-1.jpg', outputDir), sharePicture('share-picture-how-it-works.svg'));

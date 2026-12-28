@@ -37,6 +37,8 @@ import tools.jackson.databind.json.JsonMapper;
  * to index, so links shared in chats and posts count toward it. They name it in a header, because Chrome on Android
  * shares the address in a page's canonical link tag instead of the page's own.
  *
+ * <p>How it works stays out of search, but gets its own link preview here for the same crawlers.
+ *
  * <p>A set page answers 404 when no active set has that key or share code, and 503 when the catalog can't be read right
  * now, so search engines drop a retired set but keep a live one. Both answers still carry the app, which shows the
  * unavailable set or reads the catalog again.
@@ -47,7 +49,8 @@ import tools.jackson.databind.json.JsonMapper;
 class SearchPageFilter extends OncePerRequestFilter {
     static final String TEMPLATE = "templates/app.html";
     private static final Pattern IDENTIFIER = Pattern.compile("[a-z0-9]++(?:-[a-z0-9]++)*+");
-    private static final String TITLE_SUFFIX = " · Revue";
+    private static final String APP_TITLE = "Revue";
+    private static final String TITLE_SUFFIX = " · " + APP_TITLE;
     private static final String SET_LIST_TITLE = CrawlerText.SET_LIST_HEADING + TITLE_SUFFIX;
     private static final String SET_LIST_DESCRIPTION = "Free reviewers you can try in a five-card practice session. "
         + "No account needed.";
@@ -57,8 +60,12 @@ class SearchPageFilter extends OncePerRequestFilter {
     private static final String NO_STORE = "no-store";
     private static final String CATALOG_RETRY_SECONDS = "1";
     private static final String SET_KEY = "setKey";
-    private static final String SITE_SHARE_IMAGE = "/icons/revue-share-3.png";
+    private static final String SITE_SHARE_IMAGE = "/icons/revue-share-4.jpg";
     private static final String SITE_SHARE_IMAGE_ALT = "Revue. Try 5 cards. No account needed.";
+    private static final String HOW_IT_WORKS_SHARE_TITLE = "Revue · How rare can you go?";
+    private static final String HOW_IT_WORKS_TEXT = "Remember what you study, and it turns into cards like these.";
+    private static final String HOW_IT_WORKS_SHARE_IMAGE = "/icons/revue-share-how-it-works-1.jpg";
+    private static final String HOW_IT_WORKS_SHARE_IMAGE_ALT = "Revue. Cards you can’t buy. A hand of five Ace cards.";
 
     private final PublicSetService publicSets;
     private final ReviewerLinkImages linkImages;
@@ -69,6 +76,7 @@ class SearchPageFilter extends OncePerRequestFilter {
     private final PageMetadata.ShareImage siteShareImage;
     private final PageDocument document;
     private final Page homePage;
+    private final Page howItWorksPage;
     private final String setListMetadata;
     private final Page missingSetPage;
     private final Page unavailableSetPage;
@@ -113,6 +121,17 @@ class SearchPageFilter extends OncePerRequestFilter {
             HttpServletResponse.SC_SERVICE_UNAVAILABLE,
             Map.of(HttpHeaders.CACHE_CONTROL, NO_STORE, HttpHeaders.RETRY_AFTER, CATALOG_RETRY_SECONDS),
             appOnly);
+        var howItWorksMetadata = new PageMetadata(
+            APP_TITLE,
+            HOW_IT_WORKS_TEXT,
+            HOW_IT_WORKS_SHARE_TITLE,
+            HOW_IT_WORKS_TEXT,
+            new PageMetadata.ShareImage(siteUrl + HOW_IT_WORKS_SHARE_IMAGE, HOW_IT_WORKS_SHARE_IMAGE_ALT),
+            null);
+        howItWorksPage = new Page(
+            HttpServletResponse.SC_OK,
+            Map.of(HttpHeaders.CACHE_CONTROL, NO_CACHE, ROBOTS, KEPT_OUT_OF_SEARCH),
+            document.render(howItWorksMetadata.toHtml(), ""));
     }
 
     @Override
@@ -134,8 +153,13 @@ class SearchPageFilter extends OncePerRequestFilter {
 
     private Optional<Page> pageFor(BrowserRoutes.Match route, String path) {
         String canonicalPath = route.canonicalPath();
-        if (route.id().equals("sharedSet") && (path.equals(canonicalPath) || path.equals(canonicalPath + "/"))) {
-            return setPage(route, true);
+        if (path.equals(canonicalPath) || path.equals(canonicalPath + "/")) {
+            if (route.id().equals("sharedSet")) {
+                return setPage(route, true);
+            }
+            if (route.id().equals("howItWorks")) {
+                return Optional.of(howItWorksPage);
+            }
         }
         if (!path.equals(canonicalPath)) {
             return Optional.empty();
