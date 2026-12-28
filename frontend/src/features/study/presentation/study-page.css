@@ -178,9 +178,9 @@ details[open] > .review-draft-toggle > .draft-icon::before {
   }
 }
 .trial-result {
-  @apply study-card-blue study-card-rim;
-  --pearl-card-edge: var(--study-card-ring);
-  --pearl-card-shadow: var(--study-card-lip), var(--shadow-raised);
+  @apply study-card-blue study-question-colors;
+  --pearl-card-edge: var(--study-card-rim-color);
+  border-block-end-width: 3px;
   container: trial-result / inline-size;
 }
 .trial-result-heading {

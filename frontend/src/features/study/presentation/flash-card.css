@@ -37,6 +37,20 @@
 .review-face[aria-hidden='true'] {
   opacity: 0;
 }
+/* Drawn as a shadow below the card, the bottom edge was missing from the answer on an iPhone (December 28, 2026). */
+.review-face-rim {
+  position: absolute;
+  inset: 0;
+  border: var(--study-card-rim-width, 1px) solid var(--study-card-rim-color);
+  border-block-end-width: 3px;
+  border-radius: inherit;
+  corner-shape: inherit;
+  pointer-events: none;
+
+  @variant forced-colors {
+    border-color: CanvasText;
+  }
+}
 .review-face-shade {
   position: absolute;
   inset: 0;

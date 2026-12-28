@@ -204,18 +204,11 @@ html:has(.page-framing) {
   --revealed-answer-top: color-mix(in srgb, var(--study-answer-tint) 70%, var(--study-answer-depth));
   --revealed-answer-deep: color-mix(in srgb, var(--study-answer-depth) 84%, #090e23);
   --revealed-answer-base: linear-gradient(152deg, var(--revealed-answer-top), var(--revealed-answer-deep) 66%);
-
-  @media (forced-colors: active) {
-    outline: 1px solid CanvasText;
-    outline-offset: -1px;
-  }
 }
 
-/* The colored rim and thin bottom edge of a white study card. */
-@utility study-card-rim {
+@utility study-question-colors {
   --study-question-light: var(--study-card-light);
-  --study-card-ring: color-mix(in srgb, var(--study-question-light) 32%, var(--color-surface));
-  --study-card-lip: 0 2px 0 color-mix(in srgb, var(--study-question-light) 38%, var(--color-surface));
+  --study-card-rim-color: color-mix(in srgb, var(--study-question-light) 38%, var(--color-surface));
 
   @variant dark {
     --study-question-light: color-mix(in srgb, var(--study-card-light) 80%, var(--color-page));
@@ -233,24 +226,26 @@ html:has(.page-framing) {
 }
 
 .pearl-card-inset {
-  @apply study-card-rim;
+  @apply study-question-colors;
   background:
     radial-gradient(ellipse 62% 74% at 104% -8%, color-mix(in srgb, var(--study-question-light) 20%, transparent), transparent),
     radial-gradient(ellipse 78% 56% at 104% 114%, color-mix(in srgb, var(--study-question-light) 22%, transparent), transparent),
     var(--color-surface);
   box-shadow:
-    inset 0 0 0 1px var(--study-card-ring),
+    inset 0 0 0 1px var(--study-card-rim-color),
     inset 0 2px 0 var(--edge-highlight),
-    var(--study-card-lip),
     var(--shadow-raised);
 
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    --study-card-rim-color: var(--study-card-accent);
+    --study-card-rim-width: 2px;
     background: var(--color-surface);
-    box-shadow: inset 0 0 0 2px var(--study-card-accent);
+    box-shadow: none;
   }
 }
 
 .revealed-answer-surface {
+  --study-card-rim-color: color-mix(in srgb, var(--study-card-light) 60%, var(--study-answer-depth));
   --revealed-answer-circle-diameter: clamp(328px, 62vw, 392px);
   --answer-circle-fade-height: 104px;
   position: relative;
@@ -263,9 +258,8 @@ html:has(.page-framing) {
     var(--revealed-answer-base),
     var(--study-answer-depth);
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--study-card-light) 42%, transparent),
+    inset 0 0 0 1px var(--study-card-rim-color),
     inset 0 1.5px 0 var(--edge-highlight-on-fill),
-    0 2px 0 color-mix(in srgb, var(--study-card-light), var(--study-answer-depth)),
     var(--shadow-raised);
 
   @media (width >= 40rem) {
