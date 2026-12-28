@@ -7,6 +7,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class UsernamePolicyTests {
     @Test
@@ -15,6 +17,19 @@ class UsernamePolicyTests {
         for (String invalid : new String[] {"ab", "a".repeat(33), "two words", "Kanji", "a@example.com"}) {
             assertThatIllegalArgumentException().isThrownBy(() -> new Username(invalid));
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"revue", "Revue_PH", "revuetayo", "revue-support", " ADMIN ", "support", "help", "official",
+        "scout"})
+    void namesThatPassForRevueAreReserved(String name) {
+        assertThat(new Username(name).isReserved()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ana_reyes", "my_revue", "review", "admin2", "helpful", "scout_ana", "unofficial"})
+    void namesThatOnlyResembleAreservedOneStayFree(String name) {
+        assertThat(new Username(name).isReserved()).isFalse();
     }
 
     @Test

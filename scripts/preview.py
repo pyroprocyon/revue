@@ -260,6 +260,11 @@ def launch(name, project, owner, port, phone):
         if error.code == HTTPStatus.TOO_MANY_REQUESTS:
             raise SystemExit(
                 "The preview is limiting sign-in attempts. Wait a minute, then run start again.") from error
+        if error.code == HTTPStatus.CONFLICT:
+            raise SystemExit(
+                f"{name} can't sign in or sign up. Revue may reserve that username, so a new preview needs another "
+                "name. In an older preview, its password changed or its account waits for deletion: "
+                f"`scripts/preview.py stop {name}` resets the preview and its database.") from error
         raise SystemExit(f"Signing in or signing up {name} failed with HTTP {error.code}. "
                          f"`scripts/preview.py stop {name}` resets the preview and its database.") from error
     return origin, inbox

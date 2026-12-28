@@ -134,6 +134,21 @@ class PasswordResetHttpTests {
     }
 
     @Test
+    void accountWithAnameReservedLaterStillSignsInAndResetsItsPassword() throws Exception {
+        var ana = EmailLearner.signedUp(mvc);
+        final String address = verified(ana);
+        String reserved = "revue_" + ana.name.substring(0, 12);
+        jdbc.update("update users set username = ? where username = ?", reserved, ana.name);
+        assertThat(guest.signIn(reserved, PASSWORD).getStatus()).isEqualTo(200);
+
+        assertThat(guest.askForCode(reserved).getStatus()).isEqualTo(202);
+        String code = resend.awaitEmail(address, 2).code();
+
+        assertThat(guest.confirm(reserved, code, NEW_PASSWORD).getStatus()).isEqualTo(204);
+        assertThat(guest.signIn(reserved, NEW_PASSWORD).getStatus()).isEqualTo(200);
+    }
+
+    @Test
     void codeWorksOnce() throws Exception {
         var ana = EmailLearner.signedUp(mvc);
         String code = resetCode(ana, verified(ana));
