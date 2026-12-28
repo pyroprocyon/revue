@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -50,14 +51,36 @@ public class JdbcAceStore implements AceStore {
         ) present_and_erased
         group by day
         """;
-    private static final String KEEP_CARD_COUNTS = STARTED_CARDS + " and card_id = any(:erasedCards)" + CARD_COUNTS
-        + """
-            insert into kept_card_counts(user_id, day, started, aces)
-            select :learner, day, started, aces from card_counts
-            on conflict (user_id, day) do update set
-                started = kept_card_counts.started + excluded.started,
-                aces = kept_card_counts.aces + excluded.aces
-            """;
+    private static final String RATINGS = """
+        select local_review_date as day, count(*) as ratings,
+            count(*) filter (where rating in ('GOOD', 'EASY')) as good_or_easy
+        from review_logs where user_id = :learner
+        """;
+    private static final String RATINGS_BY_DAY = """
+        select day, sum(ratings) as ratings, sum(good_or_easy) as good_or_easy
+        from (
+        """ + RATINGS + """
+            group by local_review_date
+            union all
+            select day, ratings, good_or_easy from kept_card_counts where user_id = :learner
+        ) present_and_erased
+        group by day having sum(ratings) > 0 order by day
+        """;
+    private static final String OF_ERASED_CARDS = " and card_id = any(:erasedCards)";
+    private static final String KEEP_DAILY_COUNTS = STARTED_CARDS + OF_ERASED_CARDS + CARD_COUNTS + """
+        , rating_counts as (
+        """ + RATINGS + OF_ERASED_CARDS + """
+            group by local_review_date
+        )
+        insert into kept_card_counts(user_id, day, started, aces, ratings, good_or_easy)
+        select :learner, day, coalesce(started, 0), coalesce(aces, 0), ratings, good_or_easy
+        from rating_counts left join card_counts using (day)
+        on conflict (user_id, day) do update set
+            started = kept_card_counts.started + excluded.started,
+            aces = kept_card_counts.aces + excluded.aces,
+            ratings = kept_card_counts.ratings + excluded.ratings,
+            good_or_easy = kept_card_counts.good_or_easy + excluded.good_or_easy
+        """;
     /**
      * An edited card starts again, because the learner missed other words. The best Joker had many misses and a long
      * gap, and hasn't been missed since. {@code longest_gap} holds the days and the day it ended, so the greatest one
@@ -142,6 +165,17 @@ public class JdbcAceStore implements AceStore {
     }
 
     @Override
+    public List<DayRatings> ratingsByDay(UUID learner) {
+        return named.query(
+            RATINGS_BY_DAY,
+            Map.of(LEARNER_PARAMETER, learner),
+            (row, _) -> new DayRatings(
+                row.getObject("day", LocalDate.class),
+                row.getInt("ratings"),
+                row.getInt("good_or_easy")));
+    }
+
+    @Override
     public Memories memories(UUID learner, boolean withLongest) {
         return jdbc.queryForObject(MEMORIES, (row, _) -> {
             var jokerQuestion = row.getString("joker_question");
@@ -193,7 +227,7 @@ public class JdbcAceStore implements AceStore {
     public void keepStudyHistory(UUID learner, Collection<Long> erasedCards) {
         var parameters = cardCounting(learner)
             .addValue("erasedCards", erasedCards.toArray(Long[]::new), Types.ARRAY, "bigint");
-        named.update(KEEP_CARD_COUNTS, parameters);
+        named.update(KEEP_DAILY_COUNTS, parameters);
         jdbc.update("""
             insert into kept_study_days(user_id, day)
             select distinct user_id, local_review_date from review_logs where user_id = ?

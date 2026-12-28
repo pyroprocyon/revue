@@ -5,12 +5,14 @@ import com.revue.reviews.domain.DailyReviewScheduler;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Shows a learner how many cards became Aces, and the day they reached each milestone. */
+/** Shows a learner how many cards became Aces, the day they reached each milestone, and what they rated each day. */
 @Service
 public class AceService {
     private static final int DAYS_A_FIRST_ACE_USUALLY_TAKES = 30;
@@ -18,11 +20,13 @@ public class AceService {
     private static final int ACES_BEFORE_THE_LONGEST_MEMORY = 10;
     private final LearnerAccess learners;
     private final AceStore store;
+    private final ExamStore examStore;
     private final Clock clock;
 
-    public AceService(LearnerAccess learners, AceStore store, Clock clock) {
+    public AceService(LearnerAccess learners, AceStore store, ExamStore examStore, Clock clock) {
         this.learners = learners;
         this.store = store;
+        this.examStore = examStore;
         this.clock = clock;
     }
 
@@ -30,11 +34,22 @@ public class AceService {
     public record Milestone(int aces, LocalDate reachedOn) {
     }
 
+    /** A Manila day with at least one rating. {@code newAces} is how many cards became Aces that day. */
+    public record ClimbDay(LocalDate day, int ratings, int goodOrEasy, int newAces) {
+    }
+
+    /** A saved quiz or exam. */
+    public record ExamDay(String name, LocalDate date) {
+    }
+
     /**
      * The learner's Aces, with the milestones from the fewest Aces to the most. Aces, cards started and days studied
      * include deleted cards, so they never go down. {@code firstAceExpected} is true while a learner is still in the
      * month a first Ace usually takes. {@code resting} is how many of the Aces won't be asked for a month or more, so
      * it goes up and down. A Joker is a card the learner missed, then got right on a later day.
+     * {@code climb} goes from the first day to the latest, leaves out days without a rating, and keeps the ratings of
+     * deleted cards. Ratings erased before Revue kept them are unknown, so an older day can be missing or count too
+     * few. {@code exams} are the learner's saved ones up to today, earliest first.
      */
     public record Aces(
         LocalDate today,
@@ -46,9 +61,13 @@ public class AceService {
         List<Milestone> milestones,
         int jokersCaught,
         AceStore.@Nullable Joker bestJoker,
-        AceStore.@Nullable LongestMemory longestMemory) {
+        AceStore.@Nullable LongestMemory longestMemory,
+        List<ClimbDay> climb,
+        List<ExamDay> exams) {
         public Aces {
             milestones = List.copyOf(milestones);
+            climb = List.copyOf(climb);
+            exams = List.copyOf(exams);
         }
     }
 
@@ -81,7 +100,30 @@ public class AceService {
             milestones,
             memories.jokersCaught(),
             memories.best(),
-            memories.longest());
+            memories.longest(),
+            climb(learner, cards.newAcesByDay()),
+            examsUpTo(today, learner));
+    }
+
+    private List<ClimbDay> climb(UUID learner, SortedMap<LocalDate, Integer> newAcesByDay) {
+        return store.ratingsByDay(learner)
+            .stream()
+            .map(
+                rated -> new ClimbDay(
+                    rated.day(),
+                    rated.ratings(),
+                    rated.goodOrEasy(),
+                    newAcesByDay.getOrDefault(rated.day(), 0)))
+            .toList();
+    }
+
+    private List<ExamDay> examsUpTo(LocalDate today, UUID learner) {
+        return examStore.exams(learner)
+            .stream()
+            .map(ExamStore.SavedExam::exam)
+            .filter(exam -> !exam.date().isAfter(today))
+            .map(exam -> new ExamDay(exam.name(), exam.date()))
+            .toList();
     }
 
     private static LocalDate earlier(LocalDate day, LocalDate otherDay) {

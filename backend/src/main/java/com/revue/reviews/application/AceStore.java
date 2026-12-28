@@ -3,6 +3,7 @@ package com.revue.reviews.application;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collections;
+import java.util.List;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -19,6 +20,10 @@ public interface AceStore {
         public int aces() {
             return newAcesByDay.values().stream().mapToInt(Integer::intValue).sum();
         }
+    }
+
+    /** How many times the learner rated a card on one Manila day, and how many of those ratings were Good or Easy. */
+    record DayRatings(LocalDate day, int ratings, int goodOrEasy) {
     }
 
     /**
@@ -48,6 +53,9 @@ public interface AceStore {
     }
 
     CardHistory cardHistory(UUID learner);
+
+    /** The days with a known rating, from the first to the latest, including the kept ratings of erased cards. */
+    List<DayRatings> ratingsByDay(UUID learner);
 
     Memories memories(UUID learner, boolean withLongest);
 
