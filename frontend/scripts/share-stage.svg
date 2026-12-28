@@ -1,0 +1,39 @@
+<g xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="stage-glow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="scale(575 500)">
+      <stop offset="0" stop-color="#6f7dff" stop-opacity="0.62" />
+      <stop offset="0.3" stop-color="#6f7dff" stop-opacity="0.38" />
+      <stop offset="0.58" stop-color="#6f7dff" stop-opacity="0.14" />
+      <stop offset="0.8" stop-color="#6f7dff" stop-opacity="0.04" />
+      <stop offset="1" stop-color="#6f7dff" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="stage-ray" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="650">
+      <stop offset="0.12" stop-color="#aab2ff" />
+      <stop offset="0.5" stop-color="#aab2ff" stop-opacity="0.4" />
+      <stop offset="0.9" stop-color="#aab2ff" stop-opacity="0" />
+    </radialGradient>
+    <path id="wide-ray" d="M0 0L-51 -648A650 650 0 0 1 51 -648Z" />
+    <path id="thin-ray" d="M0 0L-22.68 -649.6A650 650 0 0 1 22.68 -649.6Z" />
+  </defs>
+  <ellipse rx="575" ry="500" fill="url(#stage-glow)" />
+  <g fill="url(#stage-ray)" opacity="0.16">
+    <use href="#wide-ray" transform="rotate(0)" />
+    <use href="#thin-ray" transform="rotate(20)" />
+    <use href="#wide-ray" transform="rotate(40)" />
+    <use href="#thin-ray" transform="rotate(60)" />
+    <use href="#wide-ray" transform="rotate(80)" />
+    <use href="#thin-ray" transform="rotate(100)" />
+    <use href="#wide-ray" transform="rotate(120)" />
+    <use href="#thin-ray" transform="rotate(140)" />
+    <use href="#wide-ray" transform="rotate(160)" />
+    <use href="#thin-ray" transform="rotate(180)" />
+    <use href="#wide-ray" transform="rotate(200)" />
+    <use href="#thin-ray" transform="rotate(220)" />
+    <use href="#wide-ray" transform="rotate(240)" />
+    <use href="#thin-ray" transform="rotate(260)" />
+    <use href="#wide-ray" transform="rotate(280)" />
+    <use href="#thin-ray" transform="rotate(300)" />
+    <use href="#wide-ray" transform="rotate(320)" />
+    <use href="#thin-ray" transform="rotate(340)" />
+  </g>
+</g>

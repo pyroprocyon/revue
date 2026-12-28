@@ -14,12 +14,10 @@ import java.awt.font.LineBreakMeasurer;
 import java.awt.font.TextAttribute;
 import java.awt.font.TextLayout;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Arc2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
-import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
-import java.awt.image.ConvolveOp;
-import java.awt.image.Kernel;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -36,9 +34,10 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 /**
- * Draws a reviewer's 1200 × 630 link image: a white card on the logo's blue and violet, with the Revue logo and name
- * above a teaser question. The question shrinks from 96 to 52 pixels to fit, then ends with an ellipsis. Characters the
- * typeface can't draw, such as emoji, are left out.
+ * Draws a reviewer's 1200 × 630 link image: a dark stage lit from the top right corner, with the Revue logo and name
+ * above a teaser question. The site's own share pictures stand on the same stage, drawn by
+ * {@code frontend/scripts/share-stage.svg}. The question shrinks from 96 to 52 pixels to fit, then ends with an
+ * ellipsis. Characters the typeface can't draw, such as emoji, are left out.
  *
  * <p>Everything but the question comes from a PNG of {@link #drawBackground(Font)}, which the build draws. Loading it
  * makes the first image after a restart about 0.7 seconds faster on the instance's 0.15 CPU than drawing it.
@@ -49,19 +48,18 @@ final class ReviewerLinkImageDrawing {
     static final String TYPEFACE_RESOURCE = "fonts/Inter-ExtraBold.ttf";
     static final String BACKGROUND_RESOURCE = "link-images/background.png";
 
-    private static final double PAGE_GRADIENT_DEGREES = 100;
-    private static final Color GLOW = new Color(255, 255, 255, 51);
-    private static final Color GLOW_END = new Color(255, 255, 255, 0);
-    private static final Color SHADOW = new Color(10, 8, 60, 87);
-    private static final Color INK = new Color(0x080A23);
-
-    private static final float CARD_X = 68;
-    private static final float CARD_Y = 52;
-    private static final float CARD_WIDTH = 1064;
-    private static final float CARD_HEIGHT = 526;
-    private static final float CARD_RADIUS = 52;
-    private static final float SHADOW_DROP = 24;
-    private static final float SHADOW_BLUR = 60;
+    private static final Color STAGE = new Color(0x141416);
+    private static final Color INK = Color.WHITE;
+    private static final Point2D LIGHT = new Point2D.Float(1250, -50);
+    private static final float LIGHT_REACH = 650;
+    private static final float GLOW_HEIGHT = 500;
+    private static final float[] GLOW_STOPS = {0, 0.3f, 0.58f, 0.8f, 1};
+    private static final Color[] GLOW_COLORS = shades(0x6F7DFF, 0.496f, 0.304f, 0.112f, 0.032f, 0);
+    private static final float[] RAY_STOPS = {0.12f, 0.5f, 0.9f};
+    private static final Color[] RAY_COLORS = shades(0xAAB2FF, 0.16f, 0.064f, 0);
+    private static final int RAYS = 18;
+    private static final double WIDE_RAY_DEGREES = 9;
+    private static final double THIN_RAY_DEGREES = 4;
 
     static final Petal CORAL_PETAL = new Petal(
         """
@@ -82,8 +80,8 @@ final class ReviewerLinkImageDrawing {
         20.4749,
         new Point2D.Float(18.42f, 19.36f),
         new Point2D.Float(29.23f, 11.79f),
-        new Color(0xFF6A5C),
-        new Color(0xF63A6A));
+        new Color(0xFF7A68),
+        new Color(0xFF5577));
     static final Petal INDIGO_PETAL = new Petal(
         """
             M 17.2251 6.9185 \
@@ -103,21 +101,21 @@ final class ReviewerLinkImageDrawing {
         15.5251,
         new Point2D.Float(9.4f, 9.16f),
         new Point2D.Float(19.59f, 23.72f),
-        new Color(0x333AD8),
-        new Color(0x661CF0));
-    private static final float MARK_X = 128;
-    private static final float MARK_Y = 98;
-    private static final float MARK_SIZE = 64;
+        new Color(0x4A56FF),
+        new Color(0x7A3CFF));
+    private static final float MARK_X = 92;
+    private static final float MARK_Y = 58;
+    private static final float MARK_SIZE = 76;
     private static final float HEART_INSET = 4;
     private static final float HEART_SIDE = 28;
     private static final float NAME_GAP = 14;
-    private static final float NAME_SIZE = 50;
-    private static final float NAME_TRACKING = -0.035f;
+    private static final float NAME_SIZE = 64;
+    private static final float NAME_TRACKING = -0.012f;
 
-    private static final float TEXT_X = 128;
-    private static final float TEXT_WIDTH = 944;
-    private static final float BODY_TOP = 176;
-    private static final float BODY_BOTTOM = 536;
+    private static final float TEXT_X = 92;
+    private static final float TEXT_WIDTH = 1016;
+    private static final float BODY_TOP = 152;
+    private static final float BODY_BOTTOM = 576;
     private static final float LARGEST_QUESTION = 96;
     private static final float SMALLEST_QUESTION = 52;
     private static final float QUESTION_STEP = 2;
@@ -125,9 +123,8 @@ final class ReviewerLinkImageDrawing {
     private static final float QUESTION_TRACKING = -0.022f;
     private static final String ELLIPSIS = "…";
     private static final float JPEG_QUALITY = 0.86f;
-    private static final int SHADOW_SCALE = 4;
 
-    /** One half of the heart, as the favicon draws it: an upright shape and its gradient line, turned around a pivot. */
+    /** One half of the favicon's heart, drawn upright and turned around a pivot, in the logo's colors for dark pages. */
     record Petal(
         String path,
         double degrees,
@@ -225,10 +222,7 @@ final class ReviewerLinkImageDrawing {
         var g = image.createGraphics();
         try {
             smooth(g);
-            drawPage(g);
-            drawShadow(g);
-            g.setColor(Color.WHITE);
-            g.fill(rounded(CARD_X, CARD_Y, CARD_WIDTH, CARD_HEIGHT, CARD_RADIUS));
+            drawStage(g);
             drawMark(g, typeface);
         } finally {
             g.dispose();
@@ -245,87 +239,40 @@ final class ReviewerLinkImageDrawing {
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
     }
 
-    private static void drawPage(Graphics2D g) {
-        double angle = Math.toRadians(PAGE_GRADIENT_DEGREES);
-        double across = Math.sin(angle);
-        double down = -Math.cos(angle);
-        double reach = (WIDTH * across + HEIGHT * down) / 2;
-        g.setPaint(
-            new LinearGradientPaint(
-                new Point2D.Double(WIDTH / 2.0 - across * reach, HEIGHT / 2.0 - down * reach),
-                new Point2D.Double(WIDTH / 2.0 + across * reach, HEIGHT / 2.0 + down * reach),
-                new float[] {0, 0.85f},
-                new Color[] {INDIGO_PETAL.startColor(), INDIGO_PETAL.endColor()}));
+    private static void drawStage(Graphics2D g) {
+        g.setColor(STAGE);
         g.fillRect(0, 0, WIDTH, HEIGHT);
 
-        float glowRadius = WIDTH * 0.55f;
-        var ellipse = new AffineTransform();
-        ellipse.translate(WIDTH * 0.08, 0);
-        ellipse.scale(1, HEIGHT * 0.8 / glowRadius);
+        var ellipse = AffineTransform.getTranslateInstance(LIGHT.getX(), LIGHT.getY());
+        ellipse.scale(1, GLOW_HEIGHT / LIGHT_REACH);
         g.setPaint(
             new RadialGradientPaint(
                 new Point2D.Float(),
-                glowRadius,
+                LIGHT_REACH,
                 new Point2D.Float(),
-                new float[] {0, 0.7f},
-                new Color[] {GLOW, GLOW_END},
+                GLOW_STOPS,
+                GLOW_COLORS,
                 MultipleGradientPaint.CycleMethod.NO_CYCLE,
                 MultipleGradientPaint.ColorSpaceType.SRGB,
                 ellipse));
         g.fillRect(0, 0, WIDTH, HEIGHT);
+
+        g.setPaint(new RadialGradientPaint(LIGHT, LIGHT_REACH, RAY_STOPS, RAY_COLORS));
+        for (int ray = 0; ray < RAYS; ray++) {
+            double degrees = ray % 2 == 0 ? WIDE_RAY_DEGREES : THIN_RAY_DEGREES;
+            double middle = 90 + ray * 360.0 / RAYS;
+            var beam = new Arc2D.Double(Arc2D.PIE);
+            beam.setArcByCenter(LIGHT.getX(), LIGHT.getY(), LIGHT_REACH, middle - degrees / 2, degrees, Arc2D.PIE);
+            g.fill(beam);
+        }
     }
 
-    private static void drawShadow(Graphics2D g) {
-        float sigma = SHADOW_BLUR / 2 / SHADOW_SCALE;
-        int margin = blurRadius(sigma);
-        var shadow = new BufferedImage(
-            WIDTH / SHADOW_SCALE + margin * 2,
-            HEIGHT / SHADOW_SCALE + margin * 2,
-            BufferedImage.TYPE_INT_ARGB_PRE);
-        var s = shadow.createGraphics();
-        try {
-            smooth(s);
-            s.setColor(SHADOW);
-            s.fill(
-                rounded(
-                    margin + CARD_X / SHADOW_SCALE,
-                    margin + (CARD_Y + SHADOW_DROP) / SHADOW_SCALE,
-                    CARD_WIDTH / SHADOW_SCALE,
-                    CARD_HEIGHT / SHADOW_SCALE,
-                    CARD_RADIUS / SHADOW_SCALE));
-        } finally {
-            s.dispose();
+    private static Color[] shades(int rgb, float... opacities) {
+        var shades = new Color[opacities.length];
+        for (int i = 0; i < opacities.length; i++) {
+            shades[i] = new Color(rgb | Math.round(opacities[i] * 255) << 24, true);
         }
-        var blurred = gaussian(gaussian(shadow, sigma, true), sigma, false);
-        int offset = -margin * SHADOW_SCALE;
-        g.drawImage(
-            blurred,
-            offset,
-            offset,
-            blurred.getWidth() * SHADOW_SCALE,
-            blurred.getHeight() * SHADOW_SCALE,
-            null);
-    }
-
-    private static int blurRadius(float sigma) {
-        return (int) Math.ceil(sigma * 3);
-    }
-
-    private static BufferedImage gaussian(BufferedImage source, float sigma, boolean horizontal) {
-        int radius = blurRadius(sigma);
-        int size = radius * 2 + 1;
-        float[] weights = new float[size];
-        float total = 0;
-        for (int i = 0; i < size; i++) {
-            int distance = i - radius;
-            weights[i] = (float) Math.exp(-(distance * distance) / (2 * sigma * sigma));
-            total += weights[i];
-        }
-        for (int i = 0; i < size; i++) {
-            weights[i] /= total;
-        }
-        var kernel = horizontal ? new Kernel(size, 1, weights) : new Kernel(1, size, weights);
-        return new ConvolveOp(kernel, ConvolveOp.EDGE_ZERO_FILL, null).filter(source, null);
+        return shades;
     }
 
     private static void drawMark(Graphics2D g, Font typeface) {
@@ -479,9 +426,5 @@ final class ReviewerLinkImageDrawing {
 
     private static float browserCenteredBaseline(float top, float height, float ascent, float descent) {
         return top + (height - (ascent + descent)) / 2 + ascent;
-    }
-
-    private static RoundRectangle2D rounded(float x, float y, float width, float height, float radius) {
-        return new RoundRectangle2D.Float(x, y, width, height, radius * 2, radius * 2);
     }
 }
