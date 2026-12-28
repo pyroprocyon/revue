@@ -2,6 +2,7 @@ package com.revue.reviews.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -154,12 +155,8 @@ class AceHttpTests {
         for (long card : learner.cards(deck)) {
             learner.reviewed(card, TODAY.minusDays(5), 30);
         }
-        var card = learner.read(get("/api/v1/decks/" + deck + "/cards")).get("items").get(0);
 
-        learner.read(
-            post("/api/v1/decks/" + deck + "/cards/deletions").contentType("application/json")
-                .header("Idempotency-Key", UUID.randomUUID())
-                .content(json.writeValueAsString(Map.of("cards", List.of(card)))));
+        learner.deleteFirstCard(deck);
         endUndoWindows();
         deckCleanup.purgeExpired();
 
@@ -223,6 +220,52 @@ class AceHttpTests {
         deckCleanup.purgeExpired();
         assertThat(learner.cards(deck)).isEmpty();
         assertThat(milestones(learner.aces())).endsWith(queensDay);
+    }
+
+    @Test
+    void countsTheAcesThatRestForThirtyDaysOrMoreFromToday() throws Exception {
+        var learner = new Learner();
+        assertThat(learner.aces().get("resting").asInt()).isZero();
+
+        var cards = learner.cards(learner.deck("Cell Biology", 4));
+        learner.nextReview(cards.get(0), TODAY.plusDays(29));
+        learner.nextReview(cards.get(1), TODAY.plusDays(30));
+        learner.nextReview(cards.get(2), TODAY.plusDays(90));
+        assertThat(learner.aces().get("resting").asInt()).isEqualTo(2);
+
+        now.set(TODAY.plusDays(1).atTime(4, 0).toInstant(ZoneOffset.UTC));
+        assertThat(learner.aces().get("resting").asInt()).as("a day later").isEqualTo(1);
+        assertThat(new Learner().aces().get("resting").asInt()).as("another learner").isZero();
+    }
+
+    @Test
+    void leavesOutRestingCardsThatRevueNoLongerAsks() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 2);
+        String deletedDeck = learner.deck("Ecology", 1);
+        long set = learner.savedReviewerWithOneCard();
+        for (long card : jdbc.queryForList(
+            "select id from cards where deck_id in (?, ?) or set_id = ?",
+            Long.class,
+            Long.parseLong(deck),
+            Long.parseLong(deletedDeck),
+            set)) {
+            learner.nextReview(card, TODAY.plusDays(40));
+        }
+        assertThat(learner.aces().get("resting").asInt()).isEqualTo(4);
+
+        jdbc.update("update decks set archived = true where id = ?", Long.parseLong(deck));
+        jdbc.update("update saved_sets set reviews_paused = true where set_id = ?", set);
+        assertThat(learner.aces().get("resting").asInt()).as("paused reviews still rest").isEqualTo(4);
+
+        learner.deleteDeck(deletedDeck, "Ecology");
+        assertThat(learner.aces().get("resting").asInt()).as("a deck in Recently deleted").isEqualTo(3);
+
+        learner.deleteFirstCard(deck);
+        assertThat(learner.aces().get("resting").asInt()).as("a card in Recently deleted").isEqualTo(2);
+
+        learner.send(delete("/api/v1/sets/" + set + "/save"));
+        assertThat(learner.aces().get("resting").asInt()).as("a reviewer removed from Library").isEqualTo(1);
     }
 
     @Test
@@ -403,10 +446,14 @@ class AceHttpTests {
         }
 
         JsonNode read(MockHttpServletRequestBuilder request) throws Exception {
+            return json.readTree(send(request).getResponse().getContentAsString());
+        }
+
+        MvcResult send(MockHttpServletRequestBuilder request) throws Exception {
             MvcResult result = mvc.perform(request.cookie(session, csrf).header("X-XSRF-TOKEN", csrf.getValue()))
                 .andReturn();
             assertThat(result.getResponse().getStatus()).isBetween(200, 299);
-            return json.readTree(result.getResponse().getContentAsString());
+            return result;
         }
 
         JsonNode aces() throws Exception {
@@ -442,6 +489,41 @@ class AceHttpTests {
                     .header("Idempotency-Key", deletion)
                     .content(json.writeValueAsString(Map.of("action", "DELETE", "decks", List.of(selection)))));
             return deletion;
+        }
+
+        void deleteFirstCard(String deck) throws Exception {
+            var card = read(get("/api/v1/decks/" + deck + "/cards")).get("items").get(0);
+            read(
+                post("/api/v1/decks/" + deck + "/cards/deletions").contentType("application/json")
+                    .header("Idempotency-Key", UUID.randomUUID())
+                    .content(json.writeValueAsString(Map.of("cards", List.of(card)))));
+        }
+
+        long savedReviewerWithOneCard() throws Exception {
+            long set = jdbc.queryForObject(
+                """
+                    insert into sets(set_key, title, description, publisher_name, subject, save_allowed, created_at, updated_at)
+                    values (?, 'General Biology Reviewer', '', 'Revue', 'Biology', true, now(), now()) returning id
+                    """,
+                Long.class,
+                UUID.randomUUID().toString());
+            jdbc.update("""
+                insert into cards(set_id, content_key, position, question, answer, created_at, updated_at)
+                values (?, 'one', 1, 'Question', 'Answer', now(), now())
+                """, set);
+            send(post("/api/v1/sets/" + set + "/save"));
+            return set;
+        }
+
+        void nextReview(long card, LocalDate day) {
+            jdbc.update("""
+                insert into schedules(user_id, card_id, scheduler_id, scheduler_state, recommended_review_date,
+                    next_review_date, last_reviewed_at, last_reviewed_content_version, version)
+                values (?, ?, 'test', '{}', ?, ?, now(), 1, 1)
+                on conflict (user_id, card_id) do update set recommended_review_date = excluded.recommended_review_date,
+                    next_review_date = excluded.next_review_date, last_reviewed_at = excluded.last_reviewed_at,
+                    last_reviewed_content_version = excluded.last_reviewed_content_version, version = excluded.version
+                """, id, card, day, day);
         }
 
         LocalDate rate(long card) throws Exception {

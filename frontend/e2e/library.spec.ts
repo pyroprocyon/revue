@@ -1486,7 +1486,7 @@ test('Saved reviewers keep their place, preview return and blue identity in the 
   await page.getByRole('button', { name: 'Reviewer settings' }).click();
   await page.getByRole('link', { name: 'Public preview: Totoo Ba Yan?' }).click();
   await expect(page.getByRole('heading', { name: 'Totoo Ba Yan?' })).toBeVisible();
-  await expect(page.locator('.saved-set-icon')).toHaveCSS('background-color', 'rgb(231, 245, 255)');
+  await expect(page.locator('.set-detail-header .reviewer-glass-icon')).toHaveCSS('color', 'rgb(24, 100, 171)');
   await page.getByRole('button', { name: 'Library', exact: true }).click();
   await page.getByRole('link', { name: 'Back to Library', exact: true }).click();
   await expect(selected).toBeFocused();

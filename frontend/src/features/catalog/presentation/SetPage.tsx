@@ -163,7 +163,7 @@ function SetDetails({
       <article className="set-detail" data-loading-slot={checkingTrial ? 'trial-availability' : undefined}>
         <header className="set-detail-header">
           <p className="flex items-center gap-2 text-label font-semibold text-saved-set">
-            <ReviewerSubjectIcon subject={publicSet.subject} setKey={publicSet.setKey} />
+            <ReviewerSubjectIcon subject={publicSet.subject} setKey={publicSet.setKey} look="lead" />
             {!publicSet.saveAllowed && 'Practice only'}
           </p>
           <h1 className="public-page-title mt-3 wrap-anywhere">{publicSet.title}</h1>
@@ -188,7 +188,7 @@ function SetDetails({
               <span className="sample-leaf sample-leaf-blue" />
               <span className="sample-leaf sample-leaf-lavender" />
             </div>
-            <section className="set-detail-sample pearl-card rounded-card">
+            <section className="set-detail-sample pearl-card pearl-card-sky rounded-card">
               <h2
                 id={sampleHeadingId}
                 className="set-detail-sample-label flex items-center gap-2 text-label font-semibold text-saved-set"

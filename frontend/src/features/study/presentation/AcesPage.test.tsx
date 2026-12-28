@@ -7,6 +7,7 @@ import type { Aces } from '../application/aces';
 const beforeFirstAce: Aces = {
   today: '2026-12-23',
   count: 0,
+  resting: 0,
   cardsStarted: 64,
   daysStudied: 9,
   firstAceExpected: true,
@@ -18,6 +19,7 @@ const beforeFirstAce: Aces = {
 const manyAces: Aces = {
   ...beforeFirstAce,
   count: 1204,
+  resting: 433,
   cardsStarted: 1780,
   daysStudied: 1078,
   firstAceExpected: false,
@@ -75,6 +77,25 @@ describe('Your wins', () => {
       'The Queen of Hearts, 1,204 of 4,000 Aces',
     ]);
     expect(screen.queryByText(/A card becomes an Ace/)).toBeNull();
+  });
+
+  it('says how many Aces can rest, once 10 Aces ended the explanation and while any can', async () => {
+    const hint = () => screen.queryByText(/can rest for a month or more/)?.textContent;
+    const { unmount } = openPage(manyAces);
+    await screen.findByRole('region', { name: 'Milestones' });
+    expect(hint()).toBe('433 Aces can rest for a month or more');
+    unmount();
+
+    for (const [aces, words] of [
+      [{ count: 10, resting: 1 }, '1 Ace can rest for a month or more'],
+      [{ count: 10, resting: 0 }, undefined],
+      [{ count: 9, resting: 9 }, undefined],
+    ] as const) {
+      const page = openPage({ ...manyAces, milestones: manyAces.milestones.slice(0, 1), ...aces });
+      await screen.findByRole('region', { name: 'Milestones' });
+      expect(hint(), JSON.stringify(aces)).toBe(words);
+      page.unmount();
+    }
   });
 
   it('steps through the milestones and stops at both ends without losing focus', async () => {

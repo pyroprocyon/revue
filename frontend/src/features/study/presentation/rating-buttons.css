@@ -1,5 +1,12 @@
+@reference "../../../index.css";
+
 .review-ratings {
+  --rating-tile-inset: 0.75rem;
   container: review-ratings / inline-size;
+}
+
+.review-ratings > legend {
+  padding-inline-start: var(--rating-tile-inset);
 }
 
 .review-rating-grid {
@@ -7,15 +14,29 @@
 }
 
 .review-rating-tile {
-  background-color: color-mix(in srgb, var(--rating-tint) 12%, var(--color-surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rating-ink) 20%, transparent);
+  --rating-light: color-mix(in srgb, var(--rating-tint) 42%, transparent);
+  --rating-fill-top: var(--color-surface) 30%;
+  --rating-fill-bottom: color-mix(in srgb, var(--rating-tint) 27%, var(--color-surface));
+  background-image:
+    radial-gradient(ellipse 60% 90% at 100% 0%, var(--rating-light), transparent),
+    linear-gradient(var(--rating-fill-top), var(--rating-fill-bottom));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--rating-ink) 26%, transparent),
+    inset 0 2px 0 var(--edge-highlight-on-fill),
+    0 2px 0 color-mix(in srgb, var(--rating-ink) 26%, var(--color-surface));
+
+  @variant dark {
+    --rating-light: color-mix(in srgb, var(--rating-ink) 9%, transparent);
+    --rating-fill-top: color-mix(in srgb, var(--rating-tint) 40%, var(--color-surface));
+    --rating-fill-bottom: color-mix(in srgb, var(--rating-tint) 80%, var(--color-surface));
+  }
 }
 
 .review-rating-heading > svg {
   box-sizing: content-box;
   padding: 0.25rem;
   border-radius: 50%;
-  background-color: var(--rating-tint);
+  @apply rating-glass;
 }
 
 .review-rating-compact {
@@ -35,7 +56,7 @@
     }
 
     .review-rating-tile {
-      padding: 0.5rem 0.75rem;
+      padding: 0.5rem var(--rating-tile-inset);
     }
 
     .review-rating-heading > span {
@@ -58,8 +79,9 @@
   }
 
   @container review-ratings (14rem <= width < 18rem) {
+    .review-ratings > legend,
     .review-rating-tile {
-      padding-inline: 0.5rem;
+      --rating-tile-inset: 0.5rem;
     }
   }
 }
@@ -75,7 +97,7 @@
 @media (prefers-contrast: more), (forced-colors: active) {
   .review-rating-tile {
     border: 1px solid var(--color-muted);
-    background-color: var(--color-surface);
+    background: var(--color-surface);
     box-shadow: none;
   }
 }

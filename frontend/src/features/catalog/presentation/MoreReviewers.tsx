@@ -3,7 +3,7 @@ import { useId } from 'react';
 import type { PublicSet } from '../application/publicContent';
 import { relatedReviewers } from '../application/relatedReviewers';
 import { usePublicContentQueries } from './PublicContentProvider';
-import { ReviewerRows } from './ReviewerRows';
+import { ReviewerTiles } from './ReviewerTiles';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 
 const TABLET_OR_DESKTOP = '(min-width: 40rem) and (min-height: 40rem)';
@@ -22,7 +22,7 @@ export function MoreReviewers({ publicSet, ready }: Readonly<{ publicSet: Public
       <h2 id={headingId} className="mb-3 text-section font-bold tracking-tight wrap-anywhere">
         {title}
       </h2>
-      <ReviewerRows reviewers={reviewers} />
+      <ReviewerTiles reviewers={reviewers} />
     </section>
   );
 }

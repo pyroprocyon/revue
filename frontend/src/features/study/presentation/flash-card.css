@@ -2,11 +2,19 @@
 
 .active-review-card {
   --card-flip-edge-on: 156ms;
+  --review-face-inset: min(1.25rem, 6vw);
+
+  @media (width >= 40rem) {
+    --review-face-inset: 1.5rem;
+  }
+}
+
+.review-recall-hint {
+  padding-inline: var(--review-face-inset);
 }
 
 .review-face {
   --review-face-ink: var(--color-ink);
-  --review-face-inset: min(1.25rem, 6vw);
   --review-strip-height: var(--spacing-target);
   position: relative;
   grid-area: 1 / 1;
@@ -25,11 +33,6 @@
      The opacity swap below hides the turned-away face instead.
      Core Animation runs this on Safari's compositor with the turn; it can't run steps(). */
   transition: opacity 1ms linear var(--card-flip-edge-on);
-}
-@media (width >= 40rem) {
-  .review-face {
-    --review-face-inset: 1.5rem;
-  }
 }
 .review-face[aria-hidden='true'] {
   opacity: 0;
@@ -154,6 +157,9 @@
     }
   }
 }
+.review-front .review-credit > p {
+  color: var(--color-muted);
+}
 .review-front .review-strip button,
 .review-front .review-credit > button {
   color: var(--study-card-accent);
@@ -271,6 +277,11 @@
   @apply rounded-card;
   background: var(--color-surface);
   box-shadow: var(--shadow-floating);
+}
+@media (width >= 40rem) {
+  .active-review-card > .review-dock:has(.review-rating-grid) {
+    padding-block-start: 0.75rem;
+  }
 }
 .active-review-card > .review-dock:has(.review-rating-grid) {
   border-radius: calc(var(--radius-control) + var(--action-frame-inset) + var(--action-frame-border));

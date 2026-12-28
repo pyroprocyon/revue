@@ -903,6 +903,7 @@ test('the Wins page fits every screen, keeps its title in place, and its shelf f
       json: {
         today: '2026-11-30',
         count: 3921,
+        resting: 3104,
         cardsStarted: 4080,
         daysStudied: 1096,
         firstAceExpected: false,
@@ -929,6 +930,7 @@ test('the Wins page fits every screen, keeps its title in place, and its shelf f
   const shelf = page.getByRole('region', { name: 'Milestones' });
   const nameplate = shelf.getByText('3,921 and counting');
   const front = shelf.locator('.ace-card:not([data-behind])');
+  const resting = page.getByText('3,104 Aces can rest for a month or more');
   const joker = page.getByRole('heading', { name: 'One of 2,140 Jokers caught' });
   const inPlace = [
     page.getByRole('link', { name: 'Help', exact: true }),
@@ -947,6 +949,7 @@ test('the Wins page fits every screen, keeps its title in place, and its shelf f
     await page.setViewportSize({ width, height });
     const context = `${width} x ${height}`;
     if (height > 400) await expect(nameplate, context).toBeInViewport({ ratio: 1 });
+    if (height > 400) await expect(resting, context).toBeInViewport({ ratio: 1 });
     if (width >= 390 && height > 600) await expect(joker, context).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth), context).toBe(width);
     if (height > 400) {

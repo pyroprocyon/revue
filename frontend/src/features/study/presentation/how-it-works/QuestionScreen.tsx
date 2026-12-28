@@ -1,9 +1,9 @@
 import '../deck-metals.css';
 import { Orbit } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { HeartMark } from '../RevueHeart';
+import { SkyPicture } from './SkyPicture';
 import { StoryCalendar } from './StoryCalendar';
-import { QuietStoryButton, StoryButton, StoryWords } from './StoryParts';
+import { AnswerButton, StoryButton, StoryWords } from './StoryParts';
 import type { StoryScreen, StoryScreenProps } from './storyScreens';
 
 export type QuestionScreenName = Exclude<
@@ -59,12 +59,16 @@ function QuestionActions({ screen, go }: StoryScreenProps & Readonly<{ screen: Q
   if (screen === 'answer')
     return (
       <>
-        <QuietStoryButton onClick={() => go('nextDay')}>Not yet</QuietStoryButton>
-        <StoryButton onClick={() => go('dayFour')}>I knew it</StoryButton>
+        <AnswerButton answer="missed" onClick={() => go('nextDay')}>
+          Not yet
+        </AnswerButton>
+        <AnswerButton answer="known" onClick={() => go('dayFour')}>
+          I knew it
+        </AnswerButton>
       </>
     );
   return (
-    <StoryButton onClick={() => go(NEXT_TIME[screen])}>
+    <StoryButton showsCheck onClick={() => go(NEXT_TIME[screen])}>
       {screen === 'nextDay' ? 'I know it now' : 'I still know it'}
     </StoryButton>
   );
@@ -78,14 +82,8 @@ function QuestionCard({ screen, from, turnOver }: QuestionCardProps) {
   const days = CALENDAR_DAYS[screen];
   return (
     <div className="story-question" data-turned={turned || undefined}>
-      {turned && (
-        <QuestionFace turnsAway>
-          <CardText answer={!showsAnswer} />
-        </QuestionFace>
-      )}
-      <QuestionFace>
-        <CardText answer={showsAnswer} />
-      </QuestionFace>
+      {turned && <QuestionFace turnsAway answer={!showsAnswer} />}
+      <QuestionFace answer={showsAnswer} />
       {turnOver && (
         <button type="button" tabIndex={-1} aria-hidden="true" className="story-question-tap" onClick={turnOver} />
       )}
@@ -106,22 +104,19 @@ function KeeperBadge() {
   );
 }
 
-function QuestionFace({ turnsAway = false, children }: Readonly<{ turnsAway?: boolean; children: ReactNode }>) {
+function QuestionFace({ turnsAway = false, answer }: Readonly<{ turnsAway?: boolean; answer: boolean }>) {
   return (
     <div
       className="story-question-face rounded-control"
       data-turns-away={turnsAway || undefined}
       aria-hidden={turnsAway}
     >
+      <SkyPicture answer={answer} />
       <span className="story-subject status-label">
         <Orbit aria-hidden="true" size={16} className="shrink-0" />
         Astronomy
       </span>
-      {children}
+      <p data-answer={answer || undefined}>{answer ? ANSWER : QUESTION}</p>
     </div>
   );
-}
-
-function CardText({ answer }: Readonly<{ answer: boolean }>) {
-  return <p data-answer={answer || undefined}>{answer ? ANSWER : QUESTION}</p>;
 }

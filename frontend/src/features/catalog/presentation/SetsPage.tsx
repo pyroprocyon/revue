@@ -55,8 +55,8 @@ export function SetsPage() {
           aria-busy={reviewerGroups.isPending}
           className={`reviewer-groups mt-(--public-page-gap) grid gap-8 xl:gap-7 ${groups.length > 0 ? 'loading-reveal' : ''}`}
         >
-          {groups.map((group) => (
-            <ReviewerGroupSection key={group.title} group={group} titled={groups.length > 1} />
+          {groups.map((group, index) => (
+            <ReviewerGroupSection key={group.title} group={group} titled={groups.length > 1} comesFirst={index === 0} />
           ))}
         </div>
       </section>
@@ -64,7 +64,9 @@ export function SetsPage() {
   );
 }
 
-function ReviewerGroupSection({ group, titled }: Readonly<{ group: ReviewerGroup; titled: boolean }>) {
+type ReviewerGroupSectionProps = Readonly<{ group: ReviewerGroup; titled: boolean; comesFirst: boolean }>;
+
+function ReviewerGroupSection({ group, titled, comesFirst }: ReviewerGroupSectionProps) {
   const headingId = useId();
   return (
     <section aria-labelledby={titled ? headingId : undefined} className="min-w-0">
@@ -73,7 +75,7 @@ function ReviewerGroupSection({ group, titled }: Readonly<{ group: ReviewerGroup
           {group.title}
         </h2>
       )}
-      <ReviewerTiles reviewers={group.reviewers} />
+      <ReviewerTiles reviewers={group.reviewers} comesFirst={comesFirst} />
     </section>
   );
 }

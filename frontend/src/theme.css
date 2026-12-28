@@ -70,6 +70,8 @@
     --color-saved-set: #8cc4ff;
     --color-saved-set-soft: #1c2b40;
     --color-saved-set-fill: #1854ad;
+    --color-reviewer-sky: #1b2a4d;
+    --color-reviewer-sky-glow: #1c56b0a6;
     --color-highlight-soft: #41262f;
     --color-highlight-strong: #ffa8a8;
     --color-due: #ff8a8a;
@@ -116,6 +118,10 @@
   --color-saved-set-soft: var(--oc-blue-0);
   --color-saved-set-fill: var(--color-saved-set);
   --color-on-saved-set: var(--oc-white);
+  --color-study-light: #8f83ff;
+  --color-reviewer-light: #4fa3f0;
+  --color-reviewer-sky: #eaf5ff;
+  --color-reviewer-sky-glow: #bfe0ff;
   --color-highlight-soft: var(--oc-red-1);
   --color-highlight-strong: var(--oc-red-9);
   --color-due: var(--revue-coral);

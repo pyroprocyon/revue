@@ -832,6 +832,26 @@ for (const { width, height, textSize = 100, columns } of [
   });
 }
 
+for (const width of [744, 1133, 1376]) {
+  test(`no row of reviewer tiles leaves a hole at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1137 });
+    await page.goto('/sets');
+    for (const { group } of publicList) {
+      const list = page.getByRole('region', { name: group }).getByRole('list');
+      const emptyAtTheEnd = await list.evaluate((row) => {
+        const listEnd = row.getBoundingClientRect().right;
+        const rowEnds = new Map<number, number>();
+        for (const tile of row.children) {
+          const { top, right } = tile.getBoundingClientRect();
+          rowEnds.set(Math.round(top), Math.max(right, rowEnds.get(Math.round(top)) ?? 0));
+        }
+        return Math.max(...[...rowEnds.values()].map((rowEnd) => listEnd - rowEnd));
+      });
+      expect(emptyAtTheEnd, group).toBeLessThan(1);
+    }
+  });
+}
+
 test('two reviewers keep the tile width of a full row on a wide screen', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.route('**/api/v1/public-sets/catalog/groups', (route) => route.fulfill({ json: reviewerGroups }));

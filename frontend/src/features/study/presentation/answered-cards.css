@@ -1,0 +1,91 @@
+@reference "../../../index.css";
+
+/* On phones the cards share a row with a line of text, so they shrink with the panel and show only their color. */
+.answered-cards {
+  --card-width: clamp(26px, 26px + 14 * (100cqw - 320px) / 100, 34px);
+  /* 15.5rem is the width of “This practice wasn’t saved.” with its margins, which grows with the text. */
+  --card-step: clamp(8px, (100cqw - 15.5rem - 19px - var(--card-width)) / 4, 16px);
+  --card-tilt: 3deg;
+  --card-tint-top: 55%;
+  --card-ink-top: 30%;
+  position: absolute;
+  inset: auto 19px 0 auto;
+  width: calc(var(--card-width) + (var(--card-count) - 1) * var(--card-step));
+  height: calc(var(--card-width) * 1.02);
+  pointer-events: none;
+
+  > li {
+    --card-ring: color-mix(in srgb, var(--rating-ink) 34%, var(--color-surface));
+    --from-middle: calc(var(--card) - (var(--card-count) - 1) / 2);
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: calc(var(--card) * var(--card-step));
+    width: var(--card-width);
+    height: calc(var(--card-width) * 1.4);
+    border-radius: 22% / 16%;
+    background: linear-gradient(
+      color-mix(in srgb, var(--rating-tint) var(--card-tint-top), var(--color-surface)),
+      var(--rating-tint)
+    );
+    box-shadow:
+      inset 0 0 0 1px var(--card-ring),
+      inset 0 2px 0 var(--edge-highlight-on-fill),
+      0 1px 0 var(--raised-shadow-color);
+    translate: 0 calc(var(--from-middle) * var(--from-middle) * 1px);
+    rotate: calc(var(--from-middle) * var(--card-tilt));
+    transform-origin: 50% 130%;
+
+    @variant dark {
+      --card-ring: color-mix(in srgb, var(--rating-ink) 40%, transparent);
+      background: linear-gradient(
+        color-mix(in srgb, var(--rating-ink) var(--card-ink-top), var(--color-surface)),
+        color-mix(in srgb, var(--rating-ink) 40%, var(--color-surface))
+      );
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      /* Safari prepared each card as it started to move, which dropped a frame per card. This prepares them together. */
+      will-change: translate, rotate;
+      animation: answered-card-rise var(--duration-sheet) var(--ease-bouncy)
+        calc((var(--card) + 1) * var(--duration-press)) backwards;
+    }
+  }
+
+  svg {
+    display: none;
+    position: absolute;
+    inset: 6px auto auto 5px;
+    width: 20px;
+    height: 20px;
+  }
+
+  @container trial-result (width >= 40rem) {
+    --card-width: 54px;
+    --card-step: 29px;
+    --card-tilt: 6deg;
+    --card-tint-top: 12%;
+    --card-ink-top: 14%;
+    inset-inline-end: 36px;
+    height: 66px;
+
+    svg {
+      display: block;
+    }
+  }
+
+  /* Below this width, and with large text, the cards would cover the words. */
+  @container trial-result (width < 20rem) {
+    display: none;
+  }
+
+  @variant plain-surfaces {
+    display: none;
+  }
+}
+
+@keyframes answered-card-rise {
+  from {
+    translate: 0 130%;
+    rotate: 0deg;
+  }
+}

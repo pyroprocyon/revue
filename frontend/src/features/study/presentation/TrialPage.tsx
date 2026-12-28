@@ -28,6 +28,7 @@ import { useReviewerShown } from '../../../shared/funnel/useReviewerShown';
 import { usePublicSession } from '../../../shared/navigation/publicSession';
 import { routeState } from '../../../shared/navigation/routeState';
 import { SETS_PATH, setPath } from '../../../shared/navigation/paths';
+import { AnsweredCards } from './AnsweredCards';
 import { FlashCard } from './FlashCard';
 import { RatingButtons } from './RatingButtons';
 import { StudySessionHeading } from './ReviewHeading';
@@ -188,14 +189,14 @@ function TrialFinished({ setKey, cards, ratings, saveOffer }: Readonly<TrialFini
   const heading = useFocusOnMount<HTMLHeadingElement>();
   const groups = trialSummary(cards, ratings);
   return (
-    <PageLayout top={<HomeLink />}>
+    <PageLayout top={<HomeLink />} fadesIn={false}>
       <StudyCompletionPanel
         as="div"
         className="trial-result pearl-card-finish mx-auto w-full max-w-study overflow-clip rounded-card"
         summary={
           <header className="trial-result-heading p-compact-gutter sm:p-6">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-saved-set shadow-raised">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full reviewer-glass-icon text-saved-set">
                 <Flag aria-hidden="true" size={24} />
               </span>
               <h1
@@ -205,7 +206,10 @@ function TrialFinished({ setKey, cards, ratings, saveOffer }: Readonly<TrialFini
                 You practiced {cards.length} cards.
               </h1>
             </div>
-            <p className="mt-2 text-body text-muted">This practice wasn’t saved.</p>
+            <p className="mt-2 text-body text-muted @min-[34rem]:mt-1 @min-[34rem]:ml-13 dark:text-ink">
+              This practice wasn’t saved.
+            </p>
+            <AnsweredCards cards={cards} ratings={ratings} />
           </header>
         }
         actions={
@@ -265,13 +269,13 @@ function SummaryCardRow({ question, rating }: Readonly<{ question: string; ratin
   return (
     <li className="flex items-start gap-3 py-3">
       <span
-        className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-inset bg-(--rating-tint) ${RATINGS[rating].paletteClass}`}
+        className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-inset rating-glass ${RATINGS[rating].paletteClass}`}
       >
         <RecallMeter rating={rating} />
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-label wrap-anywhere font-semibold text-ink">{question}</p>
-        <p className="mt-0.5 text-label">{RATINGS[rating].label}</p>
+        <p className="mt-0.5 text-label text-muted">{RATINGS[rating].label}</p>
       </div>
     </li>
   );

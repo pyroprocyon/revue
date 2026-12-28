@@ -58,6 +58,10 @@ export function cardsStartedText(cards: number) {
   return `${countText(cards)} ${cardNoun(cards)} started`;
 }
 
+export function restingText(aces: number) {
+  return `${aceCountText(aces)} can rest for a month or more`;
+}
+
 export function daysStudiedText(days: number) {
   return `${countText(days)} ${dayNoun(days)} studied`;
 }

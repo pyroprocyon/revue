@@ -21,7 +21,8 @@ export function EndingScreen({ ending, caughtJoker }: EndingScreenProps) {
     <>
       <div className="story-stage">
         <ul id="story-cast" className="story-cast">
-          <li>
+          <li data-character="jinx">
+            <Backdrop />
             <span className="story-cast-art story-joker">
               {caughtJoker && <span className="story-ring" />}
               <JokerFace />
@@ -31,7 +32,8 @@ export function EndingScreen({ ending, caughtJoker }: EndingScreenProps) {
               <p>{caughtJoker ? JUST_CAUGHT : HOW_TO_CATCH_A_JOKER}</p>
             </div>
           </li>
-          <li>
+          <li data-character="remi">
+            <Backdrop />
             <span className="story-cast-art story-remi">
               <RemiFace />
             </span>
@@ -40,7 +42,8 @@ export function EndingScreen({ ending, caughtJoker }: EndingScreenProps) {
               <p>Keeps the card you remember longest.</p>
             </div>
           </li>
-          <li>
+          <li data-character="scout">
+            <Backdrop />
             <PettableScout />
             <div>
               <h2>Scout</h2>
@@ -62,6 +65,10 @@ export function EndingScreen({ ending, caughtJoker }: EndingScreenProps) {
       <div className="story-actions">{ending.link}</div>
     </>
   );
+}
+
+function Backdrop() {
+  return <span aria-hidden="true" className="story-cast-backdrop" />;
 }
 
 function PlusBadge() {

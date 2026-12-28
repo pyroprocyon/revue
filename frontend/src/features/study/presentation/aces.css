@@ -51,6 +51,12 @@
     --ace-hand-height: min(11.75rem, max(5.5rem, calc(100dvh - 31rem)));
   }
 
+  @media (width < 40rem) {
+    .aces:has(.aces-resting) > & {
+      --ace-hand-height: min(12.75rem, var(--ace-hand-room), max(9.5rem, calc(100dvh - 36.25rem)));
+    }
+  }
+
   @media (width >= 40rem) {
     &,
     [data-new] > &,
@@ -447,6 +453,18 @@
     + p::before {
       content: '·' / '';
       margin-right: 0.5rem;
+    }
+  }
+
+  > .aces-resting {
+    flex-basis: 100%;
+    color: var(--color-accent);
+    font-weight: 600;
+    text-wrap: balance;
+    white-space: normal;
+
+    &::before {
+      content: none;
     }
   }
 

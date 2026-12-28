@@ -190,6 +190,7 @@ test('the Wins page has no serious accessibility violation before and after the 
     cardsStarted: 4180,
     daysStudied: 1096,
     firstAceExpected: false,
+    resting: 3104,
     milestones: [1, 25, 100, 500, 1000, 2500, 4000].map((aces) => ({ aces, reachedOn: today })),
     jokersCaught: 214,
     bestJoker,

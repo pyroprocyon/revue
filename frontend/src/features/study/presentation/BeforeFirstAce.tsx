@@ -21,7 +21,7 @@ export function BeforeFirstAce({ aces }: Readonly<{ aces: Aces }>) {
       >
         <div className="ace-hand first-ace-hand">
           {bestJoker && (
-            <span className="first-ace-card first-ace-joker">
+            <span className="first-ace-card first-ace-joker" data-character="jinx">
               <JokerFace />
             </span>
           )}

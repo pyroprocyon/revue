@@ -7,6 +7,10 @@
   gap: .75rem;
 }
 
+.reviewer-tiles > li {
+  container-type: inline-size;
+}
+
 .reviewer-tile {
   --focus-ring-color: var(--color-saved-set);
   color: var(--color-ink);
@@ -28,6 +32,12 @@
 
 .reviewer-tile-text {
   grid-area: 2 / 1 / auto / -1;
+}
+
+.reviewer-tiles[data-comes-first] {
+  .reviewer-tile-title {
+    @apply text-section tracking-tight;
+  }
 }
 
 @media (width < 40rem) {
@@ -53,41 +63,43 @@
 }
 
 @media (width >= 40rem) {
-  .reviewer-tiles {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: 1rem;
-  }
-
   .reviewer-tile-arrow {
     display: none;
   }
 
-  .reviewer-tiles > li {
-    grid-column: span 4;
+  /* Enlarged text has no room for three in a row, so it keeps one tile per row. */
+  @container (width >= 34rem) {
+    .reviewer-tiles {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 1rem;
+    }
+
+    .reviewer-tiles > li {
+      grid-column: span 4;
+    }
+
+    .reviewer-tiles[data-tiles-left-over='1'] > :nth-last-child(-n + 4),
+    .reviewer-tiles[data-tiles-left-over='2'] > :nth-last-child(-n + 2) {
+      grid-column: span 6;
+    }
   }
 
-  .reviewer-tiles[data-tiles-left-over='1'] > :nth-last-child(-n + 4),
-  .reviewer-tiles[data-tiles-left-over='2'] > :nth-last-child(-n + 2) {
-    grid-column: span 6;
+  .reviewer-tiles[data-comes-first] {
+    .reviewer-tile-surface {
+      gap: 1rem;
+      padding: 1.25rem;
+    }
   }
 }
 
-@media (64rem <= width < 70rem) {
-  .reviewer-tiles[data-one-row][data-tiles-left-over='1'] > li {
-    grid-column: span 3;
-  }
-}
+@media (width >= 64rem) {
+  @container (width >= 18rem) {
+    .reviewer-tiles:not([data-comes-first]) .reviewer-tile-surface {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
 
-@media (width >= 70rem) {
-  .reviewer-tile-surface {
-    padding-block: .75rem;
-  }
-
-  .reviewer-tiles[data-one-row] {
-    grid-template-columns: repeat(var(--tiles-in-row), minmax(0, 1fr));
-  }
-
-  .reviewer-tiles[data-one-row] > :nth-child(n) {
-    grid-column: auto;
+    .reviewer-tiles:not([data-comes-first]) .reviewer-tile-text {
+      grid-area: 1 / 2;
+    }
   }
 }
