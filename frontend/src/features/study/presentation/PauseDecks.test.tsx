@@ -309,12 +309,38 @@ describe('Today with no active cards', () => {
     expect(screen.queryByRole('link', { name: 'Create a deck' })).toBeNull();
   });
 
-  it('still asks for a first deck when the only paused deck has no cards', async () => {
-    const api = server([], [{ ...biology, paused: true, hasCards: false }]);
+  it('asks for a first deck when there is none', async () => {
+    const api = server([], []);
     api.queue = emptyQueue;
     renderApp('/today');
     await heading('No cards to review yet');
-    expect(screen.getByRole('link', { name: 'Create a deck' })).toBeDefined();
+    expect(screen.getByRole('list', { name: 'How a deck starts' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Create a deck' }).getAttribute('href')).toBe('/library/decks/new');
+  });
+
+  it.each([false, true])('opens the only deck to add its first cards when paused is %s', async (paused) => {
+    const api = server([], [{ ...biology, paused, hasCards: false }]);
+    api.queue = emptyQueue;
+    renderApp('/today');
+    await heading('Your deck is empty');
+    expect(screen.getByText('Cell Biology')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Add cards' }).getAttribute('href')).toBe('/library/decks/1');
+    expect(screen.queryByRole('link', { name: 'Create a deck' })).toBeNull();
+  });
+
+  it.each([
+    ['several decks are', [biology, genetics]],
+    ['the only saved reviewer is', [reviewer]],
+  ])('opens Library when %s empty', async (_which, choices) => {
+    const api = server(
+      [],
+      choices.map((choice) => ({ ...choice, hasCards: false })),
+    );
+    api.queue = emptyQueue;
+    renderApp('/today');
+    await heading('No cards to review yet');
+    expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('/library');
+    expect(screen.queryByRole('link', { name: 'Create a deck' })).toBeNull();
   });
 
   it('keeps one loading message until it knows which one is true', async () => {
@@ -353,12 +379,14 @@ describe('Today with no active cards', () => {
     expect(holdsTallPicture).toBe(!shown);
   });
 
-  it('keeps the first-deck message while a failed read of the decks is retried', async () => {
+  it('opens Library, without naming a first deck, when the read of the decks fails', async () => {
     const api = server([], []);
     api.queue = emptyQueue;
     api.readExams = async () => jsonResponse(500);
     const { queryClient } = renderApp('/today');
     await heading('No cards to review yet');
+    expect(screen.getByRole('link', { name: 'Open Library' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Create a deck' })).toBeNull();
     api.readExams = () => new Promise(() => {});
     void queryClient.invalidateQueries({ queryKey: reviewKeys.exams('learner') });
     await waitFor(() => expect(queryClient.getQueryState(reviewKeys.exams('learner'))?.fetchStatus).toBe('fetching'));

@@ -682,6 +682,31 @@ describe('saved shared sets', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Review status: Paused' }));
   });
 
+  it('shows the other saved reviewers when the chosen group is empty', async () => {
+    const fetcher = api({ saved: true });
+    const respond = fetcher.getMockImplementation()!;
+    const pausedSet = { ...savedSet, reviewsPaused: true };
+    const counts = { active: 0, paused: 1 };
+    fetcher.mockImplementation(async (path, init) => {
+      if (path === '/api/v1/me/saved-sets?limit=50&paused=false')
+        return jsonResponse(200, { items: [], nextCursor: null, counts });
+      if (path === '/api/v1/me/saved-sets?limit=50&paused=true')
+        return jsonResponse(200, { items: [pausedSet], nextCursor: null, counts });
+      return respond(path, init);
+    });
+    renderApp('/library?shelf=saved');
+    expect(await screen.findByText('Your saved reviewer is paused. Resume it to review it again.')).toBeDefined();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search reviewers' }), { target: { value: 'wat' } });
+    expect(await screen.findByText('No active saved reviewers match “wat”.')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Clear search' })).toBeDefined();
+    const showPaused = screen.getByRole('button', { name: 'Show paused reviewers' });
+    showPaused.focus();
+    fireEvent.click(showPaused);
+
+    expect(await screen.findByRole('link', { name: `Open ${savedSet.title}` })).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Library' })));
+  });
+
   it('keeps a new status when the typed search reaches the URL before React shows it', async () => {
     api({ saved: true });
     const { router } = renderApp('/library?shelf=saved');

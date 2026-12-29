@@ -1,5 +1,5 @@
 import { MessageCard } from '../../../shared/ui/MessageCard';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, CirclePause } from 'lucide-react';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useDueCounts } from '../../../shared/product/dueCounts';
@@ -16,8 +16,9 @@ import { LibrarySearchRow } from './LibrarySearchRow';
 import { useListNotice } from './useListNotice';
 import { SearchWithControls } from './SearchWithControls';
 import { LIBRARY_PATH, savedSetListParams } from '../../../shared/navigation/paths';
-import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
-import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
+import { FocusRequestContext, usePageHeadingFocus } from '../../../shared/ui/FocusRequestContext';
+import { SearchResultStatus, noMatchesText } from '../../../shared/ui/SearchResultStatus';
+import { accentSecondaryButton } from '../../../shared/ui/buttonStyles';
 import { routeState } from '../../../shared/navigation/routeState';
 import type { LibraryRouteData } from './LibraryRoute';
 import { useNavigationRail } from '../../../shared/ui/useNavigationRail';
@@ -66,6 +67,7 @@ export function SavedSets({
   const { detail } = linkedSet;
   const location = useLocation();
   const requestFocus = useContext(FocusRequestContext);
+  const focusPageHeading = usePageHeadingFocus();
   const returnedReviewerId = routeState(location).returnedReviewerId ?? null;
   const previousDetail = useRef(returnedReviewerId);
   const [opened, setOpened] = useState(params.get('set') ?? returnedReviewerId);
@@ -190,6 +192,11 @@ export function SavedSets({
     setOpened(null);
     setParams(next, { replace: true });
   }
+  function showOtherGroup() {
+    chooseGroup(otherGroupOf(group));
+    focusPageHeading();
+  }
+
   const items = matches.map((set) => {
     const next = savedSetListParams(shownParams);
     next.set('shelf', 'saved');
@@ -207,13 +214,12 @@ export function SavedSets({
       inputRef={searchInput}
     />
   );
+  const emptyShelf = { group, paginated, counts, onShow: showOtherGroup };
   const emptyResults = term ? (
-    <SearchResultStatus>
-      {paginated ? 'No saved reviewers on this page match your search.' : 'No saved reviewers match your search.'}
-    </SearchResultStatus>
+    <NoMatchingReviewers {...emptyShelf} term={term} onClear={reviewerSearch.onClearSearch} />
   ) : (
     <output className="block">
-      <MessageCard icon={BookOpen} heading="p" title={emptyShelfMessage(group, paginated)} />
+      <EmptyShelf {...emptyShelf} />
     </output>
   );
   const results = items.length ? (
@@ -305,7 +311,66 @@ export function SavedSets({
   );
 }
 
-function emptyShelfMessage(group: ReviewGroup, paginated: boolean) {
-  if (paginated) return 'No more saved reviewers';
-  return `No ${group} saved reviewers`;
+type EmptyShelfProps = Readonly<{
+  group: ReviewGroup;
+  paginated: boolean;
+  counts: ReviewCounts | undefined;
+  onShow: () => void;
+}>;
+
+const otherGroupOf = (group: ReviewGroup): ReviewGroup => (group === 'active' ? 'paused' : 'active');
+
+function NoMatchingReviewers({
+  group,
+  paginated,
+  counts,
+  term,
+  onShow,
+  onClear,
+}: EmptyShelfProps & Readonly<{ term: string; onClear: () => void }>) {
+  const otherGroupHasReviewers = Boolean(counts?.[otherGroupOf(group)]);
+  const searched = otherGroupHasReviewers ? `${group} saved reviewers` : 'saved reviewers';
+  return (
+    <SearchResultStatus
+      onClear={onClear}
+      otherAction={otherGroupHasReviewers && <ShowOtherGroup group={group} onShow={onShow} />}
+    >
+      {noMatchesText(paginated ? `${searched} on this page` : searched, term)}
+    </SearchResultStatus>
+  );
+}
+
+function ShowOtherGroup({ group, onShow }: Pick<EmptyShelfProps, 'group' | 'onShow'>) {
+  return (
+    <button type="button" className={accentSecondaryButton} onClick={onShow}>
+      Show {otherGroupOf(group)} reviewers
+    </button>
+  );
+}
+
+function EmptyShelf({ group, paginated, counts, onShow }: EmptyShelfProps) {
+  if (paginated) {
+    return (
+      <MessageCard icon={BookOpen} heading="p" title="No more saved reviewers">
+        Go back to the previous page.
+      </MessageCard>
+    );
+  }
+  const showsActive = group === 'active';
+  return (
+    <MessageCard
+      icon={showsActive ? CirclePause : BookOpen}
+      heading="p"
+      title={showsActive ? 'No active reviewers' : 'No paused reviewers'}
+      actions={<ShowOtherGroup group={group} onShow={onShow} />}
+    >
+      {showsActive ? pausedReviewersText(counts?.paused) : 'All your saved reviewers are active.'}
+    </MessageCard>
+  );
+}
+
+function pausedReviewersText(paused: number | undefined) {
+  if (paused === undefined) return 'Your saved reviewers are paused. Resume one to review it again.';
+  if (paused === 1) return 'Your saved reviewer is paused. Resume it to review it again.';
+  return `Your ${paused} saved reviewers are paused. Resume one to review it again.`;
 }

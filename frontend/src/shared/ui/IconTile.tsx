@@ -6,8 +6,8 @@ export type IconTileTone = keyof typeof TONES;
 
 export function IconTile({ icon: Icon, tone = 'accent' }: Readonly<{ icon: LucideIcon; tone?: IconTileTone }>) {
   return (
-    <span className={`mb-4 rounded-control p-[12px] ${TONES[tone]}`}>
-      <Icon aria-hidden="true" className="size-[min(1.5rem,24px)]" />
+    <span className={`message-icon icon-tile grid shrink-0 place-items-center ${TONES[tone]}`}>
+      <Icon aria-hidden="true" />
     </span>
   );
 }

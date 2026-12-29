@@ -256,6 +256,14 @@ export function hasPausedCards({ choices }: ExamOverview) {
   return choices.some((choice) => choice.paused && choice.hasCards);
 }
 
+const DECK_CHOICE = 'deck-';
+
+export function onlyDeck({ choices }: ExamOverview) {
+  const [choice, ...others] = choices;
+  if (!choice || choice.savedReviewer || others.length > 0) return null;
+  return { id: choice.id.slice(DECK_CHOICE.length), title: choice.title };
+}
+
 export function showsExams(overview: ExamOverview) {
   return overview.exams.length > 0 || canAddExam(overview);
 }

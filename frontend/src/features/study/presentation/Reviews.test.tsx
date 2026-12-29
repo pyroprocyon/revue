@@ -651,6 +651,7 @@ describe('saved daily study', () => {
     renderApp('/today');
     const celebration = await screen.findByRole('region', { name: 'Nice work today!' });
     expect(within(celebration).queryByText(/complete/)).toBeNull();
+    expect(within(celebration).getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('/library');
     if (nextReviewDate) {
       expect(within(celebration).getByText('Saturday, Nov 14').getAttribute('datetime')).toBe(nextReviewDate);
     } else {
@@ -1071,12 +1072,18 @@ describe('saved daily study', () => {
   });
 
   it.each(['/', '/sign-in', '/join', '/i', '/register'])('opens Today from the signed-in entry %s', async (path) => {
-    api();
+    const { fetcher } = api();
+    const respond = fetcher.getMockImplementation()!;
+    fetcher.mockImplementation(async (url, init) =>
+      url === '/api/v1/me/exams'
+        ? jsonResponse(200, { ...examTomorrow(0), exams: [], choices: [] })
+        : respond(url, init),
+    );
     renderApp(path);
     expect(await screen.findByRole('heading', { name: 'Your review' })).toBeDefined();
     expect(await screen.findByText('No cards to review yet')).toBeDefined();
     expect(screen.queryByText('All caught up')).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Browse reviewers' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Browse reviewers' }).getAttribute('href')).toBe('/published');
     expect(screen.getByRole('link', { name: 'Revue' }).getAttribute('href')).toBe('/today');
     fireEvent.click(screen.getByRole('link', { name: 'Account' }));
     expect(await screen.findByRole('heading', { name: 'Your account' })).toBeDefined();
@@ -1463,16 +1470,16 @@ describe('saved daily study', () => {
     renderApp('/today');
     expect(await screen.findByRole('heading', { name: 'No cards available right now' })).toBeDefined();
     expect(screen.queryByText(/Next review/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('/library');
   });
 
   it('says new cards can start tomorrow apart from the next scheduled review', async () => {
     api({ ...done, newCards: 0, unintroducedCards: 4, nextReviewDate: '2026-11-24' });
     renderApp('/today');
     expect(await screen.findByRole('heading', { name: 'All caught up' })).toBeDefined();
-    expect(
-      screen.getByText('You’ve reached today’s new-card limit. You can start more new cards tomorrow.'),
-    ).toBeDefined();
+    expect(screen.getByText('You’ve reached today’s new-card limit. You can start more tomorrow.')).toBeDefined();
     expect(screen.getByText('Next review: Tuesday, Nov 24')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Open Library' }).getAttribute('href')).toBe('/library');
   });
 
   it('names the next review day once every available card is done', async () => {

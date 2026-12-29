@@ -68,6 +68,7 @@ describe('Set list', () => {
 
     expect(await screen.findByRole('heading', { name: 'No reviewers are available right now' })).toBeDefined();
     expect(await screen.findByText('Sign in to create your own deck in Library.')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/sign-in?returnTo=%2Flibrary');
   });
 
   it('points a signed-in learner to Library when no set is available', async () => {
@@ -79,5 +80,6 @@ describe('Set list', () => {
     renderApp('/sets');
 
     expect(await screen.findByText('Create a deck in Library to study your own cards.')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Create a deck' }).getAttribute('href')).toBe('/library/decks/new');
   });
 });

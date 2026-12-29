@@ -12,7 +12,7 @@ export const indigoGlassButton = `${buttonBase} ${indigoGlassFill}`;
 
 export const blueAccentButton = `${buttonBase} text-on-saved-set glass-accent-control bg-saved-set-fill`;
 
-export const neutralGlassSurface = 'neutral-glass-control';
+const neutralGlassSurface = 'neutral-glass-control';
 export const secondaryButton = `${buttonBase} ${neutralGlassSurface} text-ink`;
 export const accentSecondaryButton = `${buttonBase} ${neutralGlassSurface} text-accent`;
 export const iconButtonSize = 'size-target min-w-target shrink-0 p-0!';

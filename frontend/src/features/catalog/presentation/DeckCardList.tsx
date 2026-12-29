@@ -2,7 +2,7 @@ import { MessageCard } from '../../../shared/ui/MessageCard';
 import { Layers } from 'lucide-react';
 import { Fragment, useId, type ReactNode, type Ref } from 'react';
 import type { Deck, DeckCard, DeckProgress } from '../application/decks';
-import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
+import { SearchResultStatus, noMatchesText } from '../../../shared/ui/SearchResultStatus';
 import { cardListQuestion } from './CardListTools';
 import { ContentListRow } from '../../../shared/ui/ContentListRow';
 import { cardExtras } from './CardPreview';
@@ -53,15 +53,19 @@ export function DeckCardsHeader({
 export function CardListEmptyState({
   search,
   paginated,
-  emptyMessage,
-}: Readonly<{ search: string; paginated: boolean; emptyMessage?: string }>) {
-  if (!paginated && search) return <SearchResultStatus>No cards match your search.</SearchResultStatus>;
-  const message = paginated ? 'No cards on this page' : emptyMessage;
-  return message ? (
+  onClearSearch,
+  whenNoCards,
+}: Readonly<{ search: string; paginated: boolean; onClearSearch: () => void; whenNoCards?: ReactNode }>) {
+  if (!paginated && search)
+    return <SearchResultStatus onClear={onClearSearch}>{noMatchesText('cards', search)}</SearchResultStatus>;
+  if (!paginated) return whenNoCards;
+  return (
     <output className="block">
-      <MessageCard icon={Layers} heading="p" title={message} />
+      <MessageCard icon={Layers} heading="p" title="No cards on this page">
+        Go back to the previous page.
+      </MessageCard>
     </output>
-  ) : null;
+  );
 }
 
 function CardGroupLabel({ due, groups }: Readonly<{ due: boolean; groups: CardGroups }>) {

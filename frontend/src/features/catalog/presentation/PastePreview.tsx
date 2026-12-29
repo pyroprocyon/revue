@@ -1,6 +1,6 @@
 import { InlineWarning } from '../../../shared/ui/InlineWarning';
 import { MessageCard } from '../../../shared/ui/MessageCard';
-import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
+import { SearchResultStatus, noMatchesText } from '../../../shared/ui/SearchResultStatus';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { ChevronLeft, ImageOff, Undo2, VolumeX, Layers } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -317,7 +317,17 @@ export function PastePreview({
     <fieldset {...hold} ref={cardArea} disabled={write.saving} aria-busy={write.saving} className="grid min-w-0 gap-3">
       <output className="sr-only">{announcement}</output>
       {rows.length === 0 && removed === null && (
-        <MessageCard icon={Layers} title="No cards left to import">
+        <MessageCard
+          icon={Layers}
+          title="No cards left to import"
+          actions={
+            !besideText && (
+              <button type="button" onClick={editText} className={accentSecondaryButton}>
+                Edit text
+              </button>
+            )
+          }
+        >
           Edit your text to add cards.
         </MessageCard>
       )}
@@ -332,7 +342,7 @@ export function PastePreview({
             onSelect={(trigger) => setCardActions({ id: null, trigger })}
           />
           {items.length === 0 && rows.length > 0 && (
-            <SearchResultStatus>No cards match your search.</SearchResultStatus>
+            <SearchResultStatus onClear={() => updateSearch('')}>{noMatchesText('cards', search)}</SearchResultStatus>
           )}
           {items.length > 0 && (
             <ol

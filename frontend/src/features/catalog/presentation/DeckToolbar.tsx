@@ -628,6 +628,7 @@ export function DeckStudyAction({
     ? `${blueAccentButton} max-w-full wrap-anywhere ${fill}`
     : `${indigoGlassButton} ${fill}`;
   if (kind === 'resume') {
+    if (!onResume) return null;
     return (
       <FocusKeepingButton
         aria-label={resuming ? undefined : 'Resume reviews'}

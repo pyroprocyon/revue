@@ -24,6 +24,7 @@ import { bulkSelectionRow, bulkSelectionRows } from '../../../shared/ui/bulkSele
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { ReadActionButton } from '../../../shared/ui/InlineRetryPanel';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
+import { noMatchesText } from '../../../shared/ui/SearchResultStatus';
 import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
 import { BulkSelectionLayout } from './BulkSelectionParts';
 import { DeckActionModal } from '../../../shared/ui/DeckActionModal';
@@ -314,9 +315,7 @@ function CardListStatus({
       </>
     );
   } else if (empty)
-    status = (
-      <p className="text-label text-muted">{term ? 'No cards match your search.' : 'This deck has no cards.'}</p>
-    );
+    status = <p className="text-label text-muted">{term ? noMatchesText('cards', term) : 'This deck has no cards.'}</p>;
   return status && <div className="px-4 py-3">{status}</div>;
 }
 

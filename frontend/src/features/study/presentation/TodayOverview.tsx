@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { CalendarCheck, Layers, PartyPopper, Pause } from 'lucide-react';
+import { CalendarCheck, CirclePause, Layers, PartyPopper, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { ContinueReview } from './ContinueReview';
 import { useStartedExamsRead } from './ExamProvider';
@@ -10,22 +10,22 @@ import { TodayRefreshProblem } from './TodayRefreshProblem';
 import { TodayReviewCard } from './TodayReviewCard';
 import { TodayTopicList } from './TodayTopicList';
 import { upNextLabel } from './StudyHandoffParts';
-import { StudyEmptyStateContent } from './StudyEmptyStateContent';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
-import { examOfTopic, hasPausedCards, nextExams, type ExamOverview } from '../application/exams';
+import { examOfTopic, hasPausedCards, nextExams, onlyDeck, type ExamOverview } from '../application/exams';
 import type { NewTopic, StudyQueue } from '../application/reviews';
 import type { useTodayOverview } from './ReviewProvider';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 import { useRepeatedTapGuard } from '../../../shared/ui/useRepeatedTapGuard';
-import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
-import { LIBRARY_PATH, NEW_DECK_PATH } from '../../../shared/navigation/paths';
+import { accentSecondaryButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
+import { FirstDeckCard } from '../../../shared/ui/FirstDeckCard';
+import { MessageCard } from '../../../shared/ui/MessageCard';
+import { LIBRARY_PATH, deckPath } from '../../../shared/navigation/paths';
 import { examByDayText } from './examPresentation';
 import {
   countNewCards,
   isNewTopic,
   newCardsText,
   nextReviewText,
-  statusPanel,
   topicAction,
   topicPath,
   type TodayTopic,
@@ -71,8 +71,7 @@ export function TodayOverview({
       }
     : null;
   const examsRead = { exams, firstExamsLoad: !examsAnswered };
-  const cardsPaused = exams !== undefined && hasPausedCards(exams);
-  const todayTopics = <TodayTopics queue={overview} cardsPaused={cardsPaused} examsRead={examsRead} />;
+  const todayTopics = <TodayTopics queue={overview} examsRead={examsRead} />;
   return (
     <div className="today-overview loading-reveal" {...tapGuard}>
       <div ref={plan} tabIndex={-1} className="today-plan min-w-0 space-y-4 outline-none">
@@ -114,9 +113,8 @@ export function TodayOverview({
 }
 
 type ExamsRead = Readonly<{ exams: ExamOverview | undefined; firstExamsLoad: boolean }>;
-type TodayContentProps = Readonly<{ queue: StudyQueue; cardsPaused: boolean }>;
 
-function TodayTopics({ queue, cardsPaused, examsRead }: TodayContentProps & Readonly<{ examsRead: ExamsRead }>) {
+function TodayTopics({ queue, examsRead }: Readonly<{ queue: StudyQueue; examsRead: ExamsRead }>) {
   const { topics = [], newTopics = [] } = queue;
   if (topics.length > 0) return <NextTopic topics={[...topics, ...newTopics]} examsRead={examsRead} />;
   const canStartNewCards = queue.newCards > 0;
@@ -132,11 +130,7 @@ function TodayTopics({ queue, cardsPaused, examsRead }: TodayContentProps & Read
     );
   }
   if (newTopics.length > 0) return <NextTopic topics={newTopics} examsRead={examsRead} />;
-  return (
-    <div className={statusPanel}>
-      <TodayContent queue={queue} cardsPaused={cardsPaused} />
-    </div>
-  );
+  return <NothingToReview queue={queue} exams={examsRead.exams} />;
 }
 
 function TodayCelebration({
@@ -180,15 +174,13 @@ function TodayCelebration({
         </>
       }
       actions={
-        canStartNewCards && (
-          <Link
-            to={examTopic ? topicPath(examTopic) : LIBRARY_PATH}
-            aria-describedby={examTopic && nextStep}
-            className={`${indigoGlassButton} mt-2`}
-          >
-            {examTopic ? topicAction(examTopic) : 'Open Library'}
-          </Link>
-        )
+        <Link
+          to={canStartNewCards && examTopic ? topicPath(examTopic) : LIBRARY_PATH}
+          aria-describedby={canStartNewCards && examTopic ? nextStep : undefined}
+          className={`${canStartNewCards ? indigoGlassButton : accentSecondaryButton} mt-2 max-sm:w-full`}
+        >
+          {canStartNewCards && examTopic ? topicAction(examTopic) : 'Open Library'}
+        </Link>
       }
     >
       {!canStartNewCards && nextReviewDate && (
@@ -279,67 +271,101 @@ function examWords(topic: TodayTopic, { exams, firstExamsLoad }: ExamsRead) {
   return exam ? examByDayText(exam) : topic.examName;
 }
 
-function TodayContent({ queue, cardsPaused }: TodayContentProps) {
-  if (queue.totalCards === 0 && cardsPaused) return <AllCardsPaused />;
-  const empty = queue.totalCards === 0;
-  const unavailable = !empty && queue.availableCards === 0;
-  const Icon = empty || unavailable ? Layers : CalendarCheck;
-  const text = emptyStateText(queue);
+function NothingToReview({ queue, exams }: Readonly<{ queue: StudyQueue; exams: ExamOverview | undefined }>) {
+  if (queue.totalCards === 0) return <NoCardsInReview exams={exams} />;
+  if (queue.availableCards === 0) {
+    return (
+      <MessageCard
+        fillsColumn
+        icon={Layers}
+        title="No cards available right now"
+        actions={<OpenLibrary look={indigoGlassButton} />}
+      >
+        The cards in your Library can’t be studied right now.
+      </MessageCard>
+    );
+  }
+  if (queue.newCards > 0) {
+    return (
+      <MessageCard
+        fillsColumn
+        icon={CalendarCheck}
+        title="No cards due today"
+        actions={<OpenLibrary look={indigoGlassButton} />}
+      >
+        Open a deck or saved reviewer in Library to start its new cards.
+      </MessageCard>
+    );
+  }
+  const limitReached = (queue.unintroducedCards ?? 0) > 0;
   return (
-    <>
-      <StudyEmptyStateContent icon={Icon} title={text.title} description={text.description} />
-      {!empty && !unavailable && queue.newCards === 0 && queue.nextReviewDate && (
-        <p className="mt-4 text-label font-semibold text-accent">Next review: {nextReviewText(queue.nextReviewDate)}</p>
-      )}
-      {empty && (
-        <Link to={NEW_DECK_PATH} className={`${indigoGlassButton} mt-6`}>
-          Create a deck
-        </Link>
-      )}
-      {queue.newCards > 0 && (
-        <Link to={LIBRARY_PATH} className={`${indigoGlassButton} mt-6`}>
-          Open Library
-        </Link>
-      )}
-    </>
+    <MessageCard
+      fillsColumn
+      icon={CalendarCheck}
+      title="All caught up"
+      details={
+        queue.nextReviewDate && (
+          <p className="mt-3 text-label font-semibold text-accent-strong">
+            Next review: {nextReviewText(queue.nextReviewDate)}
+          </p>
+        )
+      }
+      actions={<OpenLibrary look={accentSecondaryButton} />}
+    >
+      {limitReached ? 'You’ve reached today’s new-card limit. You can start more tomorrow.' : 'Nothing is due today.'}
+    </MessageCard>
   );
 }
 
-function AllCardsPaused() {
-  return (
-    <>
-      <StudyEmptyStateContent
-        icon={Pause}
+function NoCardsInReview({ exams }: Readonly<{ exams: ExamOverview | undefined }>) {
+  if (exams?.choices.length === 0) {
+    return (
+      <FirstDeckCard title="No cards to review yet">
+        Make a deck for a class or exam. Its cards show up here when it’s time to review.
+      </FirstDeckCard>
+    );
+  }
+  if (exams && hasPausedCards(exams)) {
+    return (
+      <MessageCard
+        fillsColumn
+        icon={CirclePause}
         title="Your cards are paused"
-        description="Resume a deck or saved reviewer in Library to review its cards here."
-      />
-      <Link to={LIBRARY_PATH} className={`${indigoGlassButton} mt-6`}>
-        Open Library
-      </Link>
-    </>
+        actions={<OpenLibrary look={indigoGlassButton} />}
+      >
+        Resume a deck or saved reviewer to review its cards here.
+      </MessageCard>
+    );
+  }
+  const emptyDeck = exams && onlyDeck(exams);
+  if (emptyDeck) {
+    return (
+      <MessageCard
+        icon={Layers}
+        topic={emptyDeck.title}
+        title="Your deck is empty"
+        actions={
+          <Link to={deckPath(emptyDeck.id)} className={indigoGlassButton}>
+            <Plus aria-hidden="true" className="size-5 shrink-0" />
+            Add cards
+          </Link>
+        }
+      >
+        Its cards show up here when it’s time to review.
+      </MessageCard>
+    );
+  }
+  return (
+    <MessageCard icon={Layers} title="No cards to review yet" actions={<OpenLibrary look={indigoGlassButton} />}>
+      Add cards to a deck in your Library. They show up here when it’s time to review.
+    </MessageCard>
   );
 }
 
-function emptyStateText(queue: StudyQueue) {
-  if (queue.totalCards === 0)
-    return {
-      title: 'No cards to review yet',
-      description: 'Make your own cards for a class or exam. They will appear here to review.',
-    };
-  if (queue.availableCards === 0)
-    return {
-      title: 'No cards available right now',
-      description: 'Your Library’s cards aren’t currently available to study.',
-    };
-  if (queue.newCards > 0)
-    return {
-      title: 'No cards due today',
-      description: 'Open a deck or saved reviewer in Library to start its new cards.',
-    };
-  if ((queue.unintroducedCards ?? 0) > 0)
-    return {
-      title: 'All caught up',
-      description: 'You’ve reached today’s new-card limit. You can start more new cards tomorrow.',
-    };
-  return { title: 'All caught up', description: 'Your saved progress is ready for your next visit.' };
+function OpenLibrary({ look }: Readonly<{ look: string }>) {
+  return (
+    <Link to={LIBRARY_PATH} className={look}>
+      Open Library
+    </Link>
+  );
 }

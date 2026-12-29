@@ -3,9 +3,9 @@ import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Layers, ListChecks, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useOutletContext } from 'react-router';
+import { Link, useNavigate, useOutletContext } from 'react-router';
 import { deckKeys } from '../../../shared/cache/queryKeys';
-import { deckPath, RECENTLY_DELETED_PATH } from '../../../shared/navigation/paths';
+import { deckPath, LIBRARY_PATH, RECENTLY_DELETED_PATH } from '../../../shared/navigation/paths';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
@@ -170,8 +170,16 @@ export function RecentlyDeletedPage() {
               )}
             </>
           ) : (
-            <MessageCard icon={Trash2} title="Nothing to restore">
-              Recently deleted decks and cards will appear here.
+            <MessageCard
+              icon={Trash2}
+              title="Nothing to restore"
+              actions={
+                <Link to={LIBRARY_PATH} className={accentSecondaryButton}>
+                  Open Library
+                </Link>
+              }
+            >
+              Decks and cards you delete stay here for 24 hours.
             </MessageCard>
           ))}
       </div>
