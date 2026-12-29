@@ -1,14 +1,12 @@
 import { Search } from 'lucide-react';
 import { useContext, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode, type RefObject } from 'react';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
-import { useFocusThroughMove } from '../../../shared/ui/useFocusThroughMove';
 import { textButton } from '../../../shared/ui/buttonStyles';
 import { cardToolButton } from './CardListTools';
 
 type Props = Readonly<{
   search: ReactNode;
   controls: ReactNode;
-  controlsFirst: boolean;
   searchLabel: string;
   expandable: boolean;
   term: string;
@@ -16,23 +14,13 @@ type Props = Readonly<{
   onCancel: () => void;
 }>;
 
-export function SearchWithControls({
-  search,
-  controls,
-  controlsFirst,
-  searchLabel,
-  expandable,
-  term,
-  inputRef,
-  onCancel,
-}: Props) {
+export function SearchWithControls({ search, controls, searchLabel, expandable, term, inputRef, onCancel }: Props) {
   const [opened, setOpened] = useState(false);
   const [editing, setEditing] = useState(false);
   const searchButton = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLDivElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const requestFocus = useContext(FocusRequestContext);
-  useFocusThroughMove(controlsFirst);
   const hasTerm = Boolean(term);
   const open = expandable && (opened || (hasTerm && editing));
 
@@ -56,12 +44,6 @@ export function SearchWithControls({
     });
   }
 
-  const side = (
-    <div key="controls" className="search-with-controls-side">
-      {controls}
-    </div>
-  );
-
   return (
     <div
       className="search-with-controls"
@@ -69,7 +51,6 @@ export function SearchWithControls({
       data-open={open || undefined}
       data-term={hasTerm || undefined}
     >
-      {controlsFirst && side}
       <button
         ref={searchButton}
         type="button"
@@ -89,7 +70,7 @@ export function SearchWithControls({
       >
         {search}
       </div>
-      {!controlsFirst && side}
+      <div className="search-with-controls-side">{controls}</div>
       {expandable && (open || hasTerm) && (
         <button
           ref={cancelButton}

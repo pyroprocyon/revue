@@ -21,7 +21,6 @@ import { SearchResultStatus, noMatchesText } from '../../../shared/ui/SearchResu
 import { accentSecondaryButton } from '../../../shared/ui/buttonStyles';
 import { routeState } from '../../../shared/navigation/routeState';
 import type { LibraryRouteData } from './LibraryRoute';
-import { useNavigationRail } from '../../../shared/ui/useNavigationRail';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { SavedSetDetails } from './SavedReviewerContent';
@@ -71,7 +70,6 @@ export function SavedSets({
   const returnedReviewerId = routeState(location).returnedReviewerId ?? null;
   const previousDetail = useRef(returnedReviewerId);
   const [opened, setOpened] = useState(params.get('set') ?? returnedReviewerId);
-  const hasRail = useNavigationRail();
   const list = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const actionsTrigger = useRef<HTMLElement | null>(null);
@@ -277,7 +275,6 @@ export function SavedSets({
                     {pager}
                   </>
                 }
-                controlsFirst={hasRail}
                 searchLabel={searchLabel}
                 expandable={Boolean(pager)}
                 term={term}
