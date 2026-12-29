@@ -22,7 +22,6 @@ import type { CollectionLinkItem } from './collectionItem';
 import { LIBRARY_PATH, NEW_DECK_PATH } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { accentSecondaryButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
-import { useNavigationRail } from '../../../shared/ui/useNavigationRail';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { FocusRequestContext, usePageHeadingFocus } from '../../../shared/ui/FocusRequestContext';
@@ -139,7 +138,6 @@ function DeckList({
     const returned = decks.find((deck) => deck.id === returnDeckId);
     return returned ? groupOf(returned) : null;
   });
-  const hasRail = useNavigationRail();
   const list = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const requestFocus = useContext(FocusRequestContext);
@@ -248,7 +246,6 @@ function DeckList({
             group={group}
             counts={{ active: decks.length - pausedCount, paused: pausedCount }}
             onChoose={chooseGroup}
-            switchFirst={hasRail}
           >
             {searchBox}
           </CollectionStatusMenu>

@@ -2592,9 +2592,9 @@ test('from 1024 px, the Library shelves, filter and search share one row that wo
         expect(control.y).toBeCloseTo(shelfBox.y, 0);
         expect(control.height).toBeCloseTo(48, 0);
       }
-      expect(filterBox.x).toBeGreaterThanOrEqual(shelfBox.x + shelfBox.width + 16);
-      expect(searchBox.x).toBeCloseTo(filterBox.x + filterBox.width + 16, 0);
-      expect(searchBox.x + searchBox.width).toBeCloseTo(createBox.x + createBox.width, 0);
+      expect(searchBox.x).toBeGreaterThanOrEqual(shelfBox.x + shelfBox.width + 16);
+      expect(filterBox.x).toBeCloseTo(searchBox.x + searchBox.width + 16, 0);
+      expect(filterBox.x + filterBox.width).toBeCloseTo(createBox.x + createBox.width, 0);
 
       const firstDeck = page.getByRole('link', { name: 'Open Deck 1', exact: true });
       expect((await box(firstDeck)).y).toBeCloseTo(shelfBox.y + shelfBox.height + 24, 0);
@@ -2610,16 +2610,16 @@ test('from 1024 px, the Library shelves, filter and search share one row that wo
         const headerBackdrop = await box(page.locator('.workspace-page-header > .pinned-fill'));
         expect(headerBackdrop.y + headerBackdrop.height).toBeLessThanOrEqual(searchBox.y);
       }
-      await page.mouse.click(searchBox.x + searchBox.width - 24, searchBox.y + searchBox.height / 2);
+      await page.mouse.click(searchBox.x + 24, searchBox.y + searchBox.height / 2);
       await expect(searchDecks).toBeFocused();
 
       await create.focus();
       for (const control of [
         shelves.getByRole('button', { name: /^My decks/ }),
         shelves.getByRole('button', { name: /^Saved/ }),
+        searchDecks,
         filter.getByRole('button', { name: 'Active 28' }),
         filter.getByRole('button', { name: 'Paused 12' }),
-        searchDecks,
       ]) {
         await page.keyboard.press('Tab');
         await expect(control).toBeFocused();
@@ -2672,22 +2672,36 @@ test('from 1024 px, the Library shelves, filter and search share one row that wo
     expect((await box(firstDeck)).y).toBeCloseTo(loadingTop, 0);
   });
 
-  // Deleting moveBefore makes Chromium move a control the way Safari does, which drops its focus.
-  await page.addInitScript(() => Reflect.deleteProperty(Element.prototype, 'moveBefore'));
-  for (const control of [searchDecks, filter.getByRole('button', { name: 'Active 28' })]) {
+  await test.step('Active and Paused keep their side and their focus when a tablet turns', async () => {
+    const active = filter.getByRole('button', { name: 'Active 28' });
     await page.setViewportSize({ width: 744, height: 1089 });
     await page.goto('/library');
-    await control.focus();
+    await active.focus();
     const [shelfBox, filterBox, searchBox] = await Promise.all([shelves, filter, searchDecks].map(box));
     expect(searchBox.y).toBeGreaterThanOrEqual(shelfBox.y + shelfBox.height);
-    expect(filterBox.x).toBeGreaterThan(searchBox.x + searchBox.width);
+    for (const control of [shelfBox, filterBox, searchBox]) expect(control.height).toBeCloseTo(48, 0);
+    expect(filterBox.y).toBeCloseTo(searchBox.y, 0);
+    expect(filterBox.x).toBeCloseTo(searchBox.x + searchBox.width + 12, 0);
+    expect(filterBox.x + filterBox.width).toBeCloseTo(shelfBox.x + shelfBox.width, 0);
     await page.setViewportSize({ width: 1133, height: 700 });
-    await expect.poll(async () => (await box(filter)).x - (await box(searchDecks)).x).toBeLessThan(0);
-    await expect(control).toBeFocused();
+    await expect(searchDecks).toHaveAttribute('placeholder', 'Search decks');
+    expect((await box(filter)).x).toBeGreaterThan((await box(searchDecks)).x);
+    await expect(active).toBeFocused();
+  });
+
+  await test.step('Active and Paused stay on the right without Search', async () => {
+    await page.route('**/api/v1/decks', (route) =>
+      route.fulfill({
+        json: { items: [{ ...decks[0], archived: true }], undoableDeletions: [], serverTime: new Date().toISOString() },
+      }),
+    );
     await page.setViewportSize({ width: 744, height: 1089 });
-    await expect.poll(async () => (await box(filter)).x - (await box(searchDecks)).x).toBeGreaterThan(0);
-    await expect(control).toBeFocused();
-  }
+    await page.goto('/library');
+    await expect(filter).toBeVisible();
+    await expect(searchDecks).toHaveCount(0);
+    const [shelfBox, filterBox] = await Promise.all([shelves, filter].map(box));
+    expect(filterBox.x + filterBox.width).toBeCloseTo(shelfBox.x + shelfBox.width, 0);
+  });
 });
 
 test('desktop workspace keeps the tabs in a rail on the left, level with the page heading', async ({ page }) => {
