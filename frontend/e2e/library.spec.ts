@@ -466,6 +466,24 @@ test('a page that stops working shows its card below the phone logo and is count
   }
 });
 
+test('Go to Today on a crashed Today loads the page again', async ({ page, pilot }) => {
+  await register(page, pilot.signupUrl);
+  await page.route('**/api/v1/cards/due*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), studyDays: {} } });
+  });
+  await page.goto('/today');
+  const failure = page.getByRole('heading', { name: 'Something went wrong' });
+  await expect(failure).toBeFocused();
+  await page.unroute('**/api/v1/cards/due*');
+
+  await page.getByRole('link', { name: 'Go to Today' }).click();
+
+  await expect(page.getByRole('heading', { name: 'No cards to review yet' })).toBeVisible();
+  await expect(failure).toHaveCount(0);
+  await expect(page).toHaveURL(/\/today$/);
+});
+
 test('a paused saved-set link loads directly and retries its own failed read', async ({ page, pilot }) => {
   pilot.addSaveableSet();
   await register(page, pilot.signupUrl);

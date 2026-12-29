@@ -1,6 +1,6 @@
 import { CircleAlert } from 'lucide-react';
 import { Component, useEffect, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link, matchPath, useLocation } from 'react-router';
 import { countPageCrash } from '../crashes/pageCrashes';
 import { HOME_PATH, TODAY_PATH } from '../navigation/paths';
 import { canRecoverFromPagePreloadError, recoverFromPagePreloadError, reloadPage } from '../navigation/pageLoads';
@@ -46,6 +46,7 @@ export function RouteErrorCard({ signedIn }: Readonly<{ signedIn: boolean }>) {
   const { ref } = useFocusOnMount<HTMLHeadingElement>();
   const { pathname } = useLocation();
   useEffect(() => countPageCrash(pathname), [pathname]);
+  const wayOut = signedIn ? TODAY_PATH : HOME_PATH;
   return (
     <MessageCard
       as="section"
@@ -57,7 +58,8 @@ export function RouteErrorCard({ signedIn }: Readonly<{ signedIn: boolean }>) {
       className="route-error-card mt-8 lg:mt-16"
       actions={
         <>
-          <Link to={signedIn ? TODAY_PATH : HOME_PATH} className={secondaryButton}>
+          {/* The boundary keeps this card until the page changes, so a link to the same page has to load it again. */}
+          <Link to={wayOut} reloadDocument={matchPath(wayOut, pathname) !== null} className={secondaryButton}>
             {signedIn ? 'Go to Today' : 'Go to the home page'}
           </Link>
           <button type="button" className={indigoGlassButton} onClick={reloadPage}>
