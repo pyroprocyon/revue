@@ -7,15 +7,20 @@ export const REVIEW_TIME_ZONE_OFFSET = '+08:00';
 
 let studyDate: Intl.DateTimeFormat | undefined;
 
-export function untilNextStudyDay() {
+/** The study day at that time, such as "2026-12-29". */
+export function studyDayAt(time: number) {
   studyDate ??= new Intl.DateTimeFormat('en-CA', {
     timeZone: REVIEW_TIME_ZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
   });
+  return studyDate.format(time);
+}
+
+export function untilNextStudyDay() {
   const now = new Date();
-  const midnight = new Date(`${studyDate.format(now)}T00:00:00${REVIEW_TIME_ZONE_OFFSET}`);
+  const midnight = new Date(`${studyDayAt(now.getTime())}T00:00:00${REVIEW_TIME_ZONE_OFFSET}`);
   midnight.setUTCDate(midnight.getUTCDate() + 1);
   return midnight.getTime() - now.getTime();
 }

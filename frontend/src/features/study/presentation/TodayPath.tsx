@@ -34,6 +34,8 @@ export type TodayPathProps = Readonly<{
   dueCards: number;
   newCards: number;
   hasRoomBelow: boolean;
+  uncounted?: boolean;
+  countFailed?: boolean;
   largeText: boolean;
   examsLoading?: boolean;
   exam?: ExamAhead;
@@ -50,6 +52,8 @@ export function TodayPath({
   dueCards,
   newCards,
   hasRoomBelow,
+  uncounted = false,
+  countFailed = false,
   largeText,
   examsLoading = false,
   exam,
@@ -72,11 +76,11 @@ export function TodayPath({
     shortScreen: useMediaQuery('(width < 64rem) and (height < 38.75rem)'),
     roomy,
     days: hasStudied ? days : [],
-    cardsAreDue: cards > 0,
+    cardsAreDue: cards > 0 || uncounted,
     hasDestination: showsFlag || examsLoading,
     daysLeft: exam?.exam.daysLeft ?? null,
   });
-  const caption = markerCaption({ dueCards, cards, studiedToday, day });
+  const caption = uncounted ? uncountedCaption(countFailed) : markerCaption({ dueCards, cards, studiedToday, day });
   return (
     <>
       <section
@@ -125,10 +129,16 @@ export function TodayPath({
           </button>
         )}
         {hour.light === 'sun' && <TodayRays path={path} />}
-        <TodayMarker at={path.marker} size={path.markerSize} cards={cards} studiedToday={studiedToday} />
+        <TodayMarker
+          at={path.marker}
+          size={path.markerSize}
+          cards={cards}
+          studiedToday={studiedToday}
+          uncounted={uncounted}
+        />
         {!largeText && (
           <p className="today-path-caption" style={{ left: path.caption.x, top: path.caption.y }}>
-            {cards > 0 && <span className="sr-only">{countText(cards)} </span>}
+            {cards > 0 && !uncounted && <span className="sr-only">{countText(cards)} </span>}
             {caption}
           </p>
         )}
@@ -146,7 +156,7 @@ export function TodayPath({
       {largeText && (
         <p className="today-path-due text-center font-bold">
           {day !== null && (cards > 0 || !studiedToday) && `Day ${countText(day)} · `}
-          {cards > 0 && `${countText(cards)} `}
+          {cards > 0 && !uncounted && `${countText(cards)} `}
           {caption}
         </p>
       )}
@@ -235,6 +245,10 @@ function moonFace(hour: DayHour) {
   return { '--today-moon-shadow-at': `${50 + (hour.shadowX / MOON_RADIUS) * 50}%` } as CSSProperties;
 }
 
+function uncountedCaption(countFailed: boolean) {
+  return countFailed ? 'Couldn’t count today’s cards' : 'Counting today’s cards…';
+}
+
 function markerCaption({
   dueCards,
   cards,
@@ -314,10 +328,18 @@ function TodayMarker({
   size,
   cards,
   studiedToday,
-}: Readonly<{ at: { x: number; y: number }; size: number; cards: number; studiedToday: boolean }>) {
+  uncounted,
+}: Readonly<{
+  at: { x: number; y: number };
+  size: number;
+  cards: number;
+  studiedToday: boolean;
+  uncounted: boolean;
+}>) {
   const count = cards > LARGEST_SHOWN_COUNT ? `${countText(LARGEST_SHOWN_COUNT)}+` : countText(cards);
   const nothingDue = studiedToday ? 'done' : 'rest';
-  const state = cards > 0 ? 'due' : nothingDue;
+  const countedState = cards > 0 ? 'due' : nothingDue;
+  const state = uncounted ? 'uncounted' : countedState;
   const face = `${state} ${count} ${studiedToday}`;
   const [firstFace] = useState(face);
   return (
@@ -334,6 +356,7 @@ function TodayMarker({
         data-changed={face !== firstFace || undefined}
       >
         {state === 'due' && count}
+        {state === 'uncounted' && <span className="today-marker-dots" />}
         {state === 'done' && <Check strokeWidth={3} />}
         {state === 'due' && studiedToday && (
           <span className="today-marker-badge">

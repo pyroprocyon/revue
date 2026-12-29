@@ -20,6 +20,7 @@ import { downloadDayCard, useDayCardArt, type DayCardArt } from './dayCardDownlo
 import { dayAfter, finishTitle, nextDayText, type DayCardFinish, type NextStudyDay } from './dayCardFinish';
 import { useBatchQueue, useReviewGateway, useSubmitRating, useTodayQueue } from './ReviewProvider';
 import { SavedCard } from './SavedCard';
+import { rememberTodayQueue } from './lastToday';
 import { forgetReview, pausedReview, rememberReview } from './pausedReview';
 import { dayCardWasShown, rememberShownDayCard } from './shownDayCard';
 import { useEntranceMotion } from './useEntranceMotion';
@@ -360,8 +361,12 @@ function ReviewCompletion({
     // Leaving for Today before the summary answers keeps the topic paused, so Today joins that read.
     if (topicFinished && !learnerWide.isFetching) forgetReview(username, selection.topic);
   }, [topicFinished, learnerWide.isFetching, username, selection.topic]);
+  const summary = confirmedCompletionQueue(learnerWide);
+  useEffect(() => {
+    if (summary) rememberTodayQueue(username, summary, pausedTopic, learnerWide.dataUpdatedAt);
+  }, [username, summary, pausedTopic, learnerWide.dataUpdatedAt]);
   const caughtUp = topic !== undefined && remaining === 0;
-  const today = caughtUp ? confirmedCompletionQueue(learnerWide) : undefined;
+  const today = caughtUp ? summary : undefined;
   const otherTopics = today?.topics?.filter((topic) => topic.id !== selection.topic && topic.dueCards > 0) ?? [];
   const nextTopic = otherTopics[0];
   const checkingNextReview = (!topic && query.isFetching) || (caughtUp && !today && learnerWide.isFetching);

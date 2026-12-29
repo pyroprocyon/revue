@@ -12,6 +12,7 @@ type WorkspacePageProps = {
   aboveTitle?: ReactNode;
   subtitle?: ReactNode;
   status?: ReactNode;
+  headingStatus?: ReactNode;
   headingAction?: ReactNode;
   headerClassName?: string;
   headerRef?: Ref<HTMLDivElement>;
@@ -30,6 +31,7 @@ export function WorkspacePage({
   aboveTitle,
   subtitle,
   status,
+  headingStatus,
   headingAction,
   headerClassName,
   headerRef,
@@ -64,6 +66,7 @@ export function WorkspacePage({
             >
               <div className={subtitle ? 'min-w-0' : 'contents'}>
                 {heading}
+                {headingStatus}
                 {subtitle ? (
                   <>
                     <p className="mt-1 text-label text-muted">{subtitle}</p>

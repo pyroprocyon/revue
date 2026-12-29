@@ -7,6 +7,7 @@ import type { RatingRequest, StudyQueue } from '../application/reviews';
 import { lastConfirmedProfile } from '../../account/presentation/confirmedProfile';
 import { focusManager } from '@tanstack/react-query';
 import { deckKeys, reviewKeys } from '../../../shared/cache/queryKeys';
+import { lastToday, rememberTodayQueue } from './lastToday';
 
 const card = {
   id: '23',
@@ -213,6 +214,14 @@ describe('saved daily study', () => {
     expect(await screen.findByRole('heading', { name: 'All caught up' })).toBeDefined();
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(summaryReads()).toBe(1);
+  });
+
+  it('saves the summary the finished review read, so the next open doesn’t show counts from before it', async () => {
+    rememberTodayQueue('learner', ready, null, Date.now());
+    api(ready);
+    renderApp('/review/set-1');
+    await rateTheOnlyCard();
+    await waitFor(() => expect(lastToday('learner')).toMatchObject({ hasCounts: true, queue: { dueCards: 0 } }));
   });
 
   it('shows Continue review from the summary the finished batch just read', async () => {

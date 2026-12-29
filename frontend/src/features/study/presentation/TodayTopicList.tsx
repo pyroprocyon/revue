@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router';
 import { textButton } from '../../../shared/ui/buttonStyles';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
+import { useOpening } from './earlyTap';
 import { isNewTopic, topicPath, type TodayTopic } from './reviewPresentation';
 
 const TOPICS_BEFORE_FOLD = { phone: 0, wider: 1 };
@@ -124,6 +125,8 @@ function TopicRow({ topic }: Readonly<{ topic: TodayTopic }>) {
   const titleId = useId();
   const countId = useId();
   const examId = useId();
+  const opening = useOpening(topicPath(topic));
+  const count = isNewTopic(topic) ? `${topic.newCards} new` : `${topic.dueCards} due`;
   return (
     <Link
       to={topicPath(topic)}
@@ -143,7 +146,7 @@ function TopicRow({ topic }: Readonly<{ topic: TodayTopic }>) {
           )}
         </span>
         <span id={countId} className={rowCount}>
-          {isNewTopic(topic) ? `${topic.newCards} new` : `${topic.dueCards} due`}
+          {opening ? 'Opening…' : count}
         </span>
       </span>
       <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted" />

@@ -1,5 +1,5 @@
 import type { AccountRetryDeadline } from '../application/account';
-import { clockTime } from './localTime';
+import { clockTime } from '../../../shared/localTime';
 
 export const EMAIL_IS_OFF = 'We can’t send emails right now. Try again later.';
 export const CODES_SENT_FROM_NETWORK = 'Too many codes were sent from your network today.';

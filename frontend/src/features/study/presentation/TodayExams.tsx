@@ -79,6 +79,7 @@ export function TodayExams({
   topicsToday,
   path,
   largeText,
+  asksAndCounts,
   onQuestionChange,
 }: Readonly<{
   username: string;
@@ -86,6 +87,8 @@ export function TodayExams({
   topicsToday: readonly TodayTopic[];
   path: Omit<TodayPathProps, 'largeText' | 'examsLoading' | 'exam' | 'entry' | 'examButton'> | null;
   largeText: boolean;
+  /** False for exams read before a new day or a change. The path can still show the next one, but the card would be wrong. */
+  asksAndCounts: boolean;
   /** Hiding a question can move the review card under the pointer, so Today guards itself against a second tap. */
   onQuestionChange: (shown: string) => void;
 }>) {
@@ -149,7 +152,8 @@ export function TodayExams({
   const { prompt } = result;
   const pause = usePauseQuestion(username, overview, prompt, setCardFocus);
   const shownQuestion = [
-    prompt &&
+    asksAndCounts &&
+      prompt &&
       [
         prompt.kind,
         prompt.exam.id,
@@ -157,7 +161,7 @@ export function TodayExams({
         prompt.exam.result?.feel,
         result.changing(prompt.exam),
       ].join(' '),
-    pause?.exam.id,
+    asksAndCounts && pause?.exam.id,
   ]
     .filter(Boolean)
     .join(' ');
@@ -191,7 +195,9 @@ export function TodayExams({
   const entryRow = entry && !nearestExam && !pathShowsExam && <ExamEntryRow entry={entry} />;
   const promptNextVisit = todayExamPrompt(overview);
   const showsCardNextVisit = Boolean(promptNextVisit || pauseQuestion || countdown || entryRow);
-  useEffect(() => rememberExamCard(username, showsCardNextVisit), [username, showsCardNextVisit]);
+  useEffect(() => {
+    if (asksAndCounts) rememberExamCard(username, showsCardNextVisit);
+  }, [username, asksAndCounts, showsCardNextVisit]);
   return (
     <>
       {path && (
@@ -203,16 +209,22 @@ export function TodayExams({
           examButton={examOnPath}
         />
       )}
-      <div ref={area} className="today-status">
-        <ExamCard
-          question={
-            prompt && (
-              <TodayExamQuestion prompt={prompt} today={overview.today} result={result} openView={openOnClick} />
-            )
-          }
-          pauseQuestion={pauseQuestion}
-          ahead={countdown ?? entryRow}
-        />
+      <div
+        ref={area}
+        className="today-status"
+        data-holds-column={(!asksAndCounts && path !== null && !path.hasRoomBelow) || undefined}
+      >
+        {asksAndCounts && (
+          <ExamCard
+            question={
+              prompt && (
+                <TodayExamQuestion prompt={prompt} today={overview.today} result={result} openView={openOnClick} />
+              )
+            }
+            pauseQuestion={pauseQuestion}
+            ahead={countdown ?? entryRow}
+          />
+        )}
       </div>
       {view && Dialogs && (
         <Dialogs

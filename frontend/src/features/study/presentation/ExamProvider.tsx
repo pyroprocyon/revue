@@ -45,18 +45,18 @@ export function useExams(username: string) {
  * Starts the read before the content that shows the exams, which gets them from `useStartedExamsRead`. Returns whether
  * a read has finished, even by failing.
  */
-export function useStartExamsRead(username: string) {
-  return useExamsRead(username, { refetchOnMount: 'always', notifyOnChangeProps: ['isFetched'] }).isFetched;
+export function useStartExamsRead(username: string, enabled = true) {
+  return useExamsRead(username, { enabled, refetchOnMount: 'always', notifyOnChangeProps: ['isFetched'] }).isFetched;
 }
 
 /** For content inside a page that calls `useStartExamsRead`. It reads again only when the page's read failed. */
-export function useStartedExamsRead(username: string) {
-  return useExamsRead(username, { refetchOnMount: false });
+export function useStartedExamsRead(username: string, enabled = true) {
+  return useExamsRead(username, { enabled, refetchOnMount: false });
 }
 
 function useExamsRead(
   username: string,
-  options: Pick<UseQueryOptions<ExamOverview>, 'refetchOnMount' | 'notifyOnChangeProps'>,
+  options: Pick<UseQueryOptions<ExamOverview>, 'enabled' | 'refetchOnMount' | 'notifyOnChangeProps'>,
 ) {
   const gateway = useExamGateway();
   return useQuery({

@@ -1,4 +1,4 @@
-import { LAST_LEARNER_KEY } from '../../../shared/navigation/signedInHint';
+import { LAST_LEARNER_KEY, LAST_TODAY_KEY } from '../../../shared/navigation/signedInHint';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -153,6 +153,13 @@ describe('signed-in layout', () => {
     await screen.findByRole('heading', { name: 'Your account' });
 
     expect(localStorage.getItem(LAST_LEARNER_KEY)).toBe('first_student');
+  });
+
+  it('forgets the last Today with the answer that nobody is signed in', async () => {
+    localStorage.setItem(LAST_TODAY_KEY, '{}');
+    setup(false, vi.fn().mockResolvedValue(null));
+    await screen.findByRole('heading', { name: 'Sign in again' });
+    expect(localStorage.getItem(LAST_TODAY_KEY)).toBeNull();
   });
 
   it('shows an initial failure and retries without mounting private content early', async () => {
@@ -540,6 +547,7 @@ describe('signed-in layout', () => {
     await screen.findByRole('heading', { name: 'Your account' });
     client.setQueryData(['private-library'], ['private']);
     noteResetCodeRequest('student');
+    localStorage.setItem(LAST_TODAY_KEY, '{}');
     vi.mocked(gateway.signOut).mockRejectedValueOnce(new Error('offline'));
     const trigger = () => screen.getByRole('button', { name: 'Sign out' });
     fireEvent.click(trigger());
@@ -551,8 +559,10 @@ describe('signed-in layout', () => {
     fireEvent.click(prompt().getByRole('button', { name: 'Sign out' }));
     await screen.findByRole('alert');
     expect(client.getQueryData(['private-library'])).toEqual(['private']);
+    expect(localStorage.getItem(LAST_TODAY_KEY)).not.toBeNull();
     fireEvent.click(prompt().getByRole('button', { name: 'Sign out' }));
     await screen.findByRole('heading', { name: 'Sign in again' });
+    expect(localStorage.getItem(LAST_TODAY_KEY)).toBeNull();
     expect(client.getQueryData(['private-library'])).toBeUndefined();
     expect(lastResetCodeRequest()).toBeNull();
   });
