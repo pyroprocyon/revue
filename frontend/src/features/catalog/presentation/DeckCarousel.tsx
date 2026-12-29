@@ -9,11 +9,12 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent,
-  type ReactNode,
   type RefObject,
 } from 'react';
 import { Link } from 'react-router';
 import { deckCollectionLink, type CollectionItem, type CollectionLinkItem } from './collectionItem';
+import type { OpenCollectionActions } from './CollectionGrid';
+import { CollectionMoreButton } from './CollectionMoreButton';
 import { CollectionMetadata, CollectionTitle, DueCountBadge } from './CollectionPreviewParts';
 import { useDueCount } from '../../../shared/product/dueCounts';
 import { useCollectionLayoutVisible } from './useCollectionLayoutVisible';
@@ -38,7 +39,7 @@ type CarouselNavigation = Readonly<{
   startIndex: number;
   restartKey: string;
   onOpen: (event: MouseEvent<HTMLAnchorElement>) => void;
-  deckActions?: (item: CollectionLinkItem) => ReactNode;
+  onOpenActions?: OpenCollectionActions;
 }>;
 
 export function DeckCarousel({ decks, ...navigation }: CarouselNavigation & { decks: readonly CollectionItem[] }) {
@@ -66,7 +67,7 @@ export function CollectionCarousel({
   startIndex,
   restartKey,
   onOpen,
-  deckActions,
+  onOpenActions,
 }: CarouselNavigation &
   Readonly<{
     items: readonly CollectionLinkItem[];
@@ -223,7 +224,7 @@ export function CollectionCarousel({
                   nativeScroll={nativeScroll}
                   onBringToFront={bringToFront}
                   onOpen={onOpen}
-                  actions={index === frontIndex ? deckActions?.(drawnDeck) : undefined}
+                  onOpenActions={index === frontIndex ? onOpenActions : undefined}
                 />
               );
             })}
@@ -289,7 +290,7 @@ type StackedDeckProps = Readonly<{
   nativeScroll: boolean;
   onBringToFront: (index: number) => void;
   onOpen: (event: MouseEvent<HTMLAnchorElement>) => void;
-  actions?: ReactNode;
+  onOpenActions?: OpenCollectionActions;
 }>;
 
 function StackedDeck({
@@ -303,7 +304,7 @@ function StackedDeck({
   nativeScroll,
   onBringToFront,
   onOpen,
-  actions,
+  onOpenActions,
 }: StackedDeckProps) {
   const distanceFromFront = Math.abs(stepsFromFront);
   const atFront = distanceFromFront === 0;
@@ -362,7 +363,7 @@ function StackedDeck({
           />
         </>
       )}
-      {actions}
+      {onOpenActions && <CollectionMoreButton title={deck.title} onOpen={(button) => onOpenActions(deck.id, button)} />}
     </article>
   );
 }

@@ -1,26 +1,28 @@
 import './collection-layout.css';
 import { ChevronRight } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { memo, useId, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { deckCollectionLink, type CollectionItem, type CollectionLinkItem } from './collectionItem';
+import { CollectionMoreButton } from './CollectionMoreButton';
 import { CollectionMetadata, CollectionTitle, DueCountBadge } from './CollectionPreviewParts';
 import { useCollectionLayoutVisible } from './useCollectionLayoutVisible';
 import { useDueCount } from '../../../shared/product/dueCounts';
 
 type OpenCollection = (event: MouseEvent<HTMLAnchorElement>) => void;
+export type OpenCollectionActions = (id: string, button: HTMLElement) => void;
 const collectionLabels = { subjects: 'Subjects', topics: 'Topics' };
 const PREFETCH_MARGIN = '0px 0px 240px';
 
 export function CollectionGrid({
   decks,
   onOpen,
-  deckActions,
+  onOpenActions,
 }: Readonly<{
   decks: readonly CollectionItem[];
   onOpen: OpenCollection;
-  deckActions?: (item: CollectionLinkItem) => ReactNode;
+  onOpenActions: OpenCollectionActions;
 }>) {
-  return <CollectionTiles items={decks.map(deckCollectionLink)} onOpen={onOpen} deckActions={deckActions} />;
+  return <CollectionTiles items={decks.map(deckCollectionLink)} onOpen={onOpen} onOpenActions={onOpenActions} />;
 }
 
 export function CollectionTiles({
@@ -30,7 +32,7 @@ export function CollectionTiles({
   focusId,
   onRestoreFocus,
   onNearEnd,
-  deckActions,
+  onOpenActions,
   alwaysShown = false,
 }: Readonly<{
   items: readonly CollectionLinkItem[];
@@ -39,7 +41,7 @@ export function CollectionTiles({
   focusId?: string;
   onRestoreFocus?: (link: HTMLAnchorElement) => void;
   onNearEnd?: () => void;
-  deckActions?: (item: CollectionLinkItem) => ReactNode;
+  onOpenActions?: OpenCollectionActions;
   alwaysShown?: boolean;
 }>) {
   const grid = useRef<HTMLUListElement>(null);
@@ -77,30 +79,30 @@ export function CollectionTiles({
             kind={kind}
             linkRef={item.id === focusId ? toFocus : undefined}
             onOpen={onOpen}
-            actions={deckActions?.(item)}
+            onOpenActions={onOpenActions}
           />
         ))}
     </ul>
   );
 }
 
-function CollectionTile({
+const CollectionTile = memo(function CollectionTile({
   item,
   onOpen,
   kind,
   linkRef,
-  actions,
+  onOpenActions,
 }: Readonly<{
   item: CollectionLinkItem;
   onOpen: OpenCollection;
   kind?: 'subjects' | 'topics';
   linkRef?: RefObject<HTMLAnchorElement | null>;
-  actions?: ReactNode;
+  onOpenActions?: OpenCollectionActions;
 }>) {
   const countId = useId();
   const due = useDueCount(item.topic);
   return (
-    <li className={`min-w-0 ${actions ? 'relative' : ''}`}>
+    <li className={`min-w-0 ${onOpenActions ? 'relative' : ''}`}>
       <Link
         ref={linkRef}
         to={item.to}
@@ -119,10 +121,10 @@ function CollectionTile({
           <ChevronRight aria-hidden="true" className="collection-arrow size-5 shrink-0 text-accent" />
         </div>
       </Link>
-      {actions}
+      {onOpenActions && <CollectionMoreButton title={item.title} onOpen={(button) => onOpenActions(item.id, button)} />}
     </li>
   );
-}
+});
 
 function DueBadge({ due, children }: Readonly<{ due: number; children: ReactNode }>) {
   if (due === 0) return children;

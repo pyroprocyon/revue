@@ -8,7 +8,6 @@ import { useLocation, useSearchParams } from 'react-router';
 import type { ReviewCounts, ReviewGroup, SavedSet } from '../application/library';
 import { DeckCarousel } from './DeckCarousel';
 import { CollectionGrid } from './CollectionGrid';
-import { CollectionMoreButton } from './CollectionMoreButton';
 import { CollectionSearch } from './CollectionSearch';
 import { CollectionStatusMenu } from './CollectionStatusMenu';
 import type { PageSelection } from './LibraryActionsMenu';
@@ -27,7 +26,6 @@ import { SavedSetDetails } from './SavedReviewerContent';
 import { DeferredSavedReviewerActions } from './DeferredSavedReviewerActions';
 import { useActionLongPress } from './useActionLongPress';
 import { useUrlSearch } from './useUrlSearch';
-import type { CollectionLinkItem } from './collectionItem';
 
 type Props = Readonly<{
   sets?: SavedSet[];
@@ -176,10 +174,6 @@ export function SavedSets({
     });
   }
 
-  function actionButton(item: CollectionLinkItem) {
-    return <CollectionMoreButton title={item.title} onOpen={(button) => openActions(item.id, button)} />;
-  }
-
   function chooseGroup(option: ReviewGroup) {
     if (option === group) return;
     const next = new URLSearchParams(shownParams);
@@ -231,9 +225,9 @@ export function SavedSets({
           items.findIndex((set) => set.id === opened),
         )}
         onOpen={onOpen}
-        deckActions={actionButton}
+        onOpenActions={openActions}
       />
-      <CollectionGrid decks={items} onOpen={onOpen} deckActions={actionButton} />
+      <CollectionGrid decks={items} onOpen={onOpen} onOpenActions={openActions} />
     </>
   ) : (
     emptyResults

@@ -279,7 +279,7 @@ function CollectionControls({
   const frame = useRef<HTMLFieldSetElement>(null);
   useActionFrame(frame);
   return (
-    <div className="mb-3">
+    <div className="library-shelves mb-3">
       <fieldset
         ref={frame}
         className={`${segmentedControl} library-switch library-shelf-switch grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))]`}

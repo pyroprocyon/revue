@@ -29,8 +29,13 @@ export type CollectionLinkItem = {
   topic?: string;
 };
 
+const linksByDeck = new WeakMap<CollectionItem, CollectionLinkItem>();
+
+/** One deck keeps one link object, so a memoized tile re-renders only when its deck changes. */
 export function deckCollectionLink(deck: CollectionItem): CollectionLinkItem {
-  return {
+  const known = linksByDeck.get(deck);
+  if (known) return known;
+  const link = {
     id: deck.id,
     title: deck.title,
     to: collectionItemPath(deck),
@@ -40,4 +45,6 @@ export function deckCollectionLink(deck: CollectionItem): CollectionLinkItem {
     saved: Boolean(deck.savedSetPath),
     topic: reviewTopic(deck.savedSetPath ? 'set' : 'deck', deck.id),
   };
+  linksByDeck.set(deck, link);
+  return link;
 }

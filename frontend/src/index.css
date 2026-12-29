@@ -3960,7 +3960,7 @@
     --library-row-height: calc(var(--spacing-target) + var(--library-row-gap));
     --library-search-width: 20rem;
 
-    > .workspace-page-header > :is(.workspace-titlebar, :has(> .library-shelf-switch)) {
+    > .workspace-page-header > :is(.workspace-titlebar, .library-shelves) {
       margin-block-end: var(--library-row-gap);
     }
   }
@@ -4027,7 +4027,7 @@
     .library-page:has(.library-shelf-switch):has(.library-actions-menu:not([hidden])) {
       > .workspace-page-header {
         &,
-        > :has(> .library-shelf-switch) {
+        > .library-shelves {
           pointer-events: none;
         }
 
