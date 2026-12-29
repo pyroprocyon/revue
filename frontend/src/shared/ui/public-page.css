@@ -19,6 +19,11 @@
   position: relative;
   isolation: isolate;
   overflow: clip;
+  /* The clipped area starts at the top of the page. Safari trims the pinned header to it and moves the trimmed copy
+     during a fast flick, so a lower start left a strip of the page showing above the header. */
+  --page-height: 100dvh;
+  margin-block-start: calc(-1 * var(--page-top-gutter));
+  padding-block-start: var(--page-top-gutter);
   min-height: var(--page-height);
   color: var(--color-ink);
 }
