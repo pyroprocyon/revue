@@ -87,7 +87,7 @@ const PALETTES = [
   './features/study/presentation/how-it-works/story-colors.css',
   './app/pages/landing-plates.css',
 ];
-const OWN_TEXT_SIZES = './app/pages/landing.css';
+const OWN_TEXT_SIZES = ['./app/pages/landing.css', './app/pages/landing-side-by-side.css'];
 /** Colors written outside theme.css, mostly in drawn backdrops, card edges and washes. These counts only go down. */
 const OWN_COLORS: Record<string, number> = {
   './app/pages/landing.css': 6,
@@ -214,7 +214,7 @@ function cssProblems(file: string, source: string) {
     }
     if (end === '}') selectors.pop();
   }
-  return file === OWN_TEXT_SIZES ? problems.filter(({ reason }) => reason !== RAW_TEXT_SIZE) : problems;
+  return OWN_TEXT_SIZES.includes(file) ? problems.filter(({ reason }) => reason !== RAW_TEXT_SIZE) : problems;
 }
 
 function scriptProblems(file: string, source: string) {

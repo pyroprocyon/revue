@@ -4,6 +4,8 @@ import {
   Calculator,
   ChartColumn,
   ChartLine,
+  ChevronLeft,
+  ChevronRight,
   FlaskConical,
   Microscope,
   RotateCw,
@@ -12,6 +14,8 @@ import {
 } from 'lucide-react';
 import { memo, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { flushSync } from 'react-dom';
+import { glassIconButton } from '../../shared/ui/buttonStyles';
+import { IconButton } from '../../shared/ui/IconButton';
 import { HowItWorksCard } from './HowItWorksCard';
 import { useCardWheel } from './useCardWheel';
 
@@ -74,7 +78,7 @@ const CARDS_AFTER_THE_INVITATION = SAMPLES.slice(MIDDLE);
 const CARD_COUNT = SAMPLES.length + 1;
 
 export function SampleCards() {
-  const { listRef, current, bringIn } = useCardWheel(MIDDLE);
+  const { listRef, current, bringIn, moveBy } = useCardWheel(MIDDLE);
 
   function bringInKeyboardFocus({ target }: FocusEvent<HTMLElement>) {
     if (target.matches(':focus-visible')) bringIn(target);
@@ -94,10 +98,18 @@ export function SampleCards() {
         </li>
         <SampleItems samples={CARDS_AFTER_THE_INVITATION} bringIn={bringIn} />
       </ul>
-      <div aria-hidden="true" className="landing-cards-dots">
-        {Array.from({ length: CARD_COUNT }, (_, index) => (
-          <span key={index} data-current={index === current || undefined} />
-        ))}
+      <div className="landing-cards-controls">
+        <IconButton label="Previous card" className={glassIconButton} onClick={() => moveBy(-1)}>
+          <ChevronLeft aria-hidden="true" size={20} />
+        </IconButton>
+        <div aria-hidden="true" className="landing-cards-dots">
+          {Array.from({ length: CARD_COUNT }, (_, index) => (
+            <span key={index} data-current={index === current || undefined} />
+          ))}
+        </div>
+        <IconButton label="Next card" className={glassIconButton} onClick={() => moveBy(1)}>
+          <ChevronRight aria-hidden="true" size={20} />
+        </IconButton>
       </div>
     </div>
   );

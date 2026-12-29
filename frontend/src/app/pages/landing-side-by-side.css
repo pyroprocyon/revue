@@ -1,0 +1,71 @@
+@reference "../../index.css";
+
+@variant short-wide {
+  .landing-screen {
+    --public-page-underline-alignment: 0;
+  }
+
+  .landing-content {
+    --hero-width: clamp(21.5rem, 34vw, 26rem);
+    display: grid;
+    grid-template-columns: var(--hero-width) minmax(0, 1fr);
+    align-items: center;
+    padding-block: 0 1.25rem;
+  }
+
+  .landing-hero {
+    text-align: start;
+  }
+
+  .landing-title {
+    margin-inline: 0;
+    font-size: min(var(--hero-width) / 5.9, clamp(2.875rem, 14svh - 1.625rem, 4.875rem));
+    line-height: 1;
+  }
+
+  .landing-title span:first-child,
+  .landing-title .landing-title-quote {
+    display: block;
+    white-space: nowrap;
+  }
+
+  .landing-message {
+    margin-top: 1.25rem;
+  }
+
+  .landing-lead {
+    max-inline-size: 26ch;
+    margin-inline: 0;
+    font-size: 1.25rem;
+  }
+
+  .landing-cards {
+    --page-edge: max(var(--public-page-gutter), 50vw - var(--container-content) / 2);
+    --cards-room: calc(100vw - 2 * var(--page-edge) - var(--hero-width));
+    --card-step: max(12rem, var(--cards-room) / 3.1);
+    --card-height: clamp(15rem, var(--card-step) * 1.2, 43svh);
+    --card-question-size: clamp(1.0625rem, var(--card-width) * .085, 1.375rem);
+    --card-answer-size: clamp(1.25rem, var(--card-width) * .1, 1.625rem);
+    --card-reason-size: clamp(.9375rem, var(--card-width) * .07, 1.0625rem);
+    --card-action-size: .9375rem;
+    margin: 0;
+  }
+
+  .landing-cards-list {
+    padding-block: 1.25rem 2.25rem;
+    mask-image: linear-gradient(90deg, transparent .5rem, currentColor 1.25rem calc(100% - 1.25rem), transparent calc(100% - .5rem));
+  }
+
+  .landing-cards-controls {
+    margin-block: -.75rem 0;
+  }
+
+  .landing-aces {
+    grid-column: 1 / -1;
+    margin-top: clamp(.75rem, (100svh - 38rem) * .2, 1.5rem);
+  }
+
+  .landing-ace-note {
+    margin-top: .75rem;
+  }
+}

@@ -1,4 +1,5 @@
 import './landing.css';
+import './landing-side-by-side.css';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, LogIn, Menu, SunMoon, UserRoundPlus, type LucideIcon } from 'lucide-react';
 import { useEffect, useId } from 'react';
