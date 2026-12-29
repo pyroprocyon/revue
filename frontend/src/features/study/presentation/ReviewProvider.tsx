@@ -11,6 +11,7 @@ import {
 import { untilNextStudyDay } from '../../../shared/product/studyRules';
 import { deckKeys, libraryKeys, pendingLoginKey, reviewKeys } from '../../../shared/cache/queryKeys';
 import { lastWriteTime } from '../../../shared/http/lastWrite';
+import { markStudiedToday } from './lastToday';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 
 const ReviewContext = createContext<ReviewGateway | null>(null);
@@ -137,10 +138,10 @@ export function sessionExpired(error: Error | null) {
   return error instanceof ReviewFailure && error.kind === 'signed-out';
 }
 
-export function useTodayOverview(pausedTopic: string | null, justRead: boolean) {
+export function useTodayOverview(pausedTopic: string | null, justRead: boolean, enabled: boolean) {
   const { username } = useOutletContext<{ username: string }>();
   const refetchOnMount = justRead ? true : 'always';
-  const query = useTodayRead(username, { enabled: true, pausedTopic: pausedTopic ?? undefined, refetchOnMount });
+  const query = useTodayRead(username, { enabled, pausedTopic: pausedTopic ?? undefined, refetchOnMount });
   const needsFallback = pausedTopic !== null && query.isError && !sessionExpired(query.error);
   const fallback = useTodayRead(username, { enabled: needsFallback, refetchOnMount });
   return {
@@ -162,7 +163,9 @@ export function useSubmitRating() {
     const savedPages = { queryKey: libraryKeys.cardPagesOf(username) };
     queryClient.removeQueries(reviewKeys.todayQueues(username));
     try {
-      return await gateway.rate(cardId, input);
+      const result = await gateway.rate(cardId, input);
+      markStudiedToday(username);
+      return result;
     } finally {
       // A visit to Today or a deck may have started a read before this rating committed.
       await Promise.all([

@@ -143,7 +143,15 @@ export function App() {
                       </Suspense>
                     }
                   />
-                  <Route element={<AccountLayout pendingReads={PendingLoginReads} feedback={DeckUndoFeedback} />}>
+                  <Route
+                    element={
+                      <AccountLayout
+                        opensUnconfirmed={TODAY_PATH}
+                        pendingReads={PendingLoginReads}
+                        feedback={DeckUndoFeedback}
+                      />
+                    }
+                  >
                     {mountBrowserPages(browserRoutes.accountPages, {
                       today: (
                         <ExamProvider gateway={httpExams}>

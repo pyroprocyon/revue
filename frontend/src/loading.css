@@ -40,7 +40,23 @@
   --loading-soft: var(--color-saved-set-soft);
 }
 
-.loading-placeholder .loading-status::before {
+.today-updating {
+  --loading-color: currentColor;
+  gap: 0.5rem;
+  margin-inline-end: auto;
+  @apply text-caption;
+  font-weight: 600;
+  white-space: nowrap;
+
+  @media (width < 22.5rem) {
+    /* Without a width, the dots stay beside a title in large text instead of wrapping and moving the page. */
+    inline-size: 0;
+    font-size: 0;
+  }
+}
+
+.loading-placeholder .loading-status::before,
+.today-updating::before {
   inline-size: 0.25rem;
   block-size: 0.25rem;
   margin-inline-end: 0.75rem;

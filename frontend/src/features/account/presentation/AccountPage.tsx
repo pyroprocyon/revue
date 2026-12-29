@@ -20,6 +20,7 @@ import {
   neutralGlassOutlineButton,
   textButton,
 } from '../../../shared/ui/buttonStyles';
+import { saveSignedInHint } from '../../../shared/navigation/signedInHint';
 import { DAILY_NEW_CARDS_ID, RECOVERY_EMAIL_HASH, SIGN_IN_PATH } from '../../../shared/navigation/paths';
 import { AppearanceChoice } from '../../../shared/ui/AppearanceChoice';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
@@ -97,6 +98,7 @@ export function AccountPage() {
     setError('');
     try {
       await gateway.signOut();
+      saveSignedInHint(false);
       queryClient.clear();
       forgetResetCodeRequest();
       await navigate(SIGN_IN_PATH, { replace: true });

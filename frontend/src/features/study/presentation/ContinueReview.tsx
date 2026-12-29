@@ -1,7 +1,7 @@
 import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { useEffect, useState, type ReactNode } from 'react';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
-import { ReviewFailure } from '../application/reviews';
+import { ReviewFailure, type StudyQueue } from '../application/reviews';
 import { TodayReviewCard } from './TodayReviewCard';
 import type { useTodayQueue } from './ReviewProvider';
 import { forgetReview } from './pausedReview';
@@ -16,6 +16,8 @@ export function ContinueReview({
   username,
   topic,
   query,
+  overview,
+  showsLast,
   fallback,
   otherReviews,
   upNext,
@@ -29,16 +31,18 @@ export function ContinueReview({
   upNext: ReactNode;
   refreshProblem: ReactNode;
   query: ReturnType<typeof useTodayQueue>;
+  overview: StudyQueue;
+  showsLast: boolean;
   onFinished: () => void;
 }>) {
-  const summary = query.data?.continuation;
+  const summary = overview.continuation;
   const remaining = summary ? summary.dueCards + summary.newCards : 0;
   const unfinished = summary ? summary.dueCards + (summary.unintroducedCards ?? summary.newCards) : 0;
 
   const [answeredThisVisit, setAnsweredThisVisit] = useState(false);
   const answered = query.isSuccess && !query.isFetching;
   if (answered && !answeredThisVisit) setAnsweredThisVisit(true);
-  const checking = remaining === 0 && !answeredThisVisit;
+  const checking = remaining === 0 && !answeredThisVisit && !showsLast;
 
   useEffect(() => {
     if (answered && unfinished === 0) {

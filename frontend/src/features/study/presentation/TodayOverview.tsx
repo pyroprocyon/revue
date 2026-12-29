@@ -1,23 +1,28 @@
-import { useId, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import { CalendarCheck, CirclePause, Layers, PartyPopper, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { ContinueReview } from './ContinueReview';
+import { OpeningContext, useEarlyTap } from './earlyTap';
 import { useStartedExamsRead } from './ExamProvider';
 import { TodayExams } from './TodayExams';
 import { TodayPath } from './TodayPath';
+import { rememberTodayExams, rememberTodayQueue, type LastToday } from './lastToday';
+import { LastTodayProblemContext, LastTodayRetry, type LastTodayProblem } from './LastTodayProblem';
 import { useLargeText } from './useLargeText';
 import { TodayRefreshProblem } from './TodayRefreshProblem';
-import { TodayReviewCard } from './TodayReviewCard';
+import { TodayReviewCard, TodayReviewCardShape } from './TodayReviewCard';
 import { TodayTopicList } from './TodayTopicList';
 import { upNextLabel } from './StudyHandoffParts';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
 import { examOfTopic, hasPausedCards, nextExams, onlyDeck, type ExamOverview } from '../application/exams';
 import type { NewTopic, StudyQueue } from '../application/reviews';
 import { usePreloadAces, type useTodayOverview } from './ReviewProvider';
+import { UnconfirmedAccountContext } from '../../../shared/navigation/UnconfirmedAccountContext';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 import { useRepeatedTapGuard } from '../../../shared/ui/useRepeatedTapGuard';
 import { accentSecondaryButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { FirstDeckCard } from '../../../shared/ui/FirstDeckCard';
+import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { MessageCard } from '../../../shared/ui/MessageCard';
 import { LIBRARY_PATH, deckPath } from '../../../shared/navigation/paths';
 import { examByDayText } from './examPresentation';
@@ -34,27 +39,43 @@ import {
 export function TodayOverview({
   query,
   overview,
+  last,
+  showsLast,
+  problem,
   username,
   pausedTopic,
   expectsExamCard,
 }: Readonly<{
   query: ReturnType<typeof useTodayOverview>['query'];
   overview: StudyQueue;
+  last: LastToday | null;
+  showsLast: boolean;
+  problem: LastTodayProblem | null;
   username: string;
   pausedTopic: string | null;
   expectsExamCard: boolean;
 }>) {
   const [finished, setFinished] = useState(false);
+  const confirmed = useContext(UnconfirmedAccountContext) === null;
   const preloadWins = usePreloadAces();
   const plan = useRef<HTMLDivElement>(null);
   const [shownQuestion, setShownQuestion] = useState('');
-  const tapGuard = useRepeatedTapGuard(shownQuestion);
+  const tapGuard = useRepeatedTapGuard(`${shownQuestion} ${problem ? 'failed' : ''}`);
+  const { opening, keepTap } = useEarlyTap();
   const refreshProblem = <TodayRefreshProblem query={query} focusAfterRetry={plan} />;
   const { studyDays = [], topics = [], newTopics = [] } = overview;
   const isOther = (topic: TodayTopic) => topic.id !== pausedTopic;
   const otherDueTopics = topics.filter(isOther);
   const otherTopics = [...topics, ...newTopics].filter(isOther);
-  const { data: exams, isPending: examsLoading, isFetched: examsAnswered } = useStartedExamsRead(username);
+  const examsRead = useStartedExamsRead(username, confirmed);
+  const exams = examsRead.data ?? last?.exams;
+  // A deck can be paused on another device, so a saved deck list can explain only the Today saved with it.
+  const savedDeckList = last?.deckListIsCurrent ? last.exams : undefined;
+  const deckList = showsLast ? savedDeckList : examsRead.data;
+  const examsLoading = examsRead.isPending && !exams;
+  const examsAnswered = examsRead.isFetched || exams !== undefined;
+  const asksAboutExams = examsRead.data !== undefined || last?.examsAreCurrent !== false;
+  const counting = showsLast && last?.hasCounts === false;
   const holdsExamCardPlace = !examsAnswered && overview.totalCards > 0 && expectsExamCard;
   const largeText = useLargeText(plan);
   const showsPath =
@@ -69,70 +90,134 @@ export function TodayOverview({
         dueCards: overview.dueCards,
         newCards: Math.min(overview.newCards, countNewCards(newTopics)),
         hasRoomBelow: !expectsExamCard,
-        preloadWins,
+        preloadWins: confirmed ? preloadWins : undefined,
+        uncounted: counting,
+        countFailed: problem !== null,
       }
     : null;
-  const examsRead = { exams, firstExamsLoad: !examsAnswered };
-  const todayTopics = <TodayTopics queue={overview} examsRead={examsRead} />;
-  return (
-    <div className="today-overview loading-reveal" {...tapGuard}>
-      <div ref={plan} tabIndex={-1} className="today-plan min-w-0 space-y-4 outline-none">
-        {pausedTopic && !finished ? (
-          <ContinueReview
-            query={query}
-            onFinished={() => setFinished(true)}
-            username={username}
-            topic={pausedTopic}
-            fallback={todayTopics}
-            otherReviews={otherDueTopics.length > 0 && <NextTopic topics={otherDueTopics} examsRead={examsRead} />}
-            refreshProblem={refreshProblem}
-            upNext={otherTopics.length > 0 && <TodayTopicList heading={upNextLabel} topics={otherTopics} />}
-          />
-        ) : (
-          <>
-            {todayTopics}
-            {refreshProblem}
-          </>
-        )}
-      </div>
-      {exams ? (
-        <TodayExams
-          username={username}
-          overview={exams}
-          topicsToday={[...topics, ...newTopics]}
-          path={path}
-          largeText={largeText}
-          onQuestionChange={setShownQuestion}
-        />
-      ) : (
+  const examsForTopics = { exams, firstExamsLoad: !examsAnswered };
+  const todayTopics = <TodayTopics queue={overview} examsRead={examsForTopics} deckList={deckList} />;
+  useRememberToday(username, query, pausedTopic, examsRead);
+
+  const failed = problem !== null;
+  useEffect(() => {
+    const lostFocus = document.activeElement === document.body;
+    if (failed && lostFocus) plan.current?.focus({ preventScroll: true });
+  }, [failed]);
+
+  function onClickCapture(event: MouseEvent<HTMLElement>) {
+    tapGuard.onClickCapture(event);
+    if (!event.isPropagationStopped()) keepTap(event);
+  }
+
+  function retry() {
+    plan.current?.focus({ preventScroll: true });
+    problem?.onRetry();
+  }
+
+  function planContent() {
+    if (counting && problem) {
+      return <LoadProblemCard title="Your review couldn’t load" onRetry={retry} />;
+    }
+    if (counting) return <TodayReviewCardShape kind={pausedTopic ? 'continue' : 'next'} />;
+    if (!pausedTopic || finished) {
+      return (
         <>
-          {path && <TodayPath {...path} largeText={largeText} examsLoading={examsLoading} />}
-          {holdsExamCardPlace && <div className="today-status" data-holds-column />}
+          {todayTopics}
+          {refreshProblem}
         </>
-      )}
-    </div>
+      );
+    }
+    return (
+      <ContinueReview
+        query={query}
+        overview={overview}
+        showsLast={showsLast}
+        onFinished={() => setFinished(true)}
+        username={username}
+        topic={pausedTopic}
+        fallback={todayTopics}
+        otherReviews={otherDueTopics.length > 0 && <NextTopic topics={otherDueTopics} examsRead={examsForTopics} />}
+        refreshProblem={refreshProblem}
+        upNext={otherTopics.length > 0 && <TodayTopicList heading={upNextLabel} topics={otherTopics} />}
+      />
+    );
+  }
+
+  return (
+    <OpeningContext value={opening}>
+      <LastTodayProblemContext value={problem && { ...problem, onRetry: retry }}>
+        <div className="today-overview loading-reveal" {...tapGuard} onClickCapture={onClickCapture}>
+          <div ref={plan} tabIndex={-1} className="today-plan min-w-0 space-y-4 outline-none">
+            {planContent()}
+          </div>
+          {exams ? (
+            <TodayExams
+              username={username}
+              overview={exams}
+              topicsToday={[...topics, ...newTopics]}
+              path={path}
+              largeText={largeText}
+              asksAndCounts={asksAboutExams}
+              onQuestionChange={setShownQuestion}
+            />
+          ) : (
+            <>
+              {path && <TodayPath {...path} largeText={largeText} examsLoading={examsLoading} />}
+              {holdsExamCardPlace && <div className="today-status" data-holds-column />}
+            </>
+          )}
+        </div>
+      </LastTodayProblemContext>
+    </OpeningContext>
   );
+}
+
+/** Keeps what this browser shows first on the next visit, before the server answers. */
+function useRememberToday(
+  username: string,
+  { data: queue, dataUpdatedAt }: ReturnType<typeof useTodayOverview>['query'],
+  pausedTopic: string | null,
+  { data: exams, dataUpdatedAt: examsReadAt }: ReturnType<typeof useStartedExamsRead>,
+) {
+  useEffect(() => {
+    if (!queue) return;
+    rememberTodayQueue(username, queue, pausedTopic, dataUpdatedAt);
+    if (exams) rememberTodayExams(username, exams, examsReadAt);
+  }, [username, queue, pausedTopic, dataUpdatedAt, exams, examsReadAt]);
 }
 
 type ExamsRead = Readonly<{ exams: ExamOverview | undefined; firstExamsLoad: boolean }>;
 
-function TodayTopics({ queue, examsRead }: Readonly<{ queue: StudyQueue; examsRead: ExamsRead }>) {
+function TodayTopics({
+  queue,
+  examsRead,
+  deckList,
+}: Readonly<{ queue: StudyQueue; examsRead: ExamsRead; deckList: ExamOverview | undefined }>) {
   const { topics = [], newTopics = [] } = queue;
   if (topics.length > 0) return <NextTopic topics={[...topics, ...newTopics]} examsRead={examsRead} />;
   const canStartNewCards = queue.newCards > 0;
   const newCardLimitReached = !canStartNewCards && (queue.unintroducedCards ?? 0) > 0;
   if (queue.availableCards > 0 && queue.dueCards === 0 && !newCardLimitReached && queue.studyDays?.at(-1)?.studied) {
     return (
-      <TodayCelebration
-        canStartNewCards={canStartNewCards}
-        examTopic={newTopics.at(0)}
-        examsRead={examsRead}
-        nextReviewDate={queue.nextReviewDate}
-      />
+      <>
+        <LastTodayRetry />
+        <TodayCelebration
+          canStartNewCards={canStartNewCards}
+          examTopic={newTopics.at(0)}
+          examsRead={examsRead}
+          nextReviewDate={queue.nextReviewDate}
+        />
+      </>
     );
   }
   if (newTopics.length > 0) return <NextTopic topics={newTopics} examsRead={examsRead} />;
-  return <NothingToReview queue={queue} exams={examsRead.exams} />;
+  return (
+    <>
+      <LastTodayRetry />
+      <NothingToReview queue={queue} exams={deckList} />
+    </>
+  );
 }
 
 function TodayCelebration({

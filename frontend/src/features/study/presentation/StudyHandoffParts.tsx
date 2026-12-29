@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react';
 import type { Ref } from 'react';
 import { Link } from 'react-router';
+import { useOpening } from './earlyTap';
 import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 
 export const upNextLabel = 'Up next';
@@ -33,13 +34,16 @@ export function StudyTopicAction({
   className: string;
   adaptiveArrow?: boolean;
 }>) {
+  const opening = useOpening(to);
   return (
     <Link to={to} ref={linkRef} aria-describedby={descriptionId} className={`${indigoGlassButton} ${className}`}>
-      <span className="min-w-0 wrap-anywhere">{action}</span>
-      <ArrowRight
-        aria-hidden="true"
-        className={`size-[min(1.25rem,20px)] shrink-0 ${adaptiveArrow ? 'hidden @min-[12rem]:block' : ''}`}
-      />
+      <span className="min-w-0 wrap-anywhere">{opening ? 'Opening…' : action}</span>
+      {!opening && (
+        <ArrowRight
+          aria-hidden="true"
+          className={`size-[min(1.25rem,20px)] shrink-0 ${adaptiveArrow ? 'hidden @min-[12rem]:block' : ''}`}
+        />
+      )}
     </Link>
   );
 }

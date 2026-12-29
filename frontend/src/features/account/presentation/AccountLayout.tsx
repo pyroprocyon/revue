@@ -2,12 +2,16 @@ import { MessageCard } from '../../../shared/ui/MessageCard';
 import { CircleAlert } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
+import { matchPath, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 import type { AccountProfile } from '../application/account';
 import { useAccountGateway } from './AccountProvider';
 import { onSessionChange, sessionRevision } from '../../../shared/navigation/sessionChanges';
-import { rememberLastLearner } from '../../../shared/navigation/signedInHint';
+import { lastLearner, rememberLastLearner, saveSignedInHint } from '../../../shared/navigation/signedInHint';
+import {
+  UnconfirmedAccountContext,
+  type UnconfirmedAccount,
+} from '../../../shared/navigation/UnconfirmedAccountContext';
 import {
   invalidateConfirmation,
   lastConfirmedProfile,
@@ -50,15 +54,20 @@ const OUTDATED_PAGE_MESSAGE =
 /**
  * Private routes mount only for an account the server confirmed. A short tab switch can reuse that confirmation. Account changes in other
  * tabs and rejected sessions always require a fresh server response before private controls become active again.
+ *
+ * `opensUnconfirmed` names the one route that mounts sooner. Its page reads `UnconfirmedAccountContext`, and sends
+ * nothing until that turns null.
  */
 export function AccountLayout({
   layout = 'workspace',
   loadingHeader,
+  opensUnconfirmed,
   pendingReads: PendingReads,
   feedback: Feedback,
 }: Readonly<{
   layout?: 'workspace' | 'study' | 'form';
   loadingHeader?: ReactNode;
+  opensUnconfirmed?: string;
   pendingReads?: React.ComponentType<{ username: string }>;
   feedback?: React.ComponentType<{ username: string }>;
 }>) {
@@ -81,6 +90,7 @@ export function AccountLayout({
   const learner = session.status === 'ready' ? session.profile.username : null;
   const pendingLogin = queryClient.getQueryData<string>(pendingLoginKey);
   const lastUsername = useRef(learner ?? pendingLogin);
+  const [expectedLearner] = useState(() => pendingLogin ?? lastLearner() ?? '');
   const [reviewHeader, setReviewHeader] = useState<HTMLDivElement | null>(null);
   const privateContent = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -194,6 +204,8 @@ export function AccountLayout({
           rememberConfirmedProfile(queryClient, profile, revision);
           rememberLastLearner(profile.username);
           noteUnconfirmedPasswordChange(false);
+        } else {
+          saveSignedInHint(false);
         }
         setSession(profile === null ? { status: 'signed-out', revision } : { status: 'ready', profile });
       } catch {
@@ -285,35 +297,30 @@ export function AccountLayout({
   const outdatedStep = outdated && layout !== 'workspace';
   const interactionsPaused = checking || verificationError || outdatedStep;
   const noticeLevel = session.status === 'ready' ? 'h2' : 'h1';
+  const isUnconfirmedPage =
+    session.status === 'loading' &&
+    opensUnconfirmed !== undefined &&
+    matchPath(opensUnconfirmed, location.pathname) !== null;
+  const checkAgain = () => setAttempt((value) => value + 1);
+  const verificationNotice = (
+    <AccountNotice
+      level={noticeLevel}
+      title="Your account couldn’t load"
+      message="Check your connection and try again."
+      action="Try again"
+      actionRef={tryAgain}
+      onAction={checkAgain}
+    />
+  );
+  const shownProfile = session.status === 'ready' ? session.profile : { username: expectedLearner };
+  const shownLearner = shownProfile.username;
   const content = (
     <>
       {session.status === 'loading' && pendingLogin && !verificationError && PendingReads && (
         <PendingReads username={pendingLogin} />
       )}
-      {checking && (
-        <WhenSlow>
-          <LoadingStatus
-            className={
-              session.status === 'loading'
-                ? 'mb-4'
-                : 'phone-insets pointer-events-none fixed top-[max(0.5rem,var(--phone-edge-gutter))] z-(--layer-chrome) mx-auto w-fit rounded-control bg-surface px-3 py-2 shadow-floating'
-            }
-          >
-            {session.status === 'loading' ? 'Loading your account…' : 'Checking your session…'}
-          </LoadingStatus>
-          {session.status === 'loading' && <NavigationLink to={SETS_PATH}>Browse reviewers</NavigationLink>}
-        </WhenSlow>
-      )}
-      {verificationError && (
-        <AccountNotice
-          level={noticeLevel}
-          title="Your account couldn’t load"
-          message="Check your connection and try again."
-          action="Try again"
-          actionRef={tryAgain}
-          onAction={() => setAttempt((value) => value + 1)}
-        />
-      )}
+      {checking && !isUnconfirmedPage && <SessionCheckStatus isFirstCheck={session.status === 'loading'} />}
+      {verificationError && !isUnconfirmedPage && verificationNotice}
       {outdated && (
         <AccountNotice
           level={noticeLevel}
@@ -324,14 +331,24 @@ export function AccountLayout({
         />
       )}
       {/* Preserve same-account drafts during verification; a different account starts fresh. */}
-      {session.status === 'ready' && (
-        <div ref={privateContent} inert={interactionsPaused} className={outdatedStep ? 'opacity-50' : undefined}>
+      {(session.status === 'ready' || isUnconfirmedPage) && (
+        <div
+          ref={privateContent}
+          inert={interactionsPaused && !isUnconfirmedPage}
+          className={outdatedStep ? 'opacity-50' : undefined}
+        >
           <InteractionPausedContext value={interactionsPaused}>
             <ToastHost />
-            {Feedback && <Feedback key={session.profile.username} username={session.profile.username} />}
+            {Feedback && session.status === 'ready' && <Feedback key={shownLearner} username={shownLearner} />}
             <FocusRequestContext value={requestFocus}>
               <RouteErrorBoundary resetKey={location.pathname + location.search} fallback={<RouteErrorCard signedIn />}>
-                <Outlet key={session.profile.username} context={{ ...session.profile, reviewHeader }} />
+                <UnconfirmedAccountContext
+                  value={
+                    isUnconfirmedPage ? unconfirmedAccount(verificationError, verificationNotice, checkAgain) : null
+                  }
+                >
+                  <Outlet key={shownLearner} context={{ ...shownProfile, reviewHeader }} />
+                </UnconfirmedAccountContext>
               </RouteErrorBoundary>
             </FocusRequestContext>
           </InteractionPausedContext>
@@ -372,6 +389,28 @@ export function AccountLayout({
     >
       {content}
     </WorkspaceLayout>
+  );
+}
+
+function unconfirmedAccount(failed: boolean, notice: ReactNode, checkAgain: () => void): UnconfirmedAccount {
+  return { failed: failed ? { notice } : null, checkAgain };
+}
+
+function SessionCheckStatus({ isFirstCheck }: Readonly<{ isFirstCheck: boolean }>) {
+  if (isFirstCheck) {
+    return (
+      <WhenSlow>
+        <LoadingStatus className="mb-4">Loading your account…</LoadingStatus>
+        <NavigationLink to={SETS_PATH}>Browse reviewers</NavigationLink>
+      </WhenSlow>
+    );
+  }
+  return (
+    <WhenSlow>
+      <LoadingStatus className="phone-insets pointer-events-none fixed top-[max(0.5rem,var(--phone-edge-gutter))] z-(--layer-chrome) mx-auto w-fit rounded-control bg-surface px-3 py-2 shadow-floating">
+        Checking your session…
+      </LoadingStatus>
+    </WhenSlow>
   );
 }
 
