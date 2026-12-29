@@ -13,7 +13,7 @@ import { upNextLabel } from './StudyHandoffParts';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
 import { examOfTopic, hasPausedCards, nextExams, onlyDeck, type ExamOverview } from '../application/exams';
 import type { NewTopic, StudyQueue } from '../application/reviews';
-import type { useTodayOverview } from './ReviewProvider';
+import { usePreloadAces, type useTodayOverview } from './ReviewProvider';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 import { useRepeatedTapGuard } from '../../../shared/ui/useRepeatedTapGuard';
 import { accentSecondaryButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
@@ -45,6 +45,7 @@ export function TodayOverview({
   expectsExamCard: boolean;
 }>) {
   const [finished, setFinished] = useState(false);
+  const preloadWins = usePreloadAces();
   const plan = useRef<HTMLDivElement>(null);
   const [shownQuestion, setShownQuestion] = useState('');
   const tapGuard = useRepeatedTapGuard(shownQuestion);
@@ -68,6 +69,7 @@ export function TodayOverview({
         dueCards: overview.dueCards,
         newCards: Math.min(overview.newCards, countNewCards(newTopics)),
         hasRoomBelow: !expectsExamCard,
+        preloadWins,
       }
     : null;
   const examsRead = { exams, firstExamsLoad: !examsAnswered };

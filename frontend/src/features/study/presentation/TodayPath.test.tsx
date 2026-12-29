@@ -1,4 +1,6 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TodayPath, type TodayPathProps } from './TodayPath';
 import { pathGeometry } from './todayPathGeometry';
@@ -21,7 +23,8 @@ const nothingStudied: TodayPathProps = {
   largeText: false,
 };
 const studiedToday = [{ date: '2026-12-26', studied: true }];
-const showPath = (shown: Partial<TodayPathProps>) => render(<TodayPath {...nothingStudied} {...shown} />).container;
+const renderPath = (path: ReactElement) => render(path, { wrapper: MemoryRouter });
+const showPath = (shown: Partial<TodayPathProps>) => renderPath(<TodayPath {...nothingStudied} {...shown} />).container;
 const picture = () => screen.getByRole('region', { name: 'Study days and next exam' });
 
 it.each([
@@ -38,12 +41,43 @@ it.each([
 });
 
 it.each([
-  [8, 'sunset', 'Day 8Sunset'],
-  [27, 'full-moon', 'Day 27Full Moon'],
-])('draws the sky of day %i’s card and names its hour', (day, hour, label) => {
-  const path = showPath({ day });
+  [8, 'sunset'],
+  [27, 'full-moon'],
+])('draws the sky of day %i’s card', (day, hour) => {
+  showPath({ day });
   expect(picture().dataset.hour).toBe(hour);
-  expect(path.querySelector('.today-path-day')?.textContent).toBe(label.replace('Day', 'Study day Day'));
+});
+
+it('names the sky of day 1 until its first rating, then opens the study history', () => {
+  const path = showPath({ day: 1 });
+  expect(path.querySelector('.today-path-day')?.textContent).toBe('Study day Day 1First Light');
+  expect(screen.queryByRole('link')).toBeNull();
+  cleanup();
+
+  for (const studied of [{ day: 1, days: studiedToday }, { day: 2 }]) {
+    const preloadWins = vi.fn();
+    showPath({ ...studied, preloadWins });
+    const link = screen.getByRole('link', { name: `Study day ${studied.day}, See your climb` });
+    expect(link.getAttribute('href')).toBe('/wins#your-climb');
+    expect(preloadWins).not.toHaveBeenCalled();
+    fireEvent.pointerEnter(link);
+    expect(preloadWins).toHaveBeenCalledOnce();
+    cleanup();
+  }
+});
+
+it('keeps the link’s name when only its number and arrow fit', async () => {
+  const { pathGeometry: place } = await vi.importActual<typeof import('./todayPathGeometry')>('./todayPathGeometry');
+  for (const besideExam of [true, false]) {
+    vi.mocked(pathGeometry).mockImplementation((...space) => {
+      const path = place(...space);
+      return { ...path, dayLabel: { ...path.dayLabel, besideExam } };
+    });
+    const path = showPath({ day: 1097 });
+    expect(screen.getByRole('link', { name: 'Study day 1,097, See your climb' })).toBeDefined();
+    expect(path.querySelector('.today-path-day-arrow') !== null, 'the arrow beside the number').toBe(!besideExam);
+    cleanup();
+  }
 });
 
 it('names no day when an older server doesn’t send its number', () => {
@@ -72,9 +106,9 @@ it.each([
   ['the next day', { day: 24 }],
 ])('moves the sun again when %s arrives while Today stays open', (_, next) => {
   const open = { ...nothingStudied, day: 23, dueCards: 3 };
-  const today = render(<TodayPath {...open} />);
+  const today = renderPath(<TodayPath {...open} />);
   today.unmount();
-  const reopened = render(<TodayPath {...open} />);
+  const reopened = renderPath(<TodayPath {...open} />);
   expect(picture().dataset.sunrise).toBeUndefined();
   reopened.rerender(<TodayPath {...open} {...next} />);
   expect(picture().dataset.sunrise).toBe('rising');
@@ -97,7 +131,7 @@ it('starts at the last size when Today reopens', () => {
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(390);
   const firstDrawnWidth = () => {
     vi.mocked(pathGeometry).mockClear();
-    render(<TodayPath {...nothingStudied} />).unmount();
+    renderPath(<TodayPath {...nothingStudied} />).unmount();
     return vi.mocked(pathGeometry).mock.calls[0][0].width;
   };
   expect(firstDrawnWidth()).toBe(0);

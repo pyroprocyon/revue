@@ -1,0 +1,269 @@
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { jsonResponse, renderApp } from '../../../test/renderApp';
+import { reviewKeys } from '../../../shared/cache/queryKeys';
+import type { Aces } from '../application/aces';
+import type { ClimbDay } from '../application/climb';
+
+const PHONE_CARD_PX = 358;
+const TODAY = '2026-12-16';
+const scrollIntoView = vi.fn();
+
+function daysBefore(day: string, days: number) {
+  return new Date(Date.parse(day) - days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** 100 days of 2 Aces, without the 12 days before December 10, and 4 Aces a day since then. */
+const climb: ClimbDay[] = Array.from({ length: 100 }, (_, index) => daysBefore(TODAY, 99 - index))
+  .filter((day) => day < '2026-11-28' || day >= '2026-12-10')
+  .map((day) => ({ day, ratings: 20, goodOrEasy: 15, newCards: 6, newAces: day < '2026-12-10' ? 2 : 4 }));
+const semester: Aces = {
+  today: TODAY,
+  count: 190,
+  resting: 12,
+  cardsStarted: 528,
+  daysStudied: 88,
+  firstAceExpected: false,
+  milestones: [
+    { aces: 1, reachedOn: climb[0].day },
+    { aces: 25, reachedOn: '2026-09-20' },
+    { aces: 100, reachedOn: '2026-10-28' },
+  ],
+  cardsMissed: 0,
+  jokersCaught: 0,
+  bestJoker: null,
+  longestMemory: null,
+  climb,
+  exams: [{ name: 'Pharmacology midterm', date: '2026-11-20' }],
+};
+const firstDay: Aces = {
+  ...semester,
+  count: 0,
+  cardsStarted: 10,
+  milestones: [],
+  climb: [{ day: TODAY, ratings: 12, goodOrEasy: 9, newCards: 10, newAces: 0 }],
+  exams: [],
+};
+
+function serve(aces: () => Aces) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string) => {
+      if (path === '/api/v1/auth/session') return jsonResponse(200, { signedIn: true });
+      if (path === '/api/v1/me') return jsonResponse(200, { username: 'learner' });
+      return path === '/api/v1/me/aces' ? jsonResponse(200, aces()) : jsonResponse(404);
+    }),
+  );
+}
+
+async function openClimb(aces: Aces, path = '/wins') {
+  serve(() => aces);
+  const page = renderApp(path);
+  const card = await screen.findByRole('region', { name: 'Your climb' });
+  return { ...page, card, climb: within(card) };
+}
+
+type Card = Awaited<ReturnType<typeof openClimb>>['climb'];
+const readout = (card: Card) => card.getByRole('status').textContent.replace(/\s+/g, ' ').trim();
+const row = (card: Card) => card.getByRole('slider', { name: 'Look back' });
+const spoken = (card: Card) => row(card).getAttribute('aria-valuetext')?.replaceAll('\u00a0', ' ');
+const press = (card: Card, key: string) => fireEvent.keyDown(row(card), { key });
+const NOW =
+  'How you’re progressing+50 Aces in the last 30 days Back after 12 days away10 fewer than the 30 days before';
+
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(PHONE_CARD_PX);
+  Element.prototype.setPointerCapture = vi.fn();
+  scrollIntoView.mockClear();
+  Element.prototype.scrollIntoView = scrollIntoView;
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('Your climb', () => {
+  it('stays away before the first rating and with an older server', async () => {
+    for (const none of [[], undefined]) {
+      serve(() => ({ ...firstDay, climb: none }));
+      const { unmount } = renderApp('/wins');
+      await screen.findByText(/Your first Ace is still face down/);
+      expect(screen.queryByRole('region', { name: 'Your climb' })).toBeNull();
+      unmount();
+    }
+  });
+
+  it('stays away while the only rating is a day ahead of the server’s today', async () => {
+    serve(() => ({ ...firstDay, climb: [{ ...firstDay.climb![0], day: '2026-12-17' }] }));
+    renderApp('/wins');
+    await screen.findByText(/Your first Ace is still face down/);
+    expect(screen.queryByRole('region', { name: 'Your climb' })).toBeNull();
+  });
+
+  it('starts with words and the first Ace as the goal, and says cards started once', async () => {
+    const { climb: card } = await openClimb(firstDay);
+    expect(readout(card)).toBe('How you’re progressingFirst steps taken Next stop: your first Ace.');
+    expect(card.getByText('Cards started')).toBeDefined();
+    expect(card.getByText('First Ace')).toBeDefined();
+    expect(screen.queryByText('10 cards started')).toBeNull();
+    press(card, 'ArrowLeft');
+    expect(readout(card)).toBe('Dec 16+10 cards started');
+  });
+
+  it('gives a learner with a few Aces the next goal, with nothing to compare', async () => {
+    const days = climb.slice(-3).map((day) => ({ ...day, newAces: 1 }));
+    const milestones = [{ aces: 1, reachedOn: days[0].day }];
+    const { climb: card } = await openClimb({ ...semester, count: 3, milestones, climb: days, exams: [] });
+    expect(readout(card)).toBe('How you’re progressingOff the ground 22 more to reach 25 Aces.');
+    expect(card.getByText('25 Aces')).toBeDefined();
+  });
+
+  it('opens on what the last 30 days added, beside the 30 before', async () => {
+    const { climb: card } = await openClimb(semester);
+    expect(readout(card).replaceAll('\u00a0', ' ')).toBe(NOW);
+    expect(spoken(card)).toBe('Now, 190 in all');
+    expect(card.queryByRole('button', { name: 'Close' })).toBeNull();
+  });
+
+  it('praises a finished collection instead of showing a drop', async () => {
+    const finished = climb.map((day) => ({ ...day, newAces: day.day < '2026-11-01' ? day.newAces : 0 }));
+    const count = finished.reduce((sum, day) => sum + day.newAces, 0);
+    const all = await openClimb({ ...semester, climb: finished, count, cardsStarted: count });
+    expect(readout(all.climb)).toBe(`How you’re progressingAll ${count} cards are Aces now.`);
+    all.unmount();
+    const almost = await openClimb({ ...semester, climb: finished, count, cardsStarted: count + 2 });
+    expect(readout(almost.climb)).toBe(`How you’re progressing${count} of ${count + 2} cards are Aces.`);
+  });
+
+  it('says so when the only card is an Ace', async () => {
+    const [first] = climb;
+    const only = { count: 1, cardsStarted: 1, milestones: [{ aces: 1, reachedOn: first.day }], exams: [] };
+    const { climb: card } = await openClimb({ ...semester, ...only, climb: [{ ...first, newCards: 1, newAces: 1 }] });
+    expect(readout(card)).toBe('How you’re progressingYour only card is an Ace now.');
+  });
+
+  it('moves with the arrow keys from now to the first date, and returns with Escape', async () => {
+    const { climb: card } = await openClimb(semester);
+    press(card, 'ArrowRight');
+    expect(spoken(card)).toBe('Now, 190 in all');
+    press(card, 'ArrowLeft');
+    expect(spoken(card)).toBe('Dec 14 to 16, +12 Aces, 190 in all');
+    press(card, 'ArrowLeft');
+    expect(spoken(card)).toBe(
+      'Nov 30 to Dec 13, +16 Aces, 178 in all, Back after 12 days away, 8 fewer than the 2 weeks before',
+    );
+    press(card, 'ArrowLeft');
+    expect(spoken(card)).toBe(
+      'Nov 16 to 29, +24 Aces, 162 in all, Exam: Pharmacology midterm, Nov 20, 4 fewer than the 2 weeks before',
+    );
+    press(card, 'ArrowDown');
+    expect(spoken(card)).toContain('Nov 2 to 15');
+    press(card, 'ArrowUp');
+    expect(spoken(card)).toContain('Nov 16 to 29');
+    press(card, 'Home');
+    press(card, 'ArrowLeft');
+    expect(row(card).getAttribute('aria-valuenow')).toBe('1');
+    expect(spoken(card)).toBe('Sep 7 to 20, +26 Aces, 26 in all');
+    press(card, 'End');
+    expect(spoken(card)).toBe('Now, 190 in all');
+    press(card, 'Home');
+    press(card, 'Escape');
+    expect(spoken(card)).toBe('Now, 190 in all');
+  });
+
+  it('opens the card under a tap, and a second tap, Close or a tap outside goes back', async () => {
+    const { climb: card } = await openClimb(semester);
+    const tapAt = (clientX: number) => {
+      fireEvent.pointerDown(row(card), { button: 0, clientX });
+      fireEvent.pointerUp(row(card), { clientX });
+    };
+    tapAt(PHONE_CARD_PX);
+    expect(readout(card), 'today opens like the others').toContain('Dec 14 to 16');
+    tapAt(PHONE_CARD_PX);
+    expect(readout(card)).toContain('in the last 30 days');
+
+    tapAt(0);
+    fireEvent.click(card.getByRole('button', { name: 'Close' }));
+    expect(readout(card)).toContain('in the last 30 days');
+    expect(document.activeElement).toBe(row(card));
+
+    tapAt(0);
+    const close = card.getByRole('button', { name: 'Close' });
+    act(() => close.focus());
+    fireEvent.keyDown(close, { key: 'Escape' });
+    expect(readout(card)).toContain('in the last 30 days');
+    expect(document.activeElement).toBe(row(card));
+
+    tapAt(0);
+    const title = screen.getByRole('heading', { level: 1 });
+    fireEvent.pointerDown(title);
+    expect(readout(card), 'the start of a scroll changes nothing').toContain('Sep 7 to 20');
+    fireEvent.pointerUp(title);
+    expect(readout(card)).toContain('in the last 30 days');
+  });
+
+  it('follows a drag, and goes back when the browser takes the finger over', async () => {
+    const { climb: card } = await openClimb(semester);
+    const slider = row(card);
+    fireEvent.pointerDown(slider, { button: 0, clientX: 340 });
+    fireEvent.pointerMove(slider, { buttons: 1, clientX: 337 });
+    expect(spoken(card)).toBe('Now, 190 in all');
+    fireEvent.pointerMove(slider, { buttons: 1, clientX: 0 });
+    expect(readout(card)).toContain('Sep 7 to 20');
+    fireEvent.pointerCancel(slider);
+    expect(spoken(card)).toBe('Now, 190 in all');
+    fireEvent.pointerMove(slider, { buttons: 1, clientX: 100 });
+    expect(spoken(card), 'the finger is gone').toBe('Now, 190 in all');
+  });
+
+  it('forgets a press that ended outside the row', async () => {
+    const { climb: card } = await openClimb(semester);
+    fireEvent.pointerDown(row(card), { button: 0, clientX: 340 });
+    fireEvent.pointerMove(row(card), { buttons: 0, clientX: 300 });
+    fireEvent.pointerMove(row(card), { buttons: 1, clientX: 100 });
+    expect(spoken(card)).toBe('Now, 190 in all');
+  });
+
+  it('leaves the shortcuts of the browser alone', async () => {
+    const { climb: card } = await openClimb(semester);
+    for (const shortcut of [{ altKey: true }, { metaKey: true }, { ctrlKey: true }])
+      expect(fireEvent.keyDown(row(card), { key: 'ArrowLeft', ...shortcut })).toBe(true);
+    expect(spoken(card)).toBe('Now, 190 in all');
+  });
+
+  it('announces a choice once: as the row’s own value, or in the words above it', async () => {
+    const { climb: card } = await openClimb(semester);
+    const live = () => card.getByRole('status').getAttribute('aria-live');
+    expect(live()).toBe('polite');
+    act(() => row(card).focus());
+    expect(live()).toBe('off');
+    act(() => row(card).blur());
+    expect(live()).toBe('polite');
+  });
+
+  it('keeps the chosen date when fresh counts arrive', async () => {
+    let aces = semester;
+    serve(() => aces);
+    const { queryClient } = renderApp('/wins');
+    const card = within(await screen.findByRole('region', { name: 'Your climb' }));
+    press(card, 'ArrowLeft');
+    press(card, 'ArrowLeft');
+    aces = { ...semester, count: 199, climb: [...climb.slice(0, -1), { ...climb.at(-1)!, newAces: 13 }] };
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: reviewKeys.aces('learner') });
+      // React Query tells the screen about the answer on a later timer.
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    expect(readout(card)).toContain('Nov 30 to Dec 13');
+    press(card, 'Escape');
+    expect(readout(card)).toContain('+59 Aces');
+  });
+
+  it('takes the focus from the title when the link on Today opened it, and not otherwise', async () => {
+    const plain = await openClimb(semester);
+    expect(document.activeElement).not.toBe(plain.card);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    plain.unmount();
+
+    const linked = await openClimb(semester, '/wins#your-climb');
+    expect(document.activeElement).toBe(linked.card);
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
+});

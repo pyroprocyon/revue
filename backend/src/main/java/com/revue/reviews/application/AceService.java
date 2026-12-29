@@ -5,7 +5,6 @@ import com.revue.reviews.domain.DailyReviewScheduler;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -34,8 +33,11 @@ public class AceService {
     public record Milestone(int aces, LocalDate reachedOn) {
     }
 
-    /** A Manila day with at least one rating. {@code newAces} is how many cards became Aces that day. */
-    public record ClimbDay(LocalDate day, int ratings, int goodOrEasy, int newAces) {
+    /**
+     * A Manila day with at least one rating. {@code newCards} is how many cards the learner started that day, and
+     * {@code newAces} how many became Aces.
+     */
+    public record ClimbDay(LocalDate day, int ratings, int goodOrEasy, int newCards, int newAces) {
     }
 
     /** A saved quiz or exam. */
@@ -46,10 +48,11 @@ public class AceService {
      * The learner's Aces, with the milestones from the fewest Aces to the most. Aces, cards started and days studied
      * include deleted cards, so they never go down. {@code firstAceExpected} is true while a learner is still in the
      * month a first Ace usually takes. {@code resting} is how many of the Aces won't be asked for a month or more, so
-     * it goes up and down. A Joker is a card the learner missed, then got right on a later day.
-     * {@code climb} goes from the first day to the latest, leaves out days without a rating, and keeps the ratings of
-     * deleted cards. Ratings erased before Revue kept them are unknown, so an older day can be missing or count too
-     * few. {@code exams} are the learner's saved ones up to today, earliest first.
+     * it goes up and down. A Joker is a card the learner missed, then got right on a later day, so
+     * {@code jokersCaught} is never more than {@code cardsMissed}. {@code climb} goes from the first day to the
+     * latest, leaves out days without a rating, and keeps the ratings of deleted cards. Ratings erased before Revue
+     * kept them are unknown, so an older day can be missing or count too few. {@code exams} are the learner's saved
+     * ones up to today, earliest first.
      */
     public record Aces(
         LocalDate today,
@@ -59,6 +62,7 @@ public class AceService {
         int daysStudied,
         boolean firstAceExpected,
         List<Milestone> milestones,
+        int cardsMissed,
         int jokersCaught,
         AceStore.@Nullable Joker bestJoker,
         AceStore.@Nullable LongestMemory longestMemory,
@@ -98,14 +102,15 @@ public class AceService {
             studyDays.count(),
             isFirstAceExpected(studyDays.first(), today),
             milestones,
+            memories.cardsMissed(),
             memories.jokersCaught(),
             memories.best(),
             memories.longest(),
-            climb(learner, cards.newAcesByDay()),
+            climb(learner, cards),
             examsUpTo(today, learner));
     }
 
-    private List<ClimbDay> climb(UUID learner, SortedMap<LocalDate, Integer> newAcesByDay) {
+    private List<ClimbDay> climb(UUID learner, AceStore.CardHistory cards) {
         return store.ratingsByDay(learner)
             .stream()
             .map(
@@ -113,7 +118,8 @@ public class AceService {
                     rated.day(),
                     rated.ratings(),
                     rated.goodOrEasy(),
-                    newAcesByDay.getOrDefault(rated.day(), 0)))
+                    cards.newCardsByDay().getOrDefault(rated.day(), 0),
+                    cards.newAcesByDay().getOrDefault(rated.day(), 0)))
             .toList();
     }
 

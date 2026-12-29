@@ -10,6 +10,7 @@ import {
 } from '../application/reviews';
 import { untilNextStudyDay } from '../../../shared/product/studyRules';
 import { deckKeys, libraryKeys, pendingLoginKey, reviewKeys } from '../../../shared/cache/queryKeys';
+import { lastWriteTime } from '../../../shared/http/lastWrite';
 import { InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 
 const ReviewContext = createContext<ReviewGateway | null>(null);
@@ -43,6 +44,8 @@ function summaryReadWithPausedTopic(client: QueryClient, username: string) {
 // Every change the learner makes in this tab invalidates Today, so only a change from another tab or device, or a
 // card coming due, can wait this long.
 const RECENT_TODAY_MS = 30_000;
+/** Long enough for the tap that follows a preload. */
+const JUST_PRELOADED_MS = 5_000;
 
 /** Today's summary stays cached per learner. A return visit shows it at once and refreshes it. */
 export function useTodayQueue(selection?: ReviewSelection, enabled = true, pausedTopic?: string) {
@@ -91,15 +94,41 @@ function useTodayRead(
   });
 }
 
+function acesRead(gateway: ReviewGateway, username: string) {
+  return {
+    queryKey: reviewKeys.aces(username),
+    queryFn: ({ signal }: { signal: AbortSignal }) => gateway.aces(username, signal),
+    retry: false,
+    networkMode: 'always',
+  } as const;
+}
+
+/** Starts loading Wins as a finger or the pointer reaches a link to it, so less is left to wait for after the tap. */
+export function usePreloadAces() {
+  const { username } = useOutletContext<{ username: string }>();
+  const gateway = useReviewGateway();
+  const client = useQueryClient();
+  return () => {
+    void import('./AcesPage').catch(() => {
+      // The route error boundary handles a failed download if the page opens.
+    });
+    void client.query({ ...acesRead(gateway, username), staleTime: RECENT_TODAY_MS }).catch(() => {
+      // Wins reads again when it opens, and shows the problem there.
+    });
+  };
+}
+
+/** A rating can still be saving during a preload, so counts from before the last write don't stand. */
+function isJustPreloaded(loadedAt: number) {
+  return Date.now() - loadedAt < JUST_PRELOADED_MS && loadedAt >= lastWriteTime();
+}
+
 export function useAces() {
   const { username } = useOutletContext<{ username: string }>();
   const gateway = useReviewGateway();
   return useQuery({
-    queryKey: reviewKeys.aces(username),
-    queryFn: ({ signal }) => gateway.aces(username, signal),
-    retry: false,
-    networkMode: 'always',
-    refetchOnMount: 'always',
+    ...acesRead(gateway, username),
+    refetchOnMount: ({ state }) => (isJustPreloaded(state.dataUpdatedAt) ? false : 'always'),
     refetchInterval: untilNextStudyDay,
   });
 }

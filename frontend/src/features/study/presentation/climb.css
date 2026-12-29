@@ -1,0 +1,473 @@
+@reference "../../../index.css";
+
+.climb {
+  --focus-ring-color: var(--climb-words);
+
+  container-type: inline-size;
+  margin-top: 0.75rem;
+  scroll-margin-top: 3.5rem;
+  color: var(--climb-words);
+  outline: none;
+}
+
+.climb-body {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(
+      95% 18.75rem at 62% 14.5rem,
+      var(--climb-glow-center),
+      var(--climb-glow-middle) 38%,
+      var(--climb-glow-edge)
+    ),
+    linear-gradient(var(--climb-sky-top), var(--climb-sky-low));
+}
+
+.climb-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 1rem 1rem 0;
+
+  > h3 {
+    @apply text-body font-bold;
+  }
+
+  > span {
+    color: var(--climb-name-words);
+    @apply text-caption font-medium;
+  }
+}
+
+/* The same height for today and for any date, so the row stays under the finger that taps it. */
+.climb-read {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  column-gap: 0.75rem;
+  min-height: 8.75rem;
+  padding: 0.25rem 1rem 0;
+  pointer-events: none;
+}
+
+.climb-when,
+.climb-row-name {
+  color: var(--climb-name-words);
+  @apply text-label font-semibold;
+}
+
+.climb-when {
+  grid-column: 1 / -1;
+}
+
+.climb-gain {
+  grid-column: 1;
+  min-width: 0;
+
+  > span {
+    display: block;
+  }
+
+  > span:first-child {
+    white-space: nowrap;
+    @apply text-section font-bold;
+
+    > b {
+      font-size: 3.25rem;
+      font-weight: 800;
+      letter-spacing: -0.045em;
+      line-height: 1.06;
+    }
+  }
+
+  &[data-latest] b {
+    color: var(--climb-gold-words);
+  }
+
+  &[data-long] > span:first-child > b {
+    font-size: 2.5rem;
+    line-height: 3.25rem;
+  }
+}
+
+.climb-gain > .climb-gain-more {
+  color: var(--climb-quiet-words);
+  @apply text-label font-semibold;
+
+  > span {
+    display: block;
+  }
+}
+
+/* A long name takes two lines alone, and one line above the days away. */
+.climb-gain > .climb-gain-more > .climb-exam {
+  display: flex;
+  align-items: last baseline;
+  gap: 0.25rem;
+
+  > span:first-child {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+  }
+
+  > span + span {
+    flex: none;
+  }
+
+  &[data-alone] > span:first-child {
+    -webkit-line-clamp: 2;
+  }
+}
+
+.climb-change {
+  grid-column: 2;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  color: var(--climb-quiet-words);
+  text-align: center;
+
+  /* The light behind the arrow reaches above it. */
+  &[data-way] {
+    margin-top: -1.75rem;
+    padding-top: 1.75rem;
+    background: radial-gradient(3.25rem at 50% 3.25rem, var(--climb-arrow-glow), transparent);
+  }
+
+  > b {
+    margin-top: 0.25rem;
+    color: var(--climb-words);
+    white-space: nowrap;
+    @apply text-section font-extrabold;
+  }
+
+  &[data-way='up'] > b {
+    color: var(--climb-up);
+  }
+
+  > span {
+    max-width: 6.75rem;
+    text-wrap: balance;
+    @apply text-caption font-semibold;
+  }
+}
+
+.climb-arrow {
+  width: 3rem;
+  height: 3rem;
+  overflow: visible;
+}
+
+.climb-first-words {
+  grid-column: 1 / -1;
+  max-width: 72%;
+
+  > b {
+    display: block;
+    color: var(--climb-gold-words);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+    @apply text-title;
+  }
+
+  > span {
+    display: block;
+    margin-top: 0.25rem;
+    text-wrap: balance;
+    @apply text-body font-semibold;
+  }
+}
+
+.climb-row-name {
+  padding: 0.5rem 1rem 0;
+}
+
+.climb-back {
+  color: var(--climb-words);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  @apply pressable rounded-control text-label font-bold;
+
+  &::before {
+    position: absolute;
+    inset: -12px;
+    content: '';
+  }
+
+  &:focus-visible {
+    @apply focus-ring;
+  }
+}
+
+.climb-plot {
+  position: relative;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+
+  &:focus-visible {
+    @apply focus-ring-inset;
+  }
+
+  > svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+}
+
+.climb-halo-center {
+  stop-color: var(--climb-halo);
+}
+
+.climb-halo-edge {
+  stop-color: var(--climb-halo-end);
+}
+
+.climb-ground {
+  fill: var(--climb-ground);
+}
+
+.climb-floor {
+  stroke: var(--climb-floor);
+  stroke-width: 1.5;
+}
+
+.climb-dot {
+  fill: var(--climb-dot);
+}
+
+.climb-edge {
+  fill: none;
+  stroke: var(--climb-edge);
+  stroke-width: 1.2;
+}
+
+.climb-picture {
+  color: var(--climb-heart);
+  fill: currentColor;
+  stroke: none;
+}
+
+.climb-light {
+  fill: var(--climb-gold-light);
+}
+
+.climb-stand {
+  &[data-look='gold'] {
+    .climb-edge {
+      stroke: var(--climb-gold-edge);
+    }
+
+    .climb-picture {
+      color: var(--climb-gold-heart);
+    }
+  }
+
+  &[data-look='shown'] {
+    .climb-edge {
+      stroke: var(--climb-words);
+    }
+
+    .climb-picture {
+      color: var(--climb-shown-heart);
+    }
+  }
+
+  &[data-away] {
+    .climb-paper {
+      opacity: 0.38;
+    }
+
+    .climb-edge {
+      stroke-dasharray: 4 4;
+    }
+  }
+}
+
+.climb-outline {
+  stroke: var(--climb-outline-edge);
+  stroke-width: 1.2;
+
+  &[data-goal] {
+    stroke: var(--climb-goal-edge);
+
+    .climb-picture {
+      color: var(--climb-goal-edge);
+    }
+  }
+}
+
+.climb-badge {
+  color: var(--climb-exam-ink);
+
+  > circle {
+    fill: var(--climb-exam);
+  }
+
+  &[data-kind='return'] {
+    color: var(--climb-return-ink);
+
+    > circle {
+      fill: var(--climb-return);
+    }
+  }
+
+  /* On the white card the colors trade places. */
+  &[data-chosen] {
+    color: var(--climb-exam);
+
+    > circle {
+      fill: var(--climb-exam-ink);
+    }
+
+    &[data-kind='return'] {
+      color: var(--climb-return);
+
+      > circle {
+        fill: var(--climb-return-ink);
+      }
+    }
+  }
+}
+
+.climb-axis,
+.climb-count {
+  fill: var(--climb-words);
+  text-anchor: middle;
+  @apply text-micro font-semibold;
+}
+
+.climb-count {
+  &[data-main],
+  &[data-goal] {
+    @apply text-caption font-extrabold;
+  }
+
+  &[data-goal] {
+    fill: var(--climb-gold-words);
+  }
+}
+
+.climb-body[data-wide] {
+  > .climb-top {
+    padding: 1.25rem 1.75rem 0;
+
+    > h3 {
+      @apply text-section;
+    }
+  }
+
+  .climb-read {
+    min-height: 9rem;
+    padding: 0.5rem 1.75rem 0;
+  }
+
+  .climb-gain > span:first-child > b {
+    font-size: 4rem;
+  }
+
+  .climb-gain[data-long] > span:first-child > b {
+    font-size: 3.25rem;
+    line-height: 4.25rem;
+  }
+
+  .climb-first-words > b {
+    font-size: 2.5rem;
+    line-height: 1.1;
+  }
+
+  .climb-row-name {
+    padding-inline: 1.75rem;
+  }
+}
+
+@container (width >= 40rem) {
+  .climb {
+    margin-top: 1.5rem;
+  }
+}
+
+@container (width < 20rem) {
+  .climb-gain {
+    > span:first-child > b {
+      font-size: 2.5rem;
+      line-height: 3rem;
+    }
+
+    &[data-long] > span:first-child {
+      @apply text-body;
+
+      > b {
+        line-height: 3rem;
+        @apply text-title-lg;
+      }
+    }
+  }
+
+  .climb-change > b {
+    @apply text-body;
+  }
+
+  .climb-first-words > b {
+    @apply text-title-sm;
+  }
+}
+
+/* With very large text, the arrow and its words go under the count. */
+@container (width < 16rem) {
+  .climb-read {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .climb-gain > span:first-child {
+    white-space: normal;
+  }
+
+  .climb-change {
+    grid-column: 1;
+    justify-items: start;
+    text-align: start;
+
+    &[data-way] {
+      margin-top: 0;
+      padding-top: 0.5rem;
+      background: none;
+    }
+  }
+
+  .climb-first-words {
+    max-width: none;
+
+    > b {
+      white-space: normal;
+    }
+  }
+
+  /* The goal stands above the row, where its name would touch it. */
+  .climb-body[data-fresh] > .climb-row-name {
+    padding-bottom: 2.25rem;
+  }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .climb-body {
+    background: var(--climb-ground);
+  }
+
+  .climb-change[data-way] {
+    background: none;
+  }
+
+  .climb-halo,
+  .climb-light {
+    display: none;
+  }
+}

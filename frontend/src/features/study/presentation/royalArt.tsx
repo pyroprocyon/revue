@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { CharacterLine, CharacterShape } from './characterArt';
 
 /** Shared drawing parts of the Queen and the King. A bold line runs around each of them, and the lines inside are fine. */
@@ -8,7 +8,8 @@ export const FINE_LINE = 3.4;
 export const RAINBOW_EXTRA_WIDTH = 9;
 export const LIGHT_EXTRA_WIDTH = 14;
 
-export type RoyalFaceProps = Readonly<{ rainbowId?: string }>;
+/** `stone` takes the place of the heart on the crown. */
+export type RoyalFaceProps = Readonly<{ rainbowId?: string; stone?: ReactNode }>;
 export type SilhouetteProps = Readonly<{ wider?: number; color?: string }>;
 
 const JEWEL =

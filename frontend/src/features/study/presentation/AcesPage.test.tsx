@@ -12,6 +12,7 @@ const beforeFirstAce: Aces = {
   daysStudied: 9,
   firstAceExpected: true,
   milestones: [],
+  cardsMissed: 0,
   jokersCaught: 0,
   bestJoker: null,
   longestMemory: null,
@@ -28,6 +29,7 @@ const manyAces: Aces = {
     { aces: 500, reachedOn: '2026-11-02' },
     { aces: 1000, reachedOn: '2026-12-23' },
   ],
+  cardsMissed: 231,
   jokersCaught: 214,
   bestJoker: {
     question: 'What does a foreign key do?',
@@ -76,24 +78,17 @@ describe('Your wins', () => {
       '1,000 Aces, Today',
       'The Queen of Hearts, 1,204 of 4,000 Aces',
     ]);
-    expect(screen.queryByText(/A card becomes an Ace/)).toBeNull();
   });
 
-  it('says how many Aces can rest, once 10 Aces ended the explanation and while any can', async () => {
-    const hint = () => screen.queryByText(/can rest for a month or more/)?.textContent;
-    const { unmount } = openPage(manyAces);
-    await screen.findByRole('region', { name: 'Milestones' });
-    expect(hint()).toBe('433 Aces can rest for a month or more');
-    unmount();
-
-    for (const [aces, words] of [
-      [{ count: 10, resting: 1 }, '1 Ace can rest for a month or more'],
-      [{ count: 10, resting: 0 }, undefined],
-      [{ count: 9, resting: 9 }, undefined],
+  it('says what an Ace is good for, and how many rest while any does', async () => {
+    for (const [change, words] of [
+      [{}, 'An Ace can rest for a month or more. 433 are resting now.'],
+      [{ resting: 1 }, 'An Ace can rest for a month or more. 1 is resting now.'],
+      [{ resting: 0 }, 'An Ace can rest for a month or more. '],
     ] as const) {
-      const page = openPage({ ...manyAces, milestones: manyAces.milestones.slice(0, 1), ...aces });
+      const page = openPage({ ...manyAces, ...change });
       await screen.findByRole('region', { name: 'Milestones' });
-      expect(hint(), JSON.stringify(aces)).toBe(words);
+      expect(screen.getByText(/can rest for a month or more/).textContent).toBe(words);
       page.unmount();
     }
   });
@@ -125,30 +120,62 @@ describe('Your wins', () => {
   it.each([
     { newest: 'the Queen', numbers: [2500, 4000], plank: 'The Queen of Hearts', count: 4_004 },
     { newest: 'the King', numbers: [2500, 4000, 5000], plank: 'The King of Aces', count: 5_004 },
-    { newest: 'a milestone after him', numbers: [4000, 5000, 7500], plank: '7,504 and counting', count: 7_504 },
+    { newest: 'the Moon Queen', numbers: [4000, 5000, 7500], plank: 'The Moon Queen', count: 7_504 },
+    { newest: 'the Sun King', numbers: [4000, 5000, 7500, 10_000], plank: 'The Sun King', count: 10_004 },
+    {
+      newest: 'a milestone after him',
+      numbers: [4000, 5000, 7500, 10_000, 12_500],
+      plank: '12,504 and counting',
+      count: 12_504,
+    },
   ])('opens on the newest card when it is $newest', async ({ numbers, plank, count }) => {
     const milestones = numbers.map((aces) => ({ aces, reachedOn: '2026-12-22' }));
     const shelf = await openAces({ ...manyAces, count, milestones });
     expect(shelf.getByText(plank)).toBeDefined();
   });
 
-  it('gives the Queen and the King the places of the 4,000 and 5,000 Ace cards, after the numbers', async () => {
-    const milestones = [2500, 4000, 5000, 7500].map((aces) => ({ aces, reachedOn: '2026-12-22' }));
-    const shelf = await openAces({ ...manyAces, count: 7504, milestones });
+  it('gives each Queen and King the place of their own milestone, after the numbers', async () => {
+    const milestones = [2500, 4000, 5000, 7500, 10_000, 12_500].map((aces) => ({ aces, reachedOn: '2026-12-22' }));
+    const shelf = await openAces({ ...manyAces, count: 12_504, milestones });
     expect(shelf.getAllByRole('listitem').map((card) => card.textContent)).toEqual([
       '2,500 Aces, Dec 22',
-      '7,500 Aces, Dec 22',
+      '12,500 Aces, Dec 22',
       'The Queen of Hearts, 4,000 Aces, Dec 22',
       'The King of Aces, 5,000 Aces, Dec 22',
+      'The Moon Queen, 7,500 Aces, Dec 22',
+      'The Sun King, 10,000 Aces, Dec 22',
     ]);
   });
 
-  it('lets the King wait behind the Queen once she comes', async () => {
-    const milestones = [2500, 4000].map((aces) => ({ aces, reachedOn: '2026-12-22' }));
-    const shelf = await openAces({ ...manyAces, count: 4004, milestones });
+  it.each([
+    { after: 'the Queen', numbers: [2500, 4000], count: 4_999, name: 'The King of Aces', of: '5,000' },
+    { after: 'the King', numbers: [2500, 4000, 5000], count: 7_499, name: 'The Moon Queen', of: '7,500' },
+    { after: 'the Moon Queen', numbers: [4000, 5000, 7500], count: 9_999, name: 'The Sun King', of: '10,000' },
+  ])('lets only the next one wait in the dark after $after', async ({ numbers, count, name, of }) => {
+    const milestones = numbers.map((aces) => ({ aces, reachedOn: '2026-12-22' }));
+    const shelf = await openAces({ ...manyAces, count, milestones });
     fireEvent.keyDown(shelf.getByRole('button', { name: 'Earlier milestone' }), { key: 'End' });
-    expect(front(shelf)).toBe('The King of Aces, 4,004 of 5,000 Aces');
-    expect(shelf.getByText('The King of Aces')).toBeDefined();
+    expect(front(shelf)).toBe(`${name}, ${count.toLocaleString('en-US')} of ${of} Aces`);
+    expect(shelf.getByText(name)).toBeDefined();
+    expect(document.querySelectorAll('.royal-card:not([data-has-come])')).toHaveLength(1);
+  });
+
+  it('dresses the second Queen and King as the moon and the sun, and leaves the first ones as they were', async () => {
+    const milestones = [4000, 5000, 7500, 10_000].map((aces) => ({ aces, reachedOn: '2026-12-22' }));
+    await openAces({ ...manyAces, count: 10_004, milestones });
+    const royals = [...document.querySelectorAll<HTMLElement>('.royal-card')];
+    expect(royals.map(({ dataset }) => [dataset.finish, dataset.look])).toEqual([
+      ['queen', undefined],
+      ['king', undefined],
+      ['queen', 'moon'],
+      ['king', 'sun'],
+    ]);
+    for (const royal of royals.slice(2)) {
+      for (const paint of ['--look-hair', '--look-crown', '--look-band']) {
+        const [, id] = /^url\(#(.+)\)$/.exec(royal.style.getPropertyValue(paint)) ?? [];
+        expect(royal.contains(document.getElementById(id!)), `${royal.dataset.look} ${paint}`).toBe(true);
+      }
+    }
   });
 
   it('leaves the Queen out until 10 Aces', async () => {
@@ -181,7 +208,8 @@ describe('Your wins', () => {
   it('shows the best Joker and the longest memory', async () => {
     await openAces(manyAces);
     const records = within(screen.getByRole('region', { name: 'Your records' }));
-    expect(records.getByRole('heading', { name: 'One of 214 Jokers caught' })).toBeDefined();
+    expect(records.getByRole('heading', { name: 'How you bounce back' })).toBeDefined();
+    expect(records.getByText(/won back/).textContent).toBe('214 of 231 missed cards won back');
     expect(records.getByText('What does a foreign key do?')).toBeDefined();
     expect(records.getByText('Jinx got you 3 times. On Dec 9, after 41 days, he couldn’t.')).toBeDefined();
     expect(records.getByRole('heading', { name: 'Remi kept this one longest' })).toBeDefined();
@@ -197,8 +225,8 @@ describe('Your wins', () => {
     [12, '2025-12-22', 1000, 'Jinx got you 12 times. On Dec 22, 2025, after 1,000 days, he couldn’t.'],
   ])('tells the story of a Joker missed %i times', async (timesMissed, caughtOn, daysBetweenReviews, story) => {
     const bestJoker = { question: 'What is a use case?', timesMissed, caughtOn, daysBetweenReviews };
-    await openAces({ ...manyAces, jokersCaught: 1, bestJoker });
-    expect(screen.getByRole('heading', { name: 'Your first Joker caught' })).toBeDefined();
+    await openAces({ ...manyAces, cardsMissed: 1, jokersCaught: 1, bestJoker });
+    expect(screen.getByText(/won back/).textContent).toBe('1 of 1 missed card won back');
     expect(screen.getByText(story)).toBeDefined();
   });
 
@@ -212,15 +240,21 @@ describe('Your wins', () => {
     const facts = screen.getAllByText(/ (started|studied)$/).map((fact) => fact.textContent);
     expect(facts).toEqual(['64 cards started', '9 days studied']);
     expect(screen.queryByRole('link', { name: 'Go to Today' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: /Joker/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'How you bounce back' })).toBeNull();
   });
 
   it('shows the caught Joker before the first Ace', async () => {
-    const { container } = openPage({ ...beforeFirstAce, jokersCaught: 6, bestJoker: manyAces.bestJoker });
+    const { container } = openPage({
+      ...beforeFirstAce,
+      cardsMissed: 8,
+      jokersCaught: 6,
+      bestJoker: manyAces.bestJoker,
+    });
     const [joker, firstAce] = await screen.findAllByRole('heading', { level: 3 });
-    expect(joker?.textContent).toBe('One of 6 Jokers caught');
+    expect(joker?.textContent).toBe('How you bounce back');
     expect(firstAce?.textContent).toBe('Your first Ace is still face down');
-    expect(container.querySelectorAll('.ace-character')).toHaveLength(1);
+    expect(container.querySelectorAll('.ace-character'), 'in his panel, never on the shelf').toHaveLength(1);
+    expect(container.querySelector('.ace-shelf .ace-character')).toBeNull();
     expect(screen.getByText('What does a foreign key do?')).toBeDefined();
   });
 
@@ -239,28 +273,32 @@ describe('Your wins', () => {
     expect(screen.getByRole('link', { name: 'Go to Today' })).toBeDefined();
   });
 
-  it('turns the first Ace face up and names it before the Joker', async () => {
-    await openAces({
-      ...beforeFirstAce,
-      count: 1,
-      milestones: [{ aces: 1, reachedOn: '2026-12-23' }],
-      jokersCaught: 1,
-      bestJoker: manyAces.bestJoker,
-    });
-    const headings = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
-    expect(headings).toEqual(['Your first Ace is face up', 'Your first Joker caught']);
-  });
-
-  it('says the number of a lone first Ace only on its card', async () => {
-    const shelf = await openAces({
-      ...beforeFirstAce,
-      count: 1,
-      milestones: [{ aces: 1, reachedOn: '2026-12-23' }],
-    });
+  it('celebrates a lone first Ace for two weeks, and says its number only on its card', async () => {
+    const firstAce = { ...beforeFirstAce, count: 1, milestones: [{ aces: 1, reachedOn: '2026-12-10' }] };
+    const page = openPage(firstAce);
+    const shelf = within(await screen.findByRole('region', { name: 'Milestones' }));
+    expect(screen.getByText('Your first Ace!')).toBeDefined();
+    expect(screen.getByText('It can rest for a month or more.')).toBeDefined();
     expect(shelf.queryByText('1 and counting')).toBeNull();
     expect(shelf.queryByRole('button')).toBeNull();
     expect(screen.getByText('64 cards started')).toBeDefined();
-    expect(screen.getByText(/^A card becomes an Ace/)).toBeDefined();
+    page.unmount();
+
+    for (const later of [
+      { ...firstAce, today: '2026-12-24' },
+      { ...firstAce, count: 2 },
+    ]) {
+      const laterPage = openPage(later);
+      await screen.findByRole('region', { name: 'Milestones' });
+      expect(screen.queryByText('Your first Ace!')).toBeNull();
+      laterPage.unmount();
+    }
+  });
+
+  it('leaves out the count of won back cards when an older server doesn’t send it', async () => {
+    await openAces({ ...manyAces, cardsMissed: undefined });
+    expect(screen.getByRole('heading', { name: 'Your best comeback' })).toBeDefined();
+    expect(screen.queryByText(/won back/)).toBeNull();
   });
 
   it('loads again after a failed read', async () => {
@@ -309,6 +347,21 @@ describe('Your wins', () => {
     const { router } = renderApp('/wins');
     await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'));
     expect(router.state.location.search).toBe('?returnTo=%2Fwins');
+  });
+
+  it.each([
+    { secondsAgo: 2, savedAgo: 60, reads: 0, what: 'uses the counts that a link to Wins just loaded' },
+    { secondsAgo: 20, savedAgo: 60, reads: 1, what: 'reads the counts again when they are older than that' },
+    { secondsAgo: 2, savedAgo: 1, reads: 1, what: 'reads the counts again when a rating was saved after them' },
+  ])('$what', async ({ secondsAgo, savedAgo, reads }) => {
+    localStorage.setItem('revue.last-write', String(Date.now() - savedAgo * 1000));
+    const fetcher = serve(() => jsonResponse(200, { ...manyAces, count: 1205 }));
+    const { queryClient, router } = renderApp('/account');
+    await screen.findByRole('heading', { level: 1, name: 'Account' });
+    queryClient.setQueryData(reviewKeys.aces('learner'), manyAces, { updatedAt: Date.now() - secondsAgo * 1000 });
+    await act(() => router.navigate('/wins'));
+    expect(await screen.findByText(reads ? '1,205 and counting' : '1,204 and counting')).toBeDefined();
+    expect(fetcher.mock.calls.filter(([path]) => path === '/api/v1/me/aces')).toHaveLength(reads);
   });
 
   it('keeps showing the Aces when a refresh fails', async () => {

@@ -106,6 +106,11 @@ public class JdbcAceStore implements AceStore {
                 c.retired_at is null and c.content_version = r.version as is_current
             from remembered_cards r join cards c on c.id = r.card_id left join decks d on d.id = c.deck_id
             where c.deletion_id is null and d.deletion_id is null
+        ), missed_cards as (
+            select count(*) as cards_missed
+            from (select distinct card_id from review_logs where user_id = ? and rating = 'AGAIN') missed
+                join cards c on c.id = missed.card_id left join decks d on d.id = c.deck_id
+            where c.deletion_id is null and d.deletion_id is null
         ), still_known as (
             select card_id, misses, day, gap from present_cards where is_current and gap is not null
         ), longest as (
@@ -114,9 +119,10 @@ public class JdbcAceStore implements AceStore {
             select card_id, misses, day, gap from still_known where misses > 0
             order by card_id = (select card_id from longest), misses * gap desc, day desc, card_id limit 1
         )
-        select turned.jokers_caught, joker.misses, joker.day, joker.gap, joker_card.question as joker_question,
+        select cards_missed, turned.jokers_caught, joker.misses, joker.day, joker.gap, joker_card.question as joker_question,
             longest.gap as longest_gap, longest_card.question as longest_question
-        from (select count(distinct card_id) filter (where caught) as jokers_caught from present_cards) turned
+        from missed_cards
+            cross join (select count(distinct card_id) filter (where caught) as jokers_caught from present_cards) turned
             left join joker on true left join cards joker_card on joker_card.id = joker.card_id
             left join longest on longest.card_id is distinct from joker.card_id
             left join cards longest_card on longest_card.id = longest.card_id
@@ -154,14 +160,14 @@ public class JdbcAceStore implements AceStore {
     }
 
     private static CardHistory toCardHistory(ResultSet rows) throws SQLException {
-        int started = 0;
+        var newCardsByDay = new TreeMap<LocalDate, Integer>();
         var newAcesByDay = new TreeMap<LocalDate, Integer>();
         while (rows.next()) {
             var day = rows.getObject("day", LocalDate.class);
-            started += rows.getInt("started");
+            newCardsByDay.put(day, rows.getInt("started"));
             newAcesByDay.put(day, rows.getInt("aces"));
         }
-        return new CardHistory(started, newAcesByDay);
+        return new CardHistory(newCardsByDay, newAcesByDay);
     }
 
     @Override
@@ -190,8 +196,8 @@ public class JdbcAceStore implements AceStore {
             var longest = longestQuestion == null
                 ? null
                 : new LongestMemory(longestQuestion, row.getInt("longest_gap"));
-            return new Memories(row.getInt("jokers_caught"), joker, longest);
-        }, learner, withLongest);
+            return new Memories(row.getInt("cards_missed"), row.getInt("jokers_caught"), joker, longest);
+        }, learner, learner, withLongest);
     }
 
     @Override

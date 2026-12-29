@@ -17,6 +17,15 @@ const WHEEL_STEP_PX = 50;
 const WHEEL_REST_MS = 180;
 const WHEEL_PAUSE_MS = 250;
 const CORNER_TEXT_ROOM_PX = 9;
+/**
+ * Safari redraws a whole card when its z-index or visibility changes, or when its opacity reaches or leaves 0 or 1. That
+ * froze a drag past the Queens and Kings for up to 0.1 s on an iPhone. So depth stacks the cards while they move, and
+ * their opacity stays just inside its ends. At rest the z-index follows, for browsers that ignore depth. The gap is more
+ * than a leaning card reaches.
+ */
+const DEPTH_BETWEEN_CARDS_PX = 200;
+const LEAST_OPACITY = 0.001;
+const MOST_OPACITY = 0.999;
 
 type Hand = { show: (index: number) => void; stop: () => void };
 type Drag = { x: number; position: number; trail: { x: number; time: number }[] };
@@ -36,7 +45,12 @@ function addShelfLight(surface: HTMLElement) {
 function startHand(shelf: HTMLElement, first: number, showInFront: (index: number) => void): Hand {
   const hand = shelf.querySelector<HTMLElement>('.ace-hand')!;
   const plank = shelf.querySelector<HTMLElement>('.ace-plank')!;
-  const cards = [...hand.querySelectorAll<HTMLElement>('.ace-card')].map((card) => {
+  const sky = shelf.querySelector<HTMLElement>('.shelf-sky')!;
+  const cardElements = [...hand.querySelectorAll<HTMLElement>('.ace-card')];
+  // Before the first style is read, because each of these changes makes the browser style the cards again.
+  const shelfLights = [hand, plank].map(addShelfLight);
+  cardElements.forEach((card, index) => card.toggleAttribute('data-behind', index !== first));
+  const cards = cardElements.map((card) => {
     const part = (name: string) => card.querySelector<HTMLElement>(`.ace-card-${name}`)!;
     return {
       card,
@@ -49,8 +63,9 @@ function startHand(shelf: HTMLElement, first: number, showInFront: (index: numbe
       foil: foilOf(card),
     };
   });
-  const shelfLights = [hand, plank].map(addShelfLight);
   const last = cards.length - 1;
+  /** The others stay fully transparent, which browsers don't draw, so Wins opens sooner. */
+  const shownOnce = new Set<HTMLElement>();
   const light = followingLight();
   let pointer: { id: number; x: number; y: number } | undefined;
   let shape: HandShape = handShape({ width: 0, height: 0 }, cards.length);
@@ -67,19 +82,23 @@ function startHand(shelf: HTMLElement, first: number, showInFront: (index: numbe
   let wheelRestsUntil = 0;
   let wheelTurnedAt = 0;
 
-  const place = () => {
+  const place = (keepsMoving = false) => {
     const { across, down } = light.spot();
+    const inFront = Math.round(position);
+    const isAtRest = !keepsMoving && !drag && position === target;
     cards.forEach(({ card, front, left, right, light: band, shade, foil }, index) => {
       const at = placeCard(shape, index, position);
-      const isBehind = Math.round(position) !== index;
       const cornerText = cornersFit ? at.cornerText : 0;
       const nearness = foil ? Math.max(0, 1 - 2 * Math.abs(at.offset)) : 0;
       const lean = leanToward({ across: across * nearness, down: down * nearness });
-      card.style.transform = `translate(calc(-50% + ${at.x.toFixed(2)}px), ${(-at.lift).toFixed(2)}px) rotate(${at.turn.toFixed(3)}deg) scale(${at.scale.toFixed(4)})${lean}`;
-      card.style.opacity = at.opacity.toFixed(3);
-      card.style.visibility = at.opacity === 0 ? 'hidden' : '';
-      card.style.zIndex = String(last - Math.abs(Math.round(position) - index));
-      card.toggleAttribute('data-behind', isBehind);
+      const layer = index <= inFront ? last + index : last - index;
+      card.style.transform = `translate3d(calc(-50% + ${at.x.toFixed(2)}px), ${(-at.lift).toFixed(2)}px, ${layer * DEPTH_BETWEEN_CARDS_PX}px) rotate(${at.turn.toFixed(3)}deg) scale(${at.scale.toFixed(4)})${lean}`;
+      if (at.opacity > 0) shownOnce.add(card);
+      const leastOpacity = shownOnce.has(card) ? LEAST_OPACITY : 0;
+      card.style.opacity = Math.min(MOST_OPACITY, Math.max(leastOpacity, at.opacity)).toFixed(3);
+      card.style.pointerEvents = at.opacity === 0 ? 'none' : '';
+      card.toggleAttribute('data-behind', index !== inFront);
+      if (isAtRest) card.style.zIndex = String(layer);
       front.style.opacity = at.frontText.toFixed(3);
       left.style.opacity = String(at.offset < 0 ? cornerText : 0);
       right.style.opacity = String(at.offset > 0 ? cornerText : 0);
@@ -88,8 +107,10 @@ function startHand(shelf: HTMLElement, first: number, showInFront: (index: numbe
       shade.style.opacity = at.shade.toFixed(3);
     });
     const shelfLight = placeShelfLight(shape, position, drag ? 0 : velocity);
+    const castLight = cards[inFront]?.castLight ?? '';
+    sky.style.color = castLight;
     for (const { light: glow } of shelfLights) {
-      glow.style.color = cards[Math.round(position)]?.castLight ?? '';
+      glow.style.color = castLight;
       glow.style.transform = `translateX(${shelfLight.x.toFixed(2)}px)`;
       glow.style.opacity = shelfLight.strength.toFixed(3);
     }
@@ -98,8 +119,9 @@ function startHand(shelf: HTMLElement, first: number, showInFront: (index: numbe
     const space = { width: hand.clientWidth, height: hand.clientHeight };
     if (space.width === 0) return;
     shape = handShape(space, cards.length);
-    shelf.style.setProperty('--shelf-width', shape.shelfWidth === undefined ? '' : `${shape.shelfWidth}px`);
+    // Read before the write below, or the browser lays out the page twice.
     cornersFit = cards.every(({ left }) => left.offsetWidth + CORNER_TEXT_ROOM_PX <= shape.step);
+    shelf.style.setProperty('--shelf-width', shape.shelfWidth === undefined ? '' : `${shape.shelfWidth}px`);
     place();
   };
   const aimLight = ({ x, y }: { x: number; y: number }) => {
@@ -126,7 +148,7 @@ function startHand(shelf: HTMLElement, first: number, showInFront: (index: numbe
         isMoving = true;
       }
     }
-    place();
+    place(isMoving);
     if (isMoving) frame = requestAnimationFrame(move);
   };
   const nextFrame = () => {

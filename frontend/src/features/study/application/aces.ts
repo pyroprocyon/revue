@@ -1,3 +1,5 @@
+import type { ClimbDay, PastExam } from './climb';
+
 export type AceMilestone = Readonly<{ aces: number; reachedOn: string }>;
 
 /** A card the learner missed, then got right on a later day. */
@@ -11,13 +13,15 @@ export type Joker = Readonly<{
 /** The card with the longest gap that ended in a right answer, not missed or edited since. Null before 10 Aces. */
 export type LongestMemory = Readonly<{ question: string; days: number }>;
 
-/** Both are milestones, so the Queen and the King come on the day the learner reaches them. */
+/** All four are milestones, so each Queen and King comes on the day the learner reaches them. */
 export const ACES_FOR_THE_QUEEN = 4000;
 export const ACES_FOR_THE_KING = 5000;
+export const ACES_FOR_THE_MOON_QUEEN = 7500;
+export const ACES_FOR_THE_SUN_KING = 10_000;
 
 /**
  * `count`, `cardsStarted` and `daysStudied` include deleted cards, so they never go down. `resting` is how many of the
- * Aces won't be asked for a month or more, so it goes up and down.
+ * Aces won't be asked for a month or more, so it goes up and down. An older server doesn't send `climb` and `exams`.
  */
 export type Aces = Readonly<{
   today: string;
@@ -27,10 +31,34 @@ export type Aces = Readonly<{
   daysStudied: number;
   firstAceExpected: boolean;
   milestones: readonly AceMilestone[];
+  /** An older server doesn't send it. `jokersCaught` counts the ones among them that the learner got right on a later day. */
+  cardsMissed?: number;
   jokersCaught: number;
   bestJoker: Joker | null;
   longestMemory: LongestMemory | null;
+  climb?: readonly ClimbDay[];
+  exams?: readonly PastExam[];
 }>;
+
+/** The same steps as the server's `AceMilestones`. */
+const FIRST_MILESTONES = [1, 25, 100, 500, 1000, 2500, ACES_FOR_THE_QUEEN, ACES_FOR_THE_KING] as const;
+const LATER_MILESTONES_EVERY = 2500;
+
+/** How many Aces bring the next card to the shelf. */
+export function nextMilestone(aces: number) {
+  const later = (Math.floor(aces / LATER_MILESTONES_EVERY) + 1) * LATER_MILESTONES_EVERY;
+  return FIRST_MILESTONES.find((milestone) => milestone > aces) ?? later;
+}
+
+const FIRST_ACE_IS_NEW_FOR_DAYS = 14;
+const DAY_MS = 86_400_000;
+
+/** While the learner has one Ace, in its first two weeks. */
+export function isFirstAceNew(aces: Pick<Aces, 'count' | 'milestones' | 'today'>) {
+  const firstAceOn = reachedOn(aces, 1);
+  if (aces.count !== 1 || firstAceOn === null) return false;
+  return (Date.parse(aces.today) - Date.parse(firstAceOn)) / DAY_MS < FIRST_ACE_IS_NEW_FOR_DAYS;
+}
 
 /** The day the learner reached this milestone, or null before it. */
 export function reachedOn({ milestones }: Pick<Aces, 'milestones'>, aces: number) {

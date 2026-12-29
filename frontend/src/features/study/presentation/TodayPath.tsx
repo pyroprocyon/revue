@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { CalendarDays, Check, ChevronRight, Flag, Plus } from 'lucide-react';
+import { Link } from 'react-router';
+import { YOUR_CLIMB_PATH } from '../../../shared/navigation/paths';
 import { cardNoun, countText } from '../../../shared/ui/cardCount';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 import type { Exam } from '../application/exams';
@@ -37,6 +39,8 @@ export type TodayPathProps = Readonly<{
   exam?: ExamAhead;
   entry?: ExamEntry;
   examButton?: Ref<HTMLButtonElement>;
+  /** Called when a finger, the pointer or the keyboard reaches the link to Wins. */
+  preloadWins?: () => void;
 }>;
 
 export function TodayPath({
@@ -51,6 +55,7 @@ export function TodayPath({
   exam,
   entry,
   examButton,
+  preloadWins,
 }: TodayPathProps) {
   const hasStudied = days.some((day) => day.studied);
   const studiedToday = days.at(-1)?.studied ?? false;
@@ -90,18 +95,13 @@ export function TodayPath({
         <TodayGlow light={hour.light} path={path} />
         <PathDrawing width={space.width} path={path} showsDays={!largeText} addsExam={!exam} />
         {day !== null && !largeText && (
-          <p
-            className="today-path-day"
-            data-hides-hour={!path.dayLabel.besideExam || undefined}
-            style={{ left: path.dayLabel.left, top: path.dayLabel.top }}
-          >
-            <b>
-              <span className="sr-only">Study day </span>
-              <span aria-hidden="true">Day </span>
-              {countText(day)}
-            </b>
-            <span aria-hidden="true">{hour.name}</span>
-          </p>
+          <DayLabel
+            day={day}
+            skyName={hour.name}
+            hasClimb={day > 1 || studiedToday}
+            place={path.dayLabel}
+            preloadWins={preloadWins}
+          />
         )}
         {examsLoading && !entry && !largeText && <span className="today-path-exam-space" />}
         {entry && !largeText && (
@@ -151,6 +151,57 @@ export function TodayPath({
         </p>
       )}
     </>
+  );
+}
+
+/** Opens the study history on Wins once there is one. Before that it names the day's sky. */
+function DayLabel({
+  day,
+  skyName,
+  hasClimb,
+  place: { besideExam, left, top },
+  preloadWins,
+}: Readonly<{
+  day: number;
+  skyName: string;
+  hasClimb: boolean;
+  place: ReturnType<typeof pathGeometry>['dayLabel'];
+  preloadWins?: () => void;
+}>) {
+  const label = {
+    'data-hides-words': !besideExam || undefined,
+    style: { left, top },
+  };
+  if (!hasClimb) {
+    return (
+      <p {...label} className="today-path-day">
+        <b>
+          <span className="sr-only">Study day </span>
+          <span aria-hidden="true">Day </span>
+          {countText(day)}
+        </b>
+        <span aria-hidden="true">{skyName}</span>
+      </p>
+    );
+  }
+  return (
+    <Link
+      {...label}
+      to={YOUR_CLIMB_PATH}
+      className="today-path-day pressable"
+      onPointerEnter={preloadWins}
+      onFocus={preloadWins}
+    >
+      <b>
+        <span className="sr-only">Study day {countText(day)}, See your climb</span>
+        <span aria-hidden="true">Day {countText(day)}</span>
+        {!besideExam && <ChevronRight aria-hidden="true" className="today-path-day-arrow size-5" />}
+      </b>
+      <span aria-hidden="true">
+        See your climb
+        <ChevronRight className="size-4" />
+      </span>
+    </Link>
   );
 }
 

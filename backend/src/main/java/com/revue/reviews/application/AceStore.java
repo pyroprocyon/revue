@@ -12,13 +12,22 @@ import org.jspecify.annotations.Nullable;
 /** Reads a learner's Aces from their review history. */
 public interface AceStore {
     /** Every card the learner ever started, erased ones too. */
-    record CardHistory(int started, SortedMap<LocalDate, Integer> newAcesByDay) {
+    record CardHistory(SortedMap<LocalDate, Integer> newCardsByDay, SortedMap<LocalDate, Integer> newAcesByDay) {
         public CardHistory {
+            newCardsByDay = Collections.unmodifiableSortedMap(new TreeMap<>(newCardsByDay));
             newAcesByDay = Collections.unmodifiableSortedMap(new TreeMap<>(newAcesByDay));
         }
 
+        public int started() {
+            return total(newCardsByDay);
+        }
+
         public int aces() {
-            return newAcesByDay.values().stream().mapToInt(Integer::intValue).sum();
+            return total(newAcesByDay);
+        }
+
+        private static int total(SortedMap<LocalDate, Integer> countsByDay) {
+            return countsByDay.values().stream().mapToInt(Integer::intValue).sum();
         }
     }
 
@@ -45,11 +54,12 @@ public interface AceStore {
     }
 
     /**
-     * What the learner remembered, leaving out cards in Recently deleted. {@code best} is null before the first Joker,
-     * and when no Joker can be shown. The two never hold the same card: {@code best} gives way to another Joker, and
-     * {@code longest} is null when there is no other, and when it wasn't asked for.
+     * What the learner missed and remembered, leaving out cards in Recently deleted. {@code jokersCaught} counts the
+     * cards among {@code cardsMissed} that the learner got right on a later day. {@code best} is null before the first
+     * Joker, and when no Joker can be shown. The two never hold the same card: {@code best} gives way to another
+     * Joker, and {@code longest} is null when there is no other, and when it wasn't asked for.
      */
-    record Memories(int jokersCaught, @Nullable Joker best, @Nullable LongestMemory longest) {
+    record Memories(int cardsMissed, int jokersCaught, @Nullable Joker best, @Nullable LongestMemory longest) {
     }
 
     CardHistory cardHistory(UUID learner);
