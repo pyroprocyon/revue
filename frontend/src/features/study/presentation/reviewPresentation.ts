@@ -8,8 +8,6 @@ export type TodayTopic = ReviewTopic | NewTopic;
 
 const startFullBatch = `Start with ${REVIEW_BATCH_SIZE}`;
 
-export const statusPanel = 'rounded-card pearl-card p-compact-gutter py-6 sm:p-8';
-
 export function countDueCards(topics: readonly ReviewTopic[]) {
   return topics.reduce((count, topic) => count + topic.dueCards, 0);
 }

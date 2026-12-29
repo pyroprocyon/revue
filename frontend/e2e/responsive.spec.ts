@@ -2332,7 +2332,8 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
       if (destination === 'Help') await expect(link).toHaveCount(0);
       else await expect(link).toHaveAttribute('aria-current', 'page');
       await expect(navigation).toHaveCount(1);
-      await expect(page.getByRole('link', { name: 'Browse reviewers', exact: true })).toHaveCount(0);
+      const firstDeckLinks = ['Library', 'Today'].includes(destination) ? 1 : 0;
+      await expect(page.getByRole('link', { name: 'Browse reviewers', exact: true })).toHaveCount(firstDeckLinks);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
       if (destination === 'Help' && width === 390) {

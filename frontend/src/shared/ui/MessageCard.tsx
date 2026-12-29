@@ -9,8 +9,11 @@ type MessageCardProps = {
   title: string;
   heading?: 'h1' | 'h2' | 'p';
   headingRef?: Ref<HTMLHeadingElement>;
+  topic?: string | null;
   children?: ReactNode;
+  details?: ReactNode;
   actions?: ReactNode;
+  fillsColumn?: boolean;
   className?: string;
 };
 
@@ -21,16 +24,20 @@ export function MessageCard({
   title,
   heading: Heading = 'h2',
   headingRef,
+  topic,
   children,
+  details,
   actions,
+  fillsColumn = false,
   className = '',
 }: Readonly<MessageCardProps>) {
   return (
     <Card
-      className={`mx-auto grid w-full max-w-[30rem] justify-items-center rounded-card pearl-card px-5 py-[min(1.75rem,28px)] text-center wrap-anywhere ${className}`}
+      className={`@container mx-auto w-full ${fillsColumn ? '' : 'max-w-[30rem]'} rounded-card pearl-card px-5 py-[min(1.75rem,28px)] text-center wrap-anywhere short-phone:py-4 ${className}`}
     >
       <IconTile icon={icon} tone={tone} />
       <div role={tone === 'problem' && !headingRef ? 'alert' : undefined}>
+        {topic && <p className="mb-1 text-label font-semibold text-accent">{topic}</p>}
         <Heading
           ref={headingRef}
           tabIndex={headingRef ? -1 : undefined}
@@ -38,9 +45,10 @@ export function MessageCard({
         >
           {title}
         </Heading>
-        {children && <p className="mt-1 text-body text-balance text-muted">{children}</p>}
+        {children && <p className="mx-auto mt-1 max-w-[26rem] text-body text-balance text-muted">{children}</p>}
       </div>
-      {actions && <div className="mt-5 flex max-w-full flex-wrap justify-center gap-3">{actions}</div>}
+      {details}
+      {actions && <div className="message-actions mt-5 short-phone:mt-4">{actions}</div>}
     </Card>
   );
 }

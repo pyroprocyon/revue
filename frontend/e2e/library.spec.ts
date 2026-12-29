@@ -586,7 +586,7 @@ test('saved cards can be searched and opened read-only on a phone and tablet', a
   await expect(about).toBeHidden();
   await search.fill('no matching question');
   await search.press('Enter');
-  await expect(page.getByText('No cards match your search.')).toBeVisible();
+  await expect(page.getByText('No cards match “no matching question”.')).toBeVisible();
   await page.getByRole('button', { name: 'Clear card search', exact: true }).click();
   await expect(search).toBeFocused();
   await expect(row).toBeVisible();
@@ -1164,13 +1164,12 @@ test('Library read failures retain an explicit retry instead of showing an empty
   await expect(page.getByRole('link', { name: 'Create a deck', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Saved reviewers', exact: true })).toHaveCount(0);
   const createDeck = page.getByRole('link', { name: 'Create a deck', exact: true });
-  const emptyActionStyle = await createDeck.getAttribute('class');
   await page.route('**/api/v1/decks', (route) => route.fulfill({ status: 503 }));
   await page.reload();
   const retry = page.getByRole('button', { name: 'Retry decks' });
   await expect(retry).toBeVisible();
   await expect(retry).toHaveClass(/\bneutral-glass-control\b/);
-  await expect(createDeck).toHaveAttribute('class', emptyActionStyle!);
+  await expect(createDeck).toHaveClass(/\bglass-accent-control\b/);
   await expect(createDeck).toHaveAttribute('href', '/library/decks/new');
   const panel = page.getByRole('alert').locator('..');
   for (const width of [768, 1440]) {
@@ -1293,7 +1292,7 @@ test('Saved keeps Search, the stack on phones and the grid from tablets as it gr
   }
   await expectSavedHeadingHoldsOnlyActions(page);
   await search.fill('missing');
-  await expect(page.getByText('No saved reviewers match your search.')).toBeVisible();
+  await expect(page.getByText('No saved reviewers match “missing”.')).toBeVisible();
   await search.clear();
 
   await page.goto('/sets/second-test-set');

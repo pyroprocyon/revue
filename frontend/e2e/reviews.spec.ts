@@ -84,7 +84,7 @@ test('saved review survives a lost response, exact retry, reload and removal @st
 }, info) => {
   pilot.addSaveableSet();
   await signup(page, pilot.signupUrl);
-  await expect(page.getByRole('link', { name: 'Browse reviewers' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Browse reviewers' })).toHaveAttribute('href', '/published');
   await page.screenshot({ path: info.outputPath('today-empty.png'), fullPage: true });
   await page.goto('/sets/published-test-set');
   await page.getByRole('button', { name: 'Save to Library' }).click();

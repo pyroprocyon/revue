@@ -1,6 +1,6 @@
 import { randomUuid } from '../../../shared/randomUuid';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
-import { ChevronRight, ClipboardPaste, Pencil } from 'lucide-react';
+import { ChevronRight, ClipboardPaste, Layers, Pencil, Plus } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { showCardDeletionToast } from './CardDeletionNotices';
@@ -78,7 +78,8 @@ import { deckPath, pasteCardsPath, RECENTLY_DELETED_PATH } from '../../../shared
 import { useDeckSessionRecovery } from './useDeckSessionRecovery';
 import { routeState } from '../../../shared/navigation/routeState';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
-import { neutralGlassSurface, secondaryButton, accentSecondaryButton } from '../../../shared/ui/buttonStyles';
+import { secondaryButton, accentSecondaryButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
+import { MessageCard } from '../../../shared/ui/MessageCard';
 import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
 import { useTouchFieldVisibility } from '../../../shared/ui/useTouchFieldVisibility';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
@@ -226,16 +227,18 @@ export function DeckContent({
     [requestFocus],
   );
   const openForm = useRef<CardFormState>(form);
-  const { listed, editing, cards, selected, firstCard, showDeckTools } = deckView({
+  const { listed, editing, cards, selected, firstCard, showDeckTools, deckIsEmpty } = deckView({
     deck,
+    term,
+    pagination,
     unavailable,
     items,
     form,
     selectedId,
     settingsOpen,
   });
-  const showEmptyDeck =
-    wide && showDeckTools && !form && deck.cardCount === 0 && items?.length === 0 && !term && !pagination;
+  const showEmptyDeck = wide && deckIsEmpty;
+  const emptyDeck = <EmptyDeck deckId={deck.id} addButton={addButton} onAdd={startAdd} />;
   useDeckNotice(notice);
 
   useLayoutEffect(() => {
@@ -667,8 +670,7 @@ export function DeckContent({
       addButton,
       startLink,
       resuming: archiveWrite.saving,
-      onAdd: startAdd,
-      onResume: resume,
+      ...(deckIsEmpty ? {} : { onAdd: startAdd, onResume: resume }),
       settings: { id: settingsId, open: settingsOpen, onToggle: settingsOpen ? closeSettings : openSettings },
       settingsButton,
     },
@@ -702,16 +704,19 @@ export function DeckContent({
         studyPanel={tools.studyPanel}
         addForm={addForm}
         editForm={editForm}
-        emptyActions={
-          showEmptyDeck && (
-            <EmptyDeckActions deckId={deck.id} addButton={addButton} onAdd={startAdd} stacked={settingsOpen} />
-          )
-        }
+        emptyActions={showEmptyDeck && emptyDeck}
         list={{
           cards,
           dueIds: new Set(dueCardIds),
           groups: cardGroups(deck, progress, term),
-          emptyState: items?.length === 0 && <CardListEmptyState search={term} paginated={Boolean(pagination)} />,
+          emptyState: items?.length === 0 && (
+            <CardListEmptyState
+              search={term}
+              paginated={Boolean(pagination)}
+              onClearSearch={onClearSearch}
+              whenNoCards={deckIsEmpty && emptyDeck}
+            />
+          ),
           onOpen: openCard,
           tools: tools.listTools,
           results,
@@ -804,10 +809,6 @@ function useDeckTools({ wide, showDeckTools, showEmptyDeck, practice, actions, l
       bottom: heading.bottom,
       header: {
         ...heading.headerProps,
-        headerClassName:
-          showEmptyDeck && !actions.settings.open
-            ? `${heading.headerProps.headerClassName} empty-deck-heading`
-            : heading.headerProps.headerClassName,
         headingAction: showEmptyDeck && <DeckHeadingActions {...actions} onAdd={undefined} />,
       },
       studyPanel: !showEmptyDeck && <DeckStudyPanel {...actions} practice={practice} />,
@@ -912,6 +913,8 @@ function deckHeading(
 }
 
 type DeckViewInput = {
+  term: string;
+  pagination: ReactNode;
   deck: Deck;
   unavailable: boolean;
   items: DeckCard[] | undefined;
@@ -920,7 +923,7 @@ type DeckViewInput = {
   settingsOpen: boolean;
 };
 
-function deckView({ deck, unavailable, items, form, selectedId, settingsOpen }: DeckViewInput) {
+function deckView({ deck, term, pagination, unavailable, items, form, selectedId, settingsOpen }: DeckViewInput) {
   const listed = items ?? [];
   const editing = form?.kind === 'edit' ? form.card : null;
   // A refreshed page or search can omit the card being edited; keep its row until the form closes.
@@ -931,7 +934,8 @@ function deckView({ deck, unavailable, items, form, selectedId, settingsOpen }: 
   const adding = form?.kind === 'add';
   const firstCard = adding && deck.cardCount === 0;
   const showDeckTools = !unavailable && !firstCard;
-  return { listed, editing, cards, selected, firstCard, showDeckTools };
+  const deckIsEmpty = showDeckTools && !form && !term && !pagination && deck.cardCount === 0 && items?.length === 0;
+  return { listed, editing, cards, selected, firstCard, showDeckTools, deckIsEmpty };
 }
 
 type FocusElements = Record<Exclude<FocusTarget, { row: string }>, RefObject<HTMLElement | null>>;
@@ -956,46 +960,29 @@ function PasteCardsLink({ deckId }: Readonly<{ deckId: string }>) {
   );
 }
 
-function EmptyDeckActions({
+function EmptyDeck({
   deckId,
   addButton,
   onAdd,
-  stacked,
-}: Readonly<{ deckId: string; addButton: Ref<HTMLButtonElement>; onAdd: () => void; stacked: boolean }>) {
-  const id = useId();
-  const tile = `${neutralGlassSurface} pressable min-w-0 rounded-card border border-line p-[1.375rem] text-start wrap-anywhere`;
-  const label = 'mb-2 block text-body font-bold text-accent-strong';
+}: Readonly<{ deckId: string; addButton: Ref<HTMLButtonElement>; onAdd: () => void }>) {
   return (
-    <div className={`grid gap-4 ${stacked ? '' : 'grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]'}`}>
-      <button
-        ref={addButton}
-        type="button"
-        onClick={onAdd}
-        className={tile}
-        aria-labelledby={`${id}-add`}
-        aria-describedby={`${id}-write`}
-      >
-        <span id={`${id}-add`} className={label}>
-          Add card
-        </span>
-        <span id={`${id}-write`} className="text-body text-muted">
-          Write one question and answer.
-        </span>
-      </button>
-      <Link
-        to={pasteCardsPath(deckId)}
-        className={tile}
-        aria-labelledby={`${id}-paste`}
-        aria-describedby={`${id}-import`}
-      >
-        <span id={`${id}-paste`} className={label}>
-          Paste cards
-        </span>
-        <span id={`${id}-import`} className="text-body text-muted">
-          Import several cards from text.
-        </span>
-      </Link>
-    </div>
+    <MessageCard
+      icon={Layers}
+      title="This deck is empty"
+      actions={
+        <>
+          <Link to={pasteCardsPath(deckId)} className={accentSecondaryButton}>
+            Paste cards
+          </Link>
+          <button ref={addButton} type="button" onClick={onAdd} className={indigoGlassButton}>
+            <Plus aria-hidden="true" className="size-5 shrink-0" />
+            Add card
+          </button>
+        </>
+      }
+    >
+      Add your first card, or paste several at once.
+    </MessageCard>
   );
 }
 

@@ -1353,7 +1353,7 @@ test('My decks recognizes a saved rename after the deck leaves the current searc
   await expect(rename.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
   await rename.getByRole('button', { name: 'Close rename confirmation', exact: true }).click();
   await expect(search).toBeFocused();
-  await expect(page.getByText('No decks match your search.', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^No decks match “/)).toBeVisible();
 });
 
 test('My decks reconciles a lost bulk delete response when the retry is refused', async ({ page, pilot }) => {
@@ -3230,7 +3230,7 @@ test('a refreshed search preserves a draft after another tab changes the matchin
     await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
     expect((await (await refreshed).json()).items).toEqual([]);
     await expect(answer).toHaveValue('Keep my unsaved correction');
-    await expect(page.getByText('No cards match your search.')).toHaveCount(0);
+    await expect(page.getByText(/^No cards match/)).toHaveCount(0);
 
     for (const viewport of [
       { width: 375, height: 667 },
@@ -3255,7 +3255,7 @@ test('a refreshed search preserves a draft after another tab changes the matchin
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
     await expect(answer).toHaveCount(0);
-    await expect(page.getByText('No cards match your search.')).toBeVisible();
+    await expect(page.getByText('No cards match “osmosis”.')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Cards', exact: true })).toBeFocused();
 
     await otherTab.reload();
@@ -3543,7 +3543,7 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
   await expect(page.getByText('Deck deleted.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
   await expect(search).toHaveValue('Wrong handout');
-  await expect(page.getByText('No decks match your search.')).toBeVisible();
+  await expect(page.getByText('No decks match “Wrong handout”.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Create a deck', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Clear deck search' }).click();
   const remainingDeck = page.getByRole('link', { name: 'Open Another deck', exact: true });
@@ -3552,7 +3552,8 @@ test('cards can be corrected and deleted by keyboard, and deleting a deck emptie
   await page.goBack();
   await expect(remainingDeck).toBeFocused();
   await page.getByRole('link', { name: 'Today', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'No cards to review yet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your deck is empty' })).toBeVisible();
+  await expect(page.getByText('Another deck', { exact: true })).toBeVisible();
 });
 
 for (const change of ['removes the next card', 'appends a new card'] as const) {
@@ -4079,9 +4080,7 @@ test('wide empty deck settings sit beside the first-card actions', async ({ page
     pane.getByRole('button', { name: 'Delete deck', exact: true }).boundingBox(),
   ]);
   expect(addBounds!.x + addBounds!.width).toBeLessThan(paneBounds!.x);
-  expect(addBounds!.y).toBeCloseTo(paneBounds!.y, 0);
-  expect(pasteBounds!.x).toBeCloseTo(addBounds!.x, 0);
-  expect(pasteBounds!.y).toBeGreaterThan(addBounds!.y);
+  expect(pasteBounds!.x + pasteBounds!.width).toBeLessThan(paneBounds!.x);
   expect(settingsBounds!.x + settingsBounds!.width).toBeCloseTo(paneBounds!.x + paneBounds!.width, 0);
   expect(deleteBounds!.x).toBeGreaterThan(paneBounds!.x);
   expect(deleteBounds!.x + deleteBounds!.width).toBeLessThan(paneBounds!.x + paneBounds!.width);
@@ -4099,9 +4098,19 @@ test('wide empty deck settings sit beside the first-card actions', async ({ page
     settings.boundingBox(),
   ]);
   expect(closedAdd!.y).toBeCloseTo(closedPaste!.y, 0);
-  expect((closedAdd!.x + closedPaste!.x + closedPaste!.width) / 2).toBeCloseTo(main!.x + main!.width / 2, 0);
+  expect((closedPaste!.x + closedAdd!.x + closedAdd!.width) / 2).toBeCloseTo(main!.x + main!.width / 2, 0);
   expect(title!.x).toBeCloseTo(gutter!.x, 0);
-  expect(closedSettings!.x + closedSettings!.width).toBeCloseTo(closedPaste!.x + closedPaste!.width, 0);
+  expect(closedPaste!.x + closedPaste!.width).toBeLessThan(closedAdd!.x);
+  expect(closedSettings!.x + closedSettings!.width).toBeCloseTo(gutter!.x + gutter!.width, 0);
+  await page.setViewportSize({ width: 1376, height: 988 });
+  await expect
+    .poll(async () => {
+      const [circle, content] = await Promise.all(
+        [settings, page.locator('.workspace-page')].map((part) => part.boundingBox()),
+      );
+      return Math.round(content!.x + content!.width - circle!.x - circle!.width);
+    })
+    .toBe(0);
 });
 
 test('the More actions sheet shows every action on the smallest phone under a long deck title', async ({
@@ -4867,7 +4876,7 @@ test('Library decks follow the finger on phones and tablets and filter the same 
   await next.click();
   await expect(activeDeck).toHaveAccessibleName('Open Biology final');
   await search.fill('biology finals');
-  await expect(decks.getByText('No decks match your search.')).toBeVisible();
+  await expect(decks.getByText('No decks match “biology finals”.')).toBeVisible();
   await decks.getByRole('button', { name: 'Clear deck search' }).click();
   await expect(search).toBeFocused();
   await expect(carousel.getByRole('status')).toContainText('1 of 3');
@@ -5345,7 +5354,7 @@ test('search finds cards beyond the current page and keeps result pages scoped t
   await expect(cards.getByText('Question 1', { exact: true })).toHaveCount(0);
 
   await search.fill('No such answer');
-  await expect(page.getByText('No cards match your search.', { exact: true })).toBeVisible();
+  await expect(page.getByText('No cards match “No such answer”.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Clear card search', exact: true }).click();
   await expect(search).toBeFocused();
   await expect(search).toHaveValue('');
@@ -5485,9 +5494,9 @@ test('a deck with paused reviews stays in Library and its reviews come back afte
   await expect(page.getByRole('heading', { name: 'Your cards are paused' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Continue', exact: true })).toHaveCount(0);
   await page.goto('/library');
-  await expect(page.getByText('Resume one from Paused, or create a deck.')).toBeVisible();
-  await page.getByRole('button', { name: 'Review status: Active' }).click();
-  await page.getByRole('button', { name: 'Paused 1' }).click();
+  await expect(page.getByText('Your deck is paused. Resume it to review it again.')).toBeVisible();
+  await page.getByRole('button', { name: 'Show paused decks', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Library', level: 1 })).toBeFocused();
   await expect(page.getByRole('link', { name: 'Open Finished exam' })).toHaveAccessibleDescription(/paused/);
   await page.getByRole('link', { name: 'Open Finished exam' }).click();
   for (const [width, scale] of [

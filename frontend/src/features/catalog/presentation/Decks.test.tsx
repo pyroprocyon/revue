@@ -311,6 +311,11 @@ function editorRecovery() {
     .parentElement!;
 }
 
+function clickWithFocus(button: HTMLElement) {
+  button.focus();
+  fireEvent.click(button);
+}
+
 async function openNewCard() {
   const action = await screen.findByRole('button', { name: /^Add cards?$/ });
   fireEvent.click(action);
@@ -432,10 +437,33 @@ describe('personal decks', () => {
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search decks' }), { target: { value: 'physics' } });
     expect(await screen.findByText('No active decks match. 1 paused deck matches.')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Show paused decks' }));
+    clickWithFocus(screen.getByRole('button', { name: 'Show paused decks' }));
 
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Library' })));
     expect(screen.getByRole('button', { name: 'Review status: Paused' })).toBeDefined();
     expect(screen.getAllByRole('link', { name: 'Open Physics past exam' }).length).toBeGreaterThan(0);
+  });
+
+  it('clears a search without matches and returns to the decks', async () => {
+    api({ anotherDeck: true });
+    renderApp('/library');
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search decks' }), { target: { value: 'osmosis' } });
+    expect(screen.queryByRole('link', { name: 'Open Biology quiz' })).toBeNull();
+    clickWithFocus(screen.getByRole('button', { name: 'Clear search' }));
+
+    expect(screen.getAllByRole('link', { name: 'Open Biology quiz' }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('searchbox', { name: 'Search decks' })).toHaveProperty('value', '');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Library' })));
+  });
+
+  it('opens the paused decks when none is active', async () => {
+    api({ paused: true });
+    renderApp('/library');
+    expect(await screen.findByText('Your deck is paused. Resume it to review it again.')).toBeDefined();
+    clickWithFocus(screen.getByRole('button', { name: 'Show paused decks' }));
+
+    expect(screen.getAllByRole('link', { name: 'Open Biology quiz' }).length).toBeGreaterThan(0);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Library' })));
   });
 
   it('resumes a paused deck from its page and moves focus to Start', async () => {
@@ -563,14 +591,14 @@ describe('personal decks', () => {
     await screen.findByText('0 cards');
 
     expect(screen.getByLabelText('Answer')).toHaveProperty('value', 'Keep my unsaved correction');
-    expect(screen.queryByText('No cards match your search.')).toBeNull();
+    expect(screen.queryByText(/^No cards match/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
     expect(screen.getByLabelText('Answer')).toHaveProperty('value', 'Keep my unsaved correction');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(screen.queryByLabelText('Answer')).toBeNull();
-    expect(screen.getByText('No cards match your search.')).toBeDefined();
+    expect(screen.getByText('No cards match “osmosis”.')).toBeDefined();
     expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Cards' }));
     expect(writes).toEqual([]);
   });
@@ -695,7 +723,7 @@ describe('personal decks', () => {
 
       fireEvent.change(field, { target: { value: 'awewaewaewa' } });
       await act(() => vi.advanceTimersByTimeAsync(0));
-      expect(screen.getByText('No cards match your search.')).toBeDefined();
+      expect(screen.getByText('No cards match “awewaewaewa”.')).toBeDefined();
       expect(screen.queryByText('Searching cards…')).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -846,7 +874,7 @@ describe('personal decks', () => {
     try {
       fireEvent.change(field, { target: { value: 'awewaewaewa' } });
       await act(() => vi.advanceTimersByTimeAsync(0));
-      expect(screen.getByText('No cards match your search.')).toBeDefined();
+      expect(screen.getByText('No cards match “awewaewaewa”.')).toBeDefined();
       fireEvent.change(field, { target: { value: 'MIDDLE' } });
       await act(() => vi.advanceTimersByTimeAsync(0));
       expect(screen.getByRole('button', { name: /^What is the median\?/ })).toBeDefined();
@@ -964,13 +992,8 @@ describe('personal decks', () => {
     }
   });
 
-  it('offers deck creation from an empty Today and lists private decks in Library', async () => {
+  it('lists private decks in Library', async () => {
     api();
-    const { unmount } = renderApp('/today');
-    const create = await screen.findByRole('link', { name: 'Create a deck' });
-    expect(create.getAttribute('href')).toBe('/library/decks/new');
-    unmount();
-
     renderApp('/library');
     const decks = within(await screen.findByRole('region', { name: 'My decks' }));
     const carousel = await decks.findByRole('region', { name: 'Decks' });
@@ -1092,14 +1115,43 @@ describe('personal decks', () => {
     expect(router.state.location.pathname).toBe('/today');
   });
 
-  it('shows an empty deck’s page with Add cards on later visits instead of opening the form', async () => {
+  it('shows an empty deck’s page with its first actions on later visits instead of opening the form', async () => {
     api();
     renderApp(deckPage);
 
     expect(await screen.findByRole('heading', { name: 'Biology quiz', level: 1 })).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'New card' })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Add cards' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Add cards' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Paste cards' }).getAttribute('href')).toBe(`${deckPage}/paste`);
+    expect(screen.getByRole('button', { name: 'Deck settings' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'New card' })).getByRole('button', {
+        name: 'Close new card editor',
+      }),
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add card' })));
+  });
+
+  it('offers only the first cards, not Resume, while a paused deck is empty', async () => {
+    api({ paused: true });
+    renderApp(deckPage);
+    expect(await screen.findByRole('button', { name: 'Add card' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Resume reviews' })).toBeNull();
+  });
+
+  it('announces a search without matches once, not on every key', async () => {
+    api({ anotherDeck: true });
+    renderApp('/library');
+    const field = await screen.findByRole('searchbox', { name: 'Search decks' });
+    fireEvent.change(field, { target: { value: 'osm' } });
+    const status = screen.getAllByRole('status').find((element) => element.textContent === 'No matches');
+    expect(status).toBeDefined();
+    fireEvent.change(field, { target: { value: 'osmosis' } });
+    expect(screen.getByText('No decks match “osmosis”.')).toBeDefined();
+    expect(status!.isConnected).toBe(true);
+    expect(status!.textContent).toBe('No matches');
   });
 
   it('opens the first card only once after Create, not again when the learner comes back', async () => {
@@ -1116,7 +1168,7 @@ describe('personal decks', () => {
 
     expect(await screen.findByRole('heading', { name: 'Chemistry finals', level: 1 })).toBeDefined();
     expect(screen.queryByRole('dialog', { name: 'New card' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Add cards' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Add card' })).toBeDefined();
   });
 
   it('offers Help from the workspace and phone header and keeps progress below each title', async () => {
@@ -1156,7 +1208,7 @@ describe('personal decks', () => {
       }),
     );
     await act(() => router.navigate(`${router.state.location.pathname}?q=osmosis`));
-    await screen.findByText('No cards match your search.');
+    await screen.findByText('No cards match “osmosis”.');
     fireEvent.click(await screen.findByRole('button', { name: 'Clear card search' }));
 
     await waitFor(() => expect(router.state.location.search).toBe(''));

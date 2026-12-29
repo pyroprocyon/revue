@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, Plus } from 'lucide-react';
 import { useId } from 'react';
+import { Link } from 'react-router';
 import type { ReviewerGroup } from '../application/publicContent';
 import { usePublicContentQueries } from './PublicContentProvider';
 import { AccountHeaderLink, HomeLink } from '../../../shared/ui/HeaderLinks';
@@ -9,6 +10,8 @@ import { MessageScreen } from '../../../shared/ui/MessageScreen';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingPlaceholder } from '../../../shared/ui/LoadingFeedback';
 import { PageLayout } from '../../../shared/ui/PageLayout';
+import { LIBRARY_PATH, NEW_DECK_PATH, signInPath } from '../../../shared/navigation/paths';
+import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { usePageTitle } from '../../../shared/ui/usePageTitle';
 import { usePublicSession } from '../../../shared/navigation/publicSession';
 import { ReviewerTiles } from './ReviewerTiles';
@@ -31,7 +34,22 @@ export function SetsPage() {
   }
   if (reviewerGroups.data?.length === 0) {
     return (
-      <MessageScreen title="No reviewers are available right now" icon={BookOpen}>
+      <MessageScreen
+        title="No reviewers are available right now"
+        icon={BookOpen}
+        action={
+          session === 'signed-in' ? (
+            <Link to={NEW_DECK_PATH} className={indigoGlassButton}>
+              <Plus aria-hidden="true" className="size-5 shrink-0" />
+              Create a deck
+            </Link>
+          ) : (
+            <Link to={signInPath(LIBRARY_PATH)} className={indigoGlassButton}>
+              Sign in
+            </Link>
+          )
+        }
+      >
         {session === 'signed-in'
           ? 'Create a deck in Library to study your own cards.'
           : 'Sign in to create your own deck in Library.'}

@@ -1,14 +1,15 @@
-import { BookOpen } from 'lucide-react';
+import { BookOpen, Plus } from 'lucide-react';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { useLocation, useNavigationType, useOutletContext, useSearchParams } from 'react-router';
-import { PUBLISHED_PATH, setPath } from '../../../shared/navigation/paths';
+import { Link, useLocation, useNavigationType, useOutletContext, useSearchParams } from 'react-router';
+import { NEW_DECK_PATH, PUBLISHED_PATH, setPath } from '../../../shared/navigation/paths';
 import { OPENED_FROM_PUBLISHED } from '../../../shared/navigation/routeState';
 import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { MessageCard } from '../../../shared/ui/MessageCard';
 import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
 import { NavigationLink } from '../../../shared/ui/NavigationLink';
-import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
+import { SearchResultStatus, noMatchesText } from '../../../shared/ui/SearchResultStatus';
+import { accentSecondaryButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { FocusRequestContext, InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { CollectionIcon } from '../../../shared/ui/CollectionIcon';
@@ -264,8 +265,18 @@ export function PublishedPage() {
         <LoadProblemCard title="Reviewers couldn’t load" onRetry={() => void catalog.refetch()} />
       )}
       {hasCatalog && subjects.length === 0 && (
-        <MessageCard className="screen-enter" icon={BookOpen} title="No reviewers yet">
-          Create a deck in Library to study your own cards.
+        <MessageCard
+          className="screen-enter"
+          icon={BookOpen}
+          title="No reviewers yet"
+          actions={
+            <Link to={NEW_DECK_PATH} className={indigoGlassButton}>
+              <Plus aria-hidden="true" className="size-5 shrink-0" />
+              Create a deck
+            </Link>
+          }
+        >
+          You can study your own cards in the meantime.
         </MessageCard>
       )}
       {view.panes && (
@@ -273,6 +284,8 @@ export function PublishedPage() {
           subjects={matches}
           selected={paneSubject?.subject}
           searchField={subjectSearchField}
+          searchTerm={searchTerm}
+          onClearSearch={search.onClearSearch}
           onChoose={chooseSubject}
         >
           <SubjectTopics
@@ -280,6 +293,7 @@ export function PublishedPage() {
             topics={topics}
             search=""
             searchPending={false}
+            onClearSearch={search.onClearSearch}
             tilesOnly
             onOpen={rememberTopic}
             onRestoreFocus={restoreTopic}
@@ -313,12 +327,15 @@ export function PublishedPage() {
           topics={topics}
           search={topicSearch.search}
           searchPending={topicSearch.searchPending}
+          onClearSearch={search.onClearSearch}
           returnTo={returning ? catalogPosition : undefined}
           onOpen={rememberTopic}
           onRestoreFocus={restoreTopic}
         />
       )}
-      {view.noStackedMatch && <SearchResultStatus>No subjects match your search.</SearchResultStatus>}
+      {view.noStackedMatch && (
+        <SearchResultStatus onClear={search.onClearSearch}>{noMatchesText('subjects', searchTerm)}</SearchResultStatus>
+      )}
     </WorkspacePage>
   );
 }
@@ -407,6 +424,7 @@ function SubjectTopics({
   topics,
   search,
   searchPending,
+  onClearSearch,
   tilesOnly = false,
   returnTo,
   onOpen,
@@ -415,6 +433,7 @@ function SubjectTopics({
   topics: ReturnType<typeof usePublishedTopics>;
   search: string;
   searchPending: boolean;
+  onClearSearch: () => void;
   tilesOnly?: boolean;
   returnTo?: CatalogPosition;
   onOpen: (event: MouseEvent<HTMLAnchorElement>) => void;
@@ -493,9 +512,21 @@ function SubjectTopics({
       {items.length === 0 &&
         !topics.isError &&
         (search ? (
-          <SearchResultStatus>No topics match your search.</SearchResultStatus>
+          <SearchResultStatus onClear={onClearSearch}>{noMatchesText('topics', search)}</SearchResultStatus>
         ) : (
-          <MessageCard icon={BookOpen} title="No topics here yet" />
+          <MessageCard
+            icon={BookOpen}
+            title="No topics here yet"
+            actions={
+              !tilesOnly && (
+                <Link to={PUBLISHED_PATH} className={accentSecondaryButton}>
+                  See all subjects
+                </Link>
+              )
+            }
+          >
+            Try another subject.
+          </MessageCard>
         ))}
       {topics.isError && items.length === 0 && (
         <LoadProblemCard

@@ -27,7 +27,7 @@ import { RatingButtons } from './RatingButtons';
 import type { Rating } from './ratings';
 import { countDueCards, nextReviewText, reviewAction } from './reviewPresentation';
 import { ReviewHeading } from './ReviewHeading';
-import { StudyEmptyStateContent } from './StudyEmptyStateContent';
+import { MessageCard } from '../../../shared/ui/MessageCard';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
 import { StudyTopicAction, StudyTopicTitle, upNextLabel } from './StudyHandoffParts';
 import { REVIEW_BATCH_SIZE } from '../../../shared/product/studyRules';
@@ -139,23 +139,23 @@ function NoCardsReady({
 }: Readonly<{ topicTitle?: string | null; dailyNewCardLimitReached: boolean }>) {
   const heading = useFocusOnMount<HTMLHeadingElement>();
   return (
-    <div className="review-pause review-result screen-enter gap-4 text-center">
-      <StudyEmptyStateContent
-        centered
+    <div className="review-pause review-result screen-enter">
+      <MessageCard
         icon={CalendarClock}
-        topicTitle={topicTitle}
+        topic={topicTitle}
+        heading="h1"
         headingRef={heading.ref}
         title={dailyNewCardLimitReached ? 'Daily new-card limit reached' : 'No cards ready right now'}
-        description={
-          dailyNewCardLimitReached
-            ? 'You can start this topic’s new cards tomorrow.'
-            : 'Come back when more cards are due.'
+        actions={
+          <Link className={indigoGlassButton} to={TODAY_PATH}>
+            Back to Today
+          </Link>
         }
-      />
-      <Link className={`${indigoGlassButton} max-w-full`} to={TODAY_PATH}>
-        <span className="min-w-0 wrap-anywhere">Back to Today</span>
-        <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
-      </Link>
+      >
+        {dailyNewCardLimitReached
+          ? 'You can start this topic’s new cards tomorrow.'
+          : 'Come back when more cards are due.'}
+      </MessageCard>
     </div>
   );
 }

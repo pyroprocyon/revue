@@ -327,72 +327,90 @@ function PracticeControls({
   );
 }
 
-function PracticeFinish({
-  plan,
-  count,
-  onlyRemoved,
-  onAgain,
-}: Readonly<{ plan: PracticePlan; count: number; onlyRemoved: boolean; onAgain: () => void }>) {
+type PracticeFinishProps = Readonly<{
+  plan: PracticePlan;
+  count: number;
+  onlyRemoved: boolean;
+  onAgain: () => void;
+}>;
+
+function PracticeFinish(props: PracticeFinishProps) {
+  return props.count > 0 ? <PracticeDone {...props} /> : <NothingPracticed {...props} />;
+}
+
+function finishStatus(onlyRemoved: boolean) {
+  return onlyRemoved ? 'The cards you picked are no longer in this deck.' : 'Your schedule and ratings didn’t change.';
+}
+
+function PracticeFinishActions({ plan, onlyRemoved, onAgain }: Omit<PracticeFinishProps, 'count'>) {
+  return (
+    <>
+      {!onlyRemoved && (
+        <button type="button" onClick={onAgain} className={secondaryButton}>
+          <RotateCcw aria-hidden="true" className="size-5 shrink-0" />
+          Practice again
+        </button>
+      )}
+      <Link to={plan.returnTo} className={`${indigoGlassButton} max-w-full`}>
+        <span className="min-w-0 wrap-anywhere">Back to {plan.deckTitle}</span>
+        <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
+      </Link>
+    </>
+  );
+}
+
+function NothingPracticed({ onlyRemoved, ...finish }: PracticeFinishProps) {
   const heading = useFocusOnMount<HTMLHeadingElement>();
-  const celebrated = count > 0;
+  return (
+    <MessageCard
+      as="section"
+      icon={Layers}
+      title="No cards practiced"
+      heading="h1"
+      headingRef={heading.ref}
+      className="review-result screen-enter mt-3"
+      actions={<PracticeFinishActions {...finish} onlyRemoved={onlyRemoved} />}
+    >
+      {finishStatus(onlyRemoved)}
+    </MessageCard>
+  );
+}
+
+function PracticeDone({ count, onlyRemoved, ...finish }: PracticeFinishProps) {
+  const heading = useFocusOnMount<HTMLHeadingElement>();
   const actionFrame = useRef<HTMLDivElement>(null);
-  useActionFrame(actionFrame, celebrated);
-  const CountHeading = celebrated ? 'h2' : 'h1';
-  const status = onlyRemoved
-    ? 'The cards you picked are no longer in this deck.'
-    : 'Your schedule and ratings didn’t change.';
+  useActionFrame(actionFrame);
   return (
     <StudyCompletionPanel
-      className={`review-result ${celebrated ? 'review-completion' : 'screen-enter result-panel mt-3'}`}
+      className="review-result review-completion"
       summary={
-        <div className={celebrated ? 'review-completion-summary' : undefined}>
-          {celebrated ? (
-            <div className="review-celebration" aria-hidden="true">
-              <span className="review-celebration-mark">
-                <Trophy className="size-8" />
-              </span>
-              <div className="review-confetti">
-                <span />
-                <span />
-                <span />
-                <span />
-                <span />
-                <span />
-              </div>
-            </div>
-          ) : (
-            <span className="mb-6 grid size-14 place-items-center rounded-control bg-accent-soft text-accent">
-              <Layers aria-hidden="true" className="size-6" />
+        <div className="review-completion-summary">
+          <div className="review-celebration" aria-hidden="true">
+            <span className="review-celebration-mark">
+              <Trophy className="size-8" />
             </span>
-          )}
+            <div className="review-confetti">
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+            </div>
+          </div>
           <div className="min-w-0 wrap-anywhere">
-            {celebrated && <h1 className={`mb-1 ${pageTitle} lg:text-title-lg`}>Practice done</h1>}
-            <CountHeading
-              {...heading}
-              className={celebrated ? 'text-body font-medium outline-none' : 'text-title font-bold outline-none'}
-            >
-              {celebrated ? `${cardCountLabel(count)} practiced` : 'No cards practiced'}
-            </CountHeading>
-            <p className={celebrated ? 'review-completion-status' : 'mt-3 text-body text-muted'}>{status}</p>
+            <h1 className={`mb-1 ${pageTitle} lg:text-title-lg`}>Practice done</h1>
+            <h2 {...heading} className="text-body font-medium outline-none">
+              {cardCountLabel(count)} practiced
+            </h2>
+            <p className="review-completion-status">{finishStatus(onlyRemoved)}</p>
           </div>
         </div>
       }
     >
-      <div className={`review-completion-details ${celebrated ? 'review-completion-follow' : 'mt-4 space-y-4'}`}>
-        <div
-          ref={actionFrame}
-          className={celebrated ? 'review-completion-actions review-dock' : 'flex flex-wrap justify-end gap-3'}
-        >
-          {!onlyRemoved && (
-            <button type="button" onClick={onAgain} className={secondaryButton}>
-              <RotateCcw aria-hidden="true" className="size-5 shrink-0" />
-              Practice again
-            </button>
-          )}
-          <Link to={plan.returnTo} className={`${indigoGlassButton} max-w-full`}>
-            <span className="min-w-0 wrap-anywhere">Back to {plan.deckTitle}</span>
-            <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
-          </Link>
+      <div className="review-completion-details review-completion-follow">
+        <div ref={actionFrame} className="review-completion-actions review-dock">
+          <PracticeFinishActions {...finish} onlyRemoved={onlyRemoved} />
         </div>
       </div>
     </StudyCompletionPanel>

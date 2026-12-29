@@ -1,7 +1,7 @@
 import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
-import { Info } from 'lucide-react';
+import { Info, Layers } from 'lucide-react';
 import { lazy, Suspense, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { DeckCard } from '../application/decks';
 import { LibraryFailure, type SavedSet } from '../application/library';
@@ -35,6 +35,8 @@ import type { useUrlSearch } from './useUrlSearch';
 import { useTwoPanes } from './useTwoPanes';
 import { libraryKeys } from '../../../shared/cache/queryKeys';
 import { LIBRARY_PATH } from '../../../shared/navigation/paths';
+import { accentSecondaryButton } from '../../../shared/ui/buttonStyles';
+import { MessageCard } from '../../../shared/ui/MessageCard';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { routeState } from '../../../shared/navigation/routeState';
 import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
@@ -176,7 +178,27 @@ export function SavedSetBrowser({ set, cards, search, showLoading, username, bac
             emptyState={
               cards.isSuccess &&
               items.length === 0 && (
-                <CardListEmptyState search={search.term} paginated={Boolean(after)} emptyMessage="No cards here" />
+                <CardListEmptyState
+                  search={search.term}
+                  paginated={Boolean(after)}
+                  onClearSearch={search.onClearSearch}
+                  whenNoCards={
+                    <output className="block">
+                      <MessageCard
+                        icon={Layers}
+                        heading="p"
+                        title="No cards here"
+                        actions={
+                          <Link to={backTo} className={accentSecondaryButton}>
+                            Open Library
+                          </Link>
+                        }
+                      >
+                        This reviewer has no cards right now.
+                      </MessageCard>
+                    </output>
+                  }
+                />
               )
             }
             wide={wide}

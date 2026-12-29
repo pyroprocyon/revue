@@ -1,12 +1,13 @@
 import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
 import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { MessageCard } from '../../../shared/ui/MessageCard';
-import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
+import { SearchResultStatus, noMatchesText } from '../../../shared/ui/SearchResultStatus';
+import { FirstDeckCard } from '../../../shared/ui/FirstDeckCard';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useDueCounts } from '../../../shared/product/dueCounts';
 import { decksMostDueFirst } from './collectionOrder';
-import { Plus, CirclePause, Layers } from 'lucide-react';
+import { Plus, CirclePause } from 'lucide-react';
 import { Link, useOutletContext } from 'react-router';
 import { DeckFailure, type Deck } from '../application/decks';
 import type { useDecks } from './useDecks';
@@ -20,11 +21,11 @@ import { useActionLongPress } from './useActionLongPress';
 import type { CollectionLinkItem } from './collectionItem';
 import { LIBRARY_PATH, NEW_DECK_PATH } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
-import { secondaryButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
+import { accentSecondaryButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { useNavigationRail } from '../../../shared/ui/useNavigationRail';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
-import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
+import { FocusRequestContext, usePageHeadingFocus } from '../../../shared/ui/FocusRequestContext';
 import type { DeckGroup, LibraryBrowsing } from './LibraryBrowsingLayout';
 import { decksUnavailable, decksUnavailableCard } from './decksUnavailable';
 import type { PageSelection } from './LibraryActionsMenu';
@@ -80,9 +81,7 @@ export function MyDecks({
             selection={selection}
           />
           {decks.data.length === 0 && (
-            <MessageCard icon={Layers} title="No decks yet" actions={<CreateDeckLink />}>
-              Make private flashcards for a class or exam.
-            </MessageCard>
+            <FirstDeckCard title="No decks yet">Make private flashcards for a class or exam.</FirstDeckCard>
           )}
         </>
       )}
@@ -144,6 +143,7 @@ function DeckList({
   const list = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const requestFocus = useContext(FocusRequestContext);
+  const focusPageHeading = usePageHeadingFocus();
   const pausedCount = decks.filter((deck) => deck.archived).length;
   const group = pausedCount > 0 ? (returnGroup ?? deckGroup) : 'active';
   const term = search.trim().toLowerCase();
@@ -204,6 +204,19 @@ function DeckList({
     showDeckGroup(next);
   }
 
+  const otherGroup = group === 'paused' ? 'active' : 'paused';
+
+  function showOtherGroup() {
+    chooseGroup(otherGroup);
+    focusPageHeading();
+  }
+
+  const showOtherGroupButton = (
+    <button type="button" className={accentSecondaryButton} onClick={showOtherGroup}>
+      Show {otherGroup} decks
+    </button>
+  );
+
   function openDeck(event: MouseEvent<HTMLAnchorElement>) {
     if (
       event.defaultPrevented ||
@@ -246,24 +259,18 @@ function DeckList({
       {term && (
         <SearchResultStatus
           hasMatches={matches.length > 0}
-          actions={
-            otherGroupMatches > 0 && (
-              <button
-                type="button"
-                className={secondaryButton}
-                onClick={() => chooseGroup(group === 'paused' ? 'active' : 'paused')}
-              >
-                Show {group === 'paused' ? 'active' : 'paused'} decks
-              </button>
-            )
-          }
+          onClear={() => searchDecks('')}
+          announcement={otherGroupMatches > 0 ? `No matches in ${group} decks` : undefined}
+          otherAction={otherGroupMatches > 0 && showOtherGroupButton}
         >
-          {searchResult(matches.length, decks.length, group, otherGroupMatches)}
+          {searchResult(search, matches.length, decks.length, group, otherGroupMatches)}
         </SearchResultStatus>
       )}
       {decks.length > 0 && matches.length === 0 && !term && (
-        <MessageCard icon={CirclePause} title="No active decks">
-          Resume one from Paused, or create a deck.
+        <MessageCard icon={CirclePause} title="No active decks" actions={showOtherGroupButton}>
+          {pausedCount === 1
+            ? 'Your deck is paused. Resume it to review it again.'
+            : `Your ${pausedCount} decks are paused. Resume one to review it again.`}
         </MessageCard>
       )}
       {matches.length > 0 && (
@@ -295,9 +302,9 @@ function DeckList({
   );
 }
 
-function searchResult(found: number, total: number, group: DeckGroup, inOtherGroup: number) {
+function searchResult(search: string, found: number, total: number, group: DeckGroup, inOtherGroup: number) {
   if (found > 0) return `Found ${found} of ${total} decks.`;
-  if (inOtherGroup === 0) return 'No decks match your search.';
+  if (inOtherGroup === 0) return noMatchesText('decks', search);
   const other = group === 'paused' ? 'active' : 'paused';
   return `No ${group} decks match. ${inOtherGroup} ${other} ${inOtherGroup === 1 ? 'deck matches' : 'decks match'}.`;
 }

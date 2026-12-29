@@ -1269,7 +1269,7 @@ test('wide Reviewers keep the subject list when a link carries a phone topic sea
   await expect(page.getByRole('searchbox', { name: 'Search subjects' })).toHaveValue('');
   await expect(subjects.getByRole('button', { name: /^Biology/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(subjects.getByRole('button', { name: /^Computing/ })).toBeVisible();
-  await expect(page.getByText('No subjects match your search.')).toHaveCount(0);
+  await expect(page.getByText(/^No subjects match/)).toHaveCount(0);
 
   await page.setViewportSize({ width: 390, height: 763 });
   await expect(page.getByRole('searchbox', { name: 'Search topics' })).toHaveValue('cell');

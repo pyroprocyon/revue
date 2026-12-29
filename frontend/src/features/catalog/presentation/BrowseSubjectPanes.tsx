@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ContentListRow } from '../../../shared/ui/ContentListRow';
-import { SearchResultStatus } from '../../../shared/ui/SearchResultStatus';
+import { SearchResultStatus, noMatchesText } from '../../../shared/ui/SearchResultStatus';
 import type { ReviewerSubject } from '../application/publicContent';
 import { twoPanes } from './cardBrowserLayout';
 import { PinnedFill } from '../../../shared/ui/PinnedFill';
@@ -11,12 +11,16 @@ export function BrowseSubjectPanes({
   subjects,
   selected,
   searchField,
+  searchTerm,
+  onClearSearch,
   onChoose,
   children,
 }: Readonly<{
   subjects: readonly ReviewerSubject[];
   selected: string | undefined;
   searchField: ReactNode;
+  searchTerm: string;
+  onClearSearch: () => void;
   onChoose: (subject: string) => void;
   children: ReactNode;
 }>) {
@@ -41,7 +45,7 @@ export function BrowseSubjectPanes({
             ))}
           </ul>
         ) : (
-          <SearchResultStatus>No subjects match your search.</SearchResultStatus>
+          <SearchResultStatus onClear={onClearSearch}>{noMatchesText('subjects', searchTerm)}</SearchResultStatus>
         )}
       </div>
       {selected && (
