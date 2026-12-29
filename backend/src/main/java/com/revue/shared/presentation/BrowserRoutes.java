@@ -59,6 +59,10 @@ public class BrowserRoutes {
         return Optional.empty();
     }
 
+    public boolean hasPage(String id) {
+        return routes.stream().anyMatch(route -> route.id().equals(id));
+    }
+
     /** Builds a page's path from its route definition, such as {@code /sets/philippine-history}. */
     public String path(String id, Map<String, String> parameters) {
         var route = routes.stream()

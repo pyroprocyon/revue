@@ -33,8 +33,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @ExtendWith(OutputCaptureExtension.class)
-@SpringBootTest(properties = {"revue.content.publish=false", "revue.funnel.look-every=PT0.1S",
-    "revue.funnel.longest-wait=PT6H"})
+@SpringBootTest(properties = {"revue.content.publish=false", "revue.daily-totals.look-every=PT0.1S",
+    "revue.daily-totals.longest-wait=PT6H"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class StepCountHttpTests {

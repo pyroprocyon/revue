@@ -417,8 +417,14 @@ for (const viewport of [
   { width: 320, height: 568 },
   { width: 1440, height: 900 },
 ]) {
-  test(`a stale Library chunk shows loading feedback during reload at ${viewport.width}px`, async ({ page }) => {
+  test(`a stale Library chunk shows loading feedback during reload and counts no crash at ${viewport.width}px`, async ({
+    page,
+  }) => {
     await page.setViewportSize(viewport);
+    const crashReports: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/v1/page-crashes')) crashReports.push(request.url());
+    });
     await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'startup_learner' } }));
     await page.route('**/api/v1/cards/due*', (route) =>
       route.fulfill({ json: { totalCards: 0, availableCards: 0, dueCards: 0, newCards: 0, cards: [] } }),
@@ -497,6 +503,7 @@ for (const viewport of [
     expect(
       await page.evaluate(() => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).type),
     ).toBe('reload');
+    expect(crashReports).toEqual([]);
   });
 }
 

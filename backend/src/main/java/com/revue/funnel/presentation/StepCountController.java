@@ -1,13 +1,12 @@
 package com.revue.funnel.presentation;
 
 import com.revue.funnel.application.FunnelCounter;
-import java.util.regex.Pattern;
+import com.revue.shared.presentation.PageReport;
+import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -19,11 +18,6 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @RestController
 class StepCountController {
-    /** Crawlers and scanners that run the app's code. "Cubot" is a phone brand. */
-    private static final Pattern AUTOMATED_BROWSER = Pattern.compile(
-        "(?<!cu)bot|crawl|spider|headless|lighthouse|inspectiontool|googleother|facebookexternalhit|meta-external",
-        Pattern.CASE_INSENSITIVE);
-
     private final FunnelCounter counter;
 
     StepCountController(FunnelCounter counter) {
@@ -36,17 +30,12 @@ class StepCountController {
         @RequestParam String step,
         @RequestParam(required = false) @Nullable String reviewer,
         @RequestParam(required = false) @Nullable String from,
-        @RequestHeader(name = HttpHeaders.USER_AGENT, defaultValue = "") String userAgent,
-        @RequestHeader(name = "Sec-Fetch-Site", defaultValue = "same-origin") String fetchSite) {
-        if (!fetchSite.equals("same-origin") || !isVisitorsBrowser(userAgent)) {
+        HttpServletRequest request) {
+        if (!PageReport.comesFromSomeonesBrowser(request)) {
             return;
         }
         if (!counter.countReported(step, reviewer, from)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-    }
-
-    private static boolean isVisitorsBrowser(String userAgent) {
-        return !userAgent.isBlank() && !AUTOMATED_BROWSER.matcher(userAgent).find();
     }
 }
