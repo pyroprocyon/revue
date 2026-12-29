@@ -300,6 +300,25 @@ test('phone headings stay exactly where they rest when the page scrolls', async 
   }
 });
 
+// Safari trims a pinned header to its clipping ancestors at rest and moves that trimmed copy during a fast flick.
+test('nothing clips the fill above a signed-out heading before the page scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  for (const path of ['/privacy', '/sets', '/sets/watawat-at-lupang-hinirang/try']) {
+    await page.goto(path);
+    const fill = page.locator('.phone-page-header > .pinned-fill');
+    await expect(fill).toBeVisible();
+    const tops = await fill.evaluate((element) => {
+      const clipTops = [];
+      for (let box = element.parentElement; box && box !== document.body; box = box.parentElement) {
+        if (getComputedStyle(box).overflowY !== 'visible') clipTops.push(box.getBoundingClientRect().top);
+      }
+      return { fill: element.getBoundingClientRect().top, clip: Math.max(...clipTops) };
+    });
+    expect(tops.fill, path).toBe(0);
+    expect(tops.clip, path).toBeLessThanOrEqual(0);
+  }
+});
+
 test('the sticky phone header shows the backdrop behind it in both themes', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   for (const colorScheme of ['light', 'dark'] as const) {
