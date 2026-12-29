@@ -12,13 +12,12 @@ import { Link, useOutletContext } from 'react-router';
 import { DeckFailure, type Deck } from '../application/decks';
 import type { useDecks } from './useDecks';
 import { CollectionGrid } from './CollectionGrid';
-import { CollectionMoreButton } from './CollectionMoreButton';
 import { CollectionSearch } from './CollectionSearch';
 import { CollectionStatusMenu } from './CollectionStatusMenu';
 import { DeckCarousel } from './DeckCarousel';
 import { DeferredDeckActions } from './DeferredDeckActions';
+import { useStableCallback } from '../../../shared/ui/useStableCallback';
 import { useActionLongPress } from './useActionLongPress';
-import type { CollectionLinkItem } from './collectionItem';
 import { LIBRARY_PATH, NEW_DECK_PATH } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
 import { accentSecondaryButton, indigoGlassButton } from '../../../shared/ui/buttonStyles';
@@ -156,6 +155,8 @@ function DeckList({
   );
 
   const longPress = useActionLongPress(openActions);
+  const openTileActions = useStableCallback(openActions);
+  const openTile = useStableCallback(openDeck);
 
   function openActions(id: string, trigger: HTMLElement) {
     const deck = matches.find((item) => item.id === id);
@@ -175,10 +176,6 @@ function DeckList({
         trigger?.getClientRects().length ? trigger : (fallback ?? document.querySelector('.library-page h1')),
       );
     });
-  }
-
-  function actionButton(item: CollectionLinkItem) {
-    return <CollectionMoreButton title={item.title} onOpen={(button) => openActions(item.id, button)} />;
   }
 
   useEffect(() => {
@@ -277,10 +274,10 @@ function DeckList({
             fillsScreen={fillsScreen}
             restartKey={`${group}:${term}`}
             startIndex={startIndex}
-            onOpen={openDeck}
-            deckActions={actionButton}
+            onOpen={openTile}
+            onOpenActions={openTileActions}
           />
-          <CollectionGrid decks={matches} onOpen={openDeck} deckActions={actionButton} />
+          <CollectionGrid decks={matches} onOpen={openTile} onOpenActions={openTileActions} />
         </>
       )}
       {(deckForActions || selection.open) && (
