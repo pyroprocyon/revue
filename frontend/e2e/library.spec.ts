@@ -440,7 +440,10 @@ test('Back restores the Saved shelf after its reviewer bundle fails to load offl
   await expect(failure).toHaveCount(0);
 });
 
-test('a page that stops working shows its card below the phone logo', async ({ page, pilot }) => {
+test('a page that stops working shows its card below the phone logo and is counted without cookies', async ({
+  page,
+  pilot,
+}) => {
   await register(page, pilot.signupUrl);
   await page.route('**/api/v1/cards/due*', async (route) => {
     const response = await route.fetch();
@@ -448,8 +451,13 @@ test('a page that stops working shows its card below the phone logo', async ({ p
   });
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 763 });
+    const crashReport = page.waitForResponse('**/api/v1/page-crashes');
     await page.goto('/today');
     await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeFocused();
+    const report = await crashReport;
+    expect(report.status()).toBe(204);
+    expect(report.request().postData()).toMatch(/^page=today&build=[0-9a-f]{16}$/);
+    expect((await report.request().allHeaders()).cookie).toBeUndefined();
     const [logo, card] = await Promise.all([
       page.locator('.workspace-help').boundingBox(),
       page.locator('.route-error-card').boundingBox(),

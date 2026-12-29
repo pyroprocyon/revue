@@ -4,9 +4,14 @@ export const APP_BUILD_HEADER = 'X-Revue-Build';
 let otherBuild: string | undefined;
 const listeners = new Set<() => void>();
 
+/** Development pages name no build. */
+export function pageBuild(): string | undefined {
+  return document.querySelector<HTMLMetaElement>(`meta[name="${APP_BUILD_META}"]`)?.content;
+}
+
 export function noteServerBuild(response: Response) {
   const server = response.headers.get(APP_BUILD_HEADER);
-  const page = document.querySelector<HTMLMetaElement>(`meta[name="${APP_BUILD_META}"]`)?.content;
+  const page = pageBuild();
   if (!server || !page) return;
   if (server === page) {
     otherBuild = undefined;

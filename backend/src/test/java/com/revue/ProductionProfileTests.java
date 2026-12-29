@@ -78,7 +78,7 @@ class ProductionProfileTests {
 
     @Test
     void countsAloneWakeTheDatabaseAtMostEverySixHours() {
-        assertThat(environment.getRequiredProperty("revue.funnel.longest-wait", Duration.class))
+        assertThat(environment.getRequiredProperty("revue.daily-totals.longest-wait", Duration.class))
             .isEqualTo(Duration.ofHours(6));
     }
 

@@ -53,9 +53,11 @@ public class SecurityConfig {
         CookieCsrfTokenRepository csrf,
         SecurityContextRepository contexts) {
         var paths = PathPatternRequestMatcher.withDefaults();
-        var stepCounts = paths.matcher(HttpMethod.POST, "/api/v1/step-counts");
+        var pageReports = new OrRequestMatcher(
+            paths.matcher(HttpMethod.POST, "/api/v1/step-counts"),
+            paths.matcher(HttpMethod.POST, "/api/v1/page-crashes"));
         var publicRoutes = new OrRequestMatcher(
-            stepCounts,
+            pageReports,
             paths.matcher("/actuator/health"),
             paths.matcher("/actuator/health/liveness"),
             paths.matcher(HttpMethod.GET, "/api/v1/public-sets"),
@@ -93,7 +95,7 @@ public class SecurityConfig {
             // back to it after sign-in. Revue never redirects to an address taken from the request,
             // and each saved request would write a session row to PostgreSQL. So turn it off.
             .requestCache(cache -> cache.disable())
-            .csrf(config -> requireTokenExceptForStepCounts(config, csrf, stepCounts))
+            .csrf(config -> requireTokenExceptForPageReports(config, csrf, pageReports))
             .securityContext(config -> config.securityContextRepository(contexts))
             .logout(
                 config -> config.logoutRequestMatcher(AccountRoutes.LOGOUT)
@@ -118,17 +120,17 @@ public class SecurityConfig {
     }
 
     /**
-     * Asking for a token opens a database connection, so a counted visit could wake the paused hosted database. The
-     * step counts read no session, and another site could only add to a total.
+     * Asking for a token opens a database connection, so a counted visit or crash could wake the paused hosted
+     * database. These reports read no session, and another site could only add to a total.
      */
     @SuppressWarnings("java:S4502")
-    private static void requireTokenExceptForStepCounts(
+    private static void requireTokenExceptForPageReports(
         CsrfConfigurer<HttpSecurity> config,
         CookieCsrfTokenRepository csrf,
-        RequestMatcher stepCounts) {
+        RequestMatcher pageReports) {
         config.csrfTokenRepository(csrf)
             .csrfTokenRequestHandler(new LazySpaCsrfHandler())
-            .ignoringRequestMatchers(stepCounts);
+            .ignoringRequestMatchers(pageReports);
     }
 
     @Bean

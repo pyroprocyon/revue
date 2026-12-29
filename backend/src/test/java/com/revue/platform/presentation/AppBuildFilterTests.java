@@ -6,11 +6,15 @@ import jakarta.servlet.ServletException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+@ExtendWith(OutputCaptureExtension.class)
 class AppBuildFilterTests {
 
     private static final String PAGE = """
@@ -21,6 +25,13 @@ class AppBuildFilterTests {
     @Test
     void apiResponsesNameThePackagedBuild() throws Exception {
         assertThat(buildHeader(PAGE, "/api/v1/me")).isEqualTo("0123456789abcdef");
+    }
+
+    @Test
+    void startupLogNamesTheBuildThatStoredTotalsCarry(CapturedOutput output) throws Exception {
+        buildHeader(PAGE, "/api/v1/me");
+
+        assertThat(output.getOut()).contains("service.build_loaded", "0123456789abcdef");
     }
 
     @Test

@@ -1,6 +1,7 @@
 import { CircleAlert } from 'lucide-react';
-import { Component, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Component, useEffect, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router';
+import { countPageCrash } from '../crashes/pageCrashes';
 import { HOME_PATH, TODAY_PATH } from '../navigation/paths';
 import { canRecoverFromPagePreloadError, recoverFromPagePreloadError, reloadPage } from '../navigation/pageLoads';
 import { indigoGlassButton, secondaryButton } from './buttonStyles';
@@ -43,6 +44,8 @@ export function ReloadingPageStatus() {
 
 export function RouteErrorCard({ signedIn }: Readonly<{ signedIn: boolean }>) {
   const { ref } = useFocusOnMount<HTMLHeadingElement>();
+  const { pathname } = useLocation();
+  useEffect(() => countPageCrash(pathname), [pathname]);
   return (
     <MessageCard
       as="section"
