@@ -1,9 +1,13 @@
-const UNAVAILABLE_RETRIES = 2;
-const UNAVAILABLE_RETRY_DELAY_MS = 1_000;
+import { startupRequestTime } from './collectionStartup';
+
+const UNAVAILABLE_RETRIES = 3;
+const MIN_TIME_BETWEEN_READS_MS = 1_000;
 
 /**
- * Repeats a request answered with 503, as the server does while its database wakes after an idle period. Pass only
- * requests that are safe to repeat. `isWaking` tells that answer from a 503 with another cause.
+ * Repeats a request answered with 503, as the server does while its database wakes after an idle period. The server has
+ * usually waited two seconds for the database by then, so the next read starts at once. A faster 503, as during a
+ * deploy, waits until a second after the last read began. Pass only requests that are safe to repeat. `isWaking` tells
+ * that answer from a 503 with another cause.
  */
 export function readRetryingUnavailable(
   read: () => Promise<Response>,
@@ -21,9 +25,11 @@ async function readWithRetries(
   },
   retriesLeft: number,
 ): Promise<Response> {
+  const askedAt = Date.now();
   const response = await request.read();
   if (retriesLeft === 0 || !(await request.isWaking(response))) return response;
-  await pause(UNAVAILABLE_RETRY_DELAY_MS, request.signal);
+  const waited = Math.max(0, Date.now() - (startupRequestTime(response) ?? askedAt));
+  if (waited < MIN_TIME_BETWEEN_READS_MS) await pause(MIN_TIME_BETWEEN_READS_MS - waited, request.signal);
   return readWithRetries(request, retriesLeft - 1);
 }
 
