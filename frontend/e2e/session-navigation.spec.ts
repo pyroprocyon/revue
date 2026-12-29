@@ -305,16 +305,15 @@ test('the policy list stays in view and leads back to Help', async ({ page }) =>
   const terms = policyList.getByRole('link', { name: 'Terms' });
   await expect(policyList.getByRole('link', { name: 'Privacy notice' })).toHaveAttribute('aria-current', 'page');
 
-  await page.getByText('More privacy details').click();
-  await page.getByText('This notice can change.').scrollIntoViewIfNeeded();
+  for (const topic of await page.locator('summary').all()) await topic.click();
+  await page.getByText('The latest notice is always here.').scrollIntoViewIfNeeded();
   await expect(terms).toBeInViewport({ ratio: 1 });
 
-  await page.getByRole('link', { name: 'Contact us' }).click();
-  await expect(page).toHaveURL(/\/terms#help-and-corrections$/);
-  await expect(terms).toHaveAttribute('aria-current', 'page');
   await terms.click();
+  await expect(terms).toHaveAttribute('aria-current', 'page');
   await expect(page).toHaveURL(/\/terms$/);
   await expect(page.getByRole('heading', { name: 'Terms', level: 1 })).toBeFocused();
+  await terms.click();
   await policyList.getByRole('link', { name: 'Privacy notice' }).click();
   await expect(page.getByRole('heading', { name: 'Privacy notice', level: 1 })).toBeFocused();
   await page.getByRole('button', { name: 'Back to Help' }).click();

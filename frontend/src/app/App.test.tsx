@@ -74,22 +74,11 @@ describe('App', () => {
     expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
   });
 
-  it('moves focus to a policy page title, but leaves a section link on its own target', async () => {
+  it('moves focus to a policy page title', async () => {
     stubFetch(404);
-    const page = renderApp('/privacy');
+    renderApp('/privacy');
     const title = await screen.findByRole('heading', { name: 'Privacy notice' });
     expect(document.activeElement).toBe(title);
-    page.unmount();
-
-    // jsdom has no scrollIntoView, which the app calls for a section link.
-    Element.prototype.scrollIntoView = vi.fn();
-    try {
-      renderApp('/terms#help-and-corrections');
-      const terms = await screen.findByRole('heading', { level: 1 });
-      expect(document.activeElement).not.toBe(terms);
-    } finally {
-      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-    }
   });
 
   it('leads the home page with the headline and the way into the sets', async () => {

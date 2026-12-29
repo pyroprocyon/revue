@@ -6,7 +6,7 @@ import { PrivacyPage } from './PrivacyPage';
 import { SignupNotes } from './SignupNotes';
 
 function linesOf(page: HTMLElement) {
-  const lines = [...page.querySelectorAll('h1, h2, p, li, summary, section a:not(p a)')].map((line) =>
+  const lines = [...page.querySelectorAll('h1, h2, p, summary > span, section a:not(p a)')].map((line) =>
     line.textContent.trim(),
   );
   return `${lines.join('\n')}\n`;

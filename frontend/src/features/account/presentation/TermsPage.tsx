@@ -1,26 +1,33 @@
-import { SupportLink } from '../../../shared/ui/SupportLink';
-import { PolicyPageLayout, PolicySection } from './PolicyPageLayout';
+import { Layers, Mail, RotateCcw, Target, UserRound } from 'lucide-react';
+import { PolicyPageLayout } from './PolicyPageLayout';
+import { PolicySupportLink, PolicyTopic } from './PolicyTopic';
 
 export function TermsPage() {
   return (
     <PolicyPageLayout page="terms">
-      <PolicySection title="Using Revue">
-        <p>
-          Use your own account, keep your password private, credit your sources and be kind to other learners. We may
-          pause an account that misuses Revue.
-        </p>
-        <p>We may change Revue and these terms. If you keep using Revue after a change, you accept it.</p>
-      </PolicySection>
-      <PolicySection title="Cards and results">
-        <p>
-          Cards can have mistakes, so check their sources. Practice helps you remember, but we can’t promise an exam or
-          job result.
-        </p>
-      </PolicySection>
-      <PolicySection id="help-and-corrections" title="Help and corrections">
-        <p>Email us about a card mistake or account help.</p>
-        <SupportLink className="lg:-mb-3 inline-flex min-h-target max-w-full items-center wrap-anywhere" />
-      </PolicySection>
+      <PolicyTopic
+        icon={UserRound}
+        title="Your account"
+        summary="Use your own, keep the password private and be kind. We may pause an account that misuses Revue."
+      />
+      <PolicyTopic
+        icon={Layers}
+        title="Cards"
+        summary="They can have mistakes, so check their sources. Credit the sources you use."
+      />
+      <PolicyTopic
+        icon={Target}
+        title="Results"
+        summary="Practice helps you remember, but we can’t promise an exam or job result."
+      />
+      <PolicyTopic
+        icon={RotateCcw}
+        title="Changes"
+        summary="Revue and these terms can change. If you keep using Revue, you accept the change."
+      />
+      <PolicyTopic icon={Mail} title="Help and corrections" summary="Email us about a card mistake or your account.">
+        <PolicySupportLink />
+      </PolicyTopic>
     </PolicyPageLayout>
   );
 }

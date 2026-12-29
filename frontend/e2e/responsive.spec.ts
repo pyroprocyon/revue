@@ -240,7 +240,7 @@ test('Privacy and Terms scroll independently of their backdrop', async ({ page }
     const backdrop = page.locator('.page-framing');
     const viewportBounds = { x: 0, y: 0, width: 320, height: 568 };
     if (path === '/privacy') {
-      const details = page.locator('details').filter({ hasText: 'More privacy details' });
+      const details = page.locator('details').last();
       const summary = details.locator('summary');
       await summary.scrollIntoViewIfNeeded();
       expect(await backdrop.boundingBox()).toEqual(viewportBounds);
