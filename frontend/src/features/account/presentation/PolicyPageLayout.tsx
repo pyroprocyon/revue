@@ -1,4 +1,4 @@
-import { useLayoutEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ArrowRight, FileText, ShieldCheck } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { HELP_PATH, PRIVACY_PATH, SIGN_IN_PATH, TERMS_PATH, TODAY_PATH } from '../../../shared/navigation/paths';
@@ -30,14 +30,10 @@ function useNextPolicyState() {
   return steps ? { fromHelp: steps + 1 } : undefined;
 }
 
-export function PolicyCrossLink({
-  to,
-  className = '',
-  children,
-}: Readonly<{ to: string; className?: string; children: ReactNode }>) {
+function PolicyCrossLink({ to, children }: Readonly<{ to: string; children: ReactNode }>) {
   const state = useNextPolicyState();
   return (
-    <Link to={to} state={state} className={`pressable header-link -mx-2 max-w-full ${className}`}>
+    <Link to={to} state={state} className="pressable header-link -mx-2 max-w-full">
       <span className="min-w-0 wrap-anywhere">{children}</span>
       <ArrowRight aria-hidden="true" />
     </Link>
@@ -76,13 +72,7 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
   const session = usePublicSession();
   const location = useLocation();
   const helpDepth = helpHistoryDepth(location);
-  // A link to a section scrolls to that section, so only a plain visit moves focus to the title.
-  const opensAtSection = location.hash !== '';
-  const headingFocus = useFocusOnMount<HTMLHeadingElement>(!opensAtSection);
-  useLayoutEffect(() => {
-    // The destination can mount after the parent router's scroll effect on a code-split visit.
-    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
-  }, [location.hash]);
+  const headingFocus = useFocusOnMount<HTMLHeadingElement>();
   const navigate = useNavigate();
   const signedIn = session === 'signed-in';
   const other = policies[page === 'privacy' ? 'terms' : 'privacy'];
@@ -114,21 +104,12 @@ export function PolicyPageLayout({ page, children }: Readonly<PolicyPageProps>) 
           <PolicyList page={page} />
         </header>
         <div className="pearl-card mt-(--public-page-gap) rounded-card p-(--public-card-padding) max-lg:pb-2! lg:mt-0">
-          <div className="space-y-4 text-body text-muted sm:space-y-6 lg:space-y-5 lg:text-pretty">{children}</div>
+          <div className="@container/policy -mt-2 text-label text-pretty text-muted">{children}</div>
           <nav aria-label="Policy navigation" className="mt-3 flex justify-end border-t border-line pt-2 lg:hidden">
             <PolicyCrossLink to={other.path}>{other.title}</PolicyCrossLink>
           </nav>
         </div>
       </article>
     </PageLayout>
-  );
-}
-
-export function PolicySection({ id, title, children }: Readonly<{ id?: string; title: string; children: ReactNode }>) {
-  return (
-    <section id={id} className="space-y-2 not-first:border-t not-first:border-line not-first:pt-4 lg:not-first:pt-5">
-      <h2 className="text-section font-bold tracking-tight text-ink">{title}</h2>
-      {children}
-    </section>
   );
 }

@@ -460,23 +460,11 @@ test('public account and policy pages keep one contact route without account coo
     await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
     for (const route of ['/sign-in', '/privacy', '/terms']) {
       await page.goto(route);
-      const support =
-        route === '/privacy'
-          ? page.getByRole('link', { name: 'Contact us', exact: true })
-          : page.locator('a[href="mailto:revuetayo@gmail.com"]');
+      const support = page.locator('a[href="mailto:revuetayo@gmail.com"]');
       await expect(support).toHaveCount(1);
-      await expect(support).toHaveAttribute(
-        'href',
-        route === '/privacy' ? '/terms#help-and-corrections' : 'mailto:revuetayo@gmail.com',
-      );
       await expect(support).toBeVisible();
       const size = await page.evaluate(() => ({ width: innerWidth, content: document.documentElement.scrollWidth }));
       expect(size.content).toBeLessThanOrEqual(size.width);
-      if (route === '/privacy') {
-        await support.click();
-        await expect(page).toHaveURL(/\/terms#help-and-corrections$/);
-        await expect(page.locator('#help-and-corrections')).toBeInViewport();
-      }
       if (route === '/privacy' || route === '/terms') {
         await page.getByRole('link', { name: 'Back to sign in', exact: true }).click();
         await expect(page).toHaveURL(/\/sign-in$/);
@@ -487,42 +475,40 @@ test('public account and policy pages keep one contact route without account coo
   expect(await context.cookies()).toHaveLength(0);
 });
 
-test('privacy details and contact remain reachable with a keyboard and enlarged text', async ({ page }) => {
+test('privacy topics open with a keyboard and fit enlarged text', async ({ page }) => {
   await page.goto('/privacy');
-  await expect(page.getByText(/the quizzes and exams you add with their results/)).toContainText(
-    'improve the app and its exam predictions, and to plan paid features and prices.',
-  );
-  await expect(page.getByText('Can’t sign in, need your data fixed, or want a copy of it? Email us.')).toBeVisible();
-  const details = page.locator('details');
-  await expect(details).not.toHaveAttribute('open');
-  await details.locator('summary').focus();
-  await page.keyboard.press('Enter');
-  await expect(details).toHaveAttribute('open', '');
-  await expect(details).toContainText('backups can hold a copy for up to about 30 days');
-  await expect(details).toContainText(
-    'Other companies host it, store your data outside the Philippines and run our support inbox.',
-  );
-  await expect(details).toContainText('They may see your IP address');
-  await expect(details).toContainText('We measure which pages are opened and how fast they load, without cookies.');
-  await expect(details).toContainText('we count tries from each internet connection');
-  await expect(details).toContainText('On the Create account page, we may ask Cloudflare');
-  await expect(details).toContainText('keeps a copy of each account email we send you for 30 days.');
-  await expect(details).not.toContainText(/Render|Neon|Google|Resend|GitHub/);
-  const content = page.getByRole('main');
-  expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
+  const topics = page.locator('details');
+  await expect(topics).toHaveCount(5);
+  for (const [title, fact] of [
+    ['What we keep', 'We use the email only for signing in and account messages.'],
+    ['Your study activity', 'We also study everyone’s activity together'],
+    ['Delete your account', 'backups can hold a copy for up to about 30 days'],
+    ['Other companies', 'They may see your IP address and requests.'],
+    ['Counting and security', 'We measure page visits and load times without cookies.'],
+  ] as const) {
+    const topic = topics.filter({ has: page.getByRole('heading', { name: title }) });
+    const details = topic.getByText(fact);
+    await expect(details).toBeHidden();
+    await topic.locator('summary').focus();
+    await page.keyboard.press('Enter');
+    await expect(details).toBeVisible();
+  }
+  await expect(page.getByRole('main')).not.toContainText(/Render|Neon|Google|Resend|GitHub/);
   await page.getByRole('link', { name: 'Skip to content', exact: true }).focus();
   await page.keyboard.press('Enter');
-  await expect(content).toBeFocused();
+  await expect(page.getByRole('main')).toBeFocused();
   const before = await page.evaluate(() => scrollY);
   await page.keyboard.press('PageDown');
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before);
+
   await page.setViewportSize({ width: 320, height: 800 });
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%';
   });
-  await page.getByRole('link', { name: 'Contact us', exact: true }).click();
-  await expect(page).toHaveURL(/\/terms#help-and-corrections$/);
-  await expect(page.locator('#help-and-corrections')).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const support = page.getByRole('link', { name: 'revuetayo@gmail.com' });
+  await support.scrollIntoViewIfNeeded();
+  await expect(support).toBeInViewport({ ratio: 1 });
 });
 
 test('returning to Account reports a slow check once and restores focus without shifting the content', async ({
@@ -964,10 +950,6 @@ test('a signed-in learner can visit public pages and complete an unsaved trial',
     if (destination === 'Account') {
       await page.getByRole('link', { name: 'Privacy notice', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Privacy notice', exact: true })).toBeVisible();
-      await page.getByRole('link', { name: 'Contact us', exact: true }).click();
-      await expect(page).toHaveURL(/\/terms#help-and-corrections$/);
-      await page.goBack();
-      await expect(page).toHaveURL(/\/privacy$/);
       await page.getByRole('navigation', { name: 'Policy navigation' }).getByRole('link', { name: 'Terms' }).click();
       await expect(page.getByRole('heading', { name: 'Terms', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Back to Help' }).click();
