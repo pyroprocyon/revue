@@ -7,6 +7,7 @@ import { createBrowserHistory } from 'history';
 import { WorkspaceRouter } from './shared/navigation/WorkspaceRouter';
 import { watchPhoneInstall } from './features/account/presentation/homeScreenInstall';
 import { watchKeyboardDismissal } from './app/keyboardDismissal';
+import { watchReturnToApp } from './app/appReturn';
 import { watchTouchFocus } from './app/touchFocus';
 import { watchPagePreloadErrors } from './shared/navigation/pageLoads';
 import { watchForAppUpdates } from './shared/navigation/appUpdate';
@@ -23,6 +24,7 @@ document.documentElement.toggleAttribute('data-android-phone', /Android.*Mobile/
 watchPhoneInstall();
 watchTouchFocus();
 watchKeyboardDismissal();
+watchReturnToApp();
 watchPagePreloadErrors();
 preloadWorkspacePage(window.location);
 noteLandingPage(window.location);
