@@ -902,6 +902,7 @@ test('sample cards scroll to the middle, turn, and keep the keyboard on the side
 for (const [width, height] of [
   [744, 1089],
   [1257, 1000],
+  [1440, 740],
   [1440, 900],
   [1920, 1080],
 ] as const) {
@@ -912,11 +913,11 @@ for (const [width, height] of [
     await page.goto('/');
     const cards = sampleCards(page);
     await expect(cards).toHaveCount(8);
-    const center = width / 2;
     const middleOf = async (index: number) => {
       const { x, width: cardWidth } = (await cards.nth(index).boundingBox())!;
       return x + cardWidth / 2;
     };
+    const center = await middleOf(3);
     const { y, height: cardHeight } = (await cards.nth(3).boundingBox())!;
     const cardMiddle = y + cardHeight / 2;
     const drag = async (distance: number) => {
@@ -924,7 +925,6 @@ for (const [width, height] of [
       await page.mouse.down();
       await page.mouse.move(center + distance, cardMiddle, { steps: 8 });
     };
-    expect(await middleOf(3)).toBeCloseTo(center, -1);
 
     await drag(-100);
     await expect.poll(() => middleOf(3)).toBeLessThan(center - 80);
@@ -963,15 +963,16 @@ for (const [width, height] of [
 }
 
 test('the scroll wheel scrolls a short landing page before it moves the sample cards', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 560 });
+  await page.setViewportSize({ width: 1440, height: 500 });
   await page.goto('/');
   const card = sampleCards(page).nth(3);
   const box = (await card.boundingBox())!;
-  await page.mouse.move(720, box.y + 60);
+  const middle = box.x + box.width / 2;
+  await page.mouse.move(middle, box.y + 60);
   await page.mouse.wheel(0, 40);
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
   const moved = (await card.boundingBox())!;
-  expect(moved.x + moved.width / 2).toBeCloseTo(720, -1);
+  expect(moved.x + moved.width / 2).toBeCloseTo(middle, -1);
 });
 
 test('a gentle touchpad swipe moves the sample cards by one', async ({ page }) => {
@@ -993,19 +994,125 @@ test('a gentle touchpad swipe moves the sample cards by one', async ({ page }) =
     .toBeCloseTo(720, 0);
 });
 
-test('the landing page keeps one centered layout on tablets and every wide screen', async ({ page }) => {
+test('short, wide windows show the headline beside the sample cards without scrolling', async ({ page }) => {
+  for (const [width, height] of [
+    [1024, 768],
+    [1133, 700],
+    [1280, 560],
+    [1366, 633],
+    [1440, 740],
+    [1920, 799],
+    [2540, 776],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    const context = `${width} x ${height}`;
+    expect(await page.evaluate(() => document.documentElement.scrollHeight), context).toBe(height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), context).toBe(width);
+    await expect(howItWorksCard(page), context).toBeInViewport({ ratio: 1 });
+
+    const header = (await page.getByRole('banner').boundingBox())!;
+    const hero = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
+    const start = (await page.getByRole('link', { name: 'Start studying' }).boundingBox())!;
+    const aces = (await page.getByRole('region', { name: 'Study with Revue' }).boundingBox())!;
+    const cards = await sampleCards(page).evaluateAll((items) => {
+      const list = items[0].parentElement!.getBoundingClientRect();
+      return items
+        .map((item) => item.querySelector('button, a')!.getBoundingClientRect())
+        .filter(({ left, right }) => left >= list.left && right <= list.right);
+    });
+    expect(cards, context).toHaveLength(3);
+    expect(hero.y, context).toBeGreaterThanOrEqual(header.y + header.height);
+    expect(hero.x, context).toBe(start.x);
+    expect(hero.x + hero.width, context).toBeLessThanOrEqual(Math.min(...cards.map(({ left }) => left)));
+    const list = (await sampleCards(page).first().locator('..').boundingBox())!;
+    expect(list.x + list.width, `${context} cards stay inside the page`).toBeCloseTo(aces.x + aces.width, 0);
+    const spareWidth = await page.locator('.landing-title-quote').evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      return element.clientWidth / text.getBoundingClientRect().width;
+    });
+    expect(spareWidth, `${context} title fits Safari's wider letters`).toBeGreaterThan(1.08);
+    const next = (await page.getByRole('button', { name: 'Next card' }).boundingBox())!;
+    expect(next.y, context).toBeGreaterThanOrEqual(Math.max(...cards.map(({ bottom }) => bottom)));
+    expect(aces.y, context).toBeGreaterThanOrEqual(next.y + next.height + 8);
+    expect(aces.y, context).toBeGreaterThan(start.y + start.height);
+    await expectAcesTextInsideItsCards(page, context);
+  }
+});
+
+test('an arrow pressed right after a sideways swipe moves on from the card in the middle', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 740 });
+  await page.goto('/');
+  const cards = sampleCards(page);
+  await expect(cards).toHaveCount(8);
+  const list = (await cards.first().locator('..').boundingBox())!;
+  await page.getByRole('button', { name: 'Next card' }).evaluate((next) => {
+    const card = document.querySelector<HTMLElement>('.landing-card')!;
+    card.dispatchEvent(new WheelEvent('wheel', { deltaX: card.offsetWidth * 3, bubbles: true, cancelable: true }));
+    (next as HTMLButtonElement).click();
+  });
+  await expect
+    .poll(async () => {
+      const { x, width } = (await cards.nth(7).boundingBox())!;
+      return x + width / 2;
+    })
+    .toBeCloseTo(list.x + list.width / 2, 0);
+});
+
+for (const height of [740, 900])
+  test(`arrows move the sample cards one at a time and loop at 1440 x ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const cards = sampleCards(page);
+    const list = (await cards.first().locator('..').boundingBox())!;
+    const expectInTheMiddle = (index: number) =>
+      expect(async () => {
+        const card = (await cards.nth(index).boundingBox())!;
+        expect(card.x + card.width / 2).toBeCloseTo(list.x + list.width / 2, 0);
+      }).toPass();
+    await expectInTheMiddle(3);
+    await page.getByRole('button', { name: 'Next card' }).click();
+    await expectInTheMiddle(4);
+    const previous = page.getByRole('button', { name: 'Previous card' });
+    for (const index of [3, 2, 1, 0, 7]) {
+      await previous.press('Enter');
+      await expectInTheMiddle(index);
+    }
+  });
+
+test('the trial card and its ratings fit a short, wide window', async ({ page }) => {
+  await page.goto('/sets/tag-ulan-na/try');
+  await page.getByRole('button', { name: 'Show answer', exact: true }).click();
+  for (const [width, height] of [
+    [1280, 560],
+    [1366, 633],
+    [1440, 740],
+    [1133, 700],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const context = `${width} x ${height}`;
+    const card = (await page.locator('.review-card-frame').boundingBox())!;
+    expect(card.width, context).toBe(704);
+    expect(card.height, `${context} card uses the height`).toBeGreaterThan(height * 0.48);
+    await expect(page.getByRole('group', { name: 'Rate your answer' }), context).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollHeight), context).toBe(height);
+  }
+});
+
+test('the landing page keeps one centered layout on upright tablets and every tall wide screen', async ({ page }) => {
   for (const [width, height, wholeCards] of [
     [640, 900, 3],
     [744, 1089, 3],
     [820, 1180, 3],
     [1032, 1332, 3],
-    [1024, 768, 5],
-    [1133, 744, 5],
+    [1024, 800, 5],
     [1257, 1215, 5],
     [1280, 800, 5],
     [1329, 1216, 5],
     [1440, 900, 5],
-    [1536, 730, 5],
     [1920, 1080, 7],
     [2560, 1269, 7],
   ]) {
@@ -1027,6 +1134,14 @@ test('the landing page keeps one centered layout on tablets and every wide scree
     expect(hero.x + hero.width / 2, context).toBeCloseTo(width / 2, 0);
     const aboveAces = whole.filter(({ left, right }) => right > aces.x && left < aces.x + aces.width);
     expect(aces.y - Math.max(...aboveAces.map(({ bottom }) => bottom)), context).toBeGreaterThanOrEqual(8);
+    const nextCard = page.getByRole('button', { name: 'Next card' });
+    if (width > height || width >= 1280) {
+      const next = (await nextCard.boundingBox())!;
+      expect(next.y, context).toBeGreaterThanOrEqual(middle.bottom + 8);
+      expect(aces.y, context).toBeGreaterThanOrEqual(next.y + next.height + 7);
+    } else {
+      await expect(nextCard, context).toBeHidden();
+    }
 
     const benefit = (await page.getByText('See what’s due today.').boundingBox())!;
     const exam = (await page.getByRole('heading', { name: 'Walk into class holding Aces.' }).boundingBox())!;
@@ -1417,7 +1532,7 @@ test('rapid flip reversals start at the current angle on a narrow phone', async 
 });
 
 test('the edge of the widest study card moves at most 60 px a frame while it turns', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1440, height: 740 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/sets/watawat-at-lupang-hinirang/try');
   await page.getByRole('button', { name: 'Show answer' }).press('Enter');
@@ -1431,7 +1546,7 @@ test('the edge of the widest study card moves at most 60 px a frame while it tur
     const moves = edges.slice(1).map((edge, frame) => Math.abs(edge - edges[frame]));
     return { cardWidth: card.offsetWidth, longestMove: Math.max(...moves) };
   });
-  expect(cardWidth).toBe(640);
+  expect(cardWidth).toBe(704);
   expect(longestMove).toBeGreaterThan(0);
   expect(longestMove).toBeLessThan(60);
 });

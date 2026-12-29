@@ -13,7 +13,11 @@ const NEXT_CARD_FROM = 0.15;
 
 const share = (value: number) => Math.max(0, Math.min(1, value)).toFixed(3);
 
-type Wheel = { bringIn: (card: HTMLElement, face: HTMLElement) => boolean; stop: () => void };
+type Wheel = {
+  bringIn: (card: HTMLElement, face: HTMLElement) => boolean;
+  moveBy: (cards: number) => void;
+  stop: () => void;
+};
 
 function startWheel(list: HTMLElement, middle: number, showCurrent: (index: number) => void): Wheel {
   const cards = [...list.children] as HTMLElement[];
@@ -163,6 +167,7 @@ function startWheel(list: HTMLElement, middle: number, showCurrent: (index: numb
   };
   const trackSideways = (pixels: number) => {
     position += pixels / shape.step;
+    target = Math.round(position);
     velocity = 0;
     clearTimeout(sidewaysRest);
     sidewaysRest = window.setTimeout(() => {
@@ -198,6 +203,9 @@ function startWheel(list: HTMLElement, middle: number, showCurrent: (index: numb
       settleOn(target + offset - Math.sign(offset) * Math.min(wholeOnEachSide, Math.abs(offset) - 1));
       return true;
     },
+    moveBy(cards) {
+      settleOn(target + cards);
+    },
     stop() {
       listeners.abort();
       sizeChanges.disconnect();
@@ -224,5 +232,7 @@ export function useCardWheel(middle: number) {
     return card !== null && (wheelRef.current?.bringIn(card, face) ?? false);
   }, []);
 
-  return { listRef, current, bringIn };
+  const moveBy = useCallback((cards: number) => wheelRef.current?.moveBy(cards), []);
+
+  return { listRef, current, bringIn, moveBy };
 }

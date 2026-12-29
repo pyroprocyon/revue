@@ -558,6 +558,14 @@
   }
 }
 
+.landing-cards-controls {
+  display: contents;
+
+  & > button {
+    display: none;
+  }
+}
+
 .landing-cards-dots {
   display: none;
   justify-content: center;
@@ -966,8 +974,22 @@
     }
   }
 
+  .landing-cards-controls {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    width: fit-content;
+    margin: calc(.25rem - var(--card-step) * .15) auto .5rem;
+
+    & > button {
+      display: grid;
+    }
+  }
+
   .landing-cards-dots {
-    display: none;
+    margin: 0;
+    padding: 0;
   }
 }
 
@@ -1502,7 +1524,7 @@
   }
 }
 
-@media (64rem <= width < 76rem) and (47rem <= height < 60rem) and (orientation: landscape) {
+@media (64rem <= width < 76rem) and (50rem <= height < 60rem) and (orientation: landscape) {
   .landing-cards {
     --card-height: clamp(12rem, 30.5svh - 1.5rem, var(--card-width) * 1.42);
   }
@@ -1533,26 +1555,9 @@
   }
 }
 
-@media (width >= 64rem) and (height < 47rem) {
-  .landing-ace-note {
-    line-height: 1.2;
-  }
-}
-
-@media (64rem <= width < 76rem) and (height < 47rem) {
-  .landing-aces {
-    --goal-block-inset: .625rem;
-  }
-
-  .landing-aces-row {
-    padding-block: 0;
-  }
-}
-
 @media (width >= 64rem) and (height < 43rem) {
   .landing-aces {
     --goal-block-inset: .5rem;
-    margin-top: 0;
   }
 
   .landing-aces-row {
@@ -1588,10 +1593,6 @@
   .landing-topic-bar {
     height: .3125rem;
     margin-block: .125rem 0;
-  }
-
-  .landing-cards {
-    --card-height: 11.5rem;
   }
 }
 

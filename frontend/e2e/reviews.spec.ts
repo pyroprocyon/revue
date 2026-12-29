@@ -196,6 +196,7 @@ test('a short desktop review keeps Show answer and the ratings in view', async (
     await page.evaluate(() => document.fonts.ready);
     await expect(showAnswer).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect((await page.locator('.review-card-frame').boundingBox())!.width).toBe(704);
     await showAnswer.click();
     const ratings = page.getByRole('group', { name: 'Rate your answer' });
     await expect(ratings).toBeInViewport({ ratio: 1 });

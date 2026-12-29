@@ -19,6 +19,10 @@ html:has(.review-card-frame) {
 .public-trial-layout .review-flow {
   width: min(100%, 40rem);
   margin-inline: auto;
+
+  @variant short-wide {
+    width: min(100%, var(--container-study));
+  }
 }
 
 @media (width >= 40rem) {
