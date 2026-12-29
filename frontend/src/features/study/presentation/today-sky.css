@@ -102,12 +102,63 @@
   }
 
   > span {
+    display: flex;
+    align-items: center;
     font-weight: 600;
     @apply text-label;
   }
 
-  &[data-hides-hour] > span {
-    visibility: hidden;
+  &:is(a) {
+    --focus-ring-color: var(--today-path-words);
+
+    @apply rounded-control;
+
+    /* From just above the words, because the scene cuts off what reaches past its top edge. */
+    &:not([data-hides-words])::before,
+    &[data-hides-words] > b::before {
+      position: absolute;
+      top: -2px;
+      left: -8px;
+      width: calc(100% + 1rem);
+      height: var(--spacing-target-fixed);
+      content: '';
+    }
+
+    &::after {
+      inset: -4px -8px;
+    }
+  }
+
+  /* The words keep their place while hidden, because the scene measures them. They take no taps from the exam. */
+  &[data-hides-words] {
+    /* Above the exam button, whose tap area reaches over the number. */
+    z-index: 2;
+    pointer-events: none;
+
+    &::after {
+      display: none;
+    }
+
+    &:focus-visible {
+      outline: none;
+
+      > b {
+        @apply focus-ring;
+      }
+    }
+
+    > b {
+      position: relative;
+      pointer-events: auto;
+
+      &::before {
+        width: calc(100% + 2rem);
+      }
+    }
+
+    > span {
+      visibility: hidden;
+    }
   }
 
   @media (width < 40rem) and (height < 38.75rem) {
@@ -119,6 +170,13 @@
       @apply text-caption;
     }
   }
+}
+
+.today-path-day-arrow {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  transform: translateY(-50%);
 }
 
 .today-sky .day-card-glints {

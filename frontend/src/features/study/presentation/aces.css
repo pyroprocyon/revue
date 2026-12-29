@@ -9,6 +9,8 @@
   --ace-hand-height: min(12.75rem, var(--ace-hand-room), max(9.5rem, calc(100dvh - 33rem)));
 
   --shelf-width: 100%;
+  /* The night reaches the edges of a phone. */
+  --shelf-bleed: min(1rem, (100vw - 100cqw) / 2);
   --shelf-back: color-mix(in srgb, var(--color-accent) 20%, var(--color-surface));
   --shelf-front: color-mix(in srgb, var(--color-accent) 5%, var(--color-surface));
   --shelf-face: var(--color-surface);
@@ -33,14 +35,8 @@
     --card-contact: color-mix(in srgb, var(--color-elevation) 70%, transparent);
   }
 
-  &:has(> .first-ace-hand):not([data-joker]) {
+  &:has(> .first-ace-hand) {
     --shelf-width: min(100%, calc(var(--ace-hand-height) * 0.93 * 5 / 7 + 4rem));
-  }
-
-  &[data-joker] {
-    --shelf-light-center: calc(
-      50% + 0.625rem + min(var(--ace-hand-height), (50cqw - 1.5rem) * 1.5) * 0.93 * 5 / 14
-    );
   }
 
   [data-new] > & {
@@ -53,7 +49,7 @@
 
   @media (width < 40rem) {
     .aces:has(.aces-resting) > & {
-      --ace-hand-height: min(12.75rem, var(--ace-hand-room), max(9.5rem, calc(100dvh - 36.25rem)));
+      --ace-hand-height: min(12.75rem, var(--ace-hand-room), max(9.5rem, calc(100dvh - 29.5rem)));
     }
   }
 
@@ -75,7 +71,7 @@
 
 .ace-hand {
   position: relative;
-  isolation: isolate;
+  transform-style: preserve-3d;
   height: var(--ace-hand-height);
   container-type: size;
   /* Cards that wait past the edge would otherwise make the page wider than a phone. */
@@ -258,10 +254,6 @@
   justify-content: center;
   gap: 1.25rem;
   cursor: default;
-
-  [data-joker] > & {
-    height: min(var(--ace-hand-height), calc((50cqw - 1.5rem) * 1.5));
-  }
 }
 
 .first-ace-card {
@@ -278,21 +270,6 @@
     0 10px 26px color-mix(in srgb, var(--color-elevation) 45%, transparent),
     0 0 0 1px var(--first-ace-edge);
   transform-origin: 50% 100%;
-}
-
-.first-ace-joker {
-  --first-ace-edge: var(--ace-record-edge);
-
-  background: var(--ace-record-face);
-  transform: translateY(-2.2cqh) rotate(-4deg);
-
-  > .ace-character {
-    width: 86%;
-  }
-
-  + .first-ace-back {
-    transform: translateY(-2.2cqh) rotate(3deg);
-  }
 }
 
 .first-ace-back {
@@ -463,13 +440,22 @@
     text-wrap: balance;
     white-space: normal;
 
-    &::before {
+    &::before,
+    + p::before {
       content: none;
+    }
+
+    > span {
+      display: inline-block;
     }
   }
 
   @container (width < 20rem) {
     flex-direction: column;
+
+    > p {
+      white-space: normal;
+    }
 
     > p + p::before {
       content: none;
@@ -477,92 +463,113 @@
   }
 }
 
-.aces-words {
+/* The nights behind the shelf, under it and in every card below it share these. */
+.night-stars {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--night-star);
+  pointer-events: none;
+}
+
+.night-panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  @apply rounded-card;
+
+  &::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    corner-shape: inherit;
+    box-shadow:
+      inset 0 1px 0 var(--night-top-edge),
+      inset 0 0 0 1px var(--night-edge);
+    content: '';
+    pointer-events: none;
+  }
+}
+
+.shelf-sky {
+  position: absolute;
+  z-index: -1;
+  inset: -3.5rem calc(-1 * var(--shelf-bleed)) 0;
+  color: var(--shelf-violet-light);
+  background: radial-gradient(
+    56% 50% at 50% 56%,
+    color-mix(in srgb, currentColor 40%, transparent),
+    color-mix(in srgb, var(--shelf-sky-violet) 45%, transparent) 42%,
+    transparent
+  );
+  opacity: var(--shelf-sky-opacity);
+  pointer-events: none;
+
+  /* A wide page shows the ends of the light, so they fade out inside it. */
+  @container (width >= 40rem) {
+    mask: linear-gradient(90deg, transparent, var(--color-ink) 20% 80%, transparent);
+  }
+}
+
+.first-ace-light {
+  position: absolute;
+  z-index: -1;
+  top: calc(var(--ace-hand-height) * 0.53);
+  left: 50%;
+  width: min(100cqw + 2 * var(--shelf-bleed), var(--ace-hand-height) * 2.6);
+  height: calc(var(--ace-hand-height) * 1.5);
+  overflow: hidden;
+  background:
+    radial-gradient(closest-side, var(--first-ace-glow), transparent),
+    repeating-conic-gradient(
+      from 6deg,
+      transparent 0deg,
+      var(--first-ace-ray) 5deg,
+      transparent 10deg 17deg,
+      var(--first-ace-thin-ray) 21deg,
+      transparent 25deg 30deg
+    );
+  transform: translate(-50%, -50%);
+  mask: radial-gradient(closest-side, var(--color-ink) 30%, transparent);
+
+  > svg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    height: calc(var(--ace-hand-height) * 2.5);
+    fill: var(--first-ace-star);
+    transform: translate(-50%, -50%);
+  }
+}
+
+[data-first-ace] .ace-card {
+  box-shadow:
+    0 0 0 2px var(--first-ace-rim),
+    0 0 30px var(--first-ace-rim-glow);
+}
+
+.first-ace-words {
+  margin-top: 0.75rem;
+  color: var(--first-ace-words);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  text-align: center;
+  @apply text-title-lg;
+
+  + .aces-facts {
+    margin-top: 0;
+
+    > .aces-resting {
+      order: -1;
+    }
+  }
+}
+
+.aces-panels {
   display: grid;
   gap: 0.75rem;
-  margin-top: 0.75rem;
-
-  @container (width < 40rem) {
-    > .ace-record,
-    > .aces-rule {
-      padding-block: 0.75rem;
-    }
-  }
-
-  @container (width >= 40rem) {
-    gap: 1rem;
-    margin-top: 1.5rem;
-
-    &[data-joker] {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    &:not([data-joker]) {
-      width: 100%;
-      max-width: 36rem;
-      margin-inline: auto;
-    }
-  }
-}
-
-.aces-rule {
-  padding: 1rem 1.25rem;
-
-  > h3 {
-    text-wrap: balance;
-    @apply text-section font-bold;
-  }
-
-  > p {
-    margin-top: 0.25rem;
-    color: var(--color-muted);
-    text-wrap: pretty;
-    @apply text-label;
-  }
-
-  > a {
-    width: 100%;
-    margin-top: 1rem;
-  }
-
-  @container (width >= 40rem) {
-    display: grid;
-    align-content: center;
-    padding: 1.5rem 1.75rem;
-
-    > a {
-      justify-self: end;
-      width: auto;
-    }
-  }
-}
-
-@container (width >= 40rem) {
-  .ace-shelf[data-joker] {
-    --shelf-light-center: calc(75% + 0.25rem);
-  }
-
-  [data-joker] > .first-ace-hand {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    justify-items: center;
-    gap: 1rem;
-  }
-
-  .ace-shelf[data-joker] ~ .aces-words > * {
-    display: block;
-    padding: 1.75rem;
-    text-align: center;
-
-    p {
-      text-wrap: balance;
-    }
-  }
-}
-
-.ace-records {
-  display: grid;
-  gap: 0.5rem;
   margin-top: 0.75rem;
 
   @container (width >= 40rem) {
@@ -575,39 +582,109 @@
   }
 }
 
-.ace-record {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 1rem;
-  padding: 1rem 1.25rem;
+.ace-record,
+.aces-rule {
+  --focus-ring-color: var(--panel-words);
+
+  padding: 1.25rem;
+  background:
+    radial-gradient(14.5rem 12rem at calc(100% - 4rem) 4.5rem, var(--panel-light), transparent),
+    linear-gradient(var(--panel-top), var(--panel-low));
+  color: var(--panel-words);
 
   @container (width >= 40rem) {
-    gap: 1.5rem;
-    padding: 1.5rem 1.75rem;
-  }
-
-  @container (width < 14rem) {
-    grid-template-columns: minmax(0, 1fr);
+    padding: 1.5rem;
   }
 }
 
-.ace-record-text {
-  min-width: 0;
+.panel-name {
+  color: var(--panel-name);
+  @apply text-label font-semibold;
+}
 
-  &:only-child {
-    grid-column: 1 / -1;
+.aces-rule {
+  > h3 {
+    text-wrap: balance;
+    @apply text-section font-bold;
+  }
+
+  > p {
+    margin-top: 0.5rem;
+    color: var(--panel-quiet-words);
+    text-wrap: pretty;
+    @apply text-label;
+  }
+
+  > a {
+    color: var(--panel-words);
+  }
+
+  > a:first-of-type {
+    display: block;
+    width: fit-content;
+    margin-top: 0.75rem;
+    font-weight: 700;
+  }
+
+  > a + a {
+    width: 100%;
+    margin-top: 1rem;
   }
 
   @container (width >= 40rem) {
-    [data-pair] & {
-      align-self: start;
+    display: grid;
+    align-content: center;
+
+    > a + a {
+      justify-self: end;
+      width: auto;
     }
   }
 }
 
+/* The words flow around the picture, so the bar and a long question below it use the whole width. */
+.ace-record {
+  @container (width >= 40rem) {
+    .won-back {
+      min-height: 5.5rem;
+    }
+  }
+}
+
+.won-back {
+  min-height: 4.25rem;
+  text-wrap: balance;
+  @apply text-label font-semibold;
+
+  > b {
+    display: block;
+    color: var(--won-back);
+    font-size: 2.5rem;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    line-height: 1.08;
+  }
+}
+
+.won-back-bar {
+  display: block;
+  clear: both;
+  height: 0.75rem;
+  margin-block: 0.75rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--won-back-track);
+
+  > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--won-back-bar);
+  }
+}
+
 .ace-record-question {
-  margin-top: 0.25rem;
+  margin-top: 2px;
   text-wrap: balance;
   overflow-wrap: anywhere;
   @apply text-section font-bold;
@@ -620,26 +697,24 @@
 
 .ace-record-story {
   margin-top: 0.25rem;
-  color: var(--color-muted);
+  color: var(--panel-quiet-words);
   text-wrap: balance;
   @apply text-label;
-
-  @container (width >= 40rem) {
-    margin-top: 0.5rem;
-  }
 }
 
 .ace-record-trivia {
-  color: var(--color-muted);
+  color: var(--panel-quiet-words);
   text-wrap: balance;
   @apply text-caption;
 }
 
 .ace-record-card {
+  float: right;
   display: grid;
   place-items: center;
   width: 4rem;
   height: 5.25rem;
+  margin-inline-start: 1rem;
   border-radius: 0.625rem;
   background: var(--ace-record-face);
   box-shadow:
@@ -660,25 +735,9 @@
     height: 7.25rem;
     border-radius: 0.875rem;
   }
-}
 
-/* A tall screen has room for each character above its words. */
-@media (height >= 64rem) {
-  @container (width >= 40rem) {
-    [data-pair] > .ace-record {
-      grid-template-columns: minmax(0, 1fr);
-      align-content: start;
-      justify-items: center;
-      padding: 2rem;
-      text-align: center;
-
-      > .ace-record-card {
-        order: -1;
-        width: 6.5rem;
-        height: 9rem;
-        border-radius: 1rem;
-      }
-    }
+  @container (width < 14rem) {
+    float: none;
   }
 }
 
@@ -714,13 +773,36 @@
   }
 
   .shelf-light-area,
+  .shelf-sky,
+  .first-ace-light,
+  .night-stars,
   .first-ace-hand::after,
   .first-ace-hand + .ace-plank::after {
     display: none;
   }
 }
 
+@media (prefers-contrast: more), (forced-colors: active) {
+  .ace-record,
+  .aces-rule {
+    background: var(--panel-low);
+  }
+
+  .night-panel::after {
+    border: 1px solid var(--panel-words, var(--climb-words));
+    box-shadow: none;
+  }
+}
+
 @media (forced-colors: active) {
+  .won-back-bar {
+    border: 1px solid CanvasText;
+
+    > span {
+      background: Highlight;
+    }
+  }
+
   .ace-card[data-finish] {
     border: 1px solid CanvasText;
     background: Canvas;

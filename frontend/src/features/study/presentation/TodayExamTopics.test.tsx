@@ -129,7 +129,7 @@ describe('an exam’s topics on Today', () => {
     api({ ...onlyNewCards, studyDay: 23, newCards: 12, newTopics: [cells, genetics] });
     renderApp('/today');
     const path = await screen.findByRole('region', { name: 'Study days and next exam' });
-    expect(path.textContent).toContain('Study day Day 23Sunset');
+    expect(within(path).getByRole('link', { name: 'Study day 23, See your climb' })).toBeDefined();
     expect(path.textContent).toContain('12 new cards today');
   });
 

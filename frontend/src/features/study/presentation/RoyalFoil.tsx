@@ -1,6 +1,14 @@
-import { useId, type CSSProperties } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 import type { Royal } from './acePresentation';
-import { FOIL, scatterDots, spreadBeams, starShape, type Spot } from './foilShapes';
+import {
+  BEAMS_ABOVE_WORDS,
+  FACE_ABOVE_WORDS,
+  FOIL,
+  scatterDots,
+  spreadBeams,
+  starShape,
+  type Spot,
+} from './foilShapes';
 
 const RAINBOW = ['cyan', 'indigo', 'violet', 'pink', 'orange', 'yellow', 'green', 'cyan'] as const;
 const QUEEN_FOIL = [1, 2, 3, 4, 5, 6] as const;
@@ -37,9 +45,7 @@ const GLINTS = [
 ] as const;
 const QUEEN_DOTS = scatterDots(71, 110, 5);
 const KING_DUST = scatterDots(401, 100, 3.4);
-const FACE_ABOVE_WORDS = { x: FOIL.width / 2, y: 150 };
 const FACE_IN_THE_MIDDLE = { x: FOIL.width / 2, y: 192 };
-const BEAMS_ABOVE_WORDS = spreadBeams(57, FACE_ABOVE_WORDS);
 const BEAMS_IN_THE_MIDDLE = spreadBeams(57, FACE_IN_THE_MIDDLE);
 const SPARKLES = {
   behind: [
@@ -58,22 +64,33 @@ const SPARKLES = {
 const SPARKLE_ROOM = 1.2;
 
 const foilColor = (name: string | number) => `var(--foil-${name})`;
-const WHOLE_CARD = { width: FOIL.width, height: FOIL.height };
+export const WHOLE_CARD = { width: FOIL.width, height: FOIL.height };
 
 type RoyalFoilProps = Readonly<{ who: Royal; rainbowId: string; hasWords: boolean }>;
 
-export function RoyalFoil({ who, rainbowId, hasWords }: RoyalFoilProps) {
+/** `scene` takes the place of the foil. `foreground` stands over the light that moves. */
+type SceneryProps = Readonly<{ scene?: ReactNode; foreground?: ReactNode }>;
+
+const CANVAS = { viewBox: `0 0 ${FOIL.width} ${FOIL.height}`, preserveAspectRatio: 'xMidYMid slice' };
+
+export function RoyalFoil({ who, rainbowId, hasWords, scene, foreground }: RoyalFoilProps & SceneryProps) {
+  const foil = who === 'queen' ? <RainbowFoil /> : <NightFoil hasWords={hasWords} />;
   return (
     <span className="royal-foil">
-      <svg aria-hidden="true" viewBox={`0 0 ${FOIL.width} ${FOIL.height}`} preserveAspectRatio="xMidYMid slice">
+      <svg aria-hidden="true" {...CANVAS}>
         <linearGradient id={rainbowId} gradientUnits="userSpaceOnUse" x2="58" y2="46" spreadMethod="repeat">
           {RAINBOW.map((name, index) => (
             <stop key={index} offset={index / (RAINBOW.length - 1)} stopColor={foilColor(name)} />
           ))}
         </linearGradient>
-        {who === 'queen' ? <RainbowFoil /> : <NightFoil hasWords={hasWords} />}
+        {scene ?? foil}
       </svg>
       <span className="royal-foil-colors" />
+      {foreground && (
+        <svg aria-hidden="true" {...CANVAS}>
+          {foreground}
+        </svg>
+      )}
     </span>
   );
 }
@@ -178,7 +195,7 @@ function NightFoil({ hasWords }: Readonly<{ hasWords: boolean }>) {
   );
 }
 
-function Dots({ dots }: Readonly<{ dots: ReturnType<typeof scatterDots> }>) {
+export function Dots({ dots }: Readonly<{ dots: ReturnType<typeof scatterDots> }>) {
   return (
     <g fill={foilColor('dots')}>
       {dots.map(({ x, y, radius, opacity }) => (

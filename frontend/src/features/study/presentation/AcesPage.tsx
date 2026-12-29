@@ -1,6 +1,7 @@
 import './ace-finishes.css';
 import './aces.css';
 import './royal-card.css';
+import './moon-and-sun.css';
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { ACES_PATH } from '../../../shared/navigation/paths';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
@@ -9,15 +10,14 @@ import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
-import type { Aces } from '../application/aces';
+import { isFirstAceNew, type Aces } from '../application/aces';
 import { cardsStartedText, daysStudiedText, restingText } from './acePresentation';
-import { AceRecords, JokerRecord } from './AceRecords';
+import { AceRecords } from './AceRecords';
 import { AceShelf } from './AceShelf';
 import { BeforeFirstAce } from './BeforeFirstAce';
-import { HowItWorksTextLink } from './HowItWorksTextLink';
 import { sessionExpired, useAces } from './ReviewProvider';
+import { YourClimb } from './YourClimb';
 
-/** Until then the page explains what an Ace is instead. */
 const ACES_BEFORE_THE_QUEEN_JOINS = 10;
 
 export function AcesPage() {
@@ -58,7 +58,7 @@ function AcesContent({ aces, takesFocus }: Readonly<{ aces: Aces; takesFocus: bo
   }, [takesFocus, requestFocus]);
   const isNew = aces.count < ACES_BEFORE_THE_QUEEN_JOINS;
   return (
-    <div ref={content} tabIndex={-1} className="aces loading-reveal outline-none" data-new={isNew || undefined}>
+    <div ref={content} tabIndex={-1} className="aces outline-none" data-new={isNew || undefined}>
       <h2 className="sr-only">Your wins</h2>
       {aces.milestones.length === 0 ? <BeforeFirstAce aces={aces} /> : <Milestones aces={aces} isNew={isNew} />}
     </div>
@@ -66,29 +66,25 @@ function AcesContent({ aces, takesFocus }: Readonly<{ aces: Aces; takesFocus: bo
 }
 
 function Milestones({ aces, isNew }: Readonly<{ aces: Aces; isNew: boolean }>) {
-  const { cardsStarted, daysStudied, milestones, resting, bestJoker } = aces;
+  const { cardsStarted, daysStudied, milestones, resting } = aces;
+  const isFirstAce = isFirstAceNew(aces);
   return (
     <>
       {/* A new milestone starts the shelf again, with that card in front. */}
       <AceShelf key={milestones.length} aces={aces} nameplate={nameplateText(aces)} withQueen={!isNew} />
+      {isFirstAce && <p className="first-ace-words">Your first Ace!</p>}
       <div className="aces-facts">
+        {isFirstAce && <p className="aces-resting">It can rest for a month or more.</p>}
         <p>{daysStudiedText(daysStudied)}</p>
         <p>{cardsStartedText(cardsStarted)}</p>
-        {!isNew && resting > 0 && <p className="aces-resting">{restingText(resting)}</p>}
+        {!isFirstAce && (
+          <p className="aces-resting">
+            An Ace can rest for a month or more. {resting > 0 && <span>{restingText(resting)}</span>}
+          </p>
+        )}
       </div>
-      {isNew ? (
-        <div className="aces-words" data-joker={bestJoker !== null || undefined}>
-          <div className="aces-rule rounded-card pearl-card">
-            <h3>Your first Ace is face up</h3>
-            <p>
-              A card becomes an Ace when Revue can wait a month or more before asking again. <HowItWorksTextLink />
-            </p>
-          </div>
-          {bestJoker && <JokerRecord aces={aces} joker={bestJoker} />}
-        </div>
-      ) : (
-        <AceRecords aces={aces} />
-      )}
+      <YourClimb aces={aces} />
+      <AceRecords aces={aces} />
     </>
   );
 }

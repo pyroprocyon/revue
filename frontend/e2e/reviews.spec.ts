@@ -155,7 +155,8 @@ test('saved review survives a lost response, exact retry, reload and removal @st
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Nice work today!', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Wins', exact: true }).click();
-  await expect(page.getByText('1 card started')).toBeVisible();
+  await expect(page.getByText('1 day studied')).toBeVisible();
+  await expect(page.getByRole('slider', { name: 'Look back' })).toHaveAttribute('aria-valuetext', 'Now, 1 in all');
   await expect(page.getByRole('heading', { name: 'Your first Ace is still face down' })).toBeVisible();
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   await page.getByRole('link', { name: 'Open Published test set' }).click();
@@ -455,14 +456,20 @@ async function overlapsOnPath(path: import('@playwright/test').Locator) {
   return path.evaluate((scene) => {
     const lines = [
       ...scene.querySelectorAll(
-        '.today-path-exam > *, .today-path-caption, .today-path-day:not([data-hides-hour]) > *',
+        '.today-path-exam > *, .today-path-caption, .today-path-day:not([data-hides-words]) > *',
       ),
-      ...scene.querySelectorAll('.today-path-day[data-hides-hour] > b'),
+      ...scene.querySelectorAll('.today-path-day[data-hides-words] > b'),
     ];
     const words = lines.flatMap((line) => {
-      const text = document.createRange();
-      text.selectNodeContents(line);
-      return [...text.getClientRects()].filter((box) => box.width > 1).map((box) => ({ line, box }));
+      const nodes = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      const boxes: DOMRect[] = [];
+      while (nodes.nextNode()) {
+        if (nodes.currentNode.parentElement?.closest('.sr-only')) continue;
+        const text = document.createRange();
+        text.selectNodeContents(nodes.currentNode);
+        boxes.push(...text.getClientRects());
+      }
+      return boxes.filter((box) => box.width > 1).map((box) => ({ line, box }));
     });
     const shapes = [
       ...scene.querySelectorAll(
@@ -632,6 +639,21 @@ test('nothing on Today’s path overlaps from a small phone to a tablet, and Con
         y: flag.y + flag.height / 2,
       });
     expect(await flagOpensExams, `flag on ${width} × ${height}`).toBe(true);
+    const takenByAnother = () =>
+      path.evaluate((scene) =>
+        [
+          ...scene.querySelectorAll(
+            '.today-path-day > b, .today-path-day-arrow, .today-path-exam b, .today-path-exam-text',
+          ),
+        ]
+          .filter((words) => {
+            const { x, y, width, height } = words.getBoundingClientRect();
+            const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+            return hit?.closest('a, button') !== words.closest('a, button');
+          })
+          .map((words) => words.textContent || 'arrow'),
+      );
+    expect(await takenByAnother(), `taps on ${width} × ${height}`).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.evaluate(() => window.scrollTo(0, 0));
     if (width < 640 || height > 600) await expect(action).toBeInViewport({ ratio: 1 });
@@ -911,6 +933,7 @@ test('the Wins page fits every screen, keeps its title in place, and its shelf f
           aces,
           reachedOn: '2025-11-30',
         })),
+        cardsMissed: 2210,
         jokersCaught: 2140,
         bestJoker: {
           question: 'Which stage of cellular respiration makes the most energy, and where in the cell does it happen?',
@@ -930,8 +953,8 @@ test('the Wins page fits every screen, keeps its title in place, and its shelf f
   const shelf = page.getByRole('region', { name: 'Milestones' });
   const nameplate = shelf.getByText('3,921 and counting');
   const front = shelf.locator('.ace-card:not([data-behind])');
-  const resting = page.getByText('3,104 Aces can rest for a month or more');
-  const joker = page.getByRole('heading', { name: 'One of 2,140 Jokers caught' });
+  const resting = page.getByText('An Ace can rest for a month or more. 3,104 are resting now.');
+  const joker = page.getByRole('heading', { name: 'How you bounce back' });
   const inPlace = [
     page.getByRole('link', { name: 'Help', exact: true }),
     page.getByRole('heading', { level: 1, name: 'Wins' }),
@@ -1057,6 +1080,7 @@ test('before the first Ace, the Wins page keeps its words and its way to Today a
     cardsStarted: 25,
     daysStudied: 16,
     firstAceExpected: true,
+    cardsMissed: 8,
     jokersCaught: 6,
     bestJoker: {
       question:
@@ -1070,6 +1094,7 @@ test('before the first Ace, the Wins page keeps its words and its way to Today a
     cardsStarted: 0,
     daysStudied: 0,
     firstAceExpected: true,
+    cardsMissed: 0,
     jokersCaught: 0,
     bestJoker: null,
   };
@@ -1108,7 +1133,8 @@ test('before the first Ace, the Wins page keeps its words and its way to Today a
   const rule = page.getByText('The first usually comes within a month.');
   await expect(rule).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  expect(await roomAboveNavigation(rule)).toBeGreaterThanOrEqual(8);
+  await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+  expect(await roomAboveNavigation(rule), 'at the end of the page').toBeGreaterThanOrEqual(8);
 
   await page.setViewportSize({ width: 320, height: 568 });
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
@@ -1121,7 +1147,7 @@ test('before the first Ace, the Wins page keeps its words and its way to Today a
   expect(cardHeight, 'a tall tablet has room for a large card').toBeGreaterThan(340);
 });
 
-test('the words of the Queen and the King stay on their cards, dimmed and in color', async ({ page }) => {
+test('the words of every Queen and King stay on their cards, dimmed and in color', async ({ page }) => {
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'aces_learner' } }));
   let count = 0;
@@ -1133,7 +1159,7 @@ test('the words of the Queen and the King stay on their cards, dimmed and in col
         cardsStarted: 12_000,
         daysStudied: 1096,
         firstAceExpected: false,
-        milestones: [2500, 4000, 5000]
+        milestones: [2500, 4000, 5000, 7500, 10_000]
           .filter((aces) => aces <= count)
           .map((aces) => ({ aces, reachedOn: '2026-11-30' })),
         jokersCaught: 0,
@@ -1158,6 +1184,10 @@ test('the words of the Queen and the King stay on their cards, dimmed and in col
     [4000, 'The Queen of Hearts', '4,000'],
     [4999, 'The King of Aces', 'of 5,000 Aces'],
     [5000, 'The King of Aces', '5,000'],
+    [7499, 'The Moon Queen', 'of 7,500 Aces'],
+    [7500, 'The Moon Queen', '7,500'],
+    [9999, 'The Sun King', 'of 10,000 Aces'],
+    [10_000, 'The Sun King', '10,000'],
   ] as const) {
     count = aces;
     await page.goto('/wins');
@@ -1176,6 +1206,62 @@ test('the words of the Queen and the King stay on their cards, dimmed and in col
   }
 });
 
+test('a drag past the Queens and Kings changes nothing that makes Safari redraw a card', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'aces_learner' } }));
+  await page.route('**/api/v1/me/aces', (route) =>
+    route.fulfill({
+      json: {
+        today: '2026-11-30',
+        count: 5040,
+        cardsStarted: 6000,
+        daysStudied: 420,
+        firstAceExpected: false,
+        milestones: [100, 500, 1000, 2500, 4000, 5000].map((aces) => ({ aces, reachedOn: '2026-11-30' })),
+        jokersCaught: 0,
+        bestJoker: null,
+        longestMemory: null,
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.goto('/wins');
+  const front = page.locator('.ace-card:not([data-behind])');
+  await expect(front).toContainText('5,000');
+  const redrawingStyles = () =>
+    page.locator('.royal-card').evaluateAll((cards: HTMLElement[]) =>
+      cards.map(({ style }) => ({
+        zIndex: style.zIndex,
+        visibility: style.visibility,
+        isAtAnEnd: ['0', '1'].includes(style.opacity),
+      })),
+    );
+  const onTop = () =>
+    front.evaluate((card) => {
+      const { x, y, width, height } = card.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2) === card;
+    });
+  const atRest = await redrawingStyles();
+  expect(atRest).toHaveLength(3);
+  const hand = (await page.locator('.ace-hand').boundingBox())!;
+  const middle = hand.y + hand.height / 2;
+  await page.mouse.move(hand.x + 60, middle);
+  await page.mouse.down();
+  for (const [pulled, words] of [
+    [75, '4,000'],
+    [145, '2,500'],
+    [215, '1,000'],
+  ] as const) {
+    await page.mouse.move(hand.x + 60 + pulled, middle, { steps: 5 });
+    await expect(front).toContainText(words);
+    expect(await redrawingStyles(), `with ${words} in front`).toEqual(atRest);
+    expect(await onTop(), `${words} on top`).toBe(true);
+  }
+  await page.mouse.up();
+  await expect.poll(redrawingStyles, 'the stacking for browsers that ignore depth follows at rest').not.toEqual(atRest);
+  expect(await onTop()).toBe(true);
+});
+
 test('a very long number stays on its card, and a second failed try keeps the focus on Try again', async ({ page }) => {
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'aces_learner' } }));
@@ -1191,7 +1277,7 @@ test('a very long number stays on its card, and a second failed try keeps the fo
             cardsStarted: 58_000,
             daysStudied: 1096,
             firstAceExpected: false,
-            milestones: [4000, 5000, 57_500].map((aces) => ({ aces, reachedOn: '2026-11-30' })),
+            milestones: [4000, 5000, 7500, 10_000, 57_500].map((aces) => ({ aces, reachedOn: '2026-11-30' })),
             jokersCaught: 0,
             bestJoker: null,
             longestMemory: null,

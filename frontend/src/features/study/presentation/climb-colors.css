@@ -1,0 +1,127 @@
+/* A night sky in both themes, like the picture on Today. */
+.climb {
+  --climb-sky-top: #0d0b34;
+  --climb-sky-low: #17134f;
+  --climb-ground: #17124f;
+  --climb-glow-center: #7354fbcc;
+  --climb-glow-middle: #5a3bd680;
+  --climb-glow-edge: #2a1f7a00;
+
+  --climb-words: #ffffff;
+  --climb-quiet-words: #e6e2ff;
+  --climb-name-words: #cfc8ff;
+  --climb-gold-words: #ffe08a;
+  --climb-up: #a9f5d2;
+  --climb-floor: #c9c1ff;
+
+  --climb-violet-1: #a99fff;
+  --climb-violet-2: #5b4fe0;
+  --climb-violet-3: #352a9c;
+  --climb-gold-1: #fff3bd;
+  --climb-gold-2: #f7bd3e;
+  --climb-gold-3: #a8690c;
+  --climb-shown-1: #ffffff;
+  --climb-shown-2: #e9e6ff;
+  --climb-shown-3: #c4bdff;
+
+  --climb-edge: #ffffff8c;
+  --climb-gold-edge: #fff6d0;
+  --climb-heart: #ffffff8c;
+  --climb-gold-heart: #7a47009e;
+  --climb-shown-heart: #ff6b6b;
+  --climb-gold-light: #ffffff73;
+  --climb-halo: #ffcf5c9e;
+  --climb-halo-end: #ffcf5c00;
+  --climb-dot: #aaa3ff;
+
+  --climb-outline: #cfc8ff33;
+  --climb-outline-end: #cfc8ff08;
+  --climb-outline-edge: #cfc8ff66;
+  --climb-goal: #ffe08a57;
+  --climb-goal-end: #ffe08a0a;
+  --climb-goal-edge: #ffe08a;
+  --climb-reflection: #8a7dff57;
+  --climb-reflection-end: #8a7dff00;
+  --climb-gold-reflection: #f5b93a6b;
+  --climb-gold-reflection-end: #f5b93a00;
+
+  --climb-exam: #ffffff;
+  --climb-exam-ink: #4338ca;
+  --climb-return: #8ff5cd;
+  --climb-return-ink: #07402d;
+
+  --climb-arrow-1: #ffffff;
+  --climb-arrow-2: #d6d0ff;
+  --climb-arrow-3: #9a8ff0;
+  --climb-arrow-glow: #b9aeff5c;
+}
+
+.climb-change[data-way='up'] {
+  --climb-arrow-1: #e3fff2;
+  --climb-arrow-2: #6fe8bd;
+  --climb-arrow-3: #22a87f;
+  --climb-arrow-glow: #45d6a28c;
+}
+
+@media (prefers-contrast: more) {
+  .climb {
+    --climb-sky-low: var(--climb-sky-top);
+    --climb-ground: var(--climb-sky-top);
+    --climb-quiet-words: var(--climb-words);
+    --climb-name-words: var(--climb-words);
+    --climb-floor: var(--climb-words);
+    --climb-edge: var(--climb-words);
+    --climb-outline-edge: var(--climb-words);
+    --climb-dot: var(--climb-words);
+    --climb-gold-1: var(--climb-gold-2);
+    --climb-gold-3: var(--climb-gold-2);
+  }
+}
+
+@media (forced-colors: active) {
+  .climb {
+    --climb-ground: Canvas;
+    --climb-words: CanvasText;
+    --climb-quiet-words: CanvasText;
+    --climb-name-words: CanvasText;
+    --climb-gold-words: CanvasText;
+    --climb-up: CanvasText;
+    --climb-floor: CanvasText;
+
+    --climb-violet-1: Canvas;
+    --climb-violet-2: Canvas;
+    --climb-violet-3: Canvas;
+    --climb-gold-1: Canvas;
+    --climb-gold-2: Canvas;
+    --climb-gold-3: Canvas;
+    --climb-shown-1: Highlight;
+    --climb-shown-2: Highlight;
+    --climb-shown-3: Highlight;
+
+    --climb-edge: CanvasText;
+    --climb-gold-edge: CanvasText;
+    --climb-heart: CanvasText;
+    --climb-gold-heart: CanvasText;
+    --climb-shown-heart: HighlightText;
+    --climb-dot: CanvasText;
+    --climb-outline: Canvas;
+    --climb-outline-end: Canvas;
+    --climb-outline-edge: GrayText;
+    --climb-goal: Canvas;
+    --climb-goal-end: Canvas;
+    --climb-goal-edge: CanvasText;
+    --climb-exam: Canvas;
+    --climb-exam-ink: CanvasText;
+    --climb-return: Canvas;
+    --climb-return-ink: CanvasText;
+    --climb-arrow-1: CanvasText;
+    --climb-arrow-2: CanvasText;
+    --climb-arrow-3: CanvasText;
+  }
+
+  .climb-change[data-way='up'] {
+    --climb-arrow-1: CanvasText;
+    --climb-arrow-2: CanvasText;
+    --climb-arrow-3: CanvasText;
+  }
+}

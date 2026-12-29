@@ -10,7 +10,7 @@ import java.util.TreeMap;
 public final class AceMilestones {
     /** A card becomes an Ace the first time its next review is set at least this many days ahead. */
     public static final int MIN_INTERVAL_DAYS = 30;
-    /** The Queen comes at 4,000 Aces and the King at 5,000. */
+    /** The Queen comes at 4,000 Aces and the King at 5,000, then the Moon Queen at 7,500 and the Sun King at 10,000. */
     private static final int[] FIRST_MILESTONES = {1, 25, 100, 500, 1000, 2500, 4000, 5000};
     private static final int GAP_AFTER_THE_KING = 2500;
 

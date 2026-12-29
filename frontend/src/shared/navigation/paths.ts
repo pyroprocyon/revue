@@ -93,6 +93,8 @@ export function practicePath(deckId: string): string {
 
 export const TODAY_PATH = browserRoutes.accountPages.today;
 export const ACES_PATH = browserRoutes.accountPages.aces;
+export const YOUR_CLIMB_ID = 'your-climb';
+export const YOUR_CLIMB_PATH = `${ACES_PATH}#${YOUR_CLIMB_ID}`;
 export const REVIEW_TOPIC_ROUTE = browserRoutes.focusedPages.reviewTopic;
 export const START_TOPIC_ROUTE = browserRoutes.focusedPages.startTopic;
 

@@ -115,8 +115,8 @@ class AceHttpTests {
         learner.reviewed(keptCard, TODAY.minusDays(40), 31);
         String everything = "11 Aces, 12 started, 2 days; 1 on " + TODAY.minusDays(40);
         assertThat(counts(learner.aces())).isEqualTo(everything);
-        String everyRating = TODAY.minusDays(40) + ": 12 of 12, 11 new Aces; " + TODAY.minusDays(5)
-            + ": 1 of 2, 0 new Aces";
+        String everyRating = TODAY.minusDays(40) + ": 12 of 12, 12 started, 11 new Aces; " + TODAY.minusDays(5)
+            + ": 1 of 2, 0 started, 0 new Aces";
         assertThat(climb(learner.aces())).isEqualTo(everyRating);
 
         final UUID deletion = learner.deleteDeck(deck, "Cell Biology");
@@ -153,8 +153,8 @@ class AceHttpTests {
         }
         assertThat(counts(learner.aces()))
             .isEqualTo("27 Aces, 27 started, 2 days; 1 on " + TODAY.minusDays(40) + ", 25 on " + TODAY);
-        assertThat(climb(learner.aces()))
-            .isEqualTo(TODAY.minusDays(40) + ": 18 of 18, 18 new Aces; " + TODAY + ": 9 of 9, 9 new Aces");
+        assertThat(climb(learner.aces())).isEqualTo(
+            TODAY.minusDays(40) + ": 18 of 18, 18 started, 18 new Aces; " + TODAY + ": 9 of 9, 9 started, 9 new Aces");
     }
 
     @Test
@@ -171,7 +171,7 @@ class AceHttpTests {
 
         assertThat(learner.cards(deck)).hasSize(1);
         assertThat(counts(learner.aces())).isEqualTo("2 Aces, 2 started, 1 days; 1 on " + TODAY.minusDays(5));
-        assertThat(climb(learner.aces())).isEqualTo(TODAY.minusDays(5) + ": 2 of 2, 2 new Aces");
+        assertThat(climb(learner.aces())).isEqualTo(TODAY.minusDays(5) + ": 2 of 2, 2 started, 2 new Aces");
     }
 
     @Test
@@ -185,7 +185,8 @@ class AceHttpTests {
         now.set(Instant.parse("2026-12-15T16:01:00Z"));
         learner.rate(cards.get(1));
 
-        assertThat(climb(learner.aces())).isEqualTo("2026-12-15: 1 of 1, 0 new Aces; 2026-12-16: 1 of 1, 0 new Aces");
+        assertThat(climb(learner.aces()))
+            .isEqualTo("2026-12-15: 1 of 1, 1 started, 0 new Aces; 2026-12-16: 1 of 1, 1 started, 0 new Aces");
         assertThat(climb(new Learner().aces())).as("another learner").isEmpty();
     }
 
@@ -198,7 +199,7 @@ class AceHttpTests {
         learner.reviewed(cards.get(2), TODAY, 3, "GOOD", 1);
         learner.reviewed(cards.get(3), TODAY, 8, "EASY", 1);
 
-        assertThat(climb(learner.aces())).isEqualTo(TODAY + ": 2 of 4, 0 new Aces");
+        assertThat(climb(learner.aces())).isEqualTo(TODAY + ": 2 of 4, 4 started, 0 new Aces");
     }
 
     @Test
@@ -271,7 +272,7 @@ class AceHttpTests {
         assertThat(learner.cards(deck)).isEmpty();
         assertThat(milestones(learner.aces())).endsWith(queensDay);
         assertThat(climb(learner.aces())).as("the ratings of the older day are unknown")
-            .isEqualTo(TODAY.minusDays(3) + ": 1 of 1, 1 new Aces");
+            .isEqualTo(TODAY.minusDays(3) + ": 1 of 1, 1 started, 1 new Aces");
     }
 
     @Test
@@ -355,10 +356,12 @@ class AceHttpTests {
         long card = learner.cards(learner.deck("Databases", 1)).getFirst();
         learner.missed(card, TODAY.minusDays(4));
         learner.reviewed(card, TODAY.minusDays(4), 4);
+        assertThat(learner.aces().get("cardsMissed").asInt()).isEqualTo(1);
         assertThat(learner.aces().get("jokersCaught").asInt()).isZero();
         assertThat(learner.aces().get("bestJoker").isNull()).isTrue();
 
         learner.reviewed(card, TODAY, 10);
+        assertThat(learner.aces().get("cardsMissed").asInt()).as("a caught Joker stays a missed card").isEqualTo(1);
         assertThat(learner.aces().get("jokersCaught").asInt()).isEqualTo(1);
         assertThat(bestJoker(learner.aces())).isEqualTo("Question 0 missed 1, caught " + TODAY + " after 4");
     }
@@ -377,12 +380,15 @@ class AceHttpTests {
         assertThat(learner.aces().get("jokersCaught").asInt()).isEqualTo(1);
         assertThat(learner.aces().get("bestJoker").isNull()).isTrue();
 
+        assertThat(learner.aces().get("cardsMissed").asInt()).as("a card missed twice counts once").isEqualTo(2);
+
         learner.missed(cards.get(2), TODAY.minusDays(9));
         learner.reviewed(cards.get(2), TODAY.minusDays(7), 10);
         assertThat(bestJoker(learner.aces()))
             .isEqualTo("Question 2 missed 1, caught " + TODAY.minusDays(7) + " after 2");
 
         learner.deleteDeck(deck, "Databases");
+        assertThat(learner.aces().get("cardsMissed").asInt()).isZero();
         assertThat(learner.aces().get("jokersCaught").asInt()).isZero();
         assertThat(learner.aces().get("bestJoker").isNull()).isTrue();
         assertThat(longestMemory(learner.aces())).isNull();
@@ -481,7 +487,8 @@ class AceHttpTests {
                 .valueStream()
                 .map(
                     day -> day.get("day").asString() + ": " + day.get("goodOrEasy").asInt() + " of "
-                        + day.get("ratings").asInt() + ", " + day.get("newAces").asInt() + " new Aces")
+                        + day.get("ratings").asInt() + ", " + day.get("newCards").asInt() + " started, "
+                        + day.get("newAces").asInt() + " new Aces")
                 .toList());
     }
 

@@ -43,6 +43,10 @@ export function spreadBeams(seed: number, center: Readonly<{ x: number; y: numbe
   return beams;
 }
 
+/** The face of a card with words under it is a little higher than the middle. */
+export const FACE_ABOVE_WORDS = { x: FOIL.width / 2, y: 150 } as const;
+export const BEAMS_ABOVE_WORDS = spreadBeams(57, FACE_ABOVE_WORDS);
+
 export function starShape({ x, y, radius }: Spot) {
   const points = Array.from({ length: STAR_POINTS }, (_, index) => {
     const reach = radius * STAR_REACH[index % STAR_REACH.length]!;

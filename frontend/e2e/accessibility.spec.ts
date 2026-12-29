@@ -192,19 +192,29 @@ test('the Wins page has no serious accessibility violation before and after the 
     firstAceExpected: false,
     resting: 3104,
     milestones: [1, 25, 100, 500, 1000, 2500, 4000].map((aces) => ({ aces, reachedOn: today })),
+    cardsMissed: 231,
     jokersCaught: 214,
     bestJoker,
     longestMemory: { question: 'What does a primary key do?', days: 64 },
+    climb: [59, 45, 12, 5, 0].map((days) => ({
+      day: daysAfter(today, -days),
+      ratings: 12 + days,
+      goodOrEasy: 9 + days,
+      newCards: 4,
+      newAces: 1,
+    })),
+    exams: [{ name: 'Databases midterm', date: daysAfter(today, -5) }],
   };
   let aces: object = { ...manyAces, count: 0, milestones: [], longestMemory: null };
   await page.route('**/api/v1/me/aces', (route) => route.fulfill({ json: aces }));
   await page.goto('/wins');
-  await expect(page.getByRole('heading', { name: 'One of 214 Jokers caught' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'How you bounce back' })).toBeVisible();
   await expectAccessible(page, 'Wins with a Joker before the first Ace');
 
   aces = manyAces;
   await page.goto('/wins');
   await expect(page.locator('.ace-plank').getByText('The Queen of Hearts')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Your climb' })).toBeVisible();
   await expectAccessible(page, 'Wins on the day the Queen comes');
 });
 

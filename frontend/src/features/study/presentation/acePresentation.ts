@@ -1,7 +1,9 @@
 import { cardNoun, countText } from '../../../shared/ui/cardCount';
 import {
   ACES_FOR_THE_KING,
+  ACES_FOR_THE_MOON_QUEEN,
   ACES_FOR_THE_QUEEN,
+  ACES_FOR_THE_SUN_KING,
   reachedOn,
   type Aces,
   type Joker,
@@ -9,12 +11,17 @@ import {
 } from '../application/aces';
 import { dateFormat } from './dateFormat';
 
-export const ROYALS = {
-  queen: { name: 'The Queen of Hearts', comesAt: ACES_FOR_THE_QUEEN },
-  king: { name: 'The King of Aces', comesAt: ACES_FOR_THE_KING },
-} as const;
+export type Royal = 'queen' | 'king';
 
-export type Royal = keyof typeof ROYALS;
+export type RoyalVisit = Readonly<{ key: string; who: Royal; look?: 'moon' | 'sun'; name: string; comesAt: number }>;
+
+/** In the order they come. The Queen and the King come twice, the second time as the moon and the sun. */
+export const ROYAL_VISITS: readonly RoyalVisit[] = [
+  { key: 'queen', who: 'queen', name: 'The Queen of Hearts', comesAt: ACES_FOR_THE_QUEEN },
+  { key: 'king', who: 'king', name: 'The King of Aces', comesAt: ACES_FOR_THE_KING },
+  { key: 'moon-queen', who: 'queen', look: 'moon', name: 'The Moon Queen', comesAt: ACES_FOR_THE_MOON_QUEEN },
+  { key: 'sun-king', who: 'king', look: 'sun', name: 'The Sun King', comesAt: ACES_FOR_THE_SUN_KING },
+];
 
 export function aceNoun(aces: number) {
   return aces === 1 ? 'Ace' : 'Aces';
@@ -45,8 +52,7 @@ export function reachedOnText(date: string, { today }: Pick<Aces, 'today'>) {
 }
 
 /** "The Queen of Hearts, 612 of 4,000 Aces" */
-export function royalText(who: Royal, aces: Pick<Aces, 'count' | 'milestones' | 'today'>) {
-  const { name, comesAt } = ROYALS[who];
+export function royalText({ name, comesAt }: RoyalVisit, aces: Pick<Aces, 'count' | 'milestones' | 'today'>) {
   const cameOn = reachedOn(aces, comesAt);
   if (cameOn === null) return `${name}, ${countText(aces.count)} of ${aceCountText(comesAt)}`;
   return `${name}, ${aceCountText(comesAt)}, ${reachedOnText(cameOn, aces)}`;
@@ -59,7 +65,7 @@ export function cardsStartedText(cards: number) {
 }
 
 export function restingText(aces: number) {
-  return `${aceCountText(aces)} can rest for a month or more`;
+  return `${countText(aces)} ${aces === 1 ? 'is' : 'are'} resting now.`;
 }
 
 export function daysStudiedText(days: number) {
@@ -91,7 +97,7 @@ function dayNoun(days: number) {
   return days === 1 ? 'day' : 'days';
 }
 
-function daysText(days: number) {
+export function daysText(days: number) {
   return `${countText(days)}${NO_BREAK_SPACE}${dayNoun(days)}`;
 }
 

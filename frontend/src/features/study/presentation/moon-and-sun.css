@@ -1,0 +1,246 @@
+/* The Moon Queen and the Sun King. Only Wins loads these colors. */
+.royal-card[data-look] {
+  --look-pale-gold: #fff9dc;
+  --stone-ring-1: #fffbe0;
+  --stone-ring-2: #ffd766;
+  --stone-ring-3: #f08c1a;
+  --look-gold-1: #fffbe0;
+  --look-gold-2: #ffe27a;
+  --look-gold-3: #ffc02e;
+  --look-gold-4: #fff0a8;
+  --look-gold-5: #f59a1c;
+}
+.royal-card[data-look='moon'] {
+  --moon-line: #2a1a80;
+  --moon-sky-1: #c56bff;
+  --moon-sky-2: #5a2fe0;
+  --moon-sky-3: #1d1488;
+  --moon-sky-4: #0b0848;
+  --moon-beam-1: #8ff0ff;
+  --moon-beam-2: #6fb4ff;
+  --moon-beam-3: #8f7bff;
+  --moon-beam-4: #c98cff;
+  --moon-beam-5: #ff9be0;
+  --moon-beam-6: #fff;
+  --moon-beam-7: #ffd9a0;
+  --moon-beam-8: #ff9be0;
+  --moon-beam-9: #b18cff;
+  --moon-beam-10: #7f8dff;
+  --moon-beam-11: #7ff2dc;
+  --moon-beam-12: #fff;
+  --moon-face-1: #fffef2;
+  --moon-face-2: #ffeec2;
+  --moon-face-3: #ffd6ee;
+  --moon-face-4: #d9ccff;
+  --moon-face-5: #bdf0ff;
+  --moon-face-6: #fff;
+  --moon-crater: #8f6fe0;
+  --moon-glow-1: #fff;
+  --moon-glow-2: #ffd9fb;
+  --moon-glow-3: #8fd8ff;
+  --moon-cloud-1: #8ff0ff;
+  --moon-cloud-2: #b7a0ff;
+  --moon-cloud-3: #ff9fdc;
+  --moon-cloud-4: #ffe08f;
+  --moon-cloud-5: #8ff0d8;
+  --moon-cloud-near: #6a45e6;
+  --moon-cloud-nearest: #3a22ac;
+  --moon-foot-1: #1b0f5c;
+  --moon-foot-2: #1b0f5c;
+  --moon-foot-3: #120842;
+  --moon-hair-1: #2418a8;
+  --moon-hair-2: #4a2fe0;
+  --moon-hair-3: #8b46f5;
+  --moon-hair-4: #f06fd8;
+  --moon-hair-5: #ffc2a6;
+  --moon-crown-1: #fff;
+  --moon-crown-2: #ffe3f6;
+  --moon-crown-3: #c9c0ff;
+  --moon-crown-4: #a8ecff;
+  --moon-crown-5: #fff;
+  --moon-crown-6: #ffd9ef;
+  --moon-stone-1: #7d8bff;
+  --moon-stone-2: #3a24c4;
+  --moon-stone-3: #170b63;
+}
+.royal-card[data-look='sun'] {
+  --sun-line: #5a1020;
+  --sun-sky-1: #ffcf4a;
+  --sun-sky-2: #f2542d;
+  --sun-sky-3: #8d1150;
+  --sun-sky-4: #2a0730;
+  --sun-beam-1: #fff2a8;
+  --sun-beam-2: #ffb52b;
+  --sun-beam-3: #ff7a2e;
+  --sun-beam-4: #ff3f5e;
+  --sun-beam-5: #ff5fb0;
+  --sun-beam-6: #fff;
+  --sun-beam-7: #ffd23f;
+  --sun-beam-8: #ff8a2e;
+  --sun-beam-9: #ff4f86;
+  --sun-beam-10: #c25cff;
+  --sun-beam-11: #ff9d1f;
+  --sun-beam-12: #fff2a8;
+  --sun-face-1: #fff;
+  --sun-face-2: #fff6c2;
+  --sun-face-3: #ffd23f;
+  --sun-face-4: #ff9d1f;
+  --sun-short-flame: #ff5a3d;
+  --sun-flame-1: #fff3a6;
+  --sun-flame-2: #ffb52b;
+  --sun-flame-3: #ff4f3a;
+  --sun-glow-1: #fff6c2;
+  --sun-glow-2: #ffb52b;
+  --sun-glow-3: #ff5f8f;
+  --sun-ring-1: #fff;
+  --sun-ring-2: #ffe58a;
+  --sun-ring-3: #ff8ad1;
+  --sun-ring-4: #9fd8ff;
+  --sun-ring-5: #fff;
+  --sun-foot-1: #3a0620;
+  --sun-foot-2: #3a0620;
+  --sun-foot-3: #24041c;
+  --sun-hair-1: #ffd84a;
+  --sun-hair-2: #ff8a2e;
+  --sun-hair-3: #ff3f4a;
+  --sun-hair-4: #c4146b;
+  --sun-band-1: #ff9a2e;
+  --sun-band-2: #ff5a3d;
+  --sun-band-3: #e0246e;
+  --sun-stone-1: #ff7a5c;
+  --sun-stone-2: #d61f4b;
+  --sun-stone-3: #6d0a3c;
+  --sun-stone-ray: #ffe27a;
+}
+/* "of 10,000 Aces" is the longest line under a count. */
+.royal-card[data-look='sun']:not([data-has-come]) .royal-words {
+  letter-spacing: -0.03em;
+}
+.royal-card[data-look][data-has-come] {
+  --royal-quiet-ink: #fff;
+  --ace-ink: #fff;
+
+  /* The number has colors of its own over a white one that keeps the outline. */
+  .royal-count {
+    position: relative;
+    font-weight: 800;
+
+    &::after {
+      position: absolute;
+      inset: 0 0 -0.25em;
+      background: var(--look-count);
+      background-clip: text;
+      color: transparent;
+      -webkit-text-stroke: 0;
+      content: attr(data-count);
+    }
+  }
+
+  .royal-foil-colors + svg {
+    position: absolute;
+    inset: 0;
+  }
+
+  .ace-character {
+    --ace-character-gold: var(--look-crown);
+    --crown-band: var(--look-band);
+    --crown-shine: #fff;
+  }
+}
+.royal-card[data-look='moon'][data-has-come] {
+  --royal-cast-light: #a98bff;
+  --royal-ink-edge: #1b0f5c;
+  --royal-rim-base: #f4efff;
+  --foil-edge: 0 0 0 1px #1b0f5c, 0 0 0 2px #ffffffd0;
+  --foil-moving-colors: repeating-linear-gradient(
+    112deg,
+    #0000 0 5%,
+    #7fe3ff 9%,
+    #b8a0ff 13%,
+    #ff9fd8 17%,
+    #ffe9a0 21%,
+    #0000 26% 31%
+  );
+  --look-count: linear-gradient(100deg, #fff 8%, #c9f3ff 30%, #fff 44%, #ffd3f1 62%, #fff6cf 80%, #fff);
+
+  > .royal-portrait {
+    top: 4.6%;
+    left: 14%;
+    width: 72%;
+  }
+
+  .royal-foil-colors {
+    mix-blend-mode: overlay;
+    opacity: 0.75;
+  }
+
+  .ace-character {
+    --queen-hair: var(--look-hair);
+    --queen-hair-shade: #1d1280;
+    --queen-hair-light: #e2ccff;
+    --queen-hair-shadow: #0b0540;
+    --queen-pearl: #f3fbff;
+  }
+}
+.royal-card[data-look='sun'][data-has-come] {
+  --royal-cast-light: #ffa63d;
+  --royal-ink-edge: #4a0d12;
+  --royal-rim-base: #ffc53d;
+  --royal-rim-edge: #8a5410;
+  --royal-rim-colors: conic-gradient(
+    #fff7d1,
+    #ffc93f 6%,
+    #e8981f 12%,
+    #fff1b0 18%,
+    #ff9f5a 23%,
+    #fff 27%,
+    #ffc93f 34%,
+    #d9861a 41%,
+    #ffe58a 48%,
+    #fff 52%,
+    #ff8ad1 56%,
+    #ffc93f 62%,
+    #e8981f 69%,
+    #fff1b0 76%,
+    #fff 80%,
+    #ff9f5a 86%,
+    #d9861a 92%,
+    #fff7d1
+  );
+  --foil-dots: #fff3b8;
+  --foil-edge: 0 0 0 1px #4a0d12, 0 0 0 2px #ffe9a6;
+  --foil-moving-colors: repeating-linear-gradient(
+    112deg,
+    #0000 0 4%,
+    #ffef9e 8%,
+    #ff8ad1 12%,
+    #9a7bff 15%,
+    #59d6ff 18%,
+    #0000 23% 31%
+  );
+  --look-count: linear-gradient(#fff 22%, #fff3b8 46%, #ffc93f 74%, #ff9a2e);
+
+  > .royal-portrait {
+    top: 2.4%;
+    left: 13%;
+    width: 74%;
+  }
+
+  .royal-foil-colors {
+    mix-blend-mode: soft-light;
+    opacity: 0.9;
+  }
+
+  .ace-character {
+    --king-hair: var(--look-hair);
+    --king-hair-shade: #a3123f;
+    --king-hair-light: #ffe28a;
+    --king-hair-shadow: #5a0620;
+    --king-pearl: #fffbe0;
+  }
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .royal-card[data-look][data-has-come] .royal-count::after {
+    content: none;
+  }
+}

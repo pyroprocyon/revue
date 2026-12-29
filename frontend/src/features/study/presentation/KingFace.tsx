@@ -46,7 +46,7 @@ const DIAMOND = {
 };
 
 /** Like the Queen's, his crown rises above the 200 by 200 canvas. His colors are in ace-finishes.css. */
-export function KingFace({ rainbowId }: RoyalFaceProps) {
+export function KingFace({ rainbowId, stone }: RoyalFaceProps) {
   return (
     <svg viewBox="0 -38 200 200" aria-hidden="true" className="ace-character">
       {rainbowId && (
@@ -80,7 +80,7 @@ export function KingFace({ rainbowId }: RoyalFaceProps) {
         <path d={CROWN_SHADOW} fill="var(--king-hair-shadow)" opacity=".3" />
       </CharacterShape>
       <path d={HAIR_LIGHT} fill="var(--king-hair-light)" />
-      <Crown />
+      <Crown stone={stone} />
     </svg>
   );
 }
@@ -147,7 +147,7 @@ function Eye({ x }: Readonly<{ x: number }>) {
   );
 }
 
-function Crown() {
+function Crown({ stone }: Pick<RoyalFaceProps, 'stone'>) {
   return (
     <g transform={CROWN_PLACE}>
       <CharacterShape d={CROWN} fill="var(--ace-character-gold)" outline={FINE_LINE} light={0.5} />
@@ -156,9 +156,13 @@ function Crown() {
       {CROWN_PEARLS.map((pearl) => (
         <Pearl key={pearl.x} {...pearl} color="var(--king-pearl)" />
       ))}
-      <g transform="translate(100 66) scale(.95)">
-        <Jewel facets={DIAMOND} outline={5.5} />
-      </g>
+      {stone ? (
+        <g transform="translate(100 65) scale(.98)">{stone}</g>
+      ) : (
+        <g transform="translate(100 66) scale(.95)">
+          <Jewel facets={DIAMOND} outline={5.5} />
+        </g>
+      )}
     </g>
   );
 }

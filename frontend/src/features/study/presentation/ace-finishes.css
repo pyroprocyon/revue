@@ -292,8 +292,7 @@
   --cast-deep: #211a6b;
   --cast-glow: #8f7bff;
 }
-.ace-record-card,
-.first-ace-joker {
+.ace-record-card {
   --ace-record-face:
     radial-gradient(circle at 50% 42%, #ffffff59, transparent 62%),
     linear-gradient(160deg, var(--cast-bright), var(--cast-middle) 62%, var(--cast-deep));
@@ -343,4 +342,63 @@
   --king-diamond-deep: #86a8e6;
   --king-diamond-light: #eef4ff;
   --king-diamond-violet: #dcd2ff;
+}
+/* Night in both themes, like Your climb. */
+.night-stars {
+  --night-star: #fff;
+}
+.night-panel {
+  --night-top-edge: #ffffff40;
+  --night-edge: #ffffff1c;
+}
+.ace-record,
+.aces-rule {
+  --panel-top: #17124f;
+  --panel-low: #0d0b34;
+  --panel-light: #7354fbb0;
+  --panel-words: #fff;
+  --panel-quiet-words: #e6e2ff;
+  --panel-name: #cfc8ff;
+  --won-back: #a9f5d2;
+  --won-back-track: #ffffff24;
+  --won-back-bar: linear-gradient(#ffffff99, #ffffff00 55%), linear-gradient(90deg, #1ea57c, #8ff5cd);
+}
+.ace-record[data-character='jinx'] {
+  --panel-light: #e4457fb8;
+}
+.ace-record[data-character='remi'] {
+  --panel-light: #2b8effb8;
+}
+.aces {
+  --shelf-sky-violet: #5a3bd6;
+  --shelf-sky-opacity: 0.42;
+  --first-ace-glow: #ffcf5c99;
+  --first-ace-ray: #f2b2338c;
+  --first-ace-thin-ray: #f2b2334d;
+  --first-ace-star: #f0a91e;
+  --first-ace-rim: #ffdf8e;
+  --first-ace-rim-glow: #ffcf5c80;
+  --first-ace-words: var(--color-ink);
+
+  [data-theme='dark'] & {
+    --shelf-sky-opacity: 1;
+    --first-ace-ray: #ffd97a8c;
+    --first-ace-thin-ray: #ffe9b04d;
+    --first-ace-star: #fff3c4;
+    --first-ace-words: #ffe08a;
+  }
+
+  &:not([data-theme='dark'] *) .shelf-sky > .night-stars {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .ace-record,
+  .aces-rule {
+    --panel-low: Canvas;
+    --panel-words: CanvasText;
+    --panel-quiet-words: CanvasText;
+    --panel-name: CanvasText;
+    --won-back: CanvasText;
+  }
 }
