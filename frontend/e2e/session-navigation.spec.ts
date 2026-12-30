@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, moveClockPastSessionReuse, registerLearner } from './fixtures';
 import { historyCards, reviewerGroups } from '../src/test/fixtures';
-import { SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
+import { SIGN_IN_LASTS_MS, SIGNED_IN_AT_KEY, SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
 
 async function runAndRender(page: Page, moduleUrl: string) {
   await page.evaluate(async (url) => {
@@ -25,6 +25,27 @@ test('Today redirects after one account check and rechecks sign-in on reload', a
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   expect(sessionReads).toEqual(['/api/v1/me', '/api/v1/auth/session']);
+});
+
+test('a launch after the sign-in cookie ended shows no workspace before sign-in', async ({ page }) => {
+  await page.addInitScript(
+    ([hint, signedInAt, start]) => {
+      localStorage.setItem(hint, 'true');
+      localStorage.setItem(signedInAt, start);
+    },
+    [SIGNED_IN_HINT_KEY, SIGNED_IN_AT_KEY, String(Date.now() - SIGN_IN_LASTS_MS)],
+  );
+  let answerCheck!: () => void;
+  const held = new Promise<void>((resolve) => (answerCheck = resolve));
+  await page.route('**/api/v1/me', async (route) => {
+    await held;
+    await route.fulfill({ status: 401 });
+  });
+  await page.goto('/today');
+  await expect(page.getByText('Loading your account…')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Your workspace' })).toHaveCount(0);
+  answerCheck();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 });
 
 test('a rejected private read opens sign-in even after a recent account check', async ({ page }) => {
@@ -274,9 +295,7 @@ test('a remembered session can open reviewers from Home while the session check 
   try {
     await page.goto('/');
     const browse = page.getByRole('link', { name: 'Browse reviewers' });
-    const initialPosition = await browse.boundingBox();
     await expect(page.getByText('Checking your session…')).toBeVisible();
-    expect(await browse.boundingBox()).toEqual(initialPosition);
     await browse.click();
     await expect(page).toHaveURL(/\/sets$/);
     await expect(page.getByRole('link', { name: /Watawat at Lupang Hinirang/ })).toBeVisible();

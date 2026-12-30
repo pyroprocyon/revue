@@ -14,6 +14,7 @@ import {
   PASSWORD,
 } from './fixtures';
 import { historyCards, historySet } from '../src/test/fixtures';
+import { SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
 
 test('practice preview arranges the sample and actions for phone, tablet and desktop', async ({ page }) => {
   await page.addInitScript(() => {
@@ -2241,6 +2242,7 @@ test('an open menu casts a deeper shadow in dark than in light', async ({ page }
 });
 
 test('an account that can’t load shows its card below the phone logo', async ({ page }) => {
+  await page.addInitScript((key) => localStorage.setItem(key, 'true'), SIGNED_IN_HINT_KEY);
   await showTodayWithDueCards(page);
   await page.route('**/api/v1/me', (route) => route.fulfill({ status: 503 }));
   for (const width of [320, 390]) {
@@ -2399,9 +2401,8 @@ test('a review paused by a failed account check never scrolls Try again away', a
       await cardsReady;
       await route.fulfill(dueCards);
     });
-    const cardsRequested = page.waitForRequest('**/api/v1/cards/due?*');
     await page.goto('/review/set-1');
-    await cardsRequested;
+    await expect(page.getByText('Loading your cards…')).toBeVisible();
     await failNextAccountCheck(page);
     await expect(tryAgain).toBeVisible();
     sendCards();

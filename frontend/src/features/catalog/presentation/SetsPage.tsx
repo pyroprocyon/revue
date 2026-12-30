@@ -13,7 +13,7 @@ import { PageLayout } from '../../../shared/ui/PageLayout';
 import { LIBRARY_PATH, NEW_DECK_PATH, signInPath } from '../../../shared/navigation/paths';
 import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { usePageTitle } from '../../../shared/ui/usePageTitle';
-import { usePublicSession } from '../../../shared/navigation/publicSession';
+import { useLikelySignedIn } from '../../../shared/navigation/publicSession';
 import { ReviewerTiles } from './ReviewerTiles';
 
 /** "Browse reviewers" opens this list of every public reviewer. Each one opens its preview, where the trial starts. */
@@ -21,7 +21,7 @@ export function SetsPage() {
   usePageTitle('Reviewers');
   const { reviewerGroupsQuery } = usePublicContentQueries();
   const reviewerGroups = useQuery(reviewerGroupsQuery);
-  const session = usePublicSession();
+  const signedIn = useLikelySignedIn();
   const top = (
     <>
       <HomeLink />
@@ -38,7 +38,7 @@ export function SetsPage() {
         title="No reviewers are available right now"
         icon={BookOpen}
         action={
-          session === 'signed-in' ? (
+          signedIn ? (
             <Link to={NEW_DECK_PATH} className={indigoGlassButton}>
               <Plus aria-hidden="true" className="size-5 shrink-0" />
               Create a deck
@@ -50,9 +50,7 @@ export function SetsPage() {
           )
         }
       >
-        {session === 'signed-in'
-          ? 'Create a deck in Library to study your own cards.'
-          : 'Sign in to create your own deck in Library.'}
+        {signedIn ? 'Create a deck in Library to study your own cards.' : 'Sign in to create your own deck in Library.'}
       </MessageScreen>
     );
   }

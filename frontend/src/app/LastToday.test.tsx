@@ -4,7 +4,13 @@ import type { ExamOverview } from '../features/study/application/exams';
 import type { StudyQueue } from '../features/study/application/reviews';
 import { lastToday, rememberTodayExams, rememberTodayQueue } from '../features/study/presentation/lastToday';
 import { noteWrite } from '../shared/http/lastWrite';
-import { LAST_TODAY_KEY, rememberLastLearner, saveSignedInHint } from '../shared/navigation/signedInHint';
+import {
+  LAST_TODAY_KEY,
+  SIGNED_IN_AT_KEY,
+  rememberLastLearner,
+  saveSignedInHint,
+  shouldWaitForSession,
+} from '../shared/navigation/signedInHint';
 import { studyDayAt } from '../shared/product/studyRules';
 import { jsonResponse, renderApp } from '../test/renderApp';
 
@@ -387,5 +393,41 @@ describe('Today before the server confirms the account', () => {
     await screen.findByRole('heading', { name: 'Genetics' });
     await page.answer(confirmAna());
     await waitFor(() => expect(lastToday('ana')).toMatchObject({ hasCounts: true, queue: { dueCards: 5 } }));
+    expect(Number(localStorage.getItem(SIGNED_IN_AT_KEY))).toBeGreaterThan(0);
+  });
+});
+
+describe('a browser that remembers no sign-in', () => {
+  beforeEach(() => saveSignedInHint(false));
+
+  const workspaceNavigation = () => screen.queryByRole('navigation', { name: 'Your workspace' });
+
+  it.each(['/today', '/library', '/review/deck-1'])('keeps %s hidden until the server answers', async (route) => {
+    const page = openWithHeldCheck(route);
+
+    await screen.findByText('Loading your account…');
+    expect(workspaceNavigation()).toBeNull();
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(page.paths()).toEqual(['/api/v1/me']);
+
+    await page.answer(jsonResponse(401));
+    await screen.findByRole('button', { name: 'Sign in' });
+  });
+
+  it('opens Today for a learner who is still signed in, and remembers it for the next open', async () => {
+    const page = openTodayWithHeldCheck();
+    await page.answer(confirmAna());
+
+    await screen.findByRole('heading', { name: 'Genetics' });
+    expect(workspaceNavigation()).not.toBeNull();
+    expect(shouldWaitForSession()).toBe(true);
+  });
+
+  it('offers to try again when the check fails, without the workspace', async () => {
+    const page = openTodayWithHeldCheck();
+    await page.answer(jsonResponse(500));
+
+    await screen.findByRole('button', { name: 'Try again' });
+    expect(workspaceNavigation()).toBeNull();
   });
 });

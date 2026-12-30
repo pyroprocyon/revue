@@ -27,7 +27,7 @@ import { httpPublicContent } from '../features/catalog/infrastructure/httpPublic
 import { PublicContentProvider } from '../features/catalog/presentation/PublicContentProvider';
 import { createElement, Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { matchPath, Navigate, Route, Routes, useLocation, useOutletContext } from 'react-router';
+import { matchPath, Navigate, Route, Routes, useLocation, useMatch, useOutletContext } from 'react-router';
 import { shouldWaitForSession } from '../shared/navigation/signedInHint';
 import { deferredPage } from '../shared/navigation/deferredPage';
 import { pageModule } from '../shared/navigation/usePageModule';
@@ -227,7 +227,11 @@ export function App() {
                   })}
                   <Route
                     element={
-                      <AccountLayout layout="study" loadingHeader={<ReviewHeading />} feedback={DeckUndoFeedback} />
+                      <AccountLayout
+                        layout="study"
+                        loadingHeader={<StudyLoadingHeading />}
+                        feedback={DeckUndoFeedback}
+                      />
                     }
                   >
                     {mountBrowserPages(browserRoutes.focusedPages, {
@@ -273,6 +277,14 @@ function PreloadCollectionPage() {
   return null;
 }
 
+function StudyLoadingHeading() {
+  return useMatch(PRACTICE_ROUTE) ? <PracticeLoadingHeading /> : <ReviewHeading />;
+}
+
+function PracticeLoadingHeading() {
+  return <StudySessionHeading kind="loading" title="Practice" action={null} />;
+}
+
 function DeferredReview({ includeNew }: Readonly<{ includeNew?: boolean }>) {
   const { reviewHeader } = useOutletContext<{ reviewHeader: HTMLElement | null }>();
   const loaded = useReviewPage();
@@ -295,10 +307,9 @@ function DeferredPractice() {
   const gateway = useDeckGateway();
   const loaded = usePracticePage();
   if (!loaded) {
-    const heading = <StudySessionHeading kind="loading" title="Practice" action={null} />;
     return (
       <div className="review-flow pb-4 sm:pb-6">
-        {reviewHeader ? createPortal(heading, reviewHeader) : heading}
+        {reviewHeader ? createPortal(<PracticeLoadingHeading />, reviewHeader) : <PracticeLoadingHeading />}
         <WhenSlow>
           <LoadingPlaceholder kind="study">Loading your cards…</LoadingPlaceholder>
         </WhenSlow>
