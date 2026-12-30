@@ -544,7 +544,7 @@ test('phone answer comparisons fit their text and keep the rating controls in pl
   }
 });
 
-test('tablet and desktop share a card size and center the answer pair on the card', async ({ page }) => {
+test('tablet and laptop cards share a height and center the answer pair on the card', async ({ page }) => {
   test.setTimeout(60_000);
   const examples = [
     { answer: 'The Sulu Sea', response: 'Sulu Sea', referenceSize: '28px', responseSize: '24px', source: null },
@@ -610,12 +610,12 @@ test('tablet and desktop share a card size and center the answer pair on the car
   const face = frame.locator('.review-back');
   const reading = face.getByRole('region', { name: 'Answer', exact: true });
   const comparison = reading.locator('.review-answer-comparison');
-  const expectedSize = { width: 640, height: 480 };
-  for (const viewport of [
-    { width: 768, height: 1024 },
-    { width: 1440, height: 900 },
+  for (const { cardWidth, ...viewport } of [
+    { width: 768, height: 1024, cardWidth: 640 },
+    { width: 1440, height: 900, cardWidth: 704 },
   ]) {
     await page.setViewportSize(viewport);
+    const expectedSize = { width: cardWidth, height: 480 };
     for (example of examples) {
       await page.goto('/review/set-1');
       const reveal = page.getByRole('button', { name: 'Show answer', exact: true });

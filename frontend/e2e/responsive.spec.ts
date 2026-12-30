@@ -684,7 +684,7 @@ withVisibleScrollbars(
       await page.setViewportSize({ width, height: 900 });
       const { answerGradient: trialGradient, ...trial } = await measure('/sets/watawat-at-lupang-hinirang/try');
       const { answerGradient: reviewGradient, ...review } = await measure(reviewPath);
-      const cardWidth = Math.min(trial.availableWidth - 64, 640);
+      const cardWidth = width >= 1024 ? 704 : Math.min(trial.availableWidth - 64, 640);
       expect(trial.availableWidth).toBeLessThan(width);
       expect(trial.cardLeft).toBe((trial.availableWidth - cardWidth) / 2);
       expect(trial.cardWidth).toBe(cardWidth);
@@ -1118,7 +1118,7 @@ for (const height of [740, 900])
     }
   });
 
-test('the trial card and its ratings fit a short, wide window', async ({ page }) => {
+test('the trial card and its ratings fit a laptop window, in a browser or as an installed app', async ({ page }) => {
   await page.goto('/sets/tag-ulan-na/try');
   await page.getByRole('button', { name: 'Show answer', exact: true }).click();
   for (const [width, height] of [
@@ -1126,15 +1126,19 @@ test('the trial card and its ratings fit a short, wide window', async ({ page })
     [1366, 633],
     [1440, 740],
     [1133, 700],
+    [1440, 820],
+    [1920, 1000],
   ]) {
     await page.setViewportSize({ width, height });
     const context = `${width} x ${height}`;
     const card = (await page.locator('.review-card-frame').boundingBox())!;
     expect(card.width, context).toBe(704);
-    expect(card.height, `${context} card uses the height`).toBeGreaterThan(height * 0.48);
+    expect(card.height, `${context} card uses the height`).toBeGreaterThanOrEqual(Math.min(height * 0.48, 480));
     await expect(page.getByRole('group', { name: 'Rate your answer' }), context).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollHeight), context).toBe(height);
   }
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  expect((await page.locator('.review-card-frame').boundingBox())!.width, 'a full-size monitor').toBe(640);
 });
 
 test('the landing page keeps one centered layout on upright tablets and every tall wide screen', async ({ page }) => {

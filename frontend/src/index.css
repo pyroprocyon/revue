@@ -36,7 +36,7 @@
   .study-layout > .reading-column {
     max-width: var(--container-study);
 
-    @variant short-wide {
+    @variant laptop-window {
       max-width: calc(var(--container-study) + 2 * var(--page-gutter));
     }
   }
@@ -48,6 +48,9 @@
 @custom-variant tall-tablet (@media (40rem <= width < 80rem) and (height >= 60rem) and (orientation: portrait));
 
 @custom-variant short-wide (@media (width >= 64rem) and (height < 50rem));
+
+/* An installed app has no tabs or address bar, so its window on a laptop is taller than the same laptop's browser page. */
+@custom-variant laptop-window (@media (width >= 64rem) and (height < 67.5rem));
 
 .settings-page:not(.workspace-page) {
   width: 100%;
@@ -142,7 +145,7 @@
   .review-flow {
     --space-above-card: clamp(0rem, calc((100svh - 40rem) * 0.33), 7rem);
     --header-and-ratings: 18.25rem;
-    --short-wide-card-height: clamp(17rem, 100svh - var(--header-and-ratings) - var(--space-above-card), 27rem);
+    --laptop-card-height: clamp(17rem, 100svh - var(--header-and-ratings) - var(--space-above-card), 30rem);
   }
   .review-flow:has(> .active-review-card, > [data-loading-shape='study']) {
     padding-block-start: var(--space-above-card);
@@ -151,15 +154,15 @@
   .review-flow :is(.review-card-frame, [data-loading-shape='study']) {
     --review-card-height: clamp(19rem, 40svh, 27rem);
 
-    @variant short-wide {
-      --review-card-height: var(--short-wide-card-height);
+    @variant laptop-window {
+      --review-card-height: var(--laptop-card-height);
     }
   }
   .review-flow:not([data-trial]) :is(.review-card-frame, [data-loading-shape='study']) {
     --review-card-height: min(75cqi, max(16rem, calc(100svh - 19rem)));
 
-    @variant short-wide {
-      --review-card-height: var(--short-wide-card-height);
+    @variant laptop-window {
+      --review-card-height: var(--laptop-card-height);
     }
   }
 

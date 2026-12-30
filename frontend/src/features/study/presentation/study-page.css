@@ -20,7 +20,7 @@ html:has(.review-card-frame) {
   width: min(100%, 40rem);
   margin-inline: auto;
 
-  @variant short-wide {
+  @variant laptop-window {
     width: min(100%, var(--container-study));
   }
 }

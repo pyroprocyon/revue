@@ -189,6 +189,9 @@ test('a short desktop review keeps Show answer and the ratings in view', async (
     [1280, 633],
     [1024, 704],
     [1536, 730],
+    [1440, 820],
+    [1440, 840],
+    [1440, 880],
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto(reviewPath);
