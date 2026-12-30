@@ -361,7 +361,36 @@ test('review completion keeps one centered card and a focused exit while the nex
   }
 });
 
-test('the day card turns over once a day and leaves the next deck’s button in view on short phones', async ({
+test('Wins gets the card colors that a background download lost during a review', async ({ page, pilot }) => {
+  pilot.addSaveableSet();
+  await signup(page, pilot.signupUrl);
+  await page.goto('/sets/published-test-set');
+  await page.getByRole('button', { name: 'Save to Library' }).click();
+  await expect(page.getByText('Saved to your Library')).toBeVisible();
+  const review = await savedSetReviewPath(page);
+  const firstAce = { aces: 1, reachedOn: '2026-12-30' };
+  await page.route('**/api/v1/me/aces', (route) =>
+    route.fulfill({
+      json: {
+        ...{ today: '2026-12-30', count: 1, resting: 1, cardsStarted: 9, daysStudied: 40, firstAceExpected: false },
+        ...{ milestones: [firstAce], cardsMissed: 0, jokersCaught: 0, bestJoker: null, longestMemory: null },
+      },
+    }),
+  );
+  const lost = page.waitForEvent('requestfailed', (request) => /\/foilShapes-.*\.css$/.test(request.url()));
+  await page.route('**/assets/foilShapes-*.css', (route) => route.abort(), { times: 1 });
+  await page.goto(review);
+  await lost;
+
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  await page.getByRole('button', { name: /^Good:/ }).click();
+  await page.getByRole('link', { name: 'Back to Today', exact: true }).click();
+  await page.getByRole('link', { name: 'Wins', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Wins', exact: true })).toBeVisible();
+  await expect(page.locator('.ace-card').first()).not.toHaveCSS('background-image', 'none');
+});
+
+test('the day card and a milestone show once a day and leave the next deck’s button in view on short phones', async ({
   page,
 }) => {
   const deck = 'PHARMACOLOGY: AUTONOMIC NERVOUS SYSTEM MEDICATIONS';
@@ -376,6 +405,7 @@ test('the day card turns over once a day and leaves the next deck’s button in 
     ...{ explanation: null, memoryHook: null, source: null, keyIdeas: [], publisherName: null },
   };
   let rated = false;
+  let progress: object | null = null;
   let todayAnswers = Promise.resolve();
   let todayAfter = { ...summary, dueCards: nextDeck.dueCards, topics: [nextDeck] };
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
@@ -391,7 +421,7 @@ test('the day card turns over once a day and leaves the next deck’s button in 
   await page.route('**/api/v1/cards/due?*', async (route) => {
     const forTopic = new URL(route.request().url()).searchParams.has('topic');
     if (!rated) return route.fulfill({ json: { ...summary, dueCards: 1, cards: [card] } });
-    if (forTopic) return route.fulfill({ json: { ...summary, daysStudied: 1078 } });
+    if (forTopic) return route.fulfill({ json: { ...summary, daysStudied: 1078, progress } });
     await todayAnswers;
     return route.fulfill({ json: todayAfter });
   });
@@ -444,6 +474,32 @@ test('the day card turns over once a day and leaves the next deck’s button in 
     const words = (await page.locator('.review-completion-status').boundingBox())!;
     expect(words.width, `large text on ${width} × ${height}`).toBeGreaterThanOrEqual(smallestWords);
   }
+
+  progress = {
+    ...{ today: '2026-11-30', cards: 1200, keepers: 600, keepersBeforeToday: 599, aces: 25, acesBeforeToday: 24 },
+    ...{ allAces: 100, allAcesBeforeToday: 99 },
+  };
+  todayAfter = { ...summary, dueCards: nextDeck.dueCards, topics: [nextDeck] };
+  for (const [width, height] of [
+    [320, 568],
+    [375, 667],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => localStorage.removeItem('revue.shown-milestones.day_learner'));
+    await finishReview();
+    await expect(page.getByRole('heading', { name: '100 Aces!', exact: true })).toBeVisible();
+    await expect(page.getByText('This deck turned gold too.')).toBeVisible();
+    await expect(page.locator('[data-milestone-turning]')).toHaveCount(0);
+    const button = (await start.boundingBox())!;
+    expect(button.y + button.height, `with a milestone on ${width} × ${height}`).toBeLessThanOrEqual(height);
+  }
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  const wordsPastTheCard = await page
+    .locator('.milestone-front p')
+    .evaluate((words) => words.scrollWidth - words.clientWidth);
+  expect(wordsPastTheCard, 'large text stays on the card').toBeLessThanOrEqual(0);
+  await finishReview();
+  await expect(page.getByRole('heading', { name: 'Nice work!', exact: true })).toBeVisible();
 
   await page.route('**/assets/DayCardStage-*.css', (route) => route.abort(), { times: 1 });
   await rateOnlyCard();

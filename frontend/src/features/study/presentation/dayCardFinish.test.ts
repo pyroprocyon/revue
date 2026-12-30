@@ -16,5 +16,5 @@ it.each([
   ['cards again in six days', { day: 23, isNew: false, next: { date: '2026-12-31', today } }, 'See you Thursday!'],
   ['cards again in a week', { day: 23, isNew: false, next: { date: '2027-01-01', today } }, 'See you Jan 1!'],
 ])('titles the finish with %s', (_, dayCard, title) => {
-  expect(finishTitle(dayCard)).toBe(title);
+  expect(finishTitle(dayCard && { ...dayCard, milestones: [] })).toBe(title);
 });

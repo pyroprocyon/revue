@@ -16,6 +16,10 @@ export function shownDayCardKey(username: string) {
   return `revue.shown-day-card.${username}`;
 }
 
+export function shownMilestonesKey(username: string) {
+  return `revue.shown-milestones.${username}`;
+}
+
 export function shownSunriseKey(username: string) {
   return `revue.shown-sunrise.${username}`;
 }
@@ -27,6 +31,7 @@ export function forgetLearnerBrowserData(username: string) {
     localStorage.removeItem(examCardShownKey(username));
     localStorage.removeItem(dealtHandsKey(username));
     localStorage.removeItem(shownDayCardKey(username));
+    localStorage.removeItem(shownMilestonesKey(username));
     localStorage.removeItem(shownSunriseKey(username));
     sessionStorage.removeItem(DECK_UNDO_KEY);
   } catch {

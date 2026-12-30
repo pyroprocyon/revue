@@ -4,6 +4,7 @@ import { CardBack } from './CardBack';
 import { dateFormat } from './dateFormat';
 import { DayCard } from './DayCard';
 import type { DayCardFinish } from './dayCardFinish';
+import { MilestoneStage } from './MilestoneStage';
 import { HeartMark } from './RevueHeart';
 
 const tagWeekday = dateFormat({ weekday: 'short' });
@@ -21,8 +22,9 @@ const HEARTS = [
   { x: 0.44, y: 0.5, turn: -24, scale: 0.7, color: 'coral' },
 ];
 
-/** The day's card, and the next one face down with its date when nothing is left today. */
-export function DayCardStage({ day, isNew, next }: Readonly<DayCardFinish>) {
+/** The day's card, and the next one face down with its date when nothing is left today. A milestone takes its place. */
+export function DayCardStage({ day, isNew, next, milestones: [milestone] }: Readonly<DayCardFinish>) {
+  if (milestone) return <MilestoneStage milestone={milestone} day={day} />;
   return (
     <div className="day-card-stage" aria-hidden="true" data-has-next={next !== null || undefined}>
       {isNew && <Burst />}

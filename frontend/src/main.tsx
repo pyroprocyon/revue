@@ -9,7 +9,7 @@ import { watchPhoneInstall } from './features/account/presentation/homeScreenIns
 import { watchKeyboardDismissal } from './app/keyboardDismissal';
 import { watchReturnToApp } from './app/appReturn';
 import { watchTouchFocus } from './app/touchFocus';
-import { watchPagePreloadErrors } from './shared/navigation/pageLoads';
+import { retryLostStylesheets, watchPagePreloadErrors } from './shared/navigation/pageLoads';
 import { watchForAppUpdates } from './shared/navigation/appUpdate';
 import { noteLandingPage } from './shared/funnel/stepCounts';
 import { createQueryClient } from './shared/cache/queryClient';
@@ -31,6 +31,7 @@ noteLandingPage(window.location);
 const queryClient = createQueryClient();
 const history = createBrowserHistory();
 watchForAppUpdates(history);
+retryLostStylesheets(history);
 
 createRoot(rootElement).render(
   <StrictMode>

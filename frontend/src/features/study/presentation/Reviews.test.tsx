@@ -1279,6 +1279,37 @@ describe('saved daily study', () => {
     expect(nextFinish.closest('.is-quiet')?.querySelector('.day-card')?.textContent).toBe('Day23Sunset');
   });
 
+  it('gives a milestone the finish once that day, and names the new day card below it', async () => {
+    const progress = {
+      today: '2026-11-13',
+      cards: 60,
+      keepers: 30,
+      keepersBeforeToday: 29,
+      aces: 0,
+      acesBeforeToday: 0,
+      allAces: 0,
+      allAcesBeforeToday: 0,
+    };
+    async function rateOneCard() {
+      fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
+    }
+    finishTopic({ ...ready, daysStudied: 23, progress }, ready);
+    await rateOneCard();
+    const title = await screen.findByRole('heading', { name: 'This deck turned gold!' });
+    expect(title.closest('[data-milestone-turning]')).not.toBeNull();
+    expect(screen.getByText('Half of its cards can now wait a week or more for a review.')).toBeDefined();
+    expect(screen.getByText('Day 23 is yours too.')).toBeDefined();
+    expect(document.querySelector('.milestone-front')?.textContent).toBe('Keepers30of 60');
+    const focused = screen.getByRole('heading', { name: '1 card reviewed' });
+    expect(document.getElementById(focused.getAttribute('aria-describedby')!)).toBe(title);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review 1 card' }));
+    await rateOneCard();
+    expect(await screen.findByRole('heading', { name: 'Nice work!' })).toBeDefined();
+    expect(document.querySelector('.milestone-stage')).toBeNull();
+  });
+
   it('waits for a slow day count, so the day card still leads the finish', async () => {
     const { fetcher } = api(ready);
     const respond = fetcher.getMockImplementation()!;

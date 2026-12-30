@@ -32,6 +32,11 @@ export function aceCountText(aces: number) {
   return `${countText(aces)} ${aceNoun(aces)}`;
 }
 
+/** "500" or "2.5k", for the corner of a card. */
+export function shortAceCount(aces: number) {
+  return aces < 1000 ? String(aces) : `${aces / 1000}k`;
+}
+
 export function keeperNoun(keepers: number) {
   return keepers === 1 ? 'Keeper' : 'Keepers';
 }

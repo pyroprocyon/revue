@@ -1,0 +1,50 @@
+/* The night and the light of a milestone finish, kept out of theme.css so that only the finish downloads them. */
+.has-milestone .review-completion-summary.review-completion-summary {
+  background: linear-gradient(165deg, #17143a, #0d0b26 60%, #090819);
+}
+.milestone-stage {
+  --milestone-stars: color-mix(in srgb, var(--milestone-light) 36%, #fff);
+  --milestone-shadow:
+    0 1px 2px #060818a6,
+    0 calc(var(--card-height) * 0.06) calc(var(--card-height) * 0.14) calc(var(--card-height) * -0.03) #060818b3;
+  --milestone-shine: linear-gradient(112deg, transparent 42%, #ffffff70 50%, transparent 58%);
+}
+[data-milestone='iron'] {
+  --milestone-light: #9fb0d6;
+}
+[data-milestone='copper'] {
+  --milestone-light: #ff9d5c;
+}
+[data-milestone='silver'] {
+  --milestone-light: #a9bff2;
+}
+[data-milestone='gold'] {
+  --milestone-light: #ffc83d;
+}
+[data-milestone='platinum'] {
+  --milestone-light: #cfdcff;
+}
+[data-milestone='black-steel'] {
+  --milestone-light: #8fa8ff;
+}
+[data-milestone='first-ace'] {
+  --milestone-light: #6f7dff;
+  --milestone-stars: #fff3c4;
+  --milestone-rim: #ffdf8e;
+  --milestone-rim-glow: #ffcf5c80;
+}
+[data-milestone='sapphire'] {
+  --milestone-light: #3fa2f5;
+}
+[data-milestone='emerald'] {
+  --milestone-light: #1fc48f;
+}
+[data-milestone='ruby'] {
+  --milestone-light: #ff4f86;
+}
+[data-milestone='diamond'] {
+  --milestone-light: #a9ccff;
+}
+[data-milestone='spectrum'] {
+  --milestone-light: #b18cff;
+}

@@ -1,8 +1,29 @@
+import type { History } from 'history';
+
 const preloadErrors = new WeakSet<Error>();
 
 export function watchPagePreloadErrors() {
   window.addEventListener('vite:preloadError', (event) => {
     preloadErrors.add(event.payload);
+  });
+}
+
+/**
+ * Vite asks for a stylesheet only once, so one that a background download lost would leave the next page that shares it
+ * without styles.
+ */
+export function retryLostStylesheets(history: History) {
+  const lost = new Set<HTMLLinkElement>();
+  window.addEventListener(
+    'error',
+    ({ target }) => {
+      if (target instanceof HTMLLinkElement && target.rel === 'stylesheet') lost.add(target);
+    },
+    { capture: true },
+  );
+  history.listen(() => {
+    lost.forEach((link) => link.replaceWith(link.cloneNode()));
+    lost.clear();
   });
 }
 
