@@ -62,6 +62,7 @@ async function openAces(aces: Aces) {
   return within(await screen.findByRole('region', { name: 'Milestones' }));
 }
 
+const jinxStory = () => screen.getByText(/^Jinx got you/).textContent.replaceAll('\u00a0', ' ');
 const front = (shelf: Awaited<ReturnType<typeof openAces>>) =>
   shelf.getAllByRole('paragraph').find((text) => text.getAttribute('aria-live'))?.textContent;
 
@@ -211,12 +212,13 @@ describe('Your wins', () => {
     expect(records.getByRole('heading', { name: 'How you bounce back' })).toBeDefined();
     expect(records.getByText(/won back/).textContent).toBe('214 of 231 missed cards won back');
     expect(records.getByText('What does a foreign key do?')).toBeDefined();
-    expect(records.getByText('Jinx got you 3 times. On Dec 9, after 41 days, he couldn’t.')).toBeDefined();
+    expect(jinxStory()).toBe('Jinx got you 3 times. On Dec 9, after 41 days, he couldn’t.');
     expect(records.getByRole('heading', { name: 'Remi kept this one longest' })).toBeDefined();
     expect(records.getByText('What does a primary key do?')).toBeDefined();
-    expect(records.getByText('Still by heart after 64 days.')).toBeDefined();
+    expect(records.getByRole('heading', { name: 'Your longest memory' })).toBeDefined();
+    expect(records.getByText(/still by heart/).textContent).toBe('64 days and still by heart');
     expect(records.getByText('Elephants can go 12 years. Beat that!')).toBeDefined();
-    expect(document.querySelectorAll('.ace-record-card > .ace-character')).toHaveLength(2);
+    expect(document.querySelectorAll('.ace-record-picture > .ace-character')).toHaveLength(2);
   });
 
   it.each([
@@ -227,7 +229,7 @@ describe('Your wins', () => {
     const bestJoker = { question: 'What is a use case?', timesMissed, caughtOn, daysBetweenReviews };
     await openAces({ ...manyAces, cardsMissed: 1, jokersCaught: 1, bestJoker });
     expect(screen.getByText(/won back/).textContent).toBe('1 of 1 missed card won back');
-    expect(screen.getByText(story)).toBeDefined();
+    expect(jinxStory()).toBe(story);
   });
 
   it.each([

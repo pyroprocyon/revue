@@ -1,32 +1,34 @@
 import { useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
-import { Flag, Heart, Undo2 } from 'lucide-react';
+import { Heart } from 'lucide-react';
 import type { Climb } from '../application/climb';
+import { ClimbPath } from './ClimbPath';
 import { goalText } from './climbPresentation';
-import { climbRowLayout, insideRow, nearestCard, placeRowNames, type RowSpace } from './climbRowGeometry';
+import { climbRowLayout, COUNT_UP_PX, nearestCard, type RowSpace } from './climbRowGeometry';
+import { KeptText } from './KeptText';
 
 const DRAG_STARTS_AFTER_PX = 6;
-const PICTURE_SHARE_OF_CARD = 0.58;
-const LARGEST_PICTURE_PX = 20;
-const COUNT_UP_PX = 7;
-const DOT_RADIUS = 2.5;
-const DOT_UP_PX = 5;
-const BADGE_RADIUS = 10;
-const BADGE_ICON_PX = 12;
-const BADGE_UP_PX = 14;
-const NEXT_BADGE_UP_PX = 24;
-const ROOM_FOR_A_BADGE_PX = 42;
-const REFLECTION_PX = 26;
-/** Room above the row for the cards of a new learner. */
-const CLIP_ABOVE_PX = 140;
+const GOAL_UP_PX = 9;
+const HEART_DOWN_PX = 9;
+const OUTLINE_HEART_PX = 18;
+const SHINE_INSET_PX = 4;
+const SHINE_END_PX = 6;
+const SHINE_SHARE_OF_CARD = 0.09;
+const NARROWEST_CARD_WITH_SHINE_PX = 14;
+const EDGE_INSET_PX = 0.7;
+const DARKEST_SHADE = 0.16;
+const REFLECTION_SHARE_OF_GROUND = 0.8;
+const CARD_STOPS = [0, 0.1, 0.55, 1];
 
 type Layout = ReturnType<typeof climbRowLayout>;
-type RowCard = Pick<Layout['cards'][number], 'left' | 'center' | 'top' | 'height'>;
+type RowCard = Layout['cards'][number];
+type Look = 'violet' | 'gold' | 'shown';
 
 type ClimbRowProps = Readonly<{
   climb: Climb;
   today: string;
   nextMilestone: number;
   space: RowSpace;
+  row: Layout;
   /** Null while the card shows where the learner is now. */
   chosen: number | null;
   /** What a screen reader says for the shown card. */
@@ -43,6 +45,7 @@ export function ClimbRow({
   today,
   nextMilestone,
   space,
+  row,
   chosen,
   text,
   onChoose,
@@ -52,11 +55,15 @@ export function ClimbRow({
 }: ClimbRowProps) {
   const id = useId();
   const { steps, isFresh, counts } = climb;
-  const row = climbRowLayout(climb, chosen, space);
-  const centers = row.cards.map(({ center }) => center);
+  const { cards, outlines, floor, width, height } = row;
+  const centers = cards.map(({ center }) => center);
   const latest = steps.length - 1;
   const drag = useDrag(centers, { chosen, onChoose, onTap });
-  const latestCard = row.cards[latest];
+  const goal = isFresh ? outlines.at(-1)! : null;
+  const lookOf = (index: number): Look => {
+    if (index === chosen) return 'shown';
+    return index === latest ? 'gold' : 'violet';
+  };
 
   function chooseByKey(event: KeyboardEvent) {
     const isBrowserShortcut = event.altKey || event.ctrlKey || event.metaKey;
@@ -70,121 +77,93 @@ export function ClimbRow({
       role="slider"
       aria-label="Look back"
       aria-valuemin={1}
-      aria-valuemax={steps.length + 1}
-      aria-valuenow={(chosen ?? steps.length) + 1}
+      aria-valuemax={steps.length}
+      aria-valuenow={(chosen ?? latest) + 1}
       aria-valuetext={text}
       onKeyDown={chooseByKey}
       onFocus={() => onFocusChange(true)}
       onBlur={() => onFocusChange(false)}
       {...drag}
     >
-      <svg viewBox={`0 0 ${row.width} ${row.height}`} height={row.height} aria-hidden="true">
-        <defs>
-          {(['violet', 'gold', 'shown'] as const).map((name) => (
-            <CardPaint key={name} id={id + name} name={name} />
-          ))}
-          <Fade id={`${id}outline`} name="outline" />
-          <Fade id={`${id}goal`} name="goal" />
-          <Fade id={`${id}reflection`} name="reflection" />
-          <Fade id={`${id}gold-reflection`} name="gold-reflection" />
-          <radialGradient id={`${id}halo`}>
-            <stop className="climb-halo-center" />
-            <stop offset="1" className="climb-halo-edge" />
-          </radialGradient>
-          <clipPath id={`${id}floor`}>
-            <rect y={-CLIP_ABOVE_PX} width={row.width} height={row.floor + CLIP_ABOVE_PX} />
-          </clipPath>
-          <clipPath id={`${id}latest`}>
-            <rect
-              x={latestCard.left}
-              y={latestCard.top}
-              width={row.cardWidth}
-              height={latestCard.height}
-              rx={row.corner}
-            />
-          </clipPath>
-        </defs>
-        <Halo card={isFresh ? row.outlines.at(-1)! : latestCard} floor={row.floor} fill={`url(#${id}halo)`} />
-        <g clipPath={`url(#${id}floor)`}>
-          {steps.map((step, index) => (
-            <StandingCard
-              key={step.start}
-              id={id}
-              row={row}
-              card={row.cards[index]}
-              look={cardLook(index, chosen, latest)}
-              isAway={step.isAway}
-              isAce={counts === 'aces'}
-              hasBadge={step.exams.length > 0 || step.daysAwayBefore !== null}
-            />
-          ))}
-          {row.outlines.map((outline, index) => (
-            <Outline key={outline.left} id={id} row={row} card={outline} isGoal={index === row.outlines.length - 1} />
-          ))}
-        </g>
-        <path className="climb-floor" d={`M0 ${row.floor}H${row.width}`} />
-        <rect className="climb-ground" y={row.floor} width={row.width} height={row.height - row.floor} />
-        {steps.map(
-          ({ start, total }, index) =>
-            total > 0 && (
-              <rect
-                key={start}
-                x={row.cards[index].left}
-                y={row.floor + 1}
-                width={row.cardWidth}
-                height={REFLECTION_PX}
-                fill={`url(#${id}${index === latest ? 'gold-reflection' : 'reflection'})`}
-              />
-            ),
-        )}
-        {steps.map((step, index) => (
-          <Badges key={step.start} step={step} center={centers[index]} floor={row.floor} isChosen={index === chosen} />
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        height={height}
+        aria-hidden="true"
+        data-past={chosen !== null || undefined}
+      >
+        <Paints id={id} />
+        <Halo card={goal ?? cards[latest]} floor={floor} fill={`url(#${id}halo)`} />
+        {steps.map(({ start }, index) => (
+          <StandingCard
+            key={start}
+            id={id}
+            row={row}
+            card={cards[index]}
+            look={lookOf(index)}
+            shade={DARKEST_SHADE * (1 - index / Math.max(1, latest))}
+            isAce={counts === 'aces'}
+          />
         ))}
+        {outlines.map((outline) => (
+          <Outline key={outline.left} id={id} row={row} card={outline} isGoal={outline === goal} />
+        ))}
+        <rect className="climb-ground" y={floor} width={width} height={height - floor} />
+        <Reflection id={id} row={row} card={cards[latest]} look="gold" />
+        <Reflection id={id} row={row} card={chosen === null ? null : cards[chosen]} look="shown" />
+        <path className="climb-floor" d={`M0 ${floor}H${width}`} />
         {steps.map(({ start }, index) => {
-          const { center, top, count } = row.cards[index];
-          const isMain = index === chosen || index === latest;
+          const { text: count, role, x, top = 0 } = row.counts.find((placed) => placed.index === index) ?? {};
           return (
-            count && (
-              <text
-                key={start}
-                className="climb-count"
-                data-main={isMain || undefined}
-                x={insideRow(center, count.length, space)}
-                y={top - COUNT_UP_PX}
-              >
-                {count}
-              </text>
-            )
+            <KeptText key={start} className="climb-count" data-role={role} text={count} x={x} y={top - COUNT_UP_PX} />
           );
         })}
-        {isFresh && <Goal card={row.outlines.at(-1)!} text={goalText(climb, nextMilestone)} space={space} />}
-        {placeRowNames(climb, today, centers, space).map(({ name, center }) => (
-          <text key={name} className="climb-axis" x={center} y={row.nameLine}>
-            {name}
+        {goal && (
+          <text className="climb-count" data-role="goal" x={goal.left + row.cardWidth} y={goal.top - GOAL_UP_PX}>
+            {goalText(climb, nextMilestone)}
           </text>
-        ))}
+        )}
+        <ClimbPath
+          id={id}
+          climb={climb}
+          today={today}
+          space={space}
+          chosen={chosen}
+          centers={centers}
+          goalCenter={goal?.center ?? null}
+          floor={floor}
+        />
       </svg>
     </div>
   );
 }
 
-function cardLook(index: number, chosen: number | null, latest: number) {
-  if (index === chosen) return 'shown';
-  return index === latest ? 'gold' : 'violet';
-}
-
-function CardPaint({ id, name }: Readonly<{ id: string; name: 'violet' | 'gold' | 'shown' }>) {
-  const paint = (step: number) => ({ stopColor: `var(--climb-${name}-${step})` });
+function Paints({ id }: Readonly<{ id: string }>) {
   return (
-    <linearGradient id={id} x2=".35" y2="1">
-      <stop style={paint(1)} />
-      <stop offset=".4" style={paint(2)} />
-      <stop offset="1" style={paint(3)} />
-    </linearGradient>
+    <defs>
+      {(['violet', 'gold', 'shown'] as const).map((look) => (
+        <linearGradient key={look} id={id + look} x2="0" y2="1">
+          {CARD_STOPS.map((offset, index) => (
+            <stop key={offset} offset={offset} style={{ stopColor: `var(--climb-${look}-${index + 1})` }} />
+          ))}
+        </linearGradient>
+      ))}
+      <linearGradient id={`${id}edge`} x2="0" y2="1">
+        <stop className="climb-edge-top" />
+        <stop offset=".35" className="climb-edge-middle" />
+        <stop offset="1" className="climb-edge-bottom" />
+      </linearGradient>
+      {['shine', 'outline', 'goal', 'gold-reflection', 'shown-reflection', 'gold-tag', 'shown-tag'].map((name) => (
+        <Fade key={name} id={id + name} name={name} />
+      ))}
+      <radialGradient id={`${id}halo`}>
+        <stop className="climb-halo-center" />
+        <stop offset="1" className="climb-halo-edge" />
+      </radialGradient>
+    </defs>
   );
 }
 
-function Fade({ id, name }: Readonly<{ id: string; name: 'outline' | 'goal' | 'reflection' | 'gold-reflection' }>) {
+function Fade({ id, name }: Readonly<{ id: string; name: string }>) {
   return (
     <linearGradient id={id} x2="0" y2="1">
       <stop style={{ stopColor: `var(--climb-${name})` }} />
@@ -207,113 +186,89 @@ function Halo({ card, floor, fill }: Readonly<{ card: RowCard; floor: number; fi
   );
 }
 
-function pictureSize(cardWidth: number) {
-  return Math.min(cardWidth * PICTURE_SHARE_OF_CARD, LARGEST_PICTURE_PX);
-}
-
-function CardHeart({ center, top, cardWidth }: Readonly<{ center: number; top: number; cardWidth: number }>) {
-  const size = pictureSize(cardWidth);
-  return <Heart className="climb-picture" x={center - size / 2} y={top + size * 0.45} width={size} height={size} />;
-}
-
 function StandingCard({
   id,
-  row: { cardWidth, corner, floor },
+  row: { cardWidth, corner, heartSize, shortestWithHeart },
   card: { left, center, top, height },
   look,
-  isAway,
+  shade,
   isAce,
-  hasBadge,
-}: Readonly<{
-  id: string;
-  row: Layout;
-  card: RowCard;
-  look: 'violet' | 'gold' | 'shown';
-  isAway: boolean;
-  isAce: boolean;
-  hasBadge: boolean;
-}>) {
-  if (height === 0) return <circle className="climb-dot" cx={center} cy={floor - DOT_UP_PX} r={DOT_RADIUS} />;
+}: Readonly<{ id: string; row: Layout; card: RowCard; look: Look; shade: number; isAce: boolean }>) {
+  if (height === 0) return null;
+  // The ground covers the round corners at the foot.
   const box = { x: left, y: top, width: cardWidth, height: height + 2 * corner, rx: corner };
-  const roomForPicture = pictureSize(cardWidth) + (hasBadge ? ROOM_FOR_A_BADGE_PX : corner * 1.5);
-  const isPlainAway = isAway && look === 'violet';
   return (
-    <g className="climb-stand" data-look={look} data-away={isPlainAway || undefined}>
+    <g className="climb-stand" data-look={look}>
       <rect {...box} className="climb-paper" fill={`url(#${id}${look})`} />
-      {look === 'gold' && (
-        <path
-          className="climb-light"
-          clipPath={`url(#${id}latest)`}
-          d={`M${left} ${top + height * 0.62}l${cardWidth} ${-height * 0.26}v${height * 0.16}l${-cardWidth} ${height * 0.26}z`}
+      <rect {...box} className="climb-shade" opacity={look === 'violet' ? shade : 0} />
+      <rect
+        className="climb-shine"
+        visibility={cardWidth < NARROWEST_CARD_WITH_SHINE_PX ? 'hidden' : undefined}
+        x={left + SHINE_INSET_PX}
+        y={top + SHINE_END_PX}
+        width={Math.max(2, cardWidth * SHINE_SHARE_OF_CARD)}
+        height={Math.max(0, height - 2 * SHINE_END_PX)}
+        rx={2}
+        fill={`url(#${id}shine)`}
+      />
+      <rect
+        {...box}
+        className="climb-edge"
+        x={left + EDGE_INSET_PX}
+        y={top + EDGE_INSET_PX}
+        width={cardWidth - 2 * EDGE_INSET_PX}
+        stroke={`url(#${id}edge)`}
+      />
+      {isAce && height > shortestWithHeart && (
+        <Heart
+          className="climb-heart"
+          x={center - heartSize / 2}
+          y={top + HEART_DOWN_PX}
+          width={heartSize}
+          height={heartSize}
         />
       )}
-      <rect {...box} className="climb-edge" x={left + 0.6} y={top + 0.6} width={cardWidth - 1.2} />
-      {isAce && height > roomForPicture && !isPlainAway && (
-        <CardHeart center={center} top={top} cardWidth={cardWidth} />
-      )}
     </g>
+  );
+}
+
+type ReflectionProps = Readonly<{ id: string; row: Layout; card: RowCard | null; look: 'gold' | 'shown' }>;
+
+function Reflection({ id, row: { floor, height, cardWidth }, card, look }: ReflectionProps) {
+  return (
+    <rect
+      className="climb-reflection"
+      data-look={look}
+      visibility={card?.height ? undefined : 'hidden'}
+      x={card?.left ?? 0}
+      y={floor}
+      width={cardWidth}
+      height={(height - floor) * REFLECTION_SHARE_OF_GROUND}
+      fill={`url(#${id}${look}-reflection)`}
+    />
   );
 }
 
 function Outline({
   id,
-  row: { cardWidth, corner },
+  row: { cardWidth, corner, heartSize },
   card: { left, center, top, height },
   isGoal,
 }: Readonly<{ id: string; row: Layout; card: RowCard; isGoal: boolean }>) {
+  const size = Math.min(OUTLINE_HEART_PX, heartSize);
   return (
     <g className="climb-outline" data-goal={isGoal || undefined}>
       <rect
-        x={left + 0.6}
+        x={left + EDGE_INSET_PX}
         y={top}
-        width={cardWidth - 1.2}
-        height={height + 2 * corner}
+        width={cardWidth - 2 * EDGE_INSET_PX}
+        height={height}
         rx={corner}
         fill={`url(#${id}${isGoal ? 'goal' : 'outline'})`}
       />
-      {isGoal && <CardHeart center={center} top={top} cardWidth={cardWidth} />}
+      <Heart className="climb-heart" x={center - size / 2} y={top + HEART_DOWN_PX} width={size} height={size} />
     </g>
   );
-}
-
-function Goal({ card, text, space }: Readonly<{ card: RowCard; text: string; space: RowSpace }>) {
-  return (
-    <text
-      className="climb-count"
-      data-goal
-      x={insideRow(card.center, text.length + 1, space)}
-      y={card.top - COUNT_UP_PX - 2}
-    >
-      {text}
-    </text>
-  );
-}
-
-function Badges({
-  step: { exams, daysAwayBefore },
-  center,
-  floor,
-  isChosen,
-}: Readonly<{ step: Climb['steps'][number]; center: number; floor: number; isChosen: boolean }>) {
-  const hasExam = exams.length > 0;
-  const badges = [
-    ...(hasExam ? [{ kind: 'exam', Icon: Flag, up: BADGE_UP_PX }] : []),
-    ...(daysAwayBefore === null
-      ? []
-      : [{ kind: 'return', Icon: Undo2, up: BADGE_UP_PX + (hasExam ? NEXT_BADGE_UP_PX : 0) }]),
-  ];
-  return badges.map(({ kind, Icon, up }) => (
-    <g
-      key={kind}
-      className="climb-badge"
-      data-kind={kind}
-      data-chosen={isChosen || undefined}
-      transform={`translate(${center} ${floor - up})`}
-    >
-      <circle r={BADGE_RADIUS} />
-      <Icon x={-BADGE_ICON_PX / 2} y={-BADGE_ICON_PX / 2} width={BADGE_ICON_PX} height={BADGE_ICON_PX} />
-    </g>
-  ));
 }
 
 function useDrag(

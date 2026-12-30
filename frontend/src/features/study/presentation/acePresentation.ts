@@ -7,7 +7,6 @@ import {
   reachedOn,
   type Aces,
   type Joker,
-  type LongestMemory,
 } from '../application/aces';
 import { dateFormat } from './dateFormat';
 
@@ -98,7 +97,7 @@ function timesText(times: number) {
   return times === 2 ? 'twice' : `${countText(times)}${NO_BREAK_SPACE}times`;
 }
 
-function dayNoun(days: number) {
+export function dayNoun(days: number) {
   return days === 1 ? 'day' : 'days';
 }
 
@@ -115,11 +114,10 @@ function caughtOnText(date: string, aces: Pick<Aces, 'today'>) {
 }
 
 /** "Jinx got you 3 times. On Dec 9, after 41 days, he couldn’t." */
-export function jokerStoryText({ timesMissed, caughtOn, daysBetweenReviews }: Joker, aces: Pick<Aces, 'today'>) {
-  return `Jinx got you ${timesText(timesMissed)}. ${caughtOnText(caughtOn, aces)}, after ${daysText(daysBetweenReviews)}, he couldn’t.`;
-}
-
-/** "Still by heart after 64 days." */
-export function longestMemoryText({ days }: LongestMemory) {
-  return `Still by heart after ${daysText(days)}.`;
+export function jokerStory({ timesMissed, caughtOn, daysBetweenReviews }: Joker, aces: Pick<Aces, 'today'>) {
+  return {
+    missed: `Jinx got you ${timesText(timesMissed)}.`,
+    caught: `${caughtOnText(caughtOn, aces)},`,
+    gap: `after ${daysText(daysBetweenReviews)}, he couldn’t.`,
+  };
 }

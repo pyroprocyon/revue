@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { cardNoun, countText } from '../../../shared/ui/cardCount';
-import type { Aces, Joker } from '../application/aces';
+import type { Aces, Joker, LongestMemory } from '../application/aces';
 import { JokerFace } from './AceCharacters';
-import { jokerStoryText, longestMemoryText, shortQuestion } from './acePresentation';
+import { dayNoun, jokerStory, shortQuestion } from './acePresentation';
 import { RemiFace } from './RemiFace';
 
 /** Four zoo elephants reacted to the scent of relatives, one pair after 12 years apart (doi.org/10.3390/ani13040679). */
@@ -19,14 +19,7 @@ export function AceRecords({ aces }: Readonly<{ aces: Aces }>) {
       data-pair={Boolean(bestJoker && longestMemory) || undefined}
     >
       {bestJoker && <JokerRecord aces={aces} joker={bestJoker} />}
-      {longestMemory && (
-        <RecordPanel character="remi" picture={<RemiFace />}>
-          <h3 className="panel-name">Remi kept this one longest</h3>
-          <Question>{longestMemory.question}</Question>
-          <p className="ace-record-story">{longestMemoryText(longestMemory)}</p>
-          <p className="ace-record-trivia">{ELEPHANT_TRIVIA}</p>
-        </RecordPanel>
-      )}
+      {longestMemory && <MemoryRecord memory={longestMemory} />}
     </section>
   );
 }
@@ -34,27 +27,52 @@ export function AceRecords({ aces }: Readonly<{ aces: Aces }>) {
 /** Jinx has one place for every student, so he is never on the shelf. */
 export function JokerRecord({ aces, joker }: Readonly<{ aces: Aces; joker: Joker }>) {
   const { cardsMissed = 0, jokersCaught } = aces;
+  const { missed, caught, gap } = jokerStory(joker, aces);
+  const wonBack = (
+    <>
+      <b>{countText(jokersCaught)}</b> of {countText(cardsMissed)} missed {cardNoun(cardsMissed)} won back
+    </>
+  );
   return (
-    <RecordPanel character="jinx" picture={<JokerFace />}>
-      <h3 className="panel-name">How you bounce back</h3>
-      {cardsMissed > 0 && <WonBack caught={jokersCaught} missed={cardsMissed} />}
+    <RecordPanel
+      character="jinx"
+      picture={<JokerFace />}
+      name="How you bounce back"
+      count={cardsMissed > 0 && wonBack}
+      bar={cardsMissed > 0 && <WonBackBar share={jokersCaught / cardsMissed} />}
+    >
       <h4 className="panel-name">Your best comeback</h4>
       <Question>{joker.question}</Question>
-      <p className="ace-record-story">{jokerStoryText(joker, aces)}</p>
+      <p className="ace-record-story">
+        {missed} <span>{caught}</span> {gap}
+      </p>
     </RecordPanel>
   );
 }
 
-function WonBack({ caught, missed }: Readonly<{ caught: number; missed: number }>) {
-  return (
+function MemoryRecord({ memory: { question, days } }: Readonly<{ memory: LongestMemory }>) {
+  const kept = (
     <>
-      <p className="won-back">
-        <b>{countText(caught)}</b> of {countText(missed)} missed {cardNoun(missed)} won back
-      </p>
-      <span aria-hidden="true" className="won-back-bar">
-        <span style={{ width: `${(100 * caught) / missed}%` }} />
-      </span>
+      <b>
+        {countText(days)} <span>{dayNoun(days)}</span>
+      </b>{' '}
+      and still by heart
     </>
+  );
+  return (
+    <RecordPanel character="remi" picture={<RemiFace />} name="Your longest memory" count={kept}>
+      <h4 className="panel-name">Remi kept this one longest</h4>
+      <Question>{question}</Question>
+      <p className="ace-record-story">{ELEPHANT_TRIVIA}</p>
+    </RecordPanel>
+  );
+}
+
+function WonBackBar({ share }: Readonly<{ share: number }>) {
+  return (
+    <span aria-hidden="true" className="won-back-bar">
+      <span style={{ width: `${100 * share}%` }} />
+    </span>
   );
 }
 
@@ -69,17 +87,27 @@ function Question({ children }: Readonly<{ children: string }>) {
   );
 }
 
-function RecordPanel({
-  character,
-  picture,
-  children,
-}: Readonly<{ character: 'jinx' | 'remi'; picture: ReactNode; children: ReactNode }>) {
+type RecordPanelProps = Readonly<{
+  character: 'jinx' | 'remi';
+  picture: ReactNode;
+  name: string;
+  count: ReactNode;
+  bar?: ReactNode;
+  children: ReactNode;
+}>;
+
+function RecordPanel({ character, picture, name, count, bar, children }: RecordPanelProps) {
   return (
     <div className="ace-record night-panel" data-character={character}>
-      <span className="ace-record-card" data-character={character}>
-        {picture}
-      </span>
-      {children}
+      <div className="ace-record-top">
+        <div>
+          <h3 className="panel-name">{name}</h3>
+          {count && <p className="ace-record-count">{count}</p>}
+          {bar}
+        </div>
+        <span className="ace-record-picture">{picture}</span>
+      </div>
+      <div className="ace-record-low">{children}</div>
     </div>
   );
 }

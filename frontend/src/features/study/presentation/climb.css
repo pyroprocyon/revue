@@ -23,20 +23,65 @@
     linear-gradient(var(--climb-sky-top), var(--climb-sky-low));
 }
 
-.climb-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
+.climb-title {
   padding: 1rem 1rem 0;
+  @apply text-body font-bold;
+}
 
-  > h3 {
-    @apply text-body font-bold;
+.climb-ranges {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+  margin: 0.75rem 1rem 0;
+  padding: 2px;
+  border: 1px solid var(--climb-switch-edge);
+  border-radius: 1.5rem;
+  background: var(--climb-switch);
+  forced-color-adjust: none;
+
+  > button {
+    position: relative;
+    min-height: 2.125rem;
+    padding-inline: 0.25rem;
+    border-radius: 1.5rem;
+    color: var(--climb-quiet-words);
+    white-space: nowrap;
+    cursor: pointer;
+    @apply text-label font-semibold;
+
+    &::before {
+      position: absolute;
+      inset: -5px 0;
+      content: '';
+    }
+
+    &[aria-pressed='true'] {
+      color: var(--climb-shown-tag-ink);
+      font-weight: 700;
+    }
   }
 
-  > span {
-    color: var(--climb-name-words);
-    @apply text-caption font-medium;
+  + .climb-read {
+    min-height: 8rem;
+    padding-top: 0.75rem;
+  }
+}
+
+.climb-range-mark {
+  position: absolute;
+  inset-block: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / var(--count));
+  border-radius: 1.5rem;
+  background: linear-gradient(var(--climb-shown-tag), var(--climb-shown-tag-end));
+  box-shadow: 0 2px 8px var(--climb-tag-shadow);
+  transform: translateX(calc(100% * var(--picked)));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .climb-range-mark {
+    transition: transform var(--duration-spring) var(--ease-snappy);
   }
 }
 
@@ -48,19 +93,18 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-content: start;
   column-gap: 0.75rem;
-  min-height: 8.75rem;
-  padding: 0.25rem 1rem 0;
+  min-height: 7.875rem;
+  padding: 0.5rem 1rem 0;
   pointer-events: none;
 }
 
-.climb-when,
 .climb-row-name {
+  position: relative;
+  top: var(--name-down);
+  width: fit-content;
+  padding: 0.5rem 1rem 0;
   color: var(--climb-name-words);
   @apply text-label font-semibold;
-}
-
-.climb-when {
-  grid-column: 1 / -1;
 }
 
 .climb-gain {
@@ -93,7 +137,7 @@
   }
 }
 
-.climb-gain > .climb-gain-more {
+.climb-more {
   color: var(--climb-quiet-words);
   @apply text-label font-semibold;
 
@@ -102,25 +146,37 @@
   }
 }
 
-/* A long name takes two lines alone, and one line above the days away. */
-.climb-gain > .climb-gain-more > .climb-exam {
+.climb-more > .climb-exam {
   display: flex;
-  align-items: last baseline;
-  gap: 0.25rem;
+  align-items: start;
+  gap: 0.5rem;
 
-  > span:first-child {
+  > i {
+    display: grid;
+    width: 1.125rem;
+    height: 1.125rem;
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--climb-exam);
+    color: var(--climb-exam-ink);
+
+    > svg {
+      width: 0.75rem;
+      height: 0.75rem;
+    }
+  }
+
+  > i + span {
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
+    -webkit-line-clamp: 2;
   }
 
   > span + span {
     flex: none;
-  }
-
-  &[data-alone] > span:first-child {
-    -webkit-line-clamp: 2;
+    align-self: end;
   }
 }
 
@@ -178,38 +234,30 @@
 
   > span {
     display: block;
-    margin-top: 0.25rem;
     text-wrap: balance;
+  }
+
+  > b + span {
+    margin-top: 0.25rem;
     @apply text-body font-semibold;
   }
-}
 
-.climb-row-name {
-  padding: 0.5rem 1rem 0;
-}
-
-.climb-back {
-  color: var(--climb-words);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  @apply pressable rounded-control text-label font-bold;
-
-  &::before {
-    position: absolute;
-    inset: -12px;
-    content: '';
-  }
-
-  &:focus-visible {
-    @apply focus-ring;
+  /* The words take up to two lines here, so the exam has one. */
+  .climb-exam > i + span {
+    -webkit-line-clamp: 1;
+    word-break: break-all;
   }
 }
 
 .climb-plot {
   position: relative;
-  cursor: pointer;
+  cursor: grab;
   touch-action: pan-y;
   user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
 
   &:focus-visible {
     @apply focus-ring-inset;
@@ -240,55 +288,44 @@
   stroke-width: 1.5;
 }
 
-.climb-dot {
-  fill: var(--climb-dot);
+.climb-shade {
+  fill: var(--climb-shade);
 }
 
 .climb-edge {
   fill: none;
-  stroke: var(--climb-edge);
-  stroke-width: 1.2;
+  stroke-width: 1.4;
 }
 
-.climb-picture {
+.climb-edge-top {
+  stop-color: var(--climb-edge-top);
+}
+
+.climb-edge-middle {
+  stop-color: var(--climb-edge-middle);
+}
+
+.climb-edge-bottom {
+  stop-color: var(--climb-edge-bottom);
+}
+
+.climb-heart {
   color: var(--climb-heart);
   fill: currentColor;
   stroke: none;
 }
 
-.climb-light {
-  fill: var(--climb-gold-light);
-}
-
 .climb-stand {
-  &[data-look='gold'] {
-    .climb-edge {
-      stroke: var(--climb-gold-edge);
-    }
-
-    .climb-picture {
-      color: var(--climb-gold-heart);
-    }
+  &[data-look='violet'] > .climb-shine {
+    opacity: 0.65;
   }
 
-  &[data-look='shown'] {
-    .climb-edge {
-      stroke: var(--climb-words);
-    }
-
-    .climb-picture {
-      color: var(--climb-shown-heart);
-    }
+  &[data-look='gold'] > .climb-heart {
+    color: var(--climb-gold-heart);
   }
 
-  &[data-away] {
-    .climb-paper {
-      opacity: 0.38;
-    }
-
-    .climb-edge {
-      stroke-dasharray: 4 4;
-    }
+  &[data-look='shown'] > .climb-heart {
+    color: var(--climb-shown-heart);
   }
 }
 
@@ -296,77 +333,161 @@
   stroke: var(--climb-outline-edge);
   stroke-width: 1.2;
 
+  > .climb-heart {
+    fill: var(--climb-outline-heart);
+    stroke: var(--climb-outline-heart-edge);
+    stroke-width: 1.4;
+  }
+
   &[data-goal] {
     stroke: var(--climb-goal-edge);
 
-    .climb-picture {
-      color: var(--climb-goal-edge);
+    > .climb-heart {
+      fill: var(--climb-goal-edge);
+      stroke: none;
     }
   }
 }
 
-.climb-badge {
+svg[data-past] {
+  > .climb-stand[data-look='violet'] {
+    opacity: 0.62;
+  }
+
+  > .climb-stand[data-look='gold'] {
+    opacity: 0.8;
+  }
+
+  > .climb-reflection[data-look='gold'] {
+    opacity: 0.55;
+  }
+
+  > .climb-halo {
+    opacity: 0.45;
+  }
+}
+
+.climb-path > path {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+
+  &.climb-path-climbed {
+    stroke: var(--climb-path);
+  }
+
+  &.climb-path-later {
+    stroke: var(--climb-path-later);
+  }
+
+  &.climb-path-ahead {
+    stroke: var(--climb-path-ahead);
+    stroke-dasharray: 0.1 8;
+  }
+}
+
+.climb-dot {
+  fill: var(--climb-dot);
+  stroke: var(--climb-ground);
+  stroke-width: 1.6;
+
+  &[data-later] {
+    fill: var(--climb-later-dot);
+  }
+}
+
+.climb-ring {
+  fill: var(--climb-ground);
+  stroke: var(--climb-path);
+  stroke-width: 2.4;
+}
+
+.climb-exam-mark {
   color: var(--climb-exam-ink);
 
   > circle {
     fill: var(--climb-exam);
+    stroke: var(--climb-ground);
+    stroke-width: 3;
+  }
+}
+
+.climb-tag-shadow {
+  fill: var(--climb-tag-shadow);
+}
+
+.climb-tag {
+  fill: var(--climb-gold-tag-ink);
+  text-anchor: middle;
+  @apply text-caption font-extrabold;
+}
+
+svg[data-past] > .climb-path {
+  > .climb-path-climbed,
+  > .climb-ring {
+    stroke: var(--climb-past-path);
   }
 
-  &[data-kind='return'] {
-    color: var(--climb-return-ink);
-
-    > circle {
-      fill: var(--climb-return);
-    }
+  > .climb-dot:not([data-later]) {
+    fill: var(--climb-past-path);
   }
 
-  /* On the white card the colors trade places. */
-  &[data-chosen] {
-    color: var(--climb-exam);
-
-    > circle {
-      fill: var(--climb-exam-ink);
-    }
-
-    &[data-kind='return'] {
-      color: var(--climb-return);
-
-      > circle {
-        fill: var(--climb-return-ink);
-      }
-    }
+  > .climb-tag {
+    fill: var(--climb-shown-tag-ink);
   }
 }
 
 .climb-axis,
 .climb-count {
   fill: var(--climb-words);
-  text-anchor: middle;
   @apply text-micro font-semibold;
 }
 
+.climb-axis[data-exam] {
+  fill: var(--climb-quiet-words);
+}
+
 .climb-count {
-  &[data-main],
-  &[data-goal] {
+  text-anchor: middle;
+
+  &[data-role='latest'],
+  &[data-role='goal'] {
     @apply text-caption font-extrabold;
   }
 
-  &[data-goal] {
+  &[data-role='shown'] {
+    letter-spacing: -0.02em;
+    @apply text-section font-extrabold;
+  }
+
+  &[data-role='goal'] {
     fill: var(--climb-gold-words);
+    text-anchor: end;
   }
 }
 
-.climb-body[data-wide] {
-  > .climb-top {
-    padding: 1.25rem 1.75rem 0;
+svg:not([data-past]) > .climb-count[data-role='shown'] {
+  fill: var(--climb-gold-words);
+}
 
-    > h3 {
-      @apply text-section;
-    }
+.climb-body[data-wide] {
+  > .climb-title {
+    padding: 1.25rem 1.75rem 0;
+    @apply text-section;
   }
 
+  > .climb-ranges {
+    position: absolute;
+    top: 1rem;
+    right: 1.75rem;
+    grid-template-columns: repeat(var(--count), 4.25rem);
+    margin: 0;
+  }
+
+  /* The change stands beside the gain, so the later cards can rise on the right. */
   .climb-read {
-    min-height: 9rem;
+    grid-template-columns: 16.5rem auto minmax(0, 1fr);
+    min-height: 8.25rem;
     padding: 0.5rem 1.75rem 0;
   }
 
@@ -387,11 +508,89 @@
   .climb-row-name {
     padding-inline: 1.75rem;
   }
+
+  .climb-axis,
+  .climb-count {
+    @apply text-caption;
+  }
+
+  .climb-count[data-role='latest'] {
+    @apply text-label;
+  }
+
+  .climb-count[data-role='shown'] {
+    font-size: 1.75rem;
+  }
+
+  .climb-count[data-role='goal'] {
+    @apply text-body;
+  }
 }
 
 @container (width >= 40rem) {
   .climb {
     margin-top: 1.5rem;
+  }
+}
+
+@container (width >= 60rem) {
+  .climb-body[data-wide] {
+    > .climb-ranges {
+      grid-template-columns: repeat(var(--count), 5.25rem);
+    }
+
+    .climb-read {
+      grid-template-columns: 19rem auto minmax(0, 1fr);
+    }
+
+    .climb-gain:not([data-long]) > span:first-child > b {
+      font-size: 5rem;
+      line-height: 1;
+    }
+
+    .climb-first-words > b {
+      font-size: 3.25rem;
+    }
+
+    .climb-first-words > b + span {
+      @apply text-section;
+    }
+  }
+}
+
+/* The same height as the row that useClimb measures as tall. */
+@media (height >= 56rem) {
+  .climb-body[data-wide] {
+    .climb-read {
+      min-height: 10.5rem;
+    }
+
+    .climb-more,
+    .climb-row-name {
+      @apply text-body;
+    }
+
+    .climb-change > b {
+      @apply text-title-sm;
+    }
+
+    .climb-change > span {
+      max-width: 8.5rem;
+      @apply text-label;
+    }
+
+    .climb-arrow {
+      width: 3.75rem;
+      height: 3.75rem;
+    }
+
+    .climb-first-words > b {
+      font-size: 3.25rem;
+    }
+
+    .climb-first-words > b + span {
+      @apply text-section;
+    }
   }
 }
 
@@ -423,6 +622,18 @@
 
 /* With very large text, the arrow and its words go under the count. */
 @container (width < 16rem) {
+  .climb-ranges {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > .climb-range-mark {
+      display: none;
+    }
+
+    > button[aria-pressed='true'] {
+      background: linear-gradient(var(--climb-shown-tag), var(--climb-shown-tag-end));
+    }
+  }
+
   .climb-read {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -453,6 +664,7 @@
 
   /* The goal stands above the row, where its name would touch it. */
   .climb-body[data-fresh] > .climb-row-name {
+    top: 0;
     padding-bottom: 2.25rem;
   }
 }
@@ -467,7 +679,8 @@
   }
 
   .climb-halo,
-  .climb-light {
+  .climb-reflection,
+  .climb-shine {
     display: none;
   }
 }

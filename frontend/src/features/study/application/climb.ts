@@ -25,6 +25,9 @@ export type ClimbHistory = Readonly<{
   exams: readonly PastExam[];
 }>;
 
+/** `month` is the last 30 days, and `year` the last 12 calendar months with this one. */
+export type ClimbRange = 'week' | 'month' | 'year' | 'all';
+
 type StepLength = Readonly<{ days: number } | { months: number }>;
 
 /** One card of the row. `end` is its last day so far, so the latest one ends today. */
@@ -36,9 +39,6 @@ export type ClimbStep = Readonly<{
   gain: number;
   /** Fewer new Aces than in the step before, because hardly any card was left to become one. */
   ranOutOfCards: boolean;
-  isAway: boolean;
-  /** How many days without a rating came before the learner returned in this step. Null without a return. */
-  daysAwayBefore: number | null;
   exams: readonly PastExam[];
 }>;
 
@@ -46,18 +46,24 @@ export type ClimbStep = Readonly<{
 export type ClimbChange = Readonly<{ way: 'up' | 'down' | 'same'; by: number }>;
 
 export type Climb = Readonly<{
+  range: ClimbRange;
+  /** What the height of a card means: everything up to its step, or only what its step added. */
+  cardsShow: 'total' | 'gain';
   counts: 'aces' | 'cards';
   /** The learner has cards left on the way to the second Ace card, or has too few days to compare. */
   isFresh: boolean;
   total: number;
-  /** The window that the latest gain covers, and the one before it. */
+  /** The first day of the climb, before any chosen range. */
+  startedOn: string;
+  /** The window that the latest gain covers. */
   days: number;
   gain: number;
+  /** Beside the same number of days before the range. Null for the whole climb, which only grows. */
   change: ClimbChange | null;
   /** New Aces slow down because few cards are left to become one, so a comparison would only look like a drop. */
   isRunningOutOfCards: boolean;
-  /** How long the learner was away before a return in the window. Null without one. */
-  daysAwayBefore: number | null;
+  /** The exams of the last step that are as recent as the gain. That step can be six months long. */
+  recentExams: readonly PastExam[];
   cardsStarted: number;
   stepLength: StepLength;
   steps: readonly ClimbStep[];
@@ -68,8 +74,7 @@ const FIRST_COMPARISON_AFTER_DAYS = 14;
 const LONG_COMPARISON_AFTER_DAYS = 60;
 const SHORT_WINDOW_DAYS = 7;
 const LONG_WINDOW_DAYS = 30;
-/** A whole missed week, so a learner who studies every weekend is never away. */
-const FEWEST_DAYS_AWAY = 7;
+const YEAR_DAYS = 365;
 const NEARLY_ALL = 0.9;
 /** A card needs about two weeks of reviews to become an Ace. */
 const DAYS_TO_AN_ACE = 14;
@@ -134,14 +139,15 @@ function fittingSteps(from: string, today: string, most: number) {
   return { length, starts: stepStarts(length, from, today, Infinity)! };
 }
 
-/** The days between two ratings, or since the last one, when they are enough to call it time away. */
-function timesAway(days: readonly ClimbDay[], today: string) {
-  return days.flatMap(({ day }, index) => {
-    const back = days[index + 1]?.day ?? null;
-    const daysAway = back ? daysFrom(day, back) - 1 : daysFrom(day, today);
-    if (daysAway < FEWEST_DAYS_AWAY) return [];
-    return [{ from: addDays(day, 1), to: back ? addDays(back, -1) : today, back, days: daysAway }];
-  });
+function rangeSteps(range: Exclude<ClimbRange, 'all'>, today: string) {
+  if (range === 'year') {
+    const length = { months: 1 };
+    const elevenMonthsAgo = monthStart(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 12);
+    return { length, starts: stepStarts(length, elevenMonthsAgo, today, Infinity)! };
+  }
+  const length = { days: 1 };
+  const window = range === 'week' ? SHORT_WINDOW_DAYS : LONG_WINDOW_DAYS;
+  return { length, starts: stepStarts(length, addDays(today, 1 - window), today, Infinity)! };
 }
 
 function compared(now: number, before: number): ClimbChange {
@@ -159,11 +165,22 @@ export function isFreshClimb({
   return aces < nextMilestone(1) && aces < cardsStarted;
 }
 
+/** Only the ranges shorter than the climb. None for a new learner. */
+export function climbRanges(history: ClimbHistory): readonly ClimbRange[] {
+  const { firstAceOn, today } = history;
+  if (firstAceOn === null || isFreshClimb(history)) return [];
+  const age = daysFrom(firstAceOn, today) + 1;
+  const ranges: ClimbRange[] = ['week'];
+  if (age > LONG_WINDOW_DAYS) ranges.push('month');
+  if (age > YEAR_DAYS) ranges.push('year');
+  return [...ranges, 'all'];
+}
+
 /**
  * The learner's way up, from the first Ace to today, or from the first card before any Ace. The steps are as short as
- * they can be while no more than `mostSteps` cover it.
+ * they can be while no more than `mostSteps` cover it. A shorter range has its own steps.
  */
-export function readClimb(history: ClimbHistory, mostSteps: number): Climb {
+export function readClimb(history: ClimbHistory, mostSteps: number, range: ClimbRange = 'all'): Climb {
   const { today, days, exams, firstAceOn } = history;
   const counts = firstAceOn === null ? 'cards' : 'aces';
   const total = counts === 'aces' ? history.aces : history.cardsStarted;
@@ -190,14 +207,11 @@ export function readClimb(history: ClimbHistory, mostSteps: number): Climb {
   const firstDay = firstAceOn ?? days[0].day;
   // The server reads the day and the counts apart, so at midnight the first Ace can be a day ahead.
   const from = firstDay < today ? firstDay : today;
-  const fitting = fittingSteps(from, today, mostSteps);
-  const away = timesAway(days, today);
-  const daysAwayBeforeReturn = (start: string, end: string) =>
-    away.findLast(({ back }) => back !== null && back >= start && back <= end)?.days ?? null;
-  let running = total - added(fitting.starts[0], today);
+  const { length, starts } = range === 'all' ? fittingSteps(from, today, mostSteps) : rangeSteps(range, today);
+  let running = total - added(starts[0], today);
   let gainOfLast = 0;
-  const steps = fitting.starts.map((start, index): ClimbStep => {
-    const next = fitting.starts[index + 1];
+  const steps = starts.map((start, index): ClimbStep => {
+    const next = starts[index + 1];
     const end = next ? addDays(next, -1) : today;
     const gain = added(start, end);
     running += gain;
@@ -209,31 +223,34 @@ export function readClimb(history: ClimbHistory, mostSteps: number): Climb {
       total: running,
       gain,
       ranOutOfCards: ranOut,
-      isAway: away.some((time) => start >= time.from && end <= time.to),
-      daysAwayBefore: daysAwayBeforeReturn(start, end),
       exams: exams.filter(({ date }) => date >= start && date <= end),
     };
   });
 
   const isFresh = isFreshClimb(history);
   const age = daysFrom(from, today) + 1;
-  const window = age < LONG_COMPARISON_AFTER_DAYS ? SHORT_WINDOW_DAYS : LONG_WINDOW_DAYS;
-  const windowStart = addDays(today, 1 - window);
+  const recentDays = age < LONG_COMPARISON_AFTER_DAYS ? SHORT_WINDOW_DAYS : LONG_WINDOW_DAYS;
+  const windowStart = range === 'all' ? addDays(today, 1 - recentDays) : starts[0];
+  const window = daysFrom(windowStart, today) + 1;
+  const windowBeforeStart = addDays(windowStart, -window);
   const gain = added(windowStart, today);
-  const gainBefore = added(addDays(windowStart, -window), addDays(windowStart, -1));
+  const gainBefore = added(windowBeforeStart, addDays(windowStart, -1));
   const isRunningOutOfCards = !isFresh && ranOutOfCards(windowStart, today, history.aces, gain, gainBefore);
-  const change = isFresh || isRunningOutOfCards ? null : compared(gain, gainBefore);
+  const isComparable = range !== 'all' && !isFresh && !isRunningOutOfCards && windowBeforeStart >= from;
   return {
+    range,
+    cardsShow: range === 'all' ? 'total' : 'gain',
     counts,
     isFresh,
     total,
+    startedOn: from,
     days: window,
     gain,
-    change,
+    change: isComparable ? compared(gain, gainBefore) : null,
     isRunningOutOfCards,
-    daysAwayBefore: daysAwayBeforeReturn(windowStart, today),
+    recentExams: steps.at(-1)!.exams.filter(({ date }) => date >= windowStart),
     cardsStarted: history.cardsStarted,
-    stepLength: fitting.length,
+    stepLength: length,
     steps,
   };
 }
@@ -241,12 +258,14 @@ export function readClimb(history: ClimbHistory, mostSteps: number): Climb {
 /**
  * How a step's gain compares with the step before it. Null while the learner is new, for the first step and the
  * unfinished one, after a first one that was cut short, when neither added anything, and when the cards ran out.
+ * Single days of a range differ too much to compare.
  */
 export function stepChange(climb: Climb, index: number, firstAceOn: string | null): ClimbChange | null {
-  const { isFresh, steps } = climb;
+  const { isFresh, range, steps } = climb;
   const before = steps[index - 1];
   const isUnfinished = index === steps.length - 1;
-  if (isFresh || !before || isUnfinished || firstAceOn === null) return null;
+  const isDayOfRange = range === 'week' || range === 'month';
+  if (isFresh || isDayOfRange || !before || isUnfinished || firstAceOn === null) return null;
   const { gain, ranOutOfCards } = steps[index];
   const beforeIsCutShort = before.start < firstAceOn;
   if (beforeIsCutShort || (before.gain === 0 && gain === 0) || ranOutOfCards) return null;

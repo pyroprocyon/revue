@@ -7,9 +7,11 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from 'react';
+import { GraduationCap } from 'lucide-react';
 import { useLocation } from 'react-router';
 import { YOUR_CLIMB_ID } from '../../../shared/navigation/paths';
 import { countText } from '../../../shared/ui/cardCount';
@@ -17,21 +19,26 @@ import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { nextMilestone, reachedOn, type Aces } from '../application/aces';
 import { stepChange, type Climb, type ClimbChange, type ClimbHistory, type ClimbStep } from '../application/climb';
 import { ClimbArrow } from './ClimbArrow';
+import { ClimbRangeSwitch } from './ClimbRangeSwitch';
 import {
-  backAfterText,
+  firstExam,
   firstWeeksText,
   gainNoun,
   gainText,
+  inTheLastText,
   latestChangeText,
+  phoneTotalText,
+  rowNameText,
+  sinceText,
+  spokenExamText,
   stepChangeText,
   stepDateText,
-  stepEvents,
   type ChangeText,
 } from './climbPresentation';
 import { ClimbRow } from './ClimbRow';
-import { isWideRow, type RowSpace } from './climbRowGeometry';
+import { climbRowLayout, isWideRow, type RowSpace } from './climbRowGeometry';
 import { NightStars } from './NightStars';
-import { useClimb, useRowSpace, useWayBack } from './useClimb';
+import { useClimb, useRowSpace } from './useClimb';
 
 /** What the learner gained, and every Ace since the first one, or every card started before it. */
 export function YourClimb({ aces }: Readonly<{ aces: Aces }>) {
@@ -83,23 +90,16 @@ function ClimbContent({
   history,
   space,
 }: Readonly<{ card: RefObject<HTMLElement | null>; history: ClimbHistory; space: RowSpace }>) {
-  const { climb, chosen, choose } = useClimb(history, space);
+  const { climb, chosen, choose, ranges, pickRange } = useClimb(history, space);
   useArrival(card);
-  useWayBack(chosen !== null, card, { onEscape: close, onTapOutside: () => choose(null) });
-  const requestFocus = useContext(FocusRequestContext);
   const [rowHasFocus, setRowHasFocus] = useState(false);
   const isWide = isWideRow(space);
-  const afterTheRow = climb.steps.length;
+  const latest = climb.steps.length - 1;
   const milestone = nextMilestone(climb.counts === 'aces' ? climb.total : 0);
-
-  function close() {
-    choose(null);
-    // The button leaves with the date it closes.
-    requestFocus(card.current?.querySelector<HTMLElement>('[role=slider]') ?? null);
-  }
+  const row = climbRowLayout(climb, chosen, space);
 
   function moveByKey(key: string) {
-    const shown = chosen ?? afterTheRow;
+    const shown = chosen ?? latest;
     const [earlier, later] = [shown - 1, shown + 1];
     const to = {
       ArrowLeft: earlier,
@@ -107,7 +107,8 @@ function ClimbContent({
       ArrowRight: later,
       ArrowUp: later,
       Home: 0,
-      End: afterTheRow,
+      End: latest,
+      Escape: chosen === null ? undefined : latest,
     }[key];
     if (to !== undefined) choose(to);
     return to !== undefined;
@@ -116,32 +117,27 @@ function ClimbContent({
   return (
     <div className="climb-body" data-wide={isWide || undefined} data-fresh={climb.isFresh || undefined}>
       <NightStars />
-      <div className="climb-top">
-        <h3>Your climb</h3>
-        {chosen === null ? (
-          <span aria-hidden="true">Tap a card</span>
-        ) : (
-          <button type="button" className="climb-back" onClick={close}>
-            Close
-          </button>
-        )}
-      </div>
+      <h3 className="climb-title">Your climb</h3>
+      {ranges.length > 0 && <ClimbRangeSwitch ranges={ranges} range={climb.range} onPick={pickRange} />}
       {/* The row speaks each move as its own value. */}
       <output className="climb-read" aria-live={rowHasFocus ? 'off' : 'polite'}>
         {chosen === null ? (
-          <Now climb={climb} milestone={milestone} isWide={isWide} />
+          <Now climb={climb} milestone={milestone} today={history.today} isWide={isWide} />
         ) : (
           <Past climb={climb} index={chosen} history={history} isWide={isWide} />
         )}
       </output>
-      <p className="climb-row-name">{climb.counts === 'aces' ? 'How far you’ve come' : 'Cards started'}</p>
+      <p className="climb-row-name" style={{ '--name-down': `${row.rowNameDown}px` } as CSSProperties}>
+        {rowNameText(climb)}
+      </p>
       <ClimbRow
         climb={climb}
         today={history.today}
         nextMilestone={milestone}
         space={space}
+        row={row}
         chosen={chosen}
-        text={chosen === null ? `Now, ${countText(climb.total)} in all` : spokenStep(climb, chosen, history)}
+        text={chosen === null ? spokenNow(climb, history) : spokenStep(climb, chosen, history)}
         onChoose={choose}
         onTap={(index) => choose(index === chosen ? null : index)}
         onKey={moveByKey}
@@ -151,46 +147,45 @@ function ClimbContent({
   );
 }
 
-type NowProps = Readonly<{ climb: Climb; milestone: number; isWide: boolean }>;
+type NowProps = Readonly<{ climb: Climb; milestone: number; today: string; isWide: boolean }>;
 
-function Now({ climb, milestone, isWide }: NowProps) {
-  const { gain, days, change, isFresh, isRunningOutOfCards, daysAwayBefore, total, cardsStarted } = climb;
-  const cardsText = `of ${countText(cardsStarted)} cards are Aces`;
-  if (isFresh) return <NowInWords {...firstWeeksText(climb, milestone)} />;
-  if (isRunningOutOfCards && gain === 0) {
-    return total === cardsStarted ? (
-      <NowInWords
-        title={total === 1 ? 'Your only card' : `All ${countText(total)} cards`}
-        next={total === 1 ? 'is an Ace now.' : 'are Aces now.'}
-      />
-    ) : (
-      <NowInWords title={`${countText(total)} of ${countText(cardsStarted)}`} next="cards are Aces." />
-    );
+function Now({ climb, milestone, today, isWide }: NowProps) {
+  const { range, gain, change, isFresh, isRunningOutOfCards, total, cardsStarted, recentExams } = climb;
+  const exam = <Exam exams={recentExams} today={today} />;
+  if (isFresh) return <NowInWords {...firstWeeksText(climb, milestone)}>{exam}</NowInWords>;
+  if (range === 'all' && isRunningOutOfCards && gain === 0) {
+    const isFinished = total === cardsStarted;
+    const words = {
+      title: isFinished ? `All ${countText(total)} cards` : `${countText(total)} of ${countText(cardsStarted)}`,
+      next: isFinished ? 'are Aces now.' : 'cards are Aces.',
+    };
+    const onlyCard = { title: 'Your only card', next: 'is an Ace now.' };
+    return <NowInWords {...(cardsStarted === 1 ? onlyCard : words)}>{exam}</NowInWords>;
   }
+  if (range === 'all')
+    return (
+      <>
+        <BigCount text={isWide ? countText(total) : phoneTotalText(total)} noun={gainNoun(total, climb)} isLatest>
+          <span>{sinceText(climb, today)}</span> {exam}
+        </BigCount>
+        {gain > 0 && <Change way="up" amount={`${countText(gain)} more`} than={inTheLastText(climb)} />}
+      </>
+    );
   return (
     <>
-      <span className="climb-when">How you’re progressing</span>
-      <Gain gain={gain} noun={gainNoun(gain, climb)} isWide={isWide} isLatest>
-        <span>in the last {days} days</span> {daysAwayBefore !== null && <span>{backAfterText(daysAwayBefore)}</span>}
-      </Gain>
+      <BigCount text={gainText(gain, isWide)} noun={gainNoun(gain, climb)} isLatest>
+        <span>{inTheLastText(climb)}</span> {exam}
+      </BigCount>
       {change && <Change way={change.way} {...latestChangeText(change, climb)} />}
-      {isRunningOutOfCards && (
-        <span className="climb-change">
-          <b>{countText(total)}</b> <span>{cardsText}</span>
-        </span>
-      )}
     </>
   );
 }
 
-function NowInWords({ title, next }: Readonly<{ title: string; next: string }>) {
+function NowInWords({ title, next, children }: Readonly<{ title: string; next: string; children: ReactNode }>) {
   return (
-    <>
-      <span className="climb-when">How you’re progressing</span>
-      <span className="climb-first-words">
-        <b>{title}</b> <span>{next}</span>
-      </span>
-    </>
+    <span className="climb-first-words">
+      <b>{title}</b> <span>{next}</span> <span className="climb-more">{children}</span>
+    </span>
   );
 }
 
@@ -201,45 +196,38 @@ function Past({ climb, index, history: { today, firstAceOn }, isWide }: PastProp
   const change = stepChange(climb, index, firstAceOn);
   return (
     <>
-      <span className="climb-when">{stepDateText(step, climb, today)}</span>
-      <Gain gain={step.gain} noun={gainNoun(step.gain, climb)} isWide={isWide}>
-        <Events step={step} today={today} />
-      </Gain>
+      <BigCount text={gainText(step.gain, isWide)} noun={gainNoun(step.gain, climb)}>
+        <span>{stepDateText(step, climb, today)}</span> <Exam exams={step.exams} today={today} />
+      </BigCount>
       {change && <Change way={change.way} {...stepChangeText(change, climb)} />}
     </>
   );
 }
 
-function Gain({
-  gain,
-  noun,
-  isWide,
-  isLatest,
-  children,
-}: Readonly<{ gain: number; noun: string; isWide: boolean; isLatest?: boolean; children: ReactNode }>) {
-  const text = gainText(gain, isWide);
+type BigCountProps = Readonly<{ text: string; noun: string; isLatest?: boolean; children: ReactNode }>;
+
+function BigCount({ text, noun, isLatest, children }: BigCountProps) {
   return (
     <span className="climb-gain" data-latest={isLatest} data-long={text.length > 5 || undefined}>
       <span>
         <b>{text}</b> <span>{noun}</span>
       </span>{' '}
-      <span className="climb-gain-more">{children}</span>
+      <span className="climb-more">{children}</span>
     </span>
   );
 }
 
-function Events({ step, today }: Readonly<{ step: ClimbStep; today: string }>) {
-  const { exam, away } = stepEvents(step, today);
+function Exam({ exams, today }: Readonly<{ exams: ClimbStep['exams']; today: string }>) {
+  const exam = firstExam(exams, today);
+  if (!exam) return null;
   return (
-    <>
-      {exam && (
-        <span className="climb-exam" data-alone={away === null || undefined}>
-          <span>{exam.text}</span>
-          {exam.others && <span>{exam.others}</span>}
-        </span>
-      )}{' '}
-      {away && <span>{away}</span>}
-    </>
+    <span className="climb-exam">
+      <i>
+        <GraduationCap aria-hidden="true" />
+      </i>
+      <span>{exam.text}</span>
+      {exam.others > 0 && <span>+{exam.others}</span>}
+    </span>
   );
 }
 
@@ -252,18 +240,24 @@ function Change({ way, amount, than }: Pick<ClimbChange, 'way'> & ChangeText) {
   );
 }
 
+function spokenNow(climb: Climb, history: ClimbHistory) {
+  const { range, steps, total, recentExams } = climb;
+  if (range !== 'all') return spokenStep(climb, steps.length - 1, history);
+  const exam = firstExam(recentExams, history.today);
+  return [`Now, ${countText(total)} in all`, exam && spokenExamText(exam)].filter(Boolean).join(', ');
+}
+
 /** "Oct 5 to 18, +14 Aces, 120 in all, Exam: Midterms, Oct 10, 3 more than the 2 weeks before" */
 function spokenStep(climb: Climb, index: number, { today, firstAceOn }: ClimbHistory) {
   const step = climb.steps[index];
-  const { exam, away } = stepEvents(step, today);
+  const exam = firstExam(step.exams, today);
   const change = stepChange(climb, index, firstAceOn);
   const changeWords = change && stepChangeText(change, climb);
   return [
     stepDateText(step, climb, today),
     `${gainText(step.gain, true)} ${gainNoun(step.gain, climb)}`,
     `${countText(step.total)} in all`,
-    exam && `Exam: ${exam.text}${exam.others}`,
-    away,
+    exam && spokenExamText(exam),
     changeWords && `${changeWords.amount} ${changeWords.than}`,
   ]
     .filter(Boolean)
