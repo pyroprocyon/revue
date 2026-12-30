@@ -76,8 +76,11 @@ class RatingWarmUpTests {
             Long.class);
     }
 
+    /** The daily jobs around noon in Manila log on their own thread. */
     private List<String> loggedEvents() {
+        String testThread = Thread.currentThread().getName();
         return events.list.stream()
+            .filter(event -> event.getThreadName().equals(testThread))
             .map(event -> field(event, "event.name") + " " + field(event, "event.outcome"))
             .toList();
     }
