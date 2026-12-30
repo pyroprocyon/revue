@@ -1422,7 +1422,9 @@ test('the Queen’s rim turns only while she is in front, and stays still with r
   await expect.poll(turning).toEqual([]);
 });
 
-test('an earned Queen or King leans toward the mouse and shines, but not with reduced motion', async ({ page }) => {
+test('an earned Queen or King leans toward the mouse only while it is on the card, and never with reduced motion', async ({
+  page,
+}) => {
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'aces_learner' } }));
   await page.route('**/api/v1/me/aces', (route) =>
@@ -1451,9 +1453,26 @@ test('an earned Queen or King leans toward the mouse and shines, but not with re
   await pointAtHerLeft();
   await expect(queen).toHaveAttribute('style', /rotateY\(-/);
   await expect(colors).not.toHaveAttribute('style', colorsAtRest!);
+  const hand = (await page.locator('.ace-hand').boundingBox())!;
+  for (const [place, besideHer] of [
+    ['on an earlier card', { x: x - 20, y: y + height * 0.5 }],
+    ['above her', { x: x + width * 0.15, y: hand.y + 2 }],
+  ] as const) {
+    await page.mouse.move(besideHer.x, besideHer.y, { steps: 3 });
+    await expect(queen, `she rests while the mouse is ${place}`).not.toHaveAttribute('style', /rotateY/);
+    await pointAtHerLeft();
+    await expect(queen).toHaveAttribute('style', /rotateY\(-/);
+  }
   await page.mouse.move(2, 2);
   await expect(queen).not.toHaveAttribute('style', /rotateY/);
   await expect(colors).toHaveAttribute('style', colorsAtRest!);
+  await pointAtHerLeft();
+  await page.mouse.down();
+  await page.mouse.move(x + width * 0.3, y + height * 0.5, { steps: 4 });
+  await expect(queen).toHaveAttribute('style', /rotateY\(-/);
+  await page.mouse.move(x + width * 0.3, hand.y + hand.height + 60, { steps: 4 });
+  await expect(queen, 'she rests when a drag slides below her').not.toHaveAttribute('style', /rotateY/);
+  await page.mouse.up();
   await pointAtHerLeft();
   await expect(queen).toHaveAttribute('style', /rotateY\(-/);
   await page.emulateMedia({ reducedMotion: 'reduce' });
