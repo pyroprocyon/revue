@@ -283,6 +283,10 @@ for (const [method, notification] of [
       route.fulfill({ json: { token: learner, headerName: 'X-XSRF-TOKEN', username: learner } }),
     );
     await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'new_learner' } }));
+    // The server would refuse these reads, and Today and sign-in would then send each other back and forth.
+    for (const read of ['**/api/v1/cards/due?*', '**/api/v1/me/exams']) {
+      await page.route(read, (route) => route.fulfill({ status: 503 }));
+    }
     await page.route('**/api/v1/public-sets/watawat-at-lupang-hinirang', (route) =>
       route.fulfill({ json: { ...historySet, saveAllowed: true } }),
     );
