@@ -3903,7 +3903,7 @@ for (const [width, height] of [
     const confirmation = page.getByRole('dialog', { name: 'Delete deck?' });
     await failsWithFocusKept(confirmation.getByRole('button', { name: 'Delete', exact: true }), 'Deleting…');
     await confirmation.getByRole('button', { name: 'Keep', exact: true }).press('Enter');
-    await page.getByRole('button', { name: 'Close deck actions', exact: true }).click();
+    await page.getByRole('button', { name: 'Close deck actions', exact: true }).press('Enter');
 
     await page.getByRole('link', { name: 'Open Philippine geography', exact: true }).click();
     await page.getByRole('button', { name: 'Deck settings', exact: true }).click();
