@@ -24,10 +24,11 @@ const clamp = (value: number, least: number, most: number) => Math.min(most, Mat
 /** How far apart the cards stand. A wide space shows more of them, each turned and shrunk less. */
 export function handShape({ width, height }: HandSpace, count: number) {
   const { cards, turn, shrink } = width >= WIDE_HAND_PX ? wideHand : narrowHand;
-  const cardWidth = height * CARD_HEIGHT_SHARE * CARD_RATIO;
+  const cardHeight = height * CARD_HEIGHT_SHARE;
+  const cardWidth = cardHeight * CARD_RATIO;
   const shown = Math.min(cards, Math.max(1, count));
   const step = Math.min(cardWidth * 0.4, (width - cardWidth * TURNED_CARD_ROOM) / Math.max(1, shown - 1));
-  return { count, cards, shown, turn, shrink, step, cardWidth, shelfWidth: shelfWidth() };
+  return { count, cards, shown, turn, shrink, step, cardWidth, cardHeight, shelfWidth: shelfWidth() };
 
   /** Undefined fills the space. */
   function shelfWidth() {

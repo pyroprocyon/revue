@@ -124,14 +124,15 @@ function startHand(shelf: HTMLElement, first: number, showInFront: (index: numbe
     shelf.style.setProperty('--shelf-width', shape.shelfWidth === undefined ? '' : `${shape.shelfWidth}px`);
     place();
   };
+  /** The card's place at rest decides, because its own edges move while it leans. */
   const aimLight = ({ x, y }: { x: number; y: number }) => {
     const inFront = Math.round(position);
     const space = hand.getBoundingClientRect();
     const middle = space.x + space.width / 2 + placeCard(shape, inFront, inFront).x;
-    light.moveTo({
-      across: (x - middle) / (shape.cardWidth / 2),
-      down: (y - space.y - space.height / 2) / (space.height / 2),
-    });
+    const across = (x - middle) / (shape.cardWidth / 2);
+    const isOnFrontCard = Math.abs(across) <= 1 && y >= space.bottom - shape.cardHeight && y <= space.bottom;
+    if (!isOnFrontCard) return light.rest();
+    light.moveTo({ across, down: (y - space.y - space.height / 2) / (space.height / 2) });
   };
   const move = (now: number) => {
     frame = 0;
