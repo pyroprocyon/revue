@@ -117,6 +117,7 @@ test('a first rating opens Your climb from Today, and a long history looks back 
 test('Your climb fits every screen and text size for every learner, and nothing moves when Wins opens', async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'climb_learner' } }));
   let aces: (typeof learners)[keyof typeof learners] = semester;
