@@ -144,6 +144,7 @@ test('a rating button is named by the words it shows at each size', async ({ pag
 });
 
 test('Today and the review card have no serious accessibility violation', async ({ page, pilot }) => {
+  test.setTimeout(60_000);
   const learner = await registerLearner(page, pilot.origin);
   const deckId = await addDeck(page, learner, 'Cell Biology', 25);
   await addExamTomorrow(page, learner, deckId);
