@@ -642,35 +642,75 @@
   }
 }
 
-/* The words flow around the picture, so the bar and a long question below it use the whole width. */
 .ace-record {
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+/* Two panels side by side share their rows, so the lower words stand level. */
+.aces-panels[data-pair] {
   @container (width >= 40rem) {
-    .won-back {
-      min-height: 5.5rem;
+    row-gap: 0;
+
+    > * {
+      grid-row: span 2;
+    }
+
+    > .ace-record {
+      grid-template-rows: subgrid;
     }
   }
 }
 
-.won-back {
-  min-height: 4.25rem;
+.ace-record-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+
+  @container (width < 16rem) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ace-record-low {
+  margin-top: 1.25rem;
+
+  @container (width >= 40rem) {
+    margin-top: 1.5rem;
+  }
+}
+
+.ace-record-count {
+  margin-top: 0.25rem;
   text-wrap: balance;
   @apply text-label font-semibold;
 
   > b {
     display: block;
-    color: var(--won-back);
-    font-size: 2.5rem;
+    color: var(--record-count);
+    font-size: 3rem;
     font-weight: 800;
-    letter-spacing: -0.04em;
-    line-height: 1.08;
+    letter-spacing: -0.045em;
+    line-height: 1.05;
+    word-spacing: -0.25rem;
+
+    @container (width < 16rem) {
+      font-size: 2.25rem;
+    }
+
+    > span {
+      letter-spacing: normal;
+      @apply text-section font-bold;
+    }
   }
 }
 
 .won-back-bar {
   display: block;
-  clear: both;
-  height: 0.75rem;
-  margin-block: 0.75rem;
+  max-width: 18rem;
+  height: 0.5rem;
+  margin-top: 0.75rem;
   overflow: hidden;
   border-radius: 1rem;
   background: var(--won-back-track);
@@ -684,60 +724,57 @@
 }
 
 .ace-record-question {
-  margin-top: 2px;
+  margin-top: 0.25rem;
   text-wrap: balance;
   overflow-wrap: anywhere;
   @apply text-section font-bold;
 
+  @container (width < 16rem) {
+    @apply text-body;
+  }
+
   &[data-long] {
     text-wrap: pretty;
-    @apply text-body font-semibold;
+    @apply text-body font-semibold leading-normal;
   }
 }
 
 .ace-record-story {
-  margin-top: 0.25rem;
+  margin-top: 0.75rem;
   color: var(--panel-quiet-words);
   text-wrap: balance;
   @apply text-label;
+
+  /* A date moves to the next line whole, and breaks before its year only when no line has room for it. */
+  > span {
+    display: inline-block;
+  }
 }
 
-.ace-record-trivia {
-  color: var(--panel-quiet-words);
-  text-wrap: balance;
-  @apply text-caption;
-}
-
-.ace-record-card {
-  float: right;
+.ace-record-picture {
   display: grid;
   place-items: center;
-  width: 4rem;
-  height: 5.25rem;
-  margin-inline-start: 1rem;
-  border-radius: 0.625rem;
-  background: var(--ace-record-face);
-  box-shadow:
-    0 0 0 1px var(--ace-record-edge),
-    0 10px 20px -8px color-mix(in srgb, var(--color-elevation) 60%, transparent);
-  transform: rotate(6deg);
-
-  .ace-record + .ace-record > & {
-    transform: rotate(-6deg);
-  }
+  width: min(6rem, 26cqw);
+  height: 6rem;
+  margin: -0.25rem -0.5rem 0 0;
 
   > .ace-character {
-    width: 85%;
+    max-width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 10px 12px var(--ace-record-shadow));
   }
 
   @container (width >= 40rem) {
-    width: 5.25rem;
-    height: 7.25rem;
-    border-radius: 0.875rem;
+    width: clamp(6rem, 24cqw - 4.25rem, 10.5rem);
+    height: clamp(6rem, 24cqw - 4.25rem, 9.5rem);
+    margin-block: -0.5rem;
   }
 
-  @container (width < 14rem) {
-    float: none;
+  @container (width < 16rem) {
+    order: -1;
+    width: 5rem;
+    height: 5rem;
+    margin: 0;
   }
 }
 
@@ -808,7 +845,6 @@
     background: Canvas;
   }
 
-  .ace-record-card,
   .first-ace-card {
     border: 1px solid CanvasText;
   }

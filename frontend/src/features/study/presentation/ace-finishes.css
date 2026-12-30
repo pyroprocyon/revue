@@ -292,12 +292,6 @@
   --cast-deep: #211a6b;
   --cast-glow: #8f7bff;
 }
-.ace-record-card {
-  --ace-record-face:
-    radial-gradient(circle at 50% 42%, #ffffff59, transparent 62%),
-    linear-gradient(160deg, var(--cast-bright), var(--cast-middle) 62%, var(--cast-deep));
-  --ace-record-edge: #ffffff80;
-}
 .ace-character,
 .scout-face {
   --character-ink: #2a2360;
@@ -359,15 +353,17 @@
   --panel-words: #fff;
   --panel-quiet-words: #e6e2ff;
   --panel-name: #cfc8ff;
-  --won-back: #a9f5d2;
-  --won-back-track: #ffffff24;
-  --won-back-bar: linear-gradient(#ffffff99, #ffffff00 55%), linear-gradient(90deg, #1ea57c, #8ff5cd);
+  --record-count: #a4f3cf;
+  --ace-record-shadow: #04022199;
+  --won-back-track: #ffffff1f;
+  --won-back-bar: linear-gradient(#ffffff66, #ffffff00 55%), linear-gradient(90deg, #2fc48d, #a4f3cf);
 }
 .ace-record[data-character='jinx'] {
   --panel-light: #e4457fb8;
 }
 .ace-record[data-character='remi'] {
   --panel-light: #2b8effb8;
+  --record-count: #a6dcff;
 }
 .aces {
   --shelf-sky-violet: #5a3bd6;
@@ -399,6 +395,6 @@
     --panel-words: CanvasText;
     --panel-quiet-words: CanvasText;
     --panel-name: CanvasText;
-    --won-back: CanvasText;
+    --record-count: CanvasText;
   }
 }

@@ -1,15 +1,17 @@
 import { cardNoun, countText } from '../../../shared/ui/cardCount';
 import type { Climb, ClimbChange, ClimbStep } from '../application/climb';
-import { aceCountText, aceNoun, daysText } from './acePresentation';
+import { aceCountText, aceNoun } from './acePresentation';
 import { dateFormat } from './dateFormat';
 
 const SHORT_FROM = 10_000;
+const SHORT_TOTAL_FROM = 100_000;
 const LONGEST_NAME_WITH_ITS_DATE = 30;
 const ROW_WITH_DATES_DAYS = 32;
 const ROW_WITH_YEARS_FROM_DAYS = 500;
 const DAY_MS = 86_400_000;
 
 const dayText = dateFormat({ month: 'short', day: 'numeric' });
+const weekdayText = dateFormat({ weekday: 'short' });
 const monthText = dateFormat({ month: 'long' });
 const shortMonthText = dateFormat({ month: 'short' });
 
@@ -33,8 +35,13 @@ export function gainText(gain: number, isWide: boolean) {
   return gain > 0 ? `+${count}` : count;
 }
 
+export function phoneTotalText(total: number) {
+  return total < SHORT_TOTAL_FROM ? countText(total) : shortCountText(total);
+}
+
 export function gainNoun(gain: number, { counts }: Pick<Climb, 'counts'>) {
-  return counts === 'aces' ? aceNoun(gain) : `${cardNoun(gain)} started`;
+  if (counts === 'cards') return `${cardNoun(gain)} started`;
+  return gain === 0 ? 'new Aces' : aceNoun(gain);
 }
 
 /** "2 weeks", in "12 more than the 2 weeks before" */
@@ -56,8 +63,28 @@ function changeText({ way, by }: ClimbChange, span: string): ChangeText {
   return { amount: `${count} ${way === 'up' ? 'more' : 'fewer'}`, than: `than the ${span} before` };
 }
 
-export function latestChangeText(change: ClimbChange, { days }: Pick<Climb, 'days'>) {
-  return changeText(change, `${days} days`);
+type Window = Pick<Climb, 'range' | 'days'>;
+
+function windowText({ range, days }: Window) {
+  return range === 'year' ? '12 months' : `${days} days`;
+}
+
+export function inTheLastText(climb: Window) {
+  return `in the last ${windowText(climb)}`;
+}
+
+export function latestChangeText(change: ClimbChange, climb: Window) {
+  return changeText(change, windowText(climb));
+}
+
+export function sinceText({ startedOn }: Pick<Climb, 'startedOn'>, today: string) {
+  return `since ${dayWithYearText(startedOn, today)}`;
+}
+
+export function rowNameText({ range, counts }: Pick<Climb, 'range' | 'counts'>) {
+  if (range === 'year') return 'New Aces each month';
+  if (range !== 'all') return 'New Aces each day';
+  return counts === 'aces' ? 'All your Aces' : 'Cards started';
 }
 
 export function stepChangeText(change: ClimbChange, climb: Pick<Climb, 'stepLength'>) {
@@ -85,22 +112,18 @@ export function stepDateText(
   return `${from} to ${dayWithYearText(end, today)}`;
 }
 
-export function backAfterText(daysAway: number) {
-  return `Back after ${daysText(daysAway)} away`;
+export function stepTagText({ start }: Pick<ClimbStep, 'start'>, { stepLength }: Pick<Climb, 'stepLength'>) {
+  if ('days' in stepLength) return dayText(start);
+  return stepLength.months === 12 ? yearOf(start) : `${shortMonthText(start)} ${yearOf(start)}`;
 }
 
-/** What else happened in this step. */
-export function stepEvents({ exams, daysAwayBefore, isAway }: ClimbStep, today: string) {
-  const [exam] = exams;
-  const others = exams.length > 1 ? ` +${examsText(exams.length - 1)}` : '';
-  let away = null;
-  if (daysAwayBefore !== null) away = backAfterText(daysAwayBefore);
-  else if (isAway) away = 'Days away from Revue';
-  return { exam: exam ? { text: examText(exam, today), others } : null, away };
+export function firstExam(exams: ClimbStep['exams'], today: string) {
+  return exams.length > 0 ? { text: examText(exams[0], today), others: exams.length - 1 } : null;
 }
 
-function examsText(count: number) {
-  return `${count} ${count === 1 ? 'exam' : 'exams'}`;
+export function spokenExamText({ text, others }: NonNullable<ReturnType<typeof firstExam>>) {
+  if (others === 0) return `Exam: ${text}`;
+  return `Exam: ${text}, and ${others} more ${others === 1 ? 'exam' : 'exams'}`;
 }
 
 function examText({ name, date }: ClimbStep['exams'][number], today: string) {
@@ -120,11 +143,12 @@ export function goalText({ counts }: Pick<Climb, 'counts'>, nextMilestone: numbe
 }
 
 /** The name under each card. A name is left out later when it repeats or touches the one beside it. */
-export function rowNames({ steps }: Pick<Climb, 'steps'>, today: string): readonly string[] {
+export function rowNames({ range, steps }: Pick<Climb, 'range' | 'steps'>, today: string): readonly string[] {
   const first = steps[0].start;
   const days = (Date.parse(today) - Date.parse(first)) / DAY_MS + 1;
   return steps.map(({ start }, index) => {
     if (index === steps.length - 1) return 'Today';
+    if (range === 'week') return weekdayText(start);
     if (days <= ROW_WITH_DATES_DAYS) return dayText(start);
     return days > ROW_WITH_YEARS_FROM_DAYS ? yearOf(start) : shortMonthText(start);
   });

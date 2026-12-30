@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jokerStoryText, shortQuestion } from './acePresentation';
+import { jokerStory, shortQuestion } from './acePresentation';
 
 const words = (count: number) => Array.from({ length: count }, () => 'word').join(' ');
 
@@ -35,5 +35,5 @@ it.each([
   ['2025-12-21', 'On\u00a0Dec\u00a021, 2025,'],
 ])('breaks the date %s of a Joker only before its year', (caughtOn, date) => {
   const joker = { question: 'Why?', timesMissed: 4, caughtOn, daysBetweenReviews: 11 };
-  expect(jokerStoryText(joker, { today: '2026-12-24' })).toContain(date);
+  expect(jokerStory(joker, { today: '2026-12-24' }).caught).toBe(date);
 });

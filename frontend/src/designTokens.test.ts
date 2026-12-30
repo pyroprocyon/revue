@@ -66,9 +66,15 @@ const KEPT_VALUES: Record<string, string> = {
   'story.css font-size: calc(var(--text-title) - 1px)':
     'Keeps “2 weeks later. Still know it?” on one line on a 375 px phone.',
   'climb.css font-size: 3.25rem': 'The gain on Your climb is what the learner should read first, as approved.',
-  'climb.css font-size: 4rem': 'The same gain on a tablet or desktop.',
+  'climb.css font-size: 4rem': 'The same gain on a tablet.',
+  'climb.css font-size: 5rem': 'The same gain on a desktop, as approved.',
   'climb.css font-size: 2.5rem': 'A longer gain, so it fits beside the arrow.',
-  'aces.css font-size: 2.5rem': 'The cards won back lead the panel about bouncing back, as approved.',
+  'climb.css width: 0.75rem':
+    'The exam mark stands inside a line of small text, so its icon is smaller than the others.',
+  'climb.css height: 0.75rem': 'The same exam mark.',
+  'climb.css font-size: 1.75rem': 'The shown total on a wide row. The layout reserves room for exactly this size.',
+  'aces.css font-size: 3rem': 'The count leads each panel of Jinx and Remi, as approved.',
+  'aces.css font-size: 2.25rem': 'The same count at 200% text on a phone, so four digits fit.',
   'day-card.css @container (height < 8rem)': 'A day card this small has no room for its name.',
   'flash-card.css transition: opacity 1ms linear var(--card-flip-edge-on)':
     'Swaps the card faces at once; only the delay is visible.',

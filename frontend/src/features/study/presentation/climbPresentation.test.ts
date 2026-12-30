@@ -1,26 +1,20 @@
-import { describe, expect, it } from 'vitest';
-import type { ClimbStep } from '../application/climb';
+import { expect, it } from 'vitest';
 import {
+  firstExam,
   firstWeeksText,
+  gainNoun,
   gainText,
+  inTheLastText,
   latestChangeText,
+  phoneTotalText,
   shortCountText,
+  spokenExamText,
   stepChangeText,
   stepDateText,
-  stepEvents,
+  stepTagText,
 } from './climbPresentation';
 
 const TODAY = '2026-12-16';
-const step: ClimbStep = {
-  start: '2026-12-01',
-  end: '2026-12-14',
-  total: 40,
-  gain: 12,
-  ranOutOfCards: false,
-  isAway: false,
-  daysAwayBefore: null,
-  exams: [],
-};
 
 it.each([
   [999, '999'],
@@ -70,36 +64,51 @@ it.each([
 });
 
 it('says fewer and the same', () => {
-  expect(latestChangeText({ way: 'down', by: 1200 }, { days: 30 })).toEqual({
+  expect(latestChangeText({ way: 'down', by: 1200 }, { range: 'month', days: 30 })).toEqual({
     amount: '1,200 fewer',
     than: 'than the 30 days before',
   });
-  expect(latestChangeText({ way: 'same', by: 0 }, { days: 7 })).toEqual({
+  expect(latestChangeText({ way: 'same', by: 0 }, { range: 'week', days: 7 })).toEqual({
     amount: 'Same',
     than: 'as the 7 days before',
   });
 });
 
-describe('what else happened', () => {
+it('calls a year 12 months, because this month is not over', () => {
+  const year = { range: 'year', days: 350 } as const;
+  expect(inTheLastText(year)).toBe('in the last 12 months');
+  expect(latestChangeText({ way: 'up', by: 5 }, year).than).toBe('than the 12 months before');
+});
+
+it('shortens the total only when a phone has no room for it', () => {
+  expect(phoneTotalText(99_999)).toBe('99,999');
+  expect(phoneTotalText(109_500)).toBe('109k');
+});
+
+it.each([
+  [{ days: 7 }, '2026-11-02', 'Nov 2'],
+  [{ months: 6 }, '2024-07-01', 'Jul 2024'],
+  [{ months: 12 }, '2024-01-01', '2024'],
+])('names a step of %o with one date on the tag', (stepLength, start, text) => {
+  expect(stepTagText({ start }, { stepLength })).toBe(text);
+});
+
+it('calls a step without a gain one with 0 new Aces', () => {
+  expect([0, 1, 5].map((gain) => gainNoun(gain, { counts: 'aces' }))).toEqual(['new Aces', 'Ace', 'Aces']);
+  expect(gainNoun(0, { counts: 'cards' })).toBe('cards started');
+});
+
+it('gives an exam its date while the name is short, and counts the others', () => {
   const quiz = { name: 'Ethics quiz', date: '2026-12-10' };
   const long = { name: 'Medical-Surgical Nursing 2 practicum', date: '2025-12-10' };
-
-  it('gives an exam its date while the name is short, and counts the others', () => {
-    expect(stepEvents({ ...step, exams: [quiz] }, TODAY).exam).toEqual({
-      text: 'Ethics quiz, Dec\u00a010',
-      others: '',
-    });
-    expect(stepEvents({ ...step, exams: [long, quiz, quiz] }, TODAY).exam).toEqual({
-      text: long.name,
-      others: ' +2 exams',
-    });
-  });
-
-  it('says when the learner came back, or was away', () => {
-    expect(stepEvents(step, TODAY)).toEqual({ exam: null, away: null });
-    expect(stepEvents({ ...step, daysAwayBefore: 12 }, TODAY).away).toBe('Back after 12\u00a0days away');
-    expect(stepEvents({ ...step, isAway: true }, TODAY).away).toBe('Days away from Revue');
-  });
+  expect(firstExam([], TODAY)).toBeNull();
+  const one = firstExam([quiz], TODAY)!;
+  expect(one).toEqual({ text: 'Ethics quiz, Dec\u00a010', others: 0 });
+  expect(spokenExamText(one)).toBe('Exam: Ethics quiz, Dec\u00a010');
+  const two = firstExam([long, quiz], TODAY)!;
+  expect(two).toEqual({ text: long.name, others: 1 });
+  expect(spokenExamText(two)).toBe(`Exam: ${long.name}, and 1 more exam`);
+  expect(spokenExamText({ ...two, others: 2 })).toBe(`Exam: ${long.name}, and 2 more exams`);
 });
 
 it('gives a new learner the next goal', () => {
