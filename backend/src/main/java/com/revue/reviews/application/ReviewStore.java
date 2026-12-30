@@ -117,9 +117,26 @@ public interface ReviewStore {
     }
 
     /**
+     * What today's reviews changed: the topic's active cards, its Keepers and Aces, and the learner's Aces in all
+     * topics. A count before today leaves out the cards that became one on {@code today}. {@code allAces} includes
+     * deleted cards, so it never goes down.
+     */
+    record TodayProgress(
+        LocalDate today,
+        long cards,
+        long keepers,
+        long keepersBeforeToday,
+        long aces,
+        long acesBeforeToday,
+        long allAces,
+        long allAcesBeforeToday) {
+    }
+
+    /**
      * One calculation supplies both Today and the next batch. {@code daysStudied} counts every Manila day the learner
-     * ever reviewed on, in any topic. Only a topic's summary has it, for the finish of a review. {@code studyDay}
-     * is the number of the day card for today: the days studied before today, plus one. Only Today's summary has it.
+     * ever reviewed on, in any topic. Only a topic's summary has it and {@code progress}, for the finish of a review.
+     * {@code studyDay} is the number of the day card for today: the days studied before today, plus one. Only Today's
+     * summary has it.
      */
     record Queue(
         long totalCards,
@@ -136,7 +153,8 @@ public interface ReviewStore {
         @Nullable Continuation continuation,
         @Nullable Long recoveryRefreshAfterMs,
         @Nullable Long daysStudied,
-        @Nullable Long studyDay) {
+        @Nullable Long studyDay,
+        @Nullable TodayProgress progress) {
     }
 
     /** The projected queue and whether it includes new cards that still need stored schedules. */

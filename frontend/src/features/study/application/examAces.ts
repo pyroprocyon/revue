@@ -28,6 +28,12 @@ export function examTotals(decks: readonly AceShare[]): AceShare {
 
 export type DeckMetal = (typeof LARGEST_KEEPER_SHARE_FIRST)[number][1] | 'iron' | 'black-steel';
 
+const WEAKEST_METAL_FIRST: readonly DeckMetal[] = ['iron', 'copper', 'silver', 'gold', 'platinum', 'black-steel'];
+
+export function metalsFrom(metal: DeckMetal) {
+  return WEAKEST_METAL_FIRST.slice(WEAKEST_METAL_FIRST.indexOf(metal));
+}
+
 export function deckMetal({ keepers, aces, cards }: AceShare): DeckMetal {
   if (aces === cards) return 'black-steel';
   return LARGEST_KEEPER_SHARE_FIRST.find(([smallest]) => keepers / cards >= smallest)?.[1] ?? 'iron';

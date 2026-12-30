@@ -83,6 +83,7 @@ const PALETTES = [
   './features/study/presentation/card-back.css',
   './features/study/presentation/day-card-hours.css',
   './features/study/presentation/climb-colors.css',
+  './features/study/presentation/milestone-colors.css',
   './features/study/presentation/moon-and-sun.css',
   './features/study/presentation/how-it-works/story-colors.css',
   './app/pages/landing-plates.css',

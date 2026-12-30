@@ -1,4 +1,5 @@
 import type { Aces } from './aces';
+import type { TodayProgress } from './reachedToday';
 
 export type StudyCard = {
   id: string;
@@ -34,6 +35,8 @@ export type StudyQueue = {
   unintroducedCards?: number;
   daysStudied?: number | null;
   studyDay?: number | null;
+  /** An older server doesn't send it. */
+  progress?: TodayProgress | null;
 };
 /** Whole milliseconds, or null when the learner left the page. The typed text itself is never sent. */
 export type Reveal = { revealMs: number | null; answerTyped: boolean };

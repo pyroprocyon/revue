@@ -1,8 +1,10 @@
 package com.revue.reviews.infrastructure.persistence;
 
 import com.revue.reviews.application.AnswerTimes;
+import com.revue.reviews.application.ExamAcesService;
 import com.revue.reviews.application.ReviewProblem;
 import com.revue.reviews.application.ReviewStore;
+import com.revue.reviews.domain.AceMilestones;
 import com.revue.reviews.domain.AttemptMode;
 import com.revue.reviews.domain.ReviewRating;
 import com.revue.shared.infrastructure.AfterCommit;
@@ -37,6 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class JdbcReviewStore implements ReviewStore {
     private static final Logger LOG = LoggerFactory.getLogger(JdbcReviewStore.class);
     private static final String LEARNER_PARAMETER = "learner";
+    private static final String TODAY_PARAMETER = "today";
+    private static final String TOPIC_PARAMETER = "topic";
     private static final String OPERATION_ID = "operation.id";
     static final String DEFAULT_LIMIT_PARAMETER = "defaultNewCardLimit";
     static final String NEW_CARD_LIMIT = """
@@ -162,11 +166,40 @@ public class JdbcReviewStore implements ReviewStore {
         """;
     // OFFSET 0 keeps queue enumeration on the learner's decks when PostgreSQL would scan the entire cards table.
     // Stale statistics after schedule repair produced 12.5 million join comparisons for one 5,000-card deck.
-    private static final String QUEUE = STUDY_CARDS_START + """
+    private static final String QUEUE_CARDS = STUDY_CARDS_START + """
         cross join lateral (
             select id, retired_at, position from cards where deck_id = d.id offset 0
         ) c
-        """ + STUDY_CARDS_END + SCOPE_BY_TOPIC + EXAM_TOPICS + """
+        """ + STUDY_CARDS_END + SCOPE_BY_TOPIC;
+    private static final String TODAY_PROGRESS = QUEUE_CARDS
+        + """
+            , waits as (
+                select card_id, max(next_review_date - local_review_date) as longest,
+                    max(next_review_date - local_review_date) filter (where local_review_date < :today) as longest_before_today,
+                    min(local_review_date) filter (where next_review_date - local_review_date >= :aceInterval) as ace_since
+                from review_logs
+                where user_id = :learner and next_review_date - local_review_date >= :keeperInterval
+                group by card_id
+            ), topic_counts as (
+                select count(*) as cards, count(longest) as keepers, count(longest_before_today) as keepers_before_today,
+                    count(*) filter (where longest >= :aceInterval) as aces,
+                    count(*) filter (where longest_before_today >= :aceInterval) as aces_before_today
+                from scoped left join waits on card_id = scoped.id where retired_at is null
+            ), all_aces as (
+                select count(ace_since) as aces, count(*) filter (where ace_since < :today) as aces_before_today from waits
+            ), erased_aces as (
+                select coalesce(sum(aces), 0) as aces,
+                    coalesce(sum(aces) filter (where day < :today), 0) as aces_before_today
+                from kept_card_counts where user_id = :learner
+            ), kept_milestone as (
+                select coalesce(max(aces), 0) as aces from ace_milestones where user_id = :learner
+            )
+            select topic_counts.*, greatest(all_aces.aces + erased_aces.aces, kept_milestone.aces) as all_aces,
+                greatest(all_aces.aces_before_today + erased_aces.aces_before_today, kept_milestone.aces)
+                    as all_aces_before_today
+            from topic_counts cross join all_aces cross join erased_aces cross join kept_milestone
+            """;
+    private static final String QUEUE = QUEUE_CARDS + EXAM_TOPICS + """
         , library as (
             select study.*, coalesce(sc.version, 0) as version, sc.next_review_date, sc.card_id is null as unscheduled
             from scoped study
@@ -321,7 +354,7 @@ public class JdbcReviewStore implements ReviewStore {
             new MapSqlParameterSource().addValue(LEARNER_PARAMETER, learner)
                 .addValue("profile", profile)
                 .addValue("initialState", initialState)
-                .addValue("topic", topic, java.sql.Types.VARCHAR));
+                .addValue(TOPIC_PARAMETER, topic, java.sql.Types.VARCHAR));
     }
 
     @Override
@@ -334,11 +367,11 @@ public class JdbcReviewStore implements ReviewStore {
         @Nullable String pausedTopic) {
         var now = clock.instant();
         var parameters = new MapSqlParameterSource().addValue(LEARNER_PARAMETER, learner)
-            .addValue("today", today)
+            .addValue(TODAY_PARAMETER, today)
             .addValue("examWindowEnd", today.plusDays(EXAM_FIRST_DAYS))
             .addValue(NOW_PARAMETER, now.atOffset(ZoneOffset.UTC))
             .addValue("limit", limit)
-            .addValue("topic", topic, java.sql.Types.VARCHAR)
+            .addValue(TOPIC_PARAMETER, topic, java.sql.Types.VARCHAR)
             .addValue("pausedTopic", pausedTopic, java.sql.Types.VARCHAR)
             .addValue("includeNew", includeNew)
             .addValue(DEFAULT_LIMIT_PARAMETER, DEFAULT_DAILY_NEW_CARD_LIMIT)
@@ -347,6 +380,7 @@ public class JdbcReviewStore implements ReviewStore {
         Long daysStudied = isTopicSummary
             ? named.queryForObject(DAYS_STUDIED, Map.of(LEARNER_PARAMETER, learner), Long.class)
             : null;
+        TodayProgress progress = isTopicSummary ? todayProgress(learner, today, topic) : null;
         return named.query(QUEUE, parameters, rows -> {
             rows.next();
             boolean missingSchedules = rows.getBoolean("missing_schedules");
@@ -384,9 +418,35 @@ public class JdbcReviewStore implements ReviewStore {
                 continuation == null ? null : json.readValue(continuation, Continuation.class),
                 recoveryExpiry == null ? null : Duration.between(now, recoveryExpiry.toInstant()).toMillis(),
                 daysStudied,
-                studyDay);
+                studyDay,
+                progress);
             return new QueueRead(queue, missingSchedules);
         });
+    }
+
+    private TodayProgress todayProgress(UUID learner, LocalDate today, String topic) {
+        return named.queryForObject(
+            TODAY_PROGRESS,
+            Map.of(
+                LEARNER_PARAMETER,
+                learner,
+                TODAY_PARAMETER,
+                today,
+                TOPIC_PARAMETER,
+                topic,
+                "keeperInterval",
+                ExamAcesService.KEEPER_MIN_INTERVAL_DAYS,
+                "aceInterval",
+                AceMilestones.MIN_INTERVAL_DAYS),
+            (row, _) -> new TodayProgress(
+                today,
+                row.getLong("cards"),
+                row.getLong("keepers"),
+                row.getLong("keepers_before_today"),
+                row.getLong("aces"),
+                row.getLong("aces_before_today"),
+                row.getLong("all_aces"),
+                row.getLong("all_aces_before_today")));
     }
 
     @Override
@@ -431,7 +491,7 @@ public class JdbcReviewStore implements ReviewStore {
                 input.requestId(),
                 "contentVersion",
                 input.contentVersion(),
-                "today",
+                TODAY_PARAMETER,
                 today,
                 NOW_PARAMETER,
                 clock.instant().atOffset(ZoneOffset.UTC),

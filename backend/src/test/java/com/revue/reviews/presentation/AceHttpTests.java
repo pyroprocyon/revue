@@ -456,6 +456,70 @@ class AceHttpTests {
     }
 
     @Test
+    void topicSummaryTellsWhatTodayAddedToTheDeckAndToAllAces() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Cell Biology", 5);
+        var cards = learner.cards(deck);
+        learner.reviewed(cards.get(0), TODAY.minusDays(20), 7);
+        learner.reviewed(cards.get(0), TODAY, 1);
+        learner.reviewed(cards.get(1), TODAY.minusDays(20), 29);
+        learner.reviewed(cards.get(1), TODAY, 30);
+        learner.reviewed(cards.get(2), TODAY, 7);
+        learner.reviewed(cards.get(3), TODAY, 6);
+        learner.reviewed(learner.cards(learner.deck("Ecology", 1)).getFirst(), TODAY.minusDays(3), 30);
+
+        assertThat(learner.progress("deck-" + deck))
+            .isEqualTo("2026-12-16: 3 Keepers, 2 before, 1 Aces, 0 before, of 5; 2 Aces in all, 1 before");
+        assertThat(new Learner().progress("deck-" + deck))
+            .isEqualTo("2026-12-16: 0 Keepers, 0 before, 0 Aces, 0 before, of 0; 0 Aces in all, 0 before");
+    }
+
+    @Test
+    void topicSummaryCountsErasedAcesAndLeavesDeletedCardsOutOfTheDeck() throws Exception {
+        var learner = new Learner();
+        String deck = learner.deck("Databases", 3);
+        var cards = learner.cards(deck);
+        cards.forEach(card -> learner.reviewed(card, TODAY.minusDays(1), 30));
+        learner.deleteFirstCard(deck);
+        assertThat(learner.progress("deck-" + deck))
+            .isEqualTo("2026-12-16: 2 Keepers, 2 before, 2 Aces, 2 before, of 2; 3 Aces in all, 3 before");
+
+        endUndoWindows();
+        deckCleanup.purgeExpired();
+        assertThat(learner.progress("deck-" + deck))
+            .isEqualTo("2026-12-17: 2 Keepers, 2 before, 2 Aces, 2 before, of 2; 3 Aces in all, 3 before");
+
+        jdbc.update("insert into ace_milestones(user_id, aces, reached_on) values (?, 25, ?)", learner.id, TODAY);
+        assertThat(learner.progress("deck-" + deck)).endsWith("25 Aces in all, 25 before");
+    }
+
+    @Test
+    void savedReviewerCountsItsActiveCardsUntilTheLearnerPausesIt() throws Exception {
+        var learner = new Learner();
+        long set = learner.savedReviewerWithOneCard();
+        jdbc.update("""
+            insert into cards(set_id, content_key, position, question, answer, retired_at, created_at, updated_at)
+            values (?, 'retired', 2, 'Question', 'Answer', now(), now(), now())
+            """, set);
+        for (long card : jdbc.queryForList("select id from cards where set_id = ?", Long.class, set)) {
+            learner.reviewed(card, TODAY, 7);
+        }
+        assertThat(learner.progress("set-" + set)).contains("1 Keepers, 0 before").contains("of 1;");
+
+        jdbc.update("update saved_sets set reviews_paused = true where set_id = ?", set);
+        assertThat(learner.progress("set-" + set)).contains("0 Keepers, 0 before").contains("of 0;");
+    }
+
+    @Test
+    void onlyTopicSummariesHaveProgress() throws Exception {
+        var learner = new Learner();
+        String topic = "deck-" + learner.deck("Ecology", 1);
+        for (String queue : List.of("?summaryOnly=true", "?topic=" + topic)) {
+            assertThat(learner.read(get("/api/v1/cards/due" + queue)).get("progress").isNull()).isTrue();
+        }
+    }
+
+    @Test
     void signedOutReadersGetNoAces() throws Exception {
         assertThat(mvc.perform(get(ACES)).andReturn().getResponse().getStatus()).isEqualTo(401);
     }
@@ -530,6 +594,15 @@ class AceHttpTests {
             return read(get(ACES));
         }
 
+        String progress(String topic) throws Exception {
+            var progress = read(get("/api/v1/cards/due?summaryOnly=true&topic=" + topic)).get("progress");
+            return progress.get("today").asString() + ": " + progress.get("keepers").asInt() + " Keepers, "
+                + progress.get("keepersBeforeToday").asInt() + " before, " + progress.get("aces").asInt() + " Aces, "
+                + progress.get("acesBeforeToday").asInt() + " before, of " + progress.get("cards").asInt() + "; "
+                + progress.get("allAces").asInt() + " Aces in all, " + progress.get("allAcesBeforeToday").asInt()
+                + " before";
+        }
+
         String deck(String title, int cards) throws Exception {
             String deck = read(
                 post("/api/v1/decks").contentType("application/json")
@@ -579,7 +652,7 @@ class AceHttpTests {
                 UUID.randomUUID().toString());
             jdbc.update("""
                 insert into cards(set_id, content_key, position, question, answer, created_at, updated_at)
-                values (?, 'one', 1, 'Question', 'Answer', now(), now())
+                values (?, gen_random_uuid(), 1, 'Question', 'Answer', now(), now())
                 """, set);
             send(post("/api/v1/sets/" + set + "/save"));
             return set;

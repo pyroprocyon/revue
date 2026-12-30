@@ -1,8 +1,18 @@
 import { countText, NON_BREAKING_SPACE } from '../../../shared/ui/cardCount';
+import type { Milestone } from '../application/reachedToday';
 import { dateFormat } from './dateFormat';
+import { milestoneTitle } from './milestoneText';
 
-/** The day card as the finish first shows it. {@link isNew} is true at the first finish of the day in this browser. */
-export type DayCardFinish = { day: number; isNew: boolean; next: NextStudyDay | null };
+/**
+ * The day card as the finish first shows it. {@link isNew} is true at the first finish of the day in this browser.
+ * {@link milestones} holds the ones it hasn't shown yet. The first takes the stage, and the words name the other.
+ */
+export type DayCardFinish = {
+  day: number;
+  isNew: boolean;
+  next: NextStudyDay | null;
+  milestones: readonly Milestone[];
+};
 /** The next day with cards, known only when no card is left today. */
 export type NextStudyDay = { date: string; today: string };
 
@@ -15,6 +25,8 @@ export function dayAfter(date: string): string {
 }
 
 export function finishTitle(dayCard: DayCardFinish | null): string {
+  const milestone = dayCard?.milestones[0];
+  if (milestone) return milestoneTitle(milestone);
   if (dayCard?.isNew) return `Day ${countText(dayCard.day)} is yours!`;
   if (dayCard?.next) return seeYouText(dayCard.next);
   return 'Nice work!';

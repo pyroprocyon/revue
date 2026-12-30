@@ -50,6 +50,13 @@ export function nextMilestone(aces: number) {
   return FIRST_MILESTONES.find((milestone) => milestone > aces) ?? later;
 }
 
+/** From the fewest Aces to the most. */
+export function milestonesUpTo(aces: number) {
+  const milestones: number[] = [];
+  for (let next = nextMilestone(0); next <= aces; next = nextMilestone(next)) milestones.push(next);
+  return milestones;
+}
+
 const FIRST_ACE_IS_NEW_FOR_DAYS = 14;
 const DAY_MS = 86_400_000;
 

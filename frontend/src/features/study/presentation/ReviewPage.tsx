@@ -16,12 +16,15 @@ import {
   type StudyCard,
   type StudyQueue,
 } from '../application/reviews';
+import { reachedToday, type Milestone, type TodayProgress } from '../application/reachedToday';
 import { downloadDayCard, useDayCardArt, type DayCardArt } from './dayCardDownload';
 import { dayAfter, finishTitle, nextDayText, type DayCardFinish, type NextStudyDay } from './dayCardFinish';
+import { alsoReachedText, milestoneLine } from './milestoneText';
 import { useBatchQueue, useReviewGateway, useSubmitRating, useTodayQueue } from './ReviewProvider';
 import { SavedCard } from './SavedCard';
 import { rememberTodayQueue } from './lastToday';
 import { forgetReview, pausedReview, rememberReview } from './pausedReview';
+import { notShownYet, rememberShownMilestones } from './shownMilestones';
 import { dayCardWasShown, rememberShownDayCard } from './shownDayCard';
 import { useEntranceMotion } from './useEntranceMotion';
 import { RatingButtons } from './RatingButtons';
@@ -378,16 +381,23 @@ function ReviewCompletion({
   const onlyHasNote = Boolean(note) && !celebrated;
   const readyToReveal = !waiting || waitedLongEnough || onlyHasNote;
   const daysStudied = celebrated ? topic?.daysStudied : null;
+  const progress = topic?.progress;
   const next = nextStudyDay(today);
   const hasNextTopic = nextTopic !== undefined;
   useLayoutEffect(() => {
     if (shown || !readyToReveal) return;
-    onReveal({ dayCard: dayCardToShow(username, Art, daysStudied, next), hasNextTopic });
-  }, [shown, readyToReveal, onReveal, Art, daysStudied, username, next, hasNextTopic]);
+    onReveal({
+      dayCard: dayCardToShow(username, Art, daysStudied, next, milestonesToShow(username, selection.topic, progress)),
+      hasNextTopic,
+    });
+  }, [shown, readyToReveal, onReveal, Art, daysStudied, username, next, hasNextTopic, selection.topic, progress]);
   const dayCard = shown?.dayCard ?? null;
+  const milestone = dayCard?.milestones[0];
   useEffect(() => {
-    if (dayCard) rememberShownDayCard(username, dayCard.day);
-  }, [dayCard, username]);
+    if (!dayCard) return;
+    rememberShownDayCard(username, dayCard.day);
+    if (progress) rememberShownMilestones(username, progress.today, selection.topic, dayCard.milestones);
+  }, [dayCard, username, progress, selection.topic]);
 
   if (!shown) return null;
 
@@ -409,6 +419,7 @@ function ReviewCompletion({
           {query.isError && (
             <QueueError error={query.error} retry={() => void query.refetch()} busy={query.isFetching} />
           )}
+          {milestone && <p className="milestone-line text-body text-pretty">{milestoneLine(milestone)}</p>}
           <NextStudyLines dayCard={dayCard} next={next} today={today} />
         </div>
         {nextTopic && <ReviewHandoff topic={nextTopic} actionRef={reviewActionRef} />}
@@ -425,21 +436,30 @@ function ReviewCompletion({
   );
 }
 
+const FIRST_DAY_CARD_TEXT = 'You get a card for every day you review. Skip a day and you keep them all.';
+
 function NextStudyLines({
   dayCard,
   next,
   today,
 }: Readonly<{ dayCard: ShownDayCard | null; next: NextStudyDay | null; today: StudyQueue | undefined }>) {
+  const explainsDayCards = dayCard?.isNew && dayCard.day === 1;
+  const nextDay = dayCard && next ? nextDayText(dayCard.day + 1, next.date) : null;
+  const alsoReached = dayCard && alsoReachedText(dayCard);
+  if (alsoReached) {
+    return (
+      <p className="text-label text-pretty text-muted">
+        <b className="font-semibold text-ink">{alsoReached}</b> {explainsDayCards && `${FIRST_DAY_CARD_TEXT} `}
+        {nextDay}
+      </p>
+    );
+  }
   return (
     <>
-      {dayCard?.isNew && dayCard.day === 1 && (
-        <p className="text-label font-medium text-pretty">
-          You get a card for every day you review. Skip a day and you keep them all.
-        </p>
-      )}
+      {explainsDayCards && <p className="text-label font-medium text-pretty">{FIRST_DAY_CARD_TEXT}</p>}
       {next && (
         <p className="review-completion-next text-label font-semibold text-balance text-accent">
-          {dayCard ? nextDayText(dayCard.day + 1, next.date) : nextReviewLine(today)}
+          {nextDay ?? nextReviewLine(today)}
         </p>
       )}
     </>
@@ -455,15 +475,21 @@ function dayCardToShow(
   Art: DayCardArt | undefined,
   day: number | null | undefined,
   next: NextStudyDay | null,
+  milestones: readonly Milestone[],
 ): ShownDayCard | null {
   if (!Art || !day) return null;
-  return { Art, day, isNew: !dayCardWasShown(username, day), next };
+  return { Art, day, isNew: !dayCardWasShown(username, day), next, milestones };
+}
+
+function milestonesToShow(username: string, topic: string, progress: TodayProgress | null | undefined) {
+  return progress ? notShownYet(username, progress.today, topic, reachedToday(progress)) : [];
 }
 
 function dayCardClass({ dayCard, hasNextTopic }: ShownCompletion) {
   if (!dayCard) return '';
-  const showsSmallCard = !dayCard.isNew && !dayCard.next;
-  return `day-finish ${showsSmallCard ? 'is-quiet' : ''} ${hasNextTopic ? 'has-next-topic' : ''}`;
+  const hasMilestone = dayCard.milestones.length > 0;
+  const showsSmallCard = !dayCard.isNew && !dayCard.next && !hasMilestone;
+  return `day-finish ${showsSmallCard ? 'is-quiet' : ''} ${hasMilestone ? 'has-milestone' : ''} ${hasNextTopic ? 'has-next-topic' : ''}`;
 }
 
 function ReviewCompletionSummary({
@@ -472,13 +498,16 @@ function ReviewCompletionSummary({
   dayCard,
 }: Readonly<{ count: number; status: string; dayCard: ShownDayCard | null }>) {
   const heading = useFocusOnMount<HTMLHeadingElement>();
-  const { moving, endMotion } = useEntranceMotion(() => dayCard?.isNew ?? false);
+  const titleId = useId();
+  const hasMilestone = dayCard !== null && dayCard.milestones.length > 0;
+  const { moving, endMotion } = useEntranceMotion(() => hasMilestone || (dayCard?.isNew ?? false));
   const celebrated = count > 0;
   const CountHeading = celebrated ? 'h2' : 'h1';
   return (
     <div
       className={celebrated ? 'review-completion-summary' : undefined}
-      data-turning={moving || undefined}
+      data-turning={(moving && !hasMilestone) || undefined}
+      data-milestone-turning={(moving && hasMilestone) || undefined}
       onAnimationEnd={endMotion}
     >
       {celebrated ? (
@@ -489,9 +518,14 @@ function ReviewCompletionSummary({
         </span>
       )}
       <div className="min-w-0 wrap-anywhere">
-        {celebrated && <h1 className={`mb-1 text-balance ${pageTitle} lg:text-title-lg`}>{finishTitle(dayCard)}</h1>}
+        {celebrated && (
+          <h1 id={titleId} className={`mb-1 text-balance ${pageTitle} lg:text-title-lg`}>
+            {finishTitle(dayCard)}
+          </h1>
+        )}
         <CountHeading
           {...heading}
+          aria-describedby={hasMilestone ? titleId : undefined}
           className={celebrated ? 'text-body font-medium outline-none' : 'text-title font-bold outline-none'}
         >
           {count} {cardNoun(count)} reviewed
@@ -503,7 +537,8 @@ function ReviewCompletionSummary({
 }
 
 function CelebrationArt({ dayCard }: Readonly<{ dayCard: ShownDayCard | null }>) {
-  if (dayCard) return <dayCard.Art day={dayCard.day} isNew={dayCard.isNew} next={dayCard.next} />;
+  if (dayCard)
+    return <dayCard.Art day={dayCard.day} isNew={dayCard.isNew} next={dayCard.next} milestones={dayCard.milestones} />;
   return (
     <div className="review-celebration" aria-hidden="true">
       <span className="review-celebration-mark">
