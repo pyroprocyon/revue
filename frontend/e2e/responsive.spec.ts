@@ -275,7 +275,8 @@ test('phone headings stay exactly where they rest when the page scrolls', async 
     ['/help', 'Help'],
     ['/privacy', 'Privacy'],
   ]) {
-    await page.goto(path);
+    // Pages replace their first heading once their own code arrives, and a replaced element measures 0.
+    await page.goto(path, { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
     await page.addStyleTag({ content: '.workspace-page, main { min-height: 200vh; }' });
     const header = page.locator('.workspace-page-header, .phone-page-header');
