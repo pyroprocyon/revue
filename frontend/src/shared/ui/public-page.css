@@ -115,9 +115,11 @@
     --public-page-gap: 2rem;
     --public-card-padding: 1.75rem;
   }
+}
 
+@media (width >= 80rem) or ((width >= 64rem) and (orientation: landscape)) {
   .public-page-header {
-    min-height: 6rem;
+    min-height: clamp(4.5rem, 9.5svh, 6rem);
   }
 }
 

@@ -34,7 +34,6 @@
   align-items: center;
   flex-wrap: wrap;
   gap: .5rem 1rem;
-  padding-block: max(.125rem, var(--reading-header-inset)) .125rem;
 }
 
 .landing-accounts {
@@ -752,10 +751,6 @@
     padding-bottom: var(--phone-bottom-inset);
   }
 
-  .landing-header {
-    min-height: 5rem;
-  }
-
   .landing-content {
     padding-block: clamp(1.25rem, 2.5dvh, 2rem);
   }
@@ -889,10 +884,6 @@
 }
 
 @variant wide-screen {
-  .landing-header {
-    min-height: clamp(4.5rem, 9.5svh, 6rem);
-  }
-
   .landing-content {
     padding-block: .25rem clamp(.25rem, (100svh - 45rem) * .06, 1.5rem);
   }

@@ -258,6 +258,39 @@ test('Privacy and Terms scroll independently of their backdrop', async ({ page }
   }
 });
 
+test('the logo keeps its place from the home page to every other public page', async ({ page }) => {
+  const logoPlace = () =>
+    page
+      .locator('header')
+      .getByRole('link', { name: 'Revue', exact: true })
+      .locator('svg')
+      .evaluate((logo) => {
+        const { x, y } = logo.getBoundingClientRect();
+        return { x, y: Math.round(y) };
+      });
+  const sizes = [
+    [390, 763],
+    [1024, 1366],
+    [1133, 744],
+    [1180, 1000],
+    [1280, 640],
+    [1440, 740],
+    [1440, 900],
+    [2540, 1300],
+  ] as const;
+  const home: Record<string, { x: number; y: number }> = {};
+  for (const path of ['/', '/sign-in', '/join', '/help', '/how-it-works', '/sets']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    for (const [width, height] of sizes) {
+      const size = `${width} × ${height}`;
+      await page.setViewportSize({ width, height });
+      if (path === '/') home[size] = await logoPlace();
+      else await expect.poll(logoPlace, `${path} at ${size}`).toEqual(home[size]);
+    }
+  }
+});
+
 test('phone headings stay exactly where they rest when the page scrolls', async ({ page }) => {
   await openSignup(page, '/register');
   await page.getByLabel('Username').fill(`headings_${randomUUID().slice(0, 16)}`);
