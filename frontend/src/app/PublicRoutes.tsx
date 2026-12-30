@@ -1,4 +1,4 @@
-import { createElement, type FunctionComponent } from 'react';
+import { createElement, type FunctionComponent, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useSearchParams } from 'react-router';
 import { safeAccountReturnPath } from '../shared/navigation/accountReturnPath';
 import { GuestRoute, PublicSessionLayout } from './PublicSessionLayout';
@@ -7,23 +7,24 @@ import { deferredPage } from '../shared/navigation/deferredPage';
 import { pageModule } from '../shared/navigation/usePageModule';
 import { LoadingStatus } from '../shared/ui/LoadingFeedback';
 import { WhenSlow } from '../shared/ui/WhenSlow';
-import { SessionCheckScreen } from '../shared/ui/MessageScreen';
+import { SessionCheckScreen, SignInLoadingScreen } from '../shared/ui/MessageScreen';
 import { usePublicSession } from '../shared/navigation/publicSession';
 import { shouldWaitForSession } from '../shared/navigation/signedInHint';
 import { browserRoutes, JOIN_PATH, pathWithReturnTo } from '../shared/navigation/paths';
 import { mountBrowserPages } from './browserPages';
 
-function deferredPublicPage<Props extends object>(load: () => Promise<FunctionComponent<Props>>) {
+function deferredPublicPage<Props extends object>(
+  load: () => Promise<FunctionComponent<Props>>,
+  loading: ReactNode = (
+    <WhenSlow>
+      <LoadingStatus>Loading…</LoadingStatus>
+    </WhenSlow>
+  ),
+) {
   const { usePageModule } = pageModule(load);
   return function PublicPage(props: Props) {
     const loaded = usePageModule();
-    if (!loaded) {
-      return (
-        <WhenSlow>
-          <LoadingStatus>Loading…</LoadingStatus>
-        </WhenSlow>
-      );
-    }
+    if (!loaded) return loading;
     if ('error' in loaded) throw loaded.error;
     return createElement(loaded.component, props);
   };
@@ -50,8 +51,9 @@ const { Page: JoinPage } = deferredPage(() =>
 const { Page: RegisterPage } = deferredPage(() =>
   import('../features/account/presentation/RegisterPage').then(({ RegisterPage }) => RegisterPage),
 );
-const SignInPage = deferredPublicPage(() =>
-  import('../features/account/presentation/AccountForm').then(({ SignInPage }) => SignInPage),
+const SignInPage = deferredPublicPage(
+  () => import('../features/account/presentation/AccountForm').then(({ SignInPage }) => SignInPage),
+  <SignInLoadingScreen />,
 );
 const { Page: ForgotPasswordPage } = deferredPage(() =>
   import('../features/account/presentation/ForgotPasswordPage').then(({ ForgotPasswordPage }) => ForgotPasswordPage),

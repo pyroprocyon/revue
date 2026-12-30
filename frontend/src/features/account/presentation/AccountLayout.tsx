@@ -36,6 +36,7 @@ import { loadPage } from '../../../shared/navigation/pageLoads';
 import { SETS_PATH, TODAY_PATH, signInPath } from '../../../shared/navigation/paths';
 import { HomeLink } from '../../../shared/ui/HeaderLinks';
 import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
+import { SignInLoadingScreen } from '../../../shared/ui/MessageScreen';
 import { NavigationLink } from '../../../shared/ui/NavigationLink';
 import { PageLayout } from '../../../shared/ui/PageLayout';
 import { RouteErrorBoundary, RouteErrorCard } from '../../../shared/ui/RouteError';
@@ -297,7 +298,12 @@ export function AccountLayout({
       safeAccountReturnPath(location.pathname + location.search) ??
       safeAccountReturnPath(location.pathname) ??
       safeAccountReturnPath(new URLSearchParams(location.search).get('returnTo'));
-    return <Navigate to={signInPath(returnTo)} replace state={{ signedOutRevision: session.revision }} />;
+    return (
+      <>
+        <SignInLoadingScreen />
+        <Navigate to={signInPath(returnTo)} replace state={{ signedOutRevision: session.revision }} />
+      </>
+    );
   }
 
   // Out of date, every private write is refused. A review and the signup email question pause with it, while workspace
