@@ -364,7 +364,7 @@
   }
 }
 
-@media (width >= 40rem) and (height < 52rem) {
+@media (width >= 40rem) and (height < 55rem) {
   .review-flow:has(> .saved-review-card .review-card-controls > details[open]) {
     padding-block-start: 0;
   }

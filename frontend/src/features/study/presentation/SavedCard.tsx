@@ -40,7 +40,7 @@ export function SavedCard({
   const [pasteTooLong, setPasteTooLong] = useState(false);
   const draftFeedbackId = useId();
   const editorRef = useRef<HTMLDetailsElement>(null);
-  const [startsOpen] = useState(() => window.matchMedia?.('(width >= 40rem) and (height >= 52rem)').matches ?? false);
+  const [startsOpen] = useState(() => window.matchMedia?.('(width >= 40rem) and (height >= 55rem)').matches ?? false);
   const learnerAnswer = attempt?.mode === 'ANSWERED' ? attempt.answer : '';
   const showDraftCount = !pasteTooLong && draft.length >= DRAFT_COUNT_THRESHOLD;
   useReviewDraftVisibility(editorRef, attempt === null);
