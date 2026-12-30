@@ -7,7 +7,12 @@ import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnP
 import type { AccountProfile } from '../application/account';
 import { useAccountGateway } from './AccountProvider';
 import { onSessionChange, sessionRevision } from '../../../shared/navigation/sessionChanges';
-import { lastLearner, rememberLastLearner, saveSignedInHint } from '../../../shared/navigation/signedInHint';
+import {
+  lastLearner,
+  rememberLastLearner,
+  remembersSignIn,
+  saveSignedInHint,
+} from '../../../shared/navigation/signedInHint';
 import {
   UnconfirmedAccountContext,
   type UnconfirmedAccount,
@@ -46,6 +51,7 @@ type Session =
   | { status: 'loading' }
   | { status: 'signed-out'; revision: ReturnType<typeof sessionRevision> }
   | { status: 'ready'; profile: AccountProfile };
+type Layout = 'workspace' | 'study' | 'form';
 
 const OUTDATED_STEP_MESSAGE = 'Your last change wasn’t sent. Go to Today to keep studying.';
 const OUTDATED_PAGE_MESSAGE =
@@ -55,8 +61,8 @@ const OUTDATED_PAGE_MESSAGE =
  * Private routes mount only for an account the server confirmed. A short tab switch can reuse that confirmation. Account changes in other
  * tabs and rejected sessions always require a fresh server response before private controls become active again.
  *
- * `opensUnconfirmed` names the one route that mounts sooner. Its page reads `UnconfirmedAccountContext`, and sends
- * nothing until that turns null.
+ * `opensUnconfirmed` names the one route that mounts sooner, and only in a browser that remembers a sign-in. Its page
+ * reads `UnconfirmedAccountContext`, and sends nothing until that turns null.
  */
 export function AccountLayout({
   layout = 'workspace',
@@ -65,7 +71,7 @@ export function AccountLayout({
   pendingReads: PendingReads,
   feedback: Feedback,
 }: Readonly<{
-  layout?: 'workspace' | 'study' | 'form';
+  layout?: Layout;
   loadingHeader?: ReactNode;
   opensUnconfirmed?: string;
   pendingReads?: React.ComponentType<{ username: string }>;
@@ -90,6 +96,7 @@ export function AccountLayout({
   const learner = session.status === 'ready' ? session.profile.username : null;
   const pendingLogin = queryClient.getQueryData<string>(pendingLoginKey);
   const lastUsername = useRef(learner ?? pendingLogin);
+  const [startsAsLearner] = useState(remembersSignIn);
   const [expectedLearner] = useState(() => pendingLogin ?? lastLearner() ?? '');
   const [reviewHeader, setReviewHeader] = useState<HTMLDivElement | null>(null);
   const privateContent = useRef<HTMLDivElement>(null);
@@ -202,6 +209,7 @@ export function AccountLayout({
         lastUsername.current = profile?.username;
         if (profile !== null) {
           rememberConfirmedProfile(queryClient, profile, revision);
+          saveSignedInHint(true);
           rememberLastLearner(profile.username);
           noteUnconfirmedPasswordChange(false);
         } else {
@@ -299,6 +307,7 @@ export function AccountLayout({
   const noticeLevel = session.status === 'ready' ? 'h2' : 'h1';
   const isUnconfirmedPage =
     session.status === 'loading' &&
+    startsAsLearner &&
     opensUnconfirmed !== undefined &&
     matchPath(opensUnconfirmed, location.pathname) !== null;
   const checkAgain = () => setAttempt((value) => value + 1);
@@ -356,7 +365,7 @@ export function AccountLayout({
       )}
     </>
   );
-  if (layout === 'form') {
+  if (shownLayout(layout, session, startsAsLearner) === 'form') {
     return (
       <PageLayout top={<HomeLink to={TODAY_PATH} />}>
         <div className="public-page-form">{content}</div>
@@ -390,6 +399,11 @@ export function AccountLayout({
       {content}
     </WorkspaceLayout>
   );
+}
+
+function shownLayout(layout: Layout, session: Session, startsAsLearner: boolean): Layout {
+  const isLikelyVisitor = session.status === 'loading' && !startsAsLearner;
+  return isLikelyVisitor ? 'form' : layout;
 }
 
 function unconfirmedAccount(failed: boolean, notice: ReactNode, checkAgain: () => void): UnconfirmedAccount {

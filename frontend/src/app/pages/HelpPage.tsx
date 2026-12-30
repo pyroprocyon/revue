@@ -4,7 +4,7 @@ import { useCallback, useRef, type Ref } from 'react';
 import { Link, useLocation } from 'react-router';
 import { TODAY_PATH, HOME_PATH, HOW_IT_WORKS_PATH, PRIVACY_PATH, TERMS_PATH } from '../../shared/navigation/paths';
 import { OPENED_FROM_HELP, routeState } from '../../shared/navigation/routeState';
-import { usePublicSession } from '../../shared/navigation/publicSession';
+import { useLikelySignedIn, usePublicSession } from '../../shared/navigation/publicSession';
 import { BackButton, HomeLink } from '../../shared/ui/HeaderLinks';
 import { PageLayout } from '../../shared/ui/PageLayout';
 import { SupportLink } from '../../shared/ui/SupportLink';
@@ -40,7 +40,8 @@ export function HelpPage() {
   const session = usePublicSession();
   const location = useLocation();
   const openedFromWorkspace = routeState(location).fromWorkspace === true;
-  const showWorkspace = session === 'signed-in' || (session === 'checking' && openedFromWorkspace);
+  const likelySignedIn = useLikelySignedIn();
+  const showWorkspace = likelySignedIn || (session === 'checking' && openedFromWorkspace);
   const preserveFocus = useFocusAcrossLayoutSwitch();
   const content = <HelpContent sectionRef={preserveFocus} signedIn={showWorkspace} />;
   return (

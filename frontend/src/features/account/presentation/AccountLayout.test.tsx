@@ -1,4 +1,4 @@
-import { LAST_LEARNER_KEY, LAST_TODAY_KEY } from '../../../shared/navigation/signedInHint';
+import { LAST_LEARNER_KEY, LAST_TODAY_KEY, saveSignedInHint } from '../../../shared/navigation/signedInHint';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -236,6 +236,7 @@ describe('signed-in layout', () => {
   });
 
   it('opens the tab tapped during the initial check without loading the original page', async () => {
+    saveSignedInHint(true);
     const pending = deferredProfile();
     const { gateway } = setup(false, vi.fn().mockReturnValue(pending.promise));
     const library = screen.getByRole('link', { name: 'Library' });

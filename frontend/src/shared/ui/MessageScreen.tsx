@@ -46,14 +46,14 @@ export function MessageScreen({ title, icon = Info, tone, action, children }: Re
 export function SessionCheckScreen() {
   return (
     <PageLayout top={<HomeLink />}>
-      <div className="grid pt-3 sm:justify-items-end">
-        <Link to={SETS_PATH} className={`${indigoGlassButton} w-full sm:w-auto`}>
-          Browse reviewers
-        </Link>
-        <WhenSlow>
+      <WhenSlow>
+        <div className="grid pt-3 sm:justify-items-end">
+          <Link to={SETS_PATH} className={`${indigoGlassButton} w-full sm:w-auto`}>
+            Browse reviewers
+          </Link>
           <LoadingStatus className="mt-3">Checking your session…</LoadingStatus>
-        </WhenSlow>
-      </div>
+        </div>
+      </WhenSlow>
     </PageLayout>
   );
 }

@@ -36,6 +36,13 @@ function pendingSession() {
   };
 }
 
+function blockStorage() {
+  const blocked = () => {
+    throw new DOMException('Storage blocked', 'SecurityError');
+  };
+  vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked });
+}
+
 describe('session-dependent navigation', () => {
   it('aborts an in-flight public session check when another tab changes the session', async () => {
     let firstSignal: AbortSignal | null | undefined;
@@ -92,10 +99,7 @@ describe('session-dependent navigation', () => {
   it.each(['signed-in', 'guest', 'failed'])(
     'waits for a %s session when browser storage is blocked',
     async (outcome) => {
-      const blocked = () => {
-        throw new DOMException('Storage blocked', 'SecurityError');
-      };
-      vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked });
+      blockStorage();
       const session = pendingSession();
       renderApp('/');
       expect(screen.queryByRole('heading', { name: 'Get that ‘I know this’ feeling.' })).toBeNull();
@@ -121,6 +125,7 @@ describe('session-dependent navigation', () => {
       expect(screen.queryByRole('heading')).toBeNull();
       expect(screen.queryByRole('textbox')).toBeNull();
       expect(screen.queryByRole('status')).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Browse reviewers' })).toBeNull();
       await session.finish(true);
       await screen.findByRole('heading', { name: 'Your review' });
       expect(screen.queryByRole('textbox')).toBeNull();
@@ -281,6 +286,57 @@ describe('session-dependent navigation', () => {
     await screen.findByRole('link', { name: 'Wins' });
     expect(document.querySelectorAll('.page-framing')).toHaveLength(1);
     expect(document.querySelector('.page-framing')).toBe(backdrop);
+  });
+
+  it('opens Help in the workspace at once when the browser remembers a sign-in', async () => {
+    saveSignedInHint(true);
+    const session = pendingSession();
+    renderApp('/help');
+    await screen.findByRole('heading', { level: 1, name: 'Help' });
+    expect(screen.getByRole('navigation', { name: 'Your workspace' })).toBeDefined();
+
+    await session.finish(false);
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Your workspace' })).toBeNull());
+    expect(screen.getByRole('heading', { level: 1, name: 'Help' })).toBeDefined();
+  });
+
+  it('keeps Help in the workspace when the session check fails', async () => {
+    saveSignedInHint(true);
+    const session = pendingSession();
+    renderApp('/help');
+    await screen.findByRole('heading', { level: 1, name: 'Help' });
+
+    await session.fail();
+    expect(screen.getByRole('navigation', { name: 'Your workspace' })).toBeDefined();
+  });
+
+  it.each(['/help', '/today'])('starts %s without the workspace when browser storage is blocked', async (path) => {
+    blockStorage();
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+    renderApp(path);
+    await screen.findByText(path === '/help' ? 'Contact support' : 'Loading your account…');
+    expect(screen.queryByRole('navigation', { name: 'Your workspace' })).toBeNull();
+  });
+
+  it('offers a remembered learner a new deck, not sign-in, when no reviewers exist', async () => {
+    saveSignedInHint(true);
+    vi.stubGlobal('fetch', async (path: string) =>
+      path === '/api/v1/public-sets/catalog/groups' ? jsonResponse(200, []) : new Promise<Response>(() => undefined),
+    );
+    renderApp('/sets');
+    await screen.findByRole('heading', { name: 'No reviewers are available right now' });
+    expect(screen.getByRole('link', { name: 'Create a deck' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+  });
+
+  it.each([
+    ['/library/decks/1/practice', 'Practice'],
+    ['/review/deck-1', 'Review'],
+  ])('names %s correctly while the account check waits', async (path, title) => {
+    saveSignedInHint(true);
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+    renderApp(path);
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(title);
   });
 
   it('retains confirmed public navigation through a failed recheck and updates after confirmed sign-out', async () => {

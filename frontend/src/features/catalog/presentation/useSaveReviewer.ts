@@ -4,7 +4,7 @@ import { LibraryFailure, sharedSetId } from '../application/library';
 import { useLibraryGateway } from './LibraryProvider';
 import { libraryKeys, reviewKeys } from '../../../shared/cache/queryKeys';
 import { forgetCsrfToken } from '../../../shared/http/sameOriginRequest';
-import { publicSessionKey, usePublicSession } from '../../../shared/navigation/publicSession';
+import { publicSessionKey, usePublicSession, useSignedOutConfirmed } from '../../../shared/navigation/publicSession';
 import { onSessionChange, sessionRevision, sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { shouldWaitForSession } from '../../../shared/navigation/signedInHint';
 
@@ -36,9 +36,8 @@ export function useSaveReviewer(shareCode: string, session: string): ReviewerSav
   const gateway = useLibraryGateway();
   const queryClient = useQueryClient();
   const publicSession = usePublicSession();
-  // A failed session check also reads as signed out, but it leaves no answer here.
-  const confirmedSignedOut = queryClient.getQueryData(publicSessionKey) === false;
-  const maybeSignedIn = publicSession === 'signed-in' || (!confirmedSignedOut && shouldWaitForSession());
+  const signedOutConfirmed = useSignedOutConfirmed();
+  const maybeSignedIn = publicSession === 'signed-in' || (!signedOutConfirmed && shouldWaitForSession());
   const queryKey = [...libraryKeys.membership(id), { session }] as const;
   const membership = useQuery({
     queryKey,

@@ -11,6 +11,7 @@ import {
   waitForCardTurn,
   PASSWORD,
 } from './fixtures';
+import { SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
 
 async function signup(page: import('@playwright/test').Page, signupUrl: string) {
   await openSignup(page, signupUrl);
@@ -782,6 +783,7 @@ test('the review card keeps its height when the exams load after the topics on a
 });
 
 test('the review card fills the row on wide screens once the exams load without a card', async ({ page }) => {
+  await page.addInitScript((key) => localStorage.removeItem(key), SIGNED_IN_HINT_KEY);
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
   await page.route('**/api/v1/cards/due?*', (route) =>
