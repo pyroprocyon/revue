@@ -602,6 +602,14 @@ svg:not([data-past]) > .climb-count[data-role='shown'] {
 }
 
 @container (width < 20rem) {
+  .climb-read {
+    column-gap: 0.25rem;
+  }
+
+  .climb-change > span {
+    max-width: 6rem;
+  }
+
   .climb-gain {
     > span:first-child > b {
       font-size: 2.5rem;
@@ -624,6 +632,18 @@ svg:not([data-past]) > .climb-count[data-role='shown'] {
 
   .climb-first-words > b {
     @apply text-title-sm;
+  }
+}
+
+/* Two lines for the date and two for an exam, so the row stays under the finger when a date opens. */
+@container (16rem <= width < 20rem) {
+  .climb-ranges + .climb-read {
+    min-height: 8.5rem;
+    padding-top: 0.5rem;
+  }
+
+  .climb-ranges ~ .climb-row-name {
+    padding-top: 0;
   }
 }
 

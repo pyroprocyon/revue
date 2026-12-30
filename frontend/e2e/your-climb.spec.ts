@@ -1,18 +1,19 @@
+import type { Locator } from '@playwright/test';
 import { test, expect, addDeck, daysAfter, registerLearner } from './fixtures';
 
 const today = '2026-12-16';
 
-type Study = Readonly<{ days: number; acesADay: number; cardsStarted?: number }>;
+type Study = Readonly<{ days: number; acesADay: number; cardsStarted?: number; lastDay?: string }>;
 
 /** A learner who made Aces every day but one a week, except for 12 days in the middle. */
-function learnerWith({ days, acesADay, cardsStarted }: Study) {
-  const climb = Array.from({ length: days }, (_, index) => ({ day: daysAfter(today, index - days + 1), index }))
+function learnerWith({ days, acesADay, cardsStarted, lastDay = today }: Study) {
+  const climb = Array.from({ length: days }, (_, index) => ({ day: daysAfter(lastDay, index - days + 1), index }))
     .filter(({ index }) => days < 30 || (index % 7 !== 3 && Math.abs(index - days / 2) > 6))
     .map(({ day }) => ({ day, ratings: 40, goodOrEasy: 30, newCards: 10, newAces: acesADay }));
   const count = climb.length * acesADay;
   const milestones = [1, 25, 100, 500, 1000, 2500, 4000, 5000, 7500, 10_000].filter((aces) => aces <= count);
   return {
-    today,
+    today: lastDay,
     count,
     resting: Math.round(count / 2),
     cardsStarted: cardsStarted ?? Math.max(count + 400, climb.length * 10),
@@ -33,15 +34,15 @@ function learnerWith({ days, acesADay, cardsStarted }: Study) {
       days < 30
         ? []
         : [
-            { name: 'Medical-Surgical Nursing 2 with Community Health practicum final', date: daysAfter(today, -40) },
-            { name: 'Pharmacology midterm', date: daysAfter(today, -39) },
+            { name: 'Medical-Surgical Nursing 2 with Community Health practicum final', date: daysAfter(lastDay, -40) },
+            { name: 'Pharmacology midterm', date: daysAfter(lastDay, -39) },
           ],
   };
 }
 
 const semester = learnerWith({ days: 136, acesADay: 5 });
 const busyYears = learnerWith({ days: 1460, acesADay: 95 });
-const recentQuiz = { name: 'Quiz 1', date: daysAfter(today, -2) };
+const recentQuiz = { name: 'Anatomy final', date: daysAfter(today, -2) };
 const learners = {
   'first day': learnerWith({ days: 1, acesADay: 0 }),
   'four days': learnerWith({ days: 4, acesADay: 0 }),
@@ -50,6 +51,13 @@ const learners = {
   'four busy years': { ...busyYears, exams: [...busyYears.exams, recentQuiz] },
   finished: { ...semester, cardsStarted: semester.count, climb: semester.climb.map((day) => ({ ...day, newAces: 0 })) },
 };
+
+/** Both in one read, because the page can still be scrolling to the focused row. */
+function topInCard(row: Locator) {
+  return row.evaluate((element) =>
+    Math.round(element.getBoundingClientRect().top - element.closest('section')!.getBoundingClientRect().top),
+  );
+}
 
 test('a first rating opens Your climb from Today, and a long history looks back to its first day @student-journey', async ({
   page,
@@ -194,11 +202,7 @@ test('Your climb fits every screen and text size for every learner, and nothing 
     touchingSwitch: 0,
     gainOverChange: 0,
   };
-  // Both in one read, because the page can still be scrolling to the focused row.
-  const rowTop = () =>
-    row.evaluate((element) =>
-      Math.round(element.getBoundingClientRect().top - element.closest('section')!.getBoundingClientRect().top),
-    );
+  const rowTop = () => topInCard(row);
 
   const lookBack = async (steps: number, context: string, keepsItsTop: boolean) => {
     await row.press('End');
@@ -262,6 +266,24 @@ test('Your climb fits every screen and text size for every learner, and nothing 
   const month = (await row.boundingBox())!;
   await page.mouse.click(month.x + 14, month.y + month.height - 80);
   await expect(readout, 'a tap reaches one day of a month').toContainText('Nov 17');
+});
+
+test('the row stays still on the smallest phone when a card across New Year has an exam', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'climb_learner' } }));
+  const learner = learnerWith({ days: 100, acesADay: 4, lastDay: '2027-01-20' });
+  const exams = [{ name: 'Anatomy final', date: '2026-12-29' }];
+  await page.route('**/api/v1/me/aces', (route) => route.fulfill({ json: { ...learner, exams } }));
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/wins');
+  const card = page.getByRole('region', { name: 'Your climb' });
+  const row = card.getByRole('slider');
+  await expect(card.getByRole('status')).toContainText('since Oct');
+  const top = await topInCard(row);
+  await row.press('ArrowLeft');
+  await row.press('ArrowLeft');
+  await expect(card.getByRole('status')).toContainText('Dec 21, 2026 to Jan 3 Anatomy final');
+  expect(await topInCard(row)).toBe(top);
 });
 
 test('the words of Jinx and Remi stay in their panels and beside the characters at every text size', async ({
