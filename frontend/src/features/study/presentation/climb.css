@@ -288,6 +288,12 @@
   stroke-width: 1.5;
 }
 
+.climb-paper,
+.climb-exam-mark {
+  /* The later cards of a wide row stand above its box, where a tap would miss it. */
+  pointer-events: auto;
+}
+
 .climb-shade {
   fill: var(--climb-shade);
 }
@@ -407,8 +413,14 @@ svg[data-past] {
 
   > circle {
     fill: var(--climb-exam);
-    stroke: var(--climb-ground);
-    stroke-width: 3;
+  }
+
+  &[data-shown] {
+    color: var(--climb-exam);
+
+    > circle {
+      fill: var(--climb-exam-ink);
+    }
   }
 }
 
@@ -440,16 +452,11 @@ svg[data-past] > .climb-path {
 .climb-axis,
 .climb-count {
   fill: var(--climb-words);
+  text-anchor: middle;
   @apply text-micro font-semibold;
 }
 
-.climb-axis[data-exam] {
-  fill: var(--climb-quiet-words);
-}
-
 .climb-count {
-  text-anchor: middle;
-
   &[data-role='latest'],
   &[data-role='goal'] {
     @apply text-caption font-extrabold;

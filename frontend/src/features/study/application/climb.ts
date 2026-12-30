@@ -39,6 +39,7 @@ export type ClimbStep = Readonly<{
   gain: number;
   /** Fewer new Aces than in the step before, because hardly any card was left to become one. */
   ranOutOfCards: boolean;
+  /** The last step can be six months long, so it has only the exams that are as recent as the latest gain. */
   exams: readonly PastExam[];
 }>;
 
@@ -62,8 +63,6 @@ export type Climb = Readonly<{
   change: ClimbChange | null;
   /** New Aces slow down because few cards are left to become one, so a comparison would only look like a drop. */
   isRunningOutOfCards: boolean;
-  /** The exams of the last step that are as recent as the gain. That step can be six months long. */
-  recentExams: readonly PastExam[];
   cardsStarted: number;
   stepLength: StepLength;
   steps: readonly ClimbStep[];
@@ -208,6 +207,9 @@ export function readClimb(history: ClimbHistory, mostSteps: number, range: Climb
   // The server reads the day and the counts apart, so at midnight the first Ace can be a day ahead.
   const from = firstDay < today ? firstDay : today;
   const { length, starts } = range === 'all' ? fittingSteps(from, today, mostSteps) : rangeSteps(range, today);
+  const age = daysFrom(from, today) + 1;
+  const recentDays = age < LONG_COMPARISON_AFTER_DAYS ? SHORT_WINDOW_DAYS : LONG_WINDOW_DAYS;
+  const windowStart = range === 'all' ? addDays(today, 1 - recentDays) : starts[0];
   let running = total - added(starts[0], today);
   let gainOfLast = 0;
   const steps = starts.map((start, index): ClimbStep => {
@@ -217,20 +219,18 @@ export function readClimb(history: ClimbHistory, mostSteps: number, range: Climb
     running += gain;
     const ranOut = ranOutOfCards(start, end, running, gain, gainOfLast);
     gainOfLast = gain;
+    const examsFrom = next || windowStart < start ? start : windowStart;
     return {
       start,
       end,
       total: running,
       gain,
       ranOutOfCards: ranOut,
-      exams: exams.filter(({ date }) => date >= start && date <= end),
+      exams: exams.filter(({ date }) => date >= examsFrom && date <= end),
     };
   });
 
   const isFresh = isFreshClimb(history);
-  const age = daysFrom(from, today) + 1;
-  const recentDays = age < LONG_COMPARISON_AFTER_DAYS ? SHORT_WINDOW_DAYS : LONG_WINDOW_DAYS;
-  const windowStart = range === 'all' ? addDays(today, 1 - recentDays) : starts[0];
   const window = daysFrom(windowStart, today) + 1;
   const windowBeforeStart = addDays(windowStart, -window);
   const gain = added(windowStart, today);
@@ -248,7 +248,6 @@ export function readClimb(history: ClimbHistory, mostSteps: number, range: Climb
     gain,
     change: isComparable ? compared(gain, gainBefore) : null,
     isRunningOutOfCards,
-    recentExams: steps.at(-1)!.exams.filter(({ date }) => date >= windowStart),
     cardsStarted: history.cardsStarted,
     stepLength: length,
     steps,

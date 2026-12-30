@@ -103,8 +103,7 @@ describe('the steps', () => {
       { name: 'Final', date: daysAgo(10) },
     ];
     const climb = readClimb(everyDay(repeat(1460, 1), { exams }), PHONE_STEPS);
-    expect(climb.steps.at(-1)!.exams).toHaveLength(2);
-    expect(climb.recentExams).toEqual([exams[1]]);
+    expect(climb.steps.at(-1)!.exams).toEqual([exams[1]]);
   });
 
   it('work without the new cards that an older server leaves out', () => {

@@ -63,7 +63,15 @@ const ASCENT = 0.97;
 const DESCENT = 0.24;
 const COUNT_GAP_PX = 3;
 export const COUNT_UP_PX = 8;
+const DIGIT_HEIGHT = 0.73;
 const EDGE_PX = 8;
+
+const EXAM_MARK_RADIUS_PX = 10;
+const EXAM_MARK_DOWN_PX = 6;
+const ROOM_AROUND_EXAM_MARK_PX = 22;
+const EXAM_MARK_OVER_CARD_PX = 2;
+const EXAM_MARK_OVER_FLOOR_PX = 12;
+const EXAM_MARK_GAP_PX = 1;
 
 const ROW_NAME_RIGHT_PX = 124;
 const OUTLINE_MAY_PASS_ROW_NAME_PX = 14;
@@ -137,6 +145,12 @@ export function climbRowLayout(climb: Climb, chosen: number | null, space: RowSp
     return cardAt(index, count > 0 ? shortest + ((tallest - shortest) * count) / highest : 0);
   });
   const outlines = Array.from({ length: ahead }, (_, index) => cardAt(steps.length + index, outlineHeight(index)));
+  const examMarkRadius = EXAM_MARK_RADIUS_PX * scale;
+  const examMarkTops = steps.map(({ exams }, index) =>
+    exams.length > 0 ? examMarkTop(cards[index], examMarkRadius, floor) : null,
+  );
+  const countFloors = cards.map(({ top }, index) => Math.min(top, examMarkTops[index] ?? top));
+  const counts = placeCounts(climb, chosen, cards, countFloors, space);
   const cornerShare = cardWidth < NARROW_CARD_BELOW_PX ? CORNER_SHARE_OF_NARROW_CARD : CORNER_SHARE_OF_CARD;
   const heartSize = Math.min(row.largestHeart, cardWidth * HEART_SHARE_OF_CARD);
   return {
@@ -149,28 +163,36 @@ export function climbRowLayout(climb: Climb, chosen: number | null, space: RowSp
     shortestWithHeart: cardWidth > NARROWEST_CARD_WITH_HEART_PX ? heartSize + ROOM_AROUND_HEART_PX : Infinity,
     cards,
     outlines,
-    counts: placeCounts(climb, chosen, cards, space),
-    rowNameDown: isFresh ? roomOverShortCards(cards.at(-1)!, outlines, space) : 0,
+    counts,
+    examMarkRadius,
+    examMarks: placeExamMarks(examMarkTops, { chosen, cards, counts, radius: examMarkRadius, floor, space }),
+    rowNameDown: isFresh ? roomOverShortCards(countFloors.at(-1)!, outlines, space) : 0,
   };
 }
 
 type Card = Readonly<{ left: number; center: number; top: number; height: number }>;
 
 /** How far the name of the row can move down, to stand just over a new learner's short cards. */
-function roomOverShortCards(latest: Card, outlines: readonly Card[], space: RowSpace) {
+function roomOverShortCards(latestCountFloor: number, outlines: readonly Card[], space: RowSpace) {
   const scale = textScale(space);
   const countRoom = COUNT_UP_PX + rowFor(space).countSizes.shown;
   const underTheName = outlines
     .filter(({ left }) => left < ROW_NAME_RIGHT_PX * scale)
     .map(({ top }) => top + OUTLINE_MAY_PASS_ROW_NAME_PX * scale);
-  return Math.max(0, Math.round(Math.min(latest.top, ...underTheName) - countRoom * scale));
+  return Math.max(0, Math.round(Math.min(latestCountFloor, ...underTheName) - countRoom * scale));
 }
 
 /**
  * A number steps aside when it would touch one that matters more: the shown card's, today's, then the later one. The
  * narrow cards of a month only have room for the best day.
  */
-function placeCounts(climb: Climb, chosen: number | null, cards: readonly Card[], space: RowSpace) {
+function placeCounts(
+  climb: Climb,
+  chosen: number | null,
+  cards: readonly Card[],
+  countFloors: readonly number[],
+  space: RowSpace,
+) {
   const { steps, cardsShow, range } = climb;
   const { countSizes } = rowFor(space);
   const latest = steps.length - 1;
@@ -186,8 +208,8 @@ function placeCounts(climb: Climb, chosen: number | null, cards: readonly Card[]
     const text = role === 'shown' && isWideRow(space) ? countText(count) : shortCountText(count);
     const size = countSizes[role] * textScale(space);
     const width = text.length * size * DIGIT_WIDTH;
-    const { center, top } = cards[index];
-    return { index, count, role, text, size, width, top, x: insideRow(center, width, space) };
+    const x = insideRow(cards[index].center, width, space);
+    return { index, count, role, text, size, width, top: countFloors[index], x };
   });
   type Count = (typeof counts)[number];
   const touches = (one: Count, other: Count) => {
@@ -209,6 +231,54 @@ function placeCounts(climb: Climb, chosen: number | null, cards: readonly Card[]
   for (const each of [counts[shown], ...counts.toReversed()]) {
     if (!isLeftOut(each) && !placed.includes(each) && !placed.some((other) => touches(each, other))) placed.push(each);
   }
+  return placed;
+}
+
+function examMarkTop({ top, height }: Card, radius: number, floor: number) {
+  if (height >= 2 * radius + ROOM_AROUND_EXAM_MARK_PX) return top + EXAM_MARK_DOWN_PX;
+  return Math.min(top - EXAM_MARK_OVER_CARD_PX, floor - EXAM_MARK_OVER_FLOOR_PX) - 2 * radius;
+}
+
+type ExamMarkSpace = Readonly<{
+  chosen: number | null;
+  cards: readonly Card[];
+  counts: ReturnType<typeof placeCounts>;
+  radius: number;
+  floor: number;
+  space: RowSpace;
+}>;
+
+/**
+ * A mark can be wider than its card, and a number wider than its own. A mark that would touch a number or another mark
+ * moves down, and is left out when it would reach the path. The shown card's mark stays first, then the later one.
+ */
+function placeExamMarks(
+  tops: readonly (number | null)[],
+  { chosen, cards, counts, radius, floor, space }: ExamMarkSpace,
+) {
+  const taken = counts.map(({ x, width, size, top }) => {
+    const bottom = top - COUNT_UP_PX;
+    return { left: x - width / 2, right: x + width / 2, top: bottom - size * DIGIT_HEIGHT, bottom };
+  });
+  const lowestTop = floor - EXAM_MARK_OVER_FLOOR_PX - 2 * radius;
+  const placed: { index: number; x: number; y: number }[] = [];
+  const place = (index: number) => {
+    const wantedTop = tops[index];
+    if (wantedTop === null) return;
+    const x = insideRow(cards[index].center, 2 * radius, space);
+    const [left, right] = [x - radius, x + radius];
+    let top = wantedTop;
+    for (const other of taken.toSorted((one, next) => one.top - next.top)) {
+      const isBeside = other.right <= left || other.left >= right;
+      if (!isBeside && other.top < top + 2 * radius && other.bottom > top) top = other.bottom + EXAM_MARK_GAP_PX;
+    }
+    if (top > lowestTop) return;
+    taken.push({ left, right, top, bottom: top + 2 * radius });
+    placed.push({ index, x, y: top + radius });
+  };
+  const latestFirst = [...tops.keys()].toReversed();
+  if (chosen !== null) place(chosen);
+  latestFirst.filter((index) => index !== chosen).forEach(place);
   return placed;
 }
 

@@ -1,5 +1,5 @@
 import { useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
-import { Heart } from 'lucide-react';
+import { GraduationCap, Heart } from 'lucide-react';
 import type { Climb } from '../application/climb';
 import { ClimbPath } from './ClimbPath';
 import { goalText } from './climbPresentation';
@@ -17,6 +17,7 @@ const NARROWEST_CARD_WITH_SHINE_PX = 14;
 const EDGE_INSET_PX = 0.7;
 const DARKEST_SHADE = 0.16;
 const REFLECTION_SHARE_OF_GROUND = 0.8;
+const ICON_SHARE_OF_EXAM_MARK = 0.7;
 const CARD_STOPS = [0, 0.1, 0.55, 1];
 
 type Layout = ReturnType<typeof climbRowLayout>;
@@ -93,7 +94,7 @@ export function ClimbRow({
       >
         <Paints id={id} />
         <Halo card={goal ?? cards[latest]} floor={floor} fill={`url(#${id}halo)`} />
-        {steps.map(({ start }, index) => (
+        {steps.map(({ start, exams }, index) => (
           <StandingCard
             key={start}
             id={id}
@@ -101,7 +102,7 @@ export function ClimbRow({
             card={cards[index]}
             look={lookOf(index)}
             shade={DARKEST_SHADE * (1 - index / Math.max(1, latest))}
-            isAce={counts === 'aces'}
+            hasHeart={counts === 'aces' && exams.length === 0}
           />
         ))}
         {outlines.map((outline) => (
@@ -111,6 +112,17 @@ export function ClimbRow({
         <Reflection id={id} row={row} card={cards[latest]} look="gold" />
         <Reflection id={id} row={row} card={chosen === null ? null : cards[chosen]} look="shown" />
         <path className="climb-floor" d={`M0 ${floor}H${width}`} />
+        {steps.map(
+          ({ start, exams }, index) =>
+            exams.length > 0 && (
+              <ExamMark
+                key={start}
+                place={row.examMarks.find((placed) => placed.index === index)}
+                radius={row.examMarkRadius}
+                isShown={index === chosen}
+              />
+            ),
+        )}
         {steps.map(({ start }, index) => {
           const { text: count, role, x, top = 0 } = row.counts.find((placed) => placed.index === index) ?? {};
           return (
@@ -192,8 +204,8 @@ function StandingCard({
   card: { left, center, top, height },
   look,
   shade,
-  isAce,
-}: Readonly<{ id: string; row: Layout; card: RowCard; look: Look; shade: number; isAce: boolean }>) {
+  hasHeart,
+}: Readonly<{ id: string; row: Layout; card: RowCard; look: Look; shade: number; hasHeart: boolean }>) {
   if (height === 0) return null;
   // The ground covers the round corners at the foot.
   const box = { x: left, y: top, width: cardWidth, height: height + 2 * corner, rx: corner };
@@ -219,7 +231,7 @@ function StandingCard({
         width={cardWidth - 2 * EDGE_INSET_PX}
         stroke={`url(#${id}edge)`}
       />
-      {isAce && height > shortestWithHeart && (
+      {hasHeart && height > shortestWithHeart && (
         <Heart
           className="climb-heart"
           x={center - heartSize / 2}
@@ -228,6 +240,20 @@ function StandingCard({
           height={heartSize}
         />
       )}
+    </g>
+  );
+}
+
+type ExamMarkProps = Readonly<{ place?: Layout['examMarks'][number]; radius: number; isShown: boolean }>;
+
+/** Hidden, not removed, for the same reason as KeptText. */
+function ExamMark({ place, radius, isShown }: ExamMarkProps) {
+  const { x, y } = place ?? { x: 0, y: 0 };
+  const iconSize = 2 * radius * ICON_SHARE_OF_EXAM_MARK;
+  return (
+    <g className="climb-exam-mark" data-shown={isShown || undefined} visibility={place ? undefined : 'hidden'}>
+      <circle cx={x} cy={y} r={radius} />
+      <GraduationCap x={x - iconSize / 2} y={y - iconSize / 2} width={iconSize} height={iconSize} />
     </g>
   );
 }
