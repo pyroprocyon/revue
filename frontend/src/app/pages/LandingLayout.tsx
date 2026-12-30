@@ -6,7 +6,7 @@ export function LandingLayout({ top, children }: Readonly<{ top: ReactNode; chil
   return (
     <PublicPageSurface className="landing-screen">
       <SkipToContent />
-      <header className={`landing-header ${publicPageColumn}`}>{top}</header>
+      <header className={`public-page-header landing-header ${publicPageColumn}`}>{top}</header>
       <main className={`landing-content ${publicPageColumn}`} id="main-content" tabIndex={-1}>
         {children}
       </main>
