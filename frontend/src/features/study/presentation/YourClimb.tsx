@@ -150,8 +150,8 @@ function ClimbContent({
 type NowProps = Readonly<{ climb: Climb; milestone: number; today: string; isWide: boolean }>;
 
 function Now({ climb, milestone, today, isWide }: NowProps) {
-  const { range, gain, change, isFresh, isRunningOutOfCards, total, cardsStarted, recentExams } = climb;
-  const exam = <Exam exams={recentExams} today={today} />;
+  const { range, gain, change, isFresh, isRunningOutOfCards, total, cardsStarted, steps } = climb;
+  const exam = <Exam exams={steps.at(-1)!.exams} today={today} />;
   if (isFresh) return <NowInWords {...firstWeeksText(climb, milestone)}>{exam}</NowInWords>;
   if (range === 'all' && isRunningOutOfCards && gain === 0) {
     const isFinished = total === cardsStarted;
@@ -241,9 +241,9 @@ function Change({ way, amount, than }: Pick<ClimbChange, 'way'> & ChangeText) {
 }
 
 function spokenNow(climb: Climb, history: ClimbHistory) {
-  const { range, steps, total, recentExams } = climb;
+  const { range, steps, total } = climb;
   if (range !== 'all') return spokenStep(climb, steps.length - 1, history);
-  const exam = firstExam(recentExams, history.today);
+  const exam = firstExam(steps.at(-1)!.exams, history.today);
   return [`Now, ${countText(total)} in all`, exam && spokenExamText(exam)].filter(Boolean).join(', ');
 }
 

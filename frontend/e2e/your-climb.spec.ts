@@ -40,12 +40,14 @@ function learnerWith({ days, acesADay, cardsStarted }: Study) {
 }
 
 const semester = learnerWith({ days: 136, acesADay: 5 });
+const busyYears = learnerWith({ days: 1460, acesADay: 95 });
+const recentQuiz = { name: 'Quiz 1', date: daysAfter(today, -2) };
 const learners = {
   'first day': learnerWith({ days: 1, acesADay: 0 }),
   'four days': learnerWith({ days: 4, acesADay: 0 }),
-  'few Aces': learnerWith({ days: 12, acesADay: 2 }),
+  'few Aces': { ...learnerWith({ days: 12, acesADay: 2 }), exams: [recentQuiz] },
   semester,
-  'four busy years': learnerWith({ days: 1460, acesADay: 95 }),
+  'four busy years': { ...busyYears, exams: [...busyYears.exams, recentQuiz] },
   finished: { ...semester, cardsStarted: semester.count, climb: semester.climb.map((day) => ({ ...day, newAces: 0 })) },
 };
 
@@ -113,6 +115,10 @@ test('a first rating opens Your climb from Today, and a long history looks back 
   const row = (await card.getByRole('slider').boundingBox())!;
   await page.mouse.click(row.x + row.width - 50, row.y + row.height - 80);
   await expect(readout, 'today’s bar goes back').toContainText(allOfIt);
+  const cardBeforeToday = (await card.locator('.climb-paper').nth(-2).boundingBox())!;
+  expect(cardBeforeToday.y, 'a late card rises over the row').toBeLessThan(row.y);
+  await page.mouse.click(cardBeforeToday.x + cardBeforeToday.width / 2, cardBeforeToday.y + 4);
+  await expect(readout, 'a tap at the top of a high card opens it').toContainText('Dec 7 to 13');
 });
 
 test('Your climb fits every screen and text size for every learner, and nothing moves when Wins opens', async ({
@@ -147,11 +153,13 @@ test('Your climb fits every screen and text size for every learner, and nothing 
       const words = boxes(
         'h3, .climb-ranges > button, .climb-read b, .climb-read span:not(:has(*)), .climb-row-name, text',
       );
+      const SHARE_ABOVE_BASELINE = 0.8;
       const numbers = boxes('.climb-count');
       const marks = [...element.querySelectorAll('.climb-exam-mark:not([visibility]) > circle')].map((mark) =>
         mark.getBoundingClientRect(),
       );
-      const dates = [...boxes('.climb-axis, .climb-tag'), ...marks];
+      const digits = numbers.map(({ x, y, width, height }) => new DOMRect(x, y, width, height * SHARE_ABOVE_BASELINE));
+      const dates = boxes('.climb-axis, .climb-tag');
       const cards = [...element.querySelectorAll('.climb-paper, .climb-count:not([visibility])')].map((part) =>
         part.getBoundingClientRect(),
       );
@@ -171,6 +179,7 @@ test('Your climb fits every screen and text size for every learner, and nothing 
         outside: words.filter((box) => box.left < edge.left || box.right > edge.right).length,
         touchingNumbers: touching(numbers),
         touchingDates: touching(dates),
+        touchingExamMarks: touching(marks) + marks.filter((mark) => digits.some((each) => cross(mark, each))).length,
         cardsOverTheWords: cards.filter((box) => overTheRow.some((word) => cross(box, word, 2))).length,
         touchingSwitch: touching([title, ...switches, ...(gain ? [gain] : []), ...change]),
         gainOverChange: gain ? change.filter((box) => cross(gain, box)).length : 0,
@@ -180,6 +189,7 @@ test('Your climb fits every screen and text size for every learner, and nothing 
     outside: 0,
     touchingNumbers: 0,
     touchingDates: 0,
+    touchingExamMarks: 0,
     cardsOverTheWords: 0,
     touchingSwitch: 0,
     gainOverChange: 0,

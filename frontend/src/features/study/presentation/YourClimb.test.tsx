@@ -211,6 +211,39 @@ describe('Your climb', () => {
     expect(spoken(card)).toBe('Now, 190 in all, Exam: Ethics quiz, Dec 15');
   });
 
+  it('puts the cap of an exam where the other cards have a heart, and marks the open one', async () => {
+    const { climb: card } = await openClimb(semester);
+    const stands = () => row(card).querySelectorAll('.climb-stand');
+    const heartless = () => [...stands()].flatMap((each, index) => (each.querySelector('.climb-heart') ? [] : [index]));
+    const caps = () => row(card).querySelectorAll('.climb-exam-mark:not([visibility])');
+    const openCaps = () => row(card).querySelectorAll('.climb-exam-mark[data-shown]');
+    const examCard = stands().length - 3;
+    expect(heartless()).toContain(examCard);
+    expect(heartless(), 'the card after it is as tall and has a heart').not.toContain(examCard + 1);
+    expect(caps()).toHaveLength(1);
+    expect(openCaps()).toHaveLength(0);
+    press(card, 'ArrowLeft');
+    press(card, 'ArrowLeft');
+    expect(spoken(card)).toContain('Exam: Pharmacology midterm');
+    expect(openCaps()).toHaveLength(1);
+  });
+
+  it('leaves the cap off the gold card when its exam is older than the latest gain', async () => {
+    const older = { name: 'Ethics quiz', date: '2026-12-08' };
+    const recent = { name: 'Biology quiz', date: '2026-12-15' };
+    const days = climb.slice(-36).map((day, index) => ({ ...day, newAces: index % 4 === 0 ? 1 : 0 }));
+    const count = days.reduce((sum, { newAces }) => sum + newAces, 0);
+    const few = { ...semester, count, climb: days, milestones: [{ aces: 1, reachedOn: days[0].day }] };
+    const capsWith = async (exams: Aces['exams']) => {
+      const { climb: card, unmount } = await openClimb({ ...few, exams });
+      const caps = [...row(card).querySelectorAll('.climb-exam-mark')].length;
+      unmount();
+      return caps;
+    };
+    expect(await capsWith([older])).toBe(0);
+    expect(await capsWith([older, recent])).toBe(1);
+  });
+
   it('opens the card under a tap, and goes back with a second tap, today’s card or Escape', async () => {
     const { climb: card } = await openClimb(semester);
     const tapAt = (clientX: number) => {
