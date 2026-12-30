@@ -58,6 +58,18 @@ export function SessionCheckScreen() {
   );
 }
 
+export function SignInLoadingScreen() {
+  return (
+    <PageLayout top={<HomeLink />}>
+      <div className="public-page-form">
+        <WhenSlow>
+          <LoadingStatus>Loading…</LoadingStatus>
+        </WhenSlow>
+      </div>
+    </PageLayout>
+  );
+}
+
 export function LoadingScreen({ text, top, trial }: Readonly<{ text: string; top?: ReactNode; trial?: boolean }>) {
   return (
     <StudyLayout top={top ?? <HomeLink />} trial={trial}>

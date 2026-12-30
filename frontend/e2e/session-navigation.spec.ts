@@ -48,6 +48,47 @@ test('a launch after the sign-in cookie ended shows no workspace before sign-in'
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 });
 
+test('the logo stays in place from a private address until sign-in has downloaded', async ({ page }) => {
+  await page.addInitScript(() => {
+    const gaps: string[] = [];
+    let place: string | undefined;
+    Object.assign(window, { logoGaps: gaps });
+    requestAnimationFrame(function watch() {
+      const logo = document.querySelector('header a[href] svg')?.getBoundingClientRect();
+      const now = logo?.width ? `${logo.x},${logo.y}` : undefined;
+      place ??= now;
+      if (now !== place) gaps.push(`${location.pathname}: ${now ?? 'no logo'}`);
+      requestAnimationFrame(watch);
+    });
+  });
+  const requested: string[] = [];
+  const release: Record<string, () => void> = {};
+  async function hold(name: string, url: string) {
+    const held = new Promise<void>((resolve) => (release[name] = resolve));
+    await page.route(url, async (route) => {
+      requested.push(name);
+      await held;
+      if (name === 'account check') await route.fulfill({ status: 401 });
+      else await route.continue();
+    });
+  }
+  await hold('account check', '**/api/v1/me');
+  await hold('public pages', '**/assets/PublicRoutes-*.js');
+  await hold('sign-in form', '**/assets/AccountForm-*.js');
+  await page.goto('/today', { waitUntil: 'commit' });
+  await expect(page.getByRole('link', { name: 'Revue', exact: true })).toBeVisible();
+  await expect
+    .poll(() => requested.toSorted(), 'sign-in downloads while the account check runs')
+    .toEqual(['account check', 'public pages', 'sign-in form']);
+  release['account check']();
+  await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Ftoday$/);
+  await expect(page.getByRole('main').getByText('Loading…')).toBeVisible();
+  release['public pages']();
+  release['sign-in form']();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { logoGaps: string[] }).logoGaps)).toEqual([]);
+});
+
 test('a rejected private read opens sign-in even after a recent account check', async ({ page }) => {
   let profileRequests = 0;
   let publicSessionRequests = 0;

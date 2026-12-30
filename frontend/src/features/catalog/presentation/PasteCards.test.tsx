@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { preloadWorkspacePage } from '../../../app/App';
+import { preloadNextPage } from '../../../app/App';
 import { saveSignedInHint } from '../../../shared/navigation/signedInHint';
 import { jsonResponse, renderApp, requestBodyJson } from '../../../test/renderApp';
 import { wideLayout } from '../../../test/wideLayout';
@@ -113,7 +113,7 @@ function previewRow(name: RegExp) {
 // first test renders it.
 async function loadPastePageIntoApp() {
   saveSignedInHint(true);
-  preloadWorkspacePage({ pathname: pastePage, search: '' });
+  preloadNextPage({ pathname: pastePage, search: '' });
   saveSignedInHint(false);
   await import('./PasteCardsPage');
 }

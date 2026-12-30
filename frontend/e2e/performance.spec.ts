@@ -5,7 +5,7 @@ import type { PublicSet } from '../src/features/catalog/application/publicConten
 import { LAST_LEARNER_KEY, SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
 import { pausedReviewKey } from '../src/shared/navigation/learnerBrowserData';
 
-test('Home starts without downloading the deck controls', async ({ page }) => {
+test('Home starts without downloading the deck controls or the sign-in form', async ({ page }) => {
   const scripts: string[] = [];
   page.on('request', (request) => {
     if (request.url().endsWith('.js')) scripts.push(new URL(request.url()).pathname);
@@ -13,7 +13,21 @@ test('Home starts without downloading the deck controls', async ({ page }) => {
   await page.goto('/', { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   expect(scripts.filter((path) => path.startsWith('/assets/index-'))).toHaveLength(1);
-  expect(scripts.filter((path) => path.startsWith('/assets/deck-controls-'))).toEqual([]);
+  expect(scripts.filter((path) => /^\/assets\/(deck-controls|AccountForm)-/.test(path))).toEqual([]);
+});
+
+test('a remembered learner opens Today without downloading the sign-in form', async ({ page }) => {
+  const scripts: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('.js')) scripts.push(new URL(request.url()).pathname);
+  });
+  await page.addInitScript((hint) => localStorage.setItem(hint, 'true'), SIGNED_IN_HINT_KEY);
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'remembered_learner' } }));
+  await page.route(/\/api\/v1\/(cards\/due|me\/exams)/, (route) => route.fulfill({ status: 503 }));
+  await page.goto('/today', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('navigation', { name: 'Your workspace' })).toBeVisible();
+  expect(scripts.filter((path) => path.startsWith('/assets/TodayOverview-'))).toHaveLength(1);
+  expect(scripts.filter((path) => path.startsWith('/assets/AccountForm-'))).toEqual([]);
 });
 
 test('a public reviewer starts downloading before the shared app finishes loading', async ({ page }) => {

@@ -31,7 +31,7 @@ import { matchPath, Navigate, Route, Routes, useLocation, useMatch, useOutletCon
 import { shouldWaitForSession } from '../shared/navigation/signedInHint';
 import { deferredPage } from '../shared/navigation/deferredPage';
 import { pageModule } from '../shared/navigation/usePageModule';
-import { SessionCheckScreen } from '../shared/ui/MessageScreen';
+import { SessionCheckScreen, SignInLoadingScreen } from '../shared/ui/MessageScreen';
 import { LoadingPlaceholder, LoadingStatus } from '../shared/ui/LoadingFeedback';
 import { SharedPageFraming } from '../shared/ui/PublicPageSurface';
 import { WhenSlow } from '../shared/ui/WhenSlow';
@@ -56,11 +56,14 @@ import {
   isPositiveLongId,
   keepsScrollPosition,
   RECOVERY_EMAIL_HASH,
+  SIGN_IN_PATH,
 } from '../shared/navigation/paths';
 import { mountBrowserPages } from './browserPages';
 import { PageUnderTitle } from './PageUnderTitle';
 
-const { Page: PublicRoutes } = deferredPage(() => import('./PublicRoutes').then(({ PublicRoutes }) => PublicRoutes));
+const { Page: PublicRoutes, preload: loadPublicRoutes } = deferredPage(() =>
+  import('./PublicRoutes').then(({ PublicRoutes }) => PublicRoutes),
+);
 
 const { Page: AcesPage, preload: loadAcesPage } = deferredPage(() =>
   import('../features/study/presentation/AcesPage').then(({ AcesPage }) => AcesPage),
@@ -104,15 +107,28 @@ const workspacePages = [
   [PUBLISHED_PATH, loadPublishedPage],
 ] as const;
 
+const privateRoutes = [
+  browserRoutes.accountPages,
+  browserRoutes.libraryPages,
+  browserRoutes.signupPages,
+  browserRoutes.focusedPages,
+  browserRoutes.redirects,
+].flatMap((routes) => Object.values(routes));
+
 function preload(load: () => Promise<unknown>) {
   void load().catch(() => {
     // The route error boundary handles a failed download if the page opens.
   });
 }
 
-/** Downloads only the requested private page's code while the account boundary verifies the session. */
-export function preloadWorkspacePage({ pathname, search }: Pick<Location, 'pathname' | 'search'>) {
-  if (!shouldWaitForSession()) return;
+export function preloadNextPage({ pathname, search }: Pick<Location, 'pathname' | 'search'>) {
+  if (!shouldWaitForSession()) {
+    if (privateRoutes.some((route) => matchPath(route, pathname))) {
+      preload(loadPublicRoutes);
+      preload(() => import('../features/account/presentation/AccountForm'));
+    }
+    return;
+  }
   const page = workspacePages.find(([pattern]) => matchPath(pattern, pathname));
   if (page) preload(page[1]);
   if (matchPath(LIBRARY_PATH, pathname)) {
@@ -254,6 +270,7 @@ export function App() {
 function PublicRouterLoading() {
   const { pathname } = useLocation();
   if (pathname === HOME_PATH && shouldWaitForSession()) return <SessionCheckScreen />;
+  if (pathname === SIGN_IN_PATH) return <SignInLoadingScreen />;
   return (
     <WhenSlow>
       <LoadingStatus className={matchPath(TRIAL_ROUTE, pathname) ? '[--loading-color:var(--color-saved-set)]' : ''}>
@@ -344,7 +361,7 @@ function DeferredWorkspacePage({ title, children }: Readonly<{ title: string; ch
 function ScrollOnNavigation() {
   const { pathname, hash, search } = useLocation();
   const lastAddress = useRef<{ pathname: string; hash: string } | null>(null);
-  useEffect(() => preloadWorkspacePage({ pathname, search }), [pathname, search]);
+  useEffect(() => preloadNextPage({ pathname, search }), [pathname, search]);
   useLayoutEffect(() => {
     const address = { pathname, hash };
     const stays = lastAddress.current !== null && keepsScrollPosition(lastAddress.current, address);
