@@ -192,10 +192,6 @@
     width: 100%;
     height: 100%;
   }
-
-  &[data-under-words] {
-    mask-image: linear-gradient(transparent calc(var(--covered) - 1px), var(--oc-white) calc(var(--covered) + 12px));
-  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

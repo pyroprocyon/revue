@@ -1,6 +1,6 @@
 import './day-card-hours.css';
 import './today-sky.css';
-import { useId, type CSSProperties, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { DayCardHorizon } from './DayCardHorizon';
 import type { dayCardScene, Horizon } from './dayCardScene';
 import { STAR_OUTLINE, turnsAround } from './dayCardShapes';
@@ -153,28 +153,27 @@ export function TodaySky({ scene: { hour, horizon }, width, path }: SkyProps) {
 
 type LightProps = Readonly<{ light: 'sun' | 'moon'; path: SkyProps['path'] }>;
 
-/** Lies under the path, so the days ahead keep their color. It stays below the exam's words, which keep their contrast. */
+/** Lies under the path, so the days ahead keep their color. */
 export function TodayGlow({ light, path }: LightProps) {
   const glowId = useId();
-  const { marker, markerSize, wordsBottom } = path;
-  const radius = markerSize / 2;
-  const covered = wordsBottom - (marker.y - orbReach(radius));
-  return (
-    <OrbDrawing path={path} coveredByWords={covered > 0 ? covered : undefined}>
-      {light === 'sun' ? (
-        <>
-          <radialGradient id={glowId}>
-            <stop offset=".4" stopColor="var(--day-light)" stopOpacity=".7" />
-            <stop offset="1" stopColor="var(--day-light)" stopOpacity="0" />
-          </radialGradient>
-          <circle r={radius * 2.05} fill={`url(#${glowId})`} />
-        </>
-      ) : (
+  const { sun, moon } = path.glow;
+  if (light === 'moon') {
+    return (
+      <OrbDrawing path={path}>
         <g fill="var(--day-ray)">
-          <circle r={radius * 1.6} opacity=".13" />
-          <circle r={radius * 1.3} opacity=".2" />
+          <circle r={moon} opacity=".13" />
+          <circle r={(path.markerSize / 2 + moon) / 2} opacity=".2" />
         </g>
-      )}
+      </OrbDrawing>
+    );
+  }
+  return (
+    <OrbDrawing path={path}>
+      <radialGradient id={glowId} gradientUnits="userSpaceOnUse" cx="0" fx="0" fy="0" {...sun}>
+        <stop offset=".4" stopColor="var(--day-light)" stopOpacity=".7" />
+        <stop offset="1" stopColor="var(--day-light)" stopOpacity="0" />
+      </radialGradient>
+      <circle {...sun} fill={`url(#${glowId})`} />
     </OrbDrawing>
   );
 }
@@ -200,24 +199,16 @@ export function TodayRays({ path }: Readonly<{ path: SkyProps['path'] }>) {
   );
 }
 
-const orbReach = (radius: number) => Math.ceil(radius * ORB_REACH);
-
 /** The span carries the rise, because Chromium moves an SVG with `translate` on the busy main thread, away from the count. */
 function OrbDrawing({
   path: { marker, markerSize },
-  coveredByWords,
   className,
   children,
-}: Readonly<{ path: SkyProps['path']; coveredByWords?: number; className?: string; children: ReactNode }>) {
-  const reach = orbReach(markerSize / 2);
+}: Readonly<{ path: SkyProps['path']; className?: string; children: ReactNode }>) {
+  const reach = Math.ceil((markerSize / 2) * ORB_REACH);
   const place = { left: marker.x - reach, top: marker.y - reach, width: 2 * reach, height: 2 * reach };
   return (
-    <span
-      className="today-orb"
-      aria-hidden="true"
-      data-under-words={coveredByWords !== undefined || undefined}
-      style={{ ...place, '--covered': `${coveredByWords ?? 0}px` } as CSSProperties}
-    >
+    <span className="today-orb" aria-hidden="true" style={place}>
       <svg viewBox={`${-reach} ${-reach} ${2 * reach} ${2 * reach}`} className={className}>
         {children}
       </svg>

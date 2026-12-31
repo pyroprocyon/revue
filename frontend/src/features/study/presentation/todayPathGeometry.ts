@@ -66,6 +66,9 @@ const SMALLEST_CAPTION_FOOT_PX = 8;
 const LONGEST_RAY_IN_RADII = 1.48;
 const SHORTEST_RAY_IN_RADII = 1.25;
 const RAY_GAP_PX = 3;
+/** How far each glow reaches where no words are near, in radii of the sun or moon. */
+const SUN_GLOW_IN_RADII = 2.05;
+const MOON_GLOW_IN_RADII = 1.6;
 
 /**
  * The curve is the same for everyone. After the first study day only time moves today along it, so it never reads as
@@ -149,6 +152,10 @@ function drawPath(
     dayLabel,
     wordsBottom: Math.max(dayLabel.bottom, examTextBottom),
     rays: rayLength(marker, markerRadius, { left: examTextLeft, bottom: examTextBottom }),
+    glow: glowBelowWords(markerRadius, [
+      { beside: examTextLeft - marker.x, above: marker.y - examTextBottom },
+      { beside: marker.x - dayLabel.left - dayLabel.width, above: marker.y - dayLabel.bottom },
+    ]),
     walked: walkedLine(),
     ahead: hasDestination && !isExamDay ? `M${curve(today, 1)}` : null,
     pastDays,
@@ -233,6 +240,25 @@ function rayLength(marker: Point, markerRadius: number, words: Readonly<{ left: 
   if (isClearOfWords) return LONGEST_RAY_IN_RADII;
   const room = (marker.y - words.bottom - RAY_GAP_PX) / markerRadius;
   return Math.min(LONGEST_RAY_IN_RADII, Math.max(SHORTEST_RAY_IN_RADII, room));
+}
+
+/**
+ * The glow would lower the contrast of white words, so it ends before them and stays round, because a straight cut looks
+ * like a box. The sun's keeps its lowest point and gets smaller from above. The moon's rings keep the moon's center.
+ */
+function glowBelowWords(markerRadius: number, words: readonly Readonly<{ beside: number; above: number }>[]) {
+  const lowest = markerRadius * SUN_GLOW_IN_RADII;
+  const sunRooms = words.map(({ beside, above }) => {
+    const across = Math.max(0, beside);
+    const up = Math.max(lowest + above, across, 1);
+    return (across ** 2 + up ** 2) / (2 * up);
+  });
+  const moonRooms = words.map(({ beside, above }) => Math.hypot(Math.max(0, beside), Math.max(0, above)));
+  const sun = Math.max((lowest + markerRadius) / 2, Math.min(lowest, ...sunRooms));
+  return {
+    sun: { cy: lowest - sun, r: sun },
+    moon: Math.max(markerRadius, Math.min(markerRadius * MOON_GLOW_IN_RADII, ...moonRooms)),
+  };
 }
 
 /** The place depends only on the screen, the day and the text size, so it stays still when the exams arrive. */
