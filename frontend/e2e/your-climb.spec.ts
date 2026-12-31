@@ -1,4 +1,4 @@
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { test, expect, addDeck, daysAfter, registerLearner } from './fixtures';
 
 const today = '2026-12-16';
@@ -51,6 +51,12 @@ const learners = {
   'four busy years': { ...busyYears, exams: [...busyYears.exams, recentQuiz] },
   finished: { ...semester, cardsStarted: semester.count, climb: semester.climb.map((day) => ({ ...day, newAces: 0 })) },
 };
+
+async function answerWith(page: Page, aces: object) {
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
+  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'climb_learner' } }));
+  await page.route('**/api/v1/me/aces', (route) => route.fulfill({ json: aces }));
+}
 
 /** Both in one read, because the page can still be scrolling to the focused row. */
 function topInCard(row: Locator) {
@@ -129,100 +135,99 @@ test('a first rating opens Your climb from Today, and a long history looks back 
   await expect(readout, 'a tap at the top of a high card opens it').toContainText('Dec 7 to 13');
 });
 
-test('Your climb fits every screen and text size for every learner, and nothing moves when Wins opens', async ({
-  page,
-}) => {
-  test.setTimeout(60_000);
-  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
-  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'climb_learner' } }));
-  let aces: (typeof learners)[keyof typeof learners] = semester;
-  await page.route('**/api/v1/me/aces', (route) => route.fulfill({ json: aces }));
-  const card = page.getByRole('region', { name: 'Your climb' });
+function crowdingIn(card: Locator) {
+  return card.evaluate((element) => {
+    const edge = element.getBoundingClientRect();
+    const boxOf = (word: Element) => {
+      const text = document.createRange();
+      text.selectNodeContents(word);
+      const { x, y, width, bottom } = text.getBoundingClientRect();
+      // A long exam name is cut after two lines, but its range still covers the hidden ones.
+      return new DOMRect(x, y, width, Math.min(bottom, word.getBoundingClientRect().bottom) - y);
+    };
+    const boxes = (selector: string) =>
+      [...element.querySelectorAll(selector)].filter((word) => word.textContent.trim()).map(boxOf);
+    const cross = (one: DOMRect, other: DOMRect, inside = 1) =>
+      one.left + inside < other.right &&
+      other.left + inside < one.right &&
+      one.top + inside < other.bottom &&
+      other.top + inside < one.bottom;
+    const words = boxes(
+      'h3, .climb-ranges > button, .climb-read b, .climb-read span:not(:has(*)), .climb-row-name, text',
+    );
+    const SHARE_ABOVE_BASELINE = 0.8;
+    const numbers = boxes('.climb-count');
+    const marks = [...element.querySelectorAll('.climb-exam-mark:not([visibility]) > circle')].map((mark) =>
+      mark.getBoundingClientRect(),
+    );
+    const digits = numbers.map(({ x, y, width, height }) => new DOMRect(x, y, width, height * SHARE_ABOVE_BASELINE));
+    const dates = boxes('.climb-axis, .climb-tag');
+    const cards = [...element.querySelectorAll('.climb-paper, .climb-count:not([visibility])')].map((part) =>
+      part.getBoundingClientRect(),
+    );
+    const touching = (line: DOMRect[]) =>
+      line.filter((box, index) => line.slice(index + 1).some((other) => cross(box, other))).length;
+    const [title, ...switches] = boxes('h3, .climb-ranges > button');
+    const [gain] = boxes('.climb-gain > span:first-child');
+    const change = boxes('.climb-change > *');
+    const said = [
+      title,
+      ...switches,
+      ...change,
+      ...boxes('.climb-gain > span:first-child, .climb-more > *, .climb-first-words > *'),
+    ];
+    const overTheRow = [...said, ...boxes('.climb-row-name')];
+    return {
+      outside: words.filter((box) => box.left < edge.left || box.right > edge.right).length,
+      touchingNumbers: touching(numbers),
+      touchingDates: touching(dates),
+      touchingExamMarks: touching(marks) + marks.filter((mark) => digits.some((each) => cross(mark, each))).length,
+      cardsOverTheWords: cards.filter((box) => overTheRow.some((word) => cross(box, word, 2))).length,
+      touchingSwitch: touching([title, ...switches, ...(gain ? [gain] : []), ...change]),
+      gainOverChange: gain ? change.filter((box) => cross(gain, box)).length : 0,
+    };
+  });
+}
+
+const fits = {
+  outside: 0,
+  touchingNumbers: 0,
+  touchingDates: 0,
+  touchingExamMarks: 0,
+  cardsOverTheWords: 0,
+  touchingSwitch: 0,
+  gainOverChange: 0,
+};
+
+async function lookBack(card: Locator, steps: number, context: string, keepsItsTop: boolean) {
   const row = card.getByRole('slider');
-  const readout = card.getByRole('status');
-  const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
-  const crowding = () =>
-    card.evaluate((element) => {
-      const edge = element.getBoundingClientRect();
-      const boxOf = (word: Element) => {
-        const text = document.createRange();
-        text.selectNodeContents(word);
-        const { x, y, width, bottom } = text.getBoundingClientRect();
-        // A long exam name is cut after two lines, but its range still covers the hidden ones.
-        return new DOMRect(x, y, width, Math.min(bottom, word.getBoundingClientRect().bottom) - y);
-      };
-      const boxes = (selector: string) =>
-        [...element.querySelectorAll(selector)].filter((word) => word.textContent.trim()).map(boxOf);
-      const cross = (one: DOMRect, other: DOMRect, inside = 1) =>
-        one.left + inside < other.right &&
-        other.left + inside < one.right &&
-        one.top + inside < other.bottom &&
-        other.top + inside < one.bottom;
-      const words = boxes(
-        'h3, .climb-ranges > button, .climb-read b, .climb-read span:not(:has(*)), .climb-row-name, text',
-      );
-      const SHARE_ABOVE_BASELINE = 0.8;
-      const numbers = boxes('.climb-count');
-      const marks = [...element.querySelectorAll('.climb-exam-mark:not([visibility]) > circle')].map((mark) =>
-        mark.getBoundingClientRect(),
-      );
-      const digits = numbers.map(({ x, y, width, height }) => new DOMRect(x, y, width, height * SHARE_ABOVE_BASELINE));
-      const dates = boxes('.climb-axis, .climb-tag');
-      const cards = [...element.querySelectorAll('.climb-paper, .climb-count:not([visibility])')].map((part) =>
-        part.getBoundingClientRect(),
-      );
-      const touching = (line: DOMRect[]) =>
-        line.filter((box, index) => line.slice(index + 1).some((other) => cross(box, other))).length;
-      const [title, ...switches] = boxes('h3, .climb-ranges > button');
-      const [gain] = boxes('.climb-gain > span:first-child');
-      const change = boxes('.climb-change > *');
-      const said = [
-        title,
-        ...switches,
-        ...change,
-        ...boxes('.climb-gain > span:first-child, .climb-more > *, .climb-first-words > *'),
-      ];
-      const overTheRow = [...said, ...boxes('.climb-row-name')];
-      return {
-        outside: words.filter((box) => box.left < edge.left || box.right > edge.right).length,
-        touchingNumbers: touching(numbers),
-        touchingDates: touching(dates),
-        touchingExamMarks: touching(marks) + marks.filter((mark) => digits.some((each) => cross(mark, each))).length,
-        cardsOverTheWords: cards.filter((box) => overTheRow.some((word) => cross(box, word, 2))).length,
-        touchingSwitch: touching([title, ...switches, ...(gain ? [gain] : []), ...change]),
-        gainOverChange: gain ? change.filter((box) => cross(gain, box)).length : 0,
-      };
-    });
-  const fits = {
-    outside: 0,
-    touchingNumbers: 0,
-    touchingDates: 0,
-    touchingExamMarks: 0,
-    cardsOverTheWords: 0,
-    touchingSwitch: 0,
-    gainOverChange: 0,
-  };
-  const rowTop = () => topInCard(row);
+  const crowding = () => crowdingIn(card);
+  await row.press('End');
+  await expect.poll(crowding, context).toEqual(fits);
+  const top = await topInCard(row);
+  for (let step = 1; step <= steps; step++) {
+    await row.press('ArrowLeft');
+    await expect.poll(crowding, `${context}, ${step} back`).toEqual(fits);
+    if (keepsItsTop) expect(await topInCard(row), `the row stays under the finger: ${context}`).toBe(top);
+  }
+}
 
-  const lookBack = async (steps: number, context: string, keepsItsTop: boolean) => {
-    await row.press('End');
-    await expect.poll(crowding, context).toEqual(fits);
-    const top = await rowTop();
-    for (let step = 1; step <= steps; step++) {
-      await row.press('ArrowLeft');
-      await expect.poll(crowding, `${context}, ${step} back`).toEqual(fits);
-      if (keepsItsTop) expect(await rowTop(), `the row stays under the finger: ${context}`).toBe(top);
+for (const [name, learner] of Object.entries(learners)) {
+  test(`Your climb fits every screen and text size: ${name}`, async ({ page }) => {
+    await answerWith(page, learner);
+    const card = page.getByRole('region', { name: 'Your climb' });
+    const row = card.getByRole('slider');
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/wins');
+      await expect(row).toBeVisible();
+      const moving = await page
+        .locator('.aces')
+        .evaluate(
+          (wins) => wins.getAnimations({ subtree: true }).filter((each) => each instanceof CSSAnimation).length,
+        );
+      if (name !== 'four busy years') expect(moving, `nothing moves when Wins opens at ${width} px: ${name}`).toBe(0);
     }
-  };
-
-  for (const [name, learner] of Object.entries(learners)) {
-    aces = learner;
-    await page.goto('/wins');
-    await expect(row).toBeVisible();
-    const moving = await page
-      .locator('.aces')
-      .evaluate((wins) => wins.getAnimations({ subtree: true }).filter((each) => each instanceof CSSAnimation).length);
-    if (name !== 'four busy years') expect(moving, `nothing moves when Wins opens: ${name}`).toBe(0);
     for (const [width, height, text] of [
       [320, 568, '100%'],
       [390, 763, '100%'],
@@ -235,22 +240,26 @@ test('Your climb fits every screen and text size for every learner, and nothing 
       await page.setViewportSize({ width, height });
       await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
       const steps = Number(await row.getAttribute('aria-valuemax')) - 1;
-      await lookBack(Math.min(steps, 5), context, text === '100%');
-      expect(await pageWidth(), context).toBe(width);
-      const allRowTop = await rowTop();
+      await lookBack(card, Math.min(steps, 5), context, text === '100%');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), context).toBe(width);
+      const allRowTop = await topInCard(row);
       for (const range of await card.getByRole('button').all()) {
         await range.click();
         const rangeContext = `${context}, ${await range.textContent()}`;
-        await lookBack(1, rangeContext, text === '100%');
-        if (text === '100%') expect(await rowTop(), rangeContext).toBe(allRowTop);
+        await lookBack(card, 1, rangeContext, text === '100%');
+        if (text === '100%') expect(await topInCard(row), rangeContext).toBe(allRowTop);
       }
     }
-  }
+  });
+}
 
-  aces = semester;
+test('a drag along Your climb looks back until Escape, and a tap reaches one day of a month', async ({ page }) => {
+  await answerWith(page, semester);
+  const card = page.getByRole('region', { name: 'Your climb' });
+  const row = card.getByRole('slider');
+  const readout = card.getByRole('status');
   await page.setViewportSize({ width: 390, height: 763 });
   await page.goto('/wins#your-climb');
-  await page.reload();
   await expect(readout).toContainText('since Aug 3');
   const { x, y, width, height } = (await row.boundingBox())!;
   await page.mouse.move(x + width - 30, y + height / 2);
@@ -269,11 +278,9 @@ test('Your climb fits every screen and text size for every learner, and nothing 
 });
 
 test('the row stays still on the smallest phone when a card across New Year has an exam', async ({ page }) => {
-  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
-  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'climb_learner' } }));
   const learner = learnerWith({ days: 100, acesADay: 4, lastDay: '2027-01-20' });
   const exams = [{ name: 'Anatomy final', date: '2026-12-29' }];
-  await page.route('**/api/v1/me/aces', (route) => route.fulfill({ json: { ...learner, exams } }));
+  await answerWith(page, { ...learner, exams });
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/wins');
   const card = page.getByRole('region', { name: 'Your climb' });
@@ -289,11 +296,9 @@ test('the row stays still on the smallest phone when a card across New Year has 
 test('the words of Jinx and Remi stay in their panels and beside the characters at every text size', async ({
   page,
 }) => {
-  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
-  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'climb_learner' } }));
   const longestMemory = { question: 'What does a primary key do?', days: 1460 };
   const bestJoker = { ...semester.bestJoker, caughtOn: '2025-11-28', daysBetweenReviews: 1041 };
-  await page.route('**/api/v1/me/aces', (route) => route.fulfill({ json: { ...semester, bestJoker, longestMemory } }));
+  await answerWith(page, { ...semester, bestJoker, longestMemory });
   await page.goto('/wins');
   const panels = page.locator('.ace-record');
   await expect(panels).toHaveCount(2);
