@@ -724,6 +724,15 @@
   }
 }
 
+/* Browsers skip drawing what is fully transparent. */
+.story-drawn-ahead {
+  position: fixed;
+  inset: 0;
+  opacity: 0.001;
+  pointer-events: none;
+  contain: strict;
+}
+
 .story-burst {
   position: absolute;
   top: 50%;
@@ -734,6 +743,13 @@
   > * {
     position: absolute;
     translate: -50% -50%;
+  }
+}
+
+/* Hearts from the middle of a large Ace took 0.6 s to show, which looked like a freeze. Beside a small Ace they would start in plain sight. */
+@media (width < 40rem) and (height >= 47rem), (height >= 50rem), (width >= 60rem) and (height >= 43rem) {
+  .story-stage > .story-burst {
+    --fly-starts-at: 0.45;
   }
 }
 
@@ -2387,6 +2403,7 @@
 @keyframes story-burst {
   from {
     opacity: 0;
+    transform: translate(calc(var(--fly-x) * var(--fly-starts-at, 0)), calc(var(--fly-y) * var(--fly-starts-at, 0)));
   }
 
   12%,
