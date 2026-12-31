@@ -52,6 +52,17 @@ async function flickTheHandAndPress(page: Page, name: string) {
   }, button);
 }
 
+async function pressBack(page: Page, thenPress?: string) {
+  await page.evaluate(async (name) => {
+    const press = (text: string) =>
+      [...document.querySelectorAll('button')].find((button) => button.textContent === text)!.click();
+    const wentBack = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
+    press('Back');
+    await wentBack;
+    if (name) press(name);
+  }, thenPress);
+}
+
 const EVERY_PATH = [
   { path: 'the whole story', buttons: [...TO_THE_FIRST_ACE, ...TO_THE_END], lastTitle: 'Your turn.' },
   { path: 'a missed question', buttons: [...TO_THE_FIRST_ACE_AFTER_A_MISS, 'Skip'], lastTitle: 'Your turn.' },
@@ -178,25 +189,36 @@ test('a drag turns the first Ace over, and one tap deals every card until a touc
   const slider = page.getByRole('slider', { name: 'Number of Aces' });
   const place = async () => Number(await slider.inputValue());
   const letMoreCardsCome = () => page.clock.runFor(1500);
+  const untilJustBeforeTheSecondCard = 440;
   await page.getByRole('button', { name: 'Collect more' }).click();
+  await expect(seeThemAll).toBeEnabled();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000));
   await seeThemAll.click();
-  await expect.poll(place).toBeGreaterThan(0);
+  await page.clock.runFor(untilJustBeforeTheSecondCard);
+  expect(await place()).toBe(1);
   await page.locator('.story-hand').hover();
   await page.mouse.down();
-  const stoppedAt = await place();
   await letMoreCardsCome();
-  expect(await place()).toBe(stoppedAt);
-  expect(stoppedAt).toBeLessThan(5);
+  expect(await place()).toBe(1);
   await page.mouse.up();
 
   await slider.press('Home');
   await seeThemAll.click();
-  await expect.poll(place).toBeGreaterThan(0);
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.clock.runFor(untilJustBeforeTheSecondCard);
+  expect(await place()).toBe(1);
+  await pressBack(page);
+  await letMoreCardsCome();
+  await expect(title(page)).toHaveText('It’s an Ace.');
+  await page.clock.resume();
+  await page.getByRole('button', { name: 'Collect more' }).click();
+  await expect(seeThemAll).toBeEnabled();
+  expect(await place(), 'Back stops the cards at once').toBe(1);
+  await pressBack(page, 'See them all');
   await expect(title(page)).toHaveText('It’s an Ace.');
   await letMoreCardsCome();
   await page.getByRole('button', { name: 'Collect more' }).click();
   await expect(seeThemAll).toBeEnabled();
+  expect(await place(), 'no cards come while the hand leaves').toBe(1);
   await slider.press('Home');
   await flickTheHandAndPress(page, 'See them all');
   await expect(slider).toHaveAttribute('aria-valuetext', '2,500 Aces');

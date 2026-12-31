@@ -1,4 +1,4 @@
-import { useEffect, useRef, type PointerEvent } from 'react';
+import { useLayoutEffect, useRef, type PointerEvent } from 'react';
 import { prefersReducedMotion } from '../../../../shared/ui/motion';
 
 const PX_PER_CARD = 56;
@@ -21,10 +21,12 @@ export function useDealingCards(index: number, deal: (index: number) => void, ca
   const stopDealing = () => {
     clearInterval(timer.current);
   };
-  useEffect(() => stopDealing, [canDeal]);
+  // A plain effect runs a frame later, so on a busy computer one more card came.
+  useLayoutEffect(() => stopDealing, [canDeal]);
 
   function keepDealing(cards: number, direction: number, everyMs: number) {
     stopDealing();
+    if (!canDeal) return;
     if (prefersReducedMotion()) {
       deal(index + direction * cards);
       return;
