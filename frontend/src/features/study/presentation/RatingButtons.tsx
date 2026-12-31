@@ -1,13 +1,6 @@
 import './rating-buttons.css';
 import { RATINGS, RATINGS_IN_ORDER, RecallMeter, type Rating } from './ratings';
 
-const compactMeanings: Record<Rating, string> = {
-  again: 'Wrong or guessed',
-  hard: 'Right with effort',
-  good: 'Right after a pause',
-  easy: 'Right away',
-};
-
 export function RatingButtons({ onRate }: Readonly<{ onRate: (rating: Rating) => void }>) {
   return (
     <fieldset className="review-ratings min-w-0 text-left">
@@ -17,6 +10,7 @@ export function RatingButtons({ onRate }: Readonly<{ onRate: (rating: Rating) =>
           <button
             key={rating}
             type="button"
+            data-rating={rating}
             onClick={() => onRate(rating)}
             className={`review-rating-tile pressable flex min-h-target min-w-0 flex-col items-start gap-1 rounded-control p-3 text-left ${RATINGS[rating].paletteClass}`}
           >
@@ -28,7 +22,6 @@ export function RatingButtons({ onRate }: Readonly<{ onRate: (rating: Rating) =>
               <RecallMeter rating={rating} />
             </span>
             <span className="review-rating-meaning text-caption text-muted">{RATINGS[rating].meaning}</span>
-            <span className="review-rating-compact text-micro text-muted">{compactMeanings[rating]}</span>
           </button>
         ))}
       </div>

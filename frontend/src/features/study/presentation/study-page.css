@@ -16,7 +16,7 @@ html:has(.review-card-frame) {
   margin-block-end: var(--review-draft-scroll-room, 0px);
 }
 
-.public-trial-layout .review-flow {
+.public-trial-layout :is(.review-flow, .study-session-heading) {
   width: min(100%, 40rem);
   margin-inline: auto;
 
@@ -27,7 +27,7 @@ html:has(.review-card-frame) {
 
 @media (width >= 40rem) {
 
-  .review-flow:not([data-trial]) {
+  .review-flow {
     container-type: inline-size;
   }
 

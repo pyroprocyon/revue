@@ -1,0 +1,27 @@
+Privacy notice
+What we keep
+Your username, a protected version of your password and, if you add one, a recovery email.
+We also keep your account’s dates. We use the email only for signing in and account messages. Cookies keep you signed in.
+Your study activity
+We use it to run, personalize and improve Revue, and to plan prices.
+We save your cards and saved reviewers, your ratings, schedules, quizzes and exams with their results, and how you use the app. This lets us run and personalize Revue.
+We also study everyone’s activity together to improve Revue and its exam predictions, and to plan paid features and prices.
+If you delete cards, your milestones, study days and daily card counts stay. If you remove a saved reviewer, your progress stays.
+If you send a deck to your class, anyone with its link sees your username, the deck and, if you leave it on, your exam date. Turn off the link to stop that.
+Delete your account
+You have 7 days to change your mind.
+Open Account and choose Delete account. To change your mind, sign in within 7 days. Then we erase your account and study data, usually within a day.
+After you ask us to delete your account, backups can hold a copy for up to about 30 days. Once the account is gone, we keep a random account ID and the deletion times for 30 days, so a backup can’t bring it back.
+Other companies
+They host Revue and store your data outside the Philippines.
+Revue is run by its creator. Other companies also run our support inbox. They may see your IP address and requests.
+On Create account, Cloudflare may use your IP address and browser details to check that you’re not a bot, and to improve that check. Read Cloudflare’s notice (opens in a new tab)
+Copies of account emails we send you are kept for 30 days.
+Counting and security
+We measure visits and stop password guessing.
+We measure page visits and load times without cookies. We count opened links, trials, signups and page crashes as daily totals, never who did what. Until you close the tab, your browser remembers the link you came from and the reviewers you opened.
+To stop fake signups and password guessing, we count tries for about a day, using a scrambled form of your IP address. Failed tries leave a scrambled code in our server logs for about a week.
+Help with your data
+Need help signing in, a fix or a copy of your data? Email us.
+revuetayo@gmail.com
+The latest notice is always here. We save which version you signed up with.

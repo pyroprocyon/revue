@@ -2,6 +2,7 @@
 .page-framing {
   --color-page: var(--page-framing-top);
   --public-page-gutter: min(1rem, 16px);
+  --public-header-height: 3.25rem;
   --public-page-top: 1.25rem;
   --public-page-gap: 1.5rem;
   --public-card-padding: min(1rem, 16px);
@@ -35,8 +36,22 @@
 }
 
 .public-page-header {
-  min-height: 3.25rem;
+  min-height: var(--public-header-height);
   padding-block: max(.125rem, var(--reading-header-inset)) .125rem;
+}
+
+/* The space below makes up the difference to a trial's header, so the first card turns over in the cover's place. */
+.trial-logo-header {
+  --trial-header-content: 3rem;
+  margin-block-end: calc(
+    max(.75rem, var(--reading-header-inset)) + var(--trial-header-content) -
+      max(var(--public-header-height), max(.125rem, var(--reading-header-inset)) + 3rem + .125rem)
+  );
+}
+@media (width >= 40rem) {
+  .trial-logo-header {
+    --trial-header-content: 4.5rem;
+  }
 }
 
 .public-page-content {
@@ -94,14 +109,12 @@
 
 @media (width >= 48rem) {
   .public-page-surface {
+    --public-header-height: 5rem;
     --public-page-top: 2rem;
     --public-page-gap: 1.75rem;
     --public-card-padding: 1.5rem;
   }
 
-  .public-page-header {
-    min-height: 5rem;
-  }
 }
 
 @media (width >= 80rem) {
@@ -118,8 +131,8 @@
 }
 
 @media (width >= 80rem) or ((width >= 64rem) and (orientation: landscape)) {
-  .public-page-header {
-    min-height: clamp(4.5rem, 9.5svh, 6rem);
+  .public-page-surface {
+    --public-header-height: clamp(4.5rem, 9.5svh, 6rem);
   }
 }
 

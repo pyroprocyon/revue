@@ -884,7 +884,7 @@ test('a guest can open a share link and find a trial from Start studying @studen
     await page.getByRole('button', { name: /^Good:/ }).click();
   }
   await expect(page.getByRole('heading', { name: 'You practiced 5 cards.' })).toBeFocused();
-  await expect(page.getByText('This practice wasn’t saved.')).toBeVisible();
+  await expect(page.getByRole('paragraph').filter({ hasText: 'This practice wasn’t saved.' })).toBeVisible();
   expect((await page.request.get('/api/v1/me')).status()).toBe(401);
 });
 
@@ -970,7 +970,7 @@ test('a signed-in learner can visit public pages and complete an unsaved trial',
     await page.getByRole('button', { name: /^Good:/ }).click();
   }
   await expect(page.getByRole('heading', { name: 'You practiced 5 cards.' })).toBeVisible();
-  await expect(page.getByText('This practice wasn’t saved.')).toBeVisible();
+  await expect(page.getByRole('paragraph').filter({ hasText: 'This practice wasn’t saved.' })).toBeVisible();
   expect((await (await page.request.get('/api/v1/me/saved-sets')).json()).items).toHaveLength(0);
   await page.getByRole('link', { name: 'Revue', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your review', exact: true })).toBeVisible();

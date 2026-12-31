@@ -152,13 +152,6 @@
   }
 
   .review-flow :is(.review-card-frame, [data-loading-shape='study']) {
-    --review-card-height: clamp(19rem, 40svh, 27rem);
-
-    @variant laptop-window {
-      --review-card-height: var(--laptop-card-height);
-    }
-  }
-  .review-flow:not([data-trial]) :is(.review-card-frame, [data-loading-shape='study']) {
     --review-card-height: min(75cqi, max(16rem, calc(100svh - 19rem)));
 
     @variant laptop-window {
@@ -168,9 +161,9 @@
 
 }
 
-@media (min-width: 22rem) and (width < 40rem) and (min-height: 44rem) and (orientation: portrait) {
+@media (min-width: 22rem) and (width < 40rem) and (min-height: 40rem) and (orientation: portrait) {
   .review-flow[data-trial] :is(.review-card-frame, [data-loading-shape='study']) {
-    --review-card-height: clamp(18rem, calc(100svh - 25rem), 32rem);
+    --review-card-height: clamp(18rem, calc(100svh - 18rem), 32rem);
   }
 }
 
@@ -300,6 +293,11 @@
 .deck-heading > .workspace-titlebar {
   align-items: center;
   margin-block-end: 0;
+}
+
+.workspace-titlebar:has(> .share-deck-button) {
+  flex-wrap: nowrap;
+  align-items: start;
 }
 
 .deck-heading-with-card-tools {

@@ -1,0 +1,72 @@
+@reference "../../../index.css";
+
+.share-deck-parts {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+
+  > :is(.setting-group, .action-group) {
+    margin-block-start: 0;
+  }
+}
+.chat-preview {
+  display: grid;
+  justify-items: end;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  @apply rounded-control;
+  background: color-mix(in srgb, var(--color-accent) 7%, var(--color-surface));
+}
+.link-preview {
+  display: grid;
+  grid-template-columns: var(--preview-columns, minmax(0, 1fr));
+  align-items: center;
+  inline-size: min(100%, var(--preview-width, 19rem));
+  overflow: clip;
+  @apply rounded-control;
+  border-end-end-radius: 0.25rem;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+
+  > img {
+    inline-size: 100%;
+    block-size: var(--preview-picture-height, auto);
+    aspect-ratio: var(--preview-picture-ratio, 2.15);
+    object-fit: var(--preview-picture-fit, cover);
+    background: var(--appearance-picture-dark);
+  }
+  > div {
+    min-inline-size: 0;
+    padding: 0.5rem 1rem 0.75rem;
+  }
+}
+.link-preview-site {
+  display: var(--preview-site, block);
+}
+.link-preview-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--preview-title-lines, none);
+}
+.chat-preview[data-small] {
+  --preview-columns: min(6.5rem, 35%) minmax(0, 1fr);
+  --preview-width: 100%;
+  --preview-picture-height: 100%;
+  --preview-picture-ratio: auto;
+  --preview-picture-fit: contain;
+  --preview-site: none;
+  --preview-title-lines: 2;
+}
+@media (height < 40rem), ((width < 40rem) and (height < 44rem)) {
+  .chat-preview {
+    --preview-columns: min(6.5rem, 35%) minmax(0, 1fr);
+    --preview-width: 100%;
+    --preview-picture-height: 100%;
+    --preview-picture-ratio: auto;
+    --preview-picture-fit: contain;
+    --preview-site: none;
+    --preview-title-lines: 2;
+    padding: 0.5rem;
+  }
+}

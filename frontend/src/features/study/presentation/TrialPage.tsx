@@ -2,7 +2,7 @@ import './study-page.css';
 import { DisclosureChevron, disclosureRow } from '../../../shared/ui/Disclosure';
 import { rateTrial, startTrial, trialSummary } from '../domain/trialSession';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Flag, BookOpen } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { useEffect, useId, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { PublicContentReader, PublicSet, TrialCard, TrialCards } from '../../catalog/application/publicContent';
@@ -16,24 +16,20 @@ import {
 import { TRIAL_CARD_COUNT } from '../../../shared/product/studyRules';
 import { cardNoun } from '../../../shared/ui/cardCount';
 import { blueAccentButton, secondaryButton } from '../../../shared/ui/buttonStyles';
-import { BackButton, HomeLink } from '../../../shared/ui/HeaderLinks';
+import { HomeLink } from '../../../shared/ui/HeaderLinks';
 import { LoadFailed } from '../../../shared/ui/LoadFailed';
 import { LoadingScreen, MessageScreen } from '../../../shared/ui/MessageScreen';
-import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 import { PageLayout } from '../../../shared/ui/PageLayout';
 import { ButtonRow } from '../../../shared/ui/LayoutParts';
-import { StudyLayout } from '../../../shared/ui/StudyLayout';
 import { countTrialFinish, countTrialStart } from '../../../shared/funnel/stepCounts';
 import { useReviewerShown } from '../../../shared/funnel/useReviewerShown';
 import { usePublicSession } from '../../../shared/navigation/publicSession';
 import { routeState } from '../../../shared/navigation/routeState';
 import { SETS_PATH, setPath } from '../../../shared/navigation/paths';
 import { AnsweredCards } from './AnsweredCards';
-import { FlashCard } from './FlashCard';
-import { RatingButtons } from './RatingButtons';
-import { StudySessionHeading } from './ReviewHeading';
-import { StudyCompletionPanel } from './StudyCompletionPanel';
 import { RATINGS, RecallMeter, type Rating } from './ratings';
+import { TrialResultHeading, TrialResultPanel } from './TrialResult';
+import { TrialHeader, TrialScreen } from './TrialScreen';
 
 const trialPrimaryButton = `${blueAccentButton} [--focus-ring-color:var(--color-saved-set)]`;
 
@@ -81,7 +77,7 @@ function TrialEntry({
       <LoadingScreen
         trial
         text="Loading the cards…"
-        top={<TrialHeader setKey={setKey} title={preview?.value?.title ?? 'Try 5 cards'} />}
+        top={<TrialHeader exitPath={setPath(setKey)} title={preview?.value?.title ?? 'Try 5 cards'} />}
       />
     );
   }
@@ -143,29 +139,13 @@ function Trial({
   }
 
   return (
-    <StudyLayout top={<TrialHeader setKey={setKey} title={content.setTitle} />} trial>
-      <h1 className="sr-only">Try {cardCount} cards</h1>
-      <div data-trial className="review-flow loading-reveal pt-(--review-card-top-gap) pb-4 sm:pb-6">
-        {/* A new key per card, so each card starts on its front instead of turning back over. */}
-        <FlashCard
-          key={card.key}
-          card={card}
-          publisherName={content.publisherName}
-          position={{ index: cardIndex, total: cardCount }}
-          ratingControls={<RatingButtons onRate={rate} />}
-        />
-      </div>
-    </StudyLayout>
-  );
-}
-
-function TrialHeader({ setKey, title }: Readonly<{ setKey: string; title: string }>) {
-  return (
-    <StudySessionHeading
-      kind="trial"
-      title={title}
-      subtitle="Trial · Progress isn’t saved"
-      action={<BackButton label="Exit trial" fallbackPath={setPath(setKey)} className="trial-exit" />}
+    <TrialScreen
+      title={content.setTitle}
+      exitPath={setPath(setKey)}
+      card={card}
+      publisherName={content.publisherName}
+      position={{ index: cardIndex, total: cardCount }}
+      onRate={rate}
     />
   );
 }
@@ -186,31 +166,14 @@ function TrialFinished({ setKey, cards, ratings, saveOffer }: Readonly<TrialFini
     'signed-in': 'back-to-set',
     'signed-out': 'another-set',
   } as const;
-  const heading = useFocusOnMount<HTMLHeadingElement>();
   const groups = trialSummary(cards, ratings);
   return (
     <PageLayout top={<HomeLink />} fadesIn={false}>
-      <StudyCompletionPanel
-        as="div"
-        className="trial-result pearl-card-finish mx-auto w-full max-w-study overflow-clip rounded-card"
+      <TrialResultPanel
         summary={
-          <header className="trial-result-heading p-compact-gutter sm:p-6">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full reviewer-glass-icon text-saved-set">
-                <Flag aria-hidden="true" size={24} />
-              </span>
-              <h1
-                {...heading}
-                className="min-w-0 text-title-sm font-bold tracking-tight text-balance wrap-anywhere outline-none sm:text-title"
-              >
-                You practiced {cards.length} cards.
-              </h1>
-            </div>
-            <p className="mt-2 text-body text-muted @min-[34rem]:mt-1 @min-[34rem]:ml-13 dark:text-ink">
-              This practice wasn’t saved.
-            </p>
+          <TrialResultHeading cardCount={cards.length}>
             <AnsweredCards cards={cards} ratings={ratings} />
-          </header>
+          </TrialResultHeading>
         }
         actions={
           <div className="trial-result-actions border-t border-line px-compact-gutter py-3 sm:px-6">
@@ -227,7 +190,7 @@ function TrialFinished({ setKey, cards, ratings, saveOffer }: Readonly<TrialFini
             <ReviewTimingGroup key={group.when} when={group.when} cards={group.cards} first={index === 0} />
           ))}
         </section>
-      </StudyCompletionPanel>
+      </TrialResultPanel>
     </PageLayout>
   );
 }

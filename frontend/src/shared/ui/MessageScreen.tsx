@@ -72,7 +72,7 @@ export function SignInLoadingScreen() {
 
 export function LoadingScreen({ text, top, trial }: Readonly<{ text: string; top?: ReactNode; trial?: boolean }>) {
   return (
-    <StudyLayout top={top ?? <HomeLink />} trial={trial}>
+    <StudyLayout top={top ?? <HomeLink />} trial={trial} showsLogo={trial && !top}>
       <div data-trial={trial || undefined} className="review-flow pt-(--review-card-top-gap) pb-4 sm:pb-6">
         <WhenSlow>
           <LoadingPlaceholder kind="study" blue={trial}>

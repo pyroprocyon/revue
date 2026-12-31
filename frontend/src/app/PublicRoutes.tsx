@@ -1,5 +1,5 @@
 import { createElement, type FunctionComponent, type ReactNode } from 'react';
-import { Navigate, Route, Routes, useSearchParams } from 'react-router';
+import { Navigate, Route, Routes, useParams, useSearchParams } from 'react-router';
 import { safeAccountReturnPath } from '../shared/navigation/accountReturnPath';
 import { GuestRoute, PublicSessionLayout } from './PublicSessionLayout';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -10,7 +10,7 @@ import { WhenSlow } from '../shared/ui/WhenSlow';
 import { SessionCheckScreen, SignInLoadingScreen } from '../shared/ui/MessageScreen';
 import { usePublicSession } from '../shared/navigation/publicSession';
 import { shouldWaitForSession } from '../shared/navigation/signedInHint';
-import { browserRoutes, JOIN_PATH, pathWithReturnTo } from '../shared/navigation/paths';
+import { browserRoutes, isDeckLinkCode, JOIN_PATH, pathWithReturnTo } from '../shared/navigation/paths';
 import { mountBrowserPages } from './browserPages';
 
 function deferredPublicPage<Props extends object>(
@@ -37,6 +37,9 @@ const SetPage = deferredPublicPage(() =>
 );
 const { Page: TrialPage, preload: loadTrialPage } = deferredPage(() =>
   import('./pages/TrialPage').then(({ TrialPage }) => TrialPage),
+);
+const SharedDeckPage = deferredPublicPage(() =>
+  import('./pages/SharedDeckPage').then(({ SharedDeckPage }) => SharedDeckPage),
 );
 const { Page: SetsPage, preload: loadSetsPage } = deferredPage(() =>
   import('../features/catalog/presentation/SetsPage').then(({ SetsPage }) => SetsPage),
@@ -78,7 +81,7 @@ export function PublicRoutes() {
           help: <HelpPage />,
           sets: <SetsPage />,
           setPreview: <SetPage preloadTrialPage={loadTrialPage} />,
-          sharedSet: <SetPage preloadTrialPage={loadTrialPage} />,
+          sharedSet: <SharedLinkPage />,
           trial: <TrialPage />,
           forgotPassword: <ForgotPasswordPage />,
           privacy: <PrivacyPage />,
@@ -97,6 +100,11 @@ export function PublicRoutes() {
       </Route>
     </Routes>
   );
+}
+
+function SharedLinkPage() {
+  const { shareCode = '' } = useParams();
+  return isDeckLinkCode(shareCode) ? <SharedDeckPage /> : <SetPage preloadTrialPage={loadTrialPage} />;
 }
 
 function LandingRoute() {

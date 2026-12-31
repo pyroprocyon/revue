@@ -2,6 +2,8 @@
 
 .active-review-card {
   --card-flip-edge-on: 156ms;
+}
+:is(.active-review-card, .uncovered-panel) {
   --review-face-inset: min(1.25rem, 6vw);
 
   @media (width >= 40rem) {

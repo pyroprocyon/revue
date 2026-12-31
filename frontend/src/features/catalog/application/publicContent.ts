@@ -1,3 +1,5 @@
+import type { SharedDeck } from './sharedDeck';
+
 export type PublicSet = {
   setKey: string;
   shareCode: string;
@@ -48,4 +50,8 @@ export interface PublicContentReader {
   sharedSummary: (code: string) => Promise<PublicSet | null>;
   summary: (setKey: string) => Promise<PublicSet | null>;
   trialCards: (setKey: string) => Promise<TrialCards | null>;
+  /** Null when nobody has that link, or it is off. */
+  sharedDeck: (code: string) => Promise<SharedDeck | null>;
+  /** The signed-in visitor's own deck behind a link, or null for a classmate's. */
+  ownDeckId: (code: string) => Promise<string | null>;
 }

@@ -54,6 +54,8 @@ const KEPT_VALUES: Record<string, string> = {
   'index.css width: 2.5rem': 'The logo keeps its own size.',
   'index.css height: 2.5rem': 'The logo keeps its own size.',
   'study-page.css font-size: 1.25rem': 'Sizes a drawn plus and minus sign, not text.',
+  'deck-cover.css font-size: clamp(1.75rem, 8.2vw, 2.25rem)':
+    'A deck name of 50 characters fits the cover on a 320 px phone and still fills it on a wide one.',
   'flash-card.css font-size: var(--review-fitted-text-size, 1.25rem)': 'The answer shrinks to fit the study card.',
   'flash-card.css font-size: var(--review-fitted-text-size, 1rem)': 'The answer shrinks to fit the study card.',
   'TodayPath.tsx strokeWidth={3}': 'The check on a studied day must read at a glance.',

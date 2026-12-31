@@ -29,6 +29,7 @@ class PublicCatalogAdmissionFilter extends OncePerRequestFilter {
     private final BoundedAdmission permits;
     private final RequestMatcher catalog = new OrRequestMatcher(
         PathPatternRequestMatcher.withDefaults().matcher("/api/v1/public-sets/**"),
+        PathPatternRequestMatcher.withDefaults().matcher("/api/v1/shared-decks/*"),
         PathPatternRequestMatcher.withDefaults().matcher("/sitemap.xml"));
     private final RequestMatcher linkImage = PathPatternRequestMatcher.withDefaults()
         .matcher("/api/v1/public-sets/*/link-image/*");

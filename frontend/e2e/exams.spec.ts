@@ -131,7 +131,7 @@ test('saving an exam puts its unstarted deck first on Today, ready to start @stu
 
   await upNext.getByRole('link', { name: 'Start 3 new cards' }).click();
   for (const number of [1, 2, 3]) {
-    await expect(page.getByText(`Cell Biology ${number}?`)).toBeVisible();
+    await expect(page.getByRole('heading', { name: `Cell Biology ${number}?` })).toBeVisible();
     await page.getByRole('button', { name: 'Show answer' }).click();
     await waitForCardTurn(page);
     await page.getByRole('button', { name: /^Good:/ }).click();

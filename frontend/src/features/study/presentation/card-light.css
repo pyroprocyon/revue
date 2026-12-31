@@ -1,0 +1,122 @@
+@reference "../../../index.css";
+
+/* The light after a rating. All four are equally strong, because a bigger reward for Easy could tempt a learner to
+   rate too high. Next card has no rating, so its light is the indigo of its button. */
+:is(.card-light, .card-light-floor) {
+  --card-light-color: var(--color-next-glow);
+  --card-light-front: color-mix(in oklab, var(--card-light-color) 38%, var(--oc-white));
+  position: absolute;
+  contain: strict;
+  pointer-events: none;
+
+  &[data-light='again'] {
+    --card-light-color: var(--color-missed-glow);
+  }
+  &[data-light='hard'] {
+    --card-light-color: var(--color-hard-glow);
+  }
+  &[data-light='good'] {
+    --card-light-color: var(--color-good-glow);
+  }
+  &[data-light='easy'] {
+    --card-light-color: var(--color-easy-glow);
+  }
+
+  @variant dark {
+    --card-light-front: color-mix(in oklab, var(--card-light-color) 30%, var(--oc-white));
+  }
+
+  @variant forced-colors {
+    display: none;
+  }
+}
+
+:is(.review-card-frame, .uncovered-panel) {
+  position: relative;
+  isolation: isolate;
+}
+.uncovered-panel {
+  @apply study-card-blue;
+  inline-size: 100%;
+  max-inline-size: var(--container-study);
+  margin-inline: auto;
+}
+.card-light {
+  inset: 0;
+  overflow: hidden;
+  corner-shape: squircle;
+}
+/* The old card shrinks a little, which would show the new one around it. */
+:is(.review-card-frame, .uncovered-panel)[data-crossing] > :first-child {
+  opacity: 0;
+}
+/* Hidden, not removed: removing them laid the page out again while the edge still glowed. */
+:not([data-crossing]) > .card-light > :is(.card-light-old, .card-light-window) {
+  opacity: 0;
+}
+.card-light-window {
+  position: absolute;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 50%;
+  corner-shape: round;
+}
+.card-light-still {
+  position: absolute;
+  inset: 0;
+}
+.card-light-front {
+  position: absolute;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(
+    closest-side,
+    transparent 74%,
+    color-mix(in oklab, var(--card-light-color) 10%, transparent) 82%,
+    color-mix(in oklab, var(--card-light-color) 40%, transparent) 93%,
+    color-mix(in oklab, var(--card-light-color) 88%, transparent) 98.6%,
+    var(--card-light-front) 99.3%,
+    transparent
+  );
+}
+.card-light-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  opacity: 0;
+  box-shadow:
+    inset 0 0 0 1.5px var(--card-light-color),
+    inset 0 0 30px color-mix(in oklab, var(--card-light-color) 42%, transparent);
+}
+.card-light-floor {
+  z-index: -1;
+  inset-block-end: -2.25rem;
+  inline-size: 68%;
+  block-size: 4.75rem;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--card-light-color) 85%, transparent),
+    color-mix(in oklab, var(--card-light-color) 26%, transparent) 55%,
+    transparent
+  );
+}
+:is(.card-light-old, .card-light-new) {
+  position: absolute;
+  margin: 0;
+  corner-shape: squircle;
+  scale: none;
+  transition: none;
+}
+.card-light-old {
+  inset-inline: 0;
+}
+/* The turn shows the cover until the card is edge-on. */
+.card-light-cover.review-face {
+  scale: -1 1;
+  opacity: 0;
+  transition: none;
+}

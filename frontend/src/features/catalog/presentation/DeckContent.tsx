@@ -36,6 +36,7 @@ import { draftOf } from './cardDraft';
 import type { CardActionOpening } from './CardActionsDialog';
 import { DeferredCardActions } from './DeferredCardActions';
 import { DeferredFocusPractice } from './DeferredFocusPractice';
+import { useShareDeck } from './DeferredShareDeck';
 import { PracticeSuggestionRow, type PracticeEntry } from './PracticeEntry';
 import { CardPreview } from './CardPreview';
 import { CardBrowserPane, SettingsPaneHeading } from './CardBrowserParts';
@@ -185,16 +186,29 @@ export function DeckContent({
     matchingOnly: boolean;
   } | null>(null);
   const [sheetCard, setSheetCard] = useState<DeckCard | null>(null);
+  const hasCards = deck.cardCount > 0 && !unavailable;
   const practice = useDeckPractice({
     username,
     deck,
     view,
     suggestions: practiceSuggestions,
-    available: deck.cardCount > 0 && !unavailable,
+    available: hasCards,
     // On a landscape tablet the practice row left the card form below the pinned study panel too little room.
     entryHidden: wide && form !== null,
     onOpen: () => setCardActions(null),
     onClose: returnFocusTo,
+  });
+  const sharing = useShareDeck({
+    username,
+    deck,
+    wide,
+    available: hasCards,
+    onOpen: () => {
+      setCardActions(null);
+      setNotice(null);
+    },
+    onClose: returnFocusTo,
+    onTurnedOff: () => setNotice('Link turned off.'),
   });
   const [lastView, setLastView] = useState(view);
   const [firstCardFormOpensOnEntry] = useState(() => firstCardForm(deck, term, openedRightAfterCreate) !== null);
@@ -268,6 +282,7 @@ export function DeckContent({
     setSelectedId(null);
     setSheetCard(null);
     practice.reset();
+    sharing.reset();
   }
   // A phone turned sideways can make room for the side pane; the open card moves there.
   if (wide && sheetCard) {
@@ -664,6 +679,7 @@ export function DeckContent({
     showDeckTools,
     showEmptyDeck,
     practice: practice.entry,
+    shareButton: sharing.button,
     actions: {
       deck,
       progress,
@@ -734,6 +750,7 @@ export function DeckContent({
       />
       {actionDialog}
       {practice.dialog}
+      {sharing.dialog}
     </WorkspacePage>
   );
 }
@@ -791,6 +808,7 @@ type DeckToolsOptions = {
   showDeckTools: boolean;
   showEmptyDeck: boolean;
   practice?: PracticeEntry;
+  shareButton: ReactNode;
   actions: ComponentProps<typeof DeckHeadingActions>;
   list: Pick<ComponentProps<typeof DeckToolbar>, 'term' | 'onSearch' | 'onClearSearch' | 'searchesLoadedCards'> & {
     selectableCards: number;
@@ -799,7 +817,15 @@ type DeckToolsOptions = {
   };
 };
 
-function useDeckTools({ wide, showDeckTools, showEmptyDeck, practice, actions, list }: Readonly<DeckToolsOptions>) {
+function useDeckTools({
+  wide,
+  showDeckTools,
+  showEmptyDeck,
+  practice,
+  shareButton,
+  actions,
+  list,
+}: Readonly<DeckToolsOptions>) {
   const [toolbarBottom, setToolbarBottom] = useState<number | null>(null);
   const heading = useDeckHeading(wide && showDeckTools, !showEmptyDeck);
 
@@ -809,7 +835,7 @@ function useDeckTools({ wide, showDeckTools, showEmptyDeck, practice, actions, l
       bottom: heading.bottom,
       header: {
         ...heading.headerProps,
-        headingAction: showEmptyDeck && <DeckHeadingActions {...actions} onAdd={undefined} />,
+        headingAction: showEmptyDeck ? <DeckHeadingActions {...actions} onAdd={undefined} /> : shareButton,
       },
       studyPanel: !showEmptyDeck && <DeckStudyPanel {...actions} practice={practice} />,
       listTools: !showEmptyDeck && (
@@ -827,6 +853,7 @@ function useDeckTools({ wide, showDeckTools, showEmptyDeck, practice, actions, l
   }
   return {
     bottom: toolbarBottom,
+    header: { headingAction: shareButton },
     toolbar: (
       <>
         <DeckToolbar

@@ -2,7 +2,6 @@ package com.revue.reviews.application;
 
 import com.revue.reviews.application.ExamStore.CoveredCard;
 import com.revue.reviews.application.ExamStore.Exam;
-import com.revue.reviews.application.ExamStore.ExamField;
 import com.revue.reviews.application.ExamStore.ExamResult;
 import com.revue.reviews.application.ExamStore.Forecast;
 import com.revue.reviews.application.ExamStore.SavedExam;
@@ -17,7 +16,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,13 +39,13 @@ public class ExamService {
     private static final int MAX_FORECASTS_PER_EXAM = 20;
     private static final int DAYS_THAT_ASK = 7;
     private static final int DAYS_UNTIL_SCORE_IS_ASKED_AGAIN = 2;
-    private static final Set<ExamField> FORECAST_FIELDS = Set.of(ExamField.DATE, ExamField.DECKS);
     private final LearnerAccess learners;
     private final ExamStore store;
     private final DeckStore decks;
     private final LibraryStore library;
     private final DailyReviewScheduler scheduler;
     private final Clock clock;
+    private final SharedDeckVisitors visitors;
 
     public ExamService(
         LearnerAccess learners,
@@ -55,13 +53,15 @@ public class ExamService {
         DeckStore decks,
         LibraryStore library,
         DailyReviewScheduler scheduler,
-        Clock clock) {
+        Clock clock,
+        SharedDeckVisitors visitors) {
         this.learners = learners;
         this.store = store;
         this.decks = decks;
         this.library = library;
         this.scheduler = scheduler;
         this.clock = clock;
+        this.visitors = visitors;
     }
 
     /** An exam as the learner entered it, before it is checked. */
@@ -165,7 +165,7 @@ public class ExamService {
         List<SavedExam> saved = store.exams(learner);
         Optional<SavedExam> previous = withId(saved, id);
         Optional<SavedExam> past = previous.filter(other -> other.exam().date().isBefore(today));
-        if (past.filter(other -> changesWhatIsOver(other, exam)).isPresent()) {
+        if (past.filter(other -> other.changesWhatIsOver(exam)).isPresent()) {
             throw new ExamProblem(ExamProblem.Kind.EXAM_CHANGED);
         }
         if (past.isEmpty() && covers.isEmpty()) {
@@ -179,17 +179,12 @@ public class ExamService {
             throw new ExamProblem(ExamProblem.Kind.EXAM_LIMIT);
         }
         store.save(learner, exam, previous);
-        boolean needsForecast = previous.isEmpty()
-            || !Collections.disjoint(exam.changesFrom(previous.get().exam()), FORECAST_FIELDS);
+        visitors.showChanges(learner);
+        boolean needsForecast = previous.isEmpty() || exam.changesForecastOf(previous.get().exam());
         if (needsForecast) {
             store.addForecast(learner, id, forecast(learner, exam, now), MAX_FORECASTS_PER_EXAM);
         }
         return read(learner, today);
-    }
-
-    private static boolean changesWhatIsOver(SavedExam past, Exam exam) {
-        Set<ExamField> changes = exam.changesFrom(past.exam());
-        return changes.contains(ExamField.DECKS) || past.result() != null && changes.contains(ExamField.DATE);
     }
 
     private Forecast forecast(UUID learner, Exam exam, Instant now) {
@@ -216,6 +211,7 @@ public class ExamService {
     public Exams remove(UUID id) {
         UUID learner = learners.lockCurrent();
         store.remove(learner, id);
+        visitors.showChanges(learner);
         return read(learner, today());
     }
 

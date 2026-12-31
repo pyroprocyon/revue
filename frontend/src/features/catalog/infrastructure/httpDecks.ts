@@ -14,6 +14,7 @@ import {
   type RecentlyDeleted,
   type RecoveryPage,
 } from '../application/decks';
+import type { DeckLink } from '../application/sharedDeck';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { DECK_LIST_PATH, cardsReadPath, collectionPath } from '../../../shared/http/collectionReadPaths';
 import { startupRequestTime } from '../../../shared/http/collectionStartup';
@@ -32,6 +33,7 @@ const CONFLICT_REASONS = {
   STALE_CARD: 'stale-card',
   STALE_DECK: 'stale-deck',
   CREATE_CONFLICT: 'create-conflict',
+  LINK_TAKEN_DOWN: 'link-taken-down',
 } as const;
 
 async function checked(response: Response): Promise<Response> {
@@ -159,6 +161,8 @@ async function confirmedCardDeletion(response: Response, requestedAt: number): P
 
 const cardDeletionsPath = (deckId: string) => `/api/v1/decks/${encodeURIComponent(deckId)}/cards/deletions`;
 
+const deckLinkPath = (deckId: string) => `/api/v1/decks/${encodeURIComponent(deckId)}/link`;
+
 async function readRecentlyDeleted(username: string, signal?: AbortSignal): Promise<RecentlyDeleted> {
   const requestedAt = Date.now();
   const response = await checked(await sameOriginLearnerRead('/api/v1/decks/deletions', username, signal));
@@ -249,6 +253,12 @@ export const httpDecks: DeckGateway = {
   async logPractice(username, deckId, cardId, entry) {
     const path = `/api/v1/decks/${encodeURIComponent(deckId)}/practice/cards/${encodeURIComponent(cardId)}/reveals`;
     await write(path, 'POST', entry, undefined, username);
+  },
+  async link(username, deckId, signal) {
+    return confirmed<DeckLink>(await checked(await sameOriginLearnerRead(deckLinkPath(deckId), username, signal)));
+  },
+  async saveLink(username, deckId, link) {
+    return confirmed<DeckLink>(await write(deckLinkPath(deckId), 'PUT', link, undefined, username));
   },
   async addCard(deckId, draft, requestId) {
     return confirmed<DeckCard>(

@@ -91,7 +91,7 @@ test.describe('Focus practice on a touch phone', () => {
     await page.getByLabel('Your answer (optional)').fill('A typed answer');
     await page.getByRole('button', { name: 'Show answer' }).tap();
     await page.getByRole('button', { name: 'Repeat later' }).tap();
-    await expect(page.getByText('Practice 3 of 4')).toBeVisible();
+    await expect(page.locator('[data-card-frame]').getByText('Practice 3 of 4')).toBeVisible();
     await page.getByRole('button', { name: 'Show answer' }).tap();
     await page.getByRole('button', { name: 'Next card' }).tap();
     await page.getByRole('button', { name: 'Show answer' }).tap();

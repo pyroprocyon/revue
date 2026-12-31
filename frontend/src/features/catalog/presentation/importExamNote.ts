@@ -37,7 +37,8 @@ function testNoun(exams: number, quizzes: number) {
   return quizzes === 1 ? 'quiz' : 'quizzes';
 }
 
-function dayText(date: string, parts: Intl.DateTimeFormatOptions) {
+/** One Manila day, such as "Tue, Jan 12". */
+export function dayText(date: string, parts: Intl.DateTimeFormatOptions) {
   const day = new Date(`${date}T00:00:00${REVIEW_TIME_ZONE_OFFSET}`);
   return new Intl.DateTimeFormat('en', { ...parts, timeZone: REVIEW_TIME_ZONE }).format(day);
 }

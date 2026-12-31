@@ -17,17 +17,20 @@ public class DeletionCommit {
     private final AccountQueries accounts;
     private final AccountDeletionStore store;
     private final Clock clock;
+    private final SharedDecks sharedDecks;
 
-    public DeletionCommit(AccountQueries accounts, AccountDeletionStore store, Clock clock) {
+    public DeletionCommit(AccountQueries accounts, AccountDeletionStore store, Clock clock, SharedDecks sharedDecks) {
         this.accounts = accounts;
         this.store = store;
         this.clock = clock;
+        this.sharedDecks = sharedDecks;
     }
 
     /** Returns the request already waiting, so two requests sent together get the same deadline. */
     @Transactional
     public DeletionRequest schedule(UUID accountId, long provedVersion) {
         Account account = accounts.lock(accountId).orElseThrow(LoginCommit::rejected).account();
+        sharedDecks.ownerChanged(accountId);
         if (account.deletion() != null) {
             return account.deletion();
         }
@@ -53,6 +56,7 @@ public class DeletionCommit {
         }
         Account restored = account.cancelDeletion(recovery.requestId(), recovery.credentialVersion(), now);
         store.saveCancelled(account, restored, now);
+        sharedDecks.ownerChanged(restored.id());
         return restored.accessAt(now) == Account.Access.ACTIVE
             ? Optional.of(new AccountSession.Identity(restored.id(), restored.credentialVersion()))
             : Optional.empty();

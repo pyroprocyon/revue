@@ -278,8 +278,11 @@ test('the logo keeps its place from the home page to every other public page', a
     [1440, 900],
     [2540, 1300],
   ] as const;
+  const cards = Array.from({ length: 5 }, (_, card) => ({ key: `${card}`, question: 'Question', answer: 'Answer' }));
+  const deck = { code: 'aaaaaaaa', title: 'Cell Biology', sharer: 'ana', cardCount: 25, nextTest: null, cards };
+  await page.route('**/api/v1/shared-decks/aaaaaaaa', (route) => route.fulfill({ json: deck }));
   const home: Record<string, { x: number; y: number }> = {};
-  for (const path of ['/', '/sign-in', '/join', '/help', '/how-it-works', '/sets']) {
+  for (const path of ['/', '/sign-in', '/join', '/help', '/how-it-works', '/sets', '/s/aaaaaaaa']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     for (const [width, height] of sizes) {
@@ -588,7 +591,8 @@ test('tablet trial keeps recall and rating controls close to the card', async ({
   await expect(controls).toHaveCSS('border-top-width', '0px');
   await expect(controls).toHaveCSS('box-shadow', 'none');
   await page.evaluate(() => document.fonts.ready);
-  expect((await check.boundingBox())!.y).toBeLessThan(700);
+  const card = (await page.locator('.review-card-frame').boundingBox())!;
+  expect((await check.boundingBox())!.y - (card.y + card.height)).toBeLessThan(100);
   await check.click();
   await expect(page.locator('.review-back')).toHaveCSS('background-color', 'rgb(20, 39, 73)');
   await expect(page.locator('.review-back')).toHaveCSS('background-image', /^radial-gradient\(/);
@@ -1269,7 +1273,7 @@ test('landing action and study headings fit at 320 pixels with 200% text', async
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   expect(await backdrop.boundingBox()).toEqual(viewportBounds);
   await page.getByRole('button', { name: /^Good:/ }).click();
-  await expect(page.getByText('Card 2 of 5', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-card-frame]').getByText('Card 2 of 5', { exact: true })).toBeVisible();
   for (let index = 1; index < 5; index += 1) {
     await page.getByRole('button', { name: 'Show answer', exact: true }).click();
     await page.getByRole('button', { name: index === 4 ? /^Easy:/ : /^Good:/ }).click();
@@ -1471,7 +1475,7 @@ test('the compact trial bar gives long answers their own scroll area on phones',
 
   await page.setViewportSize({ width: 768, height: 920 });
   await expect(reading).toHaveCSS('overflow-y', 'visible');
-  await expect(ratings.getByText('Right, with a pause', { exact: true })).toBeVisible();
+  await expect(ratings.getByText('Right after a pause', { exact: true })).toBeVisible();
   const tabletRows = await Promise.all(buttons.map(async (button) => (await button.boundingBox())!.y));
   expect(new Set(tabletRows).size).toBe(1);
   await page.setViewportSize({ width: 320, height: 568 });
@@ -1479,7 +1483,7 @@ test('the compact trial bar gives long answers their own scroll area on phones',
   await expect(reading).toHaveCSS('overflow-y', 'visible');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await ratings.getByRole('button', { name: /^Good:/ }).click();
-  await expect(page.getByText('Card 2 of 5', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-card-frame]').getByText('Card 2 of 5', { exact: true })).toBeVisible();
   await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
   await page.getByRole('button', { name: 'Show answer' }).click();
   const revealedHeight = await frame.evaluate((element) => element.clientHeight);
@@ -1536,7 +1540,7 @@ test('keyboard reveal and tabbing keep enlarged answers and ratings reachable wi
         .toBe(true);
     }
     await page.keyboard.press('Enter');
-    await expect(page.getByText('Card 2 of 5', { exact: true })).toBeVisible();
+    await expect(page.locator('[data-card-frame]').getByText('Card 2 of 5', { exact: true })).toBeVisible();
   }
 });
 
@@ -1902,7 +1906,9 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(easy).toBeInViewport({ ratio: 1 });
 
     await easy.click();
-    await expect(page.getByText('Card 2 of 5', { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('[data-card-frame]').getByText('Card 2 of 5', { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
   });
 }
 
@@ -2007,7 +2013,7 @@ touchPhone('a repeated trial reveal tap cannot rate before the answer face appea
 
   await expect(page.locator('.review-back')).toHaveCSS('opacity', '0');
   await page.touchscreen.tap(revealTap.x, revealTap.y);
-  const position = page.locator('.review-front .review-side-label');
+  const position = page.locator('[data-card-frame] .review-front .review-side-label');
   await expect(position).toHaveText('Card 1 of 5');
   await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()));
   await page.getByRole('button', { name: /^Hard:/ }).tap();

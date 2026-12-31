@@ -1,0 +1,59 @@
+@reference "../../../index.css";
+
+/* A student's own cards are indigo everywhere, so their shared deck is too. Reviewers are blue. */
+.shared-deck {
+  --color-saved-set: var(--color-accent-strong);
+  --color-saved-set-fill: var(--color-accent-fill);
+  --color-saved-set-soft: var(--color-accent-soft);
+  --color-reviewer-sky: color-mix(in srgb, var(--color-study-light) 10%, var(--color-surface));
+  --color-reviewer-sky-glow: color-mix(in srgb, var(--color-study-light) 34%, var(--color-surface));
+  display: contents;
+
+  [data-trial] .review-card-frame,
+  .uncovered-panel,
+  .trial-result {
+    @apply study-card-indigo;
+  }
+}
+
+.example-schedule {
+  margin-block-start: 0.75rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid color-mix(in srgb, var(--color-accent) 14%, transparent);
+
+  > dl {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-block-start: 0.5rem;
+
+    @media (width >= 40rem) {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+  dt {
+    @apply text-caption;
+    color: var(--color-muted);
+  }
+  dd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-block-start: 0.25rem;
+  }
+}
+
+.public-page-content > .shared-deck-report {
+  margin-block-start: 0.75rem;
+}
+.shared-deck-report {
+  text-align: center;
+  @apply text-label;
+  color: var(--color-muted-on-page);
+
+  > a {
+    vertical-align: baseline;
+  }
+}

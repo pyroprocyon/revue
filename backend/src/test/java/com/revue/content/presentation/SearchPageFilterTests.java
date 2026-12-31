@@ -6,12 +6,17 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.revue.content.application.LinkTeaser;
+import com.revue.content.application.LinkedDeck;
 import com.revue.content.application.PublicSetService;
 import com.revue.content.application.PublicSetSummary;
 import com.revue.content.application.ReviewerGroup;
+import com.revue.content.application.SharedDeckPage;
+import com.revue.content.application.SharedDeckService;
 import com.revue.shared.presentation.BrowserRoutes;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLTransientConnectionException;
+import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Semaphore;
@@ -53,6 +58,7 @@ class SearchPageFilterTests {
         true);
 
     private final PublicSetService catalog = mock(PublicSetService.class);
+    private final SharedDeckService sharedDecks = mock(SharedDeckService.class);
     private final Semaphore permits = new Semaphore(1);
     private final ReviewerLinkImages images = new ReviewerLinkImages();
 
@@ -117,6 +123,42 @@ class SearchPageFilterTests {
                 "<h2>Sample question</h2>\n<p>Who led the Battle of Mactan?</p>",
                 "<a href=\"/sets/philippine-history/try\">Try 5 cards</a>",
                 "<a href=\"/sets\">All reviewers</a>");
+    }
+
+    @Test
+    void sharedDecksGetTheirLinkPreviewWithoutTheTestAndStayOutOfSearch() throws Exception {
+        var card = new LinkedDeck.Card("1", "Powerhouse of the cell?", "Mitochondria", null, null);
+        var midterm = new SharedDeckPage.NextTest(LocalDate.of(2027, 1, 12), "EXAM", 13);
+        var deck = new SharedDeckPage(
+            "k7m2qx9a",
+            "Cell <Bio>",
+            "mika_bio2a",
+            48,
+            midterm,
+            Collections.nCopies(5, card));
+        when(sharedDecks.page("k7m2qx9a")).thenReturn(Optional.of(deck));
+        when(sharedDecks.page("zzzzzzzz")).thenReturn(Optional.empty());
+
+        var page = send(appFilter(), "/s/k7m2qx9a");
+
+        assertThat(page.getStatus()).isEqualTo(200);
+        assertThat(page.getHeader("X-Robots-Tag")).isEqualTo("noindex");
+        assertThat(page.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(page.getHeader("Link")).isNull();
+        assertThat(page.getContentAsString()).containsOnlyOnce("<title>")
+            .contains(
+                "<title>Cell &lt;Bio&gt; · Revue</title>",
+                "<meta property=\"og:title\" content=\"Cell &lt;Bio&gt;\" />",
+                "<meta property=\"og:description\" "
+                    + "content=\"48 cards from mika_bio2a. Try 5 free, no account needed.\" />",
+                "<meta property=\"og:image\" content=\"https://revuetayo.com/icons/revue-share-4.jpg\" />",
+                "name=\"revue:shared-deck\"")
+            .doesNotContain("canonical");
+
+        var off = send(appFilter(), "/s/zzzzzzzz");
+        assertThat(off.getStatus()).isEqualTo(404);
+        assertThat(off.getHeader("X-Robots-Tag")).isEqualTo("noindex");
+        verifyNoInteractions(catalog);
     }
 
     @Test
@@ -224,7 +266,7 @@ class SearchPageFilterTests {
               "about":"/sets/about"
             }}
             """.getBytes(StandardCharsets.UTF_8)));
-        var filter = new SearchPageFilter(catalog, images, permits, json, routes, SITE);
+        var filter = new SearchPageFilter(catalog, sharedDecks, images, permits, json, routes, SITE);
 
         for (String path : new String[] {"/s/8", "/sets/about", "/sets/philippine-history/"}) {
             var chain = new MockFilterChain();
@@ -242,7 +284,7 @@ class SearchPageFilterTests {
     private SearchPageFilter appFilter() throws Exception {
         var json = new JsonMapper();
         var routes = new BrowserRoutes(json, new ClassPathResource("navigation/browser-routes.json"));
-        return new SearchPageFilter(catalog, images, permits, json, routes, SITE);
+        return new SearchPageFilter(catalog, sharedDecks, images, permits, json, routes, SITE);
     }
 
     private static MockHttpServletResponse send(SearchPageFilter filter, String path) throws Exception {

@@ -4,6 +4,8 @@ import { readTag, rememberInTab, tabMemory } from './linkSource';
 type Step = 'open' | 'trial_start' | 'trial_finish';
 type StepReport = { step: Step; reviewer: string; from: string };
 
+export const NO_REVIEWER = '';
+const SHARED_DECK_TAG = 'deck';
 const STEP_COUNTS_PATH = '/api/v1/step-counts';
 const PAGES_WITHOUT_REVIEWER: ReadonlySet<string> = new Set([HOME_PATH, SETS_PATH]);
 
@@ -17,12 +19,18 @@ export function noteLandingPage({ pathname, search }: Pick<Location, 'pathname' 
   const tag = readTag(search);
   if (!tag) return;
   rememberInTab({ tag });
-  if (PAGES_WITHOUT_REVIEWER.has(pathname)) whenVisible(() => report('open', ''));
+  if (PAGES_WITHOUT_REVIEWER.has(pathname)) whenVisible(() => report('open', NO_REVIEWER));
 }
 
 export function noteReviewerShown(reviewer: string, pathname: string) {
   rememberInTab({ reviewer });
   if (pathname === landingPath) whenVisible(() => report('open', reviewer));
+}
+
+/** Counts a student's shared deck by its tag alone, because its code would point at one student. */
+export function noteSharedDeckShown(pathname: string) {
+  rememberInTab({ tag: SHARED_DECK_TAG, reviewer: NO_REVIEWER });
+  if (pathname === landingPath) whenVisible(() => report('open', NO_REVIEWER));
 }
 
 export function countTrialStart(reviewer: string) {
