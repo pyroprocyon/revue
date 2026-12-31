@@ -52,6 +52,7 @@ export function HowItWorksStory({ ending }: Readonly<{ ending: StoryEnding }>) {
           <ExampleSchedule screen={shown.screen} />
           <ScreenContent
             shown={shown}
+            isLeaving={isLeaving}
             go={(next) => unlessLeaving(() => open(next))}
             hand={hand}
             ending={ending}
@@ -73,13 +74,14 @@ function useSampleHand() {
 
 type ScreenContentProps = Readonly<{
   shown: ShownScreen;
+  isLeaving: boolean;
   go: (screen: StoryScreen) => void;
   hand: ReturnType<typeof useSampleHand>;
   ending: StoryEnding;
   caughtJoker: boolean;
 }>;
 
-function ScreenContent({ shown, go, hand, ending, caughtJoker }: ScreenContentProps) {
+function ScreenContent({ shown, isLeaving, go, hand, ending, caughtJoker }: ScreenContentProps) {
   const { screen, from, travelsFrom } = shown;
   switch (screen) {
     case 'opening':
@@ -87,7 +89,7 @@ function ScreenContent({ shown, go, hand, ending, caughtJoker }: ScreenContentPr
     case 'faceDown':
     case 'firstAce':
     case 'collection':
-      return <CollectionScreen go={go} screen={screen} {...hand} travelsFrom={travelsFrom} />;
+      return <CollectionScreen go={go} screen={screen} isLeaving={isLeaving} {...hand} travelsFrom={travelsFrom} />;
     case 'royals':
       return <RoyalsScreen go={go} />;
     case 'ending':

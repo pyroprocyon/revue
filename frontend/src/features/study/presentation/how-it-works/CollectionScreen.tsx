@@ -18,6 +18,7 @@ const CARDS_IN_VIEW = 7;
 type CollectionScreenProps = StoryScreenProps &
   Readonly<{
     screen: 'faceDown' | 'firstAce' | 'collection';
+    isLeaving: boolean;
     index: number;
     setIndex: (index: number) => void;
     /** The visitor reached the last card, by hand or with the button. */
@@ -32,13 +33,13 @@ type CollectionScreenProps = StoryScreenProps &
  * in the middle of a move.
  */
 export function CollectionScreen(props: CollectionScreenProps) {
-  const { screen, index, setIndex, hasSeenAll, setHasSeenAll, travelsFrom, go } = props;
+  const { screen, isLeaving, index, setIndex, hasSeenAll, setHasSeenAll, travelsFrom, go } = props;
   const isFaceDown = screen === 'faceDown';
   const collecting = screen === 'collection';
   const { cardRef, turnOver, liesFaceDown } = useFirstAceTurn(isFaceDown, go);
   const drawsHand = useHandDrawnEarly(screen);
   const [celebrating, setCelebrating] = useState(false);
-  const dealing = useDealingCards(index, showCards, collecting);
+  const dealing = useDealingCards(index, showCards, collecting && !isLeaving);
 
   function showCards(next: number) {
     const shown = Math.min(LAST_STOP, Math.max(0, next));
