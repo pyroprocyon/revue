@@ -40,7 +40,13 @@ export function PeekingRoyal({ who, name, wakesAfterMs }: PeekingRoyalProps) {
       }}
     >
       <RoyalCard who={who} hasCome={false} />
-      {hasColors && <RoyalCard who={who} hasCome />}
+      {hasColors && (
+        <span className="story-royal-colors">
+          <span className="story-royal-wipe">
+            <RoyalCard who={who} hasCome />
+          </span>
+        </span>
+      )}
     </button>
   );
 }

@@ -152,12 +152,13 @@ function useFirstAceTurn(isFaceDown: boolean, go: StoryScreenProps['go']) {
 /** Drawing 12 cards took up to 506 ms at 6x CPU, so the hand, now 6 cards, is drawn hidden after the burst. */
 function useHandDrawnEarly(screen: CollectionScreenProps['screen']) {
   const [drawn, setDrawn] = useState(screen === 'collection');
+  if (screen === 'collection' && !drawn) setDrawn(true);
   useEffect(() => {
     if (screen !== 'firstAce') return;
     const timer = setTimeout(() => setDrawn(true), DRAW_THE_HAND_AFTER_MS);
     return () => clearTimeout(timer);
   }, [screen]);
-  return screen === 'collection' || drawn;
+  return drawn;
 }
 
 /** Waits until the hand rests, so the title doesn't flicker while cards are dealt. */
@@ -196,7 +197,7 @@ function GrowingHand({ collecting, index, showCards, dealing, celebrating, trave
       data-waiting={!collecting || undefined}
       data-joined={Boolean(travelsFrom) || undefined}
     >
-      {celebrating && <Burst everyColor />}
+      {(collecting || celebrating) && <Burst everyColor waiting={!celebrating} />}
       <div ref={handRef} aria-hidden="true" className="story-hand" {...handlers}>
         {ACE_STOPS.map(({ aces }, card) => (
           <div

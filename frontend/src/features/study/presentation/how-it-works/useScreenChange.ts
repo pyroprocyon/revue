@@ -19,6 +19,12 @@ const CARD_STAYS: ReadonlySet<Change> = new Set([
 
 export type ShownScreen = Readonly<{ screen: StoryScreen; from?: StoryScreen; travelsFrom?: DOMRect }>;
 
+/** Removing the focused element makes Chromium lay out the old and the new screen together. The new title takes focus next. */
+function releaseFocus(story: HTMLElement) {
+  const { activeElement } = document;
+  if (activeElement instanceof HTMLElement && story.contains(activeElement)) activeElement.blur();
+}
+
 /** Keeps the old screen until its cards have left, so the cards of two screens never overlap. */
 export function useScreenChange(next: StoryScreen) {
   const storyRef = useRef<HTMLDivElement>(null);
@@ -42,6 +48,7 @@ export function useScreenChange(next: StoryScreen) {
     const timer = setTimeout(
       () => {
         isCovered.current = cover !== null;
+        releaseFocus(story);
         setShown({ screen: next, from: screen, travelsFrom });
       },
       leavingTime(screen, next),

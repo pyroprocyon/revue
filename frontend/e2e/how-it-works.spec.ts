@@ -589,12 +589,63 @@ test('the colors of the Queen and the King stay in place until they have faded',
   await expect(queen).toHaveAttribute('data-lit');
   await expect(queen).not.toHaveAttribute('data-lit');
   const fadesFor = await queen
-    .locator('.royal-card[data-has-come]')
-    .evaluate((card) => getComputedStyle(card).transitionDuration.split(',')[0]);
-  for (const part of ['.royal-foil-colors', '.royal-sparkle']) {
+    .locator('.story-royal-colors')
+    .evaluate((colors) => getComputedStyle(colors).transitionDuration);
+  for (const part of ['.story-royal-wipe', '.story-royal-wipe > .royal-card', '.royal-foil-colors', '.royal-sparkle']) {
     await expect(queen.locator(part).first()).toHaveCSS('transition-delay', fadesFor);
     await expect(queen.locator(part).first()).toHaveCSS('transition-duration', '0s');
   }
+});
+
+test('the colors of the Queen and the King and the last burst move without redrawing the cards', async ({ page }) => {
+  await page.goto('/how-it-works');
+  for (const button of [...TO_THE_FIRST_ACE, 'Collect more'])
+    await page.getByRole('button', { name: button, exact: true }).click();
+  const burst = page.locator('.story-collection > .story-burst');
+  await expect(burst).toHaveAttribute('data-waiting');
+  await page.getByRole('button', { name: 'See them all' }).click();
+  await expect(burst).not.toHaveAttribute('data-waiting');
+
+  await page.getByRole('button', { name: 'Who’s next?' }).click();
+  const queen = page.getByRole('button', { name: 'Light up the Queen' });
+  await expect(queen).toHaveAttribute('data-lit');
+  const movingProperties = await queen.evaluate((card) => [
+    ...new Set(
+      card
+        .getAnimations({ subtree: true })
+        .flatMap(({ effect }) => (effect as KeyframeEffect).getKeyframes().flatMap(Object.keys))
+        .filter((name) => !['offset', 'computedOffset', 'easing', 'composite'].includes(name)),
+    ),
+  ]);
+  expect(movingProperties.sort()).toEqual(['opacity', 'transform']);
+});
+
+test('the last burst does not play again when the visitor comes back to the hand', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  await page.goto('/how-it-works');
+  for (const button of [...TO_THE_FIRST_ACE, 'Collect more', 'See them all'])
+    await page.getByRole('button', { name: button, exact: true }).click();
+  const burst = page.locator('.story-collection > .story-burst');
+  const flyingHearts = () =>
+    burst.evaluate(
+      (element) =>
+        element
+          .getAnimations({ subtree: true })
+          .filter(
+            (animation) =>
+              (animation as CSSAnimation).animationName === 'story-burst' && animation.playState === 'running',
+          ).length,
+    );
+  await expect(burst).not.toHaveAttribute('data-waiting');
+  await expect.poll(flyingHearts).toBeGreaterThan(0);
+  await expect.poll(flyingHearts).toBe(0);
+
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(title(page)).toHaveText('It’s an Ace.');
+  await page.getByRole('button', { name: 'Collect more' }).click();
+  await expect(title(page)).toHaveText('Two more to go.');
+  await expect(burst).not.toHaveAttribute('data-waiting');
+  expect(await flyingHearts()).toBe(0);
 });
 
 test('the Queen and the King fade into color with reduced motion', async ({ page }) => {
@@ -602,7 +653,7 @@ test('the Queen and the King fade into color with reduced motion', async ({ page
   await page.goto('/how-it-works');
   for (const button of [...TO_THE_FIRST_ACE, 'Collect more', 'See them all', 'Who’s next?'])
     await page.getByRole('button', { name: button, exact: true }).click();
-  const colors = page.locator('.story-royal .royal-card[data-has-come]');
+  const colors = page.locator('.story-royal-colors');
   await expect(colors).toHaveCount(2);
   for (const color of await colors.all()) {
     await expect(color).toHaveCSS('transition-property', 'opacity');

@@ -295,7 +295,7 @@
   height: var(--card-height);
   text-align: start;
 
-  > .ace-card {
+  .ace-card {
     left: 0;
     width: 100%;
     height: 100%;
@@ -1024,11 +1024,11 @@
     }
 
     &[data-lit]::before,
-    &[data-lit] > .royal-card[data-has-come] {
+    &[data-lit] > .story-royal-colors {
       opacity: 1;
     }
 
-    > .royal-card {
+    .royal-card {
       --card-radius: min(1.125rem, 10cqh);
       --rim-width: max(2px, 2.6cqh);
 
@@ -1060,9 +1060,6 @@
       &[data-has-come] {
         --rim-width: max(3px, 3.3cqh);
         box-shadow: none;
-        opacity: 0;
-        --reduced-motion-transition: opacity var(--duration-flip) ease-in-out;
-        transition: opacity var(--duration-flip) ease-in-out;
       }
 
       /* Without words under it, the face fills the card, and high contrast must not hide it. */
@@ -1085,6 +1082,21 @@
       }
     }
   }
+}
+
+.story-royal-colors {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  opacity: 0;
+  --reduced-motion-transition: opacity var(--duration-flip) ease-in-out;
+  transition: opacity var(--duration-flip) ease-in-out;
+}
+
+.story-royal-wipe {
+  position: absolute;
+  inset: 0;
 }
 
 .story-paces {
@@ -1998,11 +2010,23 @@
       scale: 0.96;
     }
 
-    > .royal-card[data-has-come] {
-      mask: linear-gradient(112deg, currentColor 36%, transparent 64%) 100% 0 / 376% 100% no-repeat;
-      transition:
-        opacity var(--duration-flip) ease-in-out,
-        mask-position 0s var(--duration-flip);
+    /* The soft edge crosses the card while the card inside moves back by as much. Moving the mask itself redrew the card in every frame. */
+    .story-royal-wipe {
+      --card-share: calc(100% / 3.76);
+      width: 376%;
+      mask: linear-gradient(112deg, currentColor 36%, transparent 64%);
+      transform: translateX(calc(var(--card-share) - 100%));
+
+      > .royal-card {
+        width: var(--card-share);
+        transform: translateX(276%);
+      }
+
+      &,
+      > .royal-card {
+        transition: transform 0s var(--duration-flip);
+        will-change: transform;
+      }
     }
 
     .royal-foil-colors {
@@ -2022,11 +2046,14 @@
     }
 
     &[data-lit] {
-      > .royal-card[data-has-come] {
-        mask-position: 0 0;
-        transition:
-          opacity var(--duration-spring) ease-in-out,
-          mask-position var(--duration-reveal) ease-in-out;
+      > .story-royal-colors {
+        transition: opacity var(--duration-spring) ease-in-out;
+      }
+
+      .story-royal-wipe,
+      .story-royal-wipe > .royal-card {
+        transform: none;
+        transition: transform var(--duration-reveal) ease-in-out;
       }
 
       &::before {
