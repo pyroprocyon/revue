@@ -552,6 +552,38 @@ export async function swipe(page: Page, on: Locator, distance: number) {
   await touch.detach();
 }
 
+type Point = Readonly<{ x: number; y: number }>;
+
+const DOUBLE_TAP_GAP_SECONDS = 0.2;
+
+/**
+ * Both taps carry their own times, because the app tells a double tap by the time between them. On a busy computer, the
+ * second of two plain taps came 618 ms after the first, so the app took it for a new tap.
+ */
+export async function doubleTap(page: Page, finger: Point, pageHasChanged: () => Promise<void>) {
+  const touch = await page.context().newCDPSession(page);
+  const tapAt = async (timestamp: number) => {
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger], timestamp });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp });
+  };
+  const firstTap = Date.now() / 1000;
+  await tapAt(firstTap);
+  await pageHasChanged();
+  await tapAt(firstTap + DOUBLE_TAP_GAP_SECONDS);
+  await touch.detach();
+}
+
+export async function expectUnderFinger(controls: Locator, finger: Point) {
+  await expect
+    .poll(() =>
+      controls.evaluateAll((elements, { x, y }) => {
+        const touched = document.elementFromPoint(x, y);
+        return elements.some((element) => element.contains(touched));
+      }, finger),
+    )
+    .toBe(true);
+}
+
 export async function expectSheetToSettle(sheet: Locator) {
   await expect.poll(() => sheet.evaluate((dialog) => dialog.getAnimations({ subtree: true }).length)).toBe(0);
 }

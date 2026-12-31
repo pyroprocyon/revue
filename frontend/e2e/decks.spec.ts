@@ -11,6 +11,8 @@ import {
   moveClockPastSessionReuse,
   pauseClock,
   chooseFromMoreActions,
+  doubleTap,
+  expectUnderFinger,
   PASSWORD,
 } from './fixtures';
 
@@ -881,12 +883,8 @@ test.describe('phone deck rename', () => {
     await waitForSheetToSettle(settings);
     const box = (await deleteRow.boundingBox())!;
     const finger = { x: box.x + box.width * 0.88, y: box.y + box.height / 2 };
-    await page.touchscreen.tap(finger.x, finger.y);
-    await page.waitForFunction(
-      ({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent === 'Delete',
-      finger,
-    );
-    await page.touchscreen.tap(finger.x, finger.y);
+    const confirmDelete = settings.getByRole('button', { name: 'Delete', exact: true });
+    await doubleTap(page, finger, () => expectUnderFinger(confirmDelete, finger));
     await expect(settings.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
     expect(deletions).toEqual([]);
   });

@@ -3,8 +3,10 @@ import type { Locator, Page } from '@playwright/test';
 import {
   addDeck,
   daysAfter,
+  doubleTap,
   expect,
   expectSheetToSettle,
+  expectUnderFinger,
   registerLearner,
   swipe,
   test,
@@ -259,7 +261,6 @@ test.describe('phone exam result', () => {
     pilot.moveExamBack(learner.headers['X-Revue-Learner'], 1);
     const answers: unknown[] = [];
     const overview = await (await page.request.get('/api/v1/me/exams')).json();
-    // A real save can take longer than a double tap on a busy computer.
     await page.route('**/api/v1/me/exams/*/result', async (route) => {
       const { feel } = route.request().postDataJSON();
       answers.push({ feel });
@@ -268,30 +269,22 @@ test.describe('phone exam result', () => {
     });
     await page.goto('/today');
 
-    const doubleTap = async (name: string, heightShare: number, then: string) => {
-      const button = page.getByRole('button', { name, exact: true });
-      await button.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      const box = (await button.boundingBox())!;
-      const finger = { x: box.x + box.width / 2, y: box.y + box.height * heightShare };
-      await page.touchscreen.tap(finger.x, finger.y);
-      await page.waitForFunction(
-        ({ x, y, text }) => document.elementFromPoint(x, y)?.closest('button')?.textContent === text,
-        { ...finger, text: then },
-      );
-      await page.touchscreen.tap(finger.x, finger.y);
-    };
-    await expect(page.getByRole('button', { name: 'Yes' })).toBeVisible();
-    await doubleTap('Yes', 0.9, 'Not well');
+    const yes = page.getByRole('button', { name: 'Yes', exact: true });
+    await yes.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const yesBox = (await yes.boundingBox())!;
+    const lowOnYes = { x: yesBox.x + yesBox.width / 2, y: yesBox.y + yesBox.height * 0.9 };
+    const notWell = page.getByRole('button', { name: 'Not well', exact: true });
+    await doubleTap(page, lowOnYes, () => expectUnderFinger(notWell, lowOnYes));
     await expect(page.getByRole('heading', { name: 'How did Biology midterm go?' })).toBeFocused();
     expect(answers).toEqual([]);
 
     await page.getByRole('button', { name: 'Badly', exact: true }).scrollIntoViewIfNeeded();
     const badly = (await page.getByRole('button', { name: 'Badly', exact: true }).boundingBox())!;
-    const finger = { x: badly.x + badly.width / 2, y: badly.y + badly.height / 2 };
-    await page.touchscreen.tap(finger.x, finger.y);
-    await expect(page.getByRole('heading', { name: 'Thank you for telling us.' })).toBeVisible();
-    await page.touchscreen.tap(finger.x, finger.y);
-    await expect(page.getByRole('heading', { name: 'Thank you for telling us.' })).toBeVisible();
+    const highOnBadly = { x: badly.x + badly.width / 2, y: badly.y + badly.height * 0.1 };
+    const thanks = page.getByRole('heading', { name: 'Thank you for telling us.' });
+    const changeAnswer = page.getByRole('button', { name: 'Change answer', exact: true });
+    await doubleTap(page, highOnBadly, () => expectUnderFinger(changeAnswer, highOnBadly));
+    await expect(thanks).toBeVisible();
     expect(answers).toEqual([{ feel: 'BADLY' }]);
   });
 
@@ -1123,24 +1116,19 @@ test.describe('on a touch screen', () => {
     await page.getByRole('button', { name: /^Edit exam/ }).press('Enter');
     const edit = page.getByRole('dialog', { name: 'Edit exam' });
     await edit.getByLabel('Name').fill('Biology finals');
-    const doubleTapRightSide = async (button: Locator, nextControl: string) => {
+    const doubleTapRightSide = async (button: Locator, nextControls: Locator) => {
       const box = (await button.boundingBox())!;
       const finger = { x: box.x + box.width * 0.88, y: box.y + box.height / 2 };
-      await page.touchscreen.tap(finger.x, finger.y);
-      await page.waitForFunction(({ x, y, control }) => document.elementFromPoint(x, y)?.closest(control), {
-        ...finger,
-        control: nextControl,
-      });
-      await page.touchscreen.tap(finger.x, finger.y);
+      await doubleTap(page, finger, () => expectUnderFinger(nextControls, finger));
     };
 
-    await expectSheetToSettle(edit);
-    await doubleTapRightSide(edit.getByRole('button', { name: /^3 decks/ }), 'label');
     const picker = page.getByRole('dialog', { name: 'Choose decks' });
+    await expectSheetToSettle(edit);
+    await doubleTapRightSide(edit.getByRole('button', { name: /^3 decks/ }), picker.locator('label'));
     await expectSheetToSettle(picker);
     await expect(picker.getByRole('checkbox', { checked: true })).toHaveCount(3);
 
-    await doubleTapRightSide(picker.getByRole('button', { name: 'Done' }), '[type=submit]');
+    await doubleTapRightSide(picker.getByRole('button', { name: 'Done' }), edit.locator('[type=submit]'));
     await expectSheetToSettle(edit);
     const save = edit.getByRole('button', { name: 'Save changes' });
     await expect(save).toBeVisible();
