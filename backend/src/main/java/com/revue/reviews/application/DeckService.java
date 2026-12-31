@@ -43,12 +43,19 @@ public class DeckService {
     private final DeckStore store;
     private final Clock clock;
     private final MemoryModel memory;
+    private final SharedDeckVisitors visitors;
 
-    public DeckService(LearnerAccess learners, DeckStore store, Clock clock, MemoryModel memory) {
+    public DeckService(
+        LearnerAccess learners,
+        DeckStore store,
+        Clock clock,
+        MemoryModel memory,
+        SharedDeckVisitors visitors) {
         this.learners = learners;
         this.store = store;
         this.clock = clock;
         this.memory = memory;
+        this.visitors = visitors;
     }
 
     /** A deck title as the learner typed it, before it is checked. */
@@ -137,7 +144,7 @@ public class DeckService {
     public DeckStore.Deck renameDeck(long deckId, @Nullable String newTitle, @Nullable String expectedTitle) {
         DeckTitle title = checkedTitle(newTitle);
         String confirmation = expectedTitle == null ? null : checkedConfirmationTitle(expectedTitle);
-        return store.renameDeck(learners.lockCurrent(), deckId, title, confirmation).orElseThrow(DeckService::notFound);
+        return store.renameDeck(lockForSharedChange(), deckId, title, confirmation).orElseThrow(DeckService::notFound);
     }
 
     public void setArchived(long deckId, boolean archived) {
@@ -145,7 +152,7 @@ public class DeckService {
     }
 
     public DeckStore.Deletion deleteDeck(long deckId, UUID requestId) {
-        return hideDecks(learners.lockCurrent(), requestId, List.of(deckId), List.of());
+        return hideDecks(lockForSharedChange(), requestId, List.of(deckId), List.of());
     }
 
     public DeckStore.@Nullable Deletion applyBulkAction(BulkDraft draft, UUID requestId) {
@@ -156,10 +163,18 @@ public class DeckService {
         var targets = checkedDeckSelection(draft.decks());
         UUID learner = learners.lockCurrent();
         if (action == BulkAction.DELETE) {
+            visitors.showChanges(learner);
             return hideDecks(learner, requestId, targets.stream().map(DeckStore.ActionTarget::id).toList(), targets);
         }
         store.setArchived(learner, targets, action == BulkAction.PAUSE);
         return null;
+    }
+
+    /** For changes that a classmate with a deck's link can see. */
+    private UUID lockForSharedChange() {
+        UUID learner = learners.lockCurrent();
+        visitors.showChanges(learner);
+        return learner;
     }
 
     private DeckStore.Deletion hideDecks(
@@ -172,7 +187,7 @@ public class DeckService {
     }
 
     public DeckStore.Restoration undoDeletion(UUID requestId) {
-        return store.undoDeletion(learners.lockCurrent(), requestId, List.of(), clock.instant());
+        return store.undoDeletion(lockForSharedChange(), requestId, List.of(), clock.instant());
     }
 
     @Transactional(readOnly = true)
@@ -184,7 +199,7 @@ public class DeckService {
 
     public DeckStore.Restoration restoreSelectedDecks(UUID requestId, RecoverySelection selection) {
         var ids = checkedRecoveryIds(selection, MAX_DECKS_PER_LEARNER);
-        return store.undoDeletion(learners.lockCurrent(), requestId, ids, clock.instant());
+        return store.undoDeletion(lockForSharedChange(), requestId, ids, clock.instant());
     }
 
     /** The members of one deletion batch that the learner chose to restore. */
@@ -313,7 +328,7 @@ public class DeckService {
 
     public DeckStore.Card addCard(long deckId, CardDraft draft, @Nullable UUID requestId) {
         CardText text = checkedText(draft);
-        UUID learner = learners.lockCurrent();
+        UUID learner = lockForSharedChange();
         if (!store.ownsDeck(learner, deckId)) {
             throw notFound();
         }
@@ -334,7 +349,7 @@ public class DeckService {
      */
     public DeckStore.CardImport importCards(long deckId, ImportDraft draft, UUID requestId) {
         List<CardText> cards = checkedImport(draft);
-        UUID learner = learners.lockCurrent();
+        UUID learner = lockForSharedChange();
         if (!store.ownsDeck(learner, deckId)) {
             throw notFound();
         }
@@ -352,7 +367,7 @@ public class DeckService {
     /** Replaces the card's text. The learner's schedule for the card is unchanged. */
     public DeckStore.Card editCard(long cardId, CardDraft draft, @Nullable Integer expectedVersion) {
         CardText text = checkedText(draft);
-        UUID learner = learners.lockCurrent();
+        UUID learner = lockForSharedChange();
         DeckStore.Card current = store.card(learner, cardId).orElseThrow(DeckService::notFound);
         if (hasText(current, text)) {
             return current;
@@ -381,7 +396,7 @@ public class DeckService {
 
     /** Moves the card and its study progress into the recovery window. */
     public void deleteCard(long cardId) {
-        var learner = learners.lockCurrent();
+        var learner = lockForSharedChange();
         var now = clock.instant();
         if (!store.hideCard(learner, cardId, now, now.plus(DELETION_WINDOW))) {
             throw notFound();
@@ -402,7 +417,7 @@ public class DeckService {
 
     public DeckStore.CardDeletion deleteCardsRecoverably(long deckId, UUID requestId, CardDeletion draft) {
         var targets = checkedCardSelection(draft);
-        var learner = learners.lockCurrent();
+        var learner = lockForSharedChange();
         var now = clock.instant();
         return store.hideCards(learner, deckId, requestId, targets, now, now.plus(DELETION_WINDOW));
     }
@@ -413,7 +428,7 @@ public class DeckService {
     }
 
     public DeckStore.CardRestoration undoCardDeletion(long deckId, UUID requestId) {
-        return store.undoCardDeletion(learners.lockCurrent(), deckId, requestId, List.of(), clock.instant());
+        return store.undoCardDeletion(lockForSharedChange(), deckId, requestId, List.of(), clock.instant());
     }
 
     @Transactional(readOnly = true)
@@ -431,7 +446,7 @@ public class DeckService {
 
     public DeckStore.CardRestoration restoreSelectedCards(long deckId, UUID requestId, RecoverySelection selection) {
         var ids = checkedRecoveryIds(selection, MAX_CARDS_PER_LEARNER);
-        return store.undoCardDeletion(learners.lockCurrent(), deckId, requestId, ids, clock.instant());
+        return store.undoCardDeletion(lockForSharedChange(), deckId, requestId, ids, clock.instant());
     }
 
     public DeckStore.CardDeletionState cardDeletionState(long deckId, CardDeletion draft) {

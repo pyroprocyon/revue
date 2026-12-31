@@ -21,6 +21,7 @@ import { downloadDayCard, useDayCardArt, type DayCardArt } from './dayCardDownlo
 import { dayAfter, finishTitle, nextDayText, type DayCardFinish, type NextStudyDay } from './dayCardFinish';
 import { alsoReachedText, milestoneLine } from './milestoneText';
 import { useBatchQueue, useReviewGateway, useSubmitRating, useTodayQueue } from './ReviewProvider';
+import { forgetPressedCard } from './cardLight';
 import { SavedCard } from './SavedCard';
 import { rememberTodayQueue } from './lastToday';
 import { forgetReview, pausedReview, rememberReview } from './pausedReview';
@@ -224,6 +225,7 @@ function ReviewBatch({ cards, finishing, onFinish, onConfirmed }: Readonly<{ car
   }
 
   function tryEditedCard(edited: StudyCard) {
+    forgetPressedCard();
     pending.current = null;
     setBatch((current) => current.map((item, position) => (position === index ? edited : item)));
     setCardWasEdited(true);

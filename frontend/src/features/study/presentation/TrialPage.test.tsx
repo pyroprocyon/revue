@@ -16,7 +16,7 @@ function click(name: string) {
   fireEvent.click(screen.getByRole('button', { name }));
 }
 
-/** Rating buttons are named by their label and meaning, such as "Good: Right, with a pause". */
+/** Rating buttons are named by their label and meaning, such as "Good: Right after a pause". */
 function rate(label: string) {
   fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${label}: `) }));
 }
@@ -75,10 +75,10 @@ describe('Five-card trial', () => {
     expect(screen.getByText('Published by Revue')).toBeDefined();
     const ratings = within(screen.getByRole('group', { name: 'Rate your answer' }));
     expect(ratings.getAllByRole('button')).toEqual([
-      ratings.getByRole('button', { name: /^Missed: Wrong or a guess/ }),
-      ratings.getByRole('button', { name: /^Hard: Right, with effort/ }),
-      ratings.getByRole('button', { name: /^Good: Right, with a pause/ }),
-      ratings.getByRole('button', { name: /^Easy: Right, instantly/ }),
+      ratings.getByRole('button', { name: /^Missed: Wrong or guessed/ }),
+      ratings.getByRole('button', { name: /^Hard: Right with effort/ }),
+      ratings.getByRole('button', { name: /^Good: Right after a pause/ }),
+      ratings.getByRole('button', { name: /^Easy: Right away/ }),
     ]);
   });
 

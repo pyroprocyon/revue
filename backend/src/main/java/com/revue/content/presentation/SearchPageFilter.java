@@ -1,9 +1,12 @@
 package com.revue.content.presentation;
 
 import com.revue.content.application.LinkTeaser;
+import com.revue.content.application.LinkedDeck;
 import com.revue.content.application.PublicSetService;
 import com.revue.content.application.PublicSetSummary;
 import com.revue.content.application.ReviewerGroup;
+import com.revue.content.application.SharedDeckPage;
+import com.revue.content.application.SharedDeckService;
 import com.revue.shared.presentation.AcceptedEncodings;
 import com.revue.shared.presentation.BrowserRoutes;
 import jakarta.servlet.FilterChain;
@@ -39,6 +42,9 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>How it works stays out of search, but gets its own link preview here for the same crawlers.
  *
+ * <p>A student's shared deck uses the same short links. It gets a link preview with the site's picture and stays out of
+ * search.
+ *
  * <p>A set page answers 404 when no active set has that key or share code, and 503 when the catalog can't be read right
  * now, so search engines drop a retired set but keep a live one. Both answers still carry the app, which shows the
  * unavailable set or reads the catalog again.
@@ -68,6 +74,7 @@ class SearchPageFilter extends OncePerRequestFilter {
     private static final String HOW_IT_WORKS_SHARE_IMAGE_ALT = "Revue. Cards you can’t buy. A hand of five Ace cards.";
 
     private final PublicSetService publicSets;
+    private final SharedDeckService sharedDecks;
     private final ReviewerLinkImages linkImages;
     private final Semaphore publicCatalogPermits;
     private final JsonMapper json;
@@ -83,12 +90,14 @@ class SearchPageFilter extends OncePerRequestFilter {
 
     SearchPageFilter(
         PublicSetService publicSets,
+        SharedDeckService sharedDecks,
         ReviewerLinkImages linkImages,
         Semaphore publicCatalogPermits,
         JsonMapper json,
         BrowserRoutes routes,
         @Value("${revue.site-url}") String siteUrl) throws IOException {
         this.publicSets = publicSets;
+        this.sharedDecks = sharedDecks;
         this.linkImages = linkImages;
         this.publicCatalogPermits = publicCatalogPermits;
         this.json = json;
@@ -155,7 +164,8 @@ class SearchPageFilter extends OncePerRequestFilter {
         String canonicalPath = route.canonicalPath();
         if (path.equals(canonicalPath) || path.equals(canonicalPath + "/")) {
             if (route.id().equals("sharedSet")) {
-                return setPage(route, true);
+                String code = route.parameters().getOrDefault("shareCode", "");
+                return LinkedDeck.isCode(code) ? Optional.of(sharedDeckPage(code)) : setPage(route, true);
             }
             if (route.id().equals("howItWorks")) {
                 return Optional.of(howItWorksPage);
@@ -199,6 +209,26 @@ class SearchPageFilter extends OncePerRequestFilter {
         });
     }
 
+    private Page sharedDeckPage(String code) {
+        return tryReadCatalog(() -> sharedDecks.page(code))
+            .map(found -> found.map(this::sharedDeckPage).orElse(missingSetPage))
+            .orElse(unavailableSetPage);
+    }
+
+    private Page sharedDeckPage(SharedDeckPage deck) {
+        var metadata = new PageMetadata(
+            deck.title() + TITLE_SUFFIX,
+            deck.previewText(),
+            deck.title(),
+            deck.previewText(),
+            siteShareImage,
+            null);
+        return new Page(
+            HttpServletResponse.SC_OK,
+            Map.of(HttpHeaders.CACHE_CONTROL, NO_STORE, ROBOTS, KEPT_OUT_OF_SEARCH),
+            document.render(metadata.toHtml() + startupData("revue:shared-deck", deck), ""));
+    }
+
     private Page previewPage(PublicSetSummary.Preview preview) {
         return new Page(
             HttpServletResponse.SC_OK,
@@ -226,11 +256,15 @@ class SearchPageFilter extends OncePerRequestFilter {
             set.description(),
             shareImage(preview.linkTeaser()),
             canonicalUrl);
-        String reviewerJson = json.writeValueAsString(PublicSetPreviewResponse.from(preview));
-        String startupData = "<meta name=\"revue:reviewer\" content=\"" + PageMetadata.escape(reviewerJson) + "\" />\n";
+        String startupData = startupData("revue:reviewer", PublicSetPreviewResponse.from(preview));
         String trialPath = set.trialAvailable() ? routes.path("trial", Map.of(SET_KEY, set.setKey())) : null;
         String crawlerText = CrawlerText.setPage(preview, trialPath, routes.path("sets", Map.of()));
         return document.render(metadata.toHtml() + startupData, crawlerText);
+    }
+
+    private String startupData(String name, Object data) {
+        return "<meta name=\"" + name + "\" content=\"" + PageMetadata.escape(json.writeValueAsString(data))
+            + "\" />\n";
     }
 
     private Lookup findReviewer(boolean shortLink, String identifier) {

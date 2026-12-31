@@ -1354,7 +1354,9 @@ for (const { cardCount, focusExit } of [
         )
         .toBe(true);
       releaseRating();
-      const heading = page.locator('h2').filter({ hasText: cardCount === 1 ? '1 card reviewed' : 'Second question' });
+      const heading = page
+        .locator('h2:not(.card-light *)')
+        .filter({ hasText: cardCount === 1 ? '1 card reviewed' : 'Second question' });
       await expect(heading).toBeVisible();
       await expect(heading).not.toBeFocused();
       const exit = page.getByRole('link', { name: 'Finish for now', exact: true });
@@ -1440,7 +1442,7 @@ test('a long question that arrives during an account check starts at its first l
   });
   await checkRequest;
   finishRating();
-  const question = page.locator('h2').filter({ hasText: 'Question 24.' });
+  const question = page.locator('h2:not(.card-light *)').filter({ hasText: 'Question 24.' });
   await expect(question).toBeVisible();
   finishCheck();
 

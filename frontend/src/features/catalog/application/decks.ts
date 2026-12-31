@@ -1,3 +1,5 @@
+import type { DeckLink } from './sharedDeck';
+
 export type Deck = { id: string; title: string; cardCount: number; archived: boolean };
 export type BulkDeckAction = 'PAUSE' | 'RESUME' | 'DELETE';
 export type DeckActionTarget = Pick<Deck, 'id' | 'title' | 'archived'>;
@@ -118,6 +120,7 @@ export type DeckFailureReason =
   | 'stale-deck'
   | 'undo-expired'
   | 'deletion-unavailable'
+  | 'link-taken-down'
   | 'create-conflict'
   | 'outdated'
   | 'unknown';
@@ -187,6 +190,14 @@ export interface DeckGateway {
   practiceCard: (username: string, deckId: string, cardId: string, signal?: AbortSignal) => Promise<DeckCard>;
   /** Adds to the practice log, which changes no schedule, rating or daily allowance. */
   logPractice: (username: string, deckId: string, cardId: string, entry: PracticeLogEntry) => Promise<void>;
+  link: (this: void, username: string, deckId: string, signal?: AbortSignal) => Promise<DeckLink>;
+  /** Turning a link on again keeps its code. */
+  saveLink: (
+    this: void,
+    username: string,
+    deckId: string,
+    link: Pick<DeckLink, 'on' | 'showsTest'>,
+  ) => Promise<DeckLink>;
   addCard: (deckId: string, draft: CardDraft, requestId: string) => Promise<DeckCard>;
   /** Saves all the cards or none. Reusing the request ID for the same deck and cards returns the first result. */
   importCards: (deckId: string, cards: CardToImport[], requestId: string) => Promise<CardImport>;

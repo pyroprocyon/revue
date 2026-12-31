@@ -36,6 +36,18 @@ describe('step counts', () => {
     vi.stubGlobal('fetch', send);
   });
 
+  it('counts a shared deck by its tag alone and forgets the reviewer seen before it', async () => {
+    const earlier = await loadPage(`${REVIEWER_PAGE}?from=fb-bio`);
+    earlier.noteReviewerShown('human-body', REVIEWER_PAGE);
+    const counts = await loadPage('/s/k7m2qx9a');
+    counts.noteVisitorSession(false);
+
+    counts.noteSharedDeckShown('/s/k7m2qx9a');
+
+    expect(sentSteps()).toEqual(['step=open&reviewer=&from=deck']);
+    expect(JSON.parse(sessionStorage.getItem(sessionStorage.key(0)!)!)).toMatchObject({ tag: 'deck', reviewer: '' });
+  });
+
   it('counts one open with its tag after the session check finds a signed-out visitor', async () => {
     const counts = await loadPage(`${REVIEWER_PAGE}?from=FB-Bio`);
     counts.noteReviewerShown('human-body', REVIEWER_PAGE);

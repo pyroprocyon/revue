@@ -90,6 +90,11 @@
     --color-good-soft: #29311b;
     --color-easy: #63e6be;
     --color-easy-soft: #1b322c;
+    --color-missed-glow: #ff8787;
+    --color-hard-glow: #ffa94d;
+    --color-good-glow: #a9e34b;
+    --color-easy-glow: #38d9a9;
+    --color-next-glow: #9a8dff;
   }
 }
 
@@ -143,6 +148,11 @@
   --color-good-soft: var(--oc-lime-2);
   --color-easy: var(--oc-teal-9);
   --color-easy-soft: var(--oc-teal-1);
+  --color-missed-glow: #ff5f63;
+  --color-hard-glow: #ff8f1f;
+  --color-good-glow: #82cc12;
+  --color-easy-glow: #12bf8e;
+  --color-next-glow: #6d5df0;
 }
 
 @media (prefers-contrast: more) {

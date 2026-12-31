@@ -24,7 +24,8 @@ public class DeckProblem extends RuntimeException {
         UNDO_EXPIRED,
         DELETION_UNAVAILABLE,
         CARD_LIMIT,
-        TEXT_LIMIT
+        TEXT_LIMIT,
+        LINK_TAKEN_DOWN
     }
 
     /** The account limit that refused a change, and the amounts that led to it. */

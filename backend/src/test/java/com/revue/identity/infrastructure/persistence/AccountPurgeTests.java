@@ -50,6 +50,7 @@ class AccountPurgeTests {
         Map.entry("deck_creation_requests", BY_OWNER),
         Map.entry("deck_deletions", BY_OWNER),
         Map.entry("deck_import_requests", BY_OWNER),
+        Map.entry("deck_links", BY_DECK),
         Map.entry("decks", BY_OWNER),
         Map.entry("exam_date_collections", BY_USER),
         Map.entry("exam_dates", BY_USER),
@@ -350,6 +351,10 @@ class AccountPurgeTests {
             insert into deck_import_requests(owner_id, request_id, deck_id, request_hash, imported_cards)
             values (?, gen_random_uuid(), ?, decode('00', 'hex'), 1)
             """, learner, deck);
+        jdbc.update("""
+            insert into deck_links(deck_id, code, turned_on, shows_test, created_at, updated_at)
+            values (?, substr(md5(gen_random_uuid()::text), 1, 8), true, true, now(), now())
+            """, deck);
         addExamWithResultAndForecast(learner, deck);
         jdbc.update("insert into ace_milestones(user_id, aces, reached_on) values (?, 1, current_date)", learner);
         jdbc.update("""

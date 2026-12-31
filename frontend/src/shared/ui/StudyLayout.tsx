@@ -8,13 +8,23 @@ export function StudyLayout({
   top,
   children,
   trial,
-}: Readonly<{ top: ReactNode; children: ReactNode; trial?: boolean }>) {
+  showsLogo,
+}: Readonly<{
+  top: ReactNode;
+  children: ReactNode;
+  trial?: boolean;
+  /** The logo sits where every public page has it, and the card stays where a trial's card is. */
+  showsLogo?: boolean;
+}>) {
   const header = trial ? `${publicPageColumn} ${headerRow}` : readingHeader;
+  const headerSpace = showsLogo
+    ? 'public-page-header trial-logo-header'
+    : 'pt-[max(0.75rem,var(--reading-header-inset))] sm:pb-4';
   const layoutClass = 'study-layout flex min-h-[var(--page-height)] flex-col';
   const content = (
     <>
       <SkipToContent />
-      <header className={`${header} phone-page-header pt-[max(0.75rem,var(--reading-header-inset))] sm:pb-4`}>
+      <header className={`${header} phone-page-header ${headerSpace}`}>
         {top}
         <PinnedFill />
       </header>

@@ -46,6 +46,11 @@ public interface ExamStore {
             }
             return changes;
         }
+
+        public boolean changesForecastOf(Exam saved) {
+            Set<ExamField> changes = changesFrom(saved);
+            return changes.contains(ExamField.DATE) || changes.contains(ExamField.DECKS);
+        }
     }
 
     /** A part of an exam that a save can change. */
@@ -65,6 +70,11 @@ public interface ExamStore {
      * {@code pauseAnswered} is true once the learner chose which of its decks to pause, or kept them all.
      */
     record SavedExam(Exam exam, @Nullable ExamResult result, @Nullable LocalDate askAfter, boolean pauseAnswered) {
+        /** Once the exam has passed its decks are settled, and once it has a result its date is too. */
+        public boolean changesWhatIsOver(Exam changed) {
+            Set<ExamField> changes = changed.changesFrom(exam);
+            return changes.contains(ExamField.DECKS) || result != null && changes.contains(ExamField.DATE);
+        }
     }
 
     /** One deck or saved reviewer an exam can cover. */

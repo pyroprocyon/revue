@@ -1,14 +1,17 @@
 package com.revue;
 
+import com.revue.content.application.LinkedDecks;
 import com.revue.identity.application.AccountProblem;
 import com.revue.identity.application.AccountService;
 import com.revue.identity.application.AccountStudyDates;
 import com.revue.identity.application.LoginCommit;
+import com.revue.identity.application.SharedDecks;
 import com.revue.identity.application.StudyDataErasure;
 import com.revue.reviews.application.LearnerAccess;
 import com.revue.reviews.application.LearnerStudyData;
 import com.revue.reviews.application.LibraryProblem;
 import com.revue.reviews.application.ReviewService;
+import com.revue.reviews.application.SharedDeckVisitors;
 import com.revue.reviews.application.StudyDates;
 import com.revue.reviews.domain.MemoryModel;
 import com.revue.reviews.infrastructure.RatingWarmUp;
@@ -20,7 +23,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionOperations;
 
-/** Composes the identity-owned eligibility check with the reviews-owned learner port. */
+/** Connects the ports that identity, reviews and content use to reach each other. */
 @Configuration(proxyBeanMethods = false)
 public class LibraryConfiguration {
     private static final long NEW_ACCOUNT_CREDENTIAL_VERSION = 0;
@@ -33,6 +36,16 @@ public class LibraryConfiguration {
     @Bean
     StudyDataErasure studyDataErasure(LearnerStudyData studyData) {
         return studyData::erase;
+    }
+
+    @Bean
+    SharedDeckVisitors sharedDeckVisitors(LinkedDecks decks) {
+        return decks::ownerChanged;
+    }
+
+    @Bean
+    SharedDecks sharedDecks(LinkedDecks decks) {
+        return decks::ownerChanged;
     }
 
     @Bean

@@ -10,6 +10,7 @@ export const publicCatalogRetry = {
 };
 
 export const publicContentKeys = {
+  sharedDeck: (code: string) => ['shared-decks', code] as const,
   groups: ['reviewer-groups'] as const,
   subjects: ['published-subjects'] as const,
   topics: ['published-topics'] as const,

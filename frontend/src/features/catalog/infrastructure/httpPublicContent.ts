@@ -7,7 +7,8 @@ import {
   type ReviewerSubject,
 } from '../application/publicContent';
 import { sameOriginPublicRead, sameOriginRequest } from '../../../shared/http/sameOriginRequest';
-import { REVIEWER_PREVIEW_META, trialCardsPath } from '../../../shared/http/publicReadPaths';
+import type { SharedDeck } from '../application/sharedDeck';
+import { REVIEWER_PREVIEW_META, SHARED_DECK_META, trialCardsPath } from '../../../shared/http/publicReadPaths';
 
 export const httpPublicContent: PublicContentReader = {
   async topics(subject, search, after, signal) {
@@ -29,16 +30,28 @@ export const httpPublicContent: PublicContentReader = {
     readSummary('shareCode', code, `/api/v1/public-sets/share/${encodeURIComponent(code)}/summary`),
   summary: (key) => readSummary('setKey', key, `/api/v1/public-sets/${encodeURIComponent(key)}`),
   trialCards: (key) => getJsonOrNull<TrialCards>(trialCardsPath(key), 'no-cache'),
+  async sharedDeck(code) {
+    const deck = takePageData<SharedDeck>(SHARED_DECK_META);
+    if (deck?.code === code) return deck;
+    return getJsonOrNull<SharedDeck>(`/api/v1/shared-decks/${encodeURIComponent(code)}`);
+  },
+  async ownDeckId(code) {
+    const own = await getJsonOrNull<{ deckId: string | null }>(`/api/v1/deck-links/${encodeURIComponent(code)}`);
+    return own?.deckId ?? null;
+  },
 };
 
 async function readSummary(field: 'shareCode' | 'setKey', id: string, path: string): Promise<PublicSet | null> {
-  const preview = document.querySelector<HTMLMetaElement>(`meta[name="${REVIEWER_PREVIEW_META}"]`);
-  if (preview) {
-    preview.remove();
-    const set = JSON.parse(preview.content) as PublicSet;
-    if (set[field] === id) return set;
-  }
+  const set = takePageData<PublicSet>(REVIEWER_PREVIEW_META);
+  if (set?.[field] === id) return set;
   return getJsonOrNull<PublicSet>(path);
+}
+
+/** The server writes the first page's own data into the HTML. It answers one read, because it can be old by the next. */
+function takePageData<T>(name: string): T | undefined {
+  const data = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
+  data?.remove();
+  return data ? (JSON.parse(data.content) as T) : undefined;
 }
 
 async function readCatalog(path: string, signal: AbortSignal) {

@@ -36,6 +36,10 @@ export function PrivacyPage() {
           If you delete cards, your milestones, study days and daily card counts stay. If you remove a saved reviewer,
           your progress stays.
         </p>
+        <p>
+          If you send a deck to your class, anyone with its link sees your username, the deck and, if you leave it on,
+          your exam date. Turn off the link to stop that.
+        </p>
       </PolicyTopicWithDetails>
       <PolicyTopicWithDetails icon={Trash2} title="Delete your account" summary="You have 7 days to change your mind.">
         <p>

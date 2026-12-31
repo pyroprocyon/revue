@@ -27,6 +27,11 @@ function fillPathParameter(pattern: string, name: string, value: string): string
 export function setSharePath(shareCode: string): string {
   return fillPathParameter(SET_SHARE_ROUTE, 'shareCode', shareCode);
 }
+/** A published reviewer's code is its set ID in base 36, which stays shorter than a deck's random code. */
+export function isDeckLinkCode(shareCode: string): boolean {
+  return /^[a-z0-9]{8}$/.test(shareCode);
+}
+
 export const TRIAL_ROUTE = browserRoutes.publicPages.trial;
 
 export function setPath(setKey: string): string {

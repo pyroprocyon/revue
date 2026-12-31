@@ -1,0 +1,66 @@
+@reference "../../../index.css";
+
+.deck-cover.review-face {
+  grid-template-rows: auto minmax(min-content, 1fr) auto;
+  padding: var(--review-face-inset);
+  text-align: center;
+
+  /* The answer's thin circles cross the exam line. */
+  &::before,
+  &::after {
+    content: none;
+  }
+  > .review-side-label {
+    inset-block-start: 0;
+    justify-self: start;
+    @apply text-label;
+  }
+}
+.deck-cover-name {
+  align-self: center;
+  padding-block: 1rem;
+
+  > h1 {
+    font-size: clamp(1.75rem, 8.2vw, 2.25rem);
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: var(--tracking-tight);
+    text-wrap: balance;
+  }
+  > p {
+    margin-block-start: 0.75rem;
+    @apply text-body font-medium;
+    color: color-mix(in srgb, var(--review-face-ink) 85%, transparent);
+  }
+}
+.deck-cover-test {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: start;
+  @apply text-body font-bold;
+}
+
+.test-date-tile {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  flex: none;
+  inline-size: 3.5rem;
+  min-block-size: 3.5rem;
+  overflow: clip;
+  @apply rounded-control;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--review-face-ink) 25%, transparent);
+  color: var(--color-ink);
+  text-align: center;
+
+  > :nth-child(2) {
+    background: var(--color-accent-fill);
+    color: var(--color-on-accent);
+    @apply text-caption font-bold uppercase;
+  }
+  > b {
+    align-self: center;
+    @apply text-title-sm font-bold tabular-nums;
+  }
+}

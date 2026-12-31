@@ -39,10 +39,6 @@
   @apply rating-glass;
 }
 
-.review-rating-compact {
-  display: none;
-}
-
 @container review-ratings (width >= 14rem) {
   .review-rating-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -70,11 +66,7 @@
     }
 
     .review-rating-meaning {
-      display: none;
-    }
-
-    .review-rating-compact {
-      display: block;
+      @apply text-micro;
     }
   }
 

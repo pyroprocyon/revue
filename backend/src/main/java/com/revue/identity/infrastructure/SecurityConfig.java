@@ -68,6 +68,7 @@ public class SecurityConfig {
             paths.matcher(HttpMethod.GET, "/api/v1/public-sets/*/demo-cards"),
             paths.matcher(HttpMethod.GET, "/api/v1/public-sets/*/link-image/*"),
             paths.matcher(HttpMethod.GET, "/api/v1/public-sets/share/*/summary"),
+            paths.matcher(HttpMethod.GET, "/api/v1/shared-decks/*"),
             paths.matcher(HttpMethod.GET, "/api/v1/auth/csrf"),
             paths.matcher(HttpMethod.GET, "/api/v1/auth/session"),
             AccountRoutes.INVITE,

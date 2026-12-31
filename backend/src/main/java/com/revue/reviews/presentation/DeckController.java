@@ -1,5 +1,7 @@
 package com.revue.reviews.presentation;
 
+import com.revue.reviews.application.DeckLinkService;
+import com.revue.reviews.application.DeckLinkStore;
 import com.revue.reviews.application.DeckProblem;
 import com.revue.reviews.application.DeckService;
 import com.revue.reviews.application.DeckStore;
@@ -34,6 +36,7 @@ public class DeckController {
     private static final Logger LOG = LoggerFactory.getLogger(DeckController.class);
     private final DeckService decks;
     private final PracticeService practice;
+    private final DeckLinkService links;
     private final Clock clock;
 
     private final boolean deckDeletionEnabled;
@@ -41,10 +44,12 @@ public class DeckController {
     public DeckController(
         DeckService decks,
         PracticeService practice,
+        DeckLinkService links,
         Clock clock,
         @Value("${revue.deck-deletion.enabled:true}") boolean deckDeletionEnabled) {
         this.decks = decks;
         this.practice = practice;
+        this.links = links;
         this.clock = clock;
         this.deckDeletionEnabled = deckDeletionEnabled;
     }
@@ -143,6 +148,22 @@ public class DeckController {
         @PathVariable UUID requestId,
         @RequestBody DeckService.RecoverySelection selection) {
         return privateResponse(HttpStatus.OK, decks.restoreSelectedDecks(requestId, selection));
+    }
+
+    @GetMapping("/api/v1/decks/{id}/link")
+    ResponseEntity<DeckLinkStore.Link> link(@PathVariable long id) {
+        return privateResponse(HttpStatus.OK, links.link(id));
+    }
+
+    @PutMapping("/api/v1/decks/{id}/link")
+    ResponseEntity<DeckLinkStore.Link> saveLink(@PathVariable long id, @RequestBody DeckLinkService.LinkDraft draft) {
+        return privateResponse(HttpStatus.OK, links.save(id, draft));
+    }
+
+    /** Tells a shared deck's page whether its visitor owns the deck. */
+    @GetMapping("/api/v1/deck-links/{code}")
+    ResponseEntity<OwnDeck> ownDeck(@PathVariable String code) {
+        return privateResponse(HttpStatus.OK, new OwnDeck(links.ownDeck(code).map(String::valueOf).orElse(null)));
     }
 
     @GetMapping("/api/v1/decks/{id}/cards")
@@ -258,6 +279,9 @@ public class DeckController {
         return privateResponse(HttpStatus.NO_CONTENT, null);
     }
 
+    record OwnDeck(@Nullable String deckId) {
+    }
+
     record DeletionResult(DeckStore.@Nullable Deletion deletion, Instant serverTime) {
     }
 
@@ -275,7 +299,8 @@ public class DeckController {
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case DELETION_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             case UNDO_EXPIRED -> HttpStatus.GONE;
-            case DECK_LIMIT, CARD_LIMIT, TEXT_LIMIT, STALE_DECK, STALE_CARD, CREATE_CONFLICT -> HttpStatus.CONFLICT;
+            case DECK_LIMIT, CARD_LIMIT, TEXT_LIMIT, STALE_DECK, STALE_CARD, CREATE_CONFLICT, LINK_TAKEN_DOWN ->
+                HttpStatus.CONFLICT;
         };
         var body = ProblemDetail.forStatus(status);
         body.setProperty("reason", problem.kind().name());

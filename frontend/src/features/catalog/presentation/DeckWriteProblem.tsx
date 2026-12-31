@@ -18,6 +18,7 @@ const PROBLEM_TEXT: Record<Exclude<DeckFailureReason, 'signed-out'>, string> = {
   'expired-form': 'Your sign-in changed in another tab, so this change wasn’t saved. Try again.',
   'undo-expired': 'The Undo window has ended.',
   'deletion-unavailable': 'Deleting is paused right now, so nothing was deleted. Try again later.',
+  'link-taken-down': 'Revue turned this link off after a report, so it can’t be turned on.',
   'not-found': 'This is no longer in your Library. It may have been deleted in another tab.',
   invalid: 'Check the text and try again. A card needs a question and an answer.',
   'deck-limit':

@@ -6,9 +6,11 @@ const SUPPORT_EMAIL = 'revuetayo@gmail.com';
 export function SupportLink({
   children = SUPPORT_EMAIL,
   className = '',
-}: Readonly<{ children?: ReactNode; className?: string }>) {
+  subject,
+}: Readonly<{ children?: ReactNode; className?: string; subject?: string }>) {
+  const query = subject ? `?subject=${encodeURIComponent(subject)}` : '';
   return (
-    <a href={`mailto:${SUPPORT_EMAIL}`} className={`${textLink} wrap-anywhere ${className}`}>
+    <a href={`mailto:${SUPPORT_EMAIL}${query}`} className={`${textLink} wrap-anywhere ${className}`}>
       {children}
     </a>
   );
