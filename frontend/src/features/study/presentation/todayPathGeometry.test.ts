@@ -52,6 +52,23 @@ describe('Today’s path', () => {
     expect(dayDots.every(({ x }) => x > marker.x + 32 && x < flag!.x - 20)).toBe(true);
   });
 
+  it.each([
+    ['phone', { width: 390 }, 0],
+    ['phone', { width: 320, examHeight: 72, examTextHeight: 66, examTextWidth: 256 }, 1],
+    ['desktop', { width: 900, height: 260 }, 0],
+    ['desktop', { width: 900, height: 260, examTextWidth: 500 }, 1],
+  ] as const)('keeps a round glow below the exam’s words on a %s with %o', (layout, size, daysLeft) => {
+    const space = { ...phone, ...size };
+    const roomy = layout === 'desktop';
+    const { glow, marker, markerSize } = pathGeometry(space, { ...content, layout, roomy, daysLeft });
+    const words = { left: space.width - space.gutter - space.examTextWidth, bottom: 12 + space.examTextHeight };
+    const beside = Math.max(0, words.left - marker.x);
+    const above = marker.y - words.bottom;
+    expect(Math.hypot(beside, above + glow.sun.cy)).toBeGreaterThanOrEqual(glow.sun.r - 0.01);
+    expect(Math.hypot(beside, above)).toBeGreaterThanOrEqual(glow.moon - 0.01);
+    expect(glow.sun.r - glow.sun.cy, 'above the sun').toBeGreaterThan(markerSize / 2);
+  });
+
   it('keeps today’s badge clear of the countdown on exam day on a 320 px phone', () => {
     const { marker } = pathGeometry(
       { ...phone, width: 320, height: 140, examHeight: 64, examTextWidth: 256 },
