@@ -508,9 +508,10 @@ test('a button waits until the cards and the words have almost landed, but Back 
     expect(await goOnAndPressTooEarly(page, name)).toEqual({ arrivedAt: next, isWaiting: true, staysOn: next });
   }
   await button('Back').click();
-  await expect(page.locator('.story')).toHaveAttribute('data-screen', 'dayFour');
+  const shownStory = page.locator('.story:not(.story-drawn-ahead)');
+  await expect(shownStory).toHaveAttribute('data-screen', 'dayFour');
   await button('Skip').click();
-  await expect(page.locator('.story')).toHaveAttribute('data-screen', 'ending');
+  await expect(shownStory).toHaveAttribute('data-screen', 'ending');
 });
 
 test('a button does not wait for the longest time allowed when its screen lands sooner', async ({ page }) => {
@@ -590,7 +591,7 @@ test('the Ace keeps its ready-drawn layers when it has turned and the burst star
   await page.goto('/how-it-works');
   for (const button of TO_THE_FIRST_ACE.slice(0, -1))
     await page.getByRole('button', { name: button, exact: true }).click();
-  const card = page.locator('.story-card[data-travels]');
+  const card = page.locator('.story:not(.story-drawn-ahead) .story-card[data-travels]');
   const layers = () =>
     card.evaluate((element) =>
       [element, ...element.querySelectorAll('.ace-card, .ace-card-light')].map(

@@ -13,15 +13,17 @@ const PACES = [
 ] as const;
 const LONGEST = PACES[2].days;
 
-export function RoyalsScreen({ go }: StoryScreenProps) {
+type RoyalsScreenProps = StoryScreenProps & Readonly<{ lightsUpAtOnce: boolean }>;
+
+export function RoyalsScreen({ go, lightsUpAtOnce }: RoyalsScreenProps) {
   return (
     <>
       <div className="story-stage">
         <span className="story-glow" data-glow="deep-indigo" data-shown />
         <div className="story-royals">
           <div className="story-royal-pair">
-            <PeekingRoyal who="queen" name="the Queen" wakesAfterMs={1000} />
-            <PeekingRoyal who="king" name="the King" wakesAfterMs={1300} />
+            <PeekingRoyal who="queen" name="the Queen" wakesAfterMs={lightsUpAtOnce ? 0 : 1000} />
+            <PeekingRoyal who="king" name="the King" wakesAfterMs={lightsUpAtOnce ? 0 : 1300} />
           </div>
           <dl className="story-paces">
             {PACES.map(({ name, wait, days }, index) => (

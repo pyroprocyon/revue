@@ -324,4 +324,177 @@ describe('How it works', () => {
     expect(screen.getByText('The questions you remember for weeks become Aces.')).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Browse reviewers' })).toBeNull();
   });
+
+  describe('while the visitor reads', () => {
+    const drawnAhead = () => document.querySelector<HTMLElement>('.story-drawn-ahead');
+    const showMotionIn = (browser: 'Chromium' | 'Safari') => {
+      vi.stubGlobal('matchMedia', () => ({
+        matches: false,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+      Object.assign(Element.prototype, { animate: () => ({ cancel: () => {} }) });
+      onTestFinished(() => void Reflect.deleteProperty(Element.prototype, 'animate'));
+      vi.stubGlobal('CSS', {
+        supports: (property: string) => browser === 'Safari' && property === 'hanging-punctuation',
+      });
+    };
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+    async function openAndHoldTime(...screens: string[]) {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      onTestFinished(() => void vi.useRealTimers());
+      return openStory(...screens);
+    }
+
+    async function screensDrawnFor(ms: number) {
+      const drawn: string[] = [];
+      for (let waited = 0; waited < ms; waited += 50) {
+        await pass(50);
+        const ahead = drawnAhead();
+        if (!ahead || ahead.dataset.screen === drawn.at(-1)) continue;
+        drawn.push(ahead.dataset.screen!);
+        expect(ahead.hasAttribute('inert')).toBe(true);
+        expect(ahead.getAttribute('aria-hidden')).toBe('true');
+      }
+      return drawn;
+    }
+
+    it('draws the heavy screens first, then every other later screen once, hidden from everyone', async () => {
+      showMotionIn('Chromium');
+      await openAndHoldTime('question', 'answer', 'dayFour');
+      expect(await screensDrawnFor(8000)).toEqual([
+        'firstAce',
+        'collection',
+        'daySeventeen',
+        'faceDown',
+        'royals',
+        'ending',
+      ]);
+      expect(title()).toBe('4 days later. Still know it?');
+      expect(drawnAhead()).toBeNull();
+    });
+
+    it('finishes the heavy screens first on a slow device too', async () => {
+      showMotionIn('Chromium');
+      await openAndHoldTime();
+      vi.stubGlobal('requestAnimationFrame', (draw: () => void) => window.setTimeout(draw, 200));
+      vi.stubGlobal('cancelAnimationFrame', (frame: number) => window.clearTimeout(frame));
+      const drawn = await screensDrawnFor(12_000);
+      expect(drawn.slice(0, 2)).toEqual(['firstAce', 'collection']);
+      expect(drawn.filter((name) => name === 'collection')).toHaveLength(1);
+    });
+
+    it('draws only the burst at first while the Ace lies face down, because the next press plays it', async () => {
+      showMotionIn('Chromium');
+      await openAndHoldTime('faceDown');
+      expect(await screensDrawnFor(1500)).toEqual(['firstAce']);
+      expect((await screensDrawnFor(1000))[0]).toBe('collection');
+    });
+
+    it('leaves the King and the Queen for a longer rest, so a quick press on the hand stays smooth', async () => {
+      showMotionIn('Chromium');
+      await openAndHoldTime('collection');
+      expect(await screensDrawnFor(1500)).toEqual([]);
+      expect(await screensDrawnFor(3000)).toEqual(['royals', 'ending']);
+    });
+
+    it('draws the colors of the King and the Queen at once, not after their usual wait', async () => {
+      showMotionIn('Chromium');
+      await openAndHoldTime('collection');
+      while (!drawnAhead()) await pass(50);
+      await pass(100);
+      expect(drawnAhead()?.dataset.screen).toBe('royals');
+      expect(drawnAhead()?.querySelectorAll('.story-royal-colors')).toHaveLength(2);
+    });
+
+    const setDuration = (token: string, duration: string) => {
+      document.documentElement.style.setProperty(token, duration);
+      onTestFinished(() => void document.documentElement.style.removeProperty(token));
+    };
+
+    it('draws nothing when the burst starts, even after a turn slower than the wait for a rest', async () => {
+      showMotionIn('Chromium');
+      setDuration('--duration-leave', '1000ms');
+      await openAndHoldTime('faceDown');
+      expect(await screensDrawnFor(1300)).toEqual(['firstAce']);
+      expect(drawnAhead()).toBeNull();
+      const drawn: (string | undefined)[] = [];
+      const observer = new MutationObserver((changes) => {
+        for (const { addedNodes } of changes)
+          for (const node of addedNodes)
+            if (node instanceof HTMLElement && node.matches('.story-drawn-ahead')) drawn.push(node.dataset.screen);
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      onTestFinished(() => observer.disconnect());
+      press('Turn it over');
+      await waitFor(() => expect(title()).toBe('It’s an Ace.'));
+      await pass(100);
+      expect(drawn).toEqual([]);
+    });
+
+    it('stops drawing when the browser goes back, which sends no press', async () => {
+      showMotionIn('Chromium');
+      const { router } = await openAndHoldTime();
+      press('Try one');
+      await waitFor(() => expect(title()).toBe('Try this one.'));
+      while (!drawnAhead()) await pass(50);
+      setDuration('--duration-fade', '160ms');
+      await act(() => router.navigate(-1));
+      expect(title()).toBe('Try this one.');
+      expect(drawnAhead()).toBeNull();
+    });
+
+    it('leaves the reviewers to load on the last screen itself', async () => {
+      showMotionIn('Chromium');
+      await openAndHoldTime('collection', 'royals');
+      while (drawnAhead()?.dataset.screen !== 'ending') await pass(50);
+      expect(drawnAhead()?.querySelector('a')).toBeNull();
+    });
+
+    it.each(['pointermove', 'click', 'keydown', 'wheel', 'scroll'])(
+      'stops drawing on %s, and goes on after a rest',
+      async (input) => {
+        showMotionIn('Chromium');
+        await openAndHoldTime();
+        await pass(500);
+        expect(drawnAhead()).not.toBeNull();
+        fireEvent(window, new Event(input));
+        expect(drawnAhead()).toBeNull();
+        await pass(300);
+        expect(drawnAhead()).toBeNull();
+        await pass(200);
+        expect(drawnAhead()).not.toBeNull();
+      },
+    );
+
+    it('waits until the cards on the screen have landed', async () => {
+      showMotionIn('Chromium');
+      await openAndHoldTime();
+      const story = document.querySelector<HTMLElement>('.story')!;
+      const landing = { playState: 'running', effect: { getComputedTiming: () => ({ endTime: 600 }) } };
+      const turningForever = { playState: 'running', effect: { getComputedTiming: () => ({ endTime: Infinity }) } };
+      const getAnimations = vi.fn(() => [landing, turningForever] as unknown as Animation[]);
+      Object.assign(story, { getAnimations });
+      await pass(3000);
+      expect(drawnAhead()).toBeNull();
+      getAnimations.mockReturnValue([turningForever] as unknown as Animation[]);
+      await pass(300);
+      expect(drawnAhead()).not.toBeNull();
+    });
+
+    it('draws nothing ahead with reduced motion', async () => {
+      vi.stubGlobal('CSS', { supports: () => false });
+      await openAndHoldTime();
+      await pass(3000);
+      expect(drawnAhead()).toBeNull();
+    });
+
+    it('draws nothing ahead in Safari', async () => {
+      showMotionIn('Safari');
+      await openAndHoldTime();
+      await pass(3000);
+      expect(drawnAhead()).toBeNull();
+    });
+  });
 });

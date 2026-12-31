@@ -7,15 +7,12 @@ import { useLayoutEffect, useState } from 'react';
 import { HomeLink } from '../../../../shared/ui/HeaderLinks';
 import { PageLayout } from '../../../../shared/ui/PageLayout';
 import { useRepeatedTapGuard } from '../../../../shared/ui/useRepeatedTapGuard';
-import { CollectionScreen } from './CollectionScreen';
-import { EndingScreen, type StoryEnding } from './EndingScreen';
-import { ExampleSchedule } from './ExampleSchedule';
-import { OpeningScreen } from './OpeningScreen';
-import { QuestionScreen } from './QuestionScreen';
-import { RoyalsScreen } from './RoyalsScreen';
+import type { StoryEnding } from './EndingScreen';
+import { ScreenContent } from './ScreenContent';
+import { ScreensDrawnAhead } from './ScreensDrawnAhead';
 import { StoryNavigation } from './StoryNavigation';
-import { hasCaughtJoker, type StoryScreen } from './storyScreens';
-import { useScreenChange, type ShownScreen } from './useScreenChange';
+import { hasCaughtJoker } from './storyScreens';
+import { useScreenChange } from './useScreenChange';
 import { useStoryPath } from './useStoryPath';
 import { useWaitForAnimations } from './useWaitForAnimations';
 
@@ -49,7 +46,6 @@ export function HowItWorksStory({ ending }: Readonly<{ ending: StoryEnding }>) {
         }
       >
         <div ref={storyRef} className="story" data-screen={shown.screen} {...tapGuard}>
-          <ExampleSchedule screen={shown.screen} />
           <ScreenContent
             shown={shown}
             isLeaving={isLeaving}
@@ -59,6 +55,13 @@ export function HowItWorksStory({ ending }: Readonly<{ ending: StoryEnding }>) {
             caughtJoker={hasCaughtJoker(path)}
           />
         </div>
+        <ScreensDrawnAhead
+          storyRef={storyRef}
+          current={shown.screen}
+          isLeaving={isLeaving}
+          hasSeenAll={hand.hasSeenAll}
+          ending={ending}
+        />
       </PageLayout>
       <div ref={veilRef} aria-hidden="true" className="story-veil" />
     </>
@@ -70,31 +73,4 @@ function useSampleHand() {
   const [index, setIndex] = useState(0);
   const [hasSeenAll, setHasSeenAll] = useState(false);
   return { index, setIndex, hasSeenAll, setHasSeenAll };
-}
-
-type ScreenContentProps = Readonly<{
-  shown: ShownScreen;
-  isLeaving: boolean;
-  go: (screen: StoryScreen) => void;
-  hand: ReturnType<typeof useSampleHand>;
-  ending: StoryEnding;
-  caughtJoker: boolean;
-}>;
-
-function ScreenContent({ shown, isLeaving, go, hand, ending, caughtJoker }: ScreenContentProps) {
-  const { screen, from, travelsFrom } = shown;
-  switch (screen) {
-    case 'opening':
-      return <OpeningScreen go={go} />;
-    case 'faceDown':
-    case 'firstAce':
-    case 'collection':
-      return <CollectionScreen go={go} screen={screen} isLeaving={isLeaving} {...hand} travelsFrom={travelsFrom} />;
-    case 'royals':
-      return <RoyalsScreen go={go} />;
-    case 'ending':
-      return <EndingScreen ending={ending} caughtJoker={caughtJoker} />;
-    default:
-      return <QuestionScreen key={screen} screen={screen} from={from} go={go} />;
-  }
 }
