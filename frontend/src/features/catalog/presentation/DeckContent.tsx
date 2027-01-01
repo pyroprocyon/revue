@@ -245,6 +245,13 @@ export function DeckContent({
     },
     [requestFocus],
   );
+  const removedResults = useRef<{ element: HTMLElement; wasFocused: boolean }>(null);
+  const setResults = useCallback((element: HTMLElement | null) => {
+    if (!element && results.current) {
+      removedResults.current = { element: results.current, wasFocused: document.activeElement === results.current };
+    }
+    results.current = element;
+  }, []);
   const openForm = useRef<CardFormState>(form);
   const { listed, editing, cards, selected, firstCard, showDeckTools, hasNoCards, deckIsEmpty } = deckView({
     deck,
@@ -294,6 +301,15 @@ export function DeckContent({
     setSelectedId(sheetCard.id);
     setSheetCard(null);
   }
+
+  // On a tablet or laptop, the empty deck card replaces the list, and focus on the list would be lost with it.
+  useLayoutEffect(() => {
+    const removed = removedResults.current;
+    removedResults.current = null;
+    if (removed && results.current && document.activeElement === document.body) {
+      requestFocus(results.current, removed.wasFocused ? undefined : removed.element);
+    }
+  });
 
   useLayoutEffect(() => {
     const target = pendingFocus.current;
@@ -755,7 +771,7 @@ export function DeckContent({
           ),
           onOpen: openCard,
           tools: tools.listTools,
-          results,
+          results: setResults,
           pagination,
         }}
         moreCards={wide || unavailable ? null : moreCards}

@@ -1755,6 +1755,87 @@ describe('personal decks', () => {
     expect(writes).toEqual([]);
   });
 
+  it.each([
+    [
+      'one card in the pane',
+      [osmosis],
+      async () => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+        const confirmation = within(screen.getByRole('region', { name: 'Delete card?' }));
+        fireEvent.click(confirmation.getByRole('button', { name: 'Delete' }));
+      },
+    ],
+    [
+      'every selected card',
+      [osmosis, { ...osmosis, id: '32', question: 'Second question' }],
+      async () => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Select cards' }));
+        const dialog = within(await screen.findByRole('dialog', { name: 'Select cards' }));
+        fireEvent.click(dialog.getByRole('checkbox', { name: /^Select all/ }));
+        fireEvent.click(dialog.getByRole('button', { name: /^Delete 2/ }));
+        fireEvent.click(dialog.getByRole('button', { name: 'Delete' }));
+      },
+    ],
+  ])('keeps focus on the cards area when deleting %s leaves the deck empty', async (_, cards, deleteCards) => {
+    wideLayout();
+    api({ cards });
+    renderApp(deckPage);
+    const list = await screen.findByRole('region', { name: 'Cards' });
+    await deleteCards();
+
+    expect(await screen.findByRole('heading', { name: 'This deck is empty' })).toBeDefined();
+    await waitFor(() => expect(list.isConnected, 'the empty deck has its own area').toBe(false));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Cards' })));
+  });
+
+  it('keeps focus on the cards area when the last card is deleted while Revue checks the account', async () => {
+    // jsdom has no inert property, and the page defers focus by reading it.
+    Object.defineProperty(HTMLElement.prototype, 'inert', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.hasAttribute('inert');
+      },
+    });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      wideLayout();
+      const { fetcher } = api({ cards: [osmosis] });
+      const respond = fetcher.getMockImplementation()!;
+      let confirmAccount!: () => void;
+      let answerDeletion!: () => void;
+      const account = new Promise<void>((resolve) => {
+        confirmAccount = resolve;
+      });
+      const deletion = new Promise<void>((resolve) => {
+        answerDeletion = resolve;
+      });
+      let away = false;
+      fetcher.mockImplementation(async (path, init) => {
+        if (away && path === '/api/v1/me') await account;
+        if (path.endsWith('/cards/deletions')) await deletion;
+        return respond(path, init);
+      });
+      renderApp(deckPage);
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+      const confirmation = within(screen.getByRole('region', { name: 'Delete card?' }));
+      fireEvent.click(confirmation.getByRole('button', { name: 'Delete' }));
+      away = true;
+      fireEvent(window, new Event('blur'));
+      vi.setSystemTime(Date.now() + 31_000);
+      fireEvent(window, new Event('focus'));
+      await waitFor(() => expect(document.querySelector('[inert]')).not.toBeNull());
+
+      answerDeletion();
+      await screen.findByText('This deck is empty');
+      confirmAccount();
+      await waitFor(() => expect(document.querySelector('[inert]')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Cards' })));
+    } finally {
+      vi.useRealTimers();
+      Reflect.deleteProperty(HTMLElement.prototype, 'inert');
+    }
+  });
+
   it('shows a new toast for each consecutive card deletion', async () => {
     wideLayout();
     api({ cards: [osmosis, { ...osmosis, id: '32', question: 'Second question' }] });
