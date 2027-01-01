@@ -73,7 +73,14 @@ import {
   useDeckHeading,
 } from './DeckToolbar';
 import { DeckWriteProblem } from './DeckWriteProblem';
-import { matchesCardSearch, latestCachedCard, updateCachedCards, updateDeckPages, useDeckWrite } from './useDecks';
+import {
+  matchesCardSearch,
+  latestCachedCard,
+  showFirstCard,
+  updateCachedCards,
+  updateDeckPages,
+  useDeckWrite,
+} from './useDecks';
 import { useTwoPanes } from './useTwoPanes';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import { deckPath, pasteCardsPath, RECENTLY_DELETED_PATH } from '../../../shared/navigation/paths';
@@ -604,7 +611,8 @@ export function DeckContent({
           const { requestId } = form;
           void addWrite.run(
             () => gateway.addCard(deck.id, draft, requestId),
-            () => {
+            async (added) => {
+              await showFirstCard(client, deckKeys.cardPages(username, deck.id), added);
               if (!stillOpen(requestId)) return;
               setCardsAdded((count) => count + 1);
               setForm(newCardForm());

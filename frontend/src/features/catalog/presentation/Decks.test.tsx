@@ -1412,6 +1412,39 @@ describe('personal decks', () => {
     expect(await screen.findByRole('switch', { name: 'Reviews' })).toBeDefined();
   });
 
+  it('keeps the next card’s field and its focus when the deck refreshes after the first card is saved', async () => {
+    wideLayout();
+    const { fetcher, setNewCardsLeftToday } = api();
+    const respond = fetcher.getMockImplementation()!;
+    let answerRefresh!: () => void;
+    const refresh = new Promise<void>((resolve) => {
+      answerRefresh = resolve;
+    });
+    let saved = false;
+    fetcher.mockImplementation(async (path, init) => {
+      if (saved && !init?.method && path.startsWith('/api/v1/decks/7/cards')) await refresh;
+      if (init?.method === 'POST' && path === '/api/v1/decks/7/cards') saved = true;
+      return respond(path, init);
+    });
+    renderApp(deckPage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add card' }));
+    const firstQuestion = await screen.findByLabelText('Question');
+    type('Question', osmosis.question);
+    type('Answer', osmosis.answer);
+    fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
+    await waitFor(() => expect(firstQuestion.isConnected).toBe(false));
+    expect(await screen.findByRole('list', { name: 'Cards' })).toBeDefined();
+    const question = screen.getByLabelText('Question');
+    question.focus();
+    type('Question', 'What is a c');
+
+    setNewCardsLeftToday(9);
+    answerRefresh();
+    expect(await screen.findByText('9 new cards left today')).toBeDefined();
+    expect(question.isConnected, 'a new field would lose the letters typed next').toBe(true);
+    expect(document.activeElement).toBe(question);
+  });
+
   it('writes the first card of a wide deck page inline, without the phone screen', async () => {
     wideLayout();
     api();
