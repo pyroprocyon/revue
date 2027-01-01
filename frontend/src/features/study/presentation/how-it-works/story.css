@@ -724,15 +724,6 @@
   }
 }
 
-/* Browsers skip drawing what is fully transparent. */
-.story-drawn-ahead {
-  position: fixed;
-  inset: 0;
-  opacity: 0.001;
-  pointer-events: none;
-  contain: strict;
-}
-
 .story-burst {
   position: absolute;
   top: 50%;

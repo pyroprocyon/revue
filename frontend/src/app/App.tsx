@@ -17,6 +17,7 @@ import {
 } from '../features/catalog/presentation/LibraryRoute';
 import { httpLibrary } from '../features/catalog/infrastructure/httpLibrary';
 import { DeckUndoFeedback } from '../features/catalog/presentation/DeckUndoFeedback';
+import { SavedCopyExam } from './pages/SavedCopyExam';
 import { DeckProvider, useDeckGateway } from '../features/catalog/presentation/DeckProvider';
 import { DeckPage, preloadDeckContent } from '../features/catalog/presentation/DeckPage';
 import { httpDecks } from '../features/catalog/infrastructure/httpDecks';
@@ -208,7 +209,7 @@ export function App() {
                               <NewDeckPage />
                             </DeferredWorkspacePage>
                           ),
-                          deck: <DeckPage />,
+                          deck: <DeckPage SavedCopyExam={SavedCopyExam} />,
                           pasteCards: (
                             <ExamProvider gateway={httpExams}>
                               <NearestExamDayFacts>

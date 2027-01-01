@@ -198,6 +198,8 @@ export interface DeckGateway {
     deckId: string,
     link: Pick<DeckLink, 'on' | 'showsTest'>,
   ) => Promise<DeckLink>;
+  /** Saving a deck again returns the copy the learner still has. */
+  saveCopy: (this: void, code: string) => Promise<Deck>;
   addCard: (deckId: string, draft: CardDraft, requestId: string) => Promise<DeckCard>;
   /** Saves all the cards or none. Reusing the request ID for the same deck and cards returns the first result. */
   importCards: (deckId: string, cards: CardToImport[], requestId: string) => Promise<CardImport>;

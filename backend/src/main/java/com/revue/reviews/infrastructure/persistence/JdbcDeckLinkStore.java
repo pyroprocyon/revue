@@ -1,6 +1,7 @@
 package com.revue.reviews.infrastructure.persistence;
 
 import com.revue.reviews.application.DeckLinkStore;
+import com.revue.reviews.application.DeckStore;
 import com.revue.reviews.domain.ExamType;
 import com.revue.shared.infrastructure.AfterCommit;
 import java.sql.ResultSet;
@@ -14,11 +15,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Every statement names the owner, so a learner can reach only their own decks' links. */
+/** Reaches another learner's deck only through {@code open_deck_links}, which lists the links that are on. */
 @Repository
 class JdbcDeckLinkStore implements DeckLinkStore {
     private static final Logger LOG = LoggerFactory.getLogger(JdbcDeckLinkStore.class);
     private static final String OWNER = "owner";
+    private static final String CODE = "code";
     private final JdbcClient jdbc;
 
     JdbcDeckLinkStore(JdbcClient jdbc) {
@@ -51,7 +53,7 @@ class JdbcDeckLinkStore implements DeckLinkStore {
 
     private static Link toLink(ResultSet row, int index) throws SQLException {
         return new Link(
-            row.getString("code"),
+            row.getString(CODE),
             row.getBoolean("is_on"),
             row.getBoolean("taken_down"),
             row.getBoolean("shows_test"),
@@ -71,7 +73,7 @@ class JdbcDeckLinkStore implements DeckLinkStore {
             on conflict (deck_id) do update
             set turned_on = excluded.turned_on, shows_test = excluded.shows_test, updated_at = excluded.updated_at
             """)
-            .param("code", newCode)
+            .param(CODE, newCode)
             .param("on", on)
             .param("showsTest", showsTest)
             .param(OWNER, owner)
@@ -97,10 +99,73 @@ class JdbcDeckLinkStore implements DeckLinkStore {
     }
 
     @Override
-    public Optional<Long> ownDeck(UUID owner, String code) {
+    public Visit visit(UUID learner, String code) {
         return jdbc.sql("""
-            select d.id from deck_links l join decks d on d.id = l.deck_id
-            where l.code = :code and d.owner_id = :owner and d.deletion_id is null
-            """).param("code", code).param(OWNER, owner).query(Long.class).optional();
+            select max(d.id) filter (where d.id = l.deck_id) as own_deck,
+                max(d.id) filter (where d.copied_deck_id = l.deck_id) as copy
+            from deck_links l join decks d on d.owner_id = :owner and l.deck_id in (d.id, d.copied_deck_id)
+            where l.code = :code and d.deletion_id is null
+            """)
+            .param(CODE, code)
+            .param(OWNER, learner)
+            .query((row, _) -> new Visit(row.getObject("own_deck", Long.class), row.getObject("copy", Long.class)))
+            .single();
+    }
+
+    @Override
+    public Optional<SharedDeck> sharedDeck(String code) {
+        return jdbc.sql("""
+            select l.deck_id, count(c.id) as cards, coalesce(sum(octet_length(c.question) + octet_length(c.answer)
+                + coalesce(octet_length(c.explanation), 0) + coalesce(octet_length(c.memory_hook), 0)), 0) as text_bytes
+            from open_deck_links l left join cards c on c.deck_id = l.deck_id and c.retired_at is null
+            where l.code = :code
+            group by l.deck_id
+            """)
+            .param(CODE, code)
+            .query(
+                (row, _) -> new SharedDeck(
+                    row.getLong("deck_id"),
+                    new DeckStore.Storage(1, row.getLong("cards"), row.getLong("text_bytes"))))
+            .optional();
+    }
+
+    @Override
+    public Optional<DeckStore.Deck> saveCopy(UUID learner, long sharedDeck) {
+        // While a copied card's text is unchanged, a copy of it points to the first original.
+        var saved = jdbc.sql("""
+            with new_deck as (
+                insert into decks(owner_id, title, copied_deck_id, created_at, updated_at)
+                select :owner, l.title, l.deck_id, clock_timestamp(), clock_timestamp()
+                from open_deck_links l where l.deck_id = :shared
+                returning id, title, archived
+            ), originals as (
+                select c.*, c.origin = 'COPIED' and c.content_version = 1 as unchanged_copy
+                from cards c where c.deck_id = :shared and c.retired_at is null
+            ), new_cards as (
+                insert into cards(deck_id, position, question, answer, explanation, memory_hook, created_at, updated_at,
+                    origin, copied_card_id, copied_version)
+                select new_deck.id, row_number() over (order by c.id) - 1, c.question, c.answer, c.explanation,
+                    c.memory_hook, clock_timestamp(), clock_timestamp(), 'COPIED',
+                    case when c.unchanged_copy then c.copied_card_id else c.id end,
+                    case when c.unchanged_copy then c.copied_version else c.content_version end
+                from new_deck cross join originals c
+                order by c.id
+                returning id
+            )
+            select id, title, archived, (select count(*) from new_cards) as card_count from new_deck
+            """).param(OWNER, learner).param("shared", sharedDeck).query(JdbcDeckStore::toDeck).optional();
+        saved.ifPresent(
+            deck -> AfterCommit.log(
+                () -> LOG.atInfo()
+                    .addKeyValue("event.name", "deck.copy_saved")
+                    .addKeyValue("event.outcome", "success")
+                    .addKeyValue("entity.type", "deck")
+                    .addKeyValue("entity.id", deck.id())
+                    .addKeyValue("actor.id", learner)
+                    .addKeyValue("card.count", deck.cardCount())
+                    .addKeyValue("state.from", "absent")
+                    .addKeyValue("state.to", "present")
+                    .log("Copy of a shared deck saved")));
+        return saved;
     }
 }

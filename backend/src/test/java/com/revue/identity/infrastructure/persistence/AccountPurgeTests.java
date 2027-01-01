@@ -104,7 +104,8 @@ class AccountPurgeTests {
             select relname::text from pg_class where oid in (select id from learner_tables)
             union
             select table_name::text from information_schema.columns
-            where table_schema = 'public' and column_name in ('user_id', 'owner_id')
+            join information_schema.tables using (table_schema, table_name)
+            where table_type = 'BASE TABLE' and table_schema = 'public' and column_name in ('user_id', 'owner_id')
             """, String.class)).containsExactlyInAnyOrderElementsOf(LEARNER_ROWS.keySet());
     }
 

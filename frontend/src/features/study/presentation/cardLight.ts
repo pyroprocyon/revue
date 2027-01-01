@@ -95,6 +95,38 @@ export function enterCard(frame: HTMLElement) {
   return uncover(frame, card, last, last.light, { reducedMotion, showOldCard: !last.goneFromScreen });
 }
 
+const MIDWAY_MS = EDGE_GLOW_DELAY_MS + 100;
+
+/** Shows the light over the first child of `frame`, stopped where every part of it shows. */
+export function drawLightMidway(frame: HTMLElement, old?: HTMLElement) {
+  const card = frame.firstElementChild;
+  if (!(card instanceof HTMLElement)) return;
+  const box = frame.getBoundingClientRect();
+  const light = { x: box.left + box.width / 2, y: box.bottom, color: 'good' };
+  const last = { frame, face: pictureOf(old ?? card), box, light };
+  uncover(frame, card, last, light, { reducedMotion: false, showOldCard: true });
+  for (const animation of frame.getAnimations({ subtree: true })) {
+    animation.pause();
+    animation.currentTime = MIDWAY_MS;
+  }
+}
+
+/** Draws the light over copies of both sides of the card in `frame`. */
+export function drawLightAhead(frame: HTMLElement, ghost: HTMLElement) {
+  const [question, answer] = ['.review-front', '.review-back'].map((side) => frame.querySelector<HTMLElement>(side));
+  if (!question || !answer) return;
+  const box = frame.getBoundingClientRect();
+  ghost.style.cssText = `position: absolute; left: ${box.left}px; top: ${box.top}px; inline-size: ${box.width}px; block-size: ${box.height}px`;
+  ghost.replaceChildren(pictureOf(question));
+  drawLightMidway(ghost, answer);
+}
+
+/** The two cards take about as long as the glow. On their own, they keep a press waiting half as long. */
+export function drawCrossingAhead(frame: HTMLElement, ghost: HTMLElement) {
+  drawLightAhead(frame, ghost);
+  for (const glow of ghost.querySelectorAll('.card-light-front, .card-light-edge, .card-light-floor')) glow.remove();
+}
+
 function runUntilStopped(animations: Animation[], added: Element[]) {
   const stop = () => {
     for (const animation of animations) animation.cancel();

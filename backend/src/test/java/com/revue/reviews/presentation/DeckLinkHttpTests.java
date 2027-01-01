@@ -272,6 +272,210 @@ class DeckLinkHttpTests {
         return JSON.readTree(response.getContentAsString());
     }
 
+    @Test
+    void classmateSavesTheirOwnCopy(CapturedOutput output) throws Exception {
+        var ana = new Learner();
+        String deck = ana.deck("Cell Biology", 6);
+        String code = ana.saveLink(deck, true, true).get("code").asString();
+        var ben = new Learner();
+        assertThat(ben.visit(code)).isEqualTo(JSON.readTree("{\"deckId\":null,\"copyId\":null}"));
+
+        var copy = ben.saveCopy(code);
+
+        String copyId = copy.get("id").asString();
+        assertThat(copyId).isNotEqualTo(deck);
+        assertThat(copy.get("title").asString()).isEqualTo("Cell Biology");
+        assertThat(copy.get("cardCount").asInt()).isEqualTo(6);
+        assertThat(ben.visit(code).get("copyId").asString()).isEqualTo(copyId);
+        assertThat(ana.visit(code)).isEqualTo(JSON.readTree("{\"deckId\":\"" + deck + "\",\"copyId\":null}"));
+        var page = json(ben.send(get("/api/v1/decks/" + copyId + "/cards")));
+        assertThat(page.at("/progress/newCards").asInt()).isEqualTo(6);
+        assertThat(page.get("items").findValuesAsString("question"))
+            .containsExactly("Question 1", "Question 2", "Question 3", "Question 4", "Question 5", "Question 6");
+        assertThat(page.toString()).doesNotContain(PRIVATE_SOURCE);
+        assertThat(jdbc.queryForList("select distinct origin from cards where deck_id = ?", String.class, id(copyId)))
+            .containsExactly("COPIED");
+        assertThat(originals(copyId)).isEqualTo(cardsAtVersion(deck));
+        assertThat(StructuredEvents.named(output, "deck.copy_saved"))
+            .extracting(event -> event.at("/entity/id").asString() + " " + event.at("/card/count").asString())
+            .containsExactly(copyId + " 6");
+
+        ana.addCard(deck, "Added later");
+        ana.saveLink(deck, false, true);
+
+        assertThat(ben.saveCopy(code)).isEqualTo(copy);
+        assertThat(ben.deckCount()).isEqualTo(1);
+    }
+
+    @Test
+    void ownerWhoSavesTheirOwnLinkGetsTheSameDeck() throws Exception {
+        var ana = new Learner();
+        String deck = ana.deck("Cell Biology", 5);
+        String code = ana.saveLink(deck, true, true).get("code").asString();
+
+        assertThat(ana.saveCopy(code).get("id").asString()).isEqualTo(deck);
+        assertThat(ana.deckCount()).isEqualTo(1);
+    }
+
+    @Test
+    void savedCopyKeepsExplanationsAndTipsButNoRatings() throws Exception {
+        var ana = new Learner();
+        String deck = ana.deck("Cell Biology", 0);
+        var added = ana.send(
+            post("/api/v1/decks/" + deck + "/cards"),
+            Map.of(
+                "question",
+                "Q",
+                "answer",
+                "A",
+                "explanation",
+                "Why",
+                "memoryHook",
+                "Tip",
+                "source",
+                PRIVATE_SOURCE));
+        jdbc.update("""
+            insert into schedules(user_id, card_id, scheduler_id, scheduler_state) values (?, ?, 'test', '{}')
+            """, ana.id, json(added).get("id").asLong());
+        String code = ana.saveLink(deck, true, true).get("code").asString();
+        var ben = new Learner();
+
+        String copy = ben.saveCopy(code).get("id").asString();
+
+        var card = json(ben.send(get("/api/v1/decks/" + copy + "/cards"))).at("/items/0");
+        assertThat(card.get("explanation").asString()).isEqualTo("Why");
+        assertThat(card.get("memoryHook").asString()).isEqualTo("Tip");
+        assertThat(card.get("source").isNull()).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from schedules where user_id = ?", Integer.class, ben.id))
+            .isZero();
+    }
+
+    @Test
+    void copyingAnotherCopyPointsToTheFirstOriginalUntilItsTextChanges() throws Exception {
+        var ana = new Learner();
+        String deck = ana.deck("Cell Biology", 2);
+        var ben = new Learner();
+        String copy = ben.saveCopy(ana.saveLink(deck, true, true).get("code").asString()).get("id").asString();
+        long edited = jdbc.queryForObject("select max(id) from cards where deck_id = ?", Long.class, id(copy));
+        ben.send(
+            patch("/api/v1/cards/" + edited).header("X-Content-Version", 1),
+            Map.of("question", "Ben's own question", "answer", "Answer"));
+        var cara = new Learner();
+
+        String second = cara.saveCopy(ben.saveLink(copy, true, true).get("code").asString()).get("id").asString();
+
+        assertThat(originals(second)).containsExactly(cardsAtVersion(deck).getFirst(), edited + " v2");
+    }
+
+    @Test
+    void deckCanBeSavedAgainOnceItsCopyIsDeleted() throws Exception {
+        var ana = new Learner();
+        String code = ana.saveLink(ana.deck("Cell Biology", 5), true, true).get("code").asString();
+        var ben = new Learner();
+        String first = ben.saveCopy(code).get("id").asString();
+        ben.send(delete("/api/v1/decks/" + first));
+
+        assertThat(ben.visit(code).get("copyId").isNull()).isTrue();
+        assertThat(ben.saveCopy(code).get("id").asString()).isNotEqualTo(first);
+    }
+
+    @Test
+    void takenDownDeckCannotBeSavedFromPagesThatStillShowIt() throws Exception {
+        var ana = new Learner();
+        String deck = ana.deck("Cell Biology", 5);
+        String code = ana.saveLink(deck, true, true).get("code").asString();
+        var ben = new Learner();
+        jdbc.update("update deck_links set taken_down_at = now() where deck_id = ?", id(deck));
+        assertThat(visit(code).getStatus()).isEqualTo(200);
+
+        var refused = ben.send(post("/api/v1/deck-links/" + code + "/copy"));
+
+        assertThat(refused.getStatus()).isEqualTo(404);
+        assertThat(json(refused).get("reason").asString()).isEqualTo("NOT_FOUND");
+        assertThat(ben.deckCount()).isZero();
+    }
+
+    @Test
+    void savesNothingWhenTheCopyDoesNotFitTheAccount() throws Exception {
+        var ana = new Learner();
+        String code = ana.saveLink(ana.deck("Cell Biology", 5), true, true).get("code").asString();
+        var ben = new Learner();
+        String full = ben.deck("Almost full", 0);
+        jdbc.update("""
+            insert into cards(deck_id, position, question, answer, created_at, updated_at)
+            select ?, n, 'Q', 'A', now(), now() from generate_series(1, 4996) n
+            """, id(full));
+
+        var refused = ben.send(post("/api/v1/deck-links/" + code + "/copy"));
+
+        assertThat(refused.getStatus()).isEqualTo(409);
+        assertThat(json(refused).get("reason").asString()).isEqualTo("CARD_LIMIT");
+        assertThat(ben.deckCount()).isEqualTo(1);
+    }
+
+    @Test
+    void savingNeedsAnAccount() throws Exception {
+        var ana = new Learner();
+        String code = ana.saveLink(ana.deck("Cell Biology", 5), true, true).get("code").asString();
+        var visitor = mvc.perform(get("/api/v1/auth/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN");
+
+        var refused = mvc
+            .perform(
+                post("/api/v1/deck-links/" + code + "/copy").cookie(visitor).header("X-XSRF-TOKEN", visitor.getValue()))
+            .andReturn()
+            .getResponse();
+
+        assertThat(refused.getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void examRemembersThatTheLinkGaveItsDateUntilTheDateChanges() throws Exception {
+        var ben = new Learner();
+        String deck = ben.deck("Cell Biology", 1);
+        UUID exam = UUID.randomUUID();
+        LocalDate day = LocalDate.now(ZoneId.of("Asia/Manila")).plusDays(14);
+        var draft = Map.of(
+            "name",
+            "Cell Biology",
+            "date",
+            day.toString(),
+            "type",
+            "EXAM",
+            "covers",
+            List.of("deck-" + deck),
+            "dateFromLink",
+            true);
+
+        assertThat(ben.send(put("/api/v1/me/exams/" + exam), draft).getStatus()).isEqualTo(200);
+        ben.send(put("/api/v1/me/exams/" + exam), draft);
+        assertThat(dateIsFromLink(exam)).isTrue();
+
+        ben.saveExam(exam, day.plusDays(1), "EXAM", deck);
+        assertThat(dateIsFromLink(exam)).isFalse();
+    }
+
+    private boolean dateIsFromLink(UUID exam) {
+        return jdbc.queryForObject("select date_from_link from exam_dates where id = ?", Boolean.class, exam);
+    }
+
+    private List<String> originals(String copy) {
+        return jdbc.queryForList(
+            "select copied_card_id || ' v' || copied_version from cards where deck_id = ? order by id",
+            String.class,
+            id(copy));
+    }
+
+    private List<String> cardsAtVersion(String deck) {
+        return jdbc.queryForList(
+            "select id || ' v' || content_version from cards where deck_id = ? order by id",
+            String.class,
+            id(deck));
+    }
+
+    private static long id(String deck) {
+        return Long.parseLong(deck);
+    }
+
     private final class Learner {
         private final Map<String, Cookie> cookies = new ConcurrentHashMap<>();
         private final String username = UUID.randomUUID().toString().replace("-", "");
@@ -300,6 +504,20 @@ class DeckLinkHttpTests {
                 post("/api/v1/decks/" + deck + "/cards"),
                 Map.of("question", question, "answer", "Answer", "source", PRIVATE_SOURCE));
             assertThat(added.getStatus()).isEqualTo(201);
+        }
+
+        JsonNode visit(String code) throws Exception {
+            return json(send(get("/api/v1/deck-links/" + code)));
+        }
+
+        JsonNode saveCopy(String code) throws Exception {
+            var saved = send(post("/api/v1/deck-links/" + code + "/copy"));
+            assertThat(saved.getStatus()).as(saved.getContentAsString()).isEqualTo(201);
+            return json(saved);
+        }
+
+        int deckCount() throws Exception {
+            return json(send(get("/api/v1/decks"))).get("items").size();
         }
 
         JsonNode link(String deck) throws Exception {

@@ -1,0 +1,8 @@
+/* Browsers skip drawing what is fully transparent. */
+.drawn-ahead {
+  position: fixed;
+  inset: 0;
+  opacity: 0.001;
+  pointer-events: none;
+  contain: strict;
+}

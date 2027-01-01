@@ -142,10 +142,11 @@ public interface ExamStore {
      * Creates or replaces the learner's exam with this ID. A covered deck in Recently deleted stays covered, so
      * restoring it brings it back, and so does a covered reviewer removed from the Library when it is saved again.
      * A new date removes the pause answer and what Today put off, because they belonged to the old one.
+     * {@code dateFromLink} marks a new exam whose date came from a classmate's deck link, until its date changes.
      *
      * @throws ExamProblem with {@code DECK_UNAVAILABLE} when a covered deck or reviewer isn't in the learner's Library
      */
-    void save(UUID learner, Exam exam, Optional<SavedExam> previous);
+    void save(UUID learner, Exam exam, Optional<SavedExam> previous, boolean dateFromLink);
 
     /** Replaces the result, and copies the privacy notice version the learner has accepted. */
     void saveResult(UUID learner, SavedExam previous, ExamResult result);

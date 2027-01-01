@@ -31,7 +31,7 @@ function openLink({
   const fetcher = vi.fn(async (url: string) => {
     if (url === '/api/v1/auth/session') return jsonResponse(200, { signedIn });
     if (url === DECK_PATH) return answer ? jsonResponse(200, answer) : jsonResponse(404);
-    if (url === `/api/v1/deck-links/${CODE}`) return jsonResponse(200, { deckId: ownDeckId });
+    if (url === `/api/v1/deck-links/${CODE}`) return jsonResponse(200, { deckId: ownDeckId, copyId: null });
     if (url === '/api/v1/step-counts') return new Response(null, { status: 204 });
     return jsonResponse(404);
   });
@@ -143,7 +143,6 @@ describe('A shared deck', () => {
       'GoodGood',
       'Easy',
     ]);
-    expect(screen.getByRole('link', { name: 'Browse reviewers' })).toBeDefined();
   });
 
   it('sends the same link to a classmate from the end of the trial', async () => {
@@ -183,10 +182,17 @@ describe('A shared deck', () => {
   it('says when a deck is too short to try', async () => {
     openLink({ answer: { ...deck, cardCount: 3, cards: [] } });
 
-    expect(await screen.findByText('This deck is too short to try here.')).toBeDefined();
+    expect(await screen.findByText('This deck is too short to try here. Save a copy to study it.')).toBeDefined();
     expect(screen.queryByRole('button', { name: /^Try/ })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Browse reviewers' })).toBeDefined();
+    expect(screen.getAllByRole('link', { name: 'Save a copy' })).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Report it' })).toBeDefined();
+  });
+
+  it('offers nothing to save when the deck has no cards', async () => {
+    openLink({ answer: { ...deck, cardCount: 0, cards: [] } });
+
+    expect(await screen.findByRole('link', { name: 'Browse reviewers' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Save a copy' })).toBeNull();
   });
 
   it('shows the owner a short deck as their own', async () => {

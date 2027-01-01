@@ -25,5 +25,20 @@ public interface DeckLinkStore {
     /** Keeps the code of a link that was on before. {@code newCode} is used only the first time. */
     void save(UUID owner, long deckId, String newCode, Link before, boolean on, boolean showsTest);
 
-    Optional<Long> ownDeck(UUID owner, String code);
+    /** The learner's own deck behind a link, or the copy they saved of someone else's. */
+    record Visit(@Nullable Long ownDeck, @Nullable Long copy) {
+    }
+
+    /** A learner's own link and their saved copy are found even while the link is off. */
+    Visit visit(UUID learner, String code);
+
+    /** What a copy of someone's shared deck adds to an account. */
+    record SharedDeck(long id, DeckStore.Storage storage) {
+    }
+
+    /** Empty while the link is off, whatever its visitors still see from memory. */
+    Optional<SharedDeck> sharedDeck(String code);
+
+    /** Copies the deck as it is now, without its sources, ratings or schedules. Empty when the link was turned off. */
+    Optional<DeckStore.Deck> saveCopy(UUID learner, long sharedDeck);
 }

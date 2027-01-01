@@ -1,6 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { addDeck, daysAfter, expect, registerLearner, test, type Learner } from './fixtures';
+import {
+  addDeck,
+  daysAfter,
+  expect,
+  PASSWORD,
+  PILOT_INVITE_CODE,
+  registerLearner,
+  skipRecoveryEmail,
+  test,
+  type Learner,
+} from './fixtures';
 
 /** Headless Chromium on Linux has no share sheet, so this one records what the page sends to it. */
 async function recordShares(page: Page) {
@@ -77,6 +87,103 @@ test('a student sends a deck to the class, classmates try it, and turning the li
   await classmate.close();
 });
 
+test('a classmate without an account saves the deck, and its exam counts down on Today @student-journey', async ({
+  page,
+  browser,
+  pilot,
+}) => {
+  const learner = await registerLearner(page, pilot.origin);
+  const deckId = await addDeck(page, learner, 'Cell Biology', 25);
+  await planExam(page, learner, deckId);
+  const saved = await page.request.put(`/api/v1/decks/${deckId}/link`, {
+    headers: learner.headers,
+    data: { on: true, showsTest: true },
+  });
+  const { code } = (await saved.json()) as { code: string };
+
+  const classmate = await browser.newContext({ baseURL: pilot.origin });
+  const visitor = await classmate.newPage();
+  await visitor.goto(`/s/${code}`);
+  await visitor.getByRole('link', { name: 'Save a copy' }).click();
+  await visitor.waitForURL(/returnTo=%2Fs%2F/);
+  await visitor.getByLabel('Invite code').fill(PILOT_INVITE_CODE);
+  await visitor.getByRole('button', { name: 'Continue' }).click();
+  await visitor.getByLabel('Username', { exact: true }).fill(`learner_${randomUUID().slice(0, 16)}`);
+  await visitor.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await visitor.getByRole('button', { name: 'Create account' }).click();
+  await skipRecoveryEmail(visitor);
+
+  const sheet = visitor.getByRole('dialog', { name: '25 cards saved' });
+  await expect(sheet.getByText('Is this your exam too?')).toBeVisible();
+  await expect(visitor).toHaveURL(/\/library\/decks\/\d+$/);
+  await sheet.getByRole('button', { name: 'Add exam' }).click();
+  await expect(sheet).toBeHidden();
+  await visitor.reload();
+  await expect(visitor.getByRole('heading', { level: 1, name: 'Cell Biology' })).toBeVisible();
+  await expect(sheet).toBeHidden();
+
+  await visitor.goto(`/s/${code}`);
+  await visitor.getByRole('link', { name: 'Open in Library' }).click();
+  await expect(visitor).toHaveURL(/\/library\/decks\/\d+$/);
+  await visitor.goto('/today');
+  await expect(visitor.getByText('14 days', { exact: false }).first()).toBeVisible();
+  await classmate.close();
+});
+
+test('a classmate who signs in from Save a copy comes back to their saved deck @student-journey', async ({
+  page,
+  browser,
+  pilot,
+}) => {
+  const learner = await registerLearner(page, pilot.origin);
+  const deckId = await addDeck(page, learner, 'Cell Biology', 6);
+  const saved = await page.request.put(`/api/v1/decks/${deckId}/link`, {
+    headers: learner.headers,
+    data: { on: true, showsTest: true },
+  });
+  const { code } = (await saved.json()) as { code: string };
+
+  const classmate = await browser.newContext({ baseURL: pilot.origin });
+  const visitor = await classmate.newPage();
+  const { headers } = await registerLearner(visitor, pilot.origin);
+  await classmate.clearCookies();
+  await visitor.goto(`/s/${code}`);
+  await visitor.getByRole('link', { name: 'Save a copy' }).click();
+  await visitor.getByRole('link', { name: 'Sign in', exact: true }).click();
+  await visitor.getByLabel('Username or email', { exact: true }).fill(headers['X-Revue-Learner']);
+  await visitor.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await visitor.getByRole('button', { name: 'Sign in' }).click();
+
+  await expect(visitor).toHaveURL(/\/library\/decks\/\d+$/);
+  await expect(visitor.getByText('6 cards saved.')).toBeVisible();
+  await classmate.close();
+});
+
+test('what comes later in a trial is drawn once each, unseen, while the student reads', async ({ page, pilot }) => {
+  const learner = await registerLearner(page, pilot.origin);
+  const deckId = await addDeck(page, learner, 'Cell Biology', 25);
+  const saved = await page.request.put(`/api/v1/decks/${deckId}/link`, {
+    headers: learner.headers,
+    data: { on: true, showsTest: true },
+  });
+  const { code } = (await saved.json()) as { code: string };
+  await page.addInitScript(() => {
+    const drawn: string[] = [];
+    Object.defineProperty(window, 'drawnAhead', { value: drawn });
+    new MutationObserver((changes) => {
+      for (const node of changes.flatMap(({ addedNodes }) => [...addedNodes]))
+        if (node instanceof HTMLElement && node.matches('.drawn-ahead')) drawn.push(node.dataset.drawing!);
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto(`/s/${code}`);
+  await page.getByRole('button', { name: 'Try 5 cards' }).click();
+
+  const drawn = () => page.evaluate(() => (window as unknown as { drawnAhead: string[] }).drawnAhead);
+  await expect.poll(drawn).toContain('result light');
+  await expect(page.locator('.drawn-ahead')).toHaveCount(0);
+  expect(await drawn()).toEqual(['crossing', 'light', 'result', 'result light']);
+});
+
 test('on a small phone Share, Try 5 cards, Show answer and the ratings stay on the first screen', async ({
   page,
   pilot,
@@ -106,6 +213,7 @@ test('on a small phone Share, Try 5 cards, Show answer and the ratings stay on t
   const { code } = (await saved.json()) as { code: string };
   await page.goto(`/s/${code}`);
   await expect(page.getByRole('button', { name: 'Try 5 cards' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('link', { name: 'Open deck' })).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'Try 5 cards' }).click();
   await expect(page.getByRole('button', { name: 'Show answer' })).toBeInViewport({ ratio: 1 });
   await page.getByRole('button', { name: 'Show answer' }).click();

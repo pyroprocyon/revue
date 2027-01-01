@@ -64,12 +64,16 @@ public class ExamService {
         this.visitors = visitors;
     }
 
-    /** An exam as the learner entered it, before it is checked. */
+    /**
+     * An exam as the learner entered it, before it is checked. {@code dateFromLink} is true when the date came from a
+     * classmate's deck link, and is kept only for a new exam.
+     */
     public record ExamDraft(
         @Nullable String name,
         @Nullable LocalDate date,
         @Nullable ExamType type,
-        @Nullable List<@Nullable String> covers) {
+        @Nullable List<@Nullable String> covers,
+        @Nullable Boolean dateFromLink) {
     }
 
     /** A feeling, a score with its total and kind, or both. What is absent keeps its saved value. */
@@ -178,7 +182,7 @@ public class ExamService {
         if (previous.isEmpty() && saved.size() >= MAX_EXAMS_PER_LEARNER) {
             throw new ExamProblem(ExamProblem.Kind.EXAM_LIMIT);
         }
-        store.save(learner, exam, previous);
+        store.save(learner, exam, previous, Boolean.TRUE.equals(draft.dateFromLink()));
         visitors.showChanges(learner);
         boolean needsForecast = previous.isEmpty() || exam.changesForecastOf(previous.get().exam());
         if (needsForecast) {

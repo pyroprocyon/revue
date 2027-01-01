@@ -33,7 +33,8 @@ import { CardSelectButton, cardListTools, cardListQuestion } from './CardListToo
 import { twoPanes } from './cardBrowserLayout';
 import { useDeckGateway } from './DeckProvider';
 import { ImportExamNote } from './ImportExamNote';
-import { DeckWriteProblem, reservedCapacityMessage } from './DeckWriteProblem';
+import { reservedCapacityMessage } from '../../../shared/ui/reservedCapacityMessage';
+import { DeckWriteProblem } from './DeckWriteProblem';
 import { PasteActions } from './PasteActions';
 import { ROW_SELECTION_HINT, moveRowSelection } from './rowSelection';
 import { TextField } from '../../../shared/ui/TextField';

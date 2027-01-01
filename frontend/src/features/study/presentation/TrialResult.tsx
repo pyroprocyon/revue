@@ -2,7 +2,7 @@ import './card-light.css';
 import { Flag } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
-import { enterCard } from './cardLight';
+import { drawLightMidway, enterCard } from './cardLight';
 import { StudyCompletionPanel } from './StudyCompletionPanel';
 
 export function TrialResultHeading({ cardCount, children }: Readonly<{ cardCount: number; children: ReactNode }>) {
@@ -34,7 +34,13 @@ type TrialResultPanelProps = Readonly<{ summary: ReactNode; actions: ReactNode; 
 export function TrialResultPanel(content: TrialResultPanelProps) {
   const frame = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const stop = frame.current && enterCard(frame.current);
+    if (!frame.current) return;
+    const ahead = frame.current.closest<HTMLElement>('.drawn-ahead');
+    if (ahead) {
+      if (ahead.dataset.drawing === 'result light') drawLightMidway(frame.current);
+      return;
+    }
+    const stop = enterCard(frame.current);
     return () => stop?.();
   }, []);
   return (

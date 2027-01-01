@@ -6,14 +6,22 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import type { SharedDeck, SharedTest } from '../../catalog/application/sharedDeck';
 import { blueAccentButton } from '../../../shared/ui/buttonStyles';
 import { cardNoun, countText, NON_BREAKING_SPACE } from '../../../shared/ui/cardCount';
+import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
+import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { rememberCover } from './cardLight';
-import { dateFormat } from './dateFormat';
+import { TestDateTile } from './TestDateTile';
 
-type DeckCoverProps = Readonly<{ deck: SharedDeck; owned: boolean; note: string; action: ReactNode }>;
+type DeckCoverProps = Readonly<{
+  deck: SharedDeck;
+  owned: boolean;
+  note: string;
+  problem?: string | null;
+  action: ReactNode;
+}>;
 
 /** A shared deck before its first card: a study card with the deck's name on it, in the place the first card takes. */
-export function DeckCover({ deck, owned, note, action }: DeckCoverProps) {
+export function DeckCover({ deck, owned, note, problem, action }: DeckCoverProps) {
   const dock = useRef<HTMLDivElement>(null);
   useActionFrame(dock);
   const { nextTest } = deck;
@@ -45,9 +53,13 @@ export function DeckCover({ deck, owned, note, action }: DeckCoverProps) {
             </div>
           </div>
           <div className="review-card-controls mt-3 short-phone:mt-2 sm:mt-4">
-            <p className="grid min-h-target place-items-center text-center text-label font-medium text-muted-on-page">
-              {note}
-            </p>
+            <div className="grid min-h-target place-items-center">
+              {problem ? (
+                <ProblemMessage>{problem}</ProblemMessage>
+              ) : (
+                <p className="text-center text-label font-medium text-balance text-muted-on-page">{note}</p>
+              )}
+            </div>
           </div>
         </div>
         <div ref={dock} className="review-dock mt-2">
@@ -60,17 +72,17 @@ export function DeckCover({ deck, owned, note, action }: DeckCoverProps) {
 
 export const coverButton = `${blueAccentButton} w-full [--focus-ring-color:var(--color-saved-set)]`;
 
-type TryButtonProps = Readonly<{ cardCount: number; takesFocus: boolean; onTry: () => void }>;
+type TryButtonProps = Readonly<{ cardCount: number; takesFocus: boolean; unavailable: boolean; onTry: () => void }>;
 
-export function TryButton({ cardCount, takesFocus, onTry }: TryButtonProps) {
+export function TryButton({ cardCount, takesFocus, unavailable, onTry }: TryButtonProps) {
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (takesFocus) button.current?.focus({ preventScroll: true });
   }, [takesFocus]);
   return (
-    <button
+    <FocusKeepingButton
       ref={button}
-      type="button"
+      unavailable={unavailable}
       className={`${coverButton} pointer-coarse:active:transform-none!`}
       onClick={(event) => {
         rememberCover(event.currentTarget.closest('.active-review-card')?.querySelector('.review-card-frame') ?? null);
@@ -79,21 +91,7 @@ export function TryButton({ cardCount, takesFocus, onTry }: TryButtonProps) {
     >
       Try {cardCount} cards
       <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
-    </button>
-  );
-}
-
-const monthText = dateFormat({ month: 'short' });
-const dayOfMonthText = dateFormat({ day: 'numeric' });
-const fullDateText = dateFormat({ weekday: 'long', month: 'long', day: 'numeric' });
-
-function TestDateTile({ date }: Readonly<{ date: string }>) {
-  return (
-    <time dateTime={date} className="test-date-tile">
-      <span className="sr-only">{fullDateText(date)}</span>
-      <span aria-hidden="true">{monthText(date)}</span>
-      <b aria-hidden="true">{dayOfMonthText(date)}</b>
-    </time>
+    </FocusKeepingButton>
   );
 }
 

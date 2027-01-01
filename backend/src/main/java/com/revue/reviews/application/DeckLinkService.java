@@ -4,7 +4,6 @@ import com.revue.reviews.domain.DailyReviewScheduler;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -59,9 +58,8 @@ public class DeckLinkService {
         return read(learner, deckId);
     }
 
-    /** The learner's own deck behind a link, and empty for someone else's. */
-    public Optional<Long> ownDeck(String code) {
-        return store.ownDeck(learners.current(), code);
+    public DeckLinkStore.Visit visit(String code) {
+        return store.visit(learners.current(), code);
     }
 
     private DeckLinkStore.Link read(UUID learner, long deckId) {

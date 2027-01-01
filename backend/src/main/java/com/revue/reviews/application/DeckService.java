@@ -44,18 +44,21 @@ public class DeckService {
     private final Clock clock;
     private final MemoryModel memory;
     private final SharedDeckVisitors visitors;
+    private final DeckLinkStore links;
 
     public DeckService(
         LearnerAccess learners,
         DeckStore store,
         Clock clock,
         MemoryModel memory,
-        SharedDeckVisitors visitors) {
+        SharedDeckVisitors visitors,
+        DeckLinkStore links) {
         this.learners = learners;
         this.store = store;
         this.clock = clock;
         this.memory = memory;
         this.visitors = visitors;
+        this.links = links;
     }
 
     /** A deck title as the learner typed it, before it is checked. */
@@ -117,6 +120,19 @@ public class DeckService {
         }
         requireRoomFor(learner, "deck.create", new DeckStore.Storage(1, 0, 0));
         return store.createDeck(learner, title, requestId);
+    }
+
+    /** Saves a classmate's shared deck as the learner's own. Returns the deck they already have, theirs or a copy. */
+    public DeckStore.Deck saveCopy(String code) {
+        UUID learner = learners.lockCurrent();
+        var visit = links.visit(learner, code);
+        Long saved = visit.ownDeck() != null ? visit.ownDeck() : visit.copy();
+        if (saved != null) {
+            return store.deck(learner, saved).orElseThrow(DeckService::notFound);
+        }
+        var shared = links.sharedDeck(code).orElseThrow(DeckService::notFound);
+        requireRoomFor(learner, "deck.copy", shared.storage());
+        return links.saveCopy(learner, shared.id()).orElseThrow(DeckService::notFound);
     }
 
     @Transactional(propagation = Propagation.SUPPORTS)

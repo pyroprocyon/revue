@@ -11,12 +11,14 @@ import {
   useState,
   type ComponentProps,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { blueAccentButton } from '../../../shared/ui/buttonStyles';
 import { FocusRequestContext, InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
-import { enterCard, noteCardLeft, rememberPressedCard } from './cardLight';
+import { drawCrossingAhead, drawLightAhead, enterCard, noteCardLeft, rememberPressedCard } from './cardLight';
 import { cardTurnTiming, currentTurn, shadeFacesAsTheyTurn, swapFacesWhenEdgeOn } from './cardTurn';
+import { DrawnAhead, type Drawing } from './DrawnAhead';
 import { RatingButtons } from './RatingButtons';
 import { CardDetails } from './ReviewDetail';
 
@@ -43,6 +45,8 @@ type FlashCardProps = {
   positionLabel?: string;
   /** The controls shown after reveal, measured before reveal so the card can be sized to leave room for them. */
   measuredControls?: ReactNode;
+  /** What comes after this card, to draw while the student reads. */
+  drawnNext?: readonly Drawing[];
 };
 
 const sideSwitch = 'pressable rounded-full text-label font-semibold pointer-coarse:active:transform-none!';
@@ -247,6 +251,7 @@ export function FlashCard({
   position,
   positionLabel = `Card ${position.index + 1} of ${position.total}`,
   measuredControls = <RatingButtons onRate={() => undefined} />,
+  drawnNext = [],
 }: Readonly<FlashCardProps>) {
   const [answerShown, setAnswerShown] = useState(false);
   const [showingBack, setShowingBack] = useState(false);
@@ -548,8 +553,28 @@ export function FlashCard({
             )
           : revealActions}
       </div>
+      <DrawnAhead
+        drawings={[
+          { name: 'crossing', content: <CardAhead frame={frameRef} draw={drawCrossingAhead} /> },
+          { name: 'light', content: <CardAhead frame={frameRef} draw={drawLightAhead} /> },
+          ...drawnNext,
+        ]}
+      />
     </div>
   );
+}
+
+type CardAheadProps = Readonly<{
+  frame: RefObject<HTMLElement | null>;
+  draw: (frame: HTMLElement, ghost: HTMLElement) => void;
+}>;
+
+function CardAhead({ frame, draw }: CardAheadProps) {
+  const ghost = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (frame.current && ghost.current) draw(frame.current, ghost.current);
+  }, [frame, draw]);
+  return <div ref={ghost} className="review-card-frame" />;
 }
 
 type SideSwitchProps = Omit<ComponentProps<'button'>, 'type' | 'aria-label' | 'children'> & {

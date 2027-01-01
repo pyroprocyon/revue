@@ -2,21 +2,17 @@ import './study-page.css';
 import './shared-deck.css';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Link2, Link2Off, Share2 } from 'lucide-react';
-import { useEffect, useId, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import type { Deck } from '../../catalog/application/decks';
 import type { PublicContentReader } from '../../catalog/application/publicContent';
 import { publicCatalogRetry, publicContentKeys } from '../../catalog/application/publicContentQueries';
 import type { SharedDeck } from '../../catalog/application/sharedDeck';
 import { countTrialFinish, countTrialStart, NO_REVIEWER, noteSharedDeckShown } from '../../../shared/funnel/stepCounts';
-import { deckPath, setSharePath, SETS_PATH } from '../../../shared/navigation/paths';
-import { usePublicSession } from '../../../shared/navigation/publicSession';
+import { setSharePath, SETS_PATH } from '../../../shared/navigation/paths';
 import { routeState, TRYING_DECK } from '../../../shared/navigation/routeState';
-import {
-  indigoGlassButton,
-  indigoGlassOutlineButton,
-  secondaryButton,
-  textLinkTarget,
-} from '../../../shared/ui/buttonStyles';
+import { indigoGlassOutlineButton, secondaryButton, textLinkTarget } from '../../../shared/ui/buttonStyles';
+import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { HomeLink, ReviewerCatalogLink } from '../../../shared/ui/HeaderLinks';
 import { LoadFailed } from '../../../shared/ui/LoadFailed';
 import { LoadingScreen } from '../../../shared/ui/MessageScreen';
@@ -27,26 +23,41 @@ import { SupportLink } from '../../../shared/ui/SupportLink';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 import { usePageTitle } from '../../../shared/ui/usePageTitle';
 import { useShareLink } from '../../../shared/ui/useShareLink';
-import { rateTrial, startTrial, trialSummary } from '../domain/trialSession';
+import { rateTrial, sampleRatings, startTrial, trialSummary } from '../domain/trialSession';
+import { DeckCopyButton } from './DeckCopyButton';
 import { coverButton, DeckCover, TryButton } from './DeckCover';
+import type { ExamPictureProps } from './LinkedExamOffer';
+import { KeepDeckOffer } from './KeepDeckOffer';
 import { TrialResultHeading, TrialResultPanel } from './TrialResult';
 import { TrialScreen } from './TrialScreen';
 import { RATINGS, RecallMeter, type Rating } from './ratings';
+import { useDeckCopy, type DeckCopy } from './useDeckCopy';
 
-type SharedDeckReader = Pick<PublicContentReader, 'sharedDeck' | 'ownDeckId'>;
+type SharedDeckPageProps = Readonly<{
+  reader: Pick<PublicContentReader, 'sharedDeck' | 'sharedDeckVisit'>;
+  saveCopy: (code: string) => Promise<Deck>;
+  readSignupPaused: (signal: AbortSignal) => Promise<boolean>;
+  /** Draws the sheet that opens over a saved copy, while the student reads. */
+  ExamOfferAhead: ComponentType<ExamPictureProps>;
+}>;
 
 /** A classmate's deck at /s/:shareCode. It opens on the deck's cover, then five cards to try, and nothing is saved. */
-export function SharedDeckPage({ reader }: Readonly<{ reader: SharedDeckReader }>) {
+export function SharedDeckPage(services: SharedDeckPageProps) {
   const { shareCode = '' } = useParams();
   return (
     <div key={shareCode} className="shared-deck">
-      <SharedDeckEntry code={shareCode} reader={reader} />
+      <SharedDeckEntry code={shareCode} {...services} />
     </div>
   );
 }
 
-function SharedDeckEntry({ code, reader }: Readonly<{ code: string; reader: SharedDeckReader }>) {
-  const session = usePublicSession();
+function SharedDeckEntry({
+  code,
+  reader,
+  saveCopy,
+  readSignupPaused,
+  ExamOfferAhead,
+}: SharedDeckPageProps & Readonly<{ code: string }>) {
   const location = useLocation();
   const { pathname } = location;
   // A page of its own in the history, so Back leaves the trial for the cover, not for the chat the link came from.
@@ -61,11 +72,12 @@ function SharedDeckEntry({ code, reader }: Readonly<{ code: string; reader: Shar
     staleTime: Infinity,
     ...publicCatalogRetry,
   });
-  const ownDeck = useQuery({
-    queryKey: [...publicContentKeys.sharedDeck(code), 'own'],
-    queryFn: () => reader.ownDeckId(code),
-    enabled: session === 'signed-in',
-    retry: false,
+  const copy = useDeckCopy({
+    code,
+    deck: deck.data,
+    readVisit: reader.sharedDeckVisit,
+    saveCopy,
+    leavesTrial: tryingDeck === true,
   });
   usePageTitle(deck.data?.title);
   const shown = Boolean(deck.data);
@@ -76,37 +88,81 @@ function SharedDeckEntry({ code, reader }: Readonly<{ code: string; reader: Shar
   if (deck.isPending) return <LoadingScreen trial text="Loading the deck…" />;
   if (deck.isError) return <LoadFailed onRetry={() => void deck.refetch()} retrying={deck.isFetching} />;
   if (deck.data === null) return <LinkIsOff />;
-  const ownDeckId = session === 'signed-in' ? (ownDeck.data ?? null) : null;
-  if (deck.data.cards.length === 0) return <ShortDeck deck={deck.data} ownDeckId={ownDeckId} />;
-  if (tryingDeck) return <DeckTrial deck={deck.data} ownDeckId={ownDeckId} />;
+  const { nextTest } = deck.data;
+  const canSave = copy.ownership.kind === 'guest' || copy.ownership.kind === 'unsaved';
+  const examOfferAhead = canSave && nextTest && (
+    <ExamOfferAhead deck={deck.data} cardCount={deck.data.cardCount} test={nextTest} />
+  );
+  if (deck.data.cards.length === 0) return <ShortDeck deck={deck.data} copy={copy} />;
+  if (tryingDeck)
+    return (
+      <DeckTrial deck={deck.data} copy={copy} readSignupPaused={readSignupPaused} examOfferAhead={examOfferAhead} />
+    );
+  const owned = copy.ownership.kind === 'own';
   return (
-    <CoverScreen
-      deck={deck.data}
-      owned={ownDeckId !== null}
-      headerAction={<HeaderAction ownDeckId={ownDeckId} />}
-      note={ownDeckId === null ? 'No account needed' : 'Your classmates see this first'}
-      action={
-        <TryButton
-          cardCount={deck.data.cards.length}
-          takesFocus={tried}
-          onTry={() => {
-            setTried(true);
-            void navigate(pathname, { state: TRYING_DECK });
-          }}
-        />
-      }
-    />
+    <>
+      <CoverScreen
+        deck={deck.data}
+        owned={owned}
+        headerAction={
+          <DeckCopyButton
+            deck={deck.data}
+            copy={copy}
+            className={`${indigoGlassOutlineButton} ml-auto shrink-0 whitespace-nowrap max-[21rem]:px-3!`}
+          />
+        }
+        note={owned ? 'Your classmates see this first' : 'No account needed'}
+        problem={copy.problem}
+        action={
+          <TryButton
+            cardCount={deck.data.cards.length}
+            takesFocus={tried}
+            unavailable={copy.saving}
+            onTry={() => {
+              setTried(true);
+              void navigate(pathname, { state: TRYING_DECK });
+            }}
+          />
+        }
+      />
+      {examOfferAhead}
+    </>
   );
 }
 
-type SharedDeckProps = Readonly<{ deck: SharedDeck; ownDeckId: string | null }>;
+type DeckVisitProps = Readonly<{ deck: SharedDeck; copy: DeckCopy }>;
 
-function DeckTrial({ deck, ownDeckId }: SharedDeckProps) {
+function DeckTrial({
+  deck,
+  copy,
+  readSignupPaused,
+  examOfferAhead,
+}: DeckVisitProps & Pick<SharedDeckPageProps, 'readSignupPaused'> & Readonly<{ examOfferAhead: ReactNode }>) {
   const { cards } = deck;
+  // Asked with the first card, so the offer after the last one doesn't change on screen.
+  const signupPaused = useQuery({
+    queryKey: ['signup-paused'],
+    queryFn: ({ signal }) => readSignupPaused(signal),
+    enabled: copy.ownership.kind === 'guest',
+    gcTime: 0,
+    staleTime: Infinity,
+    retry: false,
+  });
   const [trial, setTrial] = useState(() => startTrial(cards.length));
   const { ratings } = trial;
   const index = ratings.length;
-  if (index === cards.length) return <DeckTrialFinished deck={deck} ownDeckId={ownDeckId} ratings={ratings} />;
+  const resultWith = (shownRatings: readonly Rating[]) => (
+    <PublicDeckLayout code={deck.code}>
+      <DeckTrialFinished deck={deck} copy={copy} ratings={shownRatings} signupPaused={signupPaused.data === true} />
+    </PublicDeckLayout>
+  );
+  if (index === cards.length)
+    return (
+      <>
+        {resultWith(ratings)}
+        {examOfferAhead}
+      </>
+    );
   const card = cards[index];
 
   function rate(rating: Rating) {
@@ -123,48 +179,43 @@ function DeckTrial({ deck, ownDeckId }: SharedDeckProps) {
       publisherName={null}
       position={{ index, total: cards.length }}
       onRate={rate}
+      resultAhead={resultWith(sampleRatings(cards.length))}
     />
   );
 }
 
-function HeaderAction({ ownDeckId }: Readonly<{ ownDeckId: string | null }>) {
-  if (ownDeckId === null) return <ReviewerCatalogLink />;
-  return (
-    <Link to={deckPath(ownDeckId)} className={`${indigoGlassOutlineButton} ml-auto shrink-0`}>
-      Open deck
-    </Link>
-  );
-}
-
-function DeckTrialFinished({ deck, ownDeckId, ratings }: SharedDeckProps & Readonly<{ ratings: readonly Rating[] }>) {
+function DeckTrialFinished({
+  deck,
+  copy,
+  ratings,
+  signupPaused,
+}: DeckVisitProps & Readonly<{ ratings: readonly Rating[]; signupPaused: boolean }>) {
   const groups = trialSummary(deck.cards, ratings);
   return (
-    <PublicDeckLayout ownDeckId={null} code={deck.code}>
-      <TrialResultPanel
-        summary={
-          <TrialResultHeading cardCount={deck.cards.length}>
-            <section aria-label="Example schedule" className="example-schedule">
-              <h2 className="text-label font-semibold">Example schedule</h2>
-              <dl>
-                {groups.map(({ when, cards }) => (
-                  <div key={when}>
-                    <dt>{when}</dt>
-                    <dd>
-                      {cards.map(({ card, rating }) => (
-                        <RatingTile key={card.key} rating={rating} />
-                      ))}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          </TrialResultHeading>
-        }
-        actions={<SendToClassmate deck={deck} />}
-      >
-        <NextStep ownDeckId={ownDeckId} />
-      </TrialResultPanel>
-    </PublicDeckLayout>
+    <TrialResultPanel
+      summary={
+        <TrialResultHeading cardCount={deck.cards.length}>
+          <section aria-label="Example schedule" className="example-schedule">
+            <h2 className="text-label font-semibold">Example schedule</h2>
+            <dl>
+              {groups.map(({ when, cards }) => (
+                <div key={when}>
+                  <dt>{when}</dt>
+                  <dd>
+                    {cards.map(({ card, rating }) => (
+                      <RatingTile key={card.key} rating={rating} />
+                    ))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        </TrialResultHeading>
+      }
+      actions={<SendToClassmate deck={deck} />}
+    >
+      <KeepDeckOffer deck={deck} copy={copy} signupPaused={signupPaused} />
+    </TrialResultPanel>
   );
 }
 
@@ -175,25 +226,6 @@ function RatingTile({ rating }: Readonly<{ rating: Rating }>) {
       <RecallMeter rating={rating} />
       <span className="sr-only">{label}</span>
     </span>
-  );
-}
-
-function NextStep({ ownDeckId }: Readonly<{ ownDeckId: string | null }>) {
-  const owned = ownDeckId !== null;
-  return (
-    <section className="grid gap-3 border-t border-line px-compact-gutter py-4 sm:grid-cols-[minmax(0,1fr)_fit-content(18rem)] sm:items-center sm:gap-6 sm:px-6 sm:py-5">
-      <div className="min-w-0">
-        <h2 className="text-section font-bold tracking-tight">{owned ? 'This is your deck' : 'Try another five'}</h2>
-        <p className="mt-1 text-body text-pretty text-muted">
-          {owned
-            ? 'Your classmates see these five cards first.'
-            : 'Pick a Revue reviewer on another subject. No account needed.'}
-        </p>
-      </div>
-      <Link to={owned ? deckPath(ownDeckId) : SETS_PATH} className={indigoGlassButton}>
-        {owned ? 'Open deck' : 'Browse reviewers'}
-      </Link>
-    </section>
   );
 }
 
@@ -235,6 +267,7 @@ function CoverScreen({
   owned,
   headerAction,
   note,
+  problem,
   action,
   children,
 }: ComponentProps<typeof DeckCover> & Readonly<{ headerAction: ReactNode; children?: ReactNode }>) {
@@ -249,35 +282,56 @@ function CoverScreen({
       trial
       showsLogo
     >
-      <DeckCover deck={deck} owned={owned} note={note} action={action} />
+      <DeckCover deck={deck} owned={owned} note={note} problem={problem} action={action} />
       {children}
     </StudyLayout>
   );
 }
 
-function ShortDeck({ deck, ownDeckId }: SharedDeckProps) {
-  const owned = ownDeckId !== null;
+function ShortDeck({ deck, copy }: DeckVisitProps) {
+  const { kind } = copy.ownership;
+  const inLibrary = kind === 'own' || kind === 'copied';
+  const nothingToSave = deck.cardCount === 0 && !inLibrary;
   return (
     <CoverScreen
       deck={deck}
-      owned={owned}
+      owned={kind === 'own'}
       headerAction={<ReviewerCatalogLink />}
-      note="This deck is too short to try here."
-      action={
-        <Link to={owned ? deckPath(ownDeckId) : SETS_PATH} className={coverButton}>
-          {owned ? 'Open deck' : 'Browse reviewers'}
-        </Link>
+      note={
+        inLibrary || nothingToSave
+          ? 'This deck is too short to try here.'
+          : 'This deck is too short to try here. Save a copy to study it.'
       }
+      problem={copy.problem}
+      action={nothingToSave ? <BrowseReviewers /> : <ShortDeckCopy deck={deck} copy={copy} />}
     >
       <ReportDeck code={deck.code} />
     </CoverScreen>
   );
 }
 
+function BrowseReviewers() {
+  return (
+    <Link to={SETS_PATH} className={coverButton}>
+      Browse reviewers
+    </Link>
+  );
+}
+
+/** Holds the button's place until the session is known, so the bar under the card doesn't grow on screen. */
+function ShortDeckCopy({ deck, copy }: DeckVisitProps) {
+  if (copy.ownership.kind !== 'checking') return <DeckCopyButton deck={deck} copy={copy} className={coverButton} />;
+  return (
+    <FocusKeepingButton unavailable className={coverButton}>
+      Save a copy
+    </FocusKeepingButton>
+  );
+}
+
 function LinkIsOff() {
   const { ref } = useFocusOnMount<HTMLHeadingElement>();
   return (
-    <PublicDeckLayout ownDeckId={null}>
+    <PublicDeckLayout>
       <MessageCard
         as="section"
         icon={Link2Off}
@@ -297,17 +351,13 @@ function LinkIsOff() {
   );
 }
 
-function PublicDeckLayout({
-  ownDeckId,
-  code,
-  children,
-}: Readonly<{ ownDeckId: string | null; code?: string; children: ReactNode }>) {
+function PublicDeckLayout({ code, children }: Readonly<{ code?: string; children: ReactNode }>) {
   return (
     <PageLayout
       top={
         <>
           <HomeLink />
-          <HeaderAction ownDeckId={ownDeckId} />
+          <ReviewerCatalogLink />
         </>
       }
       fadesIn={false}

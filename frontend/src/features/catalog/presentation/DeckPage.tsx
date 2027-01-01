@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { deckKeys } from '../../../shared/cache/queryKeys';
-import { routeState } from '../../../shared/navigation/routeState';
+import { routeState, type RouteState, type SavedCopy } from '../../../shared/navigation/routeState';
 import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { InlineRetryPanel } from '../../../shared/ui/InlineRetryPanel';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { LibraryBackLink } from '../../../shared/ui/NavigationLink';
 import { WorkspacePage } from '../../../shared/ui/WorkspacePage';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import { useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router';
 import type { AccountProfile } from '../../account/application/account';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
@@ -36,7 +36,17 @@ const { usePageModule: useDeckContent, preload: preloadDeckContent } = pageModul
 
 export { preloadDeckContent };
 
-export function DeckPage() {
+type DeckPageProps = Readonly<{
+  SavedCopyExam: ComponentType<{
+    username: string;
+    deck: Pick<Deck, 'id' | 'title'>;
+    cardCount: number;
+    test: NonNullable<SavedCopy['test']>;
+    onClose: () => void;
+  }>;
+}>;
+
+export function DeckPage({ SavedCopyExam }: DeckPageProps) {
   const profile = useOutletContext<AccountProfile>();
   const location = useLocation();
   const { deckId = '' } = useParams();
@@ -65,11 +75,13 @@ export function DeckPage() {
   const client = useQueryClient();
   const editor = useDeckContent();
   const navigate = useNavigate();
-  const [importNotice] = useState(() => importedCardsNotice(routeState(location).importedCards));
-  // Browsers keep history state across reloads and Back, so the import is confirmed only on arrival.
+  const [arrivalNotice] = useState(() => noticeOnArrival(routeState(location)));
+  const [copyWithTest, setCopyWithTest] = useState(() => savedCopyWithTest(routeState(location)));
+  // Browsers keep history state across reloads and Back, so an import or a copy is confirmed only on arrival.
   useEffect(() => {
-    if (routeState(location).importedCards === undefined) return;
-    void navigate(location, { replace: true, state: { ...routeState(location), importedCards: undefined } });
+    const { importedCards, savedCopy, ...state } = routeState(location);
+    if (importedCards === undefined && savedCopy === undefined) return;
+    void navigate(location, { replace: true, state });
   }, [location, navigate]);
   const hasDrafts = useHasUnsavedDeckChanges();
   const hidden = usePendingDeckDeletion(profile.username, deckId);
@@ -103,26 +115,36 @@ export function DeckPage() {
     if ('error' in editor) throw editor.error;
     const DeckContent = editor.component;
     return (
-      <DeckContent
-        key={`${profile.username}:${deckId}`}
-        username={profile.username}
-        justCreated={routeState(location).createdDeck === true}
-        arrivalNotice={importNotice}
-        deck={deck}
-        progress={page.progress}
-        {...loadedCards(deck, cards.data?.pages)}
-        refreshing={cards.isFetching}
-        unavailable={deckIsGone}
-        practiceSuggestions={practiceSuggestions}
-        view={shownParams.toString()}
-        term={term}
-        onSearch={search.onSearch}
-        onClearSearch={search.onClearSearch}
-        searchesLoadedCards={searchesLoadedCards}
-        feedback={feedback}
-        moreCards={<MoreCards key={shownParams.toString()} cards={cards} onEarlier={onEarlier} />}
-        pagination={deckPagination(onEarlier, cards.data?.pages.at(-1)?.nextCursor, nextPage)}
-      />
+      <>
+        <DeckContent
+          key={`${profile.username}:${deckId}`}
+          username={profile.username}
+          justCreated={routeState(location).createdDeck === true}
+          arrivalNotice={arrivalNotice}
+          deck={deck}
+          progress={page.progress}
+          {...loadedCards(deck, cards.data?.pages)}
+          refreshing={cards.isFetching}
+          unavailable={deckIsGone}
+          practiceSuggestions={practiceSuggestions}
+          view={shownParams.toString()}
+          term={term}
+          onSearch={search.onSearch}
+          onClearSearch={search.onClearSearch}
+          searchesLoadedCards={searchesLoadedCards}
+          feedback={feedback}
+          moreCards={<MoreCards key={shownParams.toString()} cards={cards} onEarlier={onEarlier} />}
+          pagination={deckPagination(onEarlier, cards.data?.pages.at(-1)?.nextCursor, nextPage)}
+        />
+        {copyWithTest && (
+          <SavedCopyExam
+            username={profile.username}
+            deck={deck}
+            {...copyWithTest}
+            onClose={() => setCopyWithTest(null)}
+          />
+        )}
+      </>
     );
   }
   const summary = cards.isPending
@@ -143,8 +165,13 @@ function hasDeckReadFailure(error: Error | null, reason: DeckFailure['reason']) 
   return error instanceof DeckFailure && error.reason === reason;
 }
 
-function importedCardsNotice(importedCards: number | undefined) {
-  return importedCards === undefined ? null : `${cardCountLabel(importedCards)} imported.`;
+function noticeOnArrival({ importedCards, savedCopy }: RouteState) {
+  if (importedCards !== undefined) return `${cardCountLabel(importedCards)} imported.`;
+  return savedCopy && !savedCopy.test ? `${cardCountLabel(savedCopy.cardCount)} saved.` : null;
+}
+
+function savedCopyWithTest({ savedCopy }: RouteState) {
+  return savedCopy?.test ? { cardCount: savedCopy.cardCount, test: savedCopy.test } : null;
 }
 
 function loadedCards(deck: Deck, pages: CardPages['pages'] | undefined) {

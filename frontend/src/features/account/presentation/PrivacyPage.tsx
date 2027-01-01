@@ -38,7 +38,7 @@ export function PrivacyPage() {
         </p>
         <p>
           If you send a deck to your class, anyone with its link sees your username, the deck and, if you leave it on,
-          your exam date. Turn off the link to stop that.
+          your exam date. Turn off the link to stop that. Classmates keep the copies they saved.
         </p>
       </PolicyTopicWithDetails>
       <PolicyTopicWithDetails icon={Trash2} title="Delete your account" summary="You have 7 days to change your mind.">

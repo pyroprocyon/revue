@@ -42,8 +42,8 @@ export const httpExams: ExamGateway = {
   exams: async (username, signal) => overview(await sameOriginLearnerRead(EXAMS_PATH, username, signal)),
   examAces: async (username, id, signal) =>
     readAnswer<ExamAces>(await sameOriginLearnerRead(`${examPath(id)}/aces`, username, signal)),
-  saveExam: async ({ id, name, date, type, covers }: ExamDraft) =>
-    overview(await sameOriginWrite(examPath(id), putJson({ name: name.trim(), date, type, covers }))),
+  saveExam: async ({ id, name, ...exam }: ExamDraft) =>
+    overview(await sameOriginWrite(examPath(id), putJson({ name: name.trim(), ...exam }))),
   removeExam: async (id) => overview(await sameOriginWrite(examPath(id), { method: 'DELETE' })),
   saveResult: async (id, result) => overview(await sameOriginWrite(`${examPath(id)}/result`, putJson(result))),
   removeResult: async (id) => overview(await sameOriginWrite(`${examPath(id)}/result`, { method: 'DELETE' })),

@@ -18,6 +18,9 @@ export type SharedDeckCard = {
 
 export type SharedTest = { date: string; type: 'QUIZ' | 'EXAM'; daysLeft: number };
 
+/** The signed-in visitor's own deck behind a link, or the copy they saved of a classmate's. */
+export type SharedDeckVisit = { deckId: string | null; copyId: string | null };
+
 /** What the deck's owner sees. `code` is null until the link is first turned on. */
 export type DeckLink = {
   code: string | null;

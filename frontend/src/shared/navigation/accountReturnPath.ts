@@ -10,10 +10,12 @@ import {
   RECENTLY_DELETED_PATH,
   REVIEW_TOPIC_ROUTE,
   SET_ROUTE,
+  SET_SHARE_ROUTE,
   START_TOPIC_ROUTE,
   TODAY_PATH,
   browserRoutes,
   isCardPageCursor,
+  isDeckLinkCode,
   isPositiveLongId,
   isReviewTopic,
 } from './paths';
@@ -81,8 +83,13 @@ export function safeAccountReturnPath(path: string | null): string | null {
     matchPath({ path: DECK_ROUTE, caseSensitive: true }, path) ??
     matchPath({ path: PASTE_CARDS_ROUTE, caseSensitive: true }, path);
   if (deck) return /^[1-9]\d*$/.test(deck.params.deckId ?? '') ? path : null;
-  const preview = matchPath({ path: SET_ROUTE, caseSensitive: true }, path);
-  return preview && isSetKey(preview.params.setKey ?? '') ? path : null;
+  return isPublicStudyPage(path) ? path : null;
+}
+
+function isPublicStudyPage(path: string): boolean {
+  const reviewer = matchPath({ path: SET_ROUTE, caseSensitive: true }, path);
+  const sharedDeck = matchPath({ path: SET_SHARE_ROUTE, caseSensitive: true }, path);
+  return isSetKey(reviewer?.params.setKey ?? '') || isDeckLinkCode(sharedDeck?.params.shareCode ?? '');
 }
 
 function isSetKey(key: string): boolean {

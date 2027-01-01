@@ -9,6 +9,44 @@ import { useFocusWithoutPageScroll } from './useFocusWithoutPageScroll';
 import { useSoftwareKeyboard } from './useSoftwareKeyboard';
 import { savesInside, useActionSheet } from './useActionSheet';
 
+function frameStyle(view: string) {
+  const width = view === 'select' || view === 'exams' ? 'max-w-2xl' : 'max-w-[26rem]';
+  const frame =
+    view === 'confirm'
+      ? 'dialog-frame'
+      : `m-auto overflow-auto overscroll-contain rounded-card border border-line bg-surface p-compact-gutter text-ink shadow-floating backdrop:bg-scrim/25 ${width}`;
+  return `deck-actions-dialog outline-none ${frame}`;
+}
+
+/** A menu's sheet over a dimmed page, stopped while it slides in, only to look at. */
+export function DeckActionMenuPicture({ children }: Readonly<{ children: ReactNode }>) {
+  const scrim = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const stopHalfway = (element: HTMLElement | null, from: Keyframe, to: Keyframe) => {
+      const animation = element?.animate([from, to], 1000);
+      animation?.pause();
+      if (animation) animation.currentTime = 500;
+    };
+    // The browser draws the buttons of a sheet in motion with other graphics programs, which only the scale brings up.
+    stopHalfway(sheet.current, { transform: 'translateY(50%) scale(0.98)' }, { transform: 'none' });
+    stopHalfway(scrim.current, { opacity: 0 }, { opacity: 1 });
+  }, []);
+  return (
+    <>
+      <div ref={scrim} className="action-sheet-leaving-scrim bg-scrim/25" />
+      <div
+        ref={sheet}
+        data-action-view="menu"
+        data-action-menu
+        className={`action-sheet-leaving inset-0 h-fit ${frameStyle('menu')}`}
+      >
+        {children}
+      </div>
+    </>
+  );
+}
+
 export function DeckActionModal({
   open = true,
   headingId,
@@ -39,11 +77,6 @@ export function DeckActionModal({
   const keyboard = useSoftwareKeyboard(dialog);
   useFocusWithoutPageScroll(dialog);
   const paused = useContext(InteractionPausedContext);
-  const width = view === 'select' || view === 'exams' ? 'max-w-2xl' : 'max-w-[26rem]';
-  const frame =
-    view === 'confirm'
-      ? 'dialog-frame'
-      : `m-auto overflow-auto overscroll-contain rounded-card border border-line bg-surface p-compact-gutter text-ink shadow-floating backdrop:bg-scrim/25 ${width}`;
 
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -107,7 +140,7 @@ export function DeckActionModal({
         closedByBrowser.current = false;
         setReopened((times) => times + 1);
       }}
-      className={`deck-actions-dialog outline-none ${frame}`}
+      className={frameStyle(view)}
     >
       {children}
     </NativeDialog>
@@ -158,7 +191,7 @@ export function DeckActionMenuHeading({
   closeLabel,
   onClose,
 }: Readonly<{
-  headingId: string;
+  headingId?: string;
   title: string;
   detail?: string;
   closeLabel: string;
@@ -170,7 +203,7 @@ export function DeckActionMenuHeading({
         <h2 id={headingId} className="text-body font-bold tracking-tight wrap-anywhere">
           {title}
         </h2>
-        {detail && <p className="text-label text-muted">{detail}</p>}
+        {detail && <p className="text-label wrap-anywhere text-muted">{detail}</p>}
       </div>
       <DeckActionCloseButton label={closeLabel} onClose={onClose} />
     </header>
