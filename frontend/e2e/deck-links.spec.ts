@@ -46,6 +46,12 @@ async function turnOnLink(page: Page, { headers }: Learner, deckId: string) {
   return code;
 }
 
+/** The cover offers to save or report the deck only after a card was opened. */
+async function openFirstCardAndLeave(page: Page) {
+  await page.getByRole('button', { name: /^Try/ }).click();
+  await page.getByRole('button', { name: 'Exit trial' }).click();
+}
+
 test('a student sends a deck to the class, classmates try it, and turning the link off stops new visits @student-journey', async ({
   page,
   browser,
@@ -116,6 +122,7 @@ test('a classmate without an account saves the deck, and its exam counts down on
   const classmate = await browser.newContext({ baseURL: pilot.origin });
   const visitor = await classmate.newPage();
   await visitor.goto(`/s/${code}`);
+  await openFirstCardAndLeave(visitor);
   await visitor.getByRole('link', { name: 'Save a copy' }).click();
   await visitor.waitForURL(/returnTo=%2Fs%2F/);
   await visitor.getByLabel('Invite code').fill(PILOT_INVITE_CODE);
@@ -156,6 +163,7 @@ test('a classmate who signs in from Save a copy comes back to their saved deck @
   const { headers } = await registerLearner(visitor, pilot.origin);
   await classmate.clearCookies();
   await visitor.goto(`/s/${code}`);
+  await openFirstCardAndLeave(visitor);
   await visitor.getByRole('link', { name: 'Save a copy' }).click();
   await visitor.getByRole('link', { name: 'Sign in', exact: true }).click();
   await visitor.getByLabel('Username or email', { exact: true }).fill(headers['X-Revue-Learner']);
@@ -186,6 +194,7 @@ test('three serious reports pause a link, and the maintainer turns it back on fr
   }
   await classmate.clearCookies();
   await visitor.goto(`/s/${code}`);
+  await openFirstCardAndLeave(visitor);
   await visitor.getByRole('button', { name: 'Report deck' }).click();
   await visitor.getByText('Insults or exposes someone').click();
   await visitor.getByRole('button', { name: 'Send report' }).click();
@@ -239,6 +248,7 @@ test('a report that could not open on a weak connection opens with Try again', a
   const sheetFiles = '**/assets/ReportDeckSheet-*.js';
   await page.route(sheetFiles, (route) => route.abort());
   await page.goto(`/s/${code}`);
+  await openFirstCardAndLeave(page);
 
   await page.getByRole('button', { name: 'Report deck' }).click();
   await expect(page.getByRole('alert')).toHaveText('The report couldn’t open. Check your connection.');
@@ -299,20 +309,6 @@ test('at 200% text, a date that could not be hidden says so on screen', async ({
 
   await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('switch', { name: 'Show the exam date' })).toBeChecked();
-});
-
-test('at 200% text, the card count and Student deck on the cover don’t cover each other', async ({ page, pilot }) => {
-  await page.setViewportSize({ width: 390, height: 763 });
-  const learner = await registerLearner(page, pilot.origin);
-  const deckId = await addDeck(page, learner, 'Cell Biology', 5);
-  await page.goto(`/s/${await turnOnLink(page, learner, deckId)}`);
-  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
-
-  const count = (await page.getByText('5 cards', { exact: true }).boundingBox())!;
-  const studentDeck = (await page.getByText('Student deck', { exact: true }).boundingBox())!;
-  const sideBySide = count.x + count.width <= studentDeck.x;
-  const stacked = count.y + count.height <= studentDeck.y;
-  expect(sideBySide || stacked).toBe(true);
 });
 
 test('a link copied with the end of its sentence opens the deck', async ({ page, pilot }) => {

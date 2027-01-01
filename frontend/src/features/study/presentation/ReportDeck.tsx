@@ -70,7 +70,7 @@ export function ReportLine({
   reporting,
   linkText,
   children,
-}: Readonly<{ reporting: DeckReporting; linkText: string; children: ReactNode }>) {
+}: Readonly<{ reporting: DeckReporting; linkText: string; children?: ReactNode }>) {
   const { sent } = reporting;
   const { loading, press } = useOpenReport(reporting.open);
   const line = useRef<HTMLParagraphElement>(null);
@@ -92,7 +92,7 @@ export function ReportLine({
           {loading === 'failed' ? (
             <span role="alert">The report couldn’t open. Check your connection.</span>
           ) : (
-            <span>{children}</span>
+            children && <span>{children}</span>
           )}
           <FocusKeepingButton
             aria-haspopup="dialog"

@@ -100,7 +100,7 @@ describe('Send to your class', () => {
     const { saves, sheet } = await openSheet(neverShared);
 
     const cover = within(sheet.getByRole('region', { name: 'Preview' }));
-    for (const words of ['48 cards', 'Student deck', 'Cell Biology', 'From mika']) {
+    for (const words of ['Cell Biology', 'From mika · 48 cards']) {
       expect(cover.getByText(words)).toBeDefined();
     }
     expect(sheet.getByText('This is what they’ll open')).toBeDefined();

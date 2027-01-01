@@ -1,6 +1,6 @@
 import './share-deck.css';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { Check, CircleAlert, Clock, Link2, Link2Off, Pencil, Share2, UserRound } from 'lucide-react';
+import { Check, CircleAlert, Clock, Link2, Link2Off, Pencil, Share2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import { setSharePath } from '../../../shared/navigation/paths';
@@ -14,7 +14,7 @@ import {
   textLinkTarget,
 } from '../../../shared/ui/buttonStyles';
 import { DeckActionLoading, DeckActionMenuHeading, DeckActionModal } from '../../../shared/ui/DeckActionModal';
-import { cardNoun, countText } from '../../../shared/ui/cardCount';
+import { cardNoun, countText, NON_BREAKING_SPACE } from '../../../shared/ui/cardCount';
 import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { roundIconButton } from '../../../shared/ui/IconButton';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
@@ -441,19 +441,12 @@ type SmallDeckCoverProps = Pick<ShareDeckDialogProps, 'username' | 'deck'> & Rea
 function SmallDeckCover({ username, deck, test }: SmallDeckCoverProps) {
   return (
     <section aria-label="Preview" className="small-deck-cover revealed-answer-surface">
-      <p className="small-deck-cover-tags">
-        <span>
-          {countText(deck.cardCount)} {cardNoun(deck.cardCount)}
-        </span>
-        <span>
-          <UserRound aria-hidden="true" className="size-4 shrink-0" />
-          Student deck
-        </span>
+      <p className="small-deck-cover-name">{deck.title}</p>
+      <p className="small-deck-cover-facts">
+        From {username} · {countText(deck.cardCount)}
+        {NON_BREAKING_SPACE}
+        {cardNoun(deck.cardCount)}
       </p>
-      <div className="small-deck-cover-name">
-        <p>{deck.title}</p>
-        <p>From {username}</p>
-      </div>
       {test && (
         <div className="small-deck-cover-test">
           <TestDateTile date={test.date} />

@@ -1,5 +1,5 @@
 /** What this tab remembers until it closes: the newest link tag, the last reviewer shown and the steps already sent. */
-type TabMemory = { tag?: string; reviewer?: string; counted?: string[]; deckToSave?: string };
+type TabMemory = { tag?: string; reviewer?: string; counted?: string[]; deckToSave?: string; triedDecks?: string[] };
 
 const TAB_MEMORY_KEY = 'revue.link-source';
 const TAG_PARAMETER = 'from';
@@ -35,6 +35,15 @@ export function takeDeckToSave(): string | undefined {
   const { deckToSave } = tabMemory();
   if (deckToSave !== undefined) rememberInTab({ deckToSave: undefined });
   return deckToSave;
+}
+
+/** Outlives the page, so the cover offers the same buttons after a reload or on the way back from sign-up. */
+export function rememberTriedDeck(code: string) {
+  rememberInTab({ triedDecks: [...new Set([...(tabMemory().triedDecks ?? []), code])] });
+}
+
+export function hasTriedDeck(code: string): boolean {
+  return tabMemory().triedDecks?.includes(code) ?? false;
 }
 
 /** A long made-up tag would otherwise make the signup form too big for the server. */

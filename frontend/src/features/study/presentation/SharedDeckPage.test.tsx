@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { rememberTriedDeck } from '../../../shared/funnel/linkSource';
 import { SHARED_DECK_META } from '../../../shared/http/publicReadPaths';
 import { doubleTap } from '../../../test/doubleTap';
 import { jsonResponse, renderApp } from '../../../test/renderApp';
@@ -69,13 +70,60 @@ describe('A shared deck', () => {
     openLink();
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Cell Biology midterms' })).toBeDefined();
-    expect(screen.getByText('48 cards')).toBeDefined();
-    expect(screen.getByText('From mika_bio2a')).toBeDefined();
+    expect(screen.getByText('From mika_bio2a · 48 cards')).toBeDefined();
     expect(screen.getByText('Exam in 14 days')).toBeDefined();
     expect(screen.getByText('Tuesday, January 12')).toBeDefined();
-    expect(screen.getByText('Student deck')).toBeDefined();
-    expect(screen.getByText(/^No account needed/)).toBeDefined();
+    expect(screen.getByText('No account needed to try')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Show answer' })).toBeNull();
+  });
+
+  it.each([
+    [false, 'link'],
+    [true, 'button'],
+  ])('offers to save or report the deck only after a card was opened, signed in: %s', async (signedIn, saveRole) => {
+    const fetcher = openLink({ signedIn });
+    const save = { name: 'Save a copy' };
+    await screen.findByRole('button', { name: 'Try 5 cards' });
+    if (signedIn) {
+      await waitFor(() => expect(fetcher).toHaveBeenCalledWith(`/api/v1/deck-links/${CODE}`, expect.anything()));
+      await waitFor(() => expect(screen.queryByText(/^No account needed/)).toBeNull());
+    }
+    expect(screen.queryByRole(saveRole, save)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Report deck' })).toBeNull();
+
+    await tryCards();
+    fireEvent.click(screen.getByRole('button', { name: 'Exit trial' }));
+
+    expect(await screen.findByRole(saveRole, save)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Report deck' })).toBeDefined();
+    expect(screen.queryByText(/^No account needed/)).toBeNull();
+  });
+
+  it('still offers to save the deck on the way back from sign-up', async () => {
+    const { router } = openLink();
+    await tryCards();
+    fireEvent.click(screen.getByRole('button', { name: 'Exit trial' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'Save a copy' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Try 5 cards' })).toBeNull());
+    await act(() => router.navigate(-1));
+
+    expect(await screen.findByRole('link', { name: 'Save a copy' })).toBeDefined();
+  });
+
+  it('still offers to save the first deck after another one was opened', async () => {
+    rememberTriedDeck(CODE);
+    rememberTriedDeck('another1');
+    openLink();
+
+    expect(await screen.findByRole('link', { name: 'Save a copy' })).toBeDefined();
+  });
+
+  it('opens another deck in the same tab without the extra buttons', async () => {
+    rememberTriedDeck('another1');
+    openLink();
+
+    expect(await screen.findByText('No account needed to try')).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Save a copy' })).toBeNull();
   });
 
   it('opens the first card with its answer hidden after a double tap', async () => {
@@ -106,7 +154,7 @@ describe('A shared deck', () => {
 
     expect(screen.getByText('Trial · Progress isn’t saved')).toBeDefined();
     expect(screen.queryByText('Exam in 14 days')).toBeNull();
-    expect(screen.queryByText('From mika_bio2a')).toBeNull();
+    expect(screen.queryByText(/^From mika_bio2a/)).toBeNull();
     expect(screen.queryByText(/^Published by/)).toBeNull();
     expect(screen.queryByRole('button', { name: /^Report/ })).toBeNull();
   });
@@ -260,7 +308,7 @@ describe('A shared deck', () => {
   it('shows the owner a short deck as their own', async () => {
     openLink({ answer: { ...deck, cardCount: 3, cards: [] }, signedIn: true, ownDeckId: '7' });
 
-    expect(await screen.findByText('Your deck · Link is on')).toBeDefined();
+    expect(await screen.findByText('Your deck · Link is on · 3 cards')).toBeDefined();
     expect(screen.getAllByRole('link', { name: 'Open deck' })).toHaveLength(1);
   });
 
@@ -268,14 +316,14 @@ describe('A shared deck', () => {
     openLink({ signedIn: true, ownDeckId: '7' });
 
     expect((await screen.findByRole('link', { name: 'Open deck' })).getAttribute('href')).toBe('/library/decks/7');
-    expect(screen.getByText('Your deck · Link is on')).toBeDefined();
+    expect(screen.getByText('Your deck · Link is on · 48 cards')).toBeDefined();
   });
 
   it('shows a signed-in classmate the deck as someone else’s', async () => {
     const fetcher = openLink({ signedIn: true });
 
     await waitFor(() => expect(fetcher).toHaveBeenCalledWith(`/api/v1/deck-links/${CODE}`, expect.anything()));
-    expect(await screen.findByText('From mika_bio2a')).toBeDefined();
+    expect(await screen.findByText(/^From mika_bio2a/)).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Open deck' })).toBeNull();
   });
 
@@ -283,6 +331,7 @@ describe('A shared deck', () => {
     [false, `/api/v1/shared-decks/${CODE}/reports`],
     [true, `/api/v1/deck-links/${CODE}/reports`],
   ])('sends one report from the cover, signed in: %s', async (signedIn, path) => {
+    rememberTriedDeck(CODE);
     const fetcher = openLink({ signedIn });
     fireEvent.click(await screen.findByRole('button', { name: 'Report deck' }));
     const send = await screen.findByRole('button', { name: 'Send report' });
@@ -302,6 +351,7 @@ describe('A shared deck', () => {
     [503, /^Couldn’t send your report/],
     [429, /^Too many reports from your network/],
   ])('keeps the chosen reason when a report could not be sent: %s', async (status, problem) => {
+    rememberTriedDeck(CODE);
     openLink({ report: () => new Response(null, { status }) });
     fireEvent.click(await screen.findByRole('button', { name: 'Report deck' }));
     fireEvent.click(await screen.findByRole('radio', { name: /^Wrong answers/ }));
@@ -314,11 +364,12 @@ describe('A shared deck', () => {
   it('does not tell a signed-in student that no account is needed', async () => {
     openLink({ signedIn: true });
 
-    expect(await screen.findByRole('button', { name: 'Report deck' })).toBeDefined();
+    expect(await screen.findByRole('button', { name: 'Try 5 cards' })).toBeDefined();
     await waitFor(() => expect(screen.queryByText(/No account needed/)).toBeNull());
   });
 
   it('offers the owner no report of their own deck', async () => {
+    rememberTriedDeck(CODE);
     openLink({ signedIn: true, ownDeckId: '7' });
 
     expect(await screen.findByText('Your classmates see this first')).toBeDefined();
