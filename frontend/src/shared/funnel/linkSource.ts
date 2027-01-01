@@ -1,5 +1,5 @@
 /** What this tab remembers until it closes: the newest link tag, the last reviewer shown and the steps already sent. */
-type TabMemory = { tag?: string; reviewer?: string; counted?: string[] };
+type TabMemory = { tag?: string; reviewer?: string; counted?: string[]; deckToSave?: string };
 
 const TAB_MEMORY_KEY = 'revue.link-source';
 const TAG_PARAMETER = 'from';
@@ -24,6 +24,17 @@ export function rememberInTab(changes: TabMemory) {
   } catch {
     memoryWithoutStorage = memory;
   }
+}
+
+/** Unlike a page address, no link from someone else can make a signed-in student save a deck. */
+export function saveDeckAfterSignIn(code: string) {
+  rememberInTab({ deckToSave: code });
+}
+
+export function takeDeckToSave(): string | undefined {
+  const { deckToSave } = tabMemory();
+  if (deckToSave !== undefined) rememberInTab({ deckToSave: undefined });
+  return deckToSave;
 }
 
 /** A long made-up tag would otherwise make the signup form too big for the server. */

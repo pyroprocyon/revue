@@ -260,6 +260,9 @@ export const httpDecks: DeckGateway = {
   async saveLink(username, deckId, link) {
     return confirmed<DeckLink>(await write(deckLinkPath(deckId), 'PUT', link, undefined, username));
   },
+  async saveCopy(code) {
+    return confirmed<Deck>(await write(`/api/v1/deck-links/${encodeURIComponent(code)}/copy`, 'POST'));
+  },
   async addCard(deckId, draft, requestId) {
     return confirmed<DeckCard>(
       await write(`/api/v1/decks/${encodeURIComponent(deckId)}/cards`, 'POST', draft, { 'Idempotency-Key': requestId }),

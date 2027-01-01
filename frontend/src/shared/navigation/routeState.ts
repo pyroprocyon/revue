@@ -1,3 +1,6 @@
+/** A shared deck that was just saved, and the test date its link carried. */
+export type SavedCopy = { cardCount: number; test: { date: string; type: 'QUIZ' | 'EXAM'; daysLeft: number } | null };
+
 export type RouteState = {
   sessionExpired?: boolean;
   signedOutRevision?: string | null;
@@ -13,6 +16,7 @@ export type RouteState = {
   savedCardCursors?: (string | undefined)[];
   createdDeck?: boolean;
   importedCards?: number;
+  savedCopy?: SavedCopy;
   pastedText?: string;
   todayJustRead?: boolean;
   deletionScheduledFor?: string;
@@ -44,6 +48,10 @@ export function createdAccountState(username: string): RouteState {
 
 export function importedCardsState(importedCards: number): RouteState {
   return { importedCards };
+}
+
+export function savedCopyState(savedCopy: SavedCopy): RouteState {
+  return { savedCopy };
 }
 
 export function routeState(location: { state: unknown }): RouteState {

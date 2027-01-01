@@ -82,8 +82,8 @@ public class JdbcExamStore implements ExamStore {
         order by saved_reviewer, library_order
         """;
     private static final String SAVE = """
-        insert into exam_dates(user_id, id, name, exam_date, exam_type, created_at, updated_at)
-        values (:learner, :exam, :name, :date, :type, clock_timestamp(), clock_timestamp())
+        insert into exam_dates(user_id, id, name, exam_date, exam_type, date_from_link, created_at, updated_at)
+        values (:learner, :exam, :name, :date, :type, :dateFromLink, clock_timestamp(), clock_timestamp())
         on conflict (user_id, id) do update set name = excluded.name, exam_date = excluded.exam_date,
             exam_type = excluded.exam_type, updated_at = excluded.updated_at
         """;
@@ -91,7 +91,8 @@ public class JdbcExamStore implements ExamStore {
         result_feel = null, result_score = null, result_total = null, result_score_kind = null, result_at = null,
             result_notice_version = null
         """;
-    private static final String SAVE_WITH_NEW_DATE = SAVE + ", result_ask_after = null, pause_answered = false";
+    private static final String SAVE_WITH_NEW_DATE = SAVE
+        + ", result_ask_after = null, pause_answered = false, date_from_link = false";
     // Leaves the decks in Recently deleted and the reviewers removed from the Library, which the learner can't see.
     private static final String UNCOVER_LIBRARY = """
         delete from exam_date_collections covered
@@ -231,7 +232,7 @@ public class JdbcExamStore implements ExamStore {
     }
 
     @Override
-    public void save(UUID learner, Exam exam, Optional<SavedExam> previous) {
+    public void save(UUID learner, Exam exam, Optional<SavedExam> previous, boolean dateFromLink) {
         Set<ExamField> changes = previous.map(saved -> exam.changesFrom(saved.exam())).orElse(Set.of());
         if (previous.isPresent() && changes.isEmpty()) {
             return;
@@ -239,6 +240,7 @@ public class JdbcExamStore implements ExamStore {
         var parameters = examOf(learner, exam.id()).addValue("name", exam.name())
             .addValue("date", exam.date())
             .addValue("type", exam.type().name())
+            .addValue("dateFromLink", dateFromLink)
             .addValue(COVERS, exam.covers());
         jdbc.update(changes.contains(ExamField.DATE) ? SAVE_WITH_NEW_DATE : SAVE, parameters);
         if (previous.isEmpty() || changes.contains(ExamField.DECKS)) {

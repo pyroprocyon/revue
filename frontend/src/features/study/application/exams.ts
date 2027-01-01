@@ -72,6 +72,8 @@ export type ExamDraft = {
   date: string;
   type: ExamType | null;
   covers: readonly string[];
+  /** The date came with a classmate's deck. */
+  dateFromLink?: true;
 };
 
 /** What isn't sent keeps its saved value. */

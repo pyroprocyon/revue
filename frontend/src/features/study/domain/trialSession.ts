@@ -17,6 +17,13 @@ export function rateTrial(session: TrialSession, rating: Rating): TrialSession {
   return { ...session, ratings: [...session.ratings, rating] };
 }
 
+const EVERY_RATING: readonly Rating[] = ['again', 'hard', 'good', 'easy'];
+
+/** Made-up ratings, for drawing the end of a trial before the student reaches it. */
+export function sampleRatings(cardCount: number): Rating[] {
+  return Array.from({ length: cardCount }, (_, index) => EVERY_RATING[index % EVERY_RATING.length]);
+}
+
 const EXAMPLE_WINDOWS: { when: string; ratings: readonly Rating[] }[] = [
   { when: 'Tomorrow', ratings: ['again', 'hard'] },
   { when: 'In a few days', ratings: ['good'] },

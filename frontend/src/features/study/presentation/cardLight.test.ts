@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { enterCard, forgetPressedCard, noteCardLeft, rememberPressedCard } from './cardLight';
+import {
+  drawCrossingAhead,
+  drawLightAhead,
+  enterCard,
+  forgetPressedCard,
+  noteCardLeft,
+  rememberPressedCard,
+} from './cardLight';
 
 const animated: { element: Element; frames: Keyframe[] }[] = [];
 
@@ -92,5 +99,40 @@ describe('The light after a rating', () => {
 
     expect(next.frame.querySelector('.card-light-old')).toBeNull();
     expect(animated.flatMap(({ frames }) => frames.flatMap((frame) => Object.keys(frame)))).not.toContain('transform');
+  });
+
+  it('draws every part of the light ahead on copies, and leaves the card and a pressed rating alone', () => {
+    const { frame, button } = addCard();
+    const answer = document.createElement('section');
+    answer.className = 'review-face review-back';
+    frame.firstElementChild!.append(answer);
+    const before = frame.innerHTML;
+    rememberPressedCard(frame, button);
+    const ghost = document.createElement('div');
+    const paused = { pause: vi.fn(), currentTime: 0 };
+    Object.assign(ghost, { getAnimations: () => [paused] });
+    document.body.append(ghost);
+
+    drawLightAhead(frame, ghost);
+    const partsIn = (element: Element) =>
+      [...element.querySelectorAll('[class*="card-light-"]')].map(({ classList }) => classList[classList.length - 1]);
+    expect(partsIn(ghost)).toEqual([
+      'card-light-floor',
+      'card-light-old',
+      'card-light-window',
+      'card-light-still',
+      'card-light-new',
+      'card-light-edge',
+      'card-light-front',
+    ]);
+    expect(paused.pause).toHaveBeenCalled();
+    expect(paused.currentTime).toBeGreaterThan(300);
+
+    drawCrossingAhead(frame, ghost);
+    expect(partsIn(ghost)).toEqual(['card-light-old', 'card-light-window', 'card-light-still', 'card-light-new']);
+
+    expect(frame.innerHTML).toBe(before);
+    noteCardLeft(frame);
+    expect(enterCard(addCard().frame)).not.toBeNull();
   });
 });

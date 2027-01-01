@@ -137,6 +137,8 @@ public interface DeckStore {
     /** Lists every deck the owner has, oldest first. */
     DeckList decks(UUID owner, Instant now);
 
+    Optional<Deck> deck(UUID owner, long deckId);
+
     boolean ownsDeck(UUID owner, long deckId);
 
     /** Returns empty for a missing deck and rejects a supplied title that is no longer current. */

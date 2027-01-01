@@ -8,6 +8,7 @@ describe('account return destination', () => {
       expect(safeAccountReturnPath(path)).toBe(path);
     expect(safeAccountReturnPath('/library?user=other')).toBeNull();
     expect(safeAccountReturnPath('/sets/human-body')).toBe('/sets/human-body');
+    expect(safeAccountReturnPath('/s/k7m2qx9a')).toBe('/s/k7m2qx9a');
     for (const path of [
       null,
       '//example.com',
@@ -16,6 +17,9 @@ describe('account return destination', () => {
       '/sets/a?secret=x',
       '/sets/a#secret',
       '/sets/',
+      '/s/2a',
+      '/s/K7M2QX9A',
+      '/s/k7m2qx9a?from=deck',
     ]) {
       expect(safeAccountReturnPath(path)).toBeNull();
     }

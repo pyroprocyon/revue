@@ -160,10 +160,20 @@ public class DeckController {
         return privateResponse(HttpStatus.OK, links.save(id, draft));
     }
 
-    /** Tells a shared deck's page whether its visitor owns the deck. */
+    /** Tells a shared deck's page whether its visitor owns the deck or already saved a copy. */
     @GetMapping("/api/v1/deck-links/{code}")
-    ResponseEntity<OwnDeck> ownDeck(@PathVariable String code) {
-        return privateResponse(HttpStatus.OK, new OwnDeck(links.ownDeck(code).map(String::valueOf).orElse(null)));
+    ResponseEntity<VisitedDeck> visit(@PathVariable String code) {
+        var visit = links.visit(code);
+        return privateResponse(HttpStatus.OK, new VisitedDeck(idText(visit.ownDeck()), idText(visit.copy())));
+    }
+
+    private static @Nullable String idText(@Nullable Long id) {
+        return id == null ? null : id.toString();
+    }
+
+    @PostMapping("/api/v1/deck-links/{code}/copy")
+    ResponseEntity<DeckStore.Deck> saveCopy(@PathVariable String code) {
+        return privateResponse(HttpStatus.CREATED, decks.saveCopy(code));
     }
 
     @GetMapping("/api/v1/decks/{id}/cards")
@@ -279,7 +289,7 @@ public class DeckController {
         return privateResponse(HttpStatus.NO_CONTENT, null);
     }
 
-    record OwnDeck(@Nullable String deckId) {
+    record VisitedDeck(@Nullable String deckId, @Nullable String copyId) {
     }
 
     record DeletionResult(DeckStore.@Nullable Deletion deletion, Instant serverTime) {

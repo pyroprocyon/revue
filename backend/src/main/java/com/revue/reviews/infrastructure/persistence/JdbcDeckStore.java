@@ -415,6 +415,15 @@ public class JdbcDeckStore implements DeckStore {
     }
 
     @Override
+    public Optional<Deck> deck(UUID owner, long deckId) {
+        return jdbc.query("""
+            select d.id, d.title, d.archived,
+                (select count(*) from cards where deck_id = d.id and retired_at is null) as card_count
+            from decks d where d.owner_id = ? and d.id = ? and d.deletion_id is null
+            """, JdbcDeckStore::toDeck, owner, deckId).stream().findFirst();
+    }
+
+    @Override
     public boolean ownsDeck(UUID owner, long deckId) {
         return Boolean.TRUE.equals(
             jdbc.queryForObject(
@@ -1177,7 +1186,7 @@ public class JdbcDeckStore implements DeckStore {
         });
     }
 
-    private static Deck toDeck(ResultSet row, int index) throws SQLException {
+    static Deck toDeck(ResultSet row, int index) throws SQLException {
         return new Deck(row.getString("id"), row.getString(TITLE), row.getLong(CARD_COUNT), row.getBoolean(ARCHIVED));
     }
 

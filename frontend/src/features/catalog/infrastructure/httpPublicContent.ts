@@ -7,7 +7,7 @@ import {
   type ReviewerSubject,
 } from '../application/publicContent';
 import { sameOriginPublicRead, sameOriginRequest } from '../../../shared/http/sameOriginRequest';
-import type { SharedDeck } from '../application/sharedDeck';
+import type { SharedDeck, SharedDeckVisit } from '../application/sharedDeck';
 import { REVIEWER_PREVIEW_META, SHARED_DECK_META, trialCardsPath } from '../../../shared/http/publicReadPaths';
 
 export const httpPublicContent: PublicContentReader = {
@@ -35,9 +35,9 @@ export const httpPublicContent: PublicContentReader = {
     if (deck?.code === code) return deck;
     return getJsonOrNull<SharedDeck>(`/api/v1/shared-decks/${encodeURIComponent(code)}`);
   },
-  async ownDeckId(code) {
-    const own = await getJsonOrNull<{ deckId: string | null }>(`/api/v1/deck-links/${encodeURIComponent(code)}`);
-    return own?.deckId ?? null;
+  async sharedDeckVisit(code) {
+    const visit = await getJsonOrNull<Partial<SharedDeckVisit>>(`/api/v1/deck-links/${encodeURIComponent(code)}`);
+    return { deckId: visit?.deckId ?? null, copyId: visit?.copyId ?? null };
   },
 };
 

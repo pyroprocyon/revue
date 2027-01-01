@@ -1,5 +1,5 @@
 import './study-page.css';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { BackButton } from '../../../shared/ui/HeaderLinks';
 import { StudyLayout } from '../../../shared/ui/StudyLayout';
 import { FlashCard } from './FlashCard';
@@ -26,10 +26,12 @@ type TrialScreenProps = TrialHeaderProps &
     publisherName: string | null;
     position: { index: number; total: number };
     onRate: (rating: Rating) => void;
+    /** The end of this trial with made-up ratings, to draw while the student reads. */
+    resultAhead: ReactNode;
   }>;
 
 /** One card of a trial, the same for a published reviewer and a classmate's deck. */
-export function TrialScreen({ title, exitPath, card, publisherName, position, onRate }: TrialScreenProps) {
+export function TrialScreen({ title, exitPath, card, publisherName, position, onRate, resultAhead }: TrialScreenProps) {
   return (
     <StudyLayout top={<TrialHeader title={title} exitPath={exitPath} />} trial>
       <h1 className="sr-only">Try {position.total} cards</h1>
@@ -41,6 +43,10 @@ export function TrialScreen({ title, exitPath, card, publisherName, position, on
           publisherName={publisherName}
           position={position}
           ratingControls={<RatingButtons onRate={onRate} />}
+          drawnNext={[
+            { name: 'result', content: resultAhead },
+            { name: 'result light', content: resultAhead },
+          ]}
         />
       </div>
     </StudyLayout>

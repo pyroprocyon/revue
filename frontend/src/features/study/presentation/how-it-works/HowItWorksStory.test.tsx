@@ -326,7 +326,7 @@ describe('How it works', () => {
   });
 
   describe('while the visitor reads', () => {
-    const drawnAhead = () => document.querySelector<HTMLElement>('.story-drawn-ahead');
+    const drawnAhead = () => document.querySelector<HTMLElement>('.drawn-ahead');
     const showMotionIn = (browser: 'Chromium' | 'Safari') => {
       vi.stubGlobal('matchMedia', () => ({
         matches: false,
@@ -423,7 +423,7 @@ describe('How it works', () => {
       const observer = new MutationObserver((changes) => {
         for (const { addedNodes } of changes)
           for (const node of addedNodes)
-            if (node instanceof HTMLElement && node.matches('.story-drawn-ahead')) drawn.push(node.dataset.screen);
+            if (node instanceof HTMLElement && node.matches('.drawn-ahead')) drawn.push(node.dataset.screen);
       });
       observer.observe(document.body, { childList: true, subtree: true });
       onTestFinished(() => observer.disconnect());

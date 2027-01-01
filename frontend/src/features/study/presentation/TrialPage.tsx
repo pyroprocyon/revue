@@ -1,6 +1,6 @@
 import './study-page.css';
 import { DisclosureChevron, disclosureRow } from '../../../shared/ui/Disclosure';
-import { rateTrial, startTrial, trialSummary } from '../domain/trialSession';
+import { rateTrial, sampleRatings, startTrial, trialSummary } from '../domain/trialSession';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen } from 'lucide-react';
 import { useEffect, useId, useState, type ComponentType, type ReactNode } from 'react';
@@ -120,15 +120,13 @@ function Trial({
   const cardCount = content.cards.length;
   const cardIndex = ratings.length;
 
+  const resultWith = (shownRatings: readonly Rating[], saveOffer?: ReactNode) => (
+    <PageLayout top={<HomeLink />} fadesIn={false}>
+      <TrialFinished setKey={setKey} cards={content.cards} ratings={shownRatings} saveOffer={saveOffer} />
+    </PageLayout>
+  );
   if (cardIndex === cardCount) {
-    return (
-      <TrialFinished
-        setKey={setKey}
-        cards={content.cards}
-        ratings={ratings}
-        saveOffer={content.saveAllowed && <SaveOffer shareCode={content.shareCode} setKey={setKey} />}
-      />
-    );
+    return resultWith(ratings, content.saveAllowed && <SaveOffer shareCode={content.shareCode} setKey={setKey} />);
   }
   const card = content.cards[cardIndex];
 
@@ -146,6 +144,7 @@ function Trial({
       publisherName={content.publisherName}
       position={{ index: cardIndex, total: cardCount }}
       onRate={rate}
+      resultAhead={resultWith(sampleRatings(cardCount))}
     />
   );
 }
@@ -168,30 +167,28 @@ function TrialFinished({ setKey, cards, ratings, saveOffer }: Readonly<TrialFini
   } as const;
   const groups = trialSummary(cards, ratings);
   return (
-    <PageLayout top={<HomeLink />} fadesIn={false}>
-      <TrialResultPanel
-        summary={
-          <TrialResultHeading cardCount={cards.length}>
-            <AnsweredCards cards={cards} ratings={ratings} />
-          </TrialResultHeading>
-        }
-        actions={
-          <div className="trial-result-actions border-t border-line px-compact-gutter py-3 sm:px-6">
-            <ButtonRow>
-              <SetLinks setKey={setKey} primary={saveOffer ? 'none' : primaryLinkBySession[session]} last={lastLink} />
-            </ButtonRow>
-          </div>
-        }
-      >
-        {saveOffer}
-        <section aria-label="Example schedule" className="border-t border-line px-compact-gutter pt-4 sm:px-6">
-          <h2 className="mb-2 text-section font-bold">Example schedule</h2>
-          {groups.map((group, index) => (
-            <ReviewTimingGroup key={group.when} when={group.when} cards={group.cards} first={index === 0} />
-          ))}
-        </section>
-      </TrialResultPanel>
-    </PageLayout>
+    <TrialResultPanel
+      summary={
+        <TrialResultHeading cardCount={cards.length}>
+          <AnsweredCards cards={cards} ratings={ratings} />
+        </TrialResultHeading>
+      }
+      actions={
+        <div className="trial-result-actions border-t border-line px-compact-gutter py-3 sm:px-6">
+          <ButtonRow>
+            <SetLinks setKey={setKey} primary={saveOffer ? 'none' : primaryLinkBySession[session]} last={lastLink} />
+          </ButtonRow>
+        </div>
+      }
+    >
+      {saveOffer}
+      <section aria-label="Example schedule" className="border-t border-line px-compact-gutter pt-4 sm:px-6">
+        <h2 className="mb-2 text-section font-bold">Example schedule</h2>
+        {groups.map((group, index) => (
+          <ReviewTimingGroup key={group.when} when={group.when} cards={group.cards} first={index === 0} />
+        ))}
+      </section>
+    </TrialResultPanel>
   );
 }
 
