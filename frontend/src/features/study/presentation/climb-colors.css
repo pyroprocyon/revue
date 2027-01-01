@@ -3,14 +3,17 @@
   --climb-sky-top: #0d0b34;
   --climb-sky-low: #17134f;
   --climb-ground: #17124f;
+  --climb-panel-top: #0a0830cc;
+  --climb-panel-low: #0f0c3fcc;
+  --climb-panel-edge: #ffffff1f;
   --climb-glow-center: #7354fbcc;
   --climb-glow-middle: #5a3bd680;
   --climb-glow-edge: #2a1f7a00;
 
   --climb-words: #ffffff;
   --climb-quiet-words: #e6e2ff;
-  --climb-name-words: #cfc8ff;
   --climb-gold-words: #ffe08a;
+  --climb-fading-words: #ffb39c;
   --climb-up: #a9f5d2;
   --climb-floor: #d8d1ff4d;
 
@@ -26,31 +29,19 @@
   --climb-shown-2: #f7f5ff;
   --climb-shown-3: #d5ceff;
   --climb-shown-4: #a79cf5;
-  --climb-shade: #120d47;
-
-  --climb-edge-top: #fffffff2;
-  --climb-edge-middle: #ffffff59;
-  --climb-edge-bottom: #ffffff1f;
-  --climb-shine: #ffffff8c;
-  --climb-shine-end: #ffffff00;
-  --climb-heart: #ffffffb3;
-  --climb-gold-heart: #8a5200c4;
-  --climb-shown-heart: #ff5a67;
+  --climb-edge: #ffffff8c;
+  --climb-shine: #ffffff47;
+  --climb-fading: #ff8e704d;
+  --climb-fading-end: #ff8e70b8;
+  --climb-fleck: #ff8e70;
+  --climb-gold-heart: #8a5200;
   --climb-halo: #ffcf5c9e;
   --climb-halo-end: #ffcf5c00;
 
-  --climb-outline: #cfc8ff33;
-  --climb-outline-end: #cfc8ff05;
-  --climb-outline-edge: #cfc8ff59;
-  --climb-outline-heart: #cfc8ff2e;
-  --climb-outline-heart-edge: #cfc8ff8c;
-  --climb-goal: #ffe08a6b;
-  --climb-goal-end: #ffe08a08;
-  --climb-goal-edge: #ffe08a;
-  --climb-gold-reflection: #f2ab2b80;
-  --climb-gold-reflection-end: #f2ab2b00;
-  --climb-shown-reflection: #d5ceff80;
-  --climb-shown-reflection-end: #d5ceff00;
+  --climb-rescued: #ffe9a6;
+  --climb-rescued-end: #f3ab2c;
+  --climb-rescue-stripe: #ff8e7099;
+  --climb-rescue-stripe-end: #ff8e7066;
 
   --climb-path: #ffe08a;
   --climb-past-path: #ffffff;
@@ -61,6 +52,7 @@
   --climb-gold-tag: #fff3c4;
   --climb-gold-tag-end: #f8c94f;
   --climb-gold-tag-ink: #3d2600;
+  --climb-today-count: #3d2600;
   --climb-shown-tag: #ffffff;
   --climb-shown-tag-end: #d9d3ff;
   --climb-shown-tag-ink: #33289c;
@@ -90,13 +82,10 @@
     --climb-sky-low: var(--climb-sky-top);
     --climb-ground: var(--climb-sky-top);
     --climb-quiet-words: var(--climb-words);
-    --climb-name-words: var(--climb-words);
     --climb-floor: var(--climb-words);
-    --climb-edge-middle: var(--climb-edge-top);
-    --climb-edge-bottom: var(--climb-edge-top);
-    --climb-heart: var(--climb-words);
-    --climb-outline-edge: var(--climb-words);
-    --climb-outline-heart-edge: var(--climb-words);
+    --climb-edge: var(--climb-words);
+    --climb-rescue-stripe: transparent;
+    --climb-rescue-stripe-end: transparent;
     --climb-path-ahead: var(--climb-words);
     --climb-switch-edge: var(--climb-words);
     --climb-gold-4: var(--climb-gold-3);
@@ -109,8 +98,8 @@
     --climb-ground: Canvas;
     --climb-words: CanvasText;
     --climb-quiet-words: CanvasText;
-    --climb-name-words: CanvasText;
     --climb-gold-words: CanvasText;
+    --climb-fading-words: CanvasText;
     --climb-up: CanvasText;
     --climb-floor: CanvasText;
 
@@ -126,22 +115,15 @@
     --climb-shown-2: Highlight;
     --climb-shown-3: Highlight;
     --climb-shown-4: Highlight;
-    --climb-shade: Canvas;
-
-    --climb-edge-top: CanvasText;
-    --climb-edge-middle: CanvasText;
-    --climb-edge-bottom: CanvasText;
-    --climb-heart: CanvasText;
-    --climb-gold-heart: CanvasText;
-    --climb-shown-heart: HighlightText;
-    --climb-outline: Canvas;
-    --climb-outline-end: Canvas;
-    --climb-outline-edge: GrayText;
-    --climb-outline-heart-edge: GrayText;
-    --climb-outline-heart: Canvas;
-    --climb-goal: Canvas;
-    --climb-goal-end: Canvas;
-    --climb-goal-edge: CanvasText;
+    --climb-edge: CanvasText;
+    --climb-fading: Canvas;
+    --climb-fading-end: Canvas;
+    --climb-fleck: CanvasText;
+    --climb-gold-heart: Canvas;
+    --climb-rescued: Highlight;
+    --climb-rescued-end: Highlight;
+    --climb-rescue-stripe: Canvas;
+    --climb-rescue-stripe-end: Canvas;
 
     --climb-path: CanvasText;
     --climb-past-path: CanvasText;
@@ -154,6 +136,7 @@
     --climb-shown-tag: Highlight;
     --climb-shown-tag-end: Highlight;
     --climb-gold-tag-ink: HighlightText;
+    --climb-today-count: CanvasText;
     --climb-shown-tag-ink: HighlightText;
     --climb-exam: Canvas;
     --climb-exam-ink: CanvasText;

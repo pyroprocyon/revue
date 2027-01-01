@@ -1,90 +1,96 @@
-import { nextMilestone } from '../application/aces';
-import { countText } from '../../../shared/ui/cardCount';
-import type { Climb } from '../application/climb';
+import type { Climb, ClimbBar } from '../application/climb';
 import { shortCountText } from './climbPresentation';
 
 const WIDE_FROM_REM = 40;
-const LARGE_WORDS_FROM_REM = 60;
+/** The words of a wide card stand in a column of this width, as in climb.css. */
+const WORDS_REM = 17.5;
+const LARGE_ROW_FROM_REM = 35;
 const SMALLEST_PHONE_BELOW_PX = 330;
 
-/** `extraReach` is the room beside the words above the row, where only the later cards may stand. */
 const phoneRow = {
   padding: 14,
   gap: 6,
-  dayGap: 3,
-  above: 26,
+  above: 28,
   reach: 140,
-  extraReach: 78,
   slots: 7,
-  mostSteps: 11,
-  mostFirstSteps: 5,
-  widestCard: 40,
-  largestHeart: 20,
-  countSizes: { other: 12, latest: 13, shown: 20 },
+  fewestSlotsAhead: 2,
+  mostBars: 11,
+  mostFirstBars: 5,
+  widestBar: 46,
+  countSize: 11,
+  todayCountSize: 17,
 };
-const smallRow = { ...phoneRow, padding: 10, gap: 5, mostSteps: 9 };
-const wideRow = {
+const smallRow = { ...phoneRow, mostBars: 9 };
+const rowBesideWords = {
+  ...phoneRow,
+  padding: 20,
+  gap: 4,
+  /** The dates are larger, so Today and First Ace need more room between them. */
+  fewestSlotsAhead: 3,
+  above: 36,
+  reach: 276,
+  mostBars: 22,
+  mostFirstBars: 9,
+  widestBar: 54,
+  countSize: 14,
+  todayCountSize: 20,
+};
+const largeRowBesideWords = {
+  ...rowBesideWords,
   padding: 28,
   gap: 10,
-  dayGap: 6,
-  above: 36,
-  reach: 174,
-  extraReach: 150,
   slots: 12,
-  mostSteps: 22,
-  mostFirstSteps: 9,
-  widestCard: 68,
-  largestHeart: 26,
-  countSizes: { other: 13, latest: 15, shown: 28 },
+  fewestSlotsAhead: 2,
+  widestBar: 68,
+  todayCountSize: 24,
 };
 
 const BELOW_PX = 52;
-const HIGHER_IN_TALL_WINDOW_PX = 76;
-const WORDS_RIGHT_PX = 440;
-const LARGE_WORDS_RIGHT_PX = 500;
-const WIDEST_CARD_OF_FEW_PX = 54;
+const HIGHER_IN_TALL_WINDOW_PX = 72;
+const WIDEST_BAR_OF_FEW_PX = 54;
 const LARGEST_CORNER_PX = 8;
-const CORNER_SHARE_OF_CARD = 1 / 5;
-const CORNER_SHARE_OF_NARROW_CARD = 1 / 3;
-const NARROW_CARD_BELOW_PX = 18;
-const SHORTEST_CARD_PX = 8;
-const SHORTEST_FIRST_CARD_PX = 46;
-const HEART_SHARE_OF_CARD = 0.6;
-const ROOM_AROUND_HEART_PX = 24;
-const NARROWEST_CARD_WITH_HEART_PX = 19;
-const FEWEST_OUTLINES_AHEAD = 3;
-const LOWEST_SHARE_OF_GOAL = 0.34;
-/** Leaves room for the name of the row. */
-const HIGHEST_SHARE_OF_GOAL = 0.55;
+const CORNER_SHARE_OF_BAR = 0.2;
+const CORNER_SHARE_OF_NARROW_BAR = 0.33;
+const NARROW_BAR_BELOW_PX = 18;
+const SHORTEST_BAR_PX = 3;
+const SHORTEST_FADING_PX = 4;
+const SHORTEST_FADING_TODAY_PX = 9;
 
 /** Measured on Inter, as shares of the text size. */
 const DIGIT_WIDTH = 0.6;
-const ASCENT = 0.97;
-const DESCENT = 0.24;
-const COUNT_GAP_PX = 3;
-export const COUNT_UP_PX = 8;
-const DIGIT_HEIGHT = 0.73;
+const POINT_WIDTH = 0.3;
+const DIGIT_HEIGHT = 0.76;
+const ROOM_BESIDE_COUNT_PX = 7;
+const SMALLEST_COUNT_PX = 8.5;
+/** A row beside the words takes fewer, wider bars before its numbers get smaller than this. */
+const EASY_TO_READ_COUNT_PX = 12;
+const COUNT_DOWN_PX = 7;
+const COUNT_UP_PX = 7;
+const COUNT_UP_OVER_FLECKS_PX = 13;
+const LONE_TODAY_COUNT_IS_LARGER = 1.15;
 const EDGE_PX = 8;
+const RING_OVER_FLOOR_PX = 9;
 
+const ROOM_UNDER_COUNT_PX = { plain: 11, aceMark: 18, examMark: 36 };
 const EXAM_MARK_RADIUS_PX = 10;
-const EXAM_MARK_DOWN_PX = 6;
-const ROOM_AROUND_EXAM_MARK_PX = 22;
-const EXAM_MARK_OVER_CARD_PX = 2;
-const EXAM_MARK_OVER_FLOOR_PX = 12;
+const EXAM_MARK_UP_PX = 15;
+const COUNT_OVER_EXAM_MARK_PX = 5;
 const EXAM_MARK_GAP_PX = 1;
+const MARK_EDGE_PX = 4;
+const FIRST_ACE_FROM_EDGE_PX = 14;
 
-const ROW_NAME_RIGHT_PX = 124;
-const OUTLINE_MAY_PASS_ROW_NAME_PX = 14;
+/** `rem` is the text size, so the numbers grow with it and fewer bars fit. */
+export type RowSpace = Readonly<{ width: number; rem: number; isBesideWords: boolean; isInTallWindow: boolean }>;
 
-/** `rem` is the text size, so the numbers grow with it and fewer cards fit. */
-export type RowSpace = Readonly<{ width: number; rem: number; isInTallWindow: boolean }>;
-
-export function isWideRow({ width, rem }: Pick<RowSpace, 'width' | 'rem'>) {
-  return width >= WIDE_FROM_REM * rem;
+/** The row fills a phone's card. On a wide card it stands beside the words. */
+export function rowSpace(card: Readonly<{ width: number; rem: number }>, isInTallWindow: boolean): RowSpace {
+  const isBesideWords = card.width >= WIDE_FROM_REM * card.rem;
+  const width = isBesideWords ? card.width - WORDS_REM * card.rem : card.width;
+  return { width, rem: card.rem, isBesideWords, isInTallWindow };
 }
 
 function rowFor(space: RowSpace) {
-  if (isWideRow(space)) return wideRow;
+  if (space.isBesideWords) return space.width < LARGE_ROW_FROM_REM * space.rem ? rowBesideWords : largeRowBesideWords;
   return space.width < SMALLEST_PHONE_BELOW_PX ? smallRow : phoneRow;
 }
 
@@ -92,193 +98,163 @@ export function textScale({ rem }: Pick<RowSpace, 'rem'>) {
   return rem / 16;
 }
 
-export function mostSteps(space: RowSpace, isFresh: boolean) {
+function textWidth(text: string, size: number) {
+  const points = text.includes('.') ? 1 : 0;
+  return ((text.length - points) * DIGIT_WIDTH + points * POINT_WIDTH) * size;
+}
+
+/** An earlier bar can have a longer number than today's: 977 before 1k, and 2.9k before 3k. */
+function widestCountText(started: number) {
+  const digits = String(started).length;
+  return digits < 4 ? '9'.repeat(digits) : `${'9'.repeat(digits - 3)}.9k`;
+}
+
+export function mostBars(space: RowSpace, { isStarting, started }: Readonly<{ isStarting: boolean; started: number }>) {
   const row = rowFor(space);
-  return isFresh ? row.mostFirstSteps : Math.floor(row.mostSteps / Math.max(1, textScale(space)));
+  if (isStarting) return row.mostFirstBars;
+  const scale = textScale(space);
+  if (!space.isBesideWords) return Math.floor(row.mostBars / Math.max(1, scale));
+  const narrowestBar = textWidth(widestCountText(started), EASY_TO_READ_COUNT_PX * scale) + ROOM_BESIDE_COUNT_PX;
+  return Math.min(row.mostBars, Math.floor((space.width - 2 * row.padding + row.gap) / (narrowestBar + row.gap)));
 }
 
-/** How high a new learner's latest card stands on the way to the goal. Cards started have no goal in cards. */
-function shareOfGoal({ counts, total }: Climb) {
-  if (counts === 'cards') return LOWEST_SHARE_OF_GOAL;
-  return Math.min(HIGHEST_SHARE_OF_GOAL, Math.max(LOWEST_SHARE_OF_GOAL, total / nextMilestone(total)));
-}
+type RowBar = Readonly<{
+  left: number;
+  center: number;
+  /** Where the safe part ends and the fading part begins. */
+  safeTop: number;
+  safeHeight: number;
+  fadingTop: number;
+  fadingHeight: number;
+}>;
 
-/** Where every card stands. A new learner's row leaves room for outlines that climb to the next Ace card. */
+/** Where every bar stands. A bar is as tall as its started cards, and its top is the share that was fading. */
 export function climbRowLayout(climb: Climb, chosen: number | null, space: RowSpace) {
-  const { steps, isFresh, cardsShow, range } = climb;
-  const highest = Math.max(...steps.map((step) => step[cardsShow]));
-  const isWide = isWideRow(space);
+  const { bars, isStarting, hasAce } = climb;
   const row = rowFor(space);
   const scale = textScale(space);
-  const slots = isFresh ? Math.max(row.slots, steps.length + FEWEST_OUTLINES_AHEAD) : steps.length;
+  const latest = bars.length - 1;
+  const slots = isStarting ? Math.max(row.slots, bars.length + row.fewestSlotsAhead) : bars.length;
   const room = space.width - 2 * row.padding;
-  const widestCard = slots < 6 && !isWide ? WIDEST_CARD_OF_FEW_PX : row.widestCard;
-  const gap = range === 'month' ? row.dayGap : row.gap;
-  const cardWidth = Math.min(widestCard, (room - gap * (slots - 1)) / slots);
-  const leftOf = (slot: number) => row.padding + (slots > 1 ? (slot * (room - cardWidth)) / (slots - 1) : 0);
+  const widestBar = slots < 6 && !space.isBesideWords ? WIDEST_BAR_OF_FEW_PX : row.widestBar;
+  const barWidth = Math.min(widestBar, (room - row.gap * (slots - 1)) / slots);
+  const leftOf = (slot: number) => row.padding + (slots > 1 ? (slot * (room - barWidth)) / (slots - 1) : 0);
 
-  const underWords = row.reach + (isWide && space.isInTallWindow ? HIGHER_IN_TALL_WINDOW_PX : 0);
-  const besideWords = underWords + (isWide || isFresh ? row.extraReach : 0);
-  const floor = row.above * scale + underWords;
-  const latestShare = isFresh ? shareOfGoal(climb) : 1;
-  const shortest = isFresh ? SHORTEST_FIRST_CARD_PX : SHORTEST_CARD_PX;
-  const wordsRight = (space.width >= LARGE_WORDS_FROM_REM * space.rem ? LARGE_WORDS_RIGHT_PX : WORDS_RIGHT_PX) * scale;
-  /** How tall the highest card may be, so that this one stays clear of the words over it. */
-  const tallestFor = (count: number, slot: number) => {
-    const reach = leftOf(slot) < wordsRight ? underWords : besideWords;
-    return count > 0 ? shortest + ((reach - shortest) * highest) / count : Infinity;
-  };
-  const tallest = isFresh
-    ? latestShare * besideWords
-    : Math.min(...steps.map((step, slot) => tallestFor(step[cardsShow], slot)));
+  const reach = row.reach + (space.isBesideWords && space.isInTallWindow ? HIGHER_IN_TALL_WINDOW_PX : 0);
+  const floor = row.above * scale + reach;
+  const mostCards = Math.max(...bars.map(({ started }) => started));
 
-  const ahead = slots - steps.length;
-  // Slowly at first, then faster, up to the goal at the end.
-  const outlineHeight = (index: number) =>
-    (latestShare + (1 - latestShare) * ((index + 1) / ahead) ** 1.6) * besideWords;
-  const cardAt = (slot: number, height: number) => {
-    const left = leftOf(slot);
-    return { left, center: left + cardWidth / 2, top: floor - height, height };
-  };
-  const cards = steps.map((step, index) => {
-    const count = step[cardsShow];
-    return cardAt(index, count > 0 ? shortest + ((tallest - shortest) * count) / highest : 0);
+  const places = bars.map(({ started, safe, fading }, index): RowBar => {
+    const left = leftOf(index);
+    const height = started > 0 ? Math.max(SHORTEST_BAR_PX, (reach * started) / mostCards) : 0;
+    const shortestFading = index === latest ? SHORTEST_FADING_TODAY_PX : SHORTEST_FADING_PX;
+    const fadingHeight = fading > 0 ? Math.max(shortestFading, (height * fading) / started) : 0;
+    const safeHeight = safe > 0 ? Math.max(SHORTEST_BAR_PX, height - fadingHeight) : 0;
+    const safeTop = floor - safeHeight;
+    return {
+      left,
+      center: left + barWidth / 2,
+      safeTop,
+      safeHeight,
+      fadingTop: safeTop - fadingHeight,
+      fadingHeight,
+    };
   });
-  const outlines = Array.from({ length: ahead }, (_, index) => cardAt(steps.length + index, outlineHeight(index)));
   const examMarkRadius = EXAM_MARK_RADIUS_PX * scale;
-  const examMarkTops = steps.map(({ exams }, index) =>
-    exams.length > 0 ? examMarkTop(cards[index], examMarkRadius, floor) : null,
-  );
-  const countFloors = cards.map(({ top }, index) => Math.min(top, examMarkTops[index] ?? top));
-  const counts = placeCounts(climb, chosen, cards, countFloors, space);
-  const cornerShare = cardWidth < NARROW_CARD_BELOW_PX ? CORNER_SHARE_OF_NARROW_CARD : CORNER_SHARE_OF_CARD;
-  const heartSize = Math.min(row.largestHeart, cardWidth * HEART_SHARE_OF_CARD);
+  const cornerShare = barWidth < NARROW_BAR_BELOW_PX ? CORNER_SHARE_OF_NARROW_BAR : CORNER_SHARE_OF_BAR;
   return {
     width: space.width,
     height: floor + BELOW_PX * scale,
     floor,
-    cardWidth,
-    corner: Math.min(LARGEST_CORNER_PX, cardWidth * cornerShare),
-    heartSize,
-    shortestWithHeart: cardWidth > NARROWEST_CARD_WITH_HEART_PX ? heartSize + ROOM_AROUND_HEART_PX : Infinity,
-    cards,
-    outlines,
-    counts,
+    reach,
+    barWidth,
+    corner: Math.min(LARGEST_CORNER_PX, barWidth * cornerShare),
+    bars: places,
+    counts: placeCounts(climb, chosen, places, { floor, barWidth, space }),
     examMarkRadius,
-    examMarks: placeExamMarks(examMarkTops, { chosen, cards, counts, radius: examMarkRadius, floor, space }),
-    rowNameDown: isFresh ? roomOverShortCards(countFloors.at(-1)!, outlines, space) : 0,
+    examMarks: placeExamMarks(bars, chosen, places, { floor, radius: examMarkRadius, space }),
+    firstAceAhead: hasAce ? null : space.width - row.padding - FIRST_ACE_FROM_EDGE_PX * scale,
   };
 }
 
-type Card = Readonly<{ left: number; center: number; top: number; height: number }>;
-
-/** How far the name of the row can move down, to stand just over a new learner's short cards. */
-function roomOverShortCards(latestCountFloor: number, outlines: readonly Card[], space: RowSpace) {
-  const scale = textScale(space);
-  const countRoom = COUNT_UP_PX + rowFor(space).countSizes.shown;
-  const underTheName = outlines
-    .filter(({ left }) => left < ROW_NAME_RIGHT_PX * scale)
-    .map(({ top }) => top + OUTLINE_MAY_PASS_ROW_NAME_PX * scale);
-  return Math.max(0, Math.round(Math.min(latestCountFloor, ...underTheName) - countRoom * scale));
-}
+type PlacedText = Readonly<{ text: string; x: number; y: number; size: number }>;
+type BarTexts = Readonly<{ inside: PlacedText | null; above: PlacedText | null }>;
 
 /**
- * A number steps aside when it would touch one that matters more: the shown card's, today's, then the later one. The
- * narrow cards of a month only have room for the best day.
+ * Safe cards stand inside each bar that has room, all in one size, so a short number never looks more important than a
+ * long one. Fading cards stand above today's bar, above every bar of a week, and above an open one.
  */
 function placeCounts(
-  climb: Climb,
+  { bars, range, ready }: Climb,
   chosen: number | null,
-  cards: readonly Card[],
-  countFloors: readonly number[],
-  space: RowSpace,
+  places: readonly RowBar[],
+  { floor, barWidth, space }: Readonly<{ floor: number; barWidth: number; space: RowSpace }>,
 ) {
-  const { steps, cardsShow, range } = climb;
-  const { countSizes } = rowFor(space);
-  const latest = steps.length - 1;
-  const shown = chosen ?? latest;
-  const roleOf = (index: number) => {
-    if (index === shown) return 'shown';
-    return index === latest ? 'latest' : 'other';
+  const scale = textScale(space);
+  const row = rowFor(space);
+  const latest = bars.length - 1;
+  const sizeIn = (text: string, largest: number) =>
+    Math.min(largest, (barWidth - ROOM_BESIDE_COUNT_PX) / textWidth(text, 1));
+  const plainSize = Math.min(...bars.map(({ safe }) => sizeIn(shortCountText(safe), row.countSize * scale)));
+  const todaySize = row.todayCountSize * scale;
+  const smallestSize = SMALLEST_COUNT_PX * Math.min(1, scale);
+  const isReadable = plainSize >= smallestSize;
+
+  const inside = (bar: ClimbBar, index: number): PlacedText | null => {
+    const { center, safeTop, safeHeight } = places[index];
+    const isToday = index === latest;
+    if (bar.safe === 0 || (isToday ? bar.fading === 0 : !isReadable)) return null;
+    const text = shortCountText(bar.safe);
+    const size = isToday ? sizeIn(text, todaySize) : plainSize;
+    const ring = index === chosen ? RING_OVER_FLOOR_PX * scale : 0;
+    const hasRoom = size >= smallestSize && safeHeight > size + roomUnderCount(bar, scale) + ring;
+    return hasRoom ? { text, x: center, y: safeTop + size * DIGIT_HEIGHT + COUNT_DOWN_PX * scale, size } : null;
   };
-  const counts = steps.map((step, index) => {
-    const count = step[cardsShow];
-    const role = roleOf(index);
-    // Only the shown card has room for a full number, and only in a wide row.
-    const text = role === 'shown' && isWideRow(space) ? countText(count) : shortCountText(count);
-    const size = countSizes[role] * textScale(space);
-    const width = text.length * size * DIGIT_WIDTH;
-    const x = insideRow(cards[index].center, width, space);
-    return { index, count, role, text, size, width, top: countFloors[index], x };
-  });
-  type Count = (typeof counts)[number];
-  const touches = (one: Count, other: Count) => {
-    const [upper, lower] = one.top < other.top ? [one, other] : [other, one];
-    return (
-      Math.abs(one.x - other.x) < (one.width + other.width) / 2 + COUNT_GAP_PX &&
-      lower.top - upper.top < lower.size * ASCENT + upper.size * DESCENT
-    );
+
+  const above = (bar: ClimbBar, index: number): PlacedText | null => {
+    const { center, fadingTop, safeHeight, fadingHeight } = places[index];
+    const isToday = index === latest;
+    const isOpen = index === chosen;
+    if (chosen !== null && !isOpen) return null;
+    const showsFading = bar.fading > 0 && (isToday || (isReadable && (range === 'week' || isOpen)));
+    if (!showsFading && !isToday) return null;
+    const text = shortCountText(bar.fading || bar.safe);
+    const loneSize = todaySize * (bar.fading > 0 ? 1 : LONE_TODAY_COUNT_IS_LARGER);
+    const size = isToday ? loneSize : plainSize;
+    const up = (isToday && ready > 0 ? COUNT_UP_OVER_FLECKS_PX : COUNT_UP_PX) * scale;
+    const markRadius = EXAM_MARK_RADIUS_PX * scale;
+    const isUnderMark = bar.exams.length > 0 && safeHeight + fadingHeight < 2 * markRadius + 2 * EXAM_MARK_UP_PX;
+    const overMark = floor - 2 * markRadius - EXAM_MARK_UP_PX - COUNT_OVER_EXAM_MARK_PX;
+    return {
+      text,
+      x: insideRow(center, textWidth(text, size), space),
+      y: Math.min(fadingTop - up, isUnderMark ? overMark : Infinity),
+      size,
+    };
   };
-  const highest = Math.max(...counts.map(({ count }) => count));
-  const best = counts.findLast(({ count }) => count === highest);
-  const isLeftOut = (each: Count) => {
-    if (each.count === 0) return true;
-    if (each.role !== 'other') return false;
-    if (range === 'month') return each !== best;
-    return each.index > 0 && steps[each.index].gain === 0;
-  };
-  const placed: Count[] = [];
-  for (const each of [counts[shown], ...counts.toReversed()]) {
-    if (!isLeftOut(each) && !placed.includes(each) && !placed.some((other) => touches(each, other))) placed.push(each);
-  }
-  return placed;
+  return bars.map((bar, index): BarTexts => ({ inside: inside(bar, index), above: above(bar, index) }));
 }
 
-function examMarkTop({ top, height }: Card, radius: number, floor: number) {
-  if (height >= 2 * radius + ROOM_AROUND_EXAM_MARK_PX) return top + EXAM_MARK_DOWN_PX;
-  return Math.min(top - EXAM_MARK_OVER_CARD_PX, floor - EXAM_MARK_OVER_FLOOR_PX) - 2 * radius;
+function roomUnderCount({ exams, milestone }: ClimbBar, scale: number) {
+  if (exams.length > 0) return ROOM_UNDER_COUNT_PX.examMark * scale;
+  return milestone ? ROOM_UNDER_COUNT_PX.aceMark : ROOM_UNDER_COUNT_PX.plain;
 }
 
-type ExamMarkSpace = Readonly<{
-  chosen: number | null;
-  cards: readonly Card[];
-  counts: ReturnType<typeof placeCounts>;
-  radius: number;
-  floor: number;
-  space: RowSpace;
-}>;
-
-/**
- * A mark can be wider than its card, and a number wider than its own. A mark that would touch a number or another mark
- * moves down, and is left out when it would reach the path. The shown card's mark stays first, then the later one.
- */
+/** A mark can be wider than its bar. One that would touch another is left out: the open bar's stays, then the later. */
 function placeExamMarks(
-  tops: readonly (number | null)[],
-  { chosen, cards, counts, radius, floor, space }: ExamMarkSpace,
+  bars: readonly ClimbBar[],
+  chosen: number | null,
+  places: readonly RowBar[],
+  { floor, radius, space }: Readonly<{ floor: number; radius: number; space: RowSpace }>,
 ) {
-  const taken = counts.map(({ x, width, size, top }) => {
-    const bottom = top - COUNT_UP_PX;
-    return { left: x - width / 2, right: x + width / 2, top: bottom - size * DIGIT_HEIGHT, bottom };
-  });
-  const lowestTop = floor - EXAM_MARK_OVER_FLOOR_PX - 2 * radius;
+  const latestFirst = [...bars.keys()].toReversed().filter((index) => index !== chosen);
   const placed: { index: number; x: number; y: number }[] = [];
-  const place = (index: number) => {
-    const wantedTop = tops[index];
-    if (wantedTop === null) return;
-    const x = insideRow(cards[index].center, 2 * radius, space);
-    const [left, right] = [x - radius, x + radius];
-    let top = wantedTop;
-    for (const other of taken.toSorted((one, next) => one.top - next.top)) {
-      const isBeside = other.right <= left || other.left >= right;
-      if (!isBeside && other.top < top + 2 * radius && other.bottom > top) top = other.bottom + EXAM_MARK_GAP_PX;
-    }
-    if (top > lowestTop) return;
-    taken.push({ left, right, top, bottom: top + 2 * radius });
-    placed.push({ index, x, y: top + radius });
-  };
-  const latestFirst = [...tops.keys()].toReversed();
-  if (chosen !== null) place(chosen);
-  latestFirst.filter((index) => index !== chosen).forEach(place);
+  for (const index of chosen === null ? latestFirst : [chosen, ...latestFirst]) {
+    const edge = MARK_EDGE_PX + radius;
+    const x = Math.min(space.width - edge, Math.max(edge, places[index].center));
+    const isFree = placed.every((other) => Math.abs(other.x - x) >= 2 * radius + EXAM_MARK_GAP_PX);
+    if (bars[index].exams.length > 0 && isFree) placed.push({ index, x, y: floor - radius - EXAM_MARK_UP_PX });
+  }
   return placed;
 }
 
@@ -287,7 +263,7 @@ export function insideRow(center: number, textWidth: number, space: Pick<RowSpac
   return Math.min(space.width - EDGE_PX - half, Math.max(EDGE_PX + half, center));
 }
 
-export function nearestCard(centers: readonly number[], x: number) {
+export function nearestBar(centers: readonly number[], x: number) {
   return centers.reduce(
     (nearest, center, index) => (Math.abs(center - x) < Math.abs(centers[nearest] - x) ? index : nearest),
     0,

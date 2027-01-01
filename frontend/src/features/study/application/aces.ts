@@ -1,4 +1,7 @@
-import type { ClimbDay, PastExam } from './climb';
+import type { ClimbMemory, PastExam } from './climb';
+
+/** The line of the day under Your climb. `year` is null where nobody knows when the words came out. */
+export type DailyQuote = Readonly<{ text: string; author: string; year: number | null }>;
 
 export type AceMilestone = Readonly<{ aces: number; reachedOn: string }>;
 
@@ -21,7 +24,8 @@ export const ACES_FOR_THE_SUN_KING = 10_000;
 
 /**
  * `count`, `cardsStarted` and `daysStudied` include deleted cards, so they never go down. `resting` is how many of the
- * Aces won't be asked for a month or more, so it goes up and down. An older server doesn't send `climb` and `exams`.
+ * Aces won't be asked for a month or more, so it goes up and down. `memory` is null without a rating of a card the
+ * learner still studies. An older server doesn't send `memory`, `exams` and `quote`.
  */
 export type Aces = Readonly<{
   today: string;
@@ -36,8 +40,9 @@ export type Aces = Readonly<{
   jokersCaught: number;
   bestJoker: Joker | null;
   longestMemory: LongestMemory | null;
-  climb?: readonly ClimbDay[];
+  memory?: ClimbMemory | null;
   exams?: readonly PastExam[];
+  quote?: DailyQuote;
 }>;
 
 /** The same steps as the server's `AceMilestones`. */

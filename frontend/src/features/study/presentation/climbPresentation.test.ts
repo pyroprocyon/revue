@@ -1,20 +1,24 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import type { CardCounts, ClimbBar } from '../application/climb';
 import {
-  firstExam,
-  firstWeeksText,
-  gainNoun,
-  gainText,
-  inTheLastText,
-  latestChangeText,
-  phoneTotalText,
+  barDateText,
+  barTagText,
+  changeText,
+  headline,
+  rescueText,
   shortCountText,
-  spokenExamText,
-  stepChangeText,
-  stepDateText,
-  stepTagText,
+  spokenBar,
+  todayLines,
 } from './climbPresentation';
 
 const TODAY = '2026-12-16';
+const DAY = { count: 1, unit: 'DAYS' } as const;
+const days = (count: number) => ({ count, unit: 'DAYS' }) as const;
+const months = (count: number) => ({ count, unit: 'MONTHS' }) as const;
+
+function cards(started: number, fading: number, faded = fading): CardCounts {
+  return { started, safe: started - fading, fading, faded, rescued: faded - fading };
+}
 
 it.each([
   [999, '999'],
@@ -26,92 +30,112 @@ it.each([
   expect(shortCountText(count)).toBe(text);
 });
 
-it('shortens a large gain only where the arrow needs the room', () => {
-  expect(gainText(0, false)).toBe('0');
-  expect(gainText(9999, false)).toBe('+9,999');
-  expect(gainText(12_330, false)).toBe('+12.3k');
-  expect(gainText(12_330, true)).toBe('+12,330');
+it('leads with the fading cards only while today can ask one', () => {
+  expect(headline({ today: cards(620, 64), ready: 62 })).toEqual({ count: 64, state: 'fading' });
+  expect(headline({ today: cards(620, 11), ready: 0 })).toEqual({ count: 609, state: 'safe' });
 });
 
-it.each([
-  [{ days: 1 }, '2026-12-05', '2026-12-05', 'Dec 5'],
-  [{ days: 14 }, '2026-12-05', '2026-12-18', 'Dec 5 to 18'],
-  [{ days: 7 }, '2026-11-30', '2026-12-06', 'Nov 30 to Dec 6'],
-  [{ days: 7 }, '2025-12-29', '2026-01-04', 'Dec 29, 2025 to Jan 4'],
-  [{ days: 14 }, '2025-10-06', '2025-10-19', 'Oct 6 to 19, 2025'],
-  [{ months: 1 }, '2026-10-01', '2026-10-31', 'October'],
-  [{ months: 1 }, '2025-10-01', '2025-10-31', 'October 2025'],
-  [{ months: 3 }, '2026-10-01', '2026-10-09', 'October'],
-  [{ months: 6 }, '2024-01-01', '2024-06-30', 'Jan to Jun 2024'],
-  [{ months: 12 }, '2024-01-01', '2024-12-31', '2024'],
-])('names a step of %o', (stepLength, start, end, text) => {
-  expect(stepDateText({ start, end }, { stepLength }, TODAY)).toBe(text);
-});
+describe('the words under the number', () => {
+  const lines = (today: CardCounts, waiting: number, first: { isFirstDay?: boolean; nextFading?: string } = {}) =>
+    todayLines(
+      { today, ready: today.fading - waiting, waiting, isFirstDay: false, nextFading: null, ...first },
+      TODAY,
+    ).join(' ');
 
-it.each([
-  [{ days: 1 }, 'day'],
-  [{ days: 3 }, '3 days'],
-  [{ days: 7 }, 'week'],
-  [{ days: 14 }, '2 weeks'],
-  [{ months: 1 }, 'month'],
-  [{ months: 6 }, '6 months'],
-  [{ months: 12 }, 'year'],
-])('compares a step of %o with the %s before', (stepLength, span) => {
-  expect(stepChangeText({ way: 'up', by: 3 }, { stepLength })).toEqual({
-    amount: '3 more',
-    than: `than the ${span} before`,
+  it('promise every card when none waits for a later day', () => {
+    expect(lines(cards(620, 64), 0)).toBe('Get them right and all 620 stay yours.');
+    expect(lines(cards(620, 1), 0)).toBe('Get it right and all 620 stay yours.');
+    expect(lines(cards(1, 1), 0)).toBe('Get it right and it stays yours.');
+  });
+
+  it('promise only what today can change when some wait', () => {
+    expect(lines(cards(620, 64), 2)).toBe('Get today’s 62 right and 618 stay yours.');
+    expect(lines(cards(3, 3), 2)).toBe('Get today’s 1 right and 1 stays yours.');
+  });
+
+  it('say that missed cards come back', () => {
+    expect(lines(cards(120, 1), 1)).toBe('out of 120. 1 slipped and will be back.');
+    expect(lines(cards(1, 1), 1, { isFirstDay: true })).toBe('out of 1. 1 slipped and will be back.');
+  });
+
+  it('say when the first cards start to slip away', () => {
+    const first = (nextFading: string) => lines(cards(10, 0), 0, { isFirstDay: true, nextFading });
+    expect(first('2026-12-17')).toBe('They start to slip away tomorrow.');
+    expect(first('2026-12-19')).toBe('They start to slip away on Saturday.');
+    expect(first('2026-12-22')).toBe('They start to slip away on Tuesday.');
+    expect(first('2026-12-23'), 'next week’s Wednesday').toBe('They start to slip away on Dec 23.');
+    expect(lines(cards(1, 0), 0, { isFirstDay: true, nextFading: '2026-12-19' })).toBe(
+      'It starts to slip away on Saturday.',
+    );
+  });
+
+  it('say so on a day without a fading card', () => {
+    expect(lines(cards(120, 0), 0)).toBe('Nothing slipped today. That’s every card.');
+    expect(lines(cards(1, 0), 0)).toBe('Nothing slipped today. That’s your only card.');
   });
 });
 
-it('says fewer and the same', () => {
-  expect(latestChangeText({ way: 'down', by: 1200 }, { range: 'month', days: 30 })).toEqual({
-    amount: '1,200 fewer',
-    than: 'than the 30 days before',
-  });
-  expect(latestChangeText({ way: 'same', by: 0 }, { range: 'week', days: 7 })).toEqual({
-    amount: 'Same',
-    than: 'as the 7 days before',
-  });
+it('counts rescued cards against the ones that faded, in words that stay on one line', () => {
+  expect(rescueText(cards(620, 11, 64))).toBe('53 of 64 caught\u00a0in\u00a0time');
+  expect(rescueText(cards(620, 0, 64))).toBe('All 64 caught\u00a0in\u00a0time');
+  expect(rescueText(cards(620, 0, 1))).toBe('1 caught\u00a0in\u00a0time');
 });
 
-it('calls a year 12 months, because this month is not over', () => {
-  const year = { range: 'year', days: 350 } as const;
-  expect(inTheLastText(year)).toBe('in the last 12 months');
-  expect(latestChangeText({ way: 'up', by: 5 }, year).than).toBe('than the 12 months before');
-});
-
-it('shortens the total only when a phone has no room for it', () => {
-  expect(phoneTotalText(99_999)).toBe('99,999');
-  expect(phoneTotalText(109_500)).toBe('109k');
+it('compares safe cards with an earlier day', () => {
+  expect(changeText({ way: 'up', by: 67, sinceDays: 30 })).toEqual({
+    amount: '67 more',
+    than: 'are yours than 30 days ago',
+  });
+  expect(changeText({ way: 'down', by: 12_330, sinceDays: 365 })).toEqual({
+    amount: '12.3k fewer',
+    than: 'are yours than a year ago',
+  });
+  expect(changeText({ way: 'up', by: 1, sinceDays: 7 })).toEqual({
+    amount: '1 more',
+    than: 'is yours than 7 days ago',
+  });
+  expect(changeText({ way: 'same', by: 0, sinceDays: 7 })).toEqual({ amount: 'Same', than: 'as 7 days ago' });
 });
 
 it.each([
-  [{ days: 7 }, '2026-11-02', 'Nov 2'],
-  [{ months: 6 }, '2024-07-01', 'Jul 2024'],
-  [{ months: 12 }, '2024-01-01', '2024'],
-])('names a step of %o with one date on the tag', (stepLength, start, text) => {
-  expect(stepTagText({ start }, { stepLength })).toBe(text);
+  [days(1), '2026-12-05', '2026-12-05', 'Dec 5'],
+  [days(14), '2026-12-05', '2026-12-18', 'Dec 5 to 18'],
+  [days(7), '2026-11-30', '2026-12-06', 'Nov 30 to Dec 6'],
+  [days(7), '2025-12-29', '2026-01-04', 'Dec 29, 2025 to Jan 4'],
+  [days(14), '2025-10-06', '2025-10-19', 'Oct 6 to 19, 2025'],
+  [months(1), '2026-10-01', '2026-10-31', 'October'],
+  [months(1), '2025-10-01', '2025-10-31', 'October 2025'],
+  [months(3), '2026-10-01', '2026-10-09', 'October'],
+  [months(6), '2024-01-01', '2024-06-30', 'Jan to Jun 2024'],
+  [months(12), '2024-01-01', '2024-12-31', '2024'],
+])('names a bar of %o', (barLength, start, end, text) => {
+  expect(barDateText({ start, end }, { barLength }, TODAY)).toBe(text);
 });
 
-it('calls a step without a gain one with 0 new Aces', () => {
-  expect([0, 1, 5].map((gain) => gainNoun(gain, { counts: 'aces' }))).toEqual(['new Aces', 'Ace', 'Aces']);
-  expect(gainNoun(0, { counts: 'cards' })).toBe('cards started');
+it.each([
+  [days(7), '2026-11-02', 'Nov 2'],
+  [months(6), '2024-07-01', 'Jul 2024'],
+  [months(12), '2024-01-01', '2024'],
+])('names a bar of %o with one date on the tag', (barLength, start, text) => {
+  expect(barTagText({ start }, { barLength })).toBe(text);
 });
 
-it('gives an exam its date while the name is short, and counts the others', () => {
-  const quiz = { name: 'Ethics quiz', date: '2026-12-10' };
-  const long = { name: 'Medical-Surgical Nursing 2 practicum', date: '2025-12-10' };
-  expect(firstExam([], TODAY)).toBeNull();
-  const one = firstExam([quiz], TODAY)!;
-  expect(one).toEqual({ text: 'Ethics quiz, Dec\u00a010', others: 0 });
-  expect(spokenExamText(one)).toBe('Exam: Ethics quiz, Dec\u00a010');
-  const two = firstExam([long, quiz], TODAY)!;
-  expect(two).toEqual({ text: long.name, others: 1 });
-  expect(spokenExamText(two)).toBe(`Exam: ${long.name}, and 1 more exam`);
-  expect(spokenExamText({ ...two, others: 2 })).toBe(`Exam: ${long.name}, and 2 more exams`);
-});
-
-it('gives a new learner the next goal', () => {
-  expect(firstWeeksText({ counts: 'cards', total: 30 }, 1).next).toBe('Next stop: your first Ace.');
-  expect(firstWeeksText({ counts: 'aces', total: 24 }, 25).next).toBe('1 more to reach 25 Aces.');
+it('speaks everything a bar shows', () => {
+  const bar: ClimbBar = {
+    ...cards(620, 8, 107),
+    start: '2026-12-12',
+    end: '2026-12-14',
+    milestone: { aces: 100, reachedOn: '2026-12-13' },
+    exams: [
+      { name: 'Ethics quiz', date: '2026-12-12' },
+      { name: 'Finals', date: '2026-12-13' },
+    ],
+  };
+  const latest = { ...bar, start: TODAY, end: TODAY, milestone: null };
+  const climb = { barLength: days(3), bars: [bar, latest] };
+  expect(spokenBar(bar, climb, TODAY)).toBe(
+    'Dec 12 to 14, 612 cards still yours, 8 slipping away, 99 of 107 caught\u00a0in\u00a0time, 100 Aces, Dec 13, Exam: Ethics quiz, Dec 12, and 1 more exam',
+  );
+  expect(spokenBar(latest, climb, TODAY), 'today names no exam').toBe('Today, 612 cards still yours, 8 slipping away');
+  expect(spokenBar({ ...bar, rescued: 0, exams: [] }, { barLength: DAY, bars: [] }, TODAY)).not.toContain('caught');
 });

@@ -34,6 +34,8 @@ type PilotApp = {
   retireTestSet: () => void;
   /** Moves a learner's exams back, because the API refuses a new exam in the past. */
   moveExamBack: (username: string, days: number) => void;
+  /** Moves a learner's ratings back, because the API only takes today's. */
+  moveRatingsBack: (username: string, days: number) => void;
   /** Ends a learner's seven days now. */
   passDeletionDeadline: (username: string) => void;
   /** Pauses signup or leaves only some places. An empty limit opens it with room for every test. */
@@ -218,6 +220,22 @@ export const test = base.extend<object, WorkerFixtures>({
           },
           passDeletionDeadline(username) {
             fixtureSql("update users set purge_after = now() where username = :'username';", [`username=${username}`]);
+          },
+          moveRatingsBack(username, days) {
+            fixtureSql(
+              `
+            update review_logs set reviewed_at = reviewed_at - :'days'::integer * interval '1 day',
+              local_review_date = local_review_date - :'days'::integer,
+              recommended_review_date = recommended_review_date - :'days'::integer,
+              next_review_date = next_review_date - :'days'::integer
+            where user_id = (select id from users where username = :'username');
+            update schedules set last_reviewed_at = last_reviewed_at - :'days'::integer * interval '1 day',
+              recommended_review_date = recommended_review_date - :'days'::integer,
+              next_review_date = next_review_date - :'days'::integer
+            where user_id = (select id from users where username = :'username');
+          `,
+              [`username=${username}`, `days=${days}`],
+            );
           },
           moveExamBack(username, days) {
             fixtureSql(

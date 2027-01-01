@@ -1,7 +1,9 @@
 package com.revue.reviews.application;
 
 import com.revue.reviews.domain.AceMilestones;
+import com.revue.reviews.domain.DailyQuote;
 import com.revue.reviews.domain.DailyReviewScheduler;
+import com.revue.reviews.domain.MemoryHistory;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -11,7 +13,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Shows a learner how many cards became Aces, the day they reached each milestone, and what they rated each day. */
+/** Shows a learner how many cards became Aces, the day they reached each milestone, and how well their cards hold. */
 @Service
 public class AceService {
     private static final int DAYS_A_FIRST_ACE_USUALLY_TAKES = 30;
@@ -33,13 +35,6 @@ public class AceService {
     public record Milestone(int aces, LocalDate reachedOn) {
     }
 
-    /**
-     * A Manila day with at least one rating. {@code newCards} is how many cards the learner started that day, and
-     * {@code newAces} how many became Aces.
-     */
-    public record ClimbDay(LocalDate day, int ratings, int goodOrEasy, int newCards, int newAces) {
-    }
-
     /** A saved quiz or exam. */
     public record ExamDay(String name, LocalDate date) {
     }
@@ -49,10 +44,9 @@ public class AceService {
      * include deleted cards, so they never go down. {@code firstAceExpected} is true while a learner is still in the
      * month a first Ace usually takes. {@code resting} is how many of the Aces won't be asked for a month or more, so
      * it goes up and down. A Joker is a card the learner missed, then got right on a later day, so
-     * {@code jokersCaught} is never more than {@code cardsMissed}. {@code climb} goes from the first day to the
-     * latest, leaves out days without a rating, and keeps the ratings of deleted cards. Ratings erased before Revue
-     * kept them are unknown, so an older day can be missing or count too few. {@code exams} are the learner's saved
-     * ones up to today, earliest first.
+     * {@code jokersCaught} is never more than {@code cardsMissed}. {@code memory} counts only the cards the learner
+     * studies now, and is null without a rating of one. {@code exams} are the learner's saved ones up to today,
+     * earliest first. {@code quote} changes every day.
      */
     public record Aces(
         LocalDate today,
@@ -66,11 +60,11 @@ public class AceService {
         int jokersCaught,
         AceStore.@Nullable Joker bestJoker,
         AceStore.@Nullable LongestMemory longestMemory,
-        List<ClimbDay> climb,
-        List<ExamDay> exams) {
+        @Nullable ClimbMemory memory,
+        List<ExamDay> exams,
+        DailyQuote quote) {
         public Aces {
             milestones = List.copyOf(milestones);
-            climb = List.copyOf(climb);
             exams = List.copyOf(exams);
         }
     }
@@ -106,21 +100,14 @@ public class AceService {
             memories.jokersCaught(),
             memories.best(),
             memories.longest(),
-            climb(learner, cards),
-            examsUpTo(today, learner));
+            memory(learner, today),
+            examsUpTo(today, learner),
+            DailyQuote.on(today));
     }
 
-    private List<ClimbDay> climb(UUID learner, AceStore.CardHistory cards) {
-        return store.ratingsByDay(learner)
-            .stream()
-            .map(
-                rated -> new ClimbDay(
-                    rated.day(),
-                    rated.ratings(),
-                    rated.goodOrEasy(),
-                    cards.newCardsByDay().getOrDefault(rated.day(), 0),
-                    cards.newAcesByDay().getOrDefault(rated.day(), 0)))
-            .toList();
+    private @Nullable ClimbMemory memory(UUID learner, LocalDate today) {
+        var ratings = store.ratingsOfStudiedCards(learner, today);
+        return ratings.isEmpty() ? null : ClimbMemory.of(new MemoryHistory(ratings, today), today);
     }
 
     private List<ExamDay> examsUpTo(LocalDate today, UUID learner) {

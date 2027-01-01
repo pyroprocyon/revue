@@ -166,11 +166,12 @@ public class JdbcReviewStore implements ReviewStore {
         """;
     // OFFSET 0 keeps queue enumeration on the learner's decks when PostgreSQL would scan the entire cards table.
     // Stale statistics after schedule repair produced 12.5 million join comparisons for one 5,000-card deck.
-    private static final String QUEUE_CARDS = STUDY_CARDS_START + """
+    static final String CARDS_IN_STUDY = STUDY_CARDS_START + """
         cross join lateral (
             select id, retired_at, position from cards where deck_id = d.id offset 0
         ) c
-        """ + STUDY_CARDS_END + SCOPE_BY_TOPIC;
+        """ + STUDY_CARDS_END;
+    private static final String QUEUE_CARDS = CARDS_IN_STUDY + SCOPE_BY_TOPIC;
     private static final String TODAY_PROGRESS = QUEUE_CARDS
         + """
             , waits as (

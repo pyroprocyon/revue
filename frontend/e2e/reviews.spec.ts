@@ -157,7 +157,10 @@ test('saved review survives a lost response, exact retry, reload and removal @st
   await expect(page.getByRole('heading', { name: 'Nice work today!', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Wins', exact: true }).click();
   await expect(page.getByText('1 day studied')).toBeVisible();
-  await expect(page.getByRole('slider', { name: 'Look back' })).toHaveAttribute('aria-valuetext', 'Now, 1 in all');
+  await expect(page.getByRole('slider', { name: 'Look back' })).toHaveAttribute(
+    'aria-valuetext',
+    'Today, 1 card still yours, 0 slipping away',
+  );
   await expect(page.getByRole('heading', { name: 'Your first Ace is still face down' })).toBeVisible();
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   await page.getByRole('link', { name: 'Open Published test set' }).click();
