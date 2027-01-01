@@ -789,9 +789,10 @@ public class JdbcDeckStore implements DeckStore {
     public CardImport importCards(
         UUID owner,
         long deckId,
-        List<CardText> cards,
+        CardsToImport pasted,
         UUID requestId,
         InitialSchedule schedule) {
+        List<CardText> cards = pasted.cards();
         var parameters = new MapSqlParameterSource().addValue(OWNER, owner)
             .addValue("deck", deckId)
             .addValue("questions", cards.stream().map(CardText::question).toArray(String[]::new))
@@ -801,6 +802,7 @@ public class JdbcDeckStore implements DeckStore {
             .addValue("sources", cards.stream().map(CardText::source).toArray(String[]::new))
             .addValue(REQUEST, requestId)
             .addValue("importFields", importFields(cards))
+            .addValue("origin", pasted.origin().name())
             .addValue("schedulerId", schedule.schedulerId())
             .addValue("initialState", schedule.state());
         DeckGrowth growth = named.queryForObject("""
@@ -818,7 +820,7 @@ public class JdbcDeckStore implements DeckStore {
                     updated_at, origin)
                 select :deck, deck_before.next_position + pasted.place - 1, pasted.question, pasted.answer,
                     pasted.explanation, pasted.memory_hook, pasted.source, clock_timestamp(), clock_timestamp(),
-                    'IMPORTED'
+                    :origin
                 from pasted cross join deck_before
                 order by pasted.place
                 returning id

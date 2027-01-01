@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { formatPastedCards, parsePastedCards, type PastedCard } from './pastedCards';
+import { formatPastedCards, readPastedText, type PastedCard } from './pastedCards';
 
 const RUNS = { seed: 20261119, numRuns: 300 };
 
@@ -15,6 +15,9 @@ const editedLine = fc.oneof(
   line,
   line.map((text) => `Q: ${text}`),
   line.map((text) => `a: ${text}`),
+  line.map((text) => `**Question 1:** ${text}`),
+  line.map((text) => `Answer 1: ${text}`),
+  fc.constantFrom('```', '```js', '---'),
   fc.constant(''),
 );
 const editedField = fc
@@ -36,7 +39,7 @@ describe('pasted cards, for generated notes', () => {
   it('reads every plain block back as the card it was written from', () => {
     fc.assert(
       fc.property(fc.array(card, { minLength: 1, maxLength: 20 }), (cards) => {
-        expect(parsePastedCards(plainText(cards))).toEqual(cards);
+        expect(readPastedText(plainText(cards))).toEqual({ cards, leftOut: [] });
       }),
       RUNS,
     );
@@ -61,7 +64,7 @@ describe('pasted cards, for generated notes', () => {
     fc.assert(
       fc.property(explained, fc.array(maybeExplained, { maxLength: 15 }), (first, rest) => {
         const cards = [first, ...rest];
-        expect(parsePastedCards(formatPastedCards(cards))).toEqual(cards.map(withTrimmedFields));
+        expect(readPastedText(formatPastedCards(cards))).toEqual({ cards: cards.map(withTrimmedFields), leftOut: [] });
       }),
       RUNS,
     );
@@ -70,7 +73,7 @@ describe('pasted cards, for generated notes', () => {
   it('reads edited cards back as the same cards, including fields with blank lines and lines that start with a label', () => {
     fc.assert(
       fc.property(fc.array(editedCard, { minLength: 1, maxLength: 20 }), (cards) => {
-        expect(parsePastedCards(formatPastedCards(cards))).toEqual(cards);
+        expect(readPastedText(formatPastedCards(cards))).toEqual({ cards, leftOut: [] });
       }),
       RUNS,
     );

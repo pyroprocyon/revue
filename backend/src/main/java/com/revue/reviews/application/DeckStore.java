@@ -177,7 +177,17 @@ public interface DeckStore {
      * Adds the cards after the deck's existing cards, in the given order, each with its initial schedule. The caller
      * has confirmed that the owner has this deck and room for the cards.
      */
-    CardImport importCards(UUID owner, long deckId, List<CardText> cards, UUID requestId, InitialSchedule schedule);
+    CardImport importCards(UUID owner, long deckId, CardsToImport pasted, UUID requestId, InitialSchedule schedule);
+
+    /** The confirmed cards of one paste, and how the learner made them. */
+    record CardsToImport(List<CardText> cards, ImportOrigin origin) {
+    }
+
+    /** Saved with each card. HELPER cards came from an AI chat that the learner gave Revue's prompt. */
+    enum ImportOrigin {
+        IMPORTED,
+        HELPER
+    }
 
     /** Reads one page in the order the cards were added. Empty when the owner has no such deck. */
     Optional<CardBatch> cardBatch(UUID owner, long deckId, CardQuery query);

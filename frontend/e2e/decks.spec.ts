@@ -4062,23 +4062,23 @@ test('wide empty deck settings sit beside the first-card actions', async ({ page
   await page.goto(`/library/decks/${id}`);
 
   const add = page.getByRole('button', { name: 'Add card', exact: true });
-  const paste = page.getByRole('link', { name: 'Paste cards', exact: true });
+  const helper = page.getByRole('link', { name: 'Make cards with your AI chat', exact: true });
   const settings = page.getByRole('button', { name: 'Deck settings', exact: true });
   await expect(add).toBeVisible();
-  await expect(paste).toBeVisible();
+  await expect(helper).toBeVisible();
   await settings.click();
 
   const pane = page.getByRole('region', { name: 'Deck settings', exact: true });
   await expect(pane.getByRole('heading', { name: 'Deck settings' })).toBeFocused();
-  const [addBounds, pasteBounds, paneBounds, settingsBounds, deleteBounds] = await Promise.all([
+  const [addBounds, helperBounds, paneBounds, settingsBounds, deleteBounds] = await Promise.all([
     add.boundingBox(),
-    paste.boundingBox(),
+    helper.boundingBox(),
     pane.boundingBox(),
     settings.boundingBox(),
     pane.getByRole('button', { name: 'Delete deck', exact: true }).boundingBox(),
   ]);
   expect(addBounds!.x + addBounds!.width).toBeLessThan(paneBounds!.x);
-  expect(pasteBounds!.x + pasteBounds!.width).toBeLessThan(paneBounds!.x);
+  expect(helperBounds!.x + helperBounds!.width).toBeLessThan(paneBounds!.x);
   expect(settingsBounds!.x + settingsBounds!.width).toBeCloseTo(paneBounds!.x + paneBounds!.width, 0);
   expect(deleteBounds!.x).toBeGreaterThan(paneBounds!.x);
   expect(deleteBounds!.x + deleteBounds!.width).toBeLessThan(paneBounds!.x + paneBounds!.width);
@@ -4087,18 +4087,19 @@ test('wide empty deck settings sit beside the first-card actions', async ({ page
   await pane.getByRole('button', { name: 'Close deck settings' }).click();
   await expect(settings).toBeFocused();
   await expect(pane).toHaveCount(0);
-  const [closedAdd, closedPaste, main, gutter, title, closedSettings] = await Promise.all([
+  const [closedAdd, closedHelper, main, gutter, title, closedSettings] = await Promise.all([
     add.boundingBox(),
-    paste.boundingBox(),
+    helper.boundingBox(),
     page.getByRole('main').boundingBox(),
     page.locator('.workspace-page').boundingBox(),
     page.getByRole('heading', { name: 'Empty geography', level: 1 }).boundingBox(),
     settings.boundingBox(),
   ]);
-  expect(closedAdd!.y).toBeCloseTo(closedPaste!.y, 0);
-  expect((closedPaste!.x + closedAdd!.x + closedAdd!.width) / 2).toBeCloseTo(main!.x + main!.width / 2, 0);
+  expect(closedAdd!.y).toBeGreaterThan(closedHelper!.y + closedHelper!.height);
+  expect(closedAdd!.width).toBeCloseTo(closedHelper!.width, 0);
+  expect(closedAdd!.x).toBeCloseTo(closedHelper!.x, 0);
+  expect(closedHelper!.x + closedHelper!.width / 2).toBeCloseTo(main!.x + main!.width / 2, 0);
   expect(title!.x).toBeCloseTo(gutter!.x, 0);
-  expect(closedPaste!.x + closedPaste!.width).toBeLessThan(closedAdd!.x);
   expect(closedSettings!.x + closedSettings!.width).toBeCloseTo(gutter!.x + gutter!.width, 0);
   await page.setViewportSize({ width: 1376, height: 988 });
   await expect
@@ -4109,6 +4110,28 @@ test('wide empty deck settings sit beside the first-card actions', async ({ page
       return Math.round(content!.x + content!.width - circle!.x - circle!.width);
     })
     .toBe(0);
+});
+
+test('a long name on an empty deck wraps beside the settings button on the smallest phone', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await registerDeckLearner(page, pilot.origin);
+  const title = 'Pathophysiology and Clinical Correlation, 2nd sem';
+  const response = await page.request.post('/api/v1/decks', {
+    data: { title },
+    headers: await registrationHeaders(page.request, pilot.origin),
+  });
+  await expect(response).toBeOK();
+  const { id } = await response.json();
+  await page.goto(`/library/decks/${id}`);
+
+  const heading = page.getByRole('heading', { name: title, level: 1 });
+  const settings = page.getByRole('button', { name: 'Deck settings', exact: true });
+  await expect(page.getByRole('link', { name: 'Make cards with your AI chat', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  const [titleBounds, settingsBounds] = await Promise.all([heading.boundingBox(), settings.boundingBox()]);
+  expect(titleBounds!.x + titleBounds!.width).toBeLessThanOrEqual(settingsBounds!.x);
+  expect(settingsBounds!.y).toBeCloseTo(titleBounds!.y, 0);
 });
 
 test('the More actions sheet shows every action on the smallest phone under a long deck title', async ({
@@ -4296,6 +4319,8 @@ for (const [label, width, height, scale] of [
           await expect(menu.getByRole('button', { name: 'Close add cards', exact: true })).toBeFocused();
           await page.keyboard.press('Tab');
           await expect(menu.getByRole('button', { name: 'Add card', exact: true })).toBeFocused();
+          await page.keyboard.press('Tab');
+          await expect(menu.getByRole('link', { name: 'Make cards with your AI chat', exact: true })).toBeFocused();
           await page.keyboard.press('Tab');
           await expect(menu.getByRole('link', { name: 'Paste cards', exact: true })).toBeFocused();
           await page.keyboard.press('Enter');

@@ -44,6 +44,43 @@ async function hasSidewaysScroll(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 }
 
+test('the AI chat helper survives a reload while the learner is in their chat, and imports the whole reply', async ({
+  page,
+  pilot,
+}) => {
+  await signup(page, pilot.signupUrl);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.resolve() } });
+  });
+  await page.goto('/library/decks/new');
+  await page.getByLabel('Name', { exact: true }).fill('Geography notes');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await page.getByRole('link', { name: 'Make cards with your AI chat', exact: true }).click();
+  await page.getByRole('button', { name: 'Copy prompt', exact: true }).click();
+  await expect(page.getByText('Prompt copied', { exact: true })).toBeVisible();
+
+  await page.reload();
+  const box = page.getByLabel('Questions and answers');
+  await expect(box).toHaveAttribute('placeholder', 'Paste your AI chat’s cards here');
+  await box.fill(
+    'Here are 2 cards:\n\n```\n**Q:** Bay?\n**A:** An inlet.\n\nQ1: Strait?\nA1: A channel.\n```\n\nMore?',
+  );
+  page.on('dialog', (dialog) => void dialog.accept());
+  await page.reload();
+  await expect(box).toHaveValue(/Strait/);
+
+  const previewButton = page.getByRole('button', { name: /^Preview / });
+  if (await previewButton.isVisible()) await previewButton.click();
+  await expect(page.getByText('Left out 2 lines that aren’t cards')).toBeVisible();
+  await page.getByRole('button', { name: /^Import 2/ }).click();
+  await expect(page.getByRole('heading', { name: 'Geography notes', level: 1 })).toBeVisible();
+  const cards = await page.request.get(`/api/v1${new URL(page.url()).pathname.replace('/library', '')}/cards`);
+  expect(((await cards.json()) as { items: unknown }).items).toMatchObject([
+    { question: 'Bay?', answer: 'An inlet.' },
+    { question: 'Strait?', answer: 'A channel.' },
+  ]);
+});
+
 test('an expired paste destination offers sign-in and keeps the draft until discarded', async ({ page, pilot }) => {
   const username = await signup(page, pilot.signupUrl);
   await createDeckAndOpenPaste(page, 'Geography notes');
@@ -847,6 +884,26 @@ test('on a tablet the example waits beside the empty text, then the found cards 
   expect(await hasSidewaysScroll(page)).toBe(false);
   await importCards.click();
   await expect(page.getByText('3 cards imported.', { exact: true })).toBeVisible();
+});
+
+test('a second set pasted right after the first stays apart, and Undo and Redo still work', async ({ page, pilot }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await signup(page, pilot.signupUrl);
+  await createDeckAndOpenPaste(page, 'Two sets');
+  const text = page.getByLabel('Questions and answers');
+  const [first, second] = ['Q: What is a bay?\nA: A wide inlet.', 'Q: What is a cape?\nA: A headland.'];
+  for (const set of [first, second]) {
+    await page.evaluate((value) => navigator.clipboard.writeText(value), set);
+    await text.press('ControlOrMeta+V');
+  }
+  await expect(text).toHaveValue(`${first}\n\n${second}`);
+  await text.press('ControlOrMeta+Z');
+  await expect(text).toHaveValue(`${first}\n\n`);
+  await text.press('ControlOrMeta+Z');
+  await expect(text).toHaveValue(first);
+  await text.press('ControlOrMeta+Shift+Z');
+  await text.press('ControlOrMeta+Shift+Z');
+  await expect(text).toHaveValue(`${first}\n\n${second}`);
 });
 
 test('paste text keeps its place on a tablet when the found cards appear beside it', async ({ page, pilot }) => {

@@ -24,6 +24,19 @@ export function shownSunriseKey(username: string) {
   return `revue.shown-sunrise.${username}`;
 }
 
+export function pasteDraftKey(username: string) {
+  return `revue.paste-draft.${username}`;
+}
+
+/** Removes the text a learner pasted. It is their own notes, so it must not outlive a sign-out. */
+export function forgetPasteDraft(username: string) {
+  try {
+    sessionStorage.removeItem(pasteDraftKey(username));
+  } catch {
+    // With storage blocked, nothing was saved either.
+  }
+}
+
 /** Removes what this browser remembers about one learner's study, for a learner who asked to delete their account. */
 export function forgetLearnerBrowserData(username: string) {
   try {
@@ -34,6 +47,7 @@ export function forgetLearnerBrowserData(username: string) {
     localStorage.removeItem(shownMilestonesKey(username));
     localStorage.removeItem(shownSunriseKey(username));
     sessionStorage.removeItem(DECK_UNDO_KEY);
+    sessionStorage.removeItem(pasteDraftKey(username));
   } catch {
     // With storage blocked, nothing was saved either.
   }

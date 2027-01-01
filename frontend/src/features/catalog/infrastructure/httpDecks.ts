@@ -274,14 +274,11 @@ export const httpDecks: DeckGateway = {
       await write(`/api/v1/decks/${encodeURIComponent(deckId)}/cards`, 'POST', draft, { 'Idempotency-Key': requestId }),
     );
   },
-  async importCards(deckId, cards, requestId) {
+  async importCards(deckId, pasted, requestId) {
     return confirmed<CardImport>(
-      await write(
-        `/api/v1/decks/${encodeURIComponent(deckId)}/import`,
-        'POST',
-        { cards },
-        { 'Idempotency-Key': requestId },
-      ),
+      await write(`/api/v1/decks/${encodeURIComponent(deckId)}/import`, 'POST', pasted, {
+        'Idempotency-Key': requestId,
+      }),
     );
   },
   async editCard(cardId, draft, expectedVersion) {

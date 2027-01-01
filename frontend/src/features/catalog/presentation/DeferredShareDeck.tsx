@@ -29,20 +29,22 @@ export function useShareDeck({ available, linkSign, wide, onOpen, onClose, onTur
     onOpen();
     setTrigger(opener);
   }
-  function close() {
+  function close(returnFocusTo = trigger) {
     setTrigger(null);
-    onClose(trigger);
+    onClose(returnFocusTo);
   }
 
   // A deck that lost its last card can still have its link on, and only this button turns it off.
-  const hasShareButton = available && (deck.deck.cardCount > 0 || linkSign !== null);
+  const hasCards = deck.deck.cardCount > 0;
+  const hasShareButton = available && (hasCards || linkSign !== null);
   const button = hasShareButton && <ShareDeckButton linkSign={linkSign} wide={wide} onOpen={open} />;
   const dialog = trigger && available && (
     <DeferredShareDeck
       {...deck}
-      onClose={close}
+      onClose={() => close()}
       onTurnedOff={() => {
-        close();
+        // Without cards, the button leaves once the link is off, and focus on it would be lost.
+        close(hasCards ? trigger : null);
         onTurnedOff();
       }}
     />

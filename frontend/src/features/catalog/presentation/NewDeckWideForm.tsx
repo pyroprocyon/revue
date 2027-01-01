@@ -2,6 +2,10 @@ import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { ChevronRight } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 import { DECK_TITLE_MAX_LENGTH } from '../application/decks';
+import { withPastedSetApart } from '../application/pastedBlocks';
+import { AI_CHAT_REPLY_PLACEHOLDER, AiChatHelperCard } from './AiChatHelper';
+import { typeBlankLineBeforeSet } from './typeBlankLineBeforeSet';
+import type { PromptStatus } from './pasteDraft';
 import { CreateDeckSteps } from './CreateDeckSteps';
 import { PasteExample } from './PasteExample';
 import { TextField, textFieldStyle } from '../../../shared/ui/TextField';
@@ -17,6 +21,8 @@ type NewDeckWideFormProps = {
   onTitleChange: (title: string) => void;
   text: string;
   onTextChange: (text: string) => void;
+  prompt: PromptStatus;
+  onPromptChange: (prompt: PromptStatus) => void;
   prepareWrite: () => void;
   saving: boolean;
   problem: ReactNode;
@@ -28,6 +34,8 @@ export function NewDeckWideForm({
   onTitleChange,
   text,
   onTextChange,
+  prompt,
+  onPromptChange,
   prepareWrite,
   saving,
   problem,
@@ -40,6 +48,7 @@ export function NewDeckWideForm({
   const fieldId = useId();
   const helpId = useId();
   const titleTooLong = title.length > DECK_TITLE_MAX_LENGTH;
+  const awaitsReply = prompt !== null;
   const hasCards = text.trim() !== '';
   const [step, setStep] = useState<1 | 2>(1);
 
@@ -51,36 +60,44 @@ export function NewDeckWideForm({
   return (
     <form onInput={firstInput} onSubmit={submit} aria-busy={saving} noValidate className={twoPanes}>
       <fieldset className="contents">
-        <div onFocus={() => setStep(1)} className="pearl-card rounded-card grid min-w-0 gap-4 p-5">
-          <CreateDeckSteps current={step} finished={title.trim() ? 1 : 0} />
-          <TextField
-            label="Name"
-            description="Only you can see it."
-            placeholder="e.g. Anatomy midterms"
-            value={title}
-            onChange={onTitleChange}
-            maxLength={DECK_TITLE_MAX_LENGTH}
-            readOnly={saving}
-          />
-          {titleTooLong && (
-            <p className="text-label text-muted">Shorten the name to {DECK_TITLE_MAX_LENGTH} characters to save it.</p>
-          )}
-          {problem}
+        <div className="grid min-w-0 content-start gap-4">
+          <div onFocus={() => setStep(1)} className="pearl-card rounded-card grid min-w-0 gap-4 p-5">
+            <CreateDeckSteps current={step} finished={title.trim() ? 1 : 0} />
+            <TextField
+              label="Name"
+              description="Only you can see it."
+              placeholder="e.g. Anatomy midterms"
+              value={title}
+              onChange={onTitleChange}
+              maxLength={DECK_TITLE_MAX_LENGTH}
+              readOnly={saving}
+            />
+            {titleTooLong && (
+              <p className="text-label text-muted">
+                Shorten the name to {DECK_TITLE_MAX_LENGTH} characters to save it.
+              </p>
+            )}
+            {problem}
+          </div>
+          <AiChatHelperCard prompt={prompt} onPromptChange={onPromptChange} />
         </div>
         <div className="pearl-card rounded-card grid min-w-0 p-5">
           <FieldLayout htmlFor={fieldId} label="Questions and answers">
-            <FieldHint id={helpId} className="mt-2">
-              Question on one line, answer on the next. Leave a blank line between cards.
-            </FieldHint>
+            {!awaitsReply && (
+              <FieldHint id={helpId} className="mt-2">
+                Question on one line, answer on the next. Leave a blank line between cards.
+              </FieldHint>
+            )}
             <textarea
               id={fieldId}
               rows={10}
               value={text}
               readOnly={saving}
-              placeholder="Paste here"
-              aria-describedby={helpId}
+              placeholder={awaitsReply ? AI_CHAT_REPLY_PLACEHOLDER : 'Paste here'}
+              aria-describedby={awaitsReply ? undefined : helpId}
               onFocus={() => setStep(2)}
-              onChange={(event) => onTextChange(event.target.value)}
+              onPaste={typeBlankLineBeforeSet}
+              onChange={(event) => onTextChange(withPastedSetApart(text, event.target.value))}
               className={`${textFieldStyle} mt-3 min-h-72 resize-none`}
             />
             <PasteExample />
