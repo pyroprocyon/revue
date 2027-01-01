@@ -209,6 +209,23 @@ export async function updateCachedCards(
   await removeCachedCards(client, queryKey, new Set([cardId]));
 }
 
+/** The first card changes the page's layout. Showing it before the refresh keeps that change out of the next card. */
+export async function showFirstCard(client: QueryClient, queryKey: readonly unknown[], card: DeckCard) {
+  await client.cancelQueries({ queryKey });
+  client.setQueriesData<CardPages>({ queryKey }, (cached) => {
+    const page = cached?.pages[0];
+    if (!page || page.deck.cardCount > 0) return cached;
+    const withCard = {
+      ...page,
+      deck: { ...page.deck, cardCount: 1 },
+      progress: { ...page.progress, dueCards: 0, newCards: 1 },
+      items: matchesCardSearch(card, page.search) ? [card] : [],
+      nextCursor: null,
+    };
+    return { pages: [withCard], pageParams: cached.pageParams.slice(0, 1) };
+  });
+}
+
 export async function removeCachedCards(
   client: QueryClient,
   queryKey: readonly unknown[],
