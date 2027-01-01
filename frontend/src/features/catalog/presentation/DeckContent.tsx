@@ -32,6 +32,7 @@ import {
   type DeckProgress,
   type PracticeSuggestion,
 } from '../application/decks';
+import type { LinkSign } from '../application/sharedDeck';
 import { draftOf } from './cardDraft';
 import type { CardActionOpening } from './CardActionsDialog';
 import { DeferredCardActions } from './DeferredCardActions';
@@ -122,6 +123,7 @@ type DeckContentProps = {
   arrivalNotice: string | null;
   deck: Deck;
   progress: DeckProgress;
+  linkSign: LinkSign;
   dueCardIds: string[];
   refreshing: boolean;
   unavailable: boolean;
@@ -143,6 +145,7 @@ export function DeckContent({
   arrivalNotice,
   deck,
   progress,
+  linkSign,
   dueCardIds,
   refreshing,
   unavailable,
@@ -201,8 +204,9 @@ export function DeckContent({
   const sharing = useShareDeck({
     username,
     deck,
+    linkSign,
     wide,
-    available: hasCards,
+    available: !unavailable,
     onOpen: () => {
       setCardActions(null);
       setNotice(null);
@@ -835,7 +839,14 @@ function useDeckTools({
       bottom: heading.bottom,
       header: {
         ...heading.headerProps,
-        headingAction: showEmptyDeck ? <DeckHeadingActions {...actions} onAdd={undefined} /> : shareButton,
+        headingAction: showEmptyDeck ? (
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+            {shareButton}
+            <DeckHeadingActions {...actions} onAdd={undefined} />
+          </div>
+        ) : (
+          shareButton
+        ),
       },
       studyPanel: !showEmptyDeck && <DeckStudyPanel {...actions} practice={practice} />,
       listTools: !showEmptyDeck && (

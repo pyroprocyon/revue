@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -50,6 +51,11 @@ class JdbcLinkedDeckQueries implements LinkedDeckQueries {
     private static final String OF_OWNER = DECKS + " where l.owner_id = :owner" + CARD_ORDER;
     private static final String BY_CODE = DECKS + " where l.code = :code" + CARD_ORDER;
     private static final String OWNERS = "select code, owner_id from open_deck_links";
+    private static final String BEING_CHECKED = """
+        select l.code, d.owner_id from deck_links l join decks d on d.id = l.deck_id
+        where l.turned_on and l.paused_at is not null and d.deletion_id is null
+            and not exists (select 1 from kept_off_links k where k.deck_id = l.deck_id)
+        """;
     private final JdbcClient jdbc;
 
     JdbcLinkedDeckQueries(JdbcClient jdbc) {
@@ -58,7 +64,24 @@ class JdbcLinkedDeckQueries implements LinkedDeckQueries {
 
     @Override
     public Map<String, UUID> ownersByCode() {
-        return jdbc.sql(OWNERS).query(rows -> {
+        return codesWithOwners(OWNERS);
+    }
+
+    @Override
+    public Map<String, UUID> codesBeingChecked() {
+        return codesWithOwners(BEING_CHECKED);
+    }
+
+    @Override
+    public Set<String> codesBeingChecked(UUID owner) {
+        return jdbc.sql("select code from (" + BEING_CHECKED + ") checked where owner_id = :owner")
+            .param("owner", owner)
+            .query(String.class)
+            .set();
+    }
+
+    private Map<String, UUID> codesWithOwners(String sql) {
+        return jdbc.sql(sql).query(rows -> {
             Map<String, UUID> owners = new HashMap<>();
             while (rows.next()) {
                 owners.put(rows.getString("code"), rows.getObject("owner_id", UUID.class));

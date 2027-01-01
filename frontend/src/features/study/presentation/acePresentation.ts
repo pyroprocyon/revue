@@ -8,7 +8,7 @@ import {
   type Aces,
   type Joker,
 } from '../application/aces';
-import { dateFormat } from './dateFormat';
+import { dateFormat } from '../../../shared/product/dateFormat';
 
 export type Royal = 'queen' | 'king';
 

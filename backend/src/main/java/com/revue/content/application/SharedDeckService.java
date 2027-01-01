@@ -24,6 +24,10 @@ public class SharedDeckService {
         return LinkedDeck.isCode(code) ? decks.deck(code).map(this::pageOf) : Optional.empty();
     }
 
+    public boolean isBeingChecked(String code) {
+        return LinkedDeck.isCode(code) && decks.isBeingChecked(code);
+    }
+
     private SharedDeckPage pageOf(LinkedDeck deck) {
         LocalDate today = LocalDate.ofInstant(clock.instant(), MANILA);
         var nextTest = deck.nextTest(today)

@@ -586,16 +586,19 @@ test('tablet trial keeps recall and rating controls close to the card', async ({
   const hint = page.getByText('Say the answer to yourself.');
   await expect(hint).toHaveCSS('color', 'rgb(24, 100, 171)');
   await expect(hint).toHaveCSS('background-color', 'rgb(231, 245, 255)');
-  await expect(page.locator('.review-front .review-side-label')).toHaveCSS('color', 'rgb(24, 100, 171)');
-  await expect(page.locator('.review-front')).toHaveCSS('background-image', /^radial-gradient\(/);
+  await expect(page.locator('[data-card-frame] .review-front .review-side-label')).toHaveCSS(
+    'color',
+    'rgb(24, 100, 171)',
+  );
+  await expect(page.locator('[data-card-frame] .review-front')).toHaveCSS('background-image', /^radial-gradient\(/);
   await expect(controls).toHaveCSS('border-top-width', '0px');
   await expect(controls).toHaveCSS('box-shadow', 'none');
   await page.evaluate(() => document.fonts.ready);
-  const card = (await page.locator('.review-card-frame').boundingBox())!;
+  const card = (await page.locator('.review-card-content > .review-card-frame').boundingBox())!;
   expect((await check.boundingBox())!.y - (card.y + card.height)).toBeLessThan(100);
   await check.click();
-  await expect(page.locator('.review-back')).toHaveCSS('background-color', 'rgb(20, 39, 73)');
-  await expect(page.locator('.review-back')).toHaveCSS('background-image', /^radial-gradient\(/);
+  await expect(page.locator('[data-card-frame] .review-back')).toHaveCSS('background-color', 'rgb(20, 39, 73)');
+  await expect(page.locator('[data-card-frame] .review-back')).toHaveCSS('background-image', /^radial-gradient\(/);
   const backToQuestion = page.getByRole('button', { name: 'Back to question' });
   await waitForCardTurn(page);
   await backToQuestion.hover();
@@ -652,7 +655,7 @@ withVisibleScrollbars(
       await page.getByRole('button', { name: 'Show answer', exact: true }).click();
       await expect(page.getByRole('group', { name: 'Rate your answer' })).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
-      return page.locator('.review-card-frame').evaluate((card) => {
+      return page.locator('.review-card-content > .review-card-frame').evaluate((card) => {
         const { x, y, width, height } = card.getBoundingClientRect();
         const dock = document.querySelector('.review-dock')!;
         const dockBounds = dock.getBoundingClientRect();
@@ -1135,14 +1138,17 @@ test('the trial card and its ratings fit a laptop window, in a browser or as an 
   ]) {
     await page.setViewportSize({ width, height });
     const context = `${width} x ${height}`;
-    const card = (await page.locator('.review-card-frame').boundingBox())!;
+    const card = (await page.locator('.review-card-content > .review-card-frame').boundingBox())!;
     expect(card.width, context).toBe(704);
     expect(card.height, `${context} card uses the height`).toBeGreaterThanOrEqual(Math.min(height * 0.48, 480));
     await expect(page.getByRole('group', { name: 'Rate your answer' }), context).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollHeight), context).toBe(height);
   }
   await page.setViewportSize({ width: 1920, height: 1080 });
-  expect((await page.locator('.review-card-frame').boundingBox())!.width, 'a full-size monitor').toBe(640);
+  expect(
+    (await page.locator('.review-card-content > .review-card-frame').boundingBox())!.width,
+    'a full-size monitor',
+  ).toBe(640);
 });
 
 test('the landing page keeps one centered layout on upright tablets and every tall wide screen', async ({ page }) => {
@@ -1434,7 +1440,7 @@ test('the compact trial bar gives long answers their own scroll area on phones',
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/sets/watawat-at-lupang-hinirang/try');
   const hint = page.getByText('Trial · Progress isn’t saved');
-  const frame = page.locator('.review-card-frame');
+  const frame = page.locator('.review-card-content > .review-card-frame');
   await expect(page.getByText('Card 1 of 5', { exact: true })).toBeVisible();
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   const [hintBounds, frameBounds] = await Promise.all([hint.boundingBox(), frame.boundingBox()]);
@@ -1516,7 +1522,7 @@ test('keyboard reveal and tabbing keep enlarged answers and ratings reachable wi
     const answer = page.getByRole('heading', { name: 'July 4. Naging Republic Day na lang yun noong 1964' });
     await expect(answer).toBeFocused();
     await expect(answer).toBeInViewport({ ratio: 1 });
-    const answerFace = page.locator('.review-back');
+    const answerFace = page.locator('[data-card-frame] .review-back');
     const badge = answerFace.getByText('Answer', { exact: true });
     const back = answerFace.getByRole('button', { name: 'Back to question' });
     await expect
@@ -1895,7 +1901,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     expect(reveal.scrollAtTap).toBeGreaterThan(58);
     expect(reveal.gapAtStart).toBeGreaterThan(0);
 
-    const answer = page.locator('.review-back .review-reading h2');
+    const answer = page.locator('[data-card-frame] .review-back .review-reading h2');
     await expect(answer).toBeFocused();
     await page.evaluate(
       () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
@@ -1963,7 +1969,7 @@ test('a long trial card shrinks its text on a small phone to stay above the rati
   await expect(question).toHaveCSS('font-size', '20px');
   await page.getByRole('button', { name: 'Show answer' }).click();
   await expect(page.getByRole('button', { name: 'Card details' })).toBeInViewport({ ratio: 1 });
-  const card = (await page.locator('.review-card-frame').boundingBox())!;
+  const card = (await page.locator('.review-card-content > .review-card-frame').boundingBox())!;
   const ratings = (await page.locator('.review-dock').boundingBox())!;
   expect(card.y + card.height).toBeLessThan(ratings.y);
 });
@@ -2011,7 +2017,7 @@ touchPhone('a repeated trial reveal tap cannot rate before the answer face appea
     return { x: Math.round(box.left + box.width * 0.38), y: Math.round(box.top + box.height / 2) };
   });
 
-  await expect(page.locator('.review-back')).toHaveCSS('opacity', '0');
+  await expect(page.locator('[data-card-frame] .review-back')).toHaveCSS('opacity', '0');
   await page.touchscreen.tap(revealTap.x, revealTap.y);
   const position = page.locator('[data-card-frame] .review-front .review-side-label');
   await expect(position).toHaveText('Card 1 of 5');
@@ -2044,13 +2050,13 @@ test('increased contrast makes the trial dock opaque on both card faces', async 
   await page.emulateMedia({ contrast: 'more' });
   await page.goto('/sets/watawat-at-lupang-hinirang/try');
   const dock = page.locator('.review-dock');
-  await expect(page.locator('.review-front')).toHaveCSS('background-image', 'none');
+  await expect(page.locator('[data-card-frame] .review-front')).toHaveCSS('background-image', 'none');
   await expect(dock).toHaveCSS('backdrop-filter', 'none');
   await expect(dock).toHaveCSS('background-image', 'none');
   await expect(dock).toHaveCSS('border-top-color', 'rgb(102, 116, 135)');
   await page.getByRole('button', { name: 'Show answer' }).click();
   await expect(page.getByRole('group', { name: 'Rate your answer' })).toBeVisible();
-  const answer = page.locator('.review-back');
+  const answer = page.locator('[data-card-frame] .review-back');
   await expect(answer).toHaveCSS('background-image', 'none');
   await expect(answer).toHaveCSS('color', 'rgb(255, 255, 255)');
   expect(await answer.evaluate((element) => getComputedStyle(element, '::before').content)).toBe('none');
@@ -2066,7 +2072,7 @@ test('forced colors keeps the answer ratings visibly separate and keyboard acces
   await page.goto('/sets/watawat-at-lupang-hinirang/try');
   await page.getByRole('button', { name: 'Show answer' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'July 4. Naging Republic Day na lang yun noong 1964' })).toBeFocused();
-  await expect(page.locator('.review-back .review-face-rim')).toHaveCSS('border-bottom-width', '3px');
+  await expect(page.locator('[data-card-frame] .review-back .review-face-rim')).toHaveCSS('border-bottom-width', '3px');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Card details' })).toBeFocused();
   for (const rating of ['Missed', 'Hard', 'Good', 'Easy']) {
@@ -3109,13 +3115,13 @@ test('Android phone page edges line up across public, study, and workspace scree
     await dialog.getByRole('button', { name: 'Close card details' }).click();
     await expect(dialog).toBeHidden();
     await page.setViewportSize({ width: 639, height: 844 });
-    const card = (await page.locator('.review-card-frame').boundingBox())!;
+    const card = (await page.locator('.review-card-content > .review-card-frame').boundingBox())!;
     expect(card.x).toBe(20);
     expect(card.width).toBe(599);
     expect((await ratings.boundingBox())!.x).toBe(20);
     await page.setViewportSize({ width: 320, height: 568 });
     await expect(ratings).toBeInViewport({ ratio: 1 });
-    await expect(page.locator('.review-card-frame')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.review-card-content > .review-card-frame')).toBeInViewport({ ratio: 1 });
     await expect(ratings.getByRole('button')).toHaveCount(4);
     for (const button of await ratings.getByRole('button').all()) await expectTouchTarget(button);
     await expectWordOnOneLine(ratings.getByText('Missed', { exact: true }), 'Missed');

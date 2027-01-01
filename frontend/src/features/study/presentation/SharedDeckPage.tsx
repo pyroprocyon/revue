@@ -1,17 +1,18 @@
 import './study-page.css';
 import './shared-deck.css';
 import { useQuery } from '@tanstack/react-query';
-import { Check, Link2, Link2Off, Share2 } from 'lucide-react';
+import { Check, Clock, Link2, Link2Off, Share2 } from 'lucide-react';
 import { useEffect, useId, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { Deck } from '../../catalog/application/decks';
 import type { PublicContentReader } from '../../catalog/application/publicContent';
 import { publicCatalogRetry, publicContentKeys } from '../../catalog/application/publicContentQueries';
-import type { SharedDeck } from '../../catalog/application/sharedDeck';
+import type { LinkOff, ReportReason, SharedDeck } from '../../catalog/application/sharedDeck';
 import { countTrialFinish, countTrialStart, NO_REVIEWER, noteSharedDeckShown } from '../../../shared/funnel/stepCounts';
 import { setSharePath, SETS_PATH } from '../../../shared/navigation/paths';
 import { routeState, TRYING_DECK } from '../../../shared/navigation/routeState';
-import { indigoGlassOutlineButton, secondaryButton, textLinkTarget } from '../../../shared/ui/buttonStyles';
+import { TRIAL_CARD_COUNT } from '../../../shared/product/studyRules';
+import { indigoGlassOutlineButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { HomeLink, ReviewerCatalogLink } from '../../../shared/ui/HeaderLinks';
 import { LoadFailed } from '../../../shared/ui/LoadFailed';
@@ -19,24 +20,27 @@ import { LoadingScreen } from '../../../shared/ui/MessageScreen';
 import { MessageCard } from '../../../shared/ui/MessageCard';
 import { PageLayout } from '../../../shared/ui/PageLayout';
 import { StudyLayout } from '../../../shared/ui/StudyLayout';
-import { SupportLink } from '../../../shared/ui/SupportLink';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
+import { useLikelySignedIn, usePublicSession } from '../../../shared/navigation/publicSession';
 import { usePageTitle } from '../../../shared/ui/usePageTitle';
 import { useShareLink } from '../../../shared/ui/useShareLink';
-import { rateTrial, sampleRatings, startTrial, trialSummary } from '../domain/trialSession';
+import { sampleRatings, trialSummary } from '../domain/trialSession';
 import { DeckCopyButton } from './DeckCopyButton';
 import { coverButton, DeckCover, TryButton } from './DeckCover';
 import type { ExamPictureProps } from './LinkedExamOffer';
 import { KeepDeckOffer } from './KeepDeckOffer';
+import { ReportLine, useDeckReporting, type DeckReporting } from './ReportDeck';
 import { TrialResultHeading, TrialResultPanel } from './TrialResult';
 import { TrialScreen } from './TrialScreen';
 import { RATINGS, RecallMeter, type Rating } from './ratings';
 import { useDeckCopy, type DeckCopy } from './useDeckCopy';
+import { useTrialSession } from './useTrialSession';
 
 type SharedDeckPageProps = Readonly<{
   reader: Pick<PublicContentReader, 'sharedDeck' | 'sharedDeckVisit'>;
   saveCopy: (code: string) => Promise<Deck>;
   readSignupPaused: (signal: AbortSignal) => Promise<boolean>;
+  reportDeck: (code: string, reason: ReportReason, signedIn: boolean) => Promise<void>;
   /** Draws the sheet that opens over a saved copy, while the student reads. */
   ExamOfferAhead: ComponentType<ExamPictureProps>;
 }>;
@@ -56,6 +60,7 @@ function SharedDeckEntry({
   reader,
   saveCopy,
   readSignupPaused,
+  reportDeck,
   ExamOfferAhead,
 }: SharedDeckPageProps & Readonly<{ code: string }>) {
   const location = useLocation();
@@ -72,31 +77,41 @@ function SharedDeckEntry({
     staleTime: Infinity,
     ...publicCatalogRetry,
   });
+  const shownDeck = typeof deck.data === 'object' ? deck.data : undefined;
   const copy = useDeckCopy({
     code,
-    deck: deck.data,
+    deck: shownDeck,
     readVisit: reader.sharedDeckVisit,
     saveCopy,
     leavesTrial: tryingDeck === true,
   });
-  usePageTitle(deck.data?.title);
-  const shown = Boolean(deck.data);
+  const signedIn = usePublicSession() === 'signed-in';
+  const likelySignedIn = useLikelySignedIn();
+  const reporting = useDeckReporting(shownDeck?.sharer ?? '', (reason) => reportDeck(code, reason, signedIn));
+  usePageTitle(shownDeck?.title);
+  const shown = Boolean(shownDeck);
   useEffect(() => {
     if (shown) noteSharedDeckShown(pathname);
   }, [shown, pathname]);
 
   if (deck.isPending) return <LoadingScreen trial text="Loading the deck…" />;
   if (deck.isError) return <LoadFailed onRetry={() => void deck.refetch()} retrying={deck.isFetching} />;
-  if (deck.data === null) return <LinkIsOff />;
+  if (typeof deck.data === 'string') return <LinkIsOff reason={deck.data} />;
   const { nextTest } = deck.data;
   const canSave = copy.ownership.kind === 'guest' || copy.ownership.kind === 'unsaved';
   const examOfferAhead = canSave && nextTest && (
     <ExamOfferAhead deck={deck.data} cardCount={deck.data.cardCount} test={nextTest} />
   );
-  if (deck.data.cards.length === 0) return <ShortDeck deck={deck.data} copy={copy} />;
+  if (deck.data.cards.length === 0) return <ShortDeck deck={deck.data} copy={copy} reporting={reporting} />;
   if (tryingDeck)
     return (
-      <DeckTrial deck={deck.data} copy={copy} readSignupPaused={readSignupPaused} examOfferAhead={examOfferAhead} />
+      <DeckTrial
+        deck={deck.data}
+        copy={copy}
+        reporting={reporting}
+        readSignupPaused={readSignupPaused}
+        examOfferAhead={examOfferAhead}
+      />
     );
   const owned = copy.ownership.kind === 'own';
   return (
@@ -111,7 +126,13 @@ function SharedDeckEntry({
             className={`${indigoGlassOutlineButton} ml-auto shrink-0 whitespace-nowrap max-[21rem]:px-3!`}
           />
         }
-        note={owned ? 'Your classmates see this first' : 'No account needed'}
+        note={
+          owned ? (
+            'Your classmates see this first'
+          ) : (
+            <CoverReport reporting={reporting}>{!likelySignedIn && 'No account needed to try'}</CoverReport>
+          )
+        }
         problem={copy.problem}
         action={
           <TryButton
@@ -126,15 +147,17 @@ function SharedDeckEntry({
         }
       />
       {examOfferAhead}
+      {reporting.sheet}
     </>
   );
 }
 
-type DeckVisitProps = Readonly<{ deck: SharedDeck; copy: DeckCopy }>;
+type DeckVisitProps = Readonly<{ deck: SharedDeck; copy: DeckCopy; reporting: DeckReporting }>;
 
 function DeckTrial({
   deck,
   copy,
+  reporting,
   readSignupPaused,
   examOfferAhead,
 }: DeckVisitProps & Pick<SharedDeckPageProps, 'readSignupPaused'> & Readonly<{ examOfferAhead: ReactNode }>) {
@@ -148,11 +171,18 @@ function DeckTrial({
     staleTime: Infinity,
     retry: false,
   });
-  const [trial, setTrial] = useState(() => startTrial(cards.length));
-  const { ratings } = trial;
+  const { ratings, addRating } = useTrialSession(cards.length);
   const index = ratings.length;
   const resultWith = (shownRatings: readonly Rating[]) => (
-    <PublicDeckLayout code={deck.code}>
+    <PublicDeckLayout
+      report={
+        copy.ownership.kind !== 'own' && (
+          <ReportLine reporting={reporting} linkText="Report it">
+            See something wrong?
+          </ReportLine>
+        )
+      }
+    >
       <DeckTrialFinished deck={deck} copy={copy} ratings={shownRatings} signupPaused={signupPaused.data === true} />
     </PublicDeckLayout>
   );
@@ -161,6 +191,7 @@ function DeckTrial({
       <>
         {resultWith(ratings)}
         {examOfferAhead}
+        {reporting.sheet}
       </>
     );
   const card = cards[index];
@@ -168,7 +199,7 @@ function DeckTrial({
   function rate(rating: Rating) {
     if (index === 0) countTrialStart(NO_REVIEWER);
     if (index === cards.length - 1) countTrialFinish(NO_REVIEWER);
-    setTrial((current) => rateTrial(current, rating));
+    addRating(rating);
   }
 
   return (
@@ -189,14 +220,17 @@ function DeckTrialFinished({
   copy,
   ratings,
   signupPaused,
-}: DeckVisitProps & Readonly<{ ratings: readonly Rating[]; signupPaused: boolean }>) {
+}: Omit<DeckVisitProps, 'reporting'> & Readonly<{ ratings: readonly Rating[]; signupPaused: boolean }>) {
   const groups = trialSummary(deck.cards, ratings);
+  const scheduleId = useId();
   return (
     <TrialResultPanel
       summary={
         <TrialResultHeading cardCount={deck.cards.length}>
-          <section aria-label="Example schedule" className="example-schedule">
-            <h2 className="text-label font-semibold">Example schedule</h2>
+          <section aria-labelledby={scheduleId} className="example-schedule">
+            <h2 id={scheduleId} className="text-label font-semibold">
+              When you’d review them again
+            </h2>
             <dl>
               {groups.map(({ when, cards }) => (
                 <div key={when}>
@@ -288,7 +322,7 @@ function CoverScreen({
   );
 }
 
-function ShortDeck({ deck, copy }: DeckVisitProps) {
+function ShortDeck({ deck, copy, reporting }: DeckVisitProps) {
   const { kind } = copy.ownership;
   const inLibrary = kind === 'own' || kind === 'copied';
   const nothingToSave = deck.cardCount === 0 && !inLibrary;
@@ -296,16 +330,20 @@ function ShortDeck({ deck, copy }: DeckVisitProps) {
     <CoverScreen
       deck={deck}
       owned={kind === 'own'}
-      headerAction={<ReviewerCatalogLink />}
+      headerAction={!nothingToSave && <ReviewerCatalogLink />}
       note={
-        inLibrary || nothingToSave
-          ? 'This deck is too short to try here.'
-          : 'This deck is too short to try here. Save a copy to study it.'
+        kind === 'own' ? (
+          `Classmates can try it once it has ${TRIAL_CARD_COUNT} cards.`
+        ) : (
+          <CoverReport reporting={reporting}>
+            {deck.cardCount === 0 ? 'No cards yet' : 'Too short to try here'}
+          </CoverReport>
+        )
       }
       problem={copy.problem}
       action={nothingToSave ? <BrowseReviewers /> : <ShortDeckCopy deck={deck} copy={copy} />}
     >
-      <ReportDeck code={deck.code} />
+      {reporting.sheet}
     </CoverScreen>
   );
 }
@@ -319,7 +357,7 @@ function BrowseReviewers() {
 }
 
 /** Holds the button's place until the session is known, so the bar under the card doesn't grow on screen. */
-function ShortDeckCopy({ deck, copy }: DeckVisitProps) {
+function ShortDeckCopy({ deck, copy }: Omit<DeckVisitProps, 'reporting'>) {
   if (copy.ownership.kind !== 'checking') return <DeckCopyButton deck={deck} copy={copy} className={coverButton} />;
   return (
     <FocusKeepingButton unavailable className={coverButton}>
@@ -328,14 +366,30 @@ function ShortDeckCopy({ deck, copy }: DeckVisitProps) {
   );
 }
 
-function LinkIsOff() {
+function CoverReport({ reporting, children }: Readonly<{ reporting: DeckReporting; children: ReactNode }>) {
+  return (
+    <ReportLine reporting={reporting} linkText="Report deck">
+      {children && (
+        <>
+          {children}
+          <span aria-hidden="true" className="ms-2 max-[21rem]:hidden">
+            ·
+          </span>
+        </>
+      )}
+    </ReportLine>
+  );
+}
+
+function LinkIsOff({ reason }: Readonly<{ reason: LinkOff }>) {
+  const beingChecked = reason === 'being-checked';
   const { ref } = useFocusOnMount<HTMLHeadingElement>();
   return (
-    <PublicDeckLayout>
+    <PublicDeckLayout offersReviewers={false}>
       <MessageCard
         as="section"
-        icon={Link2Off}
-        title="This link is off"
+        icon={beingChecked ? Clock : Link2Off}
+        title={beingChecked ? 'This link is off for now' : 'This link is off'}
         heading="h1"
         headingRef={ref}
         className="mt-6 lg:mt-16"
@@ -345,36 +399,32 @@ function LinkIsOff() {
           </Link>
         }
       >
-        Ask the classmate who sent it to turn it on again. You can also try a Revue reviewer.
+        {beingChecked
+          ? 'Revue is checking this deck. If all is well, the same link works again.'
+          : 'Ask the classmate who sent it, or try another reviewer.'}
       </MessageCard>
     </PublicDeckLayout>
   );
 }
 
-function PublicDeckLayout({ code, children }: Readonly<{ code?: string; children: ReactNode }>) {
+/** The link to other reviewers is left out where the page's own button already goes there. */
+function PublicDeckLayout({
+  report,
+  offersReviewers = true,
+  children,
+}: Readonly<{ report?: ReactNode; offersReviewers?: boolean; children: ReactNode }>) {
   return (
     <PageLayout
       top={
         <>
           <HomeLink />
-          <ReviewerCatalogLink />
+          {offersReviewers && <ReviewerCatalogLink />}
         </>
       }
       fadesIn={false}
     >
       {children}
-      {code && <ReportDeck code={code} />}
+      {report}
     </PageLayout>
-  );
-}
-
-function ReportDeck({ code }: Readonly<{ code: string }>) {
-  return (
-    <p className="shared-deck-report">
-      Something wrong with this deck?{' '}
-      <SupportLink subject={`Report a shared deck: ${code}`} className={textLinkTarget}>
-        Report it
-      </SupportLink>
-    </p>
   );
 }

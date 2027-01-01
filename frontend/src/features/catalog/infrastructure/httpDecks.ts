@@ -34,6 +34,7 @@ const CONFLICT_REASONS = {
   STALE_DECK: 'stale-deck',
   CREATE_CONFLICT: 'create-conflict',
   LINK_TAKEN_DOWN: 'link-taken-down',
+  NAME_NOT_SHAREABLE: 'name-not-shareable',
 } as const;
 
 async function checked(response: Response): Promise<Response> {
@@ -53,11 +54,13 @@ async function checked(response: Response): Promise<Response> {
       reason?: keyof typeof CONFLICT_REASONS;
       availableCards?: number;
       retryAfterSeconds?: number;
+      blockedWord?: string;
     };
     throw new DeckFailure(
       (problem.reason && CONFLICT_REASONS[problem.reason]) ?? 'unknown',
       problem.availableCards,
       problem.retryAfterSeconds,
+      problem.blockedWord,
     );
   }
   if (!response.ok) throw new DeckFailure('unknown');
@@ -259,6 +262,9 @@ export const httpDecks: DeckGateway = {
   },
   async saveLink(username, deckId, link) {
     return confirmed<DeckLink>(await write(deckLinkPath(deckId), 'PUT', link, undefined, username));
+  },
+  async markWrongAnswersSeen(username, deckId) {
+    await write(`${deckLinkPath(deckId)}/reports/seen`, 'POST', undefined, undefined, username);
   },
   async saveCopy(code) {
     return confirmed<Deck>(await write(`/api/v1/deck-links/${encodeURIComponent(code)}/copy`, 'POST'));

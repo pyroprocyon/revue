@@ -24,7 +24,9 @@ enum NetworkLimit {
     RESET_CONFIRM("network_reset_confirm", 60, Duration.ofMinutes(10), AccountRoutes.PASSWORD_RESET_CONFIRM,
         NetworkLimit::wasNotTurnedAway),
     EMAIL_DAY("network_email_day", 40, Duration.ofDays(1),
-        new OrRequestMatcher(AccountRoutes.EMAIL_PROPOSAL, AccountRoutes.EMAIL_RESEND), NetworkLimit::succeeded);
+        new OrRequestMatcher(AccountRoutes.EMAIL_PROPOSAL, AccountRoutes.EMAIL_RESEND), NetworkLimit::succeeded),
+    DECK_REPORT("network_deck_report", 60, Duration.ofMinutes(10), AccountRoutes.DECK_REPORT,
+        NetworkLimit::wasNotTurnedAway);
 
     private final String logName;
     private final int most;

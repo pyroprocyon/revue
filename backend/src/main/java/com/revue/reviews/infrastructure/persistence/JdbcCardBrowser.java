@@ -4,6 +4,7 @@ import com.revue.reviews.application.DeckStore.Card;
 import com.revue.reviews.application.DeckStore.CardBatch;
 import com.revue.reviews.application.DeckStore.CardQuery;
 import com.revue.reviews.application.DeckStore.Deck;
+import com.revue.reviews.application.DeckStore.LinkSign;
 import com.revue.reviews.application.DeckStore.Progress;
 import com.revue.reviews.application.ReviewStore;
 import java.sql.ResultSet;
@@ -23,11 +24,23 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 final class JdbcCardBrowser {
     private static final String DECK = """
-        select id as collection_id, title, archived, id as deck_id, null::bigint as set_id
-        from decks where owner_id = :learner and id = :id and deletion_id is null
+        select d.id as collection_id, d.title, d.archived, d.id as deck_id, null::bigint as set_id, (
+                select case
+                    when l.paused_at is not null or exists (
+                        select 1 from deck_reports r
+                        where r.deck_id = l.deck_id and r.reason = 'WRONG_ANSWERS' and not r.seen
+                            and r.deck_version = (select deck_version(l.deck_id))
+                    ) then 'NEWS'
+                    else 'ON' end
+                from deck_links l
+                where l.deck_id = d.id and l.turned_on and l.taken_down_at is null
+                    and not exists (select 1 from kept_off_links k where k.deck_id = l.deck_id)
+            ) as link_sign
+        from decks d where d.owner_id = :learner and d.id = :id and d.deletion_id is null
         """;
     private static final String SAVED_SET = """
-        select s.id as collection_id, s.title, saved.reviews_paused as archived, null::bigint as deck_id, s.id as set_id
+        select s.id as collection_id, s.title, saved.reviews_paused as archived, null::bigint as deck_id, s.id as set_id,
+            null::text as link_sign
         from saved_sets saved join sets s on s.id = saved.set_id
         where saved.user_id = :learner and s.id = :id
         """;
@@ -47,7 +60,7 @@ final class JdbcCardBrowser {
                     as next_review_date
             from studied
         ), allowance as (%s)
-        select d.collection_id, d.title, d.archived, p.card_count, p.due_cards,
+        select d.collection_id, d.title, d.archived, d.link_sign, p.card_count, p.due_cards,
             case when d.archived then 0 else p.new_cards end as new_cards, a.remaining as new_cards_left_today,
             case when d.archived then null else p.next_review_date end as next_review_date,
             c.id, c.question, c.answer, c.explanation, c.memory_hook, c.source, c.content_version, c.due
@@ -108,6 +121,7 @@ final class JdbcCardBrowser {
             rows.getLong("new_cards"),
             rows.getLong("new_cards_left_today"),
             rows.getObject("next_review_date", LocalDate.class));
+        String linkSign = rows.getString("link_sign");
         List<Card> cards = new ArrayList<>();
         Set<String> due = new HashSet<>();
         do {
@@ -118,6 +132,7 @@ final class JdbcCardBrowser {
                 }
             }
         } while (rows.next());
-        return Optional.of(new CardBatch(deck, progress, cards, due));
+        return Optional
+            .of(new CardBatch(deck, progress, cards, due, linkSign == null ? null : LinkSign.valueOf(linkSign)));
     }
 }

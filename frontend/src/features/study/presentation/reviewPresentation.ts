@@ -2,7 +2,7 @@ import { REVIEW_BATCH_SIZE } from '../../../shared/product/studyRules';
 import { cardNoun } from '../../../shared/ui/cardCount';
 import { reviewTopicPath } from '../../../shared/navigation/paths';
 import type { NewTopic, ReviewTopic } from '../application/reviews';
-import { dateFormat } from './dateFormat';
+import { dateFormat } from '../../../shared/product/dateFormat';
 
 export type TodayTopic = ReviewTopic | NewTopic;
 

@@ -17,6 +17,7 @@ import { nextCodeTime } from './recoveryEmailProblems';
 import { RecoveryEmailCodeForm } from './RecoveryEmailCodeForm';
 import { SignupEmailForm } from './SignupEmailForm';
 import { useRecoveryEmailSteps, useSavedRecoveryEmail } from './useRecoveryEmailSteps';
+import { DeckToSaveNote } from './DeckToSaveNote';
 import { useSignupReturnPath } from './useSignupReturnPath';
 import { useStillShown } from './useStillShown';
 
@@ -143,6 +144,7 @@ function SignupEmailSteps({ username, email, save, readAgain, destination, onLea
       <p className="mt-3 text-body text-pretty text-muted">
         Without one, you can’t reset a forgotten password, and you could lose this account.
       </p>
+      <DeckToSaveNote returnTo={destination} />
       <SignupEmailForm
         key={String(previousNotConfirmed)}
         username={username}

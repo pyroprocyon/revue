@@ -1,0 +1,23 @@
+@reference "../../../index.css";
+
+.link-dot {
+  flex: none;
+  display: inline-block;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  border-radius: 999px;
+  background: var(--color-success);
+
+  &[data-news] {
+    background: var(--color-link-news);
+  }
+  .share-deck-button > & {
+    position: absolute;
+    inset-block-start: 0.25rem;
+    inset-inline-end: 0.25rem;
+    box-shadow: 0 0 0 2px var(--color-surface);
+  }
+}
+.share-deck-button[data-link-sign] {
+  background: var(--color-accent-soft);
+}

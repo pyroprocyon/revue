@@ -90,6 +90,37 @@ class AccountMigrationTests {
     }
 
     @Test
+    void upgradingV41KeepsLinksThatWereTakenDownOff() {
+        String schema = "upgrade_" + UUID.randomUUID().toString().replace("-", "");
+        Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).target("41").load().migrate();
+        UUID owner = UUID.randomUUID();
+        jdbc.update(
+            "insert into " + schema + ".users(id, username, password_hash, created_at) "
+                + "values (?, 'ana', '{test}encoded', now())",
+            owner);
+        for (String takenDownAt : new String[] {"null", "now()"}) {
+            jdbc.update(
+                "with deck as (insert into " + schema + ".decks(owner_id, title, created_at, updated_at) "
+                    + "values (?, 'Geology', now(), now()) returning id) insert into " + schema
+                    + ".deck_links(deck_id, code, turned_on, shows_test, created_at, updated_at, taken_down_at) "
+                    + "select id, lpad(id::text, 8, 'a'), true, true, now(), now(), " + takenDownAt + " from deck",
+                owner);
+        }
+
+        Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load().migrate();
+
+        long takenDown = jdbc.queryForObject(
+            "select deck_id from " + schema + ".deck_links where taken_down_at is not null",
+            Long.class);
+        assertThat(jdbc.queryForList("select deck_id from " + schema + ".open_deck_links", Long.class)).hasSize(1)
+            .doesNotContain(takenDown);
+        assertThat(jdbc.queryForList("select deck_id from " + schema + ".kept_off_links", Long.class))
+            .containsExactly(takenDown);
+        assertThat(jdbc.queryForList("select deck_id from " + schema + ".kept_off_decks", Long.class))
+            .containsExactly(takenDown);
+    }
+
+    @Test
     void upgradingV21KeepsAnExistingDeckDeletionAndItsOriginalDeadline() {
         String schema = "upgrade_" + UUID.randomUUID().toString().replace("-", "");
         Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).target("21").load().migrate();

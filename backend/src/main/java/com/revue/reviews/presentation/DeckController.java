@@ -309,8 +309,8 @@ public class DeckController {
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case DELETION_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             case UNDO_EXPIRED -> HttpStatus.GONE;
-            case DECK_LIMIT, CARD_LIMIT, TEXT_LIMIT, STALE_DECK, STALE_CARD, CREATE_CONFLICT, LINK_TAKEN_DOWN ->
-                HttpStatus.CONFLICT;
+            case DECK_LIMIT, CARD_LIMIT, TEXT_LIMIT, STALE_DECK, STALE_CARD, CREATE_CONFLICT, LINK_TAKEN_DOWN,
+                NAME_NOT_SHAREABLE -> HttpStatus.CONFLICT;
         };
         var body = ProblemDetail.forStatus(status);
         body.setProperty("reason", problem.kind().name());
@@ -320,6 +320,9 @@ public class DeckController {
             if (problem.kind() == DeckProblem.Kind.CARD_LIMIT) {
                 body.setProperty("availableCards", refusal.available());
             }
+        }
+        if (problem.blockedWord() != null) {
+            body.setProperty("blockedWord", problem.blockedWord());
         }
         if (problem.retryAfterSeconds() > 0) {
             body.setProperty("retryAfterSeconds", problem.retryAfterSeconds());

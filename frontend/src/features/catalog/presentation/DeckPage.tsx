@@ -123,6 +123,7 @@ export function DeckPage({ SavedCopyExam }: DeckPageProps) {
           arrivalNotice={arrivalNotice}
           deck={deck}
           progress={page.progress}
+          linkSign={page.linkSign ?? null}
           {...loadedCards(deck, cards.data?.pages)}
           refreshing={cards.isFetching}
           unavailable={deckIsGone}

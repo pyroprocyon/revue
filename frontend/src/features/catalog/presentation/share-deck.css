@@ -2,6 +2,7 @@
 
 .share-deck-parts {
   display: grid;
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 0.75rem;
 
@@ -9,64 +10,92 @@
     margin-block-start: 0;
   }
 }
-.chat-preview {
-  display: grid;
-  justify-items: end;
-  gap: 0.5rem;
+.share-deck-notice {
+  display: flex;
+  gap: 0.75rem;
   padding: 0.75rem;
-  @apply rounded-control;
+  @apply rounded-control text-label;
   background: color-mix(in srgb, var(--color-accent) 7%, var(--color-surface));
 }
-.link-preview {
-  display: grid;
-  grid-template-columns: var(--preview-columns, minmax(0, 1fr));
+.share-deck-address {
+  display: flex;
   align-items: center;
-  inline-size: min(100%, var(--preview-width, 19rem));
-  overflow: clip;
-  @apply rounded-control;
-  border-end-end-radius: 0.25rem;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-raised);
+  justify-content: center;
+  gap: 0.5rem;
+  @apply text-label;
+  color: var(--color-muted);
+}
 
-  > img {
-    inline-size: 100%;
-    block-size: var(--preview-picture-height, auto);
-    aspect-ratio: var(--preview-picture-ratio, 2.15);
-    object-fit: var(--preview-picture-fit, cover);
-    background: var(--appearance-picture-dark);
+/* Share stays on the first screen of the shortest phones. */
+@media (height < 40rem) {
+  .share-deck-parts > .wrong-answers {
+    order: 1;
   }
-  > div {
-    min-inline-size: 0;
-    padding: 0.5rem 1rem 0.75rem;
+  .share-deck-parts > .wrong-answers ~ .action-group {
+    order: 2;
   }
 }
-.link-preview-site {
-  display: var(--preview-site, block);
-}
-.link-preview-title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--preview-title-lines, none);
-}
-.chat-preview[data-small] {
-  --preview-columns: min(6.5rem, 35%) minmax(0, 1fr);
-  --preview-width: 100%;
-  --preview-picture-height: 100%;
-  --preview-picture-ratio: auto;
-  --preview-picture-fit: contain;
-  --preview-site: none;
-  --preview-title-lines: 2;
-}
-@media (height < 40rem), ((width < 40rem) and (height < 44rem)) {
-  .chat-preview {
-    --preview-columns: min(6.5rem, 35%) minmax(0, 1fr);
-    --preview-width: 100%;
-    --preview-picture-height: 100%;
-    --preview-picture-ratio: auto;
-    --preview-picture-fit: contain;
-    --preview-site: none;
-    --preview-title-lines: 2;
+
+.small-deck-cover {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 0.5rem;
+  min-block-size: 10.5rem;
+  padding: 0.75rem;
+  @apply study-card-indigo rounded-control;
+  text-align: center;
+
+  &::before,
+  &::after {
+    content: none;
+  }
+  @media (width < 22.5rem) {
+    gap: 0.25rem;
+    min-block-size: 8rem;
     padding: 0.5rem;
   }
+}
+.small-deck-cover-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--study-answer-depth) 60%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 24%, transparent);
+    @apply text-caption font-bold;
+  }
+}
+.small-deck-cover-name {
+  align-self: center;
+  padding-block: 0.25rem;
+  overflow-wrap: anywhere;
+
+  > :first-child {
+    @apply text-title-sm font-extrabold;
+    letter-spacing: var(--tracking-tight);
+    text-wrap: balance;
+
+    @media (width < 22.5rem) {
+      @apply text-section;
+    }
+  }
+  > :last-child {
+    margin-block-start: 0.25rem;
+    @apply text-label font-medium;
+    color: color-mix(in srgb, currentColor 85%, transparent);
+  }
+}
+.small-deck-cover-test {
+  --test-date-tile-size: 2.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  @apply text-label font-bold;
 }

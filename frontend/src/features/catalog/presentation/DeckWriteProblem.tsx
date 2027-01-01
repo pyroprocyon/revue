@@ -19,7 +19,8 @@ const PROBLEM_TEXT: Record<Exclude<DeckFailureReason, 'signed-out'>, string> = {
   'expired-form': 'Your sign-in changed in another tab, so this change wasn’t saved. Try again.',
   'undo-expired': 'The Undo window has ended.',
   'deletion-unavailable': 'Deleting is paused right now, so nothing was deleted. Try again later.',
-  'link-taken-down': 'Revue turned this link off after a report, so it can’t be turned on.',
+  'link-taken-down': 'Revue turned this link off, so it can’t be turned on. Close and reopen this to see why.',
+  'name-not-shareable': 'Shared decks can’t have this name. Choose another one, or turn off the deck’s link first.',
   'not-found': 'This is no longer in your Library. It may have been deleted in another tab.',
   invalid: 'Check the text and try again. A card needs a question and an answer.',
   'deck-limit':
@@ -61,6 +62,9 @@ export function DeckWriteProblem({
   let message = reservedCapacityMessage(state.retryAfterSeconds) ?? PROBLEM_TEXT[state.reason];
   if (namingDeck && state.reason === 'invalid') {
     message = `Enter a deck name with ${DECK_TITLE_MAX_LENGTH} characters or fewer.`;
+  }
+  if (state.blockedWord) {
+    message = `Shared decks can’t have “${state.blockedWord}” in their name. Choose another one, or turn off the deck’s link first.`;
   }
   if (deletingCard && state.reason === 'stale-card') {
     message = 'This card changed in another tab. Choose Keep, then open Delete again to review the latest version.';

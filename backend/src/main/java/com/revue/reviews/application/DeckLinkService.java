@@ -16,6 +16,7 @@ public class DeckLinkService {
     // Leaves out 0, 1, i, l and o, which look alike when a student reads a code aloud.
     private static final String CODE_CHARACTERS = "abcdefghjkmnpqrstuvwxyz23456789";
     private static final int CODE_LENGTH = 8;
+    static final int KEPT_OFF_DECKS_THAT_END_SHARING = 2;
     private final SecureRandom random = new SecureRandom();
     private final LearnerAccess learners;
     private final DeckLinkStore store;
@@ -43,18 +44,18 @@ public class DeckLinkService {
         if (draft.on() == null || draft.showsTest() == null) {
             throw new DeckProblem(DeckProblem.Kind.INVALID_SELECTION);
         }
-        boolean on = draft.on();
-        boolean showsTest = draft.showsTest();
+        var chosen = new DeckLinkStore.Switches(draft.on(), draft.showsTest());
         UUID learner = learners.lockCurrent();
         var before = read(learner, deckId);
-        if (on && before.takenDown()) {
-            throw new DeckProblem(DeckProblem.Kind.LINK_TAKEN_DOWN);
+        if (chosen.on() && !before.on()) {
+            requireShareable(before);
         }
         visitors.showChanges(learner);
-        if (on == before.on() && showsTest == before.showsTest()) {
+        var saved = new DeckLinkStore.Switches(store.isTurnedOn(learner, deckId), before.showsTest());
+        if (chosen.equals(saved)) {
             return before;
         }
-        store.save(learner, deckId, newCode(), before, on, showsTest);
+        store.save(learner, deckId, newCode(), saved, chosen);
         return read(learner, deckId);
     }
 
@@ -64,7 +65,17 @@ public class DeckLinkService {
 
     private DeckLinkStore.Link read(UUID learner, long deckId) {
         LocalDate today = DailyReviewScheduler.studyDate(clock.instant());
-        return store.link(learner, deckId, today).orElseThrow(() -> new DeckProblem(DeckProblem.Kind.NOT_FOUND));
+        return store.link(learner, deckId, today, KEPT_OFF_DECKS_THAT_END_SHARING)
+            .orElseThrow(() -> new DeckProblem(DeckProblem.Kind.NOT_FOUND));
+    }
+
+    private static void requireShareable(DeckLinkStore.Link link) {
+        if (link.blocked() != null) {
+            throw new DeckProblem(DeckProblem.Kind.LINK_TAKEN_DOWN);
+        }
+        if (link.blockedWord() != null) {
+            throw DeckProblem.nameNotShareable(link.blockedWord());
+        }
     }
 
     private String newCode() {

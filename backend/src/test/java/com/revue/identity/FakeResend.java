@@ -117,6 +117,10 @@ public final class FakeResend implements AutoCloseable {
             return body.path("text").asString();
         }
 
+        public String html() {
+            return body.path("html").asString();
+        }
+
         /** The eight digits on their own line of the plain text. */
         public String code() {
             var code = CODE.matcher(text());

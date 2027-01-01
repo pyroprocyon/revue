@@ -1,12 +1,12 @@
 package com.revue.identity.infrastructure.email;
 
-import com.revue.identity.application.AccountEmails;
 import com.revue.identity.application.ResetCode;
 import com.revue.identity.application.VerificationCode;
 import com.revue.identity.domain.EmailAddress;
 import com.revue.identity.infrastructure.persistence.JdbcEmailDeliveryStore;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -26,7 +26,7 @@ import org.slf4j.spi.LoggingEventBuilder;
  * Sends emails one at a time on one background thread, so a slow email service never slows a request. Waiting emails
  * are kept in memory, so a restart can lose them. A learner can ask for another code.
  */
-final class EmailQueue implements AccountEmails, AutoCloseable {
+final class EmailQueue implements Emails, AutoCloseable {
     private static final int WAITING_PLACES = 20;
     private static final Duration CLOSING_LIMIT = Duration.ofSeconds(5);
     private static final String OPERATION_ID = "operation.id";
@@ -48,12 +48,22 @@ final class EmailQueue implements AccountEmails, AutoCloseable {
     private final ResendClient resend;
     private final JdbcEmailDeliveryStore deliveries;
     private final NoticeAllowance notices;
+    private final EmailAddress maintainer;
+    private final String siteUrl;
     private final Clock clock;
 
-    EmailQueue(ResendClient resend, JdbcEmailDeliveryStore deliveries, NoticeAllowance notices, Clock clock) {
+    EmailQueue(
+        ResendClient resend,
+        JdbcEmailDeliveryStore deliveries,
+        NoticeAllowance notices,
+        EmailAddress maintainer,
+        String siteUrl,
+        Clock clock) {
         this.resend = resend;
         this.deliveries = deliveries;
         this.notices = notices;
+        this.maintainer = maintainer;
+        this.siteUrl = siteUrl;
         this.clock = clock;
     }
 
@@ -90,6 +100,19 @@ final class EmailQueue implements AccountEmails, AutoCloseable {
         }
     }
 
+    @Override
+    public boolean canSend() {
+        return true;
+    }
+
+    @Override
+    public boolean sendToMaintainer(String subject, List<Part> parts, String closing) {
+        var email = OutgoingEmail.toMaintainer(maintainer, EmailText.parts(subject, parts, closing, siteUrl));
+        var answer = resend.send(email);
+        logAnswer(email, answer);
+        return !(answer instanceof ResendClient.Refused);
+    }
+
     private void enqueue(Task task) {
         try {
             sender.execute(task);
@@ -98,12 +121,33 @@ final class EmailQueue implements AccountEmails, AutoCloseable {
         }
     }
 
+    private static void logAnswer(OutgoingEmail email, ResendClient.Answer answer) {
+        switch (answer) {
+            case ResendClient.Accepted(String messageId) ->
+                event(Level.INFO, "email.sent", "success", email).addKeyValue("provider.message_id", messageId)
+                    .log("The email service accepted an email");
+            case ResendClient.Refused(int status) ->
+                event(Level.WARN, FAILED, FAILURE, email).addKeyValue(REASON, "refused")
+                    .addKeyValue("http.response.status_code", status)
+                    .log("The email service refused an email");
+            case ResendClient.MaybeSent(String reason, int status) ->
+                event(Level.WARN, FAILED, "unknown", email).addKeyValue(REASON, reason)
+                    .addKeyValue("http.response.status_code", status)
+                    .log("The email service refused a second try, but the first may have sent the email");
+            case ResendClient.NoAnswer(String reason, _) ->
+                event(Level.WARN, FAILED, "unknown", email).addKeyValue(REASON, reason)
+                    .log("The email service did not answer, so the email may not have been sent");
+        }
+    }
+
     private static LoggingEventBuilder event(Level level, String name, String outcome, OutgoingEmail email) {
         var event = LOG.atLevel(level)
             .addKeyValue("event.name", name)
             .addKeyValue("event.outcome", outcome)
-            .addKeyValue("email.kind", email.kind())
-            .addKeyValue("account.id", email.accountId().toString());
+            .addKeyValue("email.kind", email.kind());
+        if (email.accountId() != null) {
+            event = event.addKeyValue("account.id", email.accountId().toString());
+        }
         return email.holdsCode() ? event.addKeyValue("challenge.id", email.id().toString()) : event;
     }
 
@@ -207,23 +251,10 @@ final class EmailQueue implements AccountEmails, AutoCloseable {
                     .log("Email not sent because its code or account ended");
                 return;
             }
-            switch (resend.send(email)) {
-                case ResendClient.Accepted(String messageId) -> {
-                    event(Level.INFO, "email.sent", "success", email).addKeyValue("provider.message_id", messageId)
-                        .log("The email service accepted an email");
-                    recordSent();
-                }
-                case ResendClient.Refused(int status) ->
-                    event(Level.WARN, FAILED, FAILURE, email).addKeyValue(REASON, "refused")
-                        .addKeyValue("http.response.status_code", status)
-                        .log("The email service refused an email");
-                case ResendClient.MaybeSent(String reason, int status) ->
-                    event(Level.WARN, FAILED, "unknown", email).addKeyValue(REASON, reason)
-                        .addKeyValue("http.response.status_code", status)
-                        .log("The email service refused a second try, but the first may have sent the email");
-                case ResendClient.NoAnswer(String reason, _) ->
-                    event(Level.WARN, FAILED, "unknown", email).addKeyValue(REASON, reason)
-                        .log("The email service did not answer, so the email may not have been sent");
+            var answer = resend.send(email);
+            logAnswer(email, answer);
+            if (answer instanceof ResendClient.Accepted) {
+                recordSent();
             }
         }
 

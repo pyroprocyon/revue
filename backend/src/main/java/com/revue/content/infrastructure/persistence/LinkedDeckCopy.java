@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
@@ -47,7 +48,7 @@ class LinkedDeckCopy implements LinkedDecks {
     LinkedDeckCopy(LinkedDeckQueries queries, Clock clock, Duration lifetime, Executor background) {
         this.queries = queries;
         copy = new RefreshedCopy<>(
-            () -> Links.of(queries.ownersByCode(), queries.latest(MAX_DECKS)),
+            () -> Links.of(queries.ownersByCode(), queries.latest(MAX_DECKS), queries.codesBeingChecked()),
             links -> links.owners().size(),
             new RefreshedCopy.LogNames(
                 "shared_deck.copy_refresh",
@@ -69,6 +70,11 @@ class LinkedDeckCopy implements LinkedDecks {
         return kept == null ? queries.byCode(code) : Optional.of(kept);
     }
 
+    @Override
+    public boolean isBeingChecked(String code) {
+        return copy.current().beingChecked().containsKey(code);
+    }
+
     /** Runs however the transaction ends, because a commit that reports a failure may still have been saved. */
     @Override
     public void ownerChanged(UUID owner) {
@@ -84,7 +90,7 @@ class LinkedDeckCopy implements LinkedDecks {
     void showChangesOf(UUID owner) {
         long read = reads.incrementAndGet();
         try {
-            show(owner, queries.ofOwner(owner), read);
+            show(owner, queries.ofOwner(owner), queries.codesBeingChecked(owner), read);
         } catch (RuntimeException failure) {
             dropCopy(owner, read);
             LOG.atWarn()
@@ -97,12 +103,12 @@ class LinkedDeckCopy implements LinkedDecks {
     }
 
     /** Reads can finish out of order. The one that started last saw every change saved before it. */
-    private synchronized void show(UUID owner, List<LinkedDeck> decks, long read) {
+    private synchronized void show(UUID owner, List<LinkedDeck> decks, Set<String> beingChecked, long read) {
         if (shownReads.getOrDefault(owner, 0L) > read) {
             return;
         }
         shownReads.put(owner, read);
-        copy.change(links -> links.withDecksOf(owner, decks));
+        copy.change(links -> links.withDecksOf(owner, decks, beingChecked));
     }
 
     private synchronized void dropCopy(UUID owner, long failedRead) {
@@ -110,15 +116,16 @@ class LinkedDeckCopy implements LinkedDecks {
         copy.forget();
     }
 
-    private record Links(Map<String, UUID> owners, Map<String, LinkedDeck> decks) {
+    private record Links(Map<String, UUID> owners, Map<String, LinkedDeck> decks, Map<String, UUID> beingChecked) {
 
-        static Links of(Map<String, UUID> owners, List<LinkedDeck> latest) {
+        static Links of(Map<String, UUID> owners, List<LinkedDeck> latest, Map<String, UUID> beingChecked) {
             return new Links(
                 Map.copyOf(owners),
-                latest.stream().collect(Collectors.toUnmodifiableMap(LinkedDeck::code, Function.identity())));
+                latest.stream().collect(Collectors.toUnmodifiableMap(LinkedDeck::code, Function.identity())),
+                Map.copyOf(beingChecked));
         }
 
-        Links withDecksOf(UUID owner, List<LinkedDeck> current) {
+        Links withDecksOf(UUID owner, List<LinkedDeck> current, Set<String> nowChecked) {
             Map<String, UUID> newOwners = new HashMap<>(owners);
             Map<String, LinkedDeck> newDecks = new HashMap<>(decks);
             newOwners.values().removeIf(owner::equals);
@@ -129,7 +136,10 @@ class LinkedDeckCopy implements LinkedDecks {
                     newDecks.put(deck.code(), deck);
                 }
             }
-            return new Links(Map.copyOf(newOwners), Map.copyOf(newDecks));
+            Map<String, UUID> newChecked = new HashMap<>(beingChecked);
+            newChecked.values().removeIf(owner::equals);
+            nowChecked.forEach(code -> newChecked.put(code, owner));
+            return new Links(Map.copyOf(newOwners), Map.copyOf(newDecks), Map.copyOf(newChecked));
         }
     }
 }

@@ -18,6 +18,7 @@ import {
 import { SignupCheckMissingError } from '../application/signupCheck';
 import { safeAccountReturnPath } from '../../../shared/navigation/accountReturnPath';
 import { useAccountGateway } from './AccountProvider';
+import { DeckToSaveNote } from './DeckToSaveNote';
 import { NetworkLimitText, NetworkWait } from './NetworkLimitText';
 import { PasswordInput } from './PasswordInput';
 import { SignInInstead } from './SignInInstead';
@@ -261,6 +262,7 @@ export function AccountForm({ register = false, signupCheck, onSignupPaused }: A
   return (
     <FormLayout top={<HomeLink />} footer={<PolicyLinks newTab={register} showPrivacy={!register} />}>
       <h1 className="public-page-title text-balance">{register ? 'Create your account' : 'Welcome back'}</h1>
+      <DeckToSaveNote returnTo={returnPath} />
       <form
         // A password manager can submit right after its first input, and the token request also wakes a paused database.
         onFocus={firstInput}

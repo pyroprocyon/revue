@@ -59,6 +59,13 @@ function watchOtherWrites(page: Page) {
   return writes;
 }
 
+/** The app ignores a tap in the same place within half a second of the last card, as the second half of a double tap. */
+async function readQuestion(page: Page, question: string) {
+  await expect(page.getByRole('heading', { name: question })).toBeVisible();
+  const shownAt = await page.evaluate(() => performance.now());
+  await page.waitForFunction((start) => performance.now() - start > 500, shownAt);
+}
+
 test.describe('Focus practice on a touch phone', () => {
   test.use({ viewport: { width: 390, height: 763 }, isMobile: true, hasTouch: true });
 
@@ -92,8 +99,10 @@ test.describe('Focus practice on a touch phone', () => {
     await page.getByRole('button', { name: 'Show answer' }).tap();
     await page.getByRole('button', { name: 'Repeat later' }).tap();
     await expect(page.locator('[data-card-frame]').getByText('Practice 3 of 4')).toBeVisible();
+    await readQuestion(page, 'Practice question 5?');
     await page.getByRole('button', { name: 'Show answer' }).tap();
     await page.getByRole('button', { name: 'Next card' }).tap();
+    await readQuestion(page, 'Practice question 2?');
     await page.getByRole('button', { name: 'Show answer' }).tap();
     await page.getByRole('button', { name: 'Finish' }).tap();
 

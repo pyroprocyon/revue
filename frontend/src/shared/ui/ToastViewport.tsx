@@ -240,19 +240,26 @@ function useToastPosition(viewport: RefObject<HTMLDivElement | null>, parent: HT
     const cardScreen = parent?.classList.contains('workspace-sheet');
     const phone = window.matchMedia?.('(width < 40rem)');
     const desktop = window.matchMedia?.('(width >= 64rem)');
-    const nav = document.querySelector<HTMLElement>('.workspace-navigation');
-    const heading = document.querySelector<HTMLElement>('.workspace-content h1');
-    const studyHeader = document.querySelector<HTMLElement>('.study-layout .active-review-header');
-    let dock: Element | null = null;
+    const neighbors = new Map<string, HTMLElement | null>();
     const dimensions = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
 
-    const update = () => {
-      const measuredDock = document.querySelector('.paste-preview-page .paste-actions');
-      if (measuredDock !== dock) {
-        if (dock) dimensions?.unobserve(dock);
-        if (measuredDock) dimensions?.observe(measuredDock);
-        dock = measuredDock;
+    /** Looks again each time, because the student can open another page, with its own tab bar, while a message shows. */
+    const neighbor = (selector: string) => {
+      const before = neighbors.get(selector) ?? null;
+      const now = document.querySelector<HTMLElement>(selector);
+      if (now !== before) {
+        if (before) dimensions?.unobserve(before);
+        if (now) dimensions?.observe(now);
+        neighbors.set(selector, now);
       }
+      return now;
+    };
+
+    const update = () => {
+      const nav = neighbor('.workspace-navigation');
+      const heading = neighbor('.workspace-content h1');
+      const studyHeader = neighbor('.study-layout .active-review-header');
+      const dock = neighbor('.paste-preview-page .paste-actions');
       const bottom = (phone?.matches ?? window.innerWidth < 640) ? bottomInset(cardScreen, nav, dock) : 12;
       const top =
         (desktop?.matches ?? window.innerWidth >= 1024)
@@ -280,9 +287,6 @@ function useToastPosition(viewport: RefObject<HTMLDivElement | null>, parent: HT
       attributeFilter: ['data-typing'],
     });
     dimensions?.observe(element);
-    if (nav) dimensions?.observe(nav);
-    if (heading) dimensions?.observe(heading);
-    if (studyHeader) dimensions?.observe(studyHeader);
     update();
     window.addEventListener('resize', schedule);
     window.addEventListener('scroll', schedule, { passive: true });

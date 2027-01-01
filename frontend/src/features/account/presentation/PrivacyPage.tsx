@@ -40,6 +40,11 @@ export function PrivacyPage() {
           If you send a deck to your class, anyone with its link sees your username, the deck and, if you leave it on,
           your exam date. Turn off the link to stop that. Classmates keep the copies they saved.
         </p>
+        <p>
+          We read a shared deck when people report it or many save it. If you report one, its sender doesn’t see who
+          did. We keep your reason for up to 90 days, with your account or, if you’re signed out, a scrambled form of
+          your IP address.
+        </p>
       </PolicyTopicWithDetails>
       <PolicyTopicWithDetails icon={Trash2} title="Delete your account" summary="You have 7 days to change your mind.">
         <p>
@@ -81,8 +86,8 @@ export function PrivacyPage() {
           and the reviewers you opened.
         </p>
         <p>
-          To stop fake signups and password guessing, we count tries for about a day, using a scrambled form of your IP
-          address. Failed tries leave a scrambled code in our server logs for about a week.
+          To stop fake signups, fake reports and password guessing, we count tries for about a day, using a scrambled
+          form of your IP address. Failed tries leave a scrambled code in our server logs for about a week.
         </p>
       </PolicyTopicWithDetails>
       <PolicyTopic

@@ -1,4 +1,4 @@
-import type { SharedDeck, SharedDeckVisit } from './sharedDeck';
+import type { LinkOff, SharedDeck, SharedDeckVisit } from './sharedDeck';
 
 export type PublicSet = {
   setKey: string;
@@ -50,7 +50,7 @@ export interface PublicContentReader {
   sharedSummary: (code: string) => Promise<PublicSet | null>;
   summary: (setKey: string) => Promise<PublicSet | null>;
   trialCards: (setKey: string) => Promise<TrialCards | null>;
-  /** Null when nobody has that link, or it is off. */
-  sharedDeck: (code: string) => Promise<SharedDeck | null>;
+  /** A code that nobody has counts as off. */
+  sharedDeck: (code: string) => Promise<SharedDeck | LinkOff>;
   sharedDeckVisit: (code: string) => Promise<SharedDeckVisit>;
 }

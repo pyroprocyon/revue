@@ -47,15 +47,19 @@ class AccountPurgeTests {
         Map.entry("auth_challenges", BY_USER),
         Map.entry("card_deletions", BY_DECK),
         Map.entry("cards", BY_DECK),
+        Map.entry("deck_checks", BY_DECK),
         Map.entry("deck_creation_requests", BY_OWNER),
         Map.entry("deck_deletions", BY_OWNER),
         Map.entry("deck_import_requests", BY_OWNER),
         Map.entry("deck_links", BY_DECK),
+        Map.entry("deck_reports", "reporter_id = ?"),
         Map.entry("decks", BY_OWNER),
         Map.entry("exam_date_collections", BY_USER),
         Map.entry("exam_dates", BY_USER),
         Map.entry("exam_forecasts", BY_USER),
         Map.entry("kept_card_counts", BY_USER),
+        Map.entry("kept_off_decks", BY_OWNER),
+        Map.entry("kept_off_links", BY_DECK),
         Map.entry("kept_study_days", BY_USER),
         Map.entry("practice_reveals", BY_USER),
         Map.entry("review_logs", BY_USER),
@@ -356,6 +360,7 @@ class AccountPurgeTests {
             insert into deck_links(deck_id, code, turned_on, shows_test, created_at, updated_at)
             values (?, substr(md5(gen_random_uuid()::text), 1, 8), true, true, now(), now())
             """, deck);
+        addDeckReportAndCheck(learner, deck);
         addExamWithResultAndForecast(learner, deck);
         jdbc.update("insert into ace_milestones(user_id, aces, reached_on) values (?, 1, current_date)", learner);
         jdbc.update("""
@@ -461,6 +466,20 @@ class AccountPurgeTests {
         var counts = new TreeMap<String, Integer>();
         LEARNER_ROWS.keySet().forEach(table -> counts.put(table, rowsOf(learner, table)));
         return counts;
+    }
+
+    /** The report is about someone else's deck when there is one, because that deck stays. */
+    private void addDeckReportAndCheck(UUID learner, long deck) {
+        jdbc.update("""
+            insert into deck_reports(deck_id, reporter_id, reason, deck_version, created_at)
+            values (coalesce((select max(id) from decks where owner_id <> ?), ?), ?, 'FAKE', 'version', now())
+            """, learner, deck, learner);
+        jdbc.update(
+            "insert into deck_checks(secret_hash, deck_id, expires_at) values (?, ?, now())",
+            "hash" + deck,
+            deck);
+        jdbc.update("insert into kept_off_links(deck_id, kept_off_deck_id) values (?, ?)", deck, deck);
+        jdbc.update("insert into kept_off_decks(deck_id, owner_id, kept_off_at) values (?, ?, now())", deck, learner);
     }
 
     private Map<String, List<String>> allRows() {

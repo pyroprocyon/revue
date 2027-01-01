@@ -49,10 +49,10 @@ describe('Set preview', () => {
     );
   });
 
-  it('shows unavailable for an unknown short share code', async () => {
+  it('says that an unknown short link may be cut off', async () => {
     stubFetch(404);
     renderApp('/s/unknown');
-    expect(await screen.findByRole('heading', { name: 'This reviewer isn’t available right now' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'This link isn’t working' })).toBeDefined();
   });
 
   it('shows the set, its publisher and checking status, and the way into its trial', async () => {

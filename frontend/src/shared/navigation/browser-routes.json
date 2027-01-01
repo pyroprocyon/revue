@@ -9,7 +9,8 @@
     "trial": "/sets/:setKey/try",
     "forgotPassword": "/forgot-password",
     "privacy": "/privacy",
-    "terms": "/terms"
+    "terms": "/terms",
+    "deckCheck": "/check-deck"
   },
   "guestPages": {
     "signIn": "/sign-in",

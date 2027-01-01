@@ -17,6 +17,7 @@ import { blueAccentButton } from '../../../shared/ui/buttonStyles';
 import { FocusRequestContext, InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { drawCrossingAhead, drawLightAhead, enterCard, noteCardLeft, rememberPressedCard } from './cardLight';
+import { useNextScreenTapGuard } from './cardTaps';
 import { cardTurnTiming, currentTurn, shadeFacesAsTheyTurn, swapFacesWhenEdgeOn } from './cardTurn';
 import { DrawnAhead, type Drawing } from './DrawnAhead';
 import { RatingButtons } from './RatingButtons';
@@ -268,6 +269,7 @@ export function FlashCard({
   const questionControlsSpace = useRef(0);
   const revealStart = useRef<{ actions: DOMRect; dock: DOMRect; scrollTop: number } | null>(null);
   const fadingRevealRef = useRef<HTMLDivElement>(null);
+  const tapGuard = useNextScreenTapGuard(frameRef);
   const stopEntrance = useRef<(() => void) | null>(null);
   const recallHintDescription = showRecallHint && !answerShown ? recallHintId : undefined;
   const requestFocus = useContext(FocusRequestContext);
@@ -517,7 +519,9 @@ export function FlashCard({
       </div>
       <div
         ref={dockRef}
+        {...tapGuard}
         onClickCapture={(event) => {
+          if (tapGuard.onClickCapture(event)) return;
           const dock = event.currentTarget;
           const actions = dock.firstElementChild;
           stopEntrance.current?.();

@@ -1404,6 +1404,7 @@ describe('personal decks', () => {
     const add = await screen.findByRole('button', { name: 'Add card' });
     expect(screen.getByRole('link', { name: 'Paste cards' }).getAttribute('href')).toBe(`${deckPage}/paste`);
     expect(screen.queryByRole('searchbox', { name: 'Search cards' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Share deck/ }), 'nothing to share yet').toBeNull();
     expect(screen.getByRole('button', { name: 'Deck settings' })).toBeDefined();
     fireEvent.click(add);
     await screen.findByRole('heading', { name: 'New card' });

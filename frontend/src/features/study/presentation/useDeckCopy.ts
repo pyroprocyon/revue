@@ -71,7 +71,9 @@ export function useDeckCopy({ code, deck, readVisit, saveCopy, leavesTrial }: De
 
   const canSave = Boolean(deck);
   const finishEarlierPress = useEffectEvent(() => {
-    if (takeDeckToSave() === code && ownership.kind === 'unsaved') run();
+    if (takeDeckToSave() !== code) return;
+    if (ownership.kind === 'unsaved') run();
+    if ('deckId' in ownership) void navigate(deckPath(ownership.deckId), { replace: leavesTrial });
   });
   const settled = canSave && ownership.kind !== 'checking';
   const pressChecked = useRef(false);
@@ -106,12 +108,12 @@ function failureReason(error: Error): DeckFailureReason {
   return error instanceof DeckFailure ? error.reason : 'unknown';
 }
 
-const NO_ROOM = 'Your Library is too full for this deck. Delete some cards first.';
+const NO_ROOM = 'Your Library is too full for this deck. Deleted cards make room after 24 hours.';
 const PROBLEM_TEXT: Partial<Record<DeckFailureReason, string>> = {
   'signed-out': 'Sign in to save this deck.',
   'expired-form': 'Your sign-in changed, so nothing was saved. Try again.',
   'not-found': 'This link was turned off, so the deck can’t be saved.',
-  'deck-limit': 'You’ve reached your deck limit. Delete a deck first.',
+  'deck-limit': 'You’ve reached your deck limit. A deleted deck makes room after 24 hours.',
   'card-limit': NO_ROOM,
   'text-limit': NO_ROOM,
   outdated: 'Revue was updated. Reload this page, then save again.',

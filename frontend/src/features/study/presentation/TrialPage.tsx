@@ -1,6 +1,6 @@
 import './study-page.css';
 import { DisclosureChevron, disclosureRow } from '../../../shared/ui/Disclosure';
-import { rateTrial, sampleRatings, startTrial, trialSummary } from '../domain/trialSession';
+import { sampleRatings, trialSummary } from '../domain/trialSession';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen } from 'lucide-react';
 import { useEffect, useId, useState, type ComponentType, type ReactNode } from 'react';
@@ -30,6 +30,7 @@ import { AnsweredCards } from './AnsweredCards';
 import { RATINGS, RecallMeter, type Rating } from './ratings';
 import { TrialResultHeading, TrialResultPanel } from './TrialResult';
 import { TrialHeader, TrialScreen } from './TrialScreen';
+import { useTrialSession } from './useTrialSession';
 
 const trialPrimaryButton = `${blueAccentButton} [--focus-ring-color:var(--color-saved-set)]`;
 
@@ -110,13 +111,9 @@ function Trial({
   SaveOffer,
 }: Pick<TrialPageProps, 'SaveOffer'> & Readonly<{ setKey: string; initialContent: TrialCards }>) {
   // A running trial keeps its starting batch, even when the query refreshes for the next visit.
-  const [trial, setTrial] = useState(() => ({
-    content: initialContent,
-    session: startTrial(initialContent.cards.length),
-  }));
+  const [content] = useState(initialContent);
+  const { ratings, addRating } = useTrialSession(content.cards.length);
   useReviewerShown(setKey);
-  const { content, session } = trial;
-  const { ratings } = session;
   const cardCount = content.cards.length;
   const cardIndex = ratings.length;
 
@@ -133,7 +130,7 @@ function Trial({
   function rate(rating: Rating) {
     if (cardIndex === 0) countTrialStart(setKey);
     if (cardIndex === cardCount - 1) countTrialFinish(setKey);
-    setTrial((current) => ({ ...current, session: rateTrial(current.session, rating) }));
+    addRating(rating);
   }
 
   return (

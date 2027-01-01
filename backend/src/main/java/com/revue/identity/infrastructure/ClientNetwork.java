@@ -51,13 +51,21 @@ class ClientNetwork {
 
     /** Empty when the header doesn't hold exactly one address, so a change at the host can't lock everyone out. */
     Optional<Network> of(HttpServletRequest request) {
+        return address(request).map(address -> new Network(hash(address)));
+    }
+
+    /** The part of the address that one home or phone shares. */
+    Optional<byte[]> address(HttpServletRequest request) {
+        if (settings.addressHeader() == null) {
+            return Optional.empty();
+        }
         List<String> values = Collections.list(request.getHeaders(settings.addressHeader()));
         if (values.size() != 1) {
             warn(values.isEmpty() ? "header_missing" : "header_repeated");
             return Optional.empty();
         }
         try {
-            return Optional.of(new Network(hash(networkPart(InetAddress.ofLiteral(values.getFirst())))));
+            return Optional.of(networkPart(InetAddress.ofLiteral(values.getFirst())));
         } catch (IllegalArgumentException _) {
             warn("not_an_address");
             return Optional.empty();

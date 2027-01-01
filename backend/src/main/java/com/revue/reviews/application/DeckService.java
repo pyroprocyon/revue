@@ -4,6 +4,7 @@ import com.revue.reviews.domain.CardText;
 import com.revue.reviews.domain.DailyReviewScheduler;
 import com.revue.reviews.domain.DeckTitle;
 import com.revue.reviews.domain.MemoryModel;
+import com.revue.reviews.domain.SharedDeckName;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -103,7 +104,8 @@ public class DeckService {
         DeckStore.Progress progress,
         List<DeckStore.Card> items,
         List<String> dueCardIds,
-        @Nullable String nextCursor) {
+        @Nullable String nextCursor,
+        DeckStore.@Nullable LinkSign linkSign) {
     }
 
     static final String DUE_CARD_CURSOR = "d";
@@ -160,7 +162,11 @@ public class DeckService {
     public DeckStore.Deck renameDeck(long deckId, @Nullable String newTitle, @Nullable String expectedTitle) {
         DeckTitle title = checkedTitle(newTitle);
         String confirmation = expectedTitle == null ? null : checkedConfirmationTitle(expectedTitle);
-        return store.renameDeck(lockForSharedChange(), deckId, title, confirmation).orElseThrow(DeckService::notFound);
+        UUID learner = lockForSharedChange();
+        SharedDeckName.blockedWord(title.value()).filter(_ -> links.isTurnedOn(learner, deckId)).ifPresent(word -> {
+            throw DeckProblem.nameNotShareable(word);
+        });
+        return store.renameDeck(learner, deckId, title, confirmation).orElseThrow(DeckService::notFound);
     }
 
     public void setArchived(long deckId, boolean archived) {
@@ -335,7 +341,8 @@ public class DeckService {
             batch.progress(),
             items,
             due,
-            hasNextPage ? cursorAfter(items.getLast(), due) : null);
+            hasNextPage ? cursorAfter(items.getLast(), due) : null,
+            batch.linkSign());
     }
 
     private static String cursorAfter(DeckStore.Card last, List<String> due) {

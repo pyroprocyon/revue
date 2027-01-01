@@ -1,7 +1,7 @@
 import { cardNoun, countText } from '../../../shared/ui/cardCount';
 import type { Climb, ClimbChange, ClimbStep } from '../application/climb';
 import { aceCountText, aceNoun } from './acePresentation';
-import { dateFormat } from './dateFormat';
+import { dateFormat } from '../../../shared/product/dateFormat';
 
 const SHORT_FROM = 10_000;
 const SHORT_TOTAL_FROM = 100_000;

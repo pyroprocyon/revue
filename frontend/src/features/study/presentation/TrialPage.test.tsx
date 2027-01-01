@@ -8,6 +8,7 @@ import { publicContentKeys } from '../../catalog/application/publicContentQuerie
 import { cloudflareRefusal } from '../../../test/networkLimits';
 import { SIGNED_IN_HINT_KEY } from '../../../shared/navigation/signedInHint';
 import { historyCards, historySet } from '../../../test/fixtures';
+import { doubleTap } from '../../../test/doubleTap';
 import { jsonResponse, renderApp, stubApi, stubFetch } from '../../../test/renderApp';
 
 const recallHintText = /Say the answer to yourself/;
@@ -150,6 +151,17 @@ describe('Five-card trial', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Question 2?' }));
     expect(screen.queryByRole('heading', { name: 'Answer 2.' })).toBeNull();
     expect(screen.getByText(recallHintText)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Show answer' })).toBeDefined();
+  });
+
+  it('keeps the next answer hidden after a double tap on a rating', async () => {
+    await openTrial();
+    click('Show answer');
+    await doubleTap(screen.getByRole('button', { name: /^Good: / }), () =>
+      screen.getByRole('button', { name: 'Show answer' }),
+    );
+
+    expect(screen.getByText('Card 2 of 5')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Show answer' })).toBeDefined();
   });
 

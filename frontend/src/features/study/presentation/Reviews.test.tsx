@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { jsonResponse, renderApp, requestBodyJson, requestBodyText } from '../../../test/renderApp';
+import { doubleTap } from '../../../test/doubleTap';
 import { cloudflareRefusal } from '../../../test/networkLimits';
 import type { Exam, ExamOverview } from '../application/exams';
 import type { RatingRequest, StudyQueue } from '../application/reviews';
@@ -1187,6 +1188,20 @@ describe('saved daily study', () => {
       ratingMs: expect.any(Number),
       answerTyped: false,
     });
+  });
+
+  it('saves no miss on the next card when a rating is tapped twice', async () => {
+    const next = { ...card, id: '2', question: 'What do roots take in?' };
+    const { fetcher } = api({ ...ready, cards: [card, next] });
+    renderApp('/review/set-1/start');
+    fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
+    await doubleTap(screen.getByRole('button', { name: /^Good:/ }), async () => {
+      await screen.findByRole('heading', { name: next.question });
+      return screen.getByRole('button', { name: 'I don’t know' });
+    });
+
+    expect(screen.getByRole('button', { name: 'Show answer' })).toBeDefined();
+    expect(fetcher.mock.calls.filter(([path]) => path.includes('/reviews/'))).toHaveLength(1);
   });
 
   it('leaves an unresolved rating and reloads from authoritative state without replay storage', async () => {

@@ -65,6 +65,12 @@ export function SetPage({ preloadTrialPage }: Readonly<{ preloadTrialPage: () =>
     ) : (
       <ReviewerCatalogLink className={secondaryButton} guestLabel="See all reviewers" />
     );
+    if (shareCode !== undefined)
+      return (
+        <MessageScreen title="This link isn’t working" icon={BookOpen} action={catalogAction}>
+          Part of it may be missing. Open it from the message again, or try a reviewer.
+        </MessageScreen>
+      );
     return (
       <MessageScreen title="This reviewer isn’t available right now" icon={BookOpen} action={catalogAction}>
         Choose another reviewer instead.

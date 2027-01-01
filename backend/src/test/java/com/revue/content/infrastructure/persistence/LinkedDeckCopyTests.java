@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -215,6 +216,16 @@ class LinkedDeckCopyTests {
         public Optional<LinkedDeck> byCode(String code) {
             singleReads++;
             return Optional.ofNullable(decks.get(code));
+        }
+
+        @Override
+        public Map<String, UUID> codesBeingChecked() {
+            return Map.of();
+        }
+
+        @Override
+        public Set<String> codesBeingChecked(UUID owner) {
+            return Set.of();
         }
     }
 

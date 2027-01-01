@@ -193,7 +193,7 @@ export function DeckActionMenuHeading({
 }: Readonly<{
   headingId?: string;
   title: string;
-  detail?: string;
+  detail?: ReactNode;
   closeLabel: string;
   onClose: () => void;
 }>) {
