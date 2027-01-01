@@ -1,5 +1,5 @@
 import './test-date-tile.css';
-import { dateFormat } from './dateFormat';
+import { dateFormat } from '../product/dateFormat';
 
 const monthText = dateFormat({ month: 'short' });
 const dayOfMonthText = dateFormat({ day: 'numeric' });

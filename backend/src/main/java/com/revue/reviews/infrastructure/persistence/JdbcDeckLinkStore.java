@@ -3,6 +3,7 @@ package com.revue.reviews.infrastructure.persistence;
 import com.revue.reviews.application.DeckLinkStore;
 import com.revue.reviews.application.DeckStore;
 import com.revue.reviews.domain.ExamType;
+import com.revue.reviews.domain.SharedDeckName;
 import com.revue.shared.infrastructure.AfterCommit;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -28,23 +29,36 @@ class JdbcDeckLinkStore implements DeckLinkStore {
     }
 
     @Override
-    public Optional<Link> link(UUID owner, long deckId, LocalDate today) {
-        return jdbc.sql("""
-            select l.code, coalesce(l.turned_on and l.taken_down_at is null, false) as is_on,
-                l.taken_down_at is not null as taken_down, coalesce(l.shows_test, true) as shows_test,
-                next_test.exam_date, next_test.exam_type
-            from decks d left join deck_links l on l.deck_id = d.id
-            left join lateral (
-                select e.exam_date, e.exam_type from exam_date_collections covered
-                join exam_dates e on e.user_id = covered.user_id and e.id = covered.exam_id
-                where covered.deck_id = d.id and e.exam_date >= :today
-                order by
-            """ + JdbcReviewStore.EXAM_ORDER + """
-             limit 1
-            ) next_test on true
-            where d.owner_id = :owner and d.id = :deck and d.deletion_id is null
-            """)
+    public Optional<Link> link(UUID owner, long deckId, LocalDate today, int keptOffDecksThatEndSharing) {
+        return jdbc
+            .sql(
+                """
+                    select d.title, l.code, coalesce(l.turned_on, false) as turned_on, coalesce(l.shows_test, true) as shows_test,
+                        case
+                            when l.taken_down_at is not null then 'KEPT_OFF'
+                            when exists (select 1 from kept_off_links k where k.deck_id = d.id) then 'ORIGINAL_KEPT_OFF'
+                            when l.paused_at is not null then 'BEING_CHECKED'
+                            when l.turned_on then null
+                            when (select count(*) from kept_off_decks k where k.owner_id = d.owner_id) >= :most
+                                then 'SHARING_ENDED'
+                        end as blocked,
+                        (select count(*) from deck_reports r where r.deck_id = d.id and r.reason = 'WRONG_ANSWERS'
+                            and r.deck_version = (select deck_version(d.id))) as wrong_answer_reports,
+                        next_test.exam_date, next_test.exam_type
+                    from decks d left join deck_links l on l.deck_id = d.id
+                    left join lateral (
+                        select e.exam_date, e.exam_type from exam_date_collections covered
+                        join exam_dates e on e.user_id = covered.user_id and e.id = covered.exam_id
+                        where covered.deck_id = d.id and e.exam_date >= :today
+                        order by
+                    """
+                    + JdbcReviewStore.EXAM_ORDER + """
+                         limit 1
+                        ) next_test on true
+                        where d.owner_id = :owner and d.id = :deck and d.deletion_id is null
+                        """)
             .param("today", today)
+            .param("most", keptOffDecksThatEndSharing)
             .param(OWNER, owner)
             .param("deck", deckId)
             .query(JdbcDeckLinkStore::toLink)
@@ -52,12 +66,25 @@ class JdbcDeckLinkStore implements DeckLinkStore {
     }
 
     private static Link toLink(ResultSet row, int index) throws SQLException {
+        String blocked = row.getString("blocked");
         return new Link(
             row.getString(CODE),
-            row.getBoolean("is_on"),
-            row.getBoolean("taken_down"),
+            row.getBoolean("turned_on") && blocked == null,
+            blocked == null ? null : Block.valueOf(blocked),
+            SharedDeckName.blockedWord(row.getString("title")).orElse(null),
             row.getBoolean("shows_test"),
-            nextTest(row));
+            nextTest(row),
+            row.getLong("wrong_answer_reports"));
+    }
+
+    @Override
+    public boolean isTurnedOn(UUID owner, long deckId) {
+        return jdbc.sql("""
+            select exists (
+                select 1 from deck_links l join decks d on d.id = l.deck_id
+                where d.owner_id = :owner and l.deck_id = :deck and l.turned_on
+            )
+            """).param(OWNER, owner).param("deck", deckId).query(Boolean.class).single();
     }
 
     private static @Nullable NextTest nextTest(ResultSet row) throws SQLException {
@@ -66,7 +93,7 @@ class JdbcDeckLinkStore implements DeckLinkStore {
     }
 
     @Override
-    public void save(UUID owner, long deckId, String newCode, Link before, boolean on, boolean showsTest) {
+    public void save(UUID owner, long deckId, String newCode, Switches before, Switches after) {
         jdbc.sql("""
             insert into deck_links (deck_id, code, turned_on, shows_test, created_at, updated_at)
             select d.id, :code, :on, :showsTest, now(), now() from decks d where d.owner_id = :owner and d.id = :deck
@@ -74,8 +101,8 @@ class JdbcDeckLinkStore implements DeckLinkStore {
             set turned_on = excluded.turned_on, shows_test = excluded.shows_test, updated_at = excluded.updated_at
             """)
             .param(CODE, newCode)
-            .param("on", on)
-            .param("showsTest", showsTest)
+            .param("on", after.on())
+            .param("showsTest", after.showsTest())
             .param(OWNER, owner)
             .param("deck", deckId)
             .update();
@@ -86,16 +113,16 @@ class JdbcDeckLinkStore implements DeckLinkStore {
                 .addKeyValue("entity.type", "deck")
                 .addKeyValue("entity.id", Long.toString(deckId))
                 .addKeyValue("actor.id", owner)
-                .addKeyValue("state.from", state(before.on(), before.showsTest()))
-                .addKeyValue("state.to", state(on, showsTest))
+                .addKeyValue("state.from", state(before))
+                .addKeyValue("state.to", state(after))
                 .log("Deck link changed"));
     }
 
-    private static String state(boolean on, boolean showsTest) {
-        if (!on) {
+    private static String state(Switches switches) {
+        if (!switches.on()) {
             return "off";
         }
-        return showsTest ? "on" : "on_without_test";
+        return switches.showsTest() ? "on" : "on_without_test";
     }
 
     @Override
@@ -114,6 +141,9 @@ class JdbcDeckLinkStore implements DeckLinkStore {
 
     @Override
     public Optional<SharedDeck> sharedDeck(String code) {
+        jdbc.sql("""
+            select d.id from decks d join deck_links l on l.deck_id = d.id where l.code = :code for share of d
+            """).param(CODE, code).query(Long.class).optional();
         return jdbc.sql("""
             select l.deck_id, count(c.id) as cards, coalesce(sum(octet_length(c.question) + octet_length(c.answer)
                 + coalesce(octet_length(c.explanation), 0) + coalesce(octet_length(c.memory_hook), 0)), 0) as text_bytes
@@ -134,9 +164,10 @@ class JdbcDeckLinkStore implements DeckLinkStore {
         // While a copied card's text is unchanged, a copy of it points to the first original.
         var saved = jdbc.sql("""
             with new_deck as (
-                insert into decks(owner_id, title, copied_deck_id, created_at, updated_at)
-                select :owner, l.title, l.deck_id, clock_timestamp(), clock_timestamp()
-                from open_deck_links l where l.deck_id = :shared
+                insert into decks(owner_id, title, copied_deck_id, original_deck_id, created_at, updated_at)
+                select :owner, l.title, l.deck_id, coalesce(shared.original_deck_id, shared.id), clock_timestamp(),
+                    clock_timestamp()
+                from open_deck_links l join decks shared on shared.id = l.deck_id where l.deck_id = :shared
                 returning id, title, archived
             ), originals as (
                 select c.*, c.origin = 'COPIED' and c.content_version = 1 as unchanged_copy

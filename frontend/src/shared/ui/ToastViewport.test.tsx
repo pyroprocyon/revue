@@ -175,3 +175,28 @@ it('leaves focus alone when the learner left the notification before its action 
   }
   expect(document.activeElement).toBe(document.body);
 });
+
+it('stays above the tab bar of the page that opens while it shows', async () => {
+  vi.stubGlobal('innerWidth', 390);
+  const tabBar = (top: number) => {
+    const nav = document.createElement('nav');
+    nav.className = 'workspace-navigation';
+    nav.style.position = 'fixed';
+    nav.getBoundingClientRect = () => new DOMRect(0, top, 390, 58);
+    return nav;
+  };
+  const first = tabBar(700);
+  const next = tabBar(600);
+  document.body.append(first);
+  render(workspace());
+  const dismiss = show({ tone: 'success', title: 'Changes saved.' });
+  const bottom = () => document.querySelector<HTMLElement>('.toast-viewport')!.style.getPropertyValue('--toast-bottom');
+  try {
+    expect(bottom()).toBe(`${window.innerHeight - 700 + 12}px`);
+    first.replaceWith(next);
+    await waitFor(() => expect(bottom()).toBe(`${window.innerHeight - 600 + 12}px`));
+  } finally {
+    dismiss();
+    next.remove();
+  }
+});

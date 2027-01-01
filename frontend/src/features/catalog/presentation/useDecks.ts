@@ -233,7 +233,13 @@ export async function removeCachedCards(
 
 export type DeckWriteState =
   | { status: 'idle' | 'saving' }
-  | { status: 'failed'; reason: DeckFailureReason; availableCards?: number; retryAfterSeconds?: number };
+  | {
+      status: 'failed';
+      reason: DeckFailureReason;
+      availableCards?: number;
+      retryAfterSeconds?: number;
+      blockedWord?: string;
+    };
 
 /**
  * Runs one deck or card change at a time and reports success only after the server confirms it.
@@ -273,6 +279,7 @@ export function useDeckWrite(scope: {
               reason: failure.reason,
               availableCards: failure.availableCards,
               retryAfterSeconds: failure.retryAfterSeconds,
+              blockedWord: failure.blockedWord,
             }
           : { status: 'idle' },
       );

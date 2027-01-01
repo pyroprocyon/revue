@@ -83,6 +83,8 @@ class EmailQueueTests {
             new ResendClient(settings, LONGER_THAN_CLOSING_WAITS),
             deliveries,
             new NoticeAllowance(clock),
+            new EmailAddress("help@example.com"),
+            "https://revue.example",
             clock);
     }
 

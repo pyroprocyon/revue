@@ -28,6 +28,7 @@ final class AccountRoutes {
     static final RequestMatcher DELETION_REQUEST = pathPattern(HttpMethod.POST, "/api/v1/me/deletion");
     static final RequestMatcher DELETION_STATUS = pathPattern(HttpMethod.GET, "/api/v1/auth/deletion");
     static final RequestMatcher DELETION_CANCEL = pathPattern(HttpMethod.POST, "/api/v1/auth/deletion/cancel");
+    static final RequestMatcher DECK_REPORT = pathPattern(HttpMethod.POST, "/api/v1/shared-decks/*/reports");
     static final RequestMatcher AUTH = pathPattern("/api/v1/auth/**");
     static final RequestMatcher PROFILE = pathPattern("/api/v1/me");
     static final RequestMatcher API = pathPattern("/api/**");

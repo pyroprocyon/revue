@@ -10,10 +10,21 @@
   &::after {
     content: none;
   }
+}
+.deck-cover-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+
   > .review-side-label {
     inset-block-start: 0;
-    justify-self: start;
     @apply text-label;
+  }
+  > .deck-cover-maker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
   }
 }
 .deck-cover-name {

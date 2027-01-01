@@ -1,7 +1,7 @@
 import './day-card-stage.css';
 import type { CSSProperties } from 'react';
 import { CardBack } from './CardBack';
-import { dateFormat } from './dateFormat';
+import { dateFormat } from '../../../shared/product/dateFormat';
 import { DayCard } from './DayCard';
 import type { DayCardFinish } from './dayCardFinish';
 import { MilestoneStage } from './MilestoneStage';

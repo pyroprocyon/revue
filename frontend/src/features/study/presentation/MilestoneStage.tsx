@@ -9,7 +9,7 @@ import type { DeckMetal } from '../application/examAces';
 import type { AceMilestoneReached, DeckMetalReached, Milestone } from '../application/reachedToday';
 import { aceNoun, shortAceCount } from './acePresentation';
 import { CardBack } from './CardBack';
-import { dateFormat } from './dateFormat';
+import { dateFormat } from '../../../shared/product/dateFormat';
 import { DayCard } from './DayCard';
 import { starShape } from './foilShapes';
 import { GemHeart } from './GemHeart';

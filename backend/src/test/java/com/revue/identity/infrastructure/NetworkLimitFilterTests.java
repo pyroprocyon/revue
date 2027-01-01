@@ -48,7 +48,8 @@ class NetworkLimitFilterTests {
         "/api/v1/auth/password-reset, 202, 30, network_reset_day, 50400, network-day-limit",
         "/api/v1/auth/password-reset/confirm, 400, 60, network_reset_confirm, 600, network-busy",
         "/api/v1/me/email, 202, 40, network_email_day, 50400, network-day-limit",
-        "/api/v1/me/email/resend, 202, 40, network_email_day, 50400, network-day-limit"})
+        "/api/v1/me/email/resend, 202, 40, network_email_day, 50400, network-day-limit",
+        "/api/v1/shared-decks/k7m2qx9a/reports, 204, 60, network_deck_report, 600, network-busy"})
     void lastAllowedRequestPassesAndTheNextWaitsForTheWindowToEnd(
         String path,
         int countedStatus,

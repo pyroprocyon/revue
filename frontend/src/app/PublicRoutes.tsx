@@ -70,6 +70,9 @@ const { Page: PrivacyPage } = deferredPage(() =>
 const { Page: TermsPage } = deferredPage(() =>
   import('../features/account/presentation/TermsPage').then(({ TermsPage }) => TermsPage),
 );
+const { Page: DeckCheckPage } = deferredPage(() =>
+  import('./pages/DeckCheckPage').then(({ DeckCheckPage }) => DeckCheckPage),
+);
 
 export function PublicRoutes() {
   return (
@@ -86,6 +89,7 @@ export function PublicRoutes() {
           forgotPassword: <ForgotPasswordPage />,
           privacy: <PrivacyPage />,
           terms: <TermsPage />,
+          deckCheck: <DeckCheckPage />,
         })}
         <Route element={<GuestRoute />}>
           {mountBrowserPages(browserRoutes.guestPages, {

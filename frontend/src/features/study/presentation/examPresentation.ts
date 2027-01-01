@@ -1,6 +1,6 @@
 import type { Exam, ExamChoice, ExamFeel, ExamResult, ExamType } from '../application/exams';
 import type { Rating } from '../domain/ratings';
-import { dateFormat } from './dateFormat';
+import { dateFormat } from '../../../shared/product/dateFormat';
 
 export const examTypeLabels: Record<ExamType, string> = { QUIZ: 'Quiz', EXAM: 'Exam' };
 export const examListTitle = 'Quizzes and exams';

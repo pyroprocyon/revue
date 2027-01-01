@@ -10,10 +10,10 @@ import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { toast } from '../../../shared/ui/toast';
 import { ExamFailure } from '../application/exams';
-import { dateFormat } from './dateFormat';
+import { dateFormat } from '../../../shared/product/dateFormat';
 import { onceDrawn } from './drawnAheadTiming';
 import { useSaveExam } from './ExamProvider';
-import { TestDateTile } from './TestDateTile';
+import { TestDateTile } from '../../../shared/ui/TestDateTile';
 
 const weekdayText = dateFormat({ weekday: 'long' });
 
@@ -113,9 +113,7 @@ function OfferContent({
             <p className="text-label font-medium text-muted">{timeLeftText(test)}</p>
           </div>
         </div>
-        <p className="mt-3 text-label text-pretty text-muted">
-          Add it and Today counts down the days. It’s named after this deck.
-        </p>
+        <p className="mt-3 text-label text-pretty text-muted">Once added, it counts down on Today.</p>
       </div>
       {problem && <ProblemMessage className="mt-3">{problem}</ProblemMessage>}
       <div className="mt-4 flex flex-wrap gap-2" aria-busy={saving}>

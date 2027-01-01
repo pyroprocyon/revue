@@ -54,15 +54,53 @@
   }
 }
 
-.public-page-content > .shared-deck-report {
-  margin-block-start: 0.75rem;
-}
-.shared-deck-report {
-  text-align: center;
+.report-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--spacing-target);
   @apply text-label;
   color: var(--color-muted-on-page);
 
-  > a {
-    vertical-align: baseline;
+  .public-page-content > & {
+    margin-block-start: 0.75rem;
+  }
+  > [aria-busy='true'] {
+    opacity: 0.6;
+  }
+}
+
+.report-reason {
+  cursor: pointer;
+
+  &:has(:checked) {
+    background: var(--color-accent-soft);
+  }
+  &:has(:focus-visible) {
+    @apply focus-ring-inset;
+  }
+}
+.report-reason-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  margin-inline-start: auto;
+  border: 1.5px solid color-mix(in srgb, var(--color-muted) 55%, transparent);
+  border-radius: 999px;
+
+  > svg {
+    visibility: hidden;
+  }
+  :checked + & {
+    border-color: transparent;
+    background: var(--color-accent-fill);
+    color: var(--color-on-accent);
+
+    > svg {
+      visibility: visible;
+    }
   }
 }

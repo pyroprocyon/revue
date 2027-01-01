@@ -200,7 +200,7 @@ test('a short desktop review keeps Show answer and the ratings in view', async (
     await page.evaluate(() => document.fonts.ready);
     await expect(showAnswer).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
-    expect((await page.locator('.review-card-frame').boundingBox())!.width).toBe(704);
+    expect((await page.locator('.review-card-content > .review-card-frame').boundingBox())!.width).toBe(704);
     await showAnswer.click();
     const ratings = page.getByRole('group', { name: 'Rate your answer' });
     await expect(ratings).toBeInViewport({ ratio: 1 });
@@ -212,7 +212,7 @@ test('a short desktop review keeps Show answer and the ratings in view', async (
   const short = { width: 1366, height: 673 };
   await page.setViewportSize(tall);
   await page.goto(reviewPath);
-  const frame = page.locator('.review-card-frame');
+  const frame = page.locator('.review-card-content > .review-card-frame');
   const showAnswer = page.getByRole('button', { name: 'Show answer', exact: true });
   await expect(frame).toHaveCSS('min-height', '480px');
   await page.setViewportSize(short);
@@ -2042,7 +2042,7 @@ test('review session checks stay quiet and preserve the layout on iPhone SE', as
     }, textSize);
     await expect(answer).toBeFocused();
     await expect(answer).toBeInViewport();
-    const frame = page.locator('.review-card-frame');
+    const frame = page.locator('.review-card-content > .review-card-frame');
     const before = await frame.boundingBox();
     let resume!: () => void;
     const pending = new Promise<void>((resolve) => {

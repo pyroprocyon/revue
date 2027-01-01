@@ -132,7 +132,7 @@ test.describe('phone answer keyboard', () => {
     const expectQuestionClear = () =>
       expect
         .poll(() =>
-          page.locator('.review-card-frame').evaluate((frame) => {
+          page.locator('.review-card-content > .review-card-frame').evaluate((frame) => {
             const content = frame.closest('.review-card-content')!.getBoundingClientRect();
             const card = frame.getBoundingClientRect();
             return card.top >= content.top && card.bottom <= content.bottom;
@@ -509,7 +509,7 @@ test('phone answer comparisons fit their text and keep the rating controls in pl
     }),
   );
 
-  const frame = page.locator('.review-card-frame');
+  const frame = page.locator('.review-card-content > .review-card-frame');
   const answerFace = page.getByRole('region', { name: 'Answer', exact: true });
   const dock = page.locator('.review-dock');
   let dockBounds: Awaited<ReturnType<Locator['boundingBox']>> = null;
@@ -606,7 +606,7 @@ test('tablet and laptop cards share a height and center the answer pair on the c
     }),
   );
 
-  const frame = page.locator('.review-card-frame');
+  const frame = page.locator('.review-card-content > .review-card-frame');
   const face = frame.locator('.review-back');
   const reading = face.getByRole('region', { name: 'Answer', exact: true });
   const comparison = reading.locator('.review-answer-comparison');
@@ -689,7 +689,7 @@ test('both reveal actions fit reference-only answers and keep the card stable wh
     }),
   );
 
-  const frame = page.locator('.review-card-frame');
+  const frame = page.locator('.review-card-content > .review-card-frame');
   const dock = page.locator('.review-dock');
   for (const { text, fontSize } of answers) {
     answer = text;
@@ -845,7 +845,7 @@ test('Card details stays on the answer face and opens the combined details modal
       await expect(cardFrame.locator('.review-front')).toHaveCSS('background-image', /^radial-gradient\(/);
       await expect(details).toHaveCount(0);
       await expect(source).toHaveCount(0);
-      await expect(page.getByText('Published by Revue', { exact: true })).toBeVisible();
+      await expect(cardFrame.getByText('Published by Revue', { exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Show answer' }).press('Enter');
       await expect(page.getByRole('heading', { name: card.answer, exact: true })).toBeFocused();
       await expect(details).toBeVisible();
@@ -973,7 +973,7 @@ test('phones fit reference-only answers above the ratings and tablets keep the f
     card = cards[answer];
     await page.setViewportSize({ width, height });
     await page.goto('/review/set-1');
-    const frame = page.locator('.review-card-frame');
+    const frame = page.locator('.review-card-content > .review-card-frame');
     await expect(frame).toBeVisible();
     const questionFrame = await frame.boundingBox();
     await page.getByRole('button', { name: 'Show answer' }).click();
@@ -1044,7 +1044,7 @@ test('long saved cards shrink their text on a small phone to stay above the rati
       example.answerSize,
     );
     await expect(page.getByRole('button', { name: 'Card details' })).toBeInViewport({ ratio: 1 });
-    const frame = (await page.locator('.review-card-frame').boundingBox())!;
+    const frame = (await page.locator('.review-card-content > .review-card-frame').boundingBox())!;
     const ratings = (await page.locator('.review-dock').boundingBox())!;
     expect(frame.y + frame.height).toBeLessThan(ratings.y);
   }
@@ -1124,7 +1124,7 @@ test('worst-case cards keep ratings reachable, read as paragraphs and open at th
     await expect(answerHeading).toBeFocused();
     await expect(answerHeading).toHaveCSS('text-align', 'left');
     await expect(answerHeading).toHaveCSS('font-size', fontSize);
-    await expect(page.getByText('Answer', { exact: true })).toBeInViewport();
+    await expect(page.locator('[data-card-frame]').getByText('Answer', { exact: true })).toBeInViewport();
     await page.screenshot({ path: info.outputPath(`review-paragraph-${width}.png`) });
     await waitForCardTurn(page);
     await page.getByRole('button', { name: 'Back to question' }).click();
@@ -1136,7 +1136,7 @@ test('worst-case cards keep ratings reachable, read as paragraphs and open at th
   card = { ...shared, question: '2 + 6?', answer: '8' };
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/review/set-1');
-  const frame = page.locator('.review-card-frame');
+  const frame = page.locator('.review-card-content > .review-card-frame');
   await expect(frame).toHaveCSS('height', '276px');
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   const enlargedHeight = await frame.evaluate((element) => element.clientHeight);
@@ -1174,7 +1174,7 @@ for (const { questionLines, answerLines, motion, fits } of [
     );
     await page.goto('/review/set-1');
     await page.getByRole('button', { name: 'Show answer' }).click();
-    const answer = page.locator('.review-back h2');
+    const answer = page.locator('[data-card-frame] .review-back h2');
     await expect(answer).toBeFocused();
     const bounds = await answer.evaluate(async (heading) => {
       const reading = heading.closest<HTMLElement>('.review-card-content')!;
@@ -1217,7 +1217,7 @@ test('long answers size both faces before reveal and scroll with the page', asyn
       });
     return route.fulfill({ status: 404 });
   });
-  const frame = page.locator('.review-card-frame');
+  const frame = page.locator('.review-card-content > .review-card-frame');
   const showAnswer = page.getByRole('button', { name: 'Show answer' });
   const scrollsInside = (side: 'Question' | 'Answer') =>
     page.getByRole('region', { name: side, exact: true }).evaluate((area) => area.scrollHeight > area.clientHeight + 1);
@@ -1442,7 +1442,7 @@ test('a long question that arrives during an account check starts at its first l
   });
   await checkRequest;
   finishRating();
-  const question = page.locator('h2:not(.card-light *)').filter({ hasText: 'Question 24.' });
+  const question = page.locator('[data-card-frame] h2:not(.card-light *)').filter({ hasText: 'Question 24.' });
   await expect(question).toBeVisible();
   finishCheck();
 

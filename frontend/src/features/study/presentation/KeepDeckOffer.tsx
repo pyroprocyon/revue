@@ -5,7 +5,7 @@ import { setSharePath, signInPath } from '../../../shared/navigation/paths';
 import { indigoGlassButton, secondaryButton } from '../../../shared/ui/buttonStyles';
 import { cardNoun, countText } from '../../../shared/ui/cardCount';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
-import { dateFormat } from './dateFormat';
+import { dateFormat } from '../../../shared/product/dateFormat';
 import { DeckCopyButton } from './DeckCopyButton';
 import type { DeckCopy } from './useDeckCopy';
 
@@ -22,7 +22,7 @@ export function KeepDeckOffer({ deck, copy, signupPaused }: KeepDeckOfferProps) 
     <section className="grid gap-3 border-t border-line px-compact-gutter py-4 sm:grid-cols-[minmax(0,1fr)_fit-content(18rem)] sm:items-center sm:gap-6 sm:px-6 sm:py-5">
       <div className="min-w-0">
         <h2 className="text-section font-bold tracking-tight text-balance">{heading}</h2>
-        <p className="mt-1 text-body text-pretty text-muted">{text}</p>
+        {text && <p className="mt-1 text-body text-pretty text-muted">{text}</p>}
       </div>
       {needsSignIn ? (
         <Link
@@ -42,12 +42,12 @@ export function KeepDeckOffer({ deck, copy, signupPaused }: KeepDeckOfferProps) 
 
 const PAUSED_WORDS = {
   heading: 'New accounts are paused for now',
-  text: 'Revue is full for the moment. This link and its 5 cards keep working. Already have an account? Sign in to save a copy.',
+  text: 'This link keeps working, so you can save a copy later. Already have an account? Sign in to save it now.',
 };
 
 function offerWords(deck: SharedDeck, { ownership }: DeckCopy) {
   if (ownership.kind === 'own') {
-    return { heading: 'This is your deck', text: 'Your classmates see these five cards first.' };
+    return { heading: 'This is your deck', text: null };
   }
   if (ownership.kind === 'copied') {
     return {
@@ -66,7 +66,8 @@ function offerWords(deck: SharedDeck, { ownership }: DeckCopy) {
 function restOfDeck({ cardCount, cards, nextTest }: SharedDeck) {
   const more = cardCount - cards.length;
   if (more <= 0) return 'Keep reviewing these cards';
-  const rest = `${countText(more)} more ${cardNoun(more)}`;
-  if (nextTest && more <= nextTest.daysLeft * NEW_CARDS_A_DAY) return `${rest} before ${shortDayText(nextTest.date)}`;
-  return `${rest} in this deck`;
+  if (nextTest && more <= nextTest.daysLeft * NEW_CARDS_A_DAY) {
+    return `${countText(more)} more to learn before ${shortDayText(nextTest.date)}`;
+  }
+  return `${countText(more)} more ${cardNoun(more)} in this deck`;
 }

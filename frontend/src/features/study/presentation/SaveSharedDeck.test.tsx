@@ -73,6 +73,7 @@ function openLink({
       });
     }
     if (url === '/api/v1/auth/signup') return jsonResponse(200, { paused: signupPaused });
+    if (url === '/api/v1/auth/invite') return new Response(null, { status: 204 });
     if (url === '/api/v1/me') return jsonResponse(200, { username: USERNAME });
     if (url === `/api/v1/shared-decks/${CODE}`) return jsonResponse(200, shown);
     if (url === `/api/v1/deck-links/${CODE}`) return jsonResponse(200, await visit);
@@ -113,10 +114,10 @@ describe('Saving a shared deck', () => {
   });
 
   it.each([
-    ['the test, when the rest fits before it', {}, '43 more cards before Jan 12'],
+    ['the test, when the rest fits before it', {}, '43 more to learn before Jan 12'],
     ['no date, when too many cards are left', { cardCount: 146 }, '141 more cards in this deck'],
     ['no date, when the link has none', { nextTest: null }, '43 more cards in this deck'],
-    ['one card left', { cardCount: 6 }, '1 more card before Jan 12'],
+    ['one card left', { cardCount: 6 }, '1 more to learn before Jan 12'],
     ['nothing left', { cardCount: 5 }, 'Keep reviewing these cards'],
   ])('names what is left after the five cards: %s', async (_, changes, heading) => {
     openLink({ shown: { ...deck, ...changes }, signedIn: false });
@@ -127,6 +128,17 @@ describe('Saving a shared deck', () => {
     const save = screen.getByRole('link', { name: 'Save a copy' });
     expect(save.getAttribute('href')).toBe(`/register?returnTo=${encodeURIComponent(LINK)}`);
     expect(screen.queryByRole('link', { name: 'Browse reviewers' })).toBeNull();
+  });
+
+  it('says on the sign-up form that the deck is saved after it, but not once the visitor goes elsewhere', async () => {
+    const { router } = openLink({ signedIn: false });
+    fireEvent.click(await screen.findByRole('link', { name: 'Save a copy' }));
+    const note = 'Your classmate’s deck will be in your Library when you finish.';
+
+    expect(await screen.findByText(note)).toBeDefined();
+    await act(() => router.navigate('/sign-in'));
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeDefined();
+    expect(screen.queryByText(note)).toBeNull();
   });
 
   it('opens the saved deck and asks once about its exam', async () => {
@@ -199,7 +211,7 @@ describe('Saving a shared deck', () => {
 
   it.each([
     [409, { reason: 'CARD_LIMIT' }, 'Your Library is too full for this deck.'],
-    [409, { reason: 'DECK_LIMIT' }, 'Delete a deck first.'],
+    [409, { reason: 'DECK_LIMIT' }, 'A deleted deck makes room after 24 hours.'],
     [409, { reason: 'CARD_LIMIT', retryAfterSeconds: 7200 }, 'Try again in 2 hours.'],
     [404, { reason: 'NOT_FOUND' }, 'This link was turned off'],
   ])('says why a deck was refused: %s %o', async (status, refusal, message) => {
@@ -241,6 +253,24 @@ describe('Saving a shared deck', () => {
 
     expect(await screen.findByRole('dialog', { name: '48 cards saved' })).toBeDefined();
     expect(savesSent()).toBe(1);
+  });
+
+  it('opens the copy that a student already has when they sign in to save it', async () => {
+    const first = openLink({ signedIn: false });
+    fireEvent.click(await screen.findByRole('link', { name: 'Save a copy' }));
+    first.unmount();
+
+    const { router, savesSent } = openLink({ visit: { deckId: null, copyId: '9' } });
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/library/decks/9'));
+    expect(savesSent()).toBe(0);
+  });
+
+  it('says on the paused page that the deck can be saved later', async () => {
+    openLink({ signedIn: false, signupPaused: true });
+    fireEvent.click(await screen.findByRole('link', { name: 'Save a copy' }));
+
+    expect(await screen.findByText(/^Your classmate’s link keeps working/)).toBeDefined();
   });
 
   it('forgets the press when the student comes back without signing in', async () => {

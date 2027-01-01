@@ -6,13 +6,20 @@ import com.revue.identity.application.VerificationCode;
 import com.revue.identity.domain.EmailAddress;
 import java.util.Locale;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One email waiting to be sent.
  *
  * @param id the challenge of an emailed code, or a new ID for a notice. The email service uses it to recognize a retry.
  */
-record OutgoingEmail(UUID id, UUID accountId, String kind, boolean holdsCode, EmailAddress to, EmailText text) {
+record OutgoingEmail(
+    UUID id,
+    @Nullable UUID accountId,
+    String kind,
+    boolean holdsCode,
+    EmailAddress to,
+    EmailText text) {
     static OutgoingEmail of(VerificationCode code) {
         return new OutgoingEmail(
             code.challengeId(),
@@ -41,5 +48,9 @@ record OutgoingEmail(UUID id, UUID accountId, String kind, boolean holdsCode, Em
             false,
             address,
             EmailText.notice(notice));
+    }
+
+    static OutgoingEmail toMaintainer(EmailAddress address, EmailText text) {
+        return new OutgoingEmail(UUID.randomUUID(), null, "deck_checks", false, address, text);
     }
 }

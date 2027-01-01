@@ -1,10 +1,11 @@
 package com.revue.identity.infrastructure.email;
 
-import com.revue.identity.application.AccountEmails;
 import com.revue.identity.application.CodeHasher;
+import com.revue.identity.domain.EmailAddress;
 import com.revue.identity.infrastructure.persistence.JdbcEmailDeliveryStore;
 import java.time.Clock;
 import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,15 +18,22 @@ class EmailConfiguration {
     private static final Duration CALL_LIMIT = Duration.ofSeconds(5);
 
     @Bean
-    AccountEmails accountEmails(
+    Emails emails(
         EmailSettings settings,
+        @Value("${revue.site-url}") String siteUrl,
         JdbcEmailDeliveryStore deliveries,
         Clock clock,
         Environment environment) {
         if (settings.apiKey().isEmpty() || runsOneOffCommand(environment)) {
             return new EmailTurnedOff();
         }
-        return new EmailQueue(new ResendClient(settings, CALL_LIMIT), deliveries, new NoticeAllowance(clock), clock);
+        return new EmailQueue(
+            new ResendClient(settings, CALL_LIMIT),
+            deliveries,
+            new NoticeAllowance(clock),
+            new EmailAddress(settings.replyTo()),
+            siteUrl,
+            clock);
     }
 
     @Bean

@@ -7,6 +7,7 @@ import { HomeLink } from '../../../shared/ui/HeaderLinks';
 import { IconTile } from '../../../shared/ui/IconTile';
 import { PolicyLinks } from '../../../shared/ui/PolicyLinks';
 import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
+import { savesDeckAfterSignIn } from './savesDeckAfterSignIn';
 import { SignInInstead } from './SignInInstead';
 
 const REFUSALS = {
@@ -32,7 +33,9 @@ export function SignupPausedPage({ returnTo, refusal }: SignupPausedPageProps) {
           Revue can only take so many students right now, so please check back another day.
         </p>
         <p className="mt-3 text-body text-balance text-muted">
-          You can still try 5 cards from any reviewer, no account needed.
+          {savesDeckAfterSignIn(returnTo)
+            ? 'Your classmate’s link keeps working, so you can save the deck later.'
+            : 'You can still try 5 cards from any reviewer, no account needed.'}
         </p>
       </div>
       <Link to={SETS_PATH} className={`${indigoGlassButton} mt-5 w-full`}>

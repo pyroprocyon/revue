@@ -7,6 +7,10 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -16,6 +20,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.server.PathContainer;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UriUtils;
 import org.springframework.web.util.pattern.PathPattern;
 import org.springframework.web.util.pattern.PathPatternParser;
 
@@ -31,6 +36,9 @@ import org.springframework.web.util.pattern.PathPatternParser;
  * {@code X-Robots-Tag: noindex} header on the other routes, including each set's trial, and on the app documents
  * requested by file name, which copy the home page. A search page requested with a trailing slash is permanently
  * redirected to its one address.
+ *
+ * <p>A short link that was typed in capitals or copied with the end of its sentence, such as {@code /s/e6em4b49.}, is
+ * redirected to the link itself.
  *
  * <p>The filter runs after Spring Security, whose firewall has already rejected malformed paths, such as encoded
  * slashes or {@code ..} segments.
@@ -48,16 +56,22 @@ class BrowserRouteFilter extends OncePerRequestFilter {
     private static final PathPattern OPERATIONS = PathPatternParser.defaultInstance.parse("/actuator/**");
     private static final Pattern SET_KEY = Pattern.compile("[a-z0-9]++(?:-[a-z0-9]++)*+");
 
+    private static final String SHORT_LINK = "sharedSet";
+    private static final Pattern CODE_IN_SHORT_LINK = Pattern.compile("([A-Za-z0-9]++)[^A-Za-z0-9/]*+/?");
+
     private final BrowserRoutes routes;
+    private final @Nullable String shortLinkPrefix;
 
     BrowserRouteFilter(BrowserRoutes routes) {
         this.routes = routes;
+        shortLinkPrefix = routes.hasPage(SHORT_LINK) ? routes.path(SHORT_LINK, Map.of("shareCode", "")) : null;
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = pathOf(request);
-        return !isPageRequest(request.getMethod()) || !(APP_DOCUMENTS.contains(path) || isBrowserRoute(path));
+        return !isPageRequest(request.getMethod())
+            || !(APP_DOCUMENTS.contains(path) || isBrowserRoute(path) || tidiedShortLink(path).isPresent());
     }
 
     @Override
@@ -67,6 +81,11 @@ class BrowserRouteFilter extends OncePerRequestFilter {
         if (APP_DOCUMENTS.contains(path)) {
             keepOutOfSearch(response);
             chain.doFilter(request, response);
+            return;
+        }
+        var tidied = tidiedShortLink(path);
+        if (tidied.isPresent()) {
+            redirectToCanonicalPath(request, response, tidied.get());
             return;
         }
         var route = routes.match(path).orElse(null);
@@ -119,7 +138,21 @@ class BrowserRouteFilter extends OncePerRequestFilter {
             return false;
         }
         String lastSegment = path.substring(path.lastIndexOf('/') + 1);
-        return lastSegment.indexOf('.') < 0;
+        return lastSegment.indexOf('.') < 0 || lastSegment.endsWith(".");
+    }
+
+    /** Empty for a link that needs no change. */
+    private Optional<String> tidiedShortLink(String path) {
+        if (shortLinkPrefix == null || !path.regionMatches(true, 0, shortLinkPrefix, 0, shortLinkPrefix.length())) {
+            return Optional.empty();
+        }
+        String typed = UriUtils.decode(path.substring(shortLinkPrefix.length()), StandardCharsets.UTF_8);
+        var code = CODE_IN_SHORT_LINK.matcher(typed);
+        if (!code.matches()) {
+            return Optional.empty();
+        }
+        String tidied = shortLinkPrefix + code.group(1).toLowerCase(Locale.ROOT);
+        return path.equals(tidied) || path.equals(tidied + "/") ? Optional.empty() : Optional.of(tidied);
     }
 
     private static boolean isSearchPageWithTrailingSlash(Match route, String path) {

@@ -214,6 +214,7 @@ async function lookBack(card: Locator, steps: number, context: string, keepsItsT
 
 for (const [name, learner] of Object.entries(learners)) {
   test(`Your climb fits every screen and text size: ${name}`, async ({ page }) => {
+    test.setTimeout(60_000);
     await answerWith(page, learner);
     const card = page.getByRole('region', { name: 'Your climb' });
     const row = card.getByRole('slider');

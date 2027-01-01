@@ -1,21 +1,22 @@
 import './study-page.css';
 import './flash-card.css';
 import './deck-cover.css';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, UserRound } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
-import type { SharedDeck, SharedTest } from '../../catalog/application/sharedDeck';
+import { testDistanceText, type SharedDeck } from '../../catalog/application/sharedDeck';
 import { blueAccentButton } from '../../../shared/ui/buttonStyles';
 import { cardNoun, countText, NON_BREAKING_SPACE } from '../../../shared/ui/cardCount';
 import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { useActionFrame } from '../../../shared/ui/useActionFrame';
 import { rememberCover } from './cardLight';
-import { TestDateTile } from './TestDateTile';
+import { rememberTap } from './cardTaps';
+import { TestDateTile } from '../../../shared/ui/TestDateTile';
 
 type DeckCoverProps = Readonly<{
   deck: SharedDeck;
   owned: boolean;
-  note: string;
+  note: ReactNode;
   problem?: string | null;
   action: ReactNode;
 }>;
@@ -32,11 +33,17 @@ export function DeckCover({ deck, owned, note, problem, action }: DeckCoverProps
           <div className="review-card-frame">
             <div className="grid flex-1">
               <section className="review-face review-back revealed-answer-surface deck-cover">
-                <p className="review-side-label">
-                  {countText(deck.cardCount)}
-                  {NON_BREAKING_SPACE}
-                  {cardNoun(deck.cardCount)}
-                </p>
+                <div className="deck-cover-tags">
+                  <p className="review-side-label">
+                    {countText(deck.cardCount)}
+                    {NON_BREAKING_SPACE}
+                    {cardNoun(deck.cardCount)}
+                  </p>
+                  <p className="review-side-label deck-cover-maker">
+                    <UserRound aria-hidden="true" className="size-4 shrink-0" />
+                    Student deck
+                  </p>
+                </div>
                 <div className="deck-cover-name">
                   <h1>{deck.title}</h1>
                   <p>{owned ? 'Your deck · Link is on' : `From ${deck.sharer}`}</p>
@@ -57,7 +64,7 @@ export function DeckCover({ deck, owned, note, problem, action }: DeckCoverProps
               {problem ? (
                 <ProblemMessage>{problem}</ProblemMessage>
               ) : (
-                <p className="text-center text-label font-medium text-balance text-muted-on-page">{note}</p>
+                <div className="text-center text-label font-medium text-balance text-muted-on-page">{note}</div>
               )}
             </div>
           </div>
@@ -86,6 +93,7 @@ export function TryButton({ cardCount, takesFocus, unavailable, onTry }: TryButt
       className={`${coverButton} pointer-coarse:active:transform-none!`}
       onClick={(event) => {
         rememberCover(event.currentTarget.closest('.active-review-card')?.querySelector('.review-card-frame') ?? null);
+        rememberTap(event);
         onTry();
       }}
     >
@@ -93,10 +101,4 @@ export function TryButton({ cardCount, takesFocus, unavailable, onTry }: TryButt
       <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
     </FocusKeepingButton>
   );
-}
-
-function testDistanceText({ type, daysLeft }: SharedTest) {
-  const noun = type === 'QUIZ' ? 'Quiz' : 'Exam';
-  if (daysLeft === 0) return `${noun} today`;
-  return daysLeft === 1 ? `${noun} tomorrow` : `${noun} in ${daysLeft} days`;
 }

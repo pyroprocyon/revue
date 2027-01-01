@@ -11,6 +11,7 @@ import { useFocusOnMount } from '../../../shared/ui/useFocusOnMount';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { InviteCodeError } from '../application/account';
 import { useAccountGateway } from './AccountProvider';
+import { DeckToSaveNote } from './DeckToSaveNote';
 import { SignupPausedPage } from './SignupPausedPage';
 import { useSignupPaused } from './useSignupPaused';
 import { useSignupReturnPath } from './useSignupReturnPath';
@@ -70,6 +71,7 @@ function InviteForm({ returnTo }: Readonly<{ returnTo: string | null }>) {
         Join Revue
       </h1>
       <p className="mt-3 text-body text-muted">Enter the code you received to create an account.</p>
+      <DeckToSaveNote returnTo={returnTo} />
       <form className="mt-5" aria-busy={busy} onSubmit={(event) => void submit(event)}>
         <FieldLayout htmlFor="invite-code" label="Invite code">
           <input

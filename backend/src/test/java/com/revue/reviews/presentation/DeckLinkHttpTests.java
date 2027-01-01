@@ -57,7 +57,8 @@ class DeckLinkHttpTests {
         var ana = new Learner();
         String deck = ana.deck("Cell Biology", 6);
         assertThat(ana.link(deck)).isEqualTo(JSON.readTree("""
-            {"code":null,"on":false,"takenDown":false,"showsTest":true,"nextTest":null}
+            {"code":null,"on":false,"blocked":null,"blockedWord":null,"showsTest":true,"nextTest":null,
+             "wrongAnswerReports":0}
             """));
 
         var on = ana.saveLink(deck, true, true);
@@ -236,7 +237,7 @@ class DeckLinkHttpTests {
 
         assertThat(visit(code).getStatus()).isEqualTo(404);
         assertThat(ana.link(deck).get("on").asBoolean()).isFalse();
-        assertThat(ana.link(deck).get("takenDown").asBoolean()).isTrue();
+        assertThat(ana.link(deck).get("blocked").asString()).isEqualTo("KEPT_OFF");
         var refused = ana.send(put("/api/v1/decks/" + deck + "/link"), Map.of("on", true, "showsTest", true));
         assertThat(refused.getStatus()).isEqualTo(409);
         assertThat(json(refused).get("reason").asString()).isEqualTo("LINK_TAKEN_DOWN");

@@ -1,4 +1,4 @@
-import type { DeckLink } from './sharedDeck';
+import type { DeckLink, LinkSign } from './sharedDeck';
 
 export type Deck = { id: string; title: string; cardCount: number; archived: boolean };
 export type BulkDeckAction = 'PAUSE' | 'RESUME' | 'DELETE';
@@ -70,6 +70,8 @@ export type DeckCardPage = {
   items: DeckCard[];
   dueCardIds: string[];
   nextCursor: string | null;
+  /** Missing while an older server answers. */
+  linkSign?: LinkSign;
 };
 export type DeckCardQuery = { after?: string; search?: string };
 
@@ -121,6 +123,7 @@ export type DeckFailureReason =
   | 'undo-expired'
   | 'deletion-unavailable'
   | 'link-taken-down'
+  | 'name-not-shareable'
   | 'create-conflict'
   | 'outdated'
   | 'unknown';
@@ -132,6 +135,8 @@ export class DeckFailure extends Error {
     public readonly reason: DeckFailureReason,
     availableCards?: number,
     public readonly retryAfterSeconds?: number,
+    /** The word that a shared deck can't have in its name. */
+    public readonly blockedWord?: string,
   ) {
     super(reason);
     this.availableCards = availableCards;
@@ -198,6 +203,7 @@ export interface DeckGateway {
     deckId: string,
     link: Pick<DeckLink, 'on' | 'showsTest'>,
   ) => Promise<DeckLink>;
+  markWrongAnswersSeen: (this: void, username: string, deckId: string) => Promise<void>;
   /** Saving a deck again returns the copy the learner still has. */
   saveCopy: (this: void, code: string) => Promise<Deck>;
   addCard: (deckId: string, draft: CardDraft, requestId: string) => Promise<DeckCard>;

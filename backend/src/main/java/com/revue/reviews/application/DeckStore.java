@@ -45,8 +45,20 @@ public interface DeckStore {
     record Progress(long dueCards, long newCards, long newCardsLeftToday, @Nullable LocalDate nextReviewDate) {
     }
 
+    /** What the Share button shows about the deck's link, without opening it. */
+    enum LinkSign {
+        ON,
+        /** The link waits for a check, or people reported wrong answers that its owner hasn't read about. */
+        NEWS
+    }
+
     /** Deck metadata, review state and a bounded batch from the same read, with the batch's due cards. */
-    record CardBatch(Deck deck, Progress progress, List<Card> items, Set<String> dueCardIds) {
+    record CardBatch(
+        Deck deck,
+        Progress progress,
+        List<Card> items,
+        Set<String> dueCardIds,
+        @Nullable LinkSign linkSign) {
         public CardBatch {
             items = List.copyOf(items);
             dueCardIds = Set.copyOf(dueCardIds);

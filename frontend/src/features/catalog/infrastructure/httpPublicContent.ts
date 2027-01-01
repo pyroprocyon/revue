@@ -33,7 +33,11 @@ export const httpPublicContent: PublicContentReader = {
   async sharedDeck(code) {
     const deck = takePageData<SharedDeck>(SHARED_DECK_META);
     if (deck?.code === code) return deck;
-    return getJsonOrNull<SharedDeck>(`/api/v1/shared-decks/${encodeURIComponent(code)}`);
+    const path = `/api/v1/shared-decks/${encodeURIComponent(code)}`;
+    const response = await readPublic(path);
+    if (response.status !== 404) return (await response.json()) as SharedDeck;
+    const { beingChecked } = (await response.json().catch(() => ({}))) as { beingChecked?: boolean };
+    return beingChecked ? 'being-checked' : 'off';
   },
   async sharedDeckVisit(code) {
     const visit = await getJsonOrNull<Partial<SharedDeckVisit>>(`/api/v1/deck-links/${encodeURIComponent(code)}`);
@@ -61,10 +65,14 @@ async function readCatalog(path: string, signal: AbortSignal) {
   return response;
 }
 
-async function getJsonOrNull<T>(path: string, cache: RequestCache = 'no-store'): Promise<T | null> {
+async function getJsonOrNull<T>(path: string, cache?: RequestCache): Promise<T | null> {
+  const response = await readPublic(path, cache);
+  return response.status === 404 ? null : ((await response.json()) as T);
+}
+
+async function readPublic(path: string, cache: RequestCache = 'no-store') {
   const response = await sameOriginPublicRead(path, { headers: { Accept: 'application/json' }, cache });
-  if (response.status === 404) return null;
   if (response.status === 503) throw new PublicCatalogBusy();
-  if (!response.ok) throw new Error(`GET ${path} answered ${response.status}`);
-  return (await response.json()) as T;
+  if (!response.ok && response.status !== 404) throw new Error(`GET ${path} answered ${response.status}`);
+  return response;
 }

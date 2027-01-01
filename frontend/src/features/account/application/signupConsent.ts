@@ -4,5 +4,5 @@
  */
 export const signupConsentVersions = {
   signupConsentVersion: '2026-12-26',
-  privacyNoticeVersion: '2026-12-31',
+  privacyNoticeVersion: '2027-01-01',
 };

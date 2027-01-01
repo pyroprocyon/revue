@@ -1,9 +1,11 @@
+import './share-button.css';
 import { Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { pageModule } from '../../../shared/navigation/usePageModule';
 import { glassIconButton, indigoGlassOutlineButton } from '../../../shared/ui/buttonStyles';
 import { DeckActionLoading } from '../../../shared/ui/DeckActionModal';
 import { IconButton } from '../../../shared/ui/IconButton';
+import type { LinkSign } from '../application/sharedDeck';
 import type { ShareDeckDialogProps } from './ShareDeckDialog';
 
 const { usePageModule: useShareDeckDialog } = pageModule(
@@ -14,12 +16,13 @@ const { usePageModule: useShareDeckDialog } = pageModule(
 type ShareDeckOptions = Omit<ShareDeckDialogProps, 'onClose'> &
   Readonly<{
     available: boolean;
+    linkSign: LinkSign;
     wide: boolean;
     onOpen: () => void;
     onClose: (trigger: HTMLElement | null) => void;
   }>;
 
-export function useShareDeck({ available, wide, onOpen, onClose, onTurnedOff, ...deck }: ShareDeckOptions) {
+export function useShareDeck({ available, linkSign, wide, onOpen, onClose, onTurnedOff, ...deck }: ShareDeckOptions) {
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
 
   function open(opener: HTMLElement) {
@@ -31,7 +34,9 @@ export function useShareDeck({ available, wide, onOpen, onClose, onTurnedOff, ..
     onClose(trigger);
   }
 
-  const button = available && <ShareDeckButton wide={wide} onOpen={open} />;
+  // A deck that lost its last card can still have its link on, and only this button turns it off.
+  const hasShareButton = available && (deck.deck.cardCount > 0 || linkSign !== null);
+  const button = hasShareButton && <ShareDeckButton linkSign={linkSign} wide={wide} onOpen={open} />;
   const dialog = trigger && available && (
     <DeferredShareDeck
       {...deck}
@@ -45,28 +50,41 @@ export function useShareDeck({ available, wide, onOpen, onClose, onTurnedOff, ..
   return { button, dialog, reset: () => setTrigger(null) };
 }
 
-function ShareDeckButton({ wide, onOpen }: Readonly<{ wide: boolean; onOpen: (opener: HTMLElement) => void }>) {
+type ShareDeckButtonProps = Readonly<{
+  linkSign: LinkSign;
+  wide: boolean;
+  onOpen: (opener: HTMLElement) => void;
+}>;
+
+const SIGN_TEXT = { ON: 'Share deck. The link is on.', NEWS: 'Share deck. There is news about the link.' };
+
+function ShareDeckButton({ linkSign, wide, onOpen }: ShareDeckButtonProps) {
+  const label = linkSign ? SIGN_TEXT[linkSign] : 'Share deck';
+  const dot = linkSign && <span aria-hidden="true" className="link-dot" data-news={linkSign === 'NEWS' || undefined} />;
   const shared = {
+    'data-link-sign': linkSign ?? undefined,
     'aria-haspopup': 'dialog',
     onClick: (event: { currentTarget: HTMLElement }) => onOpen(event.currentTarget),
   } as const;
-  const icon = <Share2 aria-hidden="true" className="size-5 shrink-0" />;
   if (!wide) {
     return (
-      <IconButton label="Share deck" className={`${glassIconButton} share-deck-button`} {...shared}>
-        {icon}
+      <IconButton label={label} className={`${glassIconButton} share-deck-button`} {...shared}>
+        {/* Two of its three dots are on the right, so the middle of its box looks off-center in a circle. */}
+        <Share2 aria-hidden="true" className="size-5 shrink-0 -translate-x-[6%]" />
+        {dot}
       </IconButton>
     );
   }
   return (
     <button
       type="button"
-      aria-label="Share deck"
+      aria-label={label}
       className={`${indigoGlassOutlineButton} share-deck-button shrink-0`}
       {...shared}
     >
-      {icon}
+      <Share2 aria-hidden="true" className="size-5 shrink-0" />
       Share
+      {dot}
     </button>
   );
 }

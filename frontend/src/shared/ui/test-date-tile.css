@@ -1,11 +1,11 @@
-@reference "../../../index.css";
+@reference "../../index.css";
 
 .test-date-tile {
   display: grid;
   grid-template-rows: auto 1fr;
   flex: none;
-  inline-size: 3.5rem;
-  min-block-size: 3.5rem;
+  inline-size: var(--test-date-tile-size, 3.5rem);
+  min-block-size: var(--test-date-tile-size, 3.5rem);
   overflow: clip;
   @apply rounded-control;
   background: var(--color-surface);

@@ -1,7 +1,11 @@
 package com.revue.identity.infrastructure.email;
 
 import com.revue.identity.application.AccountEmails.Notice;
+import com.revue.identity.application.MaintainerEmails.Part;
 import com.revue.identity.domain.Username;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.springframework.web.util.HtmlUtils;
 
 /** The words of one email. The code stays out of the subject, so a lock screen is less likely to show it. */
 record EmailText(String subject, String html, String plain) {
@@ -48,6 +52,25 @@ record EmailText(String subject, String html, String plain) {
     private static EmailText notice(String subject, String change) {
         String help = "If this was you, there’s nothing else to do. If it wasn’t, reply to this email right away.";
         return new EmailText(subject, page(paragraph(change) + paragraph(help)), change + "\n\n" + help);
+    }
+
+    /** A deck's name and its sender come from students, so every word is escaped. */
+    static EmailText parts(String subject, List<Part> parts, String closing, String siteUrl) {
+        String html = parts.stream().map(part -> part(part, siteUrl)).collect(Collectors.joining());
+        String plain = parts.stream()
+            .map(part -> String.join("\n", part.title(), part.text(), siteUrl + part.path()))
+            .collect(Collectors.joining("\n\n"));
+        return new EmailText(subject, page(html + paragraph(HtmlUtils.htmlEscape(closing))), plain + "\n\n" + closing);
+    }
+
+    private static String part(Part part, String siteUrl) {
+        return "<div style=\"margin:0 0 16px;padding:16px;border:1px solid #dfe0ea;border-radius:16px\">"
+            + paragraph(
+                "<strong>" + HtmlUtils.htmlEscape(part.title()) + "</strong><br>" + HtmlUtils.htmlEscape(part.text()))
+            + "<a href=\"" + HtmlUtils.htmlEscape(siteUrl + part.path())
+            + "\" style=\"display:block;padding:12px;border-radius:24px;background:#3730a3;color:#ffffff;"
+            + "text-align:center;font-weight:700;text-decoration:none\">" + HtmlUtils.htmlEscape(part.buttonText())
+            + "</a></div>";
     }
 
     // Styling makes the gap, so a long press still selects all eight digits. Philippine landline numbers also have

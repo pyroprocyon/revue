@@ -641,7 +641,7 @@ test('a slow direct trial keeps its exit in place while the first card loads', a
     release();
     await expect(page.getByRole('heading', { name: 'Question 1?' })).toBeFocused();
     expect(await exit.boundingBox()).toEqual(waitingPosition);
-    const card = (await page.locator('.review-card-frame').boundingBox())!;
+    const card = (await page.locator('.review-card-content > .review-card-frame').boundingBox())!;
     expect({ top: card.y, height: card.height }).toEqual({ top: placeholder.y, height: placeholder.height });
     await expect(page.getByText('Loading the cards…')).toHaveCount(0);
   } finally {
@@ -671,7 +671,7 @@ test('a failed trial load offers a blue retry and returns to the first card by k
   await retry.press('Enter');
 
   await expect(page.getByRole('heading', { name: 'Question 1?' })).toBeFocused();
-  await expect(page.getByText('Card 1 of 5')).toBeVisible();
+  await expect(page.locator('[data-card-frame]').getByText('Card 1 of 5')).toBeVisible();
 });
 
 test('the trial revalidates prefetched cards without downloading the same body twice', async ({ page, pilot }) => {

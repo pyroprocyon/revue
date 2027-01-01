@@ -1,8 +1,8 @@
 package com.revue.content.presentation;
 
-import com.revue.content.application.SharedDeckPage;
 import com.revue.content.application.SharedDeckService;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,9 +18,15 @@ class SharedDeckController {
     }
 
     @GetMapping("/api/v1/shared-decks/{code}")
-    ResponseEntity<SharedDeckPage> page(@PathVariable String code) {
+    ResponseEntity<Object> page(@PathVariable String code) {
         return decks.page(code)
-            .map(page -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page))
-            .orElseGet(() -> ResponseEntity.notFound().cacheControl(CacheControl.noStore()).build());
+            .map(page -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).<Object>body(page))
+            .orElseGet(
+                () -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .cacheControl(CacheControl.noStore())
+                    .body(new LinkOff(decks.isBeingChecked(code))));
+    }
+
+    record LinkOff(boolean beingChecked) {
     }
 }

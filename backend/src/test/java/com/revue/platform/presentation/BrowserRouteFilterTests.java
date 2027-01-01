@@ -7,6 +7,9 @@ import com.revue.content.infrastructure.files.PublicContent;
 import com.revue.shared.presentation.BrowserRoutes;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockFilterChain;
@@ -59,6 +62,45 @@ class BrowserRouteFilterTests {
         assertThat(valid.getForwardedUrl()).isEqualTo("/index.html");
         assertThat(valid.getHeader("X-Robots-Tag")).isNull();
         assertThat(invalid.getHeader("X-Robots-Tag")).isEqualTo("noindex");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/S/E6EM4B49, /s/e6em4b49", "/s/E6EM4B49, /s/e6em4b49", "/s/e6em4b49., /s/e6em4b49",
+        "/s/e6em4b49), /s/e6em4b49", "/s/e6em4b49%20, /s/e6em4b49", "/s/e6em4b49%E2%80%9D., /s/e6em4b49",
+        "/s/2A!, /s/2a"})
+    void shortLinkCopiedWithMoreThanItsCodeMovesToTheLink(String copied, String link) throws Exception {
+        var request = new MockHttpServletRequest("GET", copied);
+        request.setQueryString("fbclid=abc");
+        var response = new MockHttpServletResponse();
+
+        appFilter().doFilter(request, response, new MockFilterChain());
+
+        assertThat(response.getStatus()).isEqualTo(301);
+        assertThat(response.getHeader("Location")).isEqualTo(link + "?fbclid=abc");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/s/e6em4b49", "/s/e6em4b49/", "/s/", "/s/two-words"})
+    void shortLinkThatNeedsNoChangeOpensTheApp(String path) throws Exception {
+        var response = new MockHttpServletResponse();
+
+        appFilter().doFilter(new MockHttpServletRequest("GET", path), response, new MockFilterChain());
+
+        assertThat(response.getHeader("Location")).isNull();
+        assertThat(response.getForwardedUrl()).isEqualTo("/index.html");
+    }
+
+    @Test
+    void addressThatEndsInAperiodGetsTheAppsNotFoundPage() throws Exception {
+        var page = new MockHttpServletResponse();
+        var file = new MockHttpServletResponse();
+
+        appFilter().doFilter(new MockHttpServletRequest("GET", "/library."), page, new MockFilterChain());
+        appFilter().doFilter(new MockHttpServletRequest("GET", "/s/missing.png"), file, new MockFilterChain());
+
+        assertThat(page.getStatus()).isEqualTo(404);
+        assertThat(page.getForwardedUrl()).isEqualTo("/index.html");
+        assertThat(file.getForwardedUrl()).isNull();
     }
 
     @Test

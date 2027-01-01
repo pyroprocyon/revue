@@ -3,6 +3,7 @@ package com.revue.content.application;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -18,4 +19,9 @@ public interface LinkedDeckQueries {
     List<LinkedDeck> ofOwner(UUID owner);
 
     Optional<LinkedDeck> byCode(String code);
+
+    /** Codes whose link reports turned off until a check, with their owners. */
+    Map<String, UUID> codesBeingChecked();
+
+    Set<String> codesBeingChecked(UUID owner);
 }

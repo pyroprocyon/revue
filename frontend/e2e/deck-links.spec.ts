@@ -3,14 +3,20 @@ import type { Page } from '@playwright/test';
 import {
   addDeck,
   daysAfter,
+  doubleTap,
   expect,
+  expectUnderFinger,
   PASSWORD,
   PILOT_INVITE_CODE,
   registerLearner,
   skipRecoveryEmail,
   test,
+  waitForCardTurn,
   type Learner,
 } from './fixtures';
+
+/** Where the app sends the emails that ask for a check. */
+const MAINTAINER = 'revuetayo@gmail.com';
 
 /** Headless Chromium on Linux has no share sheet, so this one records what the page sends to it. */
 async function recordShares(page: Page) {
@@ -28,6 +34,16 @@ async function planExam(page: Page, { headers, today }: Learner, deckId: string)
     data: { name: 'Private exam name', date: daysAfter(today, 14), type: 'EXAM', covers: [`deck-${deckId}`] },
   });
   await expect(exam).toBeOK();
+}
+
+async function turnOnLink(page: Page, { headers }: Learner, deckId: string) {
+  const saved = await page.request.put(`/api/v1/decks/${deckId}/link`, {
+    headers,
+    data: { on: true, showsTest: true },
+  });
+  await expect(saved).toBeOK();
+  const { code } = (await saved.json()) as { code: string };
+  return code;
 }
 
 test('a student sends a deck to the class, classmates try it, and turning the link off stops new visits @student-journey', async ({
@@ -95,11 +111,7 @@ test('a classmate without an account saves the deck, and its exam counts down on
   const learner = await registerLearner(page, pilot.origin);
   const deckId = await addDeck(page, learner, 'Cell Biology', 25);
   await planExam(page, learner, deckId);
-  const saved = await page.request.put(`/api/v1/decks/${deckId}/link`, {
-    headers: learner.headers,
-    data: { on: true, showsTest: true },
-  });
-  const { code } = (await saved.json()) as { code: string };
+  const code = await turnOnLink(page, learner, deckId);
 
   const classmate = await browser.newContext({ baseURL: pilot.origin });
   const visitor = await classmate.newPage();
@@ -137,11 +149,7 @@ test('a classmate who signs in from Save a copy comes back to their saved deck @
 }) => {
   const learner = await registerLearner(page, pilot.origin);
   const deckId = await addDeck(page, learner, 'Cell Biology', 6);
-  const saved = await page.request.put(`/api/v1/decks/${deckId}/link`, {
-    headers: learner.headers,
-    data: { on: true, showsTest: true },
-  });
-  const { code } = (await saved.json()) as { code: string };
+  const code = await turnOnLink(page, learner, deckId);
 
   const classmate = await browser.newContext({ baseURL: pilot.origin });
   const visitor = await classmate.newPage();
@@ -159,14 +167,53 @@ test('a classmate who signs in from Save a copy comes back to their saved deck @
   await classmate.close();
 });
 
+test('three serious reports pause a link, and the maintainer turns it back on from the email @student-journey', async ({
+  page,
+  browser,
+  pilot,
+}) => {
+  const learner = await registerLearner(page, pilot.origin);
+  const deckId = await addDeck(page, learner, 'Cell Biology', 6);
+  const code = await turnOnLink(page, learner, deckId);
+
+  const classmate = await browser.newContext({ baseURL: pilot.origin });
+  const visitor = await classmate.newPage();
+  for (const reason of ['INSULTS', 'FAKE']) {
+    await classmate.clearCookies();
+    const { headers } = await registerLearner(visitor, pilot.origin);
+    const report = await visitor.request.post(`/api/v1/deck-links/${code}/reports`, { headers, data: { reason } });
+    expect(report.status()).toBe(204);
+  }
+  await classmate.clearCookies();
+  await visitor.goto(`/s/${code}`);
+  await visitor.getByRole('button', { name: 'Report deck' }).click();
+  await visitor.getByText('Insults or exposes someone').click();
+  await visitor.getByRole('button', { name: 'Send report' }).click();
+  await expect(visitor.getByText('Thanks. Your report was sent.')).toBeVisible();
+  await visitor.reload();
+  await expect(visitor.getByRole('heading', { name: 'This link is off for now' })).toBeVisible();
+
+  await page.goto(`/library/decks/${deckId}`);
+  await page.getByRole('button', { name: 'Share deck. There is news about the link.' }).click();
+  await expect(page.getByRole('heading', { name: 'Revue is checking this deck' })).toBeVisible();
+
+  await expect.poll(() => pilot.emailsTo(MAINTAINER).length).toBe(1);
+  const secret = /\/check-deck#(\S+)/.exec(pilot.emailsTo(MAINTAINER)[0]!.text)?.[1];
+  await visitor.goto(`/check-deck#${secret}`);
+  await expect(visitor.getByText('Link is off · 3 people reported it')).toBeVisible();
+  await expect(visitor).toHaveURL(/\/check-deck$/);
+  await visitor.getByRole('button', { name: 'Turn it back on' }).click();
+  await expect(visitor.getByRole('heading', { name: 'The link is on again' })).toBeVisible();
+
+  await visitor.goto(`/s/${code}`);
+  await expect(visitor.getByRole('button', { name: 'Try 5 cards' })).toBeVisible();
+  await classmate.close();
+});
+
 test('what comes later in a trial is drawn once each, unseen, while the student reads', async ({ page, pilot }) => {
   const learner = await registerLearner(page, pilot.origin);
   const deckId = await addDeck(page, learner, 'Cell Biology', 25);
-  const saved = await page.request.put(`/api/v1/decks/${deckId}/link`, {
-    headers: learner.headers,
-    data: { on: true, showsTest: true },
-  });
-  const { code } = (await saved.json()) as { code: string };
+  const code = await turnOnLink(page, learner, deckId);
   await page.addInitScript(() => {
     const drawn: string[] = [];
     Object.defineProperty(window, 'drawnAhead', { value: drawn });
@@ -182,6 +229,23 @@ test('what comes later in a trial is drawn once each, unseen, while the student 
   await expect.poll(drawn).toContain('result light');
   await expect(page.locator('.drawn-ahead')).toHaveCount(0);
   expect(await drawn()).toEqual(['crossing', 'light', 'result', 'result light']);
+});
+
+test('a report that could not open on a weak connection opens with Try again', async ({ page, pilot }) => {
+  const learner = await registerLearner(page, pilot.origin);
+  const deckId = await addDeck(page, learner, 'Cell Biology', 5);
+  const code = await turnOnLink(page, learner, deckId);
+  await page.context().clearCookies();
+  const sheetFiles = '**/assets/ReportDeckSheet-*.js';
+  await page.route(sheetFiles, (route) => route.abort());
+  await page.goto(`/s/${code}`);
+
+  await page.getByRole('button', { name: 'Report deck' }).click();
+  await expect(page.getByRole('alert')).toHaveText('The report couldn’t open. Check your connection.');
+  await page.unroute(sheetFiles);
+  await page.getByRole('button', { name: 'Try again' }).click();
+
+  await expect(page.getByRole('dialog', { name: 'Report this deck' })).toBeVisible();
 });
 
 test('on a small phone Share, Try 5 cards, Show answer and the ratings stay on the first screen', async ({
@@ -201,16 +265,12 @@ test('on a small phone Share, Try 5 cards, Show answer and the ratings stay on t
   for (const height of [568, 640]) {
     await page.setViewportSize({ width: height === 568 ? 320 : 360, height });
     await expect(sheet.getByRole('switch', { name: 'Show the exam date' })).toBeInViewport({ ratio: 1 });
-    await expect(sheet.getByText(/^By sending it, you confirm/)).toBeInViewport({ ratio: 1 });
+    await expect(sheet.getByText(/confirm that the cards are yours to share/)).toBeInViewport({ ratio: 1 });
     await expect(sheet.getByRole('button', { name: 'Share', exact: true })).toBeInViewport({ ratio: 1 });
   }
 
   await page.setViewportSize({ width: 320, height: 568 });
-  const saved = await page.request.put(`/api/v1/decks/${deckId}/link`, {
-    headers: learner.headers,
-    data: { on: true, showsTest: true },
-  });
-  const { code } = (await saved.json()) as { code: string };
+  const code = await turnOnLink(page, learner, deckId);
   await page.goto(`/s/${code}`);
   await expect(page.getByRole('button', { name: 'Try 5 cards' })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('link', { name: 'Open deck' })).toBeInViewport({ ratio: 1 });
@@ -239,4 +299,55 @@ test('at 200% text, a date that could not be hidden says so on screen', async ({
 
   await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('switch', { name: 'Show the exam date' })).toBeChecked();
+});
+
+test('at 200% text, the card count and Student deck on the cover don’t cover each other', async ({ page, pilot }) => {
+  await page.setViewportSize({ width: 390, height: 763 });
+  const learner = await registerLearner(page, pilot.origin);
+  const deckId = await addDeck(page, learner, 'Cell Biology', 5);
+  await page.goto(`/s/${await turnOnLink(page, learner, deckId)}`);
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+
+  const count = (await page.getByText('5 cards', { exact: true }).boundingBox())!;
+  const studentDeck = (await page.getByText('Student deck', { exact: true }).boundingBox())!;
+  const sideBySide = count.x + count.width <= studentDeck.x;
+  const stacked = count.y + count.height <= studentDeck.y;
+  expect(sideBySide || stacked).toBe(true);
+});
+
+test('a link copied with the end of its sentence opens the deck', async ({ page, pilot }) => {
+  const learner = await registerLearner(page, pilot.origin);
+  const code = await turnOnLink(page, learner, await addDeck(page, learner, 'Cell Biology', 5));
+
+  for (const copied of [`${code}.`, `${code}),`, code.toUpperCase()]) {
+    await page.goto(`/s/${copied}`);
+    await expect(page.getByRole('heading', { name: 'Cell Biology' })).toBeVisible();
+    await expect(page).toHaveURL(`/s/${code}`);
+  }
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ viewport: { width: 390, height: 763 }, isMobile: true, hasTouch: true });
+
+  test('a double tap on Try 5 cards or on a rating leaves the next answer hidden', async ({ page, pilot }) => {
+    const learner = await registerLearner(page, pilot.origin);
+    const code = await turnOnLink(page, learner, await addDeck(page, learner, 'Cell Biology', 5));
+    await page.goto(`/s/${code}`);
+    const showAnswer = page.getByRole('button', { name: 'Show answer' });
+    const doubleTapOn = async (name: string | RegExp) => {
+      const box = (await page.getByRole('button', { name }).boundingBox())!;
+      const finger = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      await doubleTap(page, finger, () => expectUnderFinger(showAnswer, finger));
+    };
+
+    await doubleTapOn('Try 5 cards');
+    await expect(page.getByRole('heading', { name: 'Cell Biology 1?' })).toBeVisible();
+    await expect(showAnswer).toBeVisible();
+
+    await showAnswer.click();
+    await waitForCardTurn(page);
+    await doubleTapOn(/^Good:/);
+    await expect(page.getByRole('heading', { name: 'Cell Biology 2?' })).toBeVisible();
+    await expect(showAnswer).toBeVisible();
+  });
 });

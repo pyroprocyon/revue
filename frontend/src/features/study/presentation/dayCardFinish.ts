@@ -1,6 +1,6 @@
 import { countText, NON_BREAKING_SPACE } from '../../../shared/ui/cardCount';
 import type { Milestone } from '../application/reachedToday';
-import { dateFormat } from './dateFormat';
+import { dateFormat } from '../../../shared/product/dateFormat';
 import { milestoneTitle } from './milestoneText';
 
 /**

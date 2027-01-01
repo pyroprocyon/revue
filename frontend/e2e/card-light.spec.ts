@@ -4,7 +4,7 @@ test('the light after a rating never delays the next card, in a trial and in a s
   page,
   pilot,
 }) => {
-  const light = page.locator('.review-card-frame .card-light');
+  const light = page.locator('.review-card-content > .review-card-frame .card-light');
   const showAnswer = page.getByRole('button', { name: 'Show answer' });
   const rateGood = () => page.getByRole('button', { name: /^Good:/ }).click();
 
@@ -44,5 +44,5 @@ test('the light after a rating leaves nothing on the next card', async ({ page }
   await page.getByRole('button', { name: /^Easy:/ }).click();
   await expect(page.locator('.card-light')).toHaveCount(1);
   await expect(page.locator('[class*="card-light"], [data-crossing]')).toHaveCount(0);
-  await expect(page.locator('.review-card-frame > :first-child')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.review-card-content > .review-card-frame > :first-child')).toHaveCSS('opacity', '1');
 });
