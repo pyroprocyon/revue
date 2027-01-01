@@ -43,9 +43,9 @@ const COMMON_ICONS =
 const FLASHCARDS_ICON = /[\\/]FlashcardsIcon\.ts$/;
 const ICON_RUNTIME =
   /[\\/]lucide-react[\\/]dist[\\/]esm[\\/](?:createLucideIcon|Icon|context|shared[\\/]src[\\/](?:build|utils)[\\/][^\\/]+)\.mjs$/;
-const DECK_CONTROL_ICONS = /[\\/]icons[\\/](?:ellipsis|pencil|target)\.mjs$/;
+const DECK_CONTROL_ICONS = /[\\/]icons[\\/](?:ellipsis|message-square-text|pencil|target)\.mjs$/;
 const CARD_LIST_CONTROLS =
-  /[\\/]catalog[\\/]presentation[\\/](?:ActionRows|CardBrowserParts|CardDeletionNotices|CardListTools|DeckToolbar|DeckSearch|DeckMoreMenu|DeckWriteProblem|DeferredCardActions|DeferredFocusPractice|PracticeEntry|cardBrowserLayout|rowSelection)\.tsx?$/;
+  /[\\/]catalog[\\/]presentation[\\/](?:ActionRows|AiChatHelperLink|CardBrowserParts|CardDeletionNotices|CardListTools|DeckToolbar|DeckSearch|DeckMoreMenu|DeckWriteProblem|DeferredCardActions|DeferredFocusPractice|PracticeEntry|cardBrowserLayout|rowSelection)\.tsx?$/;
 const CARD_LIST_LAYOUT_HOOKS =
   /[\\/]catalog[\\/]presentation[\\/]use(?:ActionLongPress|MeasuredHeight|StudySidePlacement|TwoPanes)\.ts$/;
 const ACTION_SHEET = /[\\/]shared[\\/]ui[\\/](?:DeckActionModal|sheetSpring|useActionSheet)\.tsx?$/;

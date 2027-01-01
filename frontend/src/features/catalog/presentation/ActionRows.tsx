@@ -1,6 +1,7 @@
 import { ChevronRight, type LucideIcon } from 'lucide-react';
 import { useId, type KeyboardEventHandler, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import type { RouteState } from '../../../shared/navigation/routeState';
 
 type RowText = Readonly<{ icon: LucideIcon; label: string; hint?: string }>;
 type RowKeys = Readonly<{ onKeyDown?: KeyboardEventHandler }>;
@@ -35,10 +36,15 @@ export function ActionRow({
   );
 }
 
-export function ActionRowLink({ to, onKeyDown, ...text }: RowText & RowKeys & Readonly<{ to: string }>) {
+export function ActionRowLink({
+  to,
+  state,
+  onKeyDown,
+  ...text
+}: RowText & RowKeys & Readonly<{ to: string; state?: RouteState }>) {
   const ids = useRowIds(text.hint);
   return (
-    <Link to={to} {...ids.name} className={rowClass(text.hint)} onKeyDown={onKeyDown}>
+    <Link to={to} state={state} {...ids.name} className={rowClass(text.hint)} onKeyDown={onKeyDown}>
       <RowContent {...text} {...ids} />
       <ChevronRight aria-hidden="true" className="ms-auto size-[min(1.25rem,20px)] shrink-0 text-muted" />
     </Link>

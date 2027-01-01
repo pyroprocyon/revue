@@ -1,14 +1,15 @@
 import { CARD_FIELD_MAX_LENGTH } from './decks';
-import { readPastedBlocks } from './pastedBlocks';
+import { readPastedBlocks, startsWithLabel } from './pastedBlocks';
 import { noConvertedFields, type ConvertedFields } from './ankiFields';
 import { readPastedRows, writePastedRows } from './pastedRows';
 
 /** The server refuses larger imports, so the preview stops at the same count. */
 export const MAX_CARDS_PER_IMPORT = 200;
-const LABELED_LINE = /^\s*[qa]:/i;
 
 export type RemovedMedia = 'image' | 'audio';
 export type PastedCard = { question: string; answer: string; explanation?: string; removedMedia?: RemovedMedia[] };
+/** `leftOut` holds the lines around the cards that aren't cards, such as an AI chat's "Here are 24 flashcards:". */
+export type PastedText = { cards: PastedCard[]; leftOut: string[] };
 export type FieldProblem = 'missing' | 'too-long';
 export type CardProblems = {
   question: FieldProblem | null;
@@ -20,7 +21,7 @@ export type CardProblems = {
  * Splits pasted notes into cards. Rows from a spreadsheet, Quizlet or Anki read one card per row; other text reads as
  * blocks separated by blank lines, with optional "Q:" and "A:" labels.
  */
-export function parsePastedCards(text: string, converted: ConvertedFields = noConvertedFields()): PastedCard[] {
+export function readPastedText(text: string, converted: ConvertedFields = noConvertedFields()): PastedText {
   const cleanText = withoutNullCharacters(text);
   return readPastedRows(cleanText, converted) ?? readPastedBlocks(cleanText);
 }
@@ -50,7 +51,7 @@ function fieldProblem(text: string, maxLength: number): FieldProblem | null {
 }
 
 /**
- * Writes cards back as text that `parsePastedCards` reads as the same cards: labeled text, which is easier to edit,
+ * Writes cards back as text that `readPastedText` reads as the same cards: labeled text, which is easier to edit,
  * when every card fits it, and rows otherwise.
  */
 export function formatPastedCards(cards: PastedCard[]): string {
@@ -66,7 +67,7 @@ function fitsLabeledText(card: PastedCard) {
 function fitsLabeledField(field: string) {
   const trimmed = field.trim();
   const [, ...laterLines] = trimmed.split('\n');
-  return !trimmed.includes('\t') && laterLines.every((line) => line.trim() !== '' && !LABELED_LINE.test(line));
+  return !trimmed.includes('\t') && laterLines.every((line) => line.trim() !== '' && !startsWithLabel(line));
 }
 
 /**

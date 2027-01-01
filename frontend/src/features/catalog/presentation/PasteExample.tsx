@@ -37,7 +37,7 @@ export function PasteExample() {
   );
 }
 
-export function PasteWaitingPane() {
+export function PasteWaitingPane({ awaitsReply }: Readonly<{ awaitsReply: boolean }>) {
   const headingId = useId();
   return (
     <section
@@ -47,14 +47,19 @@ export function PasteWaitingPane() {
       <h2 id={headingId} className="text-label font-semibold text-ink">
         Your cards show up here
       </h2>
-      <p className="text-label">
-        Paste on the left. Each card appears here as Revue finds it, and you can tap one to fix it before you import.
-      </p>
-      <div className="grid gap-2">
-        <h3 className="text-label font-semibold text-ink">Example</h3>
-        <ExampleCards />
-      </div>
-      <OtherFormats className="text-label" />
+      {!awaitsReply && (
+        <>
+          <p className="text-label">
+            Paste on the left. Each card appears here as Revue finds it, and you can tap one to fix it before you
+            import.
+          </p>
+          <div className="grid gap-2">
+            <h3 className="text-label font-semibold text-ink">Example</h3>
+            <ExampleCards />
+          </div>
+          <OtherFormats className="text-label" />
+        </>
+      )}
     </section>
   );
 }

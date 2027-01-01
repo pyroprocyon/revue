@@ -8,6 +8,7 @@ import {
   Info,
   PartyPopper,
   Play,
+  MessageSquareText,
   Plus,
   Search,
   SlidersHorizontal,
@@ -28,6 +29,8 @@ import { Link } from 'react-router';
 import type { Deck, DeckProgress } from '../application/decks';
 import { DeckSearch } from './DeckSearch';
 import { ActionGroup, ActionRow, ActionRowLink } from './ActionRows';
+import { AI_CHAT_HELPER_TITLE } from './AiChatHelperLink';
+import { OPENED_FOR_AI_CHAT } from '../../../shared/navigation/routeState';
 import { DeckActionMenuHeading, DeckActionModal } from '../../../shared/ui/DeckActionModal';
 import { cardToolButton } from './CardListTools';
 import { DeckMoreMenu, type DeckSettingsControl } from './DeckMoreMenu';
@@ -70,7 +73,7 @@ export function DeckStatus({ deck, progress }: Readonly<{ deck: Deck; progress: 
           <CirclePause aria-hidden="true" className="size-4 shrink-0" />
           Paused
         </span>
-        {cardCountLabel(deck.cardCount)}
+        {deck.cardCount > 0 && cardCountLabel(deck.cardCount)}
       </span>
     );
   }
@@ -139,7 +142,7 @@ type DeckToolbarProps = {
   onHeldBottomChange: (bottom: number | null) => void;
 };
 
-function DeckSettingsButton({
+export function DeckSettingsButton({
   settings,
   buttonRef,
 }: Readonly<{
@@ -159,20 +162,6 @@ function DeckSettingsButton({
     >
       <SlidersHorizontal aria-hidden="true" className="size-5" />
     </button>
-  );
-}
-
-type DeckHeadingActionsProps = Omit<DeckStudyActionProps, 'wide'> & {
-  settings: DeckSettingsControl;
-  settingsButton: Ref<HTMLButtonElement>;
-};
-
-export function DeckHeadingActions({ settings, settingsButton, ...study }: Readonly<DeckHeadingActionsProps>) {
-  return (
-    <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-      <DeckSettingsButton settings={settings} buttonRef={settingsButton} />
-      <DeckStudyAction {...study} wide />
-    </div>
   );
 }
 
@@ -496,6 +485,12 @@ function DeckAddMenu({
                   setMenuOpen(false);
                   onAdd();
                 }}
+              />
+              <ActionRowLink
+                icon={MessageSquareText}
+                label={AI_CHAT_HELPER_TITLE}
+                to={pasteCardsPath(deckId)}
+                state={OPENED_FOR_AI_CHAT}
               />
               <ActionRowLink icon={ClipboardPaste} label="Paste cards" to={pasteCardsPath(deckId)} />
             </ActionGroup>

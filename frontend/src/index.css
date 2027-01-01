@@ -300,6 +300,25 @@
   align-items: start;
 }
 
+/* With enlarged text on a phone, the button goes below the name, so long words keep the full width. */
+@container workspace (width >= 16rem) {
+  .empty-deck-heading > .workspace-titlebar {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+
+    > :first-child,
+    h1 {
+      flex: 1 1 0;
+      min-inline-size: 0;
+    }
+
+    /* Centers the first line of a long name on the settings button. */
+    h1 {
+      padding-block-start: max(0px, calc((var(--spacing-target) - 1lh) / 2));
+    }
+  }
+}
+
 .deck-heading-with-card-tools {
   padding-block-end: 0.25rem;
 }

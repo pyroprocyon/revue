@@ -94,8 +94,11 @@ public class DeckService {
         @Nullable String source) {
     }
 
-    /** The cards a learner confirmed in a paste preview, in the order they appear there. */
-    public record ImportDraft(@Nullable List<CardDraft> cards) {
+    /**
+     * The cards a learner confirmed in a paste preview, in the order they appear there, and whether they took Revue's
+     * prompt to an AI chat first. A page from before the prompt sends no such field.
+     */
+    public record ImportDraft(@Nullable List<CardDraft> cards, @Nullable Boolean fromAiChat) {
     }
 
     /** One deck with a bounded page of its cards and the cursor for the next page. */
@@ -384,7 +387,10 @@ public class DeckService {
         long textBytes = cards.stream().mapToLong(CardText::textBytes).sum();
         requireRoomFor(learner, "card.import", new DeckStore.Storage(0, cards.size(), textBytes));
         var schedule = new DeckStore.InitialSchedule(DailyReviewScheduler.PROFILE, memory.initialState());
-        return store.importCards(learner, deckId, cards, requestId, schedule);
+        var origin = Boolean.TRUE.equals(draft.fromAiChat())
+            ? DeckStore.ImportOrigin.HELPER
+            : DeckStore.ImportOrigin.IMPORTED;
+        return store.importCards(learner, deckId, new DeckStore.CardsToImport(cards, origin), requestId, schedule);
     }
 
     /** Replaces the card's text. The learner's schedule for the card is unchanged. */

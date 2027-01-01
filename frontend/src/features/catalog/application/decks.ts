@@ -208,7 +208,11 @@ export interface DeckGateway {
   saveCopy: (this: void, code: string) => Promise<Deck>;
   addCard: (deckId: string, draft: CardDraft, requestId: string) => Promise<DeckCard>;
   /** Saves all the cards or none. Reusing the request ID for the same deck and cards returns the first result. */
-  importCards: (deckId: string, cards: CardToImport[], requestId: string) => Promise<CardImport>;
+  importCards: (
+    deckId: string,
+    pasted: { cards: CardToImport[]; fromAiChat: boolean },
+    requestId: string,
+  ) => Promise<CardImport>;
   editCard: (cardId: string, draft: CardDraft, expectedVersion: number) => Promise<DeckCard>;
   removeCards: (
     username: string,

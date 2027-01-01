@@ -1,23 +1,28 @@
-import { randomUuid } from '../../../shared/randomUuid';
 import './paste-cards.css';
 import { ChevronRight } from 'lucide-react';
 import { useContext, useEffect, useId, useMemo, useRef, useState, type SubmitEvent } from 'react';
 import { useLocation, useOutletContext, useParams } from 'react-router';
 import { routeState } from '../../../shared/navigation/routeState';
+import { isAiChatPrompt } from '../application/aiChatPrompt';
 import { noConvertedFields, type ConvertedFields } from '../application/ankiFields';
+import { withPastedSetApart } from '../application/pastedBlocks';
 import { DeckFailure, type Deck } from '../application/decks';
 import {
   MAX_CARDS_PER_IMPORT,
   formatPastedCards,
-  parsePastedCards,
+  readPastedText,
   withRemovedMediaFrom,
   type PastedCard,
+  type PastedText,
 } from '../application/pastedCards';
 import { useDeckGateway } from './DeckProvider';
 import type { LibraryBrowsing } from './LibraryBrowsingLayout';
+import { AI_CHAT_REPLY_PLACEHOLDER, AiChatHelperCard, AiChatHelperFold } from './AiChatHelper';
+import { typeBlankLineBeforeSet } from './typeBlankLineBeforeSet';
 import { PasteActions } from './PasteActions';
 import { PasteExample, PasteWaitingPane } from './PasteExample';
 import { PastePreview, type ImportDestination } from './PastePreview';
+import { usePasteDraft, type PromptStatus } from './pasteDraft';
 import { decksUnavailable } from './decksUnavailable';
 import { textFieldStyle } from '../../../shared/ui/TextField';
 import { useUnsavedDeckForm } from './useUnsavedDeckForm';
@@ -46,20 +51,22 @@ export function PasteCardsPage() {
 function PasteCards({ username, deckId }: Readonly<{ username: string; deckId: string }>) {
   const decks = useDecks(username, true);
   const deck = decks.data?.find((item) => item.id === deckId);
-  const [requestId] = useState(() => randomUuid());
   const location = useLocation();
   const wide = useWideLibrary();
-  const [text, setText] = useState(() => routeState(location).pastedText ?? '');
+  const [{ text, prompt, requestId }, changeDraft] = usePasteDraft(username, deckId, routeState(location).pastedText);
+  const setText = (next: string) => changeDraft({ text: next });
+  const changePrompt = (next: PromptStatus) => changeDraft({ prompt: next });
   const [writtenCards, setWrittenCards] = useState<PastedCard[]>([]);
   const [converted] = useState(noConvertedFields);
-  const [previewCards, setPreviewCards] = useState<PastedCard[] | null>(() => {
-    const cards = parsePastedCards(text, noConvertedFields());
-    return routeState(location).pastedText && cards.length > 0 && cards.length <= MAX_CARDS_PER_IMPORT ? cards : null;
+  const [preview, setPreview] = useState<PastedText | null>(() => {
+    const pasted = readPastedText(text, noConvertedFields());
+    const { length } = pasted.cards;
+    return routeState(location).pastedText && length > 0 && length <= MAX_CARDS_PER_IMPORT ? pasted : null;
   });
   const write = useDeckWrite({ username });
   const hasText = text.trim() !== '';
   const draft = useUnsavedDeckForm(hasText);
-  const previewing = previewCards !== null;
+  const previewing = preview !== null;
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [previewing]);
@@ -82,11 +89,13 @@ function PasteCards({ username, deckId }: Readonly<{ username: string; deckId: s
           setText(formatPastedCards(editedCards));
           setWrittenCards(editedCards);
         }}
+        prompt={prompt}
+        onPromptChange={changePrompt}
         onImported={draft.saved}
       />
     );
   }
-  if (previewCards === null) {
+  if (preview === null) {
     return (
       <PasteStep
         deckId={deckId}
@@ -95,7 +104,9 @@ function PasteCards({ username, deckId }: Readonly<{ username: string; deckId: s
         writtenCards={writtenCards}
         converted={converted}
         onTextChange={setText}
-        onPreview={setPreviewCards}
+        prompt={prompt}
+        onPromptChange={changePrompt}
+        onPreview={setPreview}
       />
     );
   }
@@ -105,7 +116,9 @@ function PasteCards({ username, deckId }: Readonly<{ username: string; deckId: s
       deckId={deckId}
       destination={importDestination(decks, deck)}
       requestId={requestId}
-      cards={previewCards}
+      cards={preview.cards}
+      leftOut={preview.leftOut}
+      fromAiChat={prompt !== null}
       write={write}
       onEditText={(editedCards) => {
         if (editedCards) {
@@ -113,7 +126,7 @@ function PasteCards({ username, deckId }: Readonly<{ username: string; deckId: s
           setWrittenCards(editedCards);
         }
         if (write.state.status !== 'failed' || write.state.reason !== 'card-limit') write.clearProblem();
-        setPreviewCards(null);
+        setPreview(null);
       }}
       onImported={draft.saved}
     />
@@ -153,7 +166,9 @@ type PasteStepProps = {
   writtenCards: PastedCard[];
   converted: ConvertedFields;
   onTextChange: (text: string) => void;
-  onPreview: (cards: PastedCard[]) => void;
+  prompt: PromptStatus;
+  onPromptChange: (prompt: PromptStatus) => void;
+  onPreview: (pasted: PastedText) => void;
 };
 
 function PasteStep({
@@ -163,25 +178,33 @@ function PasteStep({
   writtenCards,
   converted,
   onTextChange,
+  prompt,
+  onPromptChange,
   onPreview,
 }: Readonly<PasteStepProps>) {
   const gateway = useDeckGateway();
   const firstInput = useFirstInput(gateway.prepareWrite);
   const requestFocus = useContext(FocusRequestContext);
-  const cards = useMemo(
-    () => withRemovedMediaFrom(writtenCards, parsePastedCards(text, converted)),
-    [writtenCards, text, converted],
+  const { cards, leftOut } = usePastedText(text, writtenCards, converted);
+  const location = useLocation();
+  const awaitsReply = prompt !== null;
+  const [stepsOpen, setStepsOpen] = useState(
+    () => routeState(location).aiChatHelper === true && !awaitsReply && text.trim() === '',
   );
+  useReturnFromAnotherApp(awaitsReply && stepsOpen, () => {
+    setStepsOpen(false);
+    window.scrollTo(0, 0);
+  });
   const [triedEmpty, setTriedEmpty] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const fieldId = useId();
   const helpId = useId();
   const problemId = useId();
   const tooMany = cards.length > MAX_CARDS_PER_IMPORT;
-  const canPreview = !tooMany && text.trim() !== '';
+  const canPreview = !tooMany && !isAiChatPrompt(text) && text.trim() !== '';
   const hasQuestionAndAnswer = cards.some(({ question, answer }) => question !== '' && answer !== '');
-  const showPreviewCount = !tooMany && hasQuestionAndAnswer;
-  const problem = pasteProblem(cards.length, triedEmpty);
+  const showPreviewCount = canPreview && hasQuestionAndAnswer;
+  const problem = pasteProblem(text, cards.length, triedEmpty);
   const form = useRef<HTMLFormElement>(null);
   const keyboard = useSoftwareKeyboard(form);
   const dockPreview = showPreviewCount && keyboard === null;
@@ -196,7 +219,7 @@ function PasteStep({
       else requestFocus(field.current);
       return;
     }
-    onPreview(cards);
+    onPreview({ cards, leftOut });
   }
 
   return (
@@ -210,6 +233,7 @@ function PasteStep({
       }
       subtitle={`Up to ${MAX_CARDS_PER_IMPORT} cards at once`}
     >
+      <AiChatHelperFold open={stepsOpen} onOpenChange={setStepsOpen} prompt={prompt} onPromptChange={onPromptChange} />
       <form
         ref={form}
         onSubmit={preview}
@@ -223,21 +247,25 @@ function PasteStep({
               {problem}
             </ProblemMessage>
           ) : (
-            <FieldHint id={helpId} className="mt-2">
-              Question on one line, answer on the next. Leave a blank line between cards.
-            </FieldHint>
+            !awaitsReply && (
+              <FieldHint id={helpId} className="mt-2">
+                Question on one line, answer on the next. Leave a blank line between cards.
+              </FieldHint>
+            )
           )}
           <textarea
             ref={field}
             id={fieldId}
             rows={6}
             value={text}
-            placeholder="Paste here"
-            aria-describedby={problem ? problemId : helpId}
+            placeholder={awaitsReply ? AI_CHAT_REPLY_PLACEHOLDER : 'Paste here'}
+            aria-describedby={fieldDescription(problem, awaitsReply, problemId, helpId)}
             aria-invalid={problem ? true : undefined}
+            onPaste={typeBlankLineBeforeSet}
             onChange={(event) => {
               setTriedEmpty(false);
-              onTextChange(event.target.value);
+              if (text.trim() === '') setStepsOpen(false);
+              onTextChange(withPastedSetApart(text, event.target.value));
             }}
             className={`${textFieldStyle} mt-3 min-h-40 resize-none sm:min-h-72 ${problem ? 'border-destructive' : ''}`}
           />
@@ -266,6 +294,8 @@ type PasteBesideTextProps = {
   converted: ConvertedFields;
   onTextChange: (text: string) => void;
   onCardsChange: (cards: PastedCard[]) => void;
+  prompt: PromptStatus;
+  onPromptChange: (prompt: PromptStatus) => void;
   onImported: () => void;
 };
 
@@ -281,6 +311,8 @@ function PasteBesideText({
   converted,
   onTextChange,
   onCardsChange,
+  prompt,
+  onPromptChange,
   onImported,
 }: Readonly<PasteBesideTextProps>) {
   const gateway = useDeckGateway();
@@ -290,11 +322,9 @@ function PasteBesideText({
   const fieldId = useId();
   const helpId = useId();
   const problemId = useId();
-  const cards = useMemo(
-    () => withRemovedMediaFrom(writtenCards, parsePastedCards(text, converted)),
-    [writtenCards, text, converted],
-  );
-  const problem = pasteProblem(cards.length, false);
+  const { cards, leftOut } = usePastedText(text, writtenCards, converted);
+  const awaitsReply = prompt !== null;
+  const problem = pasteProblem(text, cards.length, false);
   const showCards = cards.length > 0 && !problem;
 
   return (
@@ -321,20 +351,23 @@ function PasteBesideText({
                 {problem}
               </ProblemMessage>
             ) : (
-              <FieldHint id={helpId} className="mt-2">
-                Question on one line, answer on the next. Leave a blank line between cards.
-              </FieldHint>
+              !awaitsReply && (
+                <FieldHint id={helpId} className="mt-2">
+                  Question on one line, answer on the next. Leave a blank line between cards.
+                </FieldHint>
+              )
             )}
             <textarea
               ref={field}
               id={fieldId}
               rows={10}
               value={text}
-              placeholder="Paste here"
-              aria-describedby={problem ? problemId : helpId}
+              placeholder={awaitsReply ? AI_CHAT_REPLY_PLACEHOLDER : 'Paste here'}
+              aria-describedby={fieldDescription(problem, awaitsReply, problemId, helpId)}
               aria-invalid={problem ? true : undefined}
+              onPaste={typeBlankLineBeforeSet}
               onChange={(event) => {
-                onTextChange(event.target.value);
+                onTextChange(withPastedSetApart(text, event.target.value));
                 setTypedRevision((revision) => revision + 1);
               }}
               className={`${textFieldStyle} mt-3 min-h-72 resize-none ${problem ? 'border-destructive' : ''}`}
@@ -349,20 +382,53 @@ function PasteBesideText({
             destination={destination}
             requestId={requestId}
             cards={cards}
+            leftOut={leftOut}
+            fromAiChat={awaitsReply}
             write={write}
             onEditText={() => field.current?.focus()}
             onImported={onImported}
             onCardsChange={onCardsChange}
           />
         ) : (
-          <PasteWaitingPane />
+          <div className="grid min-w-0 content-start gap-4">
+            <AiChatHelperCard prompt={prompt} onPromptChange={onPromptChange} />
+            <PasteWaitingPane awaitsReply={awaitsReply} />
+          </div>
         )}
       </div>
     </WorkspacePage>
   );
 }
 
-function pasteProblem(cardCount: number, triedEmpty: boolean): string | null {
+function usePastedText(text: string, writtenCards: PastedCard[], converted: ConvertedFields): PastedText {
+  return useMemo(() => {
+    const { cards, leftOut } = readPastedText(text, converted);
+    return { cards: withRemovedMediaFrom(writtenCards, cards), leftOut };
+  }, [writtenCards, text, converted]);
+}
+
+function useReturnFromAnotherApp(waiting: boolean, onReturn: () => void) {
+  const latest = useRef(onReturn);
+  useEffect(() => {
+    latest.current = onReturn;
+  });
+  useEffect(() => {
+    if (!waiting) return;
+    const check = () => {
+      if (document.visibilityState === 'visible') latest.current();
+    };
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, [waiting]);
+}
+
+function fieldDescription(problem: string | null, awaitsReply: boolean, problemId: string, helpId: string) {
+  if (problem) return problemId;
+  return awaitsReply ? undefined : helpId;
+}
+
+function pasteProblem(text: string, cardCount: number, triedEmpty: boolean): string | null {
+  if (isAiChatPrompt(text)) return 'This is the prompt. Paste it in your AI chat, then paste the cards here.';
   if (cardCount > MAX_CARDS_PER_IMPORT) {
     return `This text has ${cardCount} cards. Paste up to ${MAX_CARDS_PER_IMPORT} at a time, then paste the rest after importing.`;
   }

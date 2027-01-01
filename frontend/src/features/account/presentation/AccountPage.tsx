@@ -20,6 +20,7 @@ import {
   neutralGlassOutlineButton,
   textButton,
 } from '../../../shared/ui/buttonStyles';
+import { forgetPasteDraft } from '../../../shared/navigation/learnerBrowserData';
 import { saveSignedInHint } from '../../../shared/navigation/signedInHint';
 import { DAILY_NEW_CARDS_ID, RECOVERY_EMAIL_HASH, SIGN_IN_PATH } from '../../../shared/navigation/paths';
 import { AppearanceChoice } from '../../../shared/ui/AppearanceChoice';
@@ -101,6 +102,7 @@ export function AccountPage() {
       saveSignedInHint(false);
       queryClient.clear();
       forgetResetCodeRequest();
+      forgetPasteDraft(profile.username);
       await navigate(SIGN_IN_PATH, { replace: true });
     } catch {
       setError('We could not confirm sign-out. Please try again.');

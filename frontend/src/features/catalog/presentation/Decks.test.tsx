@@ -1025,7 +1025,7 @@ describe('personal decks', () => {
 
   it('keeps the workspace usable when a deck page fails to render', async () => {
     const reactLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    api({ oldCardPages: true });
+    api({ cards: [osmosis], oldCardPages: true });
     renderApp(deckPage);
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Something went wrong', level: 1 })),
@@ -1123,7 +1123,10 @@ describe('personal decks', () => {
     expect(screen.queryByRole('heading', { name: 'New card' })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add cards' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Paste cards' }).getAttribute('href')).toBe(`${deckPage}/paste`);
+    expect(screen.getByRole('link', { name: 'Make cards with your AI chat' }).getAttribute('href')).toBe(
+      `${deckPage}/paste`,
+    );
+    expect(screen.queryByText('0 cards')).toBeNull();
     expect(screen.getByRole('button', { name: 'Deck settings' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
     fireEvent.click(
@@ -1397,12 +1400,27 @@ describe('personal decks', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('says an empty deck is paused, without a card count or a second way to resume', async () => {
+    api({ paused: true });
+    renderApp(deckPage);
+
+    expect(await screen.findByText('Paused')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'This deck is empty' })).toBeDefined();
+    expect(screen.queryByText('0 cards')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Resume reviews' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Deck settings' }));
+    expect(await screen.findByRole('switch', { name: 'Reviews' })).toBeDefined();
+  });
+
   it('writes the first card of a wide deck page inline, without the phone screen', async () => {
     wideLayout();
     api();
     renderApp(deckPage);
     const add = await screen.findByRole('button', { name: 'Add card' });
-    expect(screen.getByRole('link', { name: 'Paste cards' }).getAttribute('href')).toBe(`${deckPage}/paste`);
+    expect(screen.getByRole('link', { name: 'Make cards with your AI chat' }).getAttribute('href')).toBe(
+      `${deckPage}/paste`,
+    );
+    expect(screen.queryByText('0 cards')).toBeNull();
     expect(screen.queryByRole('searchbox', { name: 'Search cards' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Share deck/ }), 'nothing to share yet').toBeNull();
     expect(screen.getByRole('button', { name: 'Deck settings' })).toBeDefined();
@@ -1420,7 +1438,6 @@ describe('personal decks', () => {
     renderApp(deckPage);
     await openNewCard();
     expect(screen.queryByRole('list', { name: 'Steps' })).toBeNull();
-    expect(screen.getByText('0 cards')).toBeDefined();
     type('Question', 'What is diffusion?');
     type('Answer', 'Particles spreading out.');
     type('Source', 'Handout 3');
@@ -1693,6 +1710,8 @@ describe('personal decks', () => {
     ]);
     expect((await screen.findByRole('alert')).textContent).toContain('Couldn’t refresh this deck.');
     await waitFor(() => expect(screen.queryByText(osmosis.question)).toBeNull());
+    expect(screen.getByRole('heading', { name: 'This deck is empty' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: /^(Start|Review)/ })).toBeNull();
   });
 
   it('selects and focuses the next card after the selected one is deleted', async () => {

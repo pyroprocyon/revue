@@ -1,6 +1,6 @@
 import { cardsFromFields, type ConvertedFields } from './ankiFields';
 import { readPastedBlocks } from './pastedBlocks';
-import type { PastedCard } from './pastedCards';
+import type { PastedCard, PastedText } from './pastedCards';
 
 /**
  * With header lines, every line with a separator is a note: an Anki export, or rows that Edit text wrote. Rows pasted
@@ -57,7 +57,7 @@ const SEPARATOR_NAMES: Record<string, string> = {
  * plain-text export with its header lines. The first column is the question, the second the answer and any others the
  * explanation. Returns null for text that isn't rows, which then reads as blank-line blocks.
  */
-export function readPastedRows(text: string, converted: ConvertedFields): PastedCard[] | null {
+export function readPastedRows(text: string, converted: ConvertedFields): PastedText | null {
   const layout = headerLayout(text) ?? tabLayout(text);
   if (!layout) return null;
   const records = readRecords(layout.body, layout.separator);
@@ -65,11 +65,13 @@ export function readPastedRows(text: string, converted: ConvertedFields): Pasted
     layout.source === 'inferred'
       ? withoutColumnNames(rowsAndBlocks(records, isTabRow, layout.separator))
       : rowsAndBlocks(records, hasSeveralFields, layout.separator);
-  return parts.flatMap((part) => {
+  const read = parts.map((part): PastedText => {
     if (!('row' in part)) return readPastedBlocks(part.lines.join('\n'));
     const fields = part.row.filter((_, column) => !layout.skippedColumns.has(column));
-    return layout.source === 'revue' ? [cardAsTyped(fields)] : cardsFromFields(fields, layout.html, converted);
+    const cards = layout.source === 'revue' ? [cardAsTyped(fields)] : cardsFromFields(fields, layout.html, converted);
+    return { cards, leftOut: [] };
   });
+  return { cards: read.flatMap(({ cards }) => cards), leftOut: read.flatMap(({ leftOut }) => leftOut) };
 }
 
 function cardAsTyped([question = '', answer = '', ...others]: string[]): PastedCard {

@@ -253,12 +253,26 @@ describe('Send to your class', () => {
   });
 
   it('lets the owner turn off the link of a deck that lost its last card', async () => {
-    const { sheet } = await openSheet({ ...shared, on: true, nextTest: null }, { cardCount: 0, linkSign: 'ON' });
+    const { sheet, opener } = await openSheet(
+      { ...shared, on: true, nextTest: null },
+      { cardCount: 0, linkSign: 'ON' },
+    );
+    const shareFocused = vi.fn();
+    opener.addEventListener('focus', shareFocused);
+    expect(screen.getByRole('button', { name: 'Deck settings', hidden: true })).toBeDefined();
     fireEvent.click(sheet.getByRole('button', { name: 'Turn off link' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }));
+    const turnOff = await screen.findByRole('button', { name: 'Turn off' });
+    // In a browser the next frame can come before the refreshed deck removes Share.
+    vi.stubGlobal('requestAnimationFrame', (runFrame: FrameRequestCallback) => {
+      runFrame(0);
+      return 0;
+    });
+    fireEvent.click(turnOff);
 
     expect(await screen.findByText('Link turned off.')).toBeDefined();
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Share deck/ })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Cards' })));
+    expect(shareFocused, 'Share is about to leave the page').not.toHaveBeenCalled();
   });
 
   it('says that a link which was on before is the same one for everyone who has it', async () => {

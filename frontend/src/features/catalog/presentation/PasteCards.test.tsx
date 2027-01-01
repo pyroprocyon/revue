@@ -844,9 +844,10 @@ describe('paste import', () => {
     },
   );
 
-  it('opens the paste page from an empty deck', async () => {
+  it('opens the paste page from the first card of an empty deck', async () => {
     fakeDeckServer();
     renderApp('/library/decks/7');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add card' }));
     const link = await screen.findByRole('link', { name: 'Paste cards' });
     expect(link.getAttribute('href')).toBe(pastePage);
     fireEvent.click(link);

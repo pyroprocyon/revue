@@ -680,6 +680,26 @@ class DeckHttpTests {
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @Test
+    void marksCardsFromTheAiChatHelperAndKeepsTheMarkWhenRetried() throws Exception {
+        var owner = new Browser();
+        String deck = owner.createDeck("Cell Biology");
+        UUID key = UUID.randomUUID();
+        var cards = List.of(card("From a chat", "Answer"));
+        var fromHelper = Map.of("cards", cards, "fromAiChat", true);
+
+        var imported = owner.send(post(deck + "/import").header("Idempotency-Key", key), fromHelper);
+        assertThat(imported.getResponse().getStatus()).isEqualTo(201);
+        var retried = owner.send(post(deck + "/import").header("Idempotency-Key", key), Map.of("cards", cards));
+        assertThat(retried.getResponse().getStatus()).isEqualTo(201);
+        assertThat(body(retried)).isEqualTo(body(imported));
+
+        var pasted = Map.of("cards", List.of(card("From a document", "Answer")), "fromAiChat", false);
+        var second = owner.send(post(deck + "/import").header("Idempotency-Key", UUID.randomUUID()), pasted);
+        assertThat(second.getResponse().getStatus()).isEqualTo(201);
+        assertThat(cardOrigins(deck)).containsExactly("HELPER", "IMPORTED");
+    }
+
     private List<String> cardOrigins(String deck) {
         return jdbc.queryForList("select origin from cards where deck_id = ? order by id", String.class, deckId(deck));
     }
@@ -1486,7 +1506,9 @@ class DeckHttpTests {
             store.importCards(
                 owner.id,
                 Long.parseLong(deck.id()),
-                List.of(new CardText("Imported", "Answer", null, null, null)),
+                new DeckStore.CardsToImport(
+                    List.of(new CardText("Imported", "Answer", null, null, null)),
+                    DeckStore.ImportOrigin.IMPORTED),
                 UUID.randomUUID(),
                 new DeckStore.InitialSchedule("profile", "{}"));
             status.setRollbackOnly();
@@ -2034,7 +2056,9 @@ class DeckHttpTests {
             status -> store.importCards(
                 owner.id,
                 deckId,
-                List.of(new CardText("Earlier question", previousAnswer, null, null, null)),
+                new DeckStore.CardsToImport(
+                    List.of(new CardText("Earlier question", previousAnswer, null, null, null)),
+                    DeckStore.ImportOrigin.IMPORTED),
                 key,
                 new DeckStore.InitialSchedule("profile", "{}")));
 

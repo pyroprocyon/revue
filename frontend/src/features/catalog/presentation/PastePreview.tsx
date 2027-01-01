@@ -101,6 +101,8 @@ type PastePreviewProps = {
   destination: ImportDestination;
   requestId: string;
   cards: PastedCard[];
+  leftOut: string[];
+  fromAiChat: boolean;
   write: ReturnType<typeof useDeckWrite>;
   /** Receives the cards when the learner changed them here, so the text can keep those changes. */
   onEditText: (editedCards: PastedCard[] | null) => void;
@@ -115,6 +117,8 @@ export function PastePreview({
   destination,
   requestId,
   cards,
+  leftOut,
+  fromAiChat,
   write,
   onEditText,
   onImported,
@@ -127,6 +131,8 @@ export function PastePreview({
   const requestFocus = useContext(FocusRequestContext);
   const stillMounted = useStillMounted();
   const [rows, setRows] = useState<PreviewRow[]>(() => cards.map((card, key) => ({ ...card, key })));
+  // Editing a card beside the text rewrites that text without these lines, so the preview keeps the ones it opened with.
+  const [shownLeftOut] = useState(leftOut);
   const besideText = onCardsChange !== undefined;
   const [openKey, setOpenKey] = useState<number | null>(() => initialOpenKey(rows, onCardsChange));
   const [highlightedKey, setHighlightedKey] = useState(() => firstRowKey(rows));
@@ -253,7 +259,7 @@ export function PastePreview({
     }
     const confirmed = rows.map(cardToImport);
     void write.run(
-      () => gateway.importCards(deckId, confirmed, requestId),
+      () => gateway.importCards(deckId, { cards: confirmed, fromAiChat }, requestId),
       (result) => {
         if (!stillMounted.current) return;
         onImported();
@@ -402,6 +408,7 @@ export function PastePreview({
   return (
     <PreviewFrame
       besideText={besideText}
+      leftOut={shownLeftOut}
       aboveTitle={<EditTextButton onClick={editText} disabled={write.saving} />}
       subtitle={destinationTitle}
       status={canEditBatch && <CapacityStatus available={availableCards} cards={rows.length} onRetry={confirmImport} />}
@@ -425,20 +432,23 @@ function firstRowKey(rows: readonly PreviewRow[]): number | undefined {
 
 function PreviewFrame({
   besideText,
+  leftOut,
   aboveTitle,
   subtitle,
   status,
   children,
 }: Readonly<{
   besideText: boolean;
+  leftOut: string[];
   aboveTitle: ReactNode;
   subtitle: ReactNode;
   status: ReactNode;
   children: ReactNode;
 }>) {
   const examDay = useNearestExamDay();
-  const statusWithExam = (status || examDay) && (
+  const statusWithExam = (status || examDay || leftOut.length > 0) && (
     <div className="grid gap-2">
+      {leftOut.length > 0 && <LeftOutLines lines={leftOut} />}
       {status}
       {examDay && <ImportExamNote day={examDay} />}
     </div>
@@ -461,6 +471,36 @@ function PreviewFrame({
     >
       {children}
     </WorkspacePage>
+  );
+}
+
+/** A skipped line can be a question whose answer got lost, so it never disappears unseen. */
+function LeftOutLines({ lines }: Readonly<{ lines: string[] }>) {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  const count = lines.length === 1 ? '1 line that isn’t a card' : `${lines.length} lines that aren’t cards`;
+  return (
+    <div className="-mt-2 text-label sm:mt-0">
+      <div className="flex flex-wrap items-center gap-x-2">
+        <p className="text-muted-on-page">Left out {count}</p>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => setOpen(!open)}
+          className={textButton}
+        >
+          {open ? 'Hide' : 'Show'}
+        </button>
+      </div>
+      <ul id={listId} hidden={!open} className="grid gap-1 text-ink">
+        {lines.map((line, index) => (
+          <li key={`${index}-${line}`} className="wrap-anywhere">
+            “{line}”
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

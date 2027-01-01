@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { cardProblems, formatPastedCards, needsFix, parsePastedCards } from './pastedCards';
+import { withPastedSetApart } from './pastedBlocks';
+import { cardProblems, formatPastedCards, needsFix, readPastedText } from './pastedCards';
+
+const parsePastedCards = (text: string) => readPastedText(text).cards;
 
 describe('pasted cards', () => {
   it('reads blocks separated by blank lines, with the first line as the question and the rest as the answer', () => {
@@ -76,6 +79,201 @@ describe('pasted cards', () => {
       '#separator:tab\n#revue:as typed\nName the steps.\t"First\n\nSecond"\nRead the dialogue.\t"Hello\nQ: How are you?\nA: Fine"',
     );
     expect(parsePastedCards(formatPastedCards(edited))).toEqual(edited);
+  });
+});
+
+describe('cards copied from an AI chat', () => {
+  const osmosis = { question: 'What is osmosis?', answer: 'Water crossing a membrane.' };
+  const ribosome = { question: 'Which organelle makes proteins?', answer: 'The ribosome.' };
+
+  it('reads a whole chat message, and returns the lines around the cards instead of making cards of them', () => {
+    const message = [
+      'Here are 2 flashcards from your notes:',
+      '',
+      '```text',
+      `Q: ${osmosis.question}`,
+      `A: ${osmosis.answer}`,
+      '',
+      `Q: ${ribosome.question}`,
+      `A: ${ribosome.answer}`,
+      '```',
+      '',
+      'Want me to make more?',
+    ].join('\n');
+    expect(readPastedText(message)).toEqual({
+      cards: [osmosis, ribosome],
+      leftOut: ['Here are 2 flashcards from your notes:', 'Want me to make more?'],
+    });
+    expect(readPastedText(message.replaceAll('\n', '\r\n')).cards).toEqual([osmosis, ribosome]);
+  });
+
+  // Copied on January 1, 2027 with each chat's own buttons, then shortened to three cards.
+  const photosynthesis = {
+    question: 'What is the chemical equation for photosynthesis?',
+    answer: '6CO2 + 6H2O + light -> C6H12O6 + 6O2',
+  };
+  const hardyWeinberg = { question: 'What is the Hardy-Weinberg equation?', answer: 'p^2 + 2pq + q^2 = 1.' };
+  const cross = { question: 'What ratio of dominant to recessive traits does an Aa x Aa cross give?', answer: '3:1.' };
+  const realCards = [photosynthesis, hardyWeinberg, cross];
+  const realText = realCards.map(({ question, answer }) => `Q: ${question}\nA: ${answer}`).join('\n\n');
+
+  it.each([
+    ['ChatGPT, code block button', realText],
+    ['ChatGPT, message button', `text\n\n${realText}`],
+    ['Gemini, code block button', realText],
+    ['Gemini, message button', `\`\`\`text\n${realText}\n\n\`\`\``],
+    ['NotebookLM, message button', `\`\`\`\n${realText}\n\`\`\``],
+  ])('reads a real reply copied from %s without leaving a line out', (_, reply) => {
+    expect(readPastedText(reply)).toEqual({ cards: realCards, leftOut: [] });
+    expect(readPastedText(reply.replaceAll('\n', '\r\n'))).toEqual({ cards: realCards, leftOut: [] });
+  });
+
+  it('reads two sets copied one under the other, and still shows the word "text" when no card follows it', () => {
+    const [first, second] = [osmosis, ribosome].map(({ question, answer }) => `text\n\nQ: ${question}\nA: ${answer}`);
+    expect(readPastedText(`${first}\n\n${second}`)).toEqual({ cards: [osmosis, ribosome], leftOut: [] });
+    expect(readPastedText(`${first}\n\ntext`)).toEqual({ cards: [osmosis], leftOut: ['text'] });
+    const unanswered = `${first}\n\nQ: Default input type?\n\n${second}`;
+    expect(readPastedText(unanswered)).toMatchObject({ leftOut: ['text'] });
+    expect(readPastedText('text\nA written message')).toEqual({
+      cards: [{ question: 'text', answer: 'A written message' }],
+      leftOut: [],
+    });
+  });
+
+  it.each([
+    ['plain cards', '', ''],
+    ['ChatGPT’s message button', 'text\n\n', ''],
+    ['a marked code block', '```text\n', '\n```'],
+  ])('keeps a second set from %s apart from the last answer it is pasted after', (_, opening, closing) => {
+    const [first, second] = [osmosis, ribosome].map(
+      ({ question, answer }) => `${opening}Q: ${question}\nA: ${answer}${closing}`,
+    );
+    for (const typedBetween of ['', ' ', '\n', '\n\n', '\n \n']) {
+      const before = `${first}${typedBetween}`;
+      expect(readPastedText(withPastedSetApart(before, `${before}${second}`))).toEqual({
+        cards: [osmosis, ribosome],
+        leftOut: [],
+      });
+    }
+  });
+
+  it.each([
+    ['a typed letter', 'Q: One?\nA: tex', 'Q: One?\nA: text'],
+    ['a typed label', 'Q: One?\nA: 1\nQ', 'Q: One?\nA: 1\nQ:'],
+    ['a pasted answer', 'Q: One?\nA: ', 'Q: One?\nA: text\nmore text'],
+    ['a pasted question without its answer', 'Q: One?\nA: see ', 'Q: One?\nA: see Q: Two?'],
+    ['an edit in the middle', 'Q: One?\nA: 1', 'Q: One? Q: Two?\nA: 2\nA: 1'],
+    ['a first set', '', 'Q: One?\nA: 1'],
+  ])('leaves %s as it is', (_, before, after) => {
+    expect(withPastedSetApart(before, after)).toBe(after);
+  });
+
+  it.each([
+    ['bold labels', '**Q:**', '**A:**'],
+    ['bold words', '**Question**:', '**Answer**:'],
+    ['words', 'Question:', 'Answer:'],
+    ['numbered labels', 'Q1:', 'A1:'],
+    ['a numbered question only', 'Question 1:', 'A:'],
+    ['numbered bold labels', '**Question 1:**', '**Answer 1:**'],
+    ['listed labels', '1. **Q:**', '- **A:**'],
+    ['Filipino labels', 'Tanong:', 'Sagot:'],
+  ])('reads %s', (_, question, answer) => {
+    const text = `${question} ${osmosis.question}\n${answer} ${osmosis.answer}`;
+    expect(readPastedText(text)).toEqual({ cards: [osmosis], leftOut: [] });
+    expect(readPastedText(`Your cards:\n${text}`)).toEqual({ cards: [osmosis], leftOut: ['Your cards:'] });
+  });
+
+  it('reads a question in bold, a blank line before its answer, and rules or headings between cards', () => {
+    const text = `## Cells\n\n**Q: ${osmosis.question}**\n\nA: ${osmosis.answer}\n\n---\n\nQ: ${ribosome.question}\n\nA: ${ribosome.answer}`;
+    expect(readPastedText(text)).toEqual({ cards: [osmosis, ribosome], leftOut: ['## Cells'] });
+  });
+
+  it('keeps a question without an answer as a card to fix when some cards are typed without labels', () => {
+    const typed = 'What is a bay?\nA wide inlet.\n\nWhat is a strait?\n\nQ: One?\nA: 1';
+    expect(readPastedText(typed)).toEqual({
+      cards: [
+        { question: 'What is a bay?', answer: 'A wide inlet.' },
+        { question: 'What is a strait?', answer: '' },
+        { question: 'One?', answer: '1' },
+      ],
+      leftOut: [],
+    });
+  });
+
+  it('keeps a labeled card without an answer, and unlabeled cards of two lines or more, beside labeled cards', () => {
+    expect(readPastedText('Q: What is a bay?\nA:\n\nWhat is a strait?\nA narrow channel.\n\nQ: One?\nA: 1')).toEqual({
+      cards: [
+        { question: 'What is a bay?', answer: '' },
+        { question: 'What is a strait?', answer: 'A narrow channel.' },
+        { question: 'One?', answer: '1' },
+      ],
+      leftOut: [],
+    });
+  });
+
+  it.each([
+    ['```python\nprint(1)\n```', 'an example'],
+    ['```', 'only a mark'],
+  ])('keeps the code marks of a card without labels above a labeled card: %j', (answer) => {
+    const question = 'How do you print in Python?';
+    expect(readPastedText(`${question}\n${answer}\n\nQ: One?\nA: 1`)).toEqual({
+      cards: [
+        { question, answer },
+        { question: 'One?', answer: '1' },
+      ],
+      leftOut: [],
+    });
+  });
+
+  it('keeps the mark that closes a card’s own code right above the next card', () => {
+    const typed = 'How do you print?\n```python\nprint(1)\n```\nQ: One?\nA: 1';
+    expect(readPastedText(typed).cards).toEqual([
+      { question: 'How do you print?', answer: '```python\nprint(1)\n```' },
+      { question: 'One?', answer: '1' },
+    ]);
+  });
+
+  it('keeps a code mark that is a whole answer right above the next card', () => {
+    expect(readPastedText('Q: What closes it?\nA:\n```\nQ: One?\nA: 1').cards).toEqual([
+      { question: 'What closes it?', answer: '```' },
+      { question: 'One?', answer: '1' },
+    ]);
+  });
+
+  it('ends the code block around the cards after a card whose answer is a code mark', () => {
+    expect(readPastedText('```\nQ: What opens it?\nA: ```\n\nQ: One?\nA: 1\n```')).toEqual({
+      cards: [
+        { question: 'What opens it?', answer: '```' },
+        { question: 'One?', answer: '1' },
+      ],
+      leftOut: [],
+    });
+  });
+
+  it.each(['∴', '==='])('shows the symbols %s it left out, because they can be an answer without its label', (line) => {
+    expect(readPastedText(`Q: Which symbol?\n\n${line}\n\nQ: One?\nA: 1`).leftOut).toEqual([line]);
+  });
+
+  it('keeps code marks and label-like words that belong to a card', () => {
+    const typed = [
+      { question: 'How do you open a code block?', answer: '```js\nlet x;\n```' },
+      { question: 'What closes it?', answer: 'Three marks\n```' },
+      { question: 'What are the forms of vitamin A?', answer: 'A1: retinol\nA2: dehydroretinol' },
+      { question: 'Question 5: which law applies?', answer: 'Ohm’s law' },
+      { question: 'Q1: what were sales?', answer: '₱500' },
+    ];
+    expect(readPastedText(typed.map(({ question, answer }) => `${question}\n${answer}`).join('\n\n'))).toEqual({
+      cards: typed,
+      leftOut: [],
+    });
+    const [codeBlock, closing, vitamins] = typed;
+    expect(readPastedText(formatPastedCards(typed))).toEqual({ cards: typed, leftOut: [] });
+    expect(
+      parsePastedCards(
+        `\`\`\`\nQ: ${codeBlock.question}\nA: ${codeBlock.answer}\n\nQ: ${vitamins.question}\nA: ${vitamins.answer}\n\`\`\``,
+      ),
+    ).toEqual([codeBlock, vitamins]);
+    expect(parsePastedCards(`Q: ${closing.question}\nA: ${closing.answer}\n\nQ: One?\nA: 1`)[0]).toEqual(closing);
   });
 });
 

@@ -1,10 +1,9 @@
-import { randomUuid } from '../../../shared/randomUuid';
-import { useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router';
 import { CreateDeckSteps } from './CreateDeckSteps';
 import { useDeckGateway } from './DeckProvider';
 import { DeckTitleForm } from './DeckTitleForm';
 import { DeckWriteProblem } from './DeckWriteProblem';
+import { givePasteDraftToDeck, usePasteDraft } from './pasteDraft';
 import { useDeckWrite } from './useDecks';
 import { LIBRARY_PATH, deckPath, pasteCardsPath } from '../../../shared/navigation/paths';
 import { CREATED_DECK } from '../../../shared/navigation/routeState';
@@ -18,14 +17,13 @@ import { NewDeckWideForm } from './NewDeckWideForm';
 import { useWideLibrary } from '../../../shared/ui/useWideLibrary';
 
 export function NewDeckPage() {
-  const [requestId] = useState(() => randomUuid());
-  const [title, setTitle] = useState('');
-  const [text, setText] = useState('');
   const wide = useWideLibrary();
   const stillOnForm = useStillMounted();
   const gateway = useDeckGateway();
   const navigate = useNavigate();
   const { username, searchDecks, rememberOpenedDeck } = useOutletContext<LibraryBrowsing>();
+  const [draft, changeDraft] = usePasteDraft(username);
+  const { title, text, prompt, requestId } = draft;
   const write = useDeckWrite({ username });
 
   return (
@@ -42,9 +40,11 @@ export function NewDeckPage() {
       {wide ? (
         <NewDeckWideForm
           title={title}
-          onTitleChange={setTitle}
+          onTitleChange={(next) => changeDraft({ title: next })}
           text={text}
-          onTextChange={setText}
+          onTextChange={(next) => changeDraft({ text: next })}
+          prompt={prompt}
+          onPromptChange={(next) => changeDraft({ prompt: next })}
           prepareWrite={gateway.prepareWrite}
           saving={write.saving}
           problem={<DeckWriteProblem state={write.state} namingDeck />}
@@ -54,6 +54,7 @@ export function NewDeckPage() {
               (deck) => {
                 if (!stillOnForm.current) return;
                 saved();
+                givePasteDraftToDeck(username, deck.id, draft);
                 searchDecks('');
                 rememberOpenedDeck(deck.id);
                 if (text.trim() === '') void navigate(deckPath(deck.id), { replace: true, state: CREATED_DECK });
@@ -67,7 +68,7 @@ export function NewDeckPage() {
           className="new-deck-form tablet-centered-column"
           intro={<CreateDeckSteps current={1} />}
           title={title}
-          onTitleChange={setTitle}
+          onTitleChange={(next) => changeDraft({ title: next })}
           prepareWrite={gateway.prepareWrite}
           description="Only you can see it."
           placeholder="e.g. Anatomy midterms"
@@ -83,6 +84,7 @@ export function NewDeckPage() {
               (deck) => {
                 if (!stillOnForm.current) return;
                 saved();
+                givePasteDraftToDeck(username, deck.id, draft);
                 searchDecks('');
                 rememberOpenedDeck(deck.id);
                 void navigate(deckPath(deck.id), { replace: true, state: CREATED_DECK });

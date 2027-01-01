@@ -18,6 +18,7 @@ export type RouteState = {
   importedCards?: number;
   savedCopy?: SavedCopy;
   pastedText?: string;
+  aiChatHelper?: true;
   todayJustRead?: boolean;
   deletionScheduledFor?: string;
   deletionUnconfirmed?: boolean;
@@ -35,6 +36,7 @@ export const OPENED_FROM_PUBLISHED: RouteState = { fromPublished: true };
 export const OPENED_FROM_HELP: RouteState = { fromHelp: true };
 export const CREATED_DECK: RouteState = { createdDeck: true };
 export const TRYING_DECK: RouteState = { tryingDeck: true };
+export const OPENED_FOR_AI_CHAT: RouteState = { aiChatHelper: true };
 export const OPENED_FROM_WORKSPACE: RouteState = { fromWorkspace: true };
 export const TODAY_JUST_READ: RouteState = { todayJustRead: true };
 
