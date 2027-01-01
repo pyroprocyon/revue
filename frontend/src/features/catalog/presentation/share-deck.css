@@ -38,8 +38,8 @@
 
 .small-deck-cover {
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 0.5rem;
+  align-content: center;
+  gap: 0.25rem;
   min-block-size: 10.5rem;
   padding: 0.75rem;
   @apply study-card-indigo rounded-control;
@@ -50,52 +50,31 @@
     content: none;
   }
   @media (width < 22.5rem) {
-    gap: 0.25rem;
     min-block-size: 8rem;
     padding: 0.5rem;
   }
 }
-.small-deck-cover-tags {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.25rem 0.5rem;
+.small-deck-cover-name {
+  overflow-wrap: anywhere;
+  @apply text-title-sm font-extrabold;
+  letter-spacing: var(--tracking-tight);
+  text-wrap: balance;
 
-  > span {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.125rem 0.5rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--study-answer-depth) 60%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 24%, transparent);
-    @apply text-caption font-bold;
+  @media (width < 22.5rem) {
+    @apply text-section;
   }
 }
-.small-deck-cover-name {
-  align-self: center;
-  padding-block: 0.25rem;
+.small-deck-cover-facts {
   overflow-wrap: anywhere;
-
-  > :first-child {
-    @apply text-title-sm font-extrabold;
-    letter-spacing: var(--tracking-tight);
-    text-wrap: balance;
-
-    @media (width < 22.5rem) {
-      @apply text-section;
-    }
-  }
-  > :last-child {
-    margin-block-start: 0.25rem;
-    @apply text-label font-medium;
-    color: color-mix(in srgb, currentColor 85%, transparent);
-  }
+  @apply text-label font-medium;
+  color: color-mix(in srgb, currentColor 85%, transparent);
 }
 .small-deck-cover-test {
   --test-date-tile-size: 2.5rem;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.75rem;
+  margin-block-start: 0.5rem;
   @apply text-label font-bold;
 }

@@ -1,7 +1,7 @@
 @reference "../../../index.css";
 
 .deck-cover.review-face {
-  grid-template-rows: auto minmax(min-content, 1fr) auto;
+  grid-template-rows: minmax(min-content, 1fr);
   padding: var(--review-face-inset);
   text-align: center;
 
@@ -11,23 +11,7 @@
     content: none;
   }
 }
-.deck-cover-tags {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.25rem 0.5rem;
-
-  > .review-side-label {
-    inset-block-start: 0;
-    @apply text-label;
-  }
-  > .deck-cover-maker {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-  }
-}
-.deck-cover-name {
+.deck-cover-words {
   align-self: center;
   padding-block: 1rem;
 
@@ -42,12 +26,19 @@
     margin-block-start: 0.75rem;
     @apply text-body font-medium;
     color: color-mix(in srgb, var(--review-face-ink) 85%, transparent);
+
+    /* At the normal size the sender's own line wraps on a 320 px phone, so the title moved once the session was known. */
+    @media (width < 22.5rem) {
+      @apply text-label;
+    }
   }
 }
 .deck-cover-test {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.75rem;
+  margin-block-start: 1.5rem;
   text-align: start;
   @apply text-body font-bold;
 }

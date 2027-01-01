@@ -280,6 +280,9 @@ test('a deck link has no serious accessibility violation for the sharer or a cla
   }
   await expect(visitor.getByRole('heading', { name: 'You practiced 5 cards.' })).toBeVisible();
   await expectAccessible(visitor, 'shared deck after five cards');
+  await visitor.goBack();
+  await expect(visitor.getByRole('button', { name: 'Report deck' })).toBeVisible();
+  await expectAccessible(visitor, 'shared deck cover after a card was opened');
   await visitor.goto('/s/aaaaaaaa');
   await expect(visitor.getByRole('heading', { name: 'This link is off' })).toBeVisible();
   await expectAccessible(visitor, 'deck link that is off');

@@ -9,6 +9,7 @@ import type { PublicContentReader } from '../../catalog/application/publicConten
 import { publicCatalogRetry, publicContentKeys } from '../../catalog/application/publicContentQueries';
 import type { LinkOff, ReportReason, SharedDeck } from '../../catalog/application/sharedDeck';
 import { countTrialFinish, countTrialStart, NO_REVIEWER, noteSharedDeckShown } from '../../../shared/funnel/stepCounts';
+import { hasTriedDeck, rememberTriedDeck } from '../../../shared/funnel/linkSource';
 import { setSharePath, SETS_PATH } from '../../../shared/navigation/paths';
 import { routeState, TRYING_DECK } from '../../../shared/navigation/routeState';
 import { TRIAL_CARD_COUNT } from '../../../shared/product/studyRules';
@@ -69,6 +70,8 @@ function SharedDeckEntry({
   const { tryingDeck } = routeState(location);
   const navigate = useNavigate();
   const [tried, setTried] = useState(false);
+  const [triedBefore] = useState(() => hasTriedDeck(code));
+  const openedCard = tried || triedBefore;
   const deck = useQuery({
     queryKey: publicContentKeys.sharedDeck(code),
     queryFn: () => reader.sharedDeck(code),
@@ -114,25 +117,29 @@ function SharedDeckEntry({
       />
     );
   const owned = copy.ownership.kind === 'own';
+  function coverNote() {
+    if (owned) return 'Your classmates see this first';
+    if (openedCard) return <ReportLine reporting={reporting} linkText="Report deck" />;
+    return !likelySignedIn && 'No account needed to try';
+  }
+
+  // Before the first card, the only other button is the way to a deck that the student already has.
+  const offersCopy = openedCard || !canSave;
   return (
     <>
       <CoverScreen
         deck={deck.data}
         owned={owned}
         headerAction={
-          <DeckCopyButton
-            deck={deck.data}
-            copy={copy}
-            className={`${indigoGlassOutlineButton} ml-auto shrink-0 whitespace-nowrap max-[21rem]:px-3!`}
-          />
-        }
-        note={
-          owned ? (
-            'Your classmates see this first'
-          ) : (
-            <CoverReport reporting={reporting}>{!likelySignedIn && 'No account needed to try'}</CoverReport>
+          offersCopy && (
+            <DeckCopyButton
+              deck={deck.data}
+              copy={copy}
+              className={`${indigoGlassOutlineButton} ml-auto shrink-0 whitespace-nowrap max-[21rem]:px-3!`}
+            />
           )
         }
+        note={coverNote()}
         problem={copy.problem}
         action={
           <TryButton
@@ -141,6 +148,7 @@ function SharedDeckEntry({
             unavailable={copy.saving}
             onTry={() => {
               setTried(true);
+              rememberTriedDeck(code);
               void navigate(pathname, { state: TRYING_DECK });
             }}
           />
@@ -335,9 +343,12 @@ function ShortDeck({ deck, copy, reporting }: DeckVisitProps) {
         kind === 'own' ? (
           `Classmates can try it once it has ${TRIAL_CARD_COUNT} cards.`
         ) : (
-          <CoverReport reporting={reporting}>
+          <ReportLine reporting={reporting} linkText="Report deck">
             {deck.cardCount === 0 ? 'No cards yet' : 'Too short to try here'}
-          </CoverReport>
+            <span aria-hidden="true" className="ms-2 max-[21rem]:hidden">
+              ·
+            </span>
+          </ReportLine>
         )
       }
       problem={copy.problem}
@@ -363,21 +374,6 @@ function ShortDeckCopy({ deck, copy }: Omit<DeckVisitProps, 'reporting'>) {
     <FocusKeepingButton unavailable className={coverButton}>
       Save a copy
     </FocusKeepingButton>
-  );
-}
-
-function CoverReport({ reporting, children }: Readonly<{ reporting: DeckReporting; children: ReactNode }>) {
-  return (
-    <ReportLine reporting={reporting} linkText="Report deck">
-      {children && (
-        <>
-          {children}
-          <span aria-hidden="true" className="ms-2 max-[21rem]:hidden">
-            ·
-          </span>
-        </>
-      )}
-    </ReportLine>
   );
 }
 

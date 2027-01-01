@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { takeDeckToSave } from '../../../shared/funnel/linkSource';
+import { rememberTriedDeck, takeDeckToSave } from '../../../shared/funnel/linkSource';
 import { jsonResponse, renderApp, requestBodyJson } from '../../../test/renderApp';
 import type { SharedDeck } from '../../catalog/application/sharedDeck';
 
@@ -111,6 +111,7 @@ const pressSave = async () => fireEvent.click(await screen.findByRole('button', 
 describe('Saving a shared deck', () => {
   beforeEach(() => {
     takeDeckToSave();
+    rememberTriedDeck(CODE);
   });
 
   it.each([
@@ -236,7 +237,8 @@ describe('Saving a shared deck', () => {
     expect(await screen.findByRole('dialog', { name: '48 cards saved' })).toBeDefined();
   });
 
-  it('opens the copy a student already saved', async () => {
+  it('opens the copy a student already saved, before any card was tried', async () => {
+    sessionStorage.clear();
     openLink({ visit: { deckId: null, copyId: '9' } });
 
     const open = await screen.findByRole('link', { name: 'Open in Library' });

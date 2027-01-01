@@ -1,7 +1,7 @@
 import './study-page.css';
 import './flash-card.css';
 import './deck-cover.css';
-import { ArrowRight, UserRound } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { testDistanceText, type SharedDeck } from '../../catalog/application/sharedDeck';
 import { blueAccentButton } from '../../../shared/ui/buttonStyles';
@@ -33,27 +33,20 @@ export function DeckCover({ deck, owned, note, problem, action }: DeckCoverProps
           <div className="review-card-frame">
             <div className="grid flex-1">
               <section className="review-face review-back revealed-answer-surface deck-cover">
-                <div className="deck-cover-tags">
-                  <p className="review-side-label">
-                    {countText(deck.cardCount)}
+                <div className="deck-cover-words">
+                  <h1>{deck.title}</h1>
+                  <p>
+                    {owned ? 'Your deck · Link is on' : `From ${deck.sharer}`} · {countText(deck.cardCount)}
                     {NON_BREAKING_SPACE}
                     {cardNoun(deck.cardCount)}
                   </p>
-                  <p className="review-side-label deck-cover-maker">
-                    <UserRound aria-hidden="true" className="size-4 shrink-0" />
-                    Student deck
-                  </p>
+                  {nextTest && (
+                    <div className="deck-cover-test">
+                      <TestDateTile date={nextTest.date} />
+                      <p>{testDistanceText(nextTest)}</p>
+                    </div>
+                  )}
                 </div>
-                <div className="deck-cover-name">
-                  <h1>{deck.title}</h1>
-                  <p>{owned ? 'Your deck · Link is on' : `From ${deck.sharer}`}</p>
-                </div>
-                {nextTest && (
-                  <div className="deck-cover-test">
-                    <TestDateTile date={nextTest.date} />
-                    <p>{testDistanceText(nextTest)}</p>
-                  </div>
-                )}
                 <span className="review-face-rim" />
                 <span className="review-face-shade" />
               </section>
