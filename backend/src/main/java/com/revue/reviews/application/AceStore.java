@@ -1,5 +1,6 @@
 package com.revue.reviews.application;
 
+import com.revue.reviews.domain.MemoryHistory;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collections;
@@ -31,10 +32,6 @@ public interface AceStore {
         }
     }
 
-    /** How many times the learner rated a card on one Manila day, and how many of those ratings were Good or Easy. */
-    record DayRatings(LocalDate day, int ratings, int goodOrEasy) {
-    }
-
     /**
      * The Manila days with a review. {@code count} never goes down, because it keeps the days of erased cards.
      * {@code first} leaves out cards whose undo time has passed, and is null before the first one.
@@ -64,8 +61,8 @@ public interface AceStore {
 
     CardHistory cardHistory(UUID learner);
 
-    /** The days with a known rating, from the first to the latest, including the kept ratings of erased cards. */
-    List<DayRatings> ratingsByDay(UUID learner);
+    /** Ratings up to this day of the cards the learner studies now. Paused and deleted cards are left out. */
+    List<MemoryHistory.Ratings> ratingsOfStudiedCards(UUID learner, LocalDate today);
 
     Memories memories(UUID learner, boolean withLongest);
 

@@ -2,6 +2,7 @@ package com.revue.reviews.infrastructure.persistence;
 
 import com.revue.reviews.application.AceStore;
 import com.revue.reviews.domain.AceMilestones;
+import com.revue.reviews.domain.MemoryHistory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -56,15 +57,18 @@ public class JdbcAceStore implements AceStore {
             count(*) filter (where rating in ('GOOD', 'EASY')) as good_or_easy
         from review_logs where user_id = :learner
         """;
-    private static final String RATINGS_BY_DAY = """
-        select day, sum(ratings) as ratings, sum(good_or_easy) as good_or_easy
+    // OFFSET 0 reads the learner's ratings in one go. Without it PostgreSQL looked up each card's ratings on its own,
+    // which took twice as long for 5,000 cards and four years of ratings.
+    private static final String RATINGS_OF_STUDIED_CARDS = JdbcReviewStore.CARDS_IN_STUDY + """
+        select local_review_date as day, next_review_date as next_review, count(*) as ratings,
+            count(*) filter (where rating = 'AGAIN') as missed,
+            count(*) filter (where expected_schedule_version = 0) as first_ratings,
+            count(*) filter (where expected_schedule_version = 0 and rating = 'AGAIN') as first_missed
         from (
-        """ + RATINGS + """
-            group by local_review_date
-            union all
-            select day, ratings, good_or_easy from kept_card_counts where user_id = :learner
-        ) present_and_erased
-        group by day having sum(ratings) > 0 order by day
+            select * from review_logs where user_id = :learner and local_review_date <= :today offset 0
+        ) learner_ratings
+        where card_id in (select id from study where retired_at is null)
+        group by local_review_date, next_review_date
         """;
     private static final String OF_ERASED_CARDS = " and card_id = any(:erasedCards)";
     private static final String KEEP_DAILY_COUNTS = STARTED_CARDS + OF_ERASED_CARDS + CARD_COUNTS + """
@@ -171,14 +175,17 @@ public class JdbcAceStore implements AceStore {
     }
 
     @Override
-    public List<DayRatings> ratingsByDay(UUID learner) {
+    public List<MemoryHistory.Ratings> ratingsOfStudiedCards(UUID learner, LocalDate today) {
         return named.query(
-            RATINGS_BY_DAY,
-            Map.of(LEARNER_PARAMETER, learner),
-            (row, _) -> new DayRatings(
+            RATINGS_OF_STUDIED_CARDS,
+            Map.of(LEARNER_PARAMETER, learner, "today", today),
+            (row, _) -> new MemoryHistory.Ratings(
                 row.getObject("day", LocalDate.class),
+                row.getObject("next_review", LocalDate.class),
                 row.getInt("ratings"),
-                row.getInt("good_or_easy")));
+                row.getInt("missed"),
+                row.getInt("first_ratings"),
+                row.getInt("first_missed")));
     }
 
     @Override

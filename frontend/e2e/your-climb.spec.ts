@@ -1,25 +1,25 @@
 import type { Locator, Page } from '@playwright/test';
+import { climbMemory } from '../src/test/climbMemory';
 import { test, expect, addDeck, daysAfter, registerLearner } from './fixtures';
 
 const today = '2026-12-16';
 
-type Study = Readonly<{ days: number; acesADay: number; cardsStarted?: number; lastDay?: string }>;
+type Study = Omit<Parameters<typeof climbMemory>[0], 'today'> & Readonly<{ count: number; lastDay?: string }>;
 
-/** A learner who made Aces every day but one a week, except for 12 days in the middle. */
-function learnerWith({ days, acesADay, cardsStarted, lastDay = today }: Study) {
-  const climb = Array.from({ length: days }, (_, index) => ({ day: daysAfter(lastDay, index - days + 1), index }))
-    .filter(({ index }) => days < 30 || (index % 7 !== 3 && Math.abs(index - days / 2) > 6))
-    .map(({ day }) => ({ day, ratings: 40, goodOrEasy: 30, newCards: 10, newAces: acesADay }));
-  const count = climb.length * acesADay;
+function learnerWith({ count, lastDay = today, ...study }: Study) {
+  const { days, started = 620 } = study;
   const milestones = [1, 25, 100, 500, 1000, 2500, 4000, 5000, 7500, 10_000].filter((aces) => aces <= count);
   return {
     today: lastDay,
     count,
     resting: Math.round(count / 2),
-    cardsStarted: cardsStarted ?? Math.max(count + 400, climb.length * 10),
-    daysStudied: climb.length,
+    cardsStarted: started,
+    daysStudied: days,
     firstAceExpected: count === 0,
-    milestones: milestones.map((aces) => ({ aces, reachedOn: climb[0].day })),
+    milestones: milestones.map((aces, index) => ({
+      aces,
+      reachedOn: daysAfter(lastDay, Math.round((days * (index + 1)) / (milestones.length + 1)) - days),
+    })),
     cardsMissed: 5120,
     jokersCaught: 4873,
     bestJoker: {
@@ -29,7 +29,12 @@ function learnerWith({ days, acesADay, cardsStarted, lastDay = today }: Study) {
       daysBetweenReviews: 41,
     },
     longestMemory: count < 10 ? null : { question: 'What does a primary key do?', days: 64 },
-    climb,
+    memory: climbMemory({ today: lastDay, ...study }),
+    quote: {
+      text: 'If you have built castles in the air, your work need not be lost.',
+      author: 'Henry David Thoreau',
+      year: 1854,
+    },
     exams:
       days < 30
         ? []
@@ -40,16 +45,27 @@ function learnerWith({ days, acesADay, cardsStarted, lastDay = today }: Study) {
   };
 }
 
-const semester = learnerWith({ days: 136, acesADay: 5 });
-const busyYears = learnerWith({ days: 1460, acesADay: 95 });
+const semesterDays = { days: 136, count: 190, fading: 64, fadedInRange: 152, safeBefore: 489 };
+const semester = learnerWith(semesterDays);
+const busyYears = learnerWith({
+  days: 1460,
+  count: 13_800,
+  started: 14_681,
+  fading: 1114,
+  faded: 1290,
+  fadedInRange: 12_980,
+  waiting: 1,
+  safeBefore: 1240,
+});
 const recentQuiz = { name: 'Anatomy final', date: daysAfter(today, -2) };
 const learners = {
-  'first day': learnerWith({ days: 1, acesADay: 0 }),
-  'four days': learnerWith({ days: 4, acesADay: 0 }),
-  'few Aces': { ...learnerWith({ days: 12, acesADay: 2 }), exams: [recentQuiz] },
-  semester,
+  'first day': learnerWith({ days: 1, count: 0, started: 10, nextFading: '2026-12-19' }),
+  'four days': learnerWith({ days: 4, count: 0, started: 20, fading: 3, waiting: 1 }),
+  'few Aces': { ...learnerWith({ days: 12, count: 2, started: 60, fading: 9 }), exams: [recentQuiz] },
+  semester: { ...semester, exams: [...semester.exams, recentQuiz] },
   'four busy years': { ...busyYears, exams: [...busyYears.exams, recentQuiz] },
-  finished: { ...semester, cardsStarted: semester.count, climb: semester.climb.map((day) => ({ ...day, newAces: 0 })) },
+  'a studied day': learnerWith({ ...semesterDays, fading: 11, faded: 64, waiting: 11 }),
+  'a long break': learnerWith({ ...semesterDays, fading: 412, faded: 412 }),
 };
 
 async function answerWith(page: Page, aces: object) {
@@ -97,7 +113,8 @@ test('a first rating opens Your climb from Today, and a long history looks back 
   await expect(card).toBeFocused();
   await expect(card).toBeInViewport({ ratio: 1 });
   const readout = card.getByRole('status');
-  await expect(readout).toContainText('First steps taken');
+  await expect(readout).toContainText('It starts to slip away');
+  await expect(card.getByRole('figure'), 'the quote of the day').toContainText(/“.+[.!?]”/);
   await page.goBack();
   await expect(link).toBeVisible();
 
@@ -113,8 +130,8 @@ test('a first rating opens Your climb from Today, and a long history looks back 
   await link.hover();
   await loadedEarly;
   await link.click();
-  const allOfIt = '530 Aces since Aug 3';
-  await expect(readout).toContainText(allOfIt);
+  const now = '64 cards slipping away';
+  await expect(readout).toContainText(now);
   expect(reads, 'Wins uses the counts that loaded as the pointer reached the link').toBe(1);
   await expect(card, 'the page scrolls to a card that starts low').toBeInViewport({ ratio: 1 });
   const title = (await page.getByRole('heading', { level: 1, name: 'Wins' }).boundingBox())!;
@@ -125,14 +142,57 @@ test('a first rating opens Your climb from Today, and a long history looks back 
   expect(change.x + change.width, 'the arrow leaves the right side of a wide card to the bars').toBeLessThan(middle);
 
   await card.getByRole('slider').press('Home');
-  await expect(readout).toContainText('Aug 3 to 9');
+  await expect(readout).toContainText('Aug 3 to 16');
   const row = (await card.getByRole('slider').boundingBox())!;
   await page.mouse.click(row.x + row.width - 50, row.y + row.height - 80);
-  await expect(readout, 'today’s bar goes back').toContainText(allOfIt);
-  const cardBeforeToday = (await card.locator('.climb-paper').nth(-2).boundingBox())!;
-  expect(cardBeforeToday.y, 'a late card rises over the row').toBeLessThan(row.y);
-  await page.mouse.click(cardBeforeToday.x + cardBeforeToday.width / 2, cardBeforeToday.y + 4);
-  await expect(readout, 'a tap at the top of a high card opens it').toContainText('Dec 7 to 13');
+  await expect(readout, 'today’s bar goes back').toContainText(now);
+  const barBeforeToday = (await card.locator('.climb-safe').nth(-2).boundingBox())!;
+  await page.mouse.click(barBeforeToday.x + barBeforeToday.width / 2, barBeforeToday.y + 4);
+  await expect(readout, 'a tap at the top of a high bar opens it').toContainText('Nov 23 to Dec 6');
+});
+
+test('a card that faded is rescued with one right answer, in Your climb and in every time @student-journey', async ({
+  page,
+  pilot,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 763 });
+  const learner = await registerLearner(page, pilot.origin);
+  const deckId = await addDeck(page, learner, 'Geography', 2);
+  const good = page.getByRole('button', { name: /^Good:/ });
+  const rateGood = async () => {
+    await page.getByRole('button', { name: 'Show answer' }).click();
+    await good.click();
+  };
+  await page.goto(`/review/deck-${deckId}/start`);
+  await rateGood();
+  await rateGood();
+  await expect(page.getByRole('link', { name: 'Back to Today' })).toBeVisible();
+  pilot.moveRatingsBack(learner.headers['X-Revue-Learner'], 40);
+
+  await page.goto('/today');
+  await page.getByRole('link', { name: /See your climb$/ }).click();
+  const card = page.getByRole('region', { name: 'Your climb' });
+  const readout = card.getByRole('status');
+  await expect(readout).toContainText(/^2\s*cards\s*slipping away\s*Get them right and\s*all 2 stay yours\./);
+
+  await page.goto(`/review/deck-${deckId}/start`);
+  await rateGood();
+  await page.getByRole('button', { name: 'Show answer' }).waitFor();
+  await page.goto('/wins#your-climb');
+  await expect(readout).toContainText('1 of 2 caught in time today');
+  await expect(readout).toContainText(/^1\s*card\s*slipping away/);
+  await card.getByRole('button', { name: '7 days' }).click();
+  await expect(readout).toContainText('1 of 2 caught in time');
+  await expect(readout).not.toContainText('today');
+  await card.getByRole('button', { name: 'Month' }).click();
+  const month = (await card.getByRole('slider').boundingBox())!;
+  await page.mouse.click(month.x + 20, month.y + month.height - 80);
+  await expect(readout, 'both cards already faded a month ago').toContainText(
+    /^0\s*cards\s*still yours.*2 slipping away/,
+  );
+  await page.keyboard.press('Escape');
+  await expect(readout).toContainText('1 of 2 caught in time');
 });
 
 function crowdingIn(card: Locator) {
@@ -142,49 +202,43 @@ function crowdingIn(card: Locator) {
       const text = document.createRange();
       text.selectNodeContents(word);
       const { x, y, width, bottom } = text.getBoundingClientRect();
-      // A long exam name is cut after two lines, but its range still covers the hidden ones.
+      // A long exam name is cut, but its range still covers the hidden lines.
       return new DOMRect(x, y, width, Math.min(bottom, word.getBoundingClientRect().bottom) - y);
     };
+    const shown = (selector: string) =>
+      [...element.querySelectorAll(selector)].filter((part) => part.checkVisibility({ visibilityProperty: true }));
     const boxes = (selector: string) =>
-      [...element.querySelectorAll(selector)].filter((word) => word.textContent.trim()).map(boxOf);
+      shown(selector)
+        .filter((word) => word.textContent.trim())
+        .map(boxOf);
+    const areas = (selector: string) => shown(selector).map((part) => part.getBoundingClientRect());
     const cross = (one: DOMRect, other: DOMRect, inside = 1) =>
       one.left + inside < other.right &&
       other.left + inside < one.right &&
       one.top + inside < other.bottom &&
       other.top + inside < one.bottom;
-    const words = boxes(
-      'h3, .climb-ranges > button, .climb-read b, .climb-read span:not(:has(*)), .climb-row-name, text',
-    );
-    const SHARE_ABOVE_BASELINE = 0.8;
-    const numbers = boxes('.climb-count');
-    const marks = [...element.querySelectorAll('.climb-exam-mark:not([visibility]) > circle')].map((mark) =>
-      mark.getBoundingClientRect(),
-    );
-    const digits = numbers.map(({ x, y, width, height }) => new DOMRect(x, y, width, height * SHARE_ABOVE_BASELINE));
-    const dates = boxes('.climb-axis, .climb-tag');
-    const cards = [...element.querySelectorAll('.climb-paper, .climb-count:not([visibility])')].map((part) =>
-      part.getBoundingClientRect(),
-    );
     const touching = (line: DOMRect[]) =>
       line.filter((box, index) => line.slice(index + 1).some((other) => cross(box, other))).length;
-    const [title, ...switches] = boxes('h3, .climb-ranges > button');
-    const [gain] = boxes('.climb-gain > span:first-child');
+    const SHARE_ABOVE_BASELINE = 0.8;
+    const digits = boxes('.climb-safe-count, .climb-above-count').map(
+      ({ x, y, width, height }) => new DOMRect(x, y, width, height * SHARE_ABOVE_BASELINE),
+    );
+    const marks = areas('.climb-exam-mark > circle');
+    const switches = boxes('h3, .climb-ranges > button');
     const change = boxes('.climb-change > *');
-    const said = [
-      title,
-      ...switches,
-      ...change,
-      ...boxes('.climb-gain > span:first-child, .climb-more > *, .climb-first-words > *'),
-    ];
-    const overTheRow = [...said, ...boxes('.climb-row-name')];
+    const quote = boxes('.climb-quote > *');
+    const gain = [...boxes('.climb-count > *'), ...boxes('.climb-more span:not(:has(*))')];
+    const rescueBars = areas('.climb-rescue-bar');
+    const bars = areas('.climb-safe, .climb-fading, .climb-above-count');
+    const said = [...switches, ...gain, ...rescueBars, ...change, ...quote];
     return {
-      outside: words.filter((box) => box.left < edge.left || box.right > edge.right).length,
-      touchingNumbers: touching(numbers),
-      touchingDates: touching(dates),
+      outside: [...said, ...boxes('text')].filter((box) => box.left < edge.left || box.right > edge.right).length,
+      touchingNumbers: touching(digits),
+      touchingDates: touching(boxes('.climb-axis, .climb-tag, .climb-first-ace')),
       touchingExamMarks: touching(marks) + marks.filter((mark) => digits.some((each) => cross(mark, each))).length,
-      cardsOverTheWords: cards.filter((box) => overTheRow.some((word) => cross(box, word, 2))).length,
-      touchingSwitch: touching([title, ...switches, ...(gain ? [gain] : []), ...change]),
-      gainOverChange: gain ? change.filter((box) => cross(gain, box)).length : 0,
+      barsOverTheWords: bars.filter((bar) => said.some((word) => cross(bar, word, 2))).length,
+      touchingSwitch: touching([...switches, ...gain.slice(0, 2), ...change, ...quote]),
+      gainOverChange: change.filter((box) => gain.some((word) => cross(word, box))).length,
     };
   });
 }
@@ -194,10 +248,17 @@ const fits = {
   touchingNumbers: 0,
   touchingDates: 0,
   touchingExamMarks: 0,
-  cardsOverTheWords: 0,
+  barsOverTheWords: 0,
   touchingSwitch: 0,
   gainOverChange: 0,
 };
+
+/** A new size reaches the row in the second frame, and its new bars are drawn in the one after. */
+function rowMeasuredAgain(page: Page) {
+  return page.evaluate(async () => {
+    for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
+  });
+}
 
 async function lookBack(card: Locator, steps: number, context: string, keepsItsTop: boolean) {
   const row = card.getByRole('slider');
@@ -212,85 +273,110 @@ async function lookBack(card: Locator, steps: number, context: string, keepsItsT
   }
 }
 
-for (const [name, learner] of Object.entries(learners)) {
-  test(`Your climb fits every screen and text size: ${name}`, async ({ page }) => {
-    test.setTimeout(60_000);
+const screens = {
+  phones: [
+    [320, 568, '100%'],
+    [390, 763, '100%'],
+  ],
+  'phones with large text': [
+    [390, 763, '125%'],
+    [390, 763, '200%'],
+  ],
+  'wide screens': [
+    [744, 1089, '100%'],
+    [1440, 900, '100%'],
+    [1440, 900, '150%'],
+  ],
+} as const;
+
+/** After four busy years, the rims of the Queen and the King turn. */
+const learnersWithoutTurningRims = Object.entries(learners).filter(([name]) => name !== 'four busy years');
+
+for (const [name, learner] of learnersWithoutTurningRims) {
+  test(`Wins opens without a moving part: ${name}`, async ({ page }) => {
     await answerWith(page, learner);
-    const card = page.getByRole('region', { name: 'Your climb' });
-    const row = card.getByRole('slider');
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/wins');
-      await expect(row).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Your climb' })).toBeVisible();
       const moving = await page
         .locator('.aces')
         .evaluate(
           (wins) => wins.getAnimations({ subtree: true }).filter((each) => each instanceof CSSAnimation).length,
         );
-      if (name !== 'four busy years') expect(moving, `nothing moves when Wins opens at ${width} px: ${name}`).toBe(0);
-    }
-    for (const [width, height, text] of [
-      [320, 568, '100%'],
-      [390, 763, '100%'],
-      [390, 763, '125%'],
-      [390, 763, '200%'],
-      [744, 1089, '100%'],
-      [1440, 900, '100%'],
-    ] as const) {
-      const context = `${name} at ${width} × ${height}, ${text} text`;
-      await page.setViewportSize({ width, height });
-      await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
-      const steps = Number(await row.getAttribute('aria-valuemax')) - 1;
-      await lookBack(card, Math.min(steps, 5), context, text === '100%');
-      expect(await page.evaluate(() => document.documentElement.scrollWidth), context).toBe(width);
-      const allRowTop = await topInCard(row);
-      for (const range of await card.getByRole('button').all()) {
-        await range.click();
-        const rangeContext = `${context}, ${await range.textContent()}`;
-        await lookBack(card, 1, rangeContext, text === '100%');
-        if (text === '100%') expect(await topInCard(row), rangeContext).toBe(allRowTop);
-      }
+      expect(moving, `${width} px`).toBe(0);
     }
   });
 }
 
-test('a drag along Your climb looks back until Escape, and a tap reaches one day of a month', async ({ page }) => {
+for (const [name, learner] of Object.entries(learners)) {
+  // One test for each kind of screen, because all of them together ran past the time limit in WebKit.
+  for (const [kind, sizes] of Object.entries(screens)) {
+    test(`Your climb fits ${kind}: ${name}`, async ({ page }) => {
+      await answerWith(page, learner);
+      const card = page.getByRole('region', { name: 'Your climb' });
+      const row = card.getByRole('slider');
+      await page.goto('/wins');
+      await expect(row).toBeVisible();
+      for (const [width, height, text] of sizes) {
+        const context = `${width} × ${height}, ${text} text`;
+        await page.setViewportSize({ width, height });
+        await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
+        await rowMeasuredAgain(page);
+        const keepsItsTop = text === '100%' || width === 1440;
+        const steps = Number(await row.getAttribute('aria-valuemax')) - 1;
+        await lookBack(card, Math.min(steps, 5), context, keepsItsTop);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), context).toBe(width);
+        const allRowTop = await topInCard(row);
+        for (const range of await card.getByRole('button').all()) {
+          await range.click();
+          const rangeContext = `${context}, ${await range.textContent()}`;
+          await lookBack(card, 1, rangeContext, keepsItsTop);
+          if (keepsItsTop) expect(await topInCard(row), rangeContext).toBe(allRowTop);
+        }
+      }
+    });
+  }
+}
+
+test('a drag along Your climb looks back until Escape, and a tap reaches three days of a month', async ({ page }) => {
   await answerWith(page, semester);
   const card = page.getByRole('region', { name: 'Your climb' });
   const row = card.getByRole('slider');
   const readout = card.getByRole('status');
   await page.setViewportSize({ width: 390, height: 763 });
   await page.goto('/wins#your-climb');
-  await expect(readout).toContainText('since Aug 3');
+  await expect(readout).toContainText('64 cards slipping away');
   const { x, y, width, height } = (await row.boundingBox())!;
   await page.mouse.move(x + width - 30, y + height / 2);
   await page.mouse.down();
   await page.mouse.move(x + width / 2, y + height / 2, { steps: 6 });
-  await expect(readout).not.toContainText('since Aug 3');
+  await expect(readout).not.toContainText('64 cards slipping away');
   await page.mouse.up();
   await page.keyboard.press('Escape');
-  await expect(readout).toContainText('since Aug 3');
+  await expect(readout).toContainText('64 cards slipping away');
 
   await card.getByRole('button', { name: 'Month' }).click();
-  await expect(readout).toContainText('in the last 30 days');
+  await expect(readout).toContainText('88 of 152 caught in time');
   const month = (await row.boundingBox())!;
   await page.mouse.click(month.x + 14, month.y + month.height - 80);
-  await expect(readout, 'a tap reaches one day of a month').toContainText('Nov 17');
+  await expect(readout, 'a tap reaches three days of a month').toContainText('Nov 17 to 19');
 });
 
-test('the row stays still on the smallest phone when a card across New Year has an exam', async ({ page }) => {
-  const learner = learnerWith({ days: 100, acesADay: 4, lastDay: '2027-01-20' });
+test('the row stays still on the smallest phone when a bar across New Year has an exam', async ({ page }) => {
+  const learner = learnerWith({ days: 100, count: 100, lastDay: '2027-01-20' });
   const exams = [{ name: 'Anatomy final', date: '2026-12-29' }];
   await answerWith(page, { ...learner, exams });
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/wins');
   const card = page.getByRole('region', { name: 'Your climb' });
   const row = card.getByRole('slider');
-  await expect(card.getByRole('status')).toContainText('since Oct');
+  await expect(row).toBeVisible();
   const top = await topInCard(row);
   await row.press('ArrowLeft');
   await row.press('ArrowLeft');
-  await expect(card.getByRole('status')).toContainText('Dec 21, 2026 to Jan 3 Anatomy final');
+  await expect(card.getByRole('status')).toContainText('Dec 21, 2026 to Jan 3');
+  await expect(card.getByRole('status')).toContainText('Anatomy final');
   expect(await topInCard(row)).toBe(top);
 });
 

@@ -10,10 +10,10 @@ import { ShelfSky } from './ShelfSky';
 import { YourClimb } from './YourClimb';
 
 export function BeforeFirstAce({ aces }: Readonly<{ aces: Aces }>) {
-  const { bestJoker, climb, cardsStarted, daysStudied, firstAceExpected } = aces;
+  const { bestJoker, cardsStarted, daysStudied, firstAceExpected } = aces;
   const hasStarted = cardsStarted > 0;
   // Your climb counts them too.
-  const showsCards = hasStarted && !climb?.length;
+  const showsCards = hasStarted && !aces.memory;
   return (
     <>
       <div aria-hidden="true" className="ace-shelf" data-none-started={!hasStarted || undefined}>

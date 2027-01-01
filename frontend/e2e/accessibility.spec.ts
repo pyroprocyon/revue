@@ -1,6 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { climbMemory } from '../src/test/climbMemory';
 import {
   addDeck,
   daysAfter,
@@ -204,13 +205,7 @@ test('the Wins page has no serious accessibility violation before and after the 
     jokersCaught: 214,
     bestJoker,
     longestMemory: { question: 'What does a primary key do?', days: 64 },
-    climb: [59, 45, 12, 5, 0].map((days) => ({
-      day: daysAfter(today, -days),
-      ratings: 12 + days,
-      goodOrEasy: 9 + days,
-      newCards: 4,
-      newAces: 1,
-    })),
+    memory: climbMemory({ today, days: 1096, started: 4180, fading: 42, faded: 60, safeBefore: 4000 }),
     exams: [{ name: 'Databases midterm', date: daysAfter(today, -5) }],
   };
   let aces: object = { ...manyAces, count: 0, milestones: [], longestMemory: null };

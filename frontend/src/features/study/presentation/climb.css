@@ -63,7 +63,7 @@
   }
 
   + .climb-read {
-    min-height: 8rem;
+    min-height: 9.375rem;
     padding-top: 0.75rem;
   }
 }
@@ -85,7 +85,7 @@
   }
 }
 
-/* The same height for today and for any date, so the row stays under the finger that taps it. */
+/* The same height for today and for any date with its rescue and its marks, so the row stays under the finger that taps it. */
 .climb-read {
   position: relative;
   z-index: 1;
@@ -93,18 +93,9 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-content: start;
   column-gap: 0.75rem;
-  min-height: 7.875rem;
+  min-height: 9.125rem;
   padding: 0.5rem 1rem 0;
   pointer-events: none;
-}
-
-.climb-row-name {
-  position: relative;
-  top: var(--name-down);
-  width: fit-content;
-  padding: 0.5rem 1rem 0;
-  color: var(--climb-name-words);
-  @apply text-label font-semibold;
 }
 
 .climb-gain {
@@ -115,25 +106,41 @@
     display: block;
   }
 
-  > span:first-child {
+  > .climb-count {
+    display: flex;
+    align-items: end;
+    gap: 0.5rem;
     white-space: nowrap;
     @apply text-section font-bold;
 
     > b {
+      flex: none;
       font-size: 3.25rem;
       font-weight: 800;
       letter-spacing: -0.045em;
-      line-height: 1.06;
+      line-height: 3.375rem;
+    }
+
+    &:is([data-digits='4'], [data-digits='5']) > b {
+      font-size: 2.5rem;
+    }
+
+    > span {
+      padding-bottom: 0.25rem;
+      line-height: 1.15;
+
+      > :first-child {
+        display: block;
+      }
     }
   }
 
-  &[data-latest] b {
+  &[data-now='safe'] b {
     color: var(--climb-gold-words);
   }
 
-  &[data-long] > span:first-child > b {
-    font-size: 2.5rem;
-    line-height: 3.25rem;
+  &[data-now='fading'] b {
+    color: var(--climb-fading-words);
   }
 }
 
@@ -141,13 +148,52 @@
   color: var(--climb-quiet-words);
   @apply text-label font-semibold;
 
-  > span {
+  > :where(span) {
     display: block;
+    text-wrap: balance;
+  }
+
+  > .climb-marks {
+    display: flex;
+    gap: 0.75rem;
   }
 }
 
-.climb-more > .climb-exam {
+/* `hidden` keeps an unused line in place, so a drag never makes the browser style the whole page again. */
+.climb-more [hidden] {
+  display: none;
+}
+
+.climb-fading-words {
+  color: var(--climb-fading-words);
+}
+
+.climb-rescue-bar {
+  display: block;
+  max-width: 13rem;
+  height: 0.75rem;
+  margin: 0.25rem 0;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: repeating-linear-gradient(
+    115deg,
+    var(--climb-rescue-stripe) 0 5px,
+    var(--climb-rescue-stripe-end) 5px 10px
+  );
+  box-shadow: inset 0 0 0 1px var(--climb-fading-words);
+  forced-color-adjust: none;
+
+  > i {
+    display: block;
+    height: 100%;
+    border-radius: 1rem;
+    background: linear-gradient(var(--climb-rescued), var(--climb-rescued-end));
+  }
+}
+
+.climb-mark {
   display: flex;
+  min-width: 0;
   align-items: start;
   gap: 0.5rem;
 
@@ -170,17 +216,32 @@
   > i + span {
     display: -webkit-box;
     overflow: hidden;
+    word-break: break-all;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 1;
   }
 
   > span + span {
     flex: none;
-    align-self: end;
+  }
+}
+
+.climb-ace-line {
+  flex: none;
+}
+
+.climb-ace-line > i {
+  background: var(--climb-path);
+  color: var(--climb-gold-heart);
+
+  > svg {
+    fill: currentColor;
+    stroke: none;
   }
 }
 
 .climb-change {
+  position: relative;
   grid-column: 2;
   display: grid;
   justify-items: center;
@@ -188,11 +249,17 @@
   color: var(--climb-quiet-words);
   text-align: center;
 
-  /* The light behind the arrow reaches above it. */
-  &[data-way] {
-    margin-top: -1.75rem;
-    padding-top: 1.75rem;
-    background: radial-gradient(3.25rem at 50% 3.25rem, var(--climb-arrow-glow), transparent);
+  /* The light behind the arrow reaches past the words, which can be narrower. */
+  &::before {
+    position: absolute;
+    z-index: -1;
+    top: -1.75rem;
+    left: 50%;
+    width: 6.5rem;
+    height: 6.5rem;
+    margin-left: -3.25rem;
+    background: radial-gradient(closest-side, var(--climb-arrow-glow), transparent);
+    content: '';
   }
 
   > b {
@@ -217,36 +284,6 @@
   width: 3rem;
   height: 3rem;
   overflow: visible;
-}
-
-.climb-first-words {
-  grid-column: 1 / -1;
-  max-width: 72%;
-
-  > b {
-    display: block;
-    color: var(--climb-gold-words);
-    font-weight: 800;
-    letter-spacing: -0.03em;
-    white-space: nowrap;
-    @apply text-title;
-  }
-
-  > span {
-    display: block;
-    text-wrap: balance;
-  }
-
-  > b + span {
-    margin-top: 0.25rem;
-    @apply text-body font-semibold;
-  }
-
-  /* The words take up to two lines here, so the exam has one. */
-  .climb-exam > i + span {
-    -webkit-line-clamp: 1;
-    word-break: break-all;
-  }
 }
 
 .climb-plot {
@@ -288,84 +325,91 @@
   stroke-width: 1.5;
 }
 
-.climb-paper,
-.climb-exam-mark {
-  /* The later cards of a wide row stand above its box, where a tap would miss it. */
-  pointer-events: auto;
-}
-
-.climb-shade {
-  fill: var(--climb-shade);
-}
-
 .climb-edge {
   fill: none;
-  stroke-width: 1.4;
-}
-
-.climb-edge-top {
-  stop-color: var(--climb-edge-top);
-}
-
-.climb-edge-middle {
-  stop-color: var(--climb-edge-middle);
-}
-
-.climb-edge-bottom {
-  stop-color: var(--climb-edge-bottom);
-}
-
-.climb-heart {
-  color: var(--climb-heart);
-  fill: currentColor;
-  stroke: none;
-}
-
-.climb-stand {
-  &[data-look='violet'] > .climb-shine {
-    opacity: 0.65;
-  }
-
-  &[data-look='gold'] > .climb-heart {
-    color: var(--climb-gold-heart);
-  }
-
-  &[data-look='shown'] > .climb-heart {
-    color: var(--climb-shown-heart);
-  }
-}
-
-.climb-outline {
-  stroke: var(--climb-outline-edge);
+  stroke: var(--climb-edge);
   stroke-width: 1.2;
+}
 
-  > .climb-heart {
-    fill: var(--climb-outline-heart);
-    stroke: var(--climb-outline-heart-edge);
-    stroke-width: 1.4;
+.climb-shine {
+  fill: var(--climb-shine);
+}
+
+.climb-fading {
+  stroke: var(--climb-fading-words);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 3;
+}
+
+.climb-flecks {
+  fill: var(--climb-fleck);
+}
+
+.climb-safe-count,
+.climb-above-count {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-anchor: middle;
+}
+
+.climb-safe-count {
+  fill: var(--climb-words);
+
+  .climb-stand[data-today] > & {
+    fill: var(--climb-today-count);
   }
 
-  &[data-goal] {
-    stroke: var(--climb-goal-edge);
-
-    > .climb-heart {
-      fill: var(--climb-goal-edge);
-      stroke: none;
-    }
+  .climb-stand[data-look='shown'] > & {
+    fill: var(--climb-shown-tag-ink);
   }
+}
+
+.climb-above-count {
+  fill: var(--climb-gold-words);
+
+  &[data-fading] {
+    fill: var(--climb-fading-words);
+  }
+}
+
+/* Every quote has the same size. One line takes the room of two, so the card rarely changes height. */
+.climb-quote {
+  position: relative;
+  z-index: 1;
+  min-height: 6.5625rem;
+  padding: 1rem;
+  border-top: 1px solid var(--climb-panel-edge);
+  background: var(--climb-ground);
+  font-weight: 600;
+
+  > blockquote {
+    text-wrap: balance;
+    @apply text-section;
+  }
+
+  > figcaption {
+    margin-top: 0.25rem;
+    color: var(--climb-quiet-words);
+    @apply text-caption;
+  }
+}
+
+/* The light grows once today's cards are done. */
+svg[data-ready] > .climb-halo {
+  opacity: 0.45;
 }
 
 svg[data-past] {
+  .climb-flecks {
+    visibility: hidden;
+  }
+
   > .climb-stand[data-look='violet'] {
     opacity: 0.62;
   }
 
   > .climb-stand[data-look='gold'] {
     opacity: 0.8;
-  }
-
-  > .climb-reflection[data-look='gold'] {
-    opacity: 0.55;
   }
 
   > .climb-halo {
@@ -406,6 +450,31 @@ svg[data-past] {
   fill: var(--climb-ground);
   stroke: var(--climb-path);
   stroke-width: 2.4;
+}
+
+.climb-ace-mark {
+  color: var(--climb-gold-heart);
+
+  > circle {
+    fill: var(--climb-path);
+    stroke: var(--climb-ground);
+    stroke-width: 1.6;
+  }
+
+  > svg {
+    fill: currentColor;
+    stroke: none;
+  }
+
+  &[data-ahead] {
+    color: var(--climb-path);
+
+    > circle {
+      fill: var(--climb-ground);
+      stroke: var(--climb-path);
+      stroke-dasharray: 3 2.4;
+    }
+  }
 }
 
 .climb-exam-mark {
@@ -449,88 +518,145 @@ svg[data-past] > .climb-path {
   }
 }
 
-.climb-axis,
-.climb-count {
+.climb-axis {
   fill: var(--climb-words);
   text-anchor: middle;
   @apply text-micro font-semibold;
 }
 
-.climb-count {
-  &[data-role='latest'],
-  &[data-role='goal'] {
-    @apply text-caption font-extrabold;
-  }
-
-  &[data-role='shown'] {
-    letter-spacing: -0.02em;
-    @apply text-section font-extrabold;
-  }
-
-  &[data-role='goal'] {
-    fill: var(--climb-gold-words);
-    text-anchor: end;
-  }
+.climb-first-ace {
+  fill: var(--climb-path);
+  text-anchor: end;
+  @apply text-caption font-extrabold;
 }
 
-svg:not([data-past]) > .climb-count[data-role='shown'] {
-  fill: var(--climb-gold-words);
-}
-
+/* The words in a column as wide as climbRowGeometry says, and the row beside them. */
 .climb-body[data-wide] {
+  display: grid;
+  grid-template-columns: 17.5rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+
+  /* Over the light of today's bar, which passes behind the words. */
+  &::before {
+    z-index: 1;
+    grid-area: 1 / 1 / -1 / 2;
+    border-right: 1px solid var(--climb-panel-edge);
+    background: linear-gradient(var(--climb-panel-top), var(--climb-panel-low));
+    content: '';
+  }
+
   > .climb-title {
-    padding: 1.25rem 1.75rem 0;
+    z-index: 2;
+    grid-area: 1 / 1;
+    padding: 1.25rem 1.5rem 0 1.75rem;
     @apply text-section;
   }
 
   > .climb-ranges {
     position: absolute;
+    z-index: 3;
     top: 1rem;
     right: 1.75rem;
     grid-template-columns: repeat(var(--count), 4.25rem);
     margin: 0;
+    /* No star between two names. */
+    background: linear-gradient(var(--climb-switch), var(--climb-switch)) var(--climb-sky-top);
   }
 
-  /* The change stands beside the gain, so the later cards can rise on the right. */
-  .climb-read {
-    grid-template-columns: 16.5rem auto minmax(0, 1fr);
-    min-height: 8.25rem;
-    padding: 0.5rem 1.75rem 0;
+  > .climb-read {
+    z-index: 2;
+    display: block;
+    grid-area: 2 / 1;
+    /* Room for every line of an open date, so large text never moves the row under a finger. */
+    min-height: 14.5rem;
+    padding: 0.75rem 1.5rem 1rem 1.75rem;
   }
 
-  .climb-gain > span:first-child > b {
-    font-size: 4rem;
+  > .climb-plot {
+    align-self: end;
+    grid-area: 1 / 2 / -1 / 3;
+    /* The switch stands above the highest bar. */
+    padding-top: 4rem;
   }
 
-  .climb-gain[data-long] > span:first-child > b {
-    font-size: 3.25rem;
-    line-height: 4.25rem;
+  > .climb-quote {
+    z-index: 2;
+    grid-area: 3 / 1;
+    min-height: 0;
+    padding: 0 1.5rem 1rem 1.75rem;
+    border: 0;
+    background: none;
+
+    > blockquote {
+      @apply text-title-sm;
+    }
   }
 
-  .climb-first-words > b {
-    font-size: 2.5rem;
-    line-height: 1.1;
-  }
-
-  .climb-row-name {
-    padding-inline: 1.75rem;
-  }
-
-  .climb-axis,
   .climb-count {
+    > b {
+      font-size: 4.25rem;
+      line-height: 4.25rem;
+    }
+
+    &[data-digits='3'] > b {
+      font-size: 3.125rem;
+    }
+
+    &:is([data-digits='4'], [data-digits='5']) > b {
+      font-size: 2.25rem;
+    }
+  }
+
+  .climb-more {
+    display: flow-root;
+    min-height: 2.875rem;
+    margin-top: 0.25rem;
+
+    > .climb-marks {
+      display: grid;
+      gap: 0.25rem;
+      margin-top: 0.25rem;
+    }
+  }
+
+  .climb-exam > i + span {
+    -webkit-line-clamp: 2;
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .climb-change {
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: start;
+    column-gap: 0.75rem;
+    margin-top: 1rem;
+    text-align: start;
+
+    &::before {
+      top: -2rem;
+      left: 1.25rem;
+    }
+
+    > .climb-arrow {
+      width: 2.5rem;
+      height: 2.5rem;
+      grid-row: 1 / 3;
+      align-self: center;
+    }
+
+    > b {
+      align-self: end;
+      margin: 0;
+      @apply text-body;
+    }
+
+    > span {
+      max-width: none;
+    }
+  }
+
+  .climb-axis {
     @apply text-caption;
-  }
-
-  .climb-count[data-role='latest'] {
-    @apply text-label;
-  }
-
-  .climb-count[data-role='shown'] {
-    font-size: 1.75rem;
-  }
-
-  .climb-count[data-role='goal'] {
-    @apply text-body;
   }
 }
 
@@ -541,62 +667,30 @@ svg:not([data-past]) > .climb-count[data-role='shown'] {
 }
 
 @container (width >= 60rem) {
-  .climb-body[data-wide] {
-    > .climb-ranges {
-      grid-template-columns: repeat(var(--count), 5.25rem);
-    }
-
-    .climb-read {
-      grid-template-columns: 19rem auto minmax(0, 1fr);
-    }
-
-    .climb-gain:not([data-long]) > span:first-child > b {
-      font-size: 5rem;
-      line-height: 1;
-    }
-
-    .climb-first-words > b {
-      font-size: 3.25rem;
-    }
-
-    .climb-first-words > b + span {
-      @apply text-section;
-    }
+  .climb-body[data-wide] > .climb-ranges {
+    grid-template-columns: repeat(var(--count), 5.25rem);
   }
 }
 
-/* The same height as the row that useClimb measures as tall. */
-@media (height >= 56rem) {
-  .climb-body[data-wide] {
-    .climb-read {
-      min-height: 10.5rem;
-    }
+/* A phone has one line for both. The heart on the path still shows the milestone. */
+@container (width < 40rem) {
+  .climb-ace-line[data-with-exam],
+  .climb-count:is([data-digits='3'], [data-digits='4'], [data-digits='5']) .climb-away {
+    display: none;
+  }
+}
 
-    .climb-more,
-    .climb-row-name {
-      @apply text-body;
-    }
+@container (width < 22rem) {
+  .climb-away {
+    display: none;
+  }
 
-    .climb-change > b {
-      @apply text-title-sm;
-    }
+  .climb-gain > .climb-count:is([data-digits='3'], [data-digits='4'], [data-digits='5']) {
+    gap: 0.25rem;
+    @apply text-body font-bold;
 
-    .climb-change > span {
-      max-width: 8.5rem;
-      @apply text-label;
-    }
-
-    .climb-arrow {
-      width: 3.75rem;
-      height: 3.75rem;
-    }
-
-    .climb-first-words > b {
-      font-size: 3.25rem;
-    }
-
-    .climb-first-words > b + span {
-      @apply text-section;
+    > b {
+      font-size: 2.125rem;
     }
   }
 }
@@ -610,40 +704,23 @@ svg:not([data-past]) > .climb-count[data-role='shown'] {
     max-width: 6rem;
   }
 
-  .climb-gain {
-    > span:first-child > b {
+  .climb-gain > .climb-count {
+    > b {
       font-size: 2.5rem;
       line-height: 3rem;
     }
 
-    &[data-long] > span:first-child {
-      @apply text-body;
+    &:is([data-digits='4'], [data-digits='5']) {
+      @apply text-label font-bold;
 
       > b {
-        line-height: 3rem;
-        @apply text-title-lg;
+        font-size: 1.875rem;
       }
     }
   }
 
   .climb-change > b {
     @apply text-body;
-  }
-
-  .climb-first-words > b {
-    @apply text-title-sm;
-  }
-}
-
-/* Two lines for the date and two for an exam, so the row stays under the finger when a date opens. */
-@container (16rem <= width < 20rem) {
-  .climb-ranges + .climb-read {
-    min-height: 8.5rem;
-    padding-top: 0.5rem;
-  }
-
-  .climb-ranges ~ .climb-row-name {
-    padding-top: 0;
   }
 }
 
@@ -665,48 +742,44 @@ svg:not([data-past]) > .climb-count[data-role='shown'] {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .climb-gain > span:first-child {
-    white-space: normal;
+  .climb-gain > .climb-count {
+    flex-wrap: wrap;
+  }
+
+  .climb-more > .climb-marks {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .climb-ace-line {
+    flex: initial;
+
+    > span {
+      -webkit-line-clamp: 2;
+      word-break: normal;
+    }
   }
 
   .climb-change {
     grid-column: 1;
     justify-items: start;
+    padding-top: 0.5rem;
     text-align: start;
 
-    &[data-way] {
-      margin-top: 0;
-      padding-top: 0.5rem;
-      background: none;
+    &::before {
+      display: none;
     }
-  }
-
-  .climb-first-words {
-    max-width: none;
-
-    > b {
-      white-space: normal;
-    }
-  }
-
-  /* The goal stands above the row, where its name would touch it. */
-  .climb-body[data-fresh] > .climb-row-name {
-    top: 0;
-    padding-bottom: 2.25rem;
   }
 }
 
 @media (prefers-contrast: more), (forced-colors: active) {
-  .climb-body {
+  .climb-body,
+  .climb-body[data-wide]::before {
     background: var(--climb-ground);
   }
 
-  .climb-change[data-way] {
-    background: none;
-  }
-
+  .climb-change::before,
   .climb-halo,
-  .climb-reflection,
   .climb-shine {
     display: none;
   }

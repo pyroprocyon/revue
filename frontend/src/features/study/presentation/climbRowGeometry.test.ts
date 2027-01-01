@@ -1,249 +1,156 @@
 import { describe, expect, it } from 'vitest';
-import { readClimb, type ClimbHistory, type ClimbRange } from '../application/climb';
-import { climbRowLayout, isWideRow, mostSteps, nearestCard, type RowSpace } from './climbRowGeometry';
+import { climbMemory, daysAgo } from '../../../test/climbMemory';
+import { isStartingClimb, readClimb, type ClimbHistory, type ClimbRange } from '../application/climb';
+import { climbRowLayout, mostBars, nearestBar, rowSpace, type RowSpace } from './climbRowGeometry';
 
 const TODAY = '2026-12-16';
 const spaces = {
-  'small phone': { width: 288, rem: 16, isInTallWindow: false },
-  phone: { width: 358, rem: 16, isInTallWindow: false },
-  'phone with large text': { width: 350, rem: 20, isInTallWindow: false },
-  tablet: { width: 680, rem: 16, isInTallWindow: true },
-  laptop: { width: 1000, rem: 16, isInTallWindow: false },
+  'small phone': rowSpace({ width: 288, rem: 16 }, false),
+  phone: rowSpace({ width: 358, rem: 16 }, false),
+  'phone with large text': rowSpace({ width: 350, rem: 32 }, false),
+  'small tablet': rowSpace({ width: 680, rem: 16 }, true),
+  tablet: rowSpace({ width: 964, rem: 16 }, true),
+  laptop: rowSpace({ width: 1000, rem: 16 }, false),
 } satisfies Record<string, RowSpace>;
 
-/** `newAces` for each day, ending today. */
-function historyOf(newAces: readonly number[]): ClimbHistory {
-  const days = newAces.map((aces, index) => ({
-    day: new Date(Date.parse(TODAY) - (newAces.length - 1 - index) * 86_400_000).toISOString().slice(0, 10),
-    ratings: 10,
-    goodOrEasy: 8,
-    newCards: 10,
-    newAces: aces,
-  }));
-  const aces = newAces.reduce((sum, count) => sum + count, 0);
-  return {
-    today: TODAY,
-    aces,
-    cardsStarted: 10 * days.length,
-    firstAceOn: days.find((day) => day.newAces > 0)?.day ?? null,
-    days,
-    exams: [],
+type MadeUp = Parameters<typeof climbMemory>[0];
+
+function layoutOf(
+  made: Omit<MadeUp, 'today'>,
+  space: RowSpace,
+  {
+    chosen = null,
+    range = 'all',
+    examDays = [],
+    hasAce = true,
+  }: Partial<{
+    chosen: number | null;
+    range: ClimbRange;
+    examDays: readonly number[];
+    hasAce: boolean;
+  }> = {},
+) {
+  const history: ClimbHistory = {
+    memory: climbMemory({ today: TODAY, ...made }),
+    milestones: hasAce ? [{ aces: 1, reachedOn: TODAY }] : [],
+    exams: examDays.map((days) => ({ name: 'Quiz', date: daysAgo(TODAY, days) })),
   };
-}
-
-const histories: Record<string, readonly number[]> = {
-  'first day': [0],
-  'four days': [0, 0, 0, 0],
-  '24 Aces in 12 days': Array.from({ length: 12 }, () => 2),
-  semester: Array.from({ length: 136 }, () => 4),
-  'most Aces on the first day': [900, ...Array.from({ length: 135 }, () => 1)],
-  'four busy years': Array.from({ length: 1460 }, () => 75),
-};
-
-function layoutOf(aces: readonly number[], space: RowSpace, chosen: number | null = null) {
-  const history = historyOf(aces);
-  const isFresh = readClimb(history, 5).isFresh;
-  const climb = readClimb(history, mostSteps(space, isFresh));
+  const climb = readClimb(
+    history,
+    mostBars(space, { isStarting: isStartingClimb(history), started: history.memory.today.started }),
+    range,
+  );
   return { climb, row: climbRowLayout(climb, chosen, space) };
 }
 
+const histories: Record<string, Omit<MadeUp, 'today'>> = {
+  'the first day': { days: 1, started: 10 },
+  'four days': { days: 4, started: 20, fading: 3 },
+  'a semester': { days: 136, started: 620, fading: 64 },
+  'a day with every card fading': { days: 136, started: 620, fading: 620 },
+  'four busy years': { days: 1460, started: 8919, fading: 114 },
+  'a thousand cards': { days: 300, started: 1030, fading: 20 },
+};
+
 describe.each(Object.entries(spaces))('on a %s', (_, space) => {
-  it.each(Object.entries(histories))('every card of %s stands inside the row and rises', (_name, aces) => {
-    const { row } = layoutOf(aces, space);
-    const all = [...row.cards, ...row.outlines];
-    all.forEach(({ left, height }, index) => {
-      expect(left).toBeGreaterThan(0);
-      expect(left + row.cardWidth).toBeLessThan(space.width);
-      if (index > 0) {
-        expect(left, 'cards never touch').toBeGreaterThan(all[index - 1].left + row.cardWidth);
-        expect(height).toBeGreaterThanOrEqual(all[index - 1].height);
-      }
+  it.each(Object.entries(histories))('every bar of %s stands apart, inside the row and on its floor', (_name, made) => {
+    const { row, climb } = layoutOf(made, space);
+    row.bars.forEach((bar, index) => {
+      expect(bar.left).toBeGreaterThan(0);
+      expect(bar.left + row.barWidth).toBeLessThan(space.width);
+      if (index > 0) expect(bar.left).toBeGreaterThan(row.bars[index - 1].left + row.barWidth);
+      expect(bar.safeTop + bar.safeHeight).toBeCloseTo(row.floor);
+      expect(bar.fadingHeight > 0, 'a fading card always shows').toBe(climb.bars[index].fading > 0);
     });
-    expect(row.counts[0], 'today keeps its number').toMatchObject({ index: row.cards.length - 1, role: 'shown' });
-    const underWords = all.filter(({ left }) => left < (isWideRow(space) ? 440 : 124));
-    expect(Math.min(...underWords.map(({ top }) => top)), 'no card reaches the words over the row').toBeGreaterThan(0);
+    expect(Math.min(...row.bars.map(({ fadingTop }) => fadingTop))).toBeGreaterThan(0);
+    expect(row.counts.at(-1)!.above, 'today keeps its number').not.toBeNull();
   });
-});
 
-describe.each(Object.entries(spaces))('a range on a %s', (_, space) => {
-  it.each(['week', 'month', 'year'] as const)('keeps every card and number of a %s apart and inside', (range) => {
-    const uneven = Array.from({ length: 800 }, (_unused, index) => (index % 7 === 3 ? 0 : 5 + ((index + 1) % 4) * 3));
-    const climb = readClimb(historyOf(uneven), mostSteps(space, false), range);
-    const { cards, cardWidth, counts } = climbRowLayout(climb, null, space);
-    cards.forEach(({ left, height }, index) => {
-      expect(left).toBeGreaterThan(0);
-      expect(left + cardWidth).toBeLessThan(space.width);
-      if (index > 0) expect(left).toBeGreaterThan(cards[index - 1].left + cardWidth);
-      expect(height > 0, 'a day without an Ace has no card').toBe(climb.steps[index].gain > 0);
+  it.each(['week', 'month', 'year'] as const)('exam marks of a %s never touch', (range) => {
+    const { row } = layoutOf({ days: 400, fading: 9 }, space, {
+      range,
+      examDays: Array.from({ length: 360 }, (_unused, days) => days),
     });
-    const underWords = cards.filter(({ left }) => left < (isWideRow(space) ? 440 : 124));
-    expect(Math.min(...underWords.map(({ top }) => top))).toBeGreaterThan(0);
-    const best = Math.max(...climb.steps.map(({ gain }) => gain));
-    if (range === 'month') expect(counts.map(({ count }) => count)).toEqual([climb.steps.at(-1)!.gain, best]);
+    const centers = row.examMarks.map(({ x }) => x).toSorted((one, other) => one - other);
+    expect(centers.length).toBeGreaterThan(2);
+    centers.slice(1).forEach((x, index) => {
+      expect(x - centers[index]).toBeGreaterThan(2 * row.examMarkRadius);
+    });
   });
 
-  it('draws nothing for a week without an Ace', () => {
-    const quiet = [...Array.from({ length: 60 }, () => 3), ...Array.from({ length: 20 }, () => 0)];
-    const climb = readClimb(historyOf(quiet), mostSteps(space, false), 'week');
-    const { cards, counts } = climbRowLayout(climb, null, space);
-    expect(cards.map(({ height }) => height)).toEqual(Array.from({ length: 7 }, () => 0));
-    expect(counts).toEqual([]);
+  it('numbers inside bars clear the marks at their foot', () => {
+    const { row, climb } = layoutOf({ days: 136, fading: 64 }, space, { examDays: [0, 20, 40, 60, 80, 100] });
+    row.counts.forEach(({ inside }, index) => {
+      const mark = row.examMarks.find((placed) => placed.index === index);
+      if (inside && mark && climb.bars[index].exams.length > 0)
+        expect(inside.y).toBeLessThan(mark.y - row.examMarkRadius);
+    });
   });
 });
 
-it('raises the latest card with the share of the goal it has reached', () => {
-  const heightAt = (aces: number) => layoutOf([aces], spaces.phone).row.cards[0].height;
-  expect(heightAt(1)).toBeLessThan(heightAt(10));
-  expect(heightAt(24), 'a high one leaves room for the name of the row').toBeCloseTo(heightAt(20));
+it('bars of a longer time are as tall as their started cards, whatever faded', () => {
+  const { row, climb } = layoutOf({ days: 136, started: 620, fading: 310 }, spaces.phone);
+  const today = row.bars.at(-1)!;
+  expect(today.safeHeight + today.fadingHeight).toBeCloseTo(row.reach);
+  expect(today.fadingHeight).toBeCloseTo(row.reach / 2);
+  const middle = Math.floor(climb.bars.length / 2);
+  const { safeHeight, fadingHeight } = row.bars[middle];
+  expect(safeHeight + fadingHeight).toBeCloseTo((row.reach * climb.bars[middle].started) / 620);
 });
 
-it('raises the later cards beside the words of a wide row, and higher in a tall window', () => {
-  const tallest = (space: RowSpace) => layoutOf(histories.semester, space).row.cards.at(-1)!;
-  expect(tallest(spaces.phone).top).toBeGreaterThan(0);
-  expect(tallest(spaces.laptop).top, 'above the row itself').toBeLessThan(0);
-  expect(tallest({ ...spaces.laptop, isInTallWindow: true }).height).toBeGreaterThan(tallest(spaces.laptop).height);
-  expect(tallest({ ...spaces.phone, isInTallWindow: true })).toEqual(tallest(spaces.phone));
+it('prints the fading cards over every bar of a week, and elsewhere only over today’s and the open one', () => {
+  const made = { days: 136, started: 620, fading: 64 };
+  const above = (range: ClimbRange, chosen: number | null = null) =>
+    layoutOf(made, spaces.phone, { range, chosen }).row.counts.flatMap((count, index) =>
+      count.above ? [[index, count.above.text]] : [],
+    );
+  expect(above('week')).toHaveLength(7);
+  expect(above('month')).toEqual([[9, '64']]);
+  expect(above('month', 4)).toEqual([[4, expect.any(String)]]);
+  expect(above('week', 2), 'an open bar stands alone').toHaveLength(1);
 });
 
-it('moves the name of the row down to a new learner’s short cards', () => {
-  for (const space of [spaces.phone, spaces.tablet]) {
-    const { rowNameDown, counts } = layoutOf([1], space).row;
-    expect(rowNameDown).toBeGreaterThan(0);
-    expect(rowNameDown, 'over the number of today').toBeLessThanOrEqual(counts[0].top - 8 - counts[0].size);
-  }
-  expect(layoutOf(histories.semester, spaces.phone).row.rowNameDown).toBe(0);
+it('puts a number without a fading card over today’s bar, not in it', () => {
+  const { row } = layoutOf({ days: 1, started: 10 }, spaces.phone);
+  expect(row.counts[0]).toMatchObject({ inside: null, above: { text: '10' } });
 });
 
-describe('the numbers', () => {
-  const countsOf = (aces: readonly number[], space: RowSpace, chosen: number | null = null) =>
-    layoutOf(aces, space, chosen).row.counts;
+it('leaves room ahead only for a new learner or one without an Ace', () => {
+  const rightOf = (days: number, hasAce: boolean) => {
+    const { row } = layoutOf({ days }, spaces.phone, { hasAce });
+    return { right: row.bars.at(-1)!.left + row.barWidth, firstAceAhead: row.firstAceAhead };
+  };
+  expect(rightOf(5, true).right).toBeLessThan(300);
+  expect(rightOf(5, true).firstAceAhead).toBeNull();
+  const slow = rightOf(40, false);
+  expect(slow.right).toBeLessThan(slow.firstAceAhead! - 20);
+  expect(rightOf(40, true).right).toBeCloseTo(358 - 14);
+});
 
-  it('leave out one that repeats, but never the chosen one', () => {
-    const quietWeeks = [30, ...Array.from({ length: 69 }, () => 0), 1];
-    expect(countsOf(quietWeeks, spaces.phone)).toHaveLength(2);
-    expect(countsOf(quietWeeks, spaces.phone, 4)[0]).toMatchObject({ index: 4, role: 'shown', text: '30' });
-  });
+it('gives a wide card’s row the room beside the words', () => {
+  expect(spaces.laptop).toMatchObject({ isBesideWords: true, width: 1000 - 280 });
+  expect(rowSpace({ width: 639, rem: 16 }, false)).toMatchObject({ isBesideWords: false, width: 639 });
+});
 
-  it('never touch each other', () => {
-    for (const space of Object.values(spaces)) {
-      const { cards } = layoutOf(histories['four busy years'], space).row;
-      for (const chosen of [null, ...cards.keys()]) {
-        const counts = countsOf(histories['four busy years'], space, chosen === cards.length - 1 ? null : chosen);
-        const boxes = counts.map(({ x, width, top, size }) => ({
-          left: x - width / 2,
-          right: x + width / 2,
-          top: top - size * 0.97,
-          bottom: top + size * 0.24,
-        }));
-        const touching = boxes.filter((box, index) =>
-          boxes
-            .slice(index + 1)
-            .some(
-              (other) =>
-                box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom,
-            ),
-        );
-        expect(touching).toEqual([]);
-      }
+it('fits fewer bars when the text is large', () => {
+  const semester = { isStarting: false, started: 620 };
+  expect(mostBars(spaces.phone, semester)).toBe(11);
+  expect(mostBars(spaces['phone with large text'], semester)).toBe(5);
+});
+
+it.each(['small tablet', 'tablet', 'laptop'] as const)(
+  'keeps the numbers of a whole climb easy to read on a %s',
+  (name) => {
+    for (const made of [histories['a semester'], histories['a thousand cards'], histories['four busy years']]) {
+      const sizes = layoutOf(made, spaces[name]).row.counts.flatMap(({ inside }) => (inside ? [inside.size] : []));
+      expect(sizes.length).toBeGreaterThan(3);
+      expect(Math.min(...sizes)).toBeGreaterThanOrEqual(12);
     }
-  });
+  },
+);
 
-  it('are written in full only on the shown card of a wide row', () => {
-    const years = histories['four busy years'];
-    expect(countsOf(years, spaces['small phone'])[0].text).toBe('109k');
-    expect(countsOf(years, spaces.tablet)[0].text).toBe('109,500');
-    const past = countsOf(years, spaces.tablet, 5);
-    expect(past.filter(({ text }) => text.includes(','))).toMatchObject([{ index: 5 }]);
-  });
-});
-
-describe('the exam marks', () => {
-  const PATH_RING_TOP_PX = 11;
-  const daysAgo = (days: number) => new Date(Date.parse(TODAY) - days * 86_400_000).toISOString().slice(0, 10);
-
-  type Shown = Readonly<{ space?: RowSpace; range?: ClimbRange; chosen?: number | null; aces?: readonly number[] }>;
-
-  function marked(
-    examsDaysAgo: readonly number[],
-    { space = spaces.phone, range = 'all', chosen = null, aces = histories.semester }: Shown = {},
-  ) {
-    const exams = examsDaysAgo.map((days) => ({ name: 'Midterm', date: daysAgo(days) }));
-    const history = { ...historyOf(aces), exams };
-    const climb = readClimb(history, mostSteps(space, readClimb(history, 5).isFresh), range);
-    return { climb, row: climbRowLayout(climb, chosen, space) };
-  }
-
-  it('stand in the cards of their dates, whichever date is shown', () => {
-    const latest = marked([40, 2]).climb.steps.length - 1;
-    for (const chosen of [null, ...Array.from({ length: latest }, (_, index) => index)]) {
-      const { climb, row } = marked([40, 2], { chosen });
-      const withExams = climb.steps.flatMap(({ exams }, index) => (exams.length > 0 ? [index] : []));
-      expect(row.examMarks.map(({ index }) => index).toSorted((one, other) => one - other)).toEqual(withExams);
-      for (const { index, x, y } of row.examMarks) {
-        expect(x).toBeCloseTo(row.cards[index].center);
-        expect(y - row.examMarkRadius).toBeGreaterThan(row.cards[index].top);
-      }
-    }
-  });
-
-  it('stand on a card too short to hold one, under its number', () => {
-    const { row } = marked([135]);
-    const [{ y }] = row.examMarks;
-    expect(y + row.examMarkRadius).toBeLessThan(row.cards[0].top);
-    expect(row.counts.find(({ index }) => index === 0)!.top).toBeLessThanOrEqual(y - row.examMarkRadius);
-  });
-
-  it('stand over the path on a day without an Ace', () => {
-    const { row } = marked([1], { range: 'week', aces: [...histories.semester, 0, 4] });
-    expect(row.cards[5].height).toBe(0);
-    expect(row.examMarks).toMatchObject([{ index: 5 }]);
-  });
-
-  it.each(Object.entries(spaces))('never touch a number, the path or each other on a %s', (_, space) => {
-    const uneven = Array.from({ length: 800 }, (_unused, index) => (index % 7 === 3 ? 0 : 5 + ((index + 1) % 4) * 3));
-    const exams = [0, 1, 2, 3, 4, 12, 13, 40, 41, 70, 200, 201, 230, 500];
-    for (const range of ['week', 'month', 'year', 'all'] as const) {
-      const steps = marked(exams, { space, range, aces: uneven }).climb.steps.length;
-      for (const chosen of [null, ...Array.from({ length: steps - 1 }, (_unused, index) => index)]) {
-        const { climb, row } = marked(exams, { space, range, chosen, aces: uneven });
-        const radius = row.examMarkRadius;
-        const marks = row.examMarks.map(({ x, y }) => ({
-          left: x - radius,
-          right: x + radius,
-          top: y - radius,
-          bottom: y + radius,
-        }));
-        const numbers = row.counts.map(({ x, width, top, size }) => ({
-          left: x - width / 2,
-          right: x + width / 2,
-          top: top - 8 - size * 0.73,
-          bottom: top - 8,
-        }));
-        const touching = marks.filter((mark, index) =>
-          [...marks.slice(index + 1), ...numbers].some(
-            (other) =>
-              mark.left < other.right && other.left < mark.right && mark.top < other.bottom && other.top < mark.bottom,
-          ),
-        );
-        const context = `${range}, ${chosen}`;
-        expect(touching, context).toEqual([]);
-        for (const { left, right, bottom } of marks) {
-          expect(left, context).toBeGreaterThan(0);
-          expect(right, context).toBeLessThan(space.width);
-          expect(bottom, context).toBeLessThan(row.floor - PATH_RING_TOP_PX);
-        }
-        const shown = climb.steps[chosen ?? steps - 1];
-        if (range !== 'month' && shown.exams.length > 0)
-          expect(
-            row.examMarks.map(({ index }) => index),
-            context,
-          ).toContain(chosen ?? steps - 1);
-      }
-    }
-  });
-});
-
-it('finds the card nearest to a finger, also past the ends', () => {
-  const centers = [20, 60, 100];
-  expect([-5, 41, 79, 400].map((x) => nearestCard(centers, x))).toEqual([0, 1, 1, 2]);
+it('finds the bar under a finger', () => {
+  expect(nearestBar([10, 50, 90], 0)).toBe(0);
+  expect(nearestBar([10, 50, 90], 69)).toBe(1);
+  expect(nearestBar([10, 50, 90], 400)).toBe(2);
 });

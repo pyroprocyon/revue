@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.revue.TestcontainersConfiguration;
 import com.revue.identity.AccountFixtures;
+import com.revue.reviews.domain.DailyQuote;
 import com.revue.reviews.domain.DailyReviewScheduler;
 import com.revue.reviews.infrastructure.persistence.ExpiredDeckCleanup;
 import jakarta.servlet.http.Cookie;
@@ -115,23 +116,23 @@ class AceHttpTests {
         learner.reviewed(keptCard, TODAY.minusDays(40), 31);
         String everything = "11 Aces, 12 started, 2 days; 1 on " + TODAY.minusDays(40);
         assertThat(counts(learner.aces())).isEqualTo(everything);
-        String everyRating = TODAY.minusDays(40) + ": 12 of 12, 12 started, 11 new Aces; " + TODAY.minusDays(5)
-            + ": 1 of 2, 0 started, 0 new Aces";
-        assertThat(climb(learner.aces())).isEqualTo(everyRating);
+        assertThat(memory(learner.aces())).isEqualTo("1 safe, 11 fading, 11 faded today, 0 waiting");
 
         final UUID deletion = learner.deleteDeck(deck, "Cell Biology");
         assertThat(counts(learner.aces())).as("in Recently deleted").isEqualTo(everything);
-        assertThat(climb(learner.aces())).as("in Recently deleted").isEqualTo(everyRating);
+        assertThat(memory(learner.aces())).as("in Recently deleted")
+            .isEqualTo("0 safe, 1 fading, 1 faded today, 0 waiting");
         learner.read(post("/api/v1/decks/deletions/" + deletion + "/undo"));
         assertThat(counts(learner.aces())).as("restored").isEqualTo(everything);
-        assertThat(climb(learner.aces())).as("restored").isEqualTo(everyRating);
+        assertThat(memory(learner.aces())).as("restored").isEqualTo("1 safe, 11 fading, 11 faded today, 0 waiting");
 
         learner.deleteDeck(deck, "Cell Biology");
         endUndoWindows();
         deckCleanup.purgeExpired();
         assertThat(learner.cards(deck)).isEmpty();
         assertThat(counts(learner.aces())).as("erased").isEqualTo(everything);
-        assertThat(climb(learner.aces())).as("erased").isEqualTo(everyRating);
+        assertThat(keptRatings(learner))
+            .containsExactly(TODAY.minusDays(40) + ": 11 of 11", TODAY.minusDays(5) + ": 1 of 2");
 
         learner.reviewed(keptCard, TODAY.minusDays(1), 31);
         assertThat(longestMemory(learner.aces())).as("ten Aces were reached before the cards were erased")
@@ -153,8 +154,8 @@ class AceHttpTests {
         }
         assertThat(counts(learner.aces()))
             .isEqualTo("27 Aces, 27 started, 2 days; 1 on " + TODAY.minusDays(40) + ", 25 on " + TODAY);
-        assertThat(climb(learner.aces())).isEqualTo(
-            TODAY.minusDays(40) + ": 18 of 18, 18 started, 18 new Aces; " + TODAY + ": 9 of 9, 9 started, 9 new Aces");
+        assertThat(keptRatings(learner)).containsExactly(TODAY.minusDays(40) + ": 18 of 18", TODAY + ": 9 of 9");
+        assertThat(learner.aces().get("memory").isNull()).as("no card is left to study").isTrue();
     }
 
     @Test
@@ -162,7 +163,7 @@ class AceHttpTests {
         var learner = new Learner();
         String deck = learner.deck("Cell Biology", 2);
         for (long card : learner.cards(deck)) {
-            learner.reviewed(card, TODAY.minusDays(5), 30);
+            learner.reviewed(card, TODAY.minusDays(5), 30, "HARD", 1);
         }
 
         learner.deleteFirstCard(deck);
@@ -171,13 +172,13 @@ class AceHttpTests {
 
         assertThat(learner.cards(deck)).hasSize(1);
         assertThat(counts(learner.aces())).isEqualTo("2 Aces, 2 started, 1 days; 1 on " + TODAY.minusDays(5));
-        assertThat(climb(learner.aces())).isEqualTo(TODAY.minusDays(5) + ": 2 of 2, 2 started, 2 new Aces");
+        assertThat(keptRatings(learner)).containsExactly(TODAY.minusDays(5) + ": 0 of 1");
     }
 
     @Test
-    void countsRatingsOnTheirManilaDay() throws Exception {
+    void cardsStartOnTheirManilaDay() throws Exception {
         var learner = new Learner();
-        assertThat(climb(learner.aces())).isEmpty();
+        assertThat(learner.aces().get("memory").isNull()).isTrue();
         var cards = learner.cards(learner.deck("Ecology", 2));
 
         now.set(Instant.parse("2026-12-15T15:59:00Z"));
@@ -185,21 +186,82 @@ class AceHttpTests {
         now.set(Instant.parse("2026-12-15T16:01:00Z"));
         learner.rate(cards.get(1));
 
-        assertThat(climb(learner.aces()))
-            .isEqualTo("2026-12-15: 1 of 1, 1 started, 0 new Aces; 2026-12-16: 1 of 1, 1 started, 0 new Aces");
-        assertThat(climb(new Learner().aces())).as("another learner").isEmpty();
+        assertThat(barsOfDays(learner.aces()))
+            .isEqualTo("2026-12-15: 1 safe, 0 fading, 0 faded; 2026-12-16: 2 safe, 0 fading, 0 faded");
+        assertThat(new Learner().aces().get("memory").isNull()).as("another learner").isTrue();
     }
 
     @Test
-    void countsMissedAndHardOnlyAmongAllRatings() throws Exception {
+    void rightAnswerRescuesFadingCardAndMissKeepsItFading() throws Exception {
         var learner = new Learner();
-        var cards = learner.cards(learner.deck("Ecology", 4));
-        learner.missed(cards.get(0), TODAY);
-        learner.reviewed(cards.get(1), TODAY, 1, "HARD", 1);
-        learner.reviewed(cards.get(2), TODAY, 3, "GOOD", 1);
-        learner.reviewed(cards.get(3), TODAY, 8, "EASY", 1);
+        var cards = learner.cards(learner.deck("Ecology", 3));
+        learner.reviewed(cards.get(0), TODAY.minusDays(3), 2);
+        learner.reviewed(cards.get(1), TODAY.minusDays(3), 2);
+        learner.reviewed(cards.get(2), TODAY.minusDays(3), 9);
+        assertThat(memory(learner.aces())).isEqualTo("1 safe, 2 fading, 2 faded today, 0 waiting");
 
-        assertThat(climb(learner.aces())).isEqualTo(TODAY + ": 2 of 4, 4 started, 0 new Aces");
+        learner.reviewed(cards.get(0), TODAY, 5, "HARD", 1);
+        learner.missed(cards.get(1), TODAY);
+        assertThat(memory(learner.aces())).isEqualTo("2 safe, 1 fading, 2 faded today, 1 waiting");
+        assertThat(barsOfDays(learner.aces())).isEqualTo(
+            "2026-12-13: 3 safe, 0 fading, 0 faded; 2026-12-14: 3 safe, 0 fading, 0 faded; "
+                + "2026-12-15: 1 safe, 2 fading, 2 faded; 2026-12-16: 2 safe, 1 fading, 2 faded");
+        assertThat(learner.aces().get("memory").get("nextFading").asString()).isEqualTo("2026-12-21");
+        assertThat(learner.aces().get("memory").get("all").valueStream().map(row -> row.get("length").toString()))
+            .as("the units that the page reads")
+            .contains("{\"count\":1,\"unit\":\"DAYS\"}", "{\"count\":12,\"unit\":\"MONTHS\"}");
+        assertThat(learner.aces().get("quote").get("text").asString()).isEqualTo(DailyQuote.on(TODAY).text());
+    }
+
+    @Test
+    void fadingCardsWithoutWaitingOnesAreTheCardsTodayAsks() throws Exception {
+        var learner = new Learner();
+        final String studied = learner.deck("Ecology", 3);
+        String paused = learner.deck("Databases", 2);
+        final String deleted = learner.deck("Cell Biology", 2);
+        long pausedSet = learner.savedReviewerWithOneCard();
+        long removedSet = learner.savedReviewerWithOneCard();
+        long studiedSet = learner.savedReviewerWithOneCard();
+        for (long card : jdbc.queryForList("""
+            select c.id from cards c left join decks d on d.id = c.deck_id
+            where d.owner_id = ? or c.set_id in (?, ?, ?)
+            """, Long.class, learner.id, pausedSet, removedSet, studiedSet)) {
+            learner.reviewed(card, TODAY.minusDays(9), 4);
+            learner.nextReview(card, TODAY.minusDays(5));
+        }
+        assertThat(memory(learner.aces())).isEqualTo("0 safe, 10 fading, 10 faded today, 0 waiting");
+
+        jdbc.update("update decks set archived = true where id = ?", Long.parseLong(paused));
+        jdbc.update("update saved_sets set reviews_paused = true where set_id = ?", pausedSet);
+        learner.send(delete("/api/v1/sets/" + removedSet + "/save"));
+        learner.deleteDeck(deleted, "Cell Biology");
+        learner.deleteFirstCard(studied);
+        assertThat(memory(learner.aces())).isEqualTo("0 safe, 3 fading, 3 faded today, 0 waiting");
+        assertThat(learner.read(get("/api/v1/cards/due?summaryOnly=true")).get("dueCards").asInt()).isEqualTo(3);
+
+        jdbc.update("update decks set archived = false where id = ?", Long.parseLong(paused));
+        assertThat(memory(learner.aces())).as("resumed").isEqualTo("0 safe, 5 fading, 5 faded today, 0 waiting");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"14, '', false, false, false", "15, week, true, false, false", "31, 'week, month', true, false, false",
+        "38, 'week, month', true, true, false", "366, 'week, month, year', true, true, false",
+        "373, 'week, month, year', true, true, true"})
+    void offersTimesAndComparisonsOnceTheHistoryIsLongEnough(
+        int days,
+        String times,
+        boolean comparesWeek,
+        boolean comparesMonth,
+        boolean comparesYear) throws Exception {
+        var learner = new Learner();
+        learner.reviewed(learner.cards(learner.deck("Ecology", 1)).getFirst(), TODAY.minusDays(days - 1L), 400);
+
+        var memory = learner.aces().get("memory");
+        var offered = List.of("week", "month", "year").stream().filter(time -> !memory.get(time).isNull()).toList();
+        assertThat(String.join(", ", offered)).isEqualTo(times);
+        var compares = Map.of("week", comparesWeek, "month", comparesMonth, "year", comparesYear);
+        assertThat(offered).allSatisfy(
+            time -> assertThat(memory.get(time).get("safeBefore").isNull()).isNotEqualTo(compares.get(time)));
     }
 
     @Test
@@ -271,8 +333,6 @@ class AceHttpTests {
         deckCleanup.purgeExpired();
         assertThat(learner.cards(deck)).isEmpty();
         assertThat(milestones(learner.aces())).endsWith(queensDay);
-        assertThat(climb(learner.aces())).as("the ratings of the older day are unknown")
-            .isEqualTo(TODAY.minusDays(3) + ": 1 of 1, 1 started, 1 new Aces");
     }
 
     @Test
@@ -544,16 +604,34 @@ class AceHttpTests {
             + aces.get("daysStudied").asInt() + " days; " + milestones(aces);
     }
 
-    private static String climb(JsonNode aces) {
+    private static String memory(JsonNode aces) {
+        var memory = aces.get("memory");
+        return bar(memory.get("today")) + " today, " + memory.get("waiting").asInt() + " waiting";
+    }
+
+    private static String barsOfDays(JsonNode aces) {
         return String.join(
             "; ",
-            aces.get("climb")
+            aces.get("memory")
+                .get("all")
+                .get(0)
+                .get("bars")
                 .valueStream()
-                .map(
-                    day -> day.get("day").asString() + ": " + day.get("goodOrEasy").asInt() + " of "
-                        + day.get("ratings").asInt() + ", " + day.get("newCards").asInt() + " started, "
-                        + day.get("newAces").asInt() + " new Aces")
+                .map(bar -> bar.get("start").asString() + ": " + bar(bar))
                 .toList());
+    }
+
+    private static String bar(JsonNode bar) {
+        int fading = bar.get("fading").asInt();
+        return (bar.get("started").asInt() - fading) + " safe, " + fading + " fading, " + bar.get("faded").asInt()
+            + " faded";
+    }
+
+    private List<String> keptRatings(Learner learner) {
+        return jdbc.queryForList("""
+            select day || ': ' || good_or_easy || ' of ' || ratings from kept_card_counts
+            where user_id = ? order by day
+            """, String.class, learner.id);
     }
 
     private static String milestones(JsonNode aces) {
