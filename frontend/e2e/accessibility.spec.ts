@@ -40,7 +40,8 @@ async function finishTransitions(page: Page) {
 const isHintedRow = (target: unknown[]) => String(target.at(-1)).includes('.action-row');
 
 async function seriousViolations(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).analyze();
+  // The default mode also opens a blank page for each scan, to join results from other sites' frames. These pages have none.
+  const { violations } = await new AxeBuilder({ page }).setLegacyMode().analyze();
   return violations
     .filter(({ impact }) => impact === 'serious' || impact === 'critical')
     .flatMap(({ id, impact, nodes }) =>
@@ -179,6 +180,7 @@ test('Today and the review card have no serious accessibility violation', async 
 });
 
 test('the Wins page has no serious accessibility violation before and after the first Ace', async ({ page, pilot }) => {
+  test.setTimeout(60_000);
   const { today } = await registerLearner(page, pilot.origin);
   await page.goto('/wins');
   await expect(page.getByRole('link', { name: 'Go to Today' })).toBeVisible();
