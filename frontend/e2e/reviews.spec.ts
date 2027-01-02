@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import {
   test,
+  wheelSwipe,
+  pressAndPause,
   expect,
   openSignup,
   skipRecoveryEmail,
@@ -1132,7 +1134,7 @@ test('the Wins page fits every screen, keeps its title in place, and its shelf f
   await nudgeAndPause(1);
   await nudgeAndPause(2);
   await expect(later, 'an old nudge must not add to a new one').toHaveAttribute('aria-disabled', 'true');
-  await Promise.all([page.mouse.wheel(-40, 0), page.mouse.wheel(-40, 0)]);
+  await wheelSwipe(shelf, [{ deltaX: -40 }, { deltaX: -40 }]);
   await expect(later, 'two nudges in a row show the card before').toHaveAttribute('aria-disabled', 'false');
   await later.press('End');
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -1936,8 +1938,7 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
         expect(revealBounds.y).toBeGreaterThanOrEqual(missedBounds.y + missedBounds.height);
       }
     }
-    await page.getByRole('button', { name: 'Show answer' }).focus();
-    await page.keyboard.press('Enter');
+    await pressAndPause(page.getByRole('button', { name: 'Show answer' }), '.animate-review-actions-in');
     const rotatingCard = page.locator('[data-card-frame]');
     await expect(rotatingCard).toHaveCSS('transition-duration', width === 320 ? '0s' : '0.6s');
     const ratingsOpacity = await page.locator('.animate-review-actions-in').evaluate((ratings) => {

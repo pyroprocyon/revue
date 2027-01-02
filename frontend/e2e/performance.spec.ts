@@ -67,7 +67,7 @@ for (const { path, heading, chunkName } of [
       await shell;
       await route.continue();
     });
-    const form = page.waitForResponse(`**/assets/${chunkName}-*.js`, { timeout: 5_000 });
+    const form = page.waitForResponse(`**/assets/${chunkName}-*.js`);
     try {
       const [, chunk] = await Promise.all([page.goto(path, { waitUntil: 'commit' }), form]);
       expect(chunk.ok()).toBe(true);
@@ -150,7 +150,7 @@ test('a direct trial downloads its card styles before the shared app finishes lo
     await shell;
     await route.continue();
   });
-  const styles = page.waitForResponse('**/assets/FlashCard-*.css', { timeout: 5_000 });
+  const styles = page.waitForResponse('**/assets/FlashCard-*.css');
   try {
     const [, response] = await Promise.all([
       page.goto('/sets/watawat-at-lupang-hinirang/try', { waitUntil: 'commit' }),

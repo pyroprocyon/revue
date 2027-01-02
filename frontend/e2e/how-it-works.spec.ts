@@ -641,10 +641,19 @@ test('the colors of the Queen and the King and the last burst move without redra
 
 test('the last burst does not play again when the visitor comes back to the hand', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 763 });
+  await page.addInitScript(() => {
+    Object.assign(window, { startedBursts: 0 });
+    document.addEventListener('animationstart', ({ animationName, target }) => {
+      const isLastBurst = (target as Element).closest('.story-collection > .story-burst');
+      if (animationName === 'story-burst' && isLastBurst)
+        (window as unknown as { startedBursts: number }).startedBursts++;
+    });
+  });
   await page.goto('/how-it-works');
   for (const button of [...TO_THE_FIRST_ACE, 'Collect more', 'See them all'])
     await page.getByRole('button', { name: button, exact: true }).click();
   const burst = page.locator('.story-collection > .story-burst');
+  const startedBursts = () => page.evaluate(() => (window as unknown as { startedBursts: number }).startedBursts);
   const flyingHearts = () =>
     burst.evaluate(
       (element) =>
@@ -652,12 +661,13 @@ test('the last burst does not play again when the visitor comes back to the hand
           .getAnimations({ subtree: true })
           .filter(
             (animation) =>
-              (animation as CSSAnimation).animationName === 'story-burst' && animation.playState === 'running',
+              (animation as CSSAnimation).animationName === 'story-burst' && animation.playState !== 'finished',
           ).length,
     );
   await expect(burst).not.toHaveAttribute('data-waiting');
-  await expect.poll(flyingHearts).toBeGreaterThan(0);
+  await expect.poll(startedBursts).toBeGreaterThan(0);
   await expect.poll(flyingHearts).toBe(0);
+  const startedBefore = await startedBursts();
 
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(title(page)).toHaveText('It’s an Ace.');
@@ -665,6 +675,7 @@ test('the last burst does not play again when the visitor comes back to the hand
   await expect(title(page)).toHaveText('Two more to go.');
   await expect(burst).not.toHaveAttribute('data-waiting');
   expect(await flyingHearts()).toBe(0);
+  expect(await startedBursts()).toBe(startedBefore);
 });
 
 test('the Queen and the King fade into color with reduced motion', async ({ page }) => {

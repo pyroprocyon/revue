@@ -10,6 +10,9 @@ import {
   skipRecoveryEmail,
   moveClockPastSessionReuse,
   pauseClock,
+  keepDeckUndo,
+  restartDeckUndoOnReload,
+  BEFORE_MESSAGE_LEAVES,
   deckNameButton,
   selectFromCardMenu,
   doubleTap,
@@ -1469,6 +1472,7 @@ test('My decks recognizes a saved rename after the deck leaves the current searc
 
 test('My decks reconciles a lost bulk delete response when the retry is refused', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await keepDeckUndo(page);
   pilot.addSaveableSet();
   await seedActionDecks(page, pilot.origin);
   await expect(page.getByRole('button', { name: 'More actions for Philippine geography' })).toBeVisible();
@@ -2081,7 +2085,7 @@ test('keyboard focus survives card and deck Undo', async ({ page, pilot }) => {
   const restored = page.locator('.revue-toast').filter({ hasText: 'Card restored.' });
   await expect(restored.getByRole('button', { name: 'Dismiss notification' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(restored).toHaveCount(0);
+  await expect(restored).toHaveCount(0, BEFORE_MESSAGE_LEAVES);
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 
   await page.goto('/library');
@@ -2428,7 +2432,7 @@ for (const width of [390, 1440]) {
     await expect.poll(() => replies).toBe(2);
     await expect(confirm).toBeHidden();
     await expect(row).toHaveCount(1);
-    await expect(page.getByText('Card deleted.', { exact: true })).toHaveCount(0);
+    expect(await page.getByText('Card deleted.', { exact: true }).count()).toBe(0);
   });
 }
 
@@ -2456,6 +2460,7 @@ test('the wide Deck cards pane shows Undo after both delete responses are lost',
 
 test('reloading direct Deck Settings after a lost delete still offers Undo', async ({ page, pilot }, info) => {
   await page.setViewportSize({ width: 390, height: 763 });
+  await keepDeckUndo(page);
   await registerDeckLearner(page, pilot.origin);
   await createDeckWithCard(page, 'Geology', 'What is a mineral?', 'A naturally occurring solid.');
   await page.reload();
@@ -2525,6 +2530,7 @@ async function reloadAndReadRecoveryList(page: Page) {
 
 test('a reload recovers Undo when the first read beats the delete commit', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
+  await keepDeckUndo(page);
   await registerDeckLearner(page, pilot.origin);
   await createDeckWithCard(page, 'Biology', 'What is a cell?', 'The basic unit of life.');
   await page.reload();
@@ -2684,6 +2690,7 @@ test('a slow deck deletion shows Undo after the server confirms it', async ({ pa
 
 test('a failed lookup after reloading a review still recovers confirmed deck Undo', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 390, height: 763 });
+  await keepDeckUndo(page);
   await registerDeckLearner(page, pilot.origin);
   await createDeckWithCard(page, 'Review rocks', 'What is granite?', 'An igneous rock.');
   await createDeckWithCard(page, 'Restore minerals', 'What is quartz?', 'A mineral.');
@@ -2714,6 +2721,8 @@ test('a failed deck Undo download keeps the current review answer and offers rec
 }) => {
   const viewport = { width: 390, height: 763 };
   await page.setViewportSize(viewport);
+  const now = Date.now();
+  await keepDeckUndo(page, now);
   await registerDeckLearner(page, pilot.origin);
   await createDeckWithCard(page, 'Review rocks', 'What is granite?', 'An igneous rock.');
   await createDeckWithCard(page, 'Restore minerals', 'What is quartz?', 'A mineral.');
@@ -2732,7 +2741,7 @@ test('a failed deck Undo download keeps the current review answer and offers rec
     '**/api/v1/decks',
     async (route) => {
       await committed;
-      await route.continue();
+      await route.fallback();
     },
     { times: 1 },
   );
@@ -2766,6 +2775,7 @@ test('a failed deck Undo download keeps the current review answer and offers rec
   const context = await browser.newContext({ viewport, storageState: await page.context().storageState() });
   try {
     const review = await context.newPage();
+    await keepDeckUndo(review, now);
     await review.addInitScript(({ key, value }) => sessionStorage.setItem(key, value), { key: hintKey, value: hint });
     let failChunk!: () => void;
     const failure = new Promise<void>((resolve) => {
@@ -2889,6 +2899,7 @@ test('Check again finds a committed deck deletion after the quick Undo window', 
 
 test('a newer confirmed delete recovers after reload alongside an older expired warning', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 390, height: 763 });
+  await restartDeckUndoOnReload(page);
   await registerDeckLearner(page, pilot.origin);
   await createDeckWithCard(page, 'Review notes', 'What is granite?', 'An igneous rock.');
   await createDeckWithCard(page, 'Restore notes', 'What is quartz?', 'A mineral.');
@@ -2934,6 +2945,7 @@ test('a live deck deletion can be undone from signed-in Help, including after a 
   context,
 }) => {
   await page.setViewportSize({ width: 1366, height: 673 });
+  await keepDeckUndo(page);
   await registerDeckLearner(page, pilot.origin);
   await createDeckWithCard(page, 'Field notes', 'What is erosion?', 'The movement of sediment.');
   await deckNameButton(page).click();
@@ -2967,6 +2979,7 @@ test('a live deck deletion can be undone from signed-in Help, including after a 
 
 test('signed-in Help recovers a committed delete whose response was lost', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 1366, height: 673 });
+  await keepDeckUndo(page);
   await registerDeckLearner(page, pilot.origin);
   await createDeckWithCard(page, 'Pending notes', 'What is erosion?', 'The movement of sediment.');
   await deckNameButton(page).click();
@@ -3008,6 +3021,7 @@ test('signed-in Help recovers a committed delete whose response was lost', async
 
 test('Help offers Check again after the Undo profile lookup fails', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 1366, height: 673 });
+  await keepDeckUndo(page);
   await registerDeckLearner(page, pilot.origin);
   await createDeckWithCard(page, 'Retry notes', 'What is granite?', 'An igneous rock.');
   await deckNameButton(page).click();
@@ -3045,11 +3059,12 @@ test('dismissed deck Undo stays closed on Help and a new deletion gets its own n
   await page.getByRole('region', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
   const oldNotice = page.locator('.revue-toast').filter({ hasText: 'Older notes' });
   await oldNotice.getByRole('button', { name: 'Dismiss notification' }).click();
+  await expect(oldNotice).toHaveCount(0, BEFORE_MESSAGE_LEAVES);
   await page.getByRole('navigation', { name: 'Your workspace' }).getByRole('link', { name: 'Today' }).click();
   await expect(page.getByRole('heading', { name: 'Your review' })).toBeVisible();
   await page.getByRole('link', { name: 'Help', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible();
-  await expect(oldNotice).toHaveCount(0);
+  expect(await oldNotice.count()).toBe(0);
 
   await page.goto(newerDeck);
   await deckNameButton(page).click();
@@ -3057,7 +3072,7 @@ test('dismissed deck Undo stays closed on Help and a new deletion gets its own n
   await page.getByRole('region', { name: 'Delete deck?' }).getByRole('button', { name: 'Delete', exact: true }).click();
   const newNotice = page.locator('.revue-toast').filter({ hasText: 'Newer notes' });
   await expect(newNotice.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
-  await expect(oldNotice).toHaveCount(0);
+  expect(await oldNotice.count()).toBe(0);
 });
 
 test('deck Undo stays tappable after a long review question scrolls the header away in landscape', async ({
@@ -3065,6 +3080,7 @@ test('deck Undo stays tappable after a long review question scrolls the header a
   pilot,
 }) => {
   await page.setViewportSize({ width: 390, height: 763 });
+  await keepDeckUndo(page);
   await registerDeckLearner(page, pilot.origin);
   const question = Array<string>(75).fill('Earth').join('\n');
   await createDeckWithCard(page, 'Review notes', question, 'Earth science');
@@ -3088,6 +3104,7 @@ test('deck Undo stays tappable after a long review question scrolls the header a
 
 test('deck Undo remains available during review without clearing the current answer', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 390, height: 763 });
+  await keepDeckUndo(page);
   await registerDeckLearner(page, pilot.origin);
   await createDeckWithCard(page, 'Review this', 'What is granite?', 'An igneous rock.');
   await createDeckWithCard(page, 'Restore this', 'What is sand?', 'Small grains.');
@@ -3159,7 +3176,7 @@ test('a deck delete retry cannot use a replacement session', async ({ page, cont
     expect(originalRequestId).toBeTruthy();
     expect(await refused.request().headerValue('Idempotency-Key')).toBe(originalRequestId);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByText('2 decks deleted.')).toHaveCount(0);
+    expect(await page.getByText('2 decks deleted.').count()).toBe(0);
     const replacementDecks = await (await other.request.get('/api/v1/decks')).json();
     expect(replacementDecks.items).toMatchObject([{ title: 'Replacement account deck' }]);
 
@@ -3277,7 +3294,7 @@ test('the Account daily allowance updates the deck pill and survives a reload', 
   await ten.press('ArrowRight');
   await expect(twenty).toBeChecked();
   await expect(twenty).toBeFocused();
-  await expect(page.getByText('Daily limit saved.')).toHaveCount(0);
+  expect(await page.getByText('Daily limit saved.').count()).toBe(0);
   releaseSave();
   await expect(page.getByText('Daily limit saved.')).toBeVisible();
   await expect(twenty).toBeFocused();

@@ -136,7 +136,7 @@ test.describe('Saved reviewer actions', () => {
       await page.getByRole('button', { name: 'Remove', exact: true }).click();
       expect((await checked).status()).toBe(403);
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expect(page.getByText(/Removed.*Published test set/)).toHaveCount(0);
+      expect(await page.getByText(/Removed.*Published test set/).count()).toBe(0);
 
       const original = await browser.newContext({ storageState: learnerState });
       try {

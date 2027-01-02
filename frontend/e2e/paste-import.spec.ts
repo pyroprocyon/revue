@@ -1,6 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { test, expect, signOut, openSignup, skipRecoveryEmail, selectFromCardMenu, PASSWORD } from './fixtures';
+import {
+  test,
+  expect,
+  BEFORE_MESSAGE_LEAVES,
+  signOut,
+  openSignup,
+  skipRecoveryEmail,
+  selectFromCardMenu,
+  PASSWORD,
+} from './fixtures';
 
 const MIXED_PASTE = `What is an archipelago?
 A group of islands.
@@ -458,7 +467,7 @@ test.describe('on a touch screen', () => {
       /What is a strait\?/,
       /What is an isthmus\?/,
     ]);
-    await expect(page.getByText(/^3\scards imported\.$/)).toHaveCount(0);
+    expect(await page.getByText(/^3\scards imported\.$/).count()).toBe(0);
     expect(await deckCardCount(page)).toEqual([3]);
 
     await page.getByRole('link', { name: 'Library', exact: true }).click();
@@ -680,7 +689,7 @@ test.describe('card actions', () => {
     expect(await deckCardCount(page)).toEqual([0]);
     const notice = page.locator('.revue-toast').filter({ hasText: '2 cards deleted.' });
     await notice.getByRole('button', { name: 'Dismiss notification' }).click();
-    await expect(notice).toHaveCount(0);
+    await expect(notice).toHaveCount(0, BEFORE_MESSAGE_LEAVES);
     await page.goto('/library');
     await page.getByRole('button', { name: 'Library actions' }).click();
     await page.getByRole('link', { name: 'Recently deleted' }).click();

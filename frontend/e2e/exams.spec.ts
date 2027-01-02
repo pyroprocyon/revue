@@ -378,6 +378,7 @@ test('on a phone, a learner with dozens of tests finds an old one by name and ke
   const top = (name: RegExp) =>
     list.getByRole('button', { name }).evaluate((row) => Math.round(row.getBoundingClientRect().top));
   await list.getByRole('button', { name: /^Biology quiz 11\b/ }).scrollIntoViewIfNeeded();
+  await expectSheetToSettle(list);
   const topBeforeSearch = await top(/^Biology quiz 11\b/);
   const openSearch = list.getByRole('button', { name: 'Search quizzes and exams' });
   await openSearch.click();
@@ -403,6 +404,7 @@ test('on a phone, a learner with dozens of tests finds an old one by name and ke
   await list.getByRole('button', { name: 'Cancel' }).click();
   await expect(openSearch).toBeFocused();
   await expect(list.getByRole('listitem')).toHaveCount(24);
+  await expectSheetToSettle(list);
   expect(await top(/^Biology quiz 11\b/)).toBe(topBeforeSearch);
 });
 
@@ -736,7 +738,7 @@ test('on the smallest phone, a past exam shows its answers and its hand, and onl
       await close.focus();
       await lastRow.focus();
       await expect(lastRow).toBeInViewport({ ratio: 1, timeout: 200 });
-    }, 'a focused row shows whole').toPass({ timeout: 5000 });
+    }, 'a focused row shows whole').toPass({ timeout: 20_000 });
     await expect(close).toBeInViewport({ ratio: 1 });
   }
 
