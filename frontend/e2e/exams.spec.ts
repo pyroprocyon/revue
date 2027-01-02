@@ -1063,13 +1063,15 @@ test.describe('on a touch screen', () => {
     const name = edit.getByLabel('Name');
     await name.fill('Biology finals');
     await page.setViewportSize({ width: 568, height: 320 });
+    await expectSheetToSettle(edit);
     await edit.getByRole('button', { name: '1 deck Algebra' }).tap();
     const picker = page.getByRole('dialog', { name: 'Choose decks' });
     await expect(picker.getByRole('button', { name: 'Back' })).toBeInViewport({ ratio: 1 });
     await page.setViewportSize({ width: 390, height: 763 });
+    await expectSheetToSettle(picker);
     await picker.getByRole('button', { name: 'Done' }).tap();
     await expect(edit.getByRole('button', { name: '1 deck Algebra' })).toBeFocused();
-    await expect.poll(() => edit.evaluate((sheet) => sheet.getAnimations({ subtree: true }).length)).toBe(0);
+    await expectSheetToSettle(edit);
     await page.touchscreen.tap(195, 12);
     await expect(name).toHaveValue('Biology finals');
 
