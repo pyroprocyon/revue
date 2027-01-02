@@ -113,7 +113,7 @@ test.describe('Focus practice on a touch phone', () => {
     await expect(row).toContainText(/2\scards to practice/);
     expect(otherWrites).toEqual([]);
     await expect
-      .poll(() => pilot.practiceLog(deckId))
+      .poll(() => pilot.practiceLog(deckId), { timeout: 20_000 })
       .toEqual([
         'Practice question 1? SKIPPED v1',
         'Practice question 2? REVEALED v1 timed typed',

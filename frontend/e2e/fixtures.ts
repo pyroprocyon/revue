@@ -108,6 +108,24 @@ export const test = base.extend<object, WorkerFixtures>({
         }
       }
 
+      let servesTests = false;
+
+      /**
+       * Gives the test back the time this step took. On January 1, 2027, one database step waited 32 seconds for Docker on
+       * a busy computer, so a test whose page had answered every check ran out of time.
+       */
+      function composeDuringTest(args: string[], input?: string) {
+        const start = performance.now();
+        try {
+          return compose(args, input);
+        } finally {
+          // While the stack starts, the running time limit is the stack's own, and this would shorten it.
+          if (servesTests && test.info().timeout > 0) {
+            test.setTimeout(test.info().timeout + Math.ceil(performance.now() - start));
+          }
+        }
+      }
+
       try {
         appendFileSync(log, compose(['up', '--no-build', '--detach', '--wait', '--wait-timeout', '120']));
         const address = compose(['port', 'app', '8080']).trim();
@@ -128,7 +146,7 @@ export const test = base.extend<object, WorkerFixtures>({
         const addedSets = new Set<string>();
 
         function fixtureSql(sql: string, variables: string[]) {
-          return compose(
+          return composeDuringTest(
             [
               'exec',
               '-T',
@@ -155,13 +173,14 @@ export const test = base.extend<object, WorkerFixtures>({
         }
         limitSignup({});
 
+        servesTests = true;
         await provide({
           origin,
           limitSignup,
           signupUrl: `${origin}/register`,
           emailsTo(address) {
             const messages: { to: string; subject: string; text: string }[] = JSON.parse(
-              compose(['exec', '-T', 'inbox', 'node', '-e', PRINT_INBOX]),
+              composeDuringTest(['exec', '-T', 'inbox', 'node', '-e', PRINT_INBOX]),
             );
             return messages.filter(({ to }) => to === address);
           },
@@ -398,7 +417,7 @@ export async function skipRecoveryEmail(page: Page) {
 }
 
 export async function codeSentTo(inbox: Pick<PilotApp, 'emailsTo'>, address: string) {
-  await expect.poll(() => inbox.emailsTo(address).length).toBe(1);
+  await expect.poll(() => inbox.emailsTo(address).length, { timeout: 20_000 }).toBe(1);
   return /^\d{8}$/m.exec(inbox.emailsTo(address)[0]!.text)?.[0] ?? '';
 }
 

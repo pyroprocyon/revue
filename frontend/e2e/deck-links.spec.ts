@@ -90,7 +90,9 @@ test('a student sends a deck to the class, classmates try it, and turning the li
     await visitor.getByRole('button', { name: /^Good:/ }).click();
   }
   await expect(visitor.getByRole('heading', { name: 'You practiced 5 cards.' })).toBeVisible();
-  await expect.poll(() => pilot.funnelTotals('deck')).toEqual(['open  1', 'trial_finish  1', 'trial_start  1']);
+  await expect
+    .poll(() => pilot.funnelTotals('deck'), { timeout: 20_000 })
+    .toEqual(['open  1', 'trial_finish  1', 'trial_start  1']);
 
   const turnedOff = page.getByText('Link turned off.', { exact: true });
   const turnOff = async () => {
@@ -206,7 +208,7 @@ test('three serious reports pause a link, and the maintainer turns it back on fr
   await page.getByRole('button', { name: 'Share deck. There is news about the link.' }).click();
   await expect(page.getByRole('heading', { name: 'Revue is checking this deck' })).toBeVisible();
 
-  await expect.poll(() => pilot.emailsTo(MAINTAINER).length).toBe(1);
+  await expect.poll(() => pilot.emailsTo(MAINTAINER).length, { timeout: 20_000 }).toBe(1);
   const secret = /\/check-deck#(\S+)/.exec(pilot.emailsTo(MAINTAINER)[0]!.text)?.[1];
   await visitor.goto(`/check-deck#${secret}`);
   await expect(visitor.getByText('Link is off · 3 people reported it')).toBeVisible();

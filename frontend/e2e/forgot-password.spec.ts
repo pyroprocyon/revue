@@ -33,7 +33,7 @@ async function learnerWithEmail(playwright: PlaywrightWorkerArgs['playwright'], 
   const send = (action: string, form: Record<string, string>) =>
     device.post(`/api/v1/me/email${action}`, { form, headers: { [headerName]: token, 'X-Revue-Learner': username } });
   await expect(await send('', { email: address, password: PASSWORD })).toBeOK();
-  await expect.poll(() => pilot.emailsTo(address).length).toBe(1);
+  await expect.poll(() => pilot.emailsTo(address).length, { timeout: 20_000 }).toBe(1);
   const code = /^\d{8}$/m.exec(pilot.emailsTo(address)[0]!.text)?.[0] ?? '';
   await expect(await send('/confirm', { code })).toBeOK();
   return { username, address, device };
