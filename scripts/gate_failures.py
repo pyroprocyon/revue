@@ -13,15 +13,14 @@ from local_docker import CACHE
 
 RECORD = CACHE / "gate-failures.jsonl"
 REMEMBERED_DAYS = 30
-# One shared cause, such as a broken database, fails many tests at once. Recording them would blame each test for it.
+# One shared cause, such as a broken test setup, fails many tests at once. Recording them would blame each test for it.
 # The browser tests stop at their first failure, so this limit does not cover them.
 MOST_SEPARATE_FAILURES = 20
 LONGEST_ERROR = 200
-# playwright.config.ts and vite.config.ts write the first two reports. Maven writes the third without configuration.
+# playwright.config.ts and vite.config.ts write these reports.
 JUNIT_REPORTS = {
     "browser": "frontend/test-results/junit.xml",
     "unit": "frontend/node_modules/.vitest/junit.xml",
-    "backend": "backend/target/surefire-reports/TEST-*.xml",
 }
 
 
@@ -81,14 +80,14 @@ def git(checkout, *args):
 
 def find_failed_tests(checkout, gate_started):
     failed_tests = []
-    for step, pattern in JUNIT_REPORTS.items():
-        for report in sorted(checkout.glob(pattern)):
-            if report.stat().st_mtime < gate_started:
-                continue
-            try:
-                failed_tests += read_junit_report(step, report)
-            except ElementTree.ParseError:
-                print(f"The {step} tests had not finished their report, so it was not read.", flush=True)
+    for step, path in JUNIT_REPORTS.items():
+        report = checkout / path
+        if not report.exists() or report.stat().st_mtime < gate_started:
+            continue
+        try:
+            failed_tests += read_junit_report(step, report)
+        except ElementTree.ParseError:
+            print(f"The {step} tests had not finished their report, so it was not read.", flush=True)
     return failed_tests
 
 

@@ -22,6 +22,7 @@ FRONTEND_DIR  ?= frontend
 BACKEND_TEST  ?= ./mvnw verify
 FRONTEND_TEST ?= npx --no-install vitest run
 PERF_OUTPUT_DIR ?=
+BROWSER_TEST_PART ?=
 NODE_RUN := $(abspath scripts/with-node.sh)
 
 # Every Compose target needs a local .env file and a running Docker engine.
@@ -90,7 +91,7 @@ backend-test: check-docker check-java ## Run backend verification, including dat
 
 .PHONY: backend-compile
 backend-compile: check-java
-	cd "$(BACKEND_DIR)" && ./mvnw -Dcheckstyle.skip -Dspotless.check.skip test-compile
+	cd "$(BACKEND_DIR)" && ./mvnw test-compile
 
 frontend-test: frontend-install ## Install locked frontend packages and run unit tests
 	cd "$(FRONTEND_DIR)" && bash "$(NODE_RUN)" bash -c '$(FRONTEND_TEST)'
@@ -159,8 +160,8 @@ quality-local: check-build-context ## Run the required local pre-PR checks under
 e2e: browser-test-setup ## Run critical student journeys in a production app and database
 	cd "$(FRONTEND_DIR)" && bash "$(NODE_RUN)" npm run test:e2e:student
 
-browser-regressions: browser-test-setup ## Run all browser tests, including layout and interaction regressions
-	cd "$(FRONTEND_DIR)" && bash "$(NODE_RUN)" npm run test:e2e
+browser-regressions: browser-test-setup ## Run all browser tests, or one part of them with BROWSER_TEST_PART=1/8
+	cd "$(FRONTEND_DIR)" && bash "$(NODE_RUN)" npm run test:e2e$(if $(BROWSER_TEST_PART), -- --shard=$(BROWSER_TEST_PART))
 
 .PHONY: browser-test-setup
 browser-test-setup: check-build-context frontend-install

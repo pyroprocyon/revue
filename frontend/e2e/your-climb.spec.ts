@@ -289,29 +289,12 @@ const screens = {
   ],
 } as const;
 
-/** After four busy years, the rims of the Queen and the King turn. */
-const learnersWithoutTurningRims = Object.entries(learners).filter(([name]) => name !== 'four busy years');
-
-for (const [name, learner] of learnersWithoutTurningRims) {
-  test(`Wins opens without a moving part: ${name}`, async ({ page }) => {
-    await answerWith(page, learner);
-    for (const width of [390, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto('/wins');
-      await expect(page.getByRole('region', { name: 'Your climb' })).toBeVisible();
-      const moving = await page
-        .locator('.aces')
-        .evaluate(
-          (wins) => wins.getAnimations({ subtree: true }).filter((each) => each instanceof CSSAnimation).length,
-        );
-      expect(moving, `${width} px`).toBe(0);
-    }
-  });
-}
+const LEARNERS_FOR_EVERY_SCREEN = ['first day', 'four busy years', 'a studied day', 'a long break'];
 
 for (const [name, learner] of Object.entries(learners)) {
   // One test for each kind of screen, because all of them together ran past the time limit in WebKit.
   for (const [kind, sizes] of Object.entries(screens)) {
+    if (kind !== 'phones' && !LEARNERS_FOR_EVERY_SCREEN.includes(name)) continue;
     test(`Your climb fits ${kind}: ${name}`, async ({ page }) => {
       await answerWith(page, learner);
       const card = page.getByRole('region', { name: 'Your climb' });

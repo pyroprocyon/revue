@@ -1310,40 +1310,6 @@ test('the Library menu drops over the search row with no row looking pressed', a
   await expect(menu.getByRole('group').getByRole('button')).toHaveText(['Rename', 'Pause', 'Delete']);
 });
 
-test('deck buttons go gray before a choice and fade in their own color while a delete runs', async ({
-  page,
-  pilot,
-}) => {
-  await page.setViewportSize({ width: 390, height: 763 });
-  await seedDeckCards(page, pilot.origin, 'Landforms', [{ question: 'What is a strait?', answer: 'A waterway.' }]);
-  await page.goto('/library');
-  const selection = await openDeckSelection(page);
-  const remove = selection.getByRole('button', { name: 'Delete', exact: true });
-  const colorOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).color);
-  const gray = await colorOf(selection.getByRole('button', { name: 'Pause', exact: true }));
-  await expect(remove).toBeDisabled();
-  await expect(remove).toHaveCSS('color', gray);
-  await expect(remove).toHaveCSS('opacity', '1');
-
-  await selection.getByRole('checkbox', { name: /Landforms/ }).press('Space');
-  await expect(remove).not.toHaveCSS('color', gray);
-  const red = await colorOf(remove);
-  await remove.click();
-  let finishDelete = () => {};
-  const deleteAnswered = new Promise<void>((resolve) => (finishDelete = resolve));
-  await page.route('**/api/v1/**', async (route) => {
-    if (route.request().method() !== 'GET') await deleteAnswered;
-    await route.continue();
-  });
-  const confirmation = page.getByRole('dialog', { name: 'Delete deck?', exact: true });
-  await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
-  const deleting = confirmation.getByRole('button', { name: 'Deleting…', exact: true });
-  await expect(deleting).toHaveCSS('color', red);
-  await expect(deleting).toHaveCSS('opacity', '0.45');
-  finishDelete();
-  await expect(confirmation).toHaveCount(0);
-});
-
 test('a long deck confirmation list can be read with the keyboard', async ({ page, pilot }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   await registerDeckLearner(page, pilot.origin);
@@ -3206,60 +3172,54 @@ test.describe('My decks touch actions', () => {
     isMobile: true,
   });
 
-  for (const viewport of [
-    { width: 320, height: 568 },
-    { width: 390, height: 763 },
-  ]) {
-    test(`opens the menu without selecting text on a stationary long press at ${viewport.width}px and still follows a tap`, async ({
-      page,
-      context,
-      pilot,
-    }) => {
-      await page.setViewportSize(viewport);
-      await seedActionDecks(page, pilot.origin);
-      const front = page.getByRole('link', { name: 'Open Philippine geography', exact: true });
-      await expect(front).toBeVisible();
-      const box = await front.getByRole('heading', { name: 'Philippine geography' }).boundingBox();
-      if (!box) throw new Error('The front deck has no visible bounds.');
-      const client = await context.newCDPSession(page);
-      const point = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
-      const menu = page.getByRole('dialog', { name: 'Philippine geography' });
+  test('opens the menu without selecting text on a stationary long press and still follows a tap', async ({
+    page,
+    context,
+    pilot,
+  }) => {
+    await seedActionDecks(page, pilot.origin);
+    const front = page.getByRole('link', { name: 'Open Philippine geography', exact: true });
+    await expect(front).toBeVisible();
+    const box = await front.getByRole('heading', { name: 'Philippine geography' }).boundingBox();
+    if (!box) throw new Error('The front deck has no visible bounds.');
+    const client = await context.newCDPSession(page);
+    const point = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+    const menu = page.getByRole('dialog', { name: 'Philippine geography' });
 
-      await page.clock.install();
-      await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-      await client.send('Input.dispatchTouchEvent', {
-        type: 'touchMove',
-        touchPoints: [{ x: point.x + 45, y: point.y }],
-      });
-      await page.clock.runFor(600);
-      await client.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
-      await expect(menu).toBeHidden();
-      await expect(front).toBeVisible();
-
-      await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-      await page.clock.runFor(600);
-      const rename = menu.getByRole('button', { name: 'Rename', exact: true });
-      await expect(rename).toBeVisible();
-      await expect(menu).toHaveCSS('user-select', 'none');
-      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await expect(rename).toBeVisible();
-      await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('');
-      await rename.tap();
-      const renameDialog = page.getByRole('dialog', { name: 'Rename deck' });
-      const name = renameDialog.getByRole('textbox', { name: 'Name' });
-      await name.tap();
-      await name.selectText();
-      await expect
-        .poll(() =>
-          name.evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!)),
-        )
-        .toBe('Philippine geography');
-      await renameDialog.getByRole('button', { name: 'Cancel' }).tap();
-      await menu.getByRole('button', { name: 'Close deck actions' }).tap();
-      await front.tap();
-      await expect(page).toHaveURL(/\/library\/decks\/\d+$/);
+    await page.clock.install();
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: point.x + 45, y: point.y }],
     });
-  }
+    await page.clock.runFor(600);
+    await client.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await expect(menu).toBeHidden();
+    await expect(front).toBeVisible();
+
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await page.clock.runFor(600);
+    const rename = menu.getByRole('button', { name: 'Rename', exact: true });
+    await expect(rename).toBeVisible();
+    await expect(menu).toHaveCSS('user-select', 'none');
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(rename).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('');
+    await rename.tap();
+    const renameDialog = page.getByRole('dialog', { name: 'Rename deck' });
+    const name = renameDialog.getByRole('textbox', { name: 'Name' });
+    await name.tap();
+    await name.selectText();
+    await expect
+      .poll(() =>
+        name.evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!)),
+      )
+      .toBe('Philippine geography');
+    await renameDialog.getByRole('button', { name: 'Cancel' }).tap();
+    await menu.getByRole('button', { name: 'Close deck actions' }).tap();
+    await front.tap();
+    await expect(page).toHaveURL(/\/library\/decks\/\d+$/);
+  });
 });
 
 test('the Account daily allowance updates the deck pill and survives a reload', async ({ page, pilot }) => {

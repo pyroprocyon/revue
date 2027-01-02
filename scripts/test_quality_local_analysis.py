@@ -23,7 +23,7 @@ spec.loader.exec_module(local)
 
 STOPPED = -signal.SIGTERM
 BROWSER_REPORT = gate_failures.JUNIT_REPORTS["browser"]
-BACKEND_REPORT = gate_failures.JUNIT_REPORTS["backend"].replace("*", "SignupTests")
+UNIT_REPORT = gate_failures.JUNIT_REPORTS["unit"]
 
 
 def plan_with_outdated_packages(*command):
@@ -49,7 +49,7 @@ class MakeEntryPointTests(unittest.TestCase):
                 self.assertEqual(plan.strip().splitlines()[-1], launcher)
 
     def test_the_first_failed_browser_test_ends_the_browser_run(self):
-        self.assertIn("--max-failures=1", local.browser_tests())
+        self.assertIn("--max-failures=1", local.browser_tests(set()))
 
     def test_a_separate_ide_scan_takes_a_heavy_check_turn(self):
         plan = subprocess.run(("make", "-n", "--no-print-directory", "sonar-ide-check"), cwd=local.ROOT,
@@ -57,23 +57,65 @@ class MakeEntryPointTests(unittest.TestCase):
         scan = next(line for line in plan.splitlines() if "scan-sonar-ide.sh" in line)
         self.assertTrue(scan.startswith("python3 scripts/heavy_check.py "))
 
-    def test_the_checks_and_the_app_image_build_cover_make_check_without_reinstalling_packages(self):
-        checks, build, whole = (plan_with_outdated_packages(*command) for command in (
-            local.CHECKS_BEFORE_ANALYSIS, (*local.WITHOUT_REINSTALL, "build"), (*local.WITHOUT_REINSTALL, "check")))
+    def test_the_gate_leaves_only_the_backend_tests_of_make_check_to_hosted_ci(self):
+        checks, build, whole, backend_tests = (plan_with_outdated_packages(*command) for command in (
+            local.CHECKS_BEFORE_ANALYSIS, *((*local.WITHOUT_REINSTALL, target)
+                                            for target in ("build", "check", "backend-test"))))
         self.assertIn("npm ci", plan_with_outdated_packages("make", "check"))
-        self.assertEqual(sorted((checks + build).splitlines()), sorted(whole.splitlines()))
+        left_to_hosted_ci = set(whole.splitlines()) - set((checks + build).splitlines())
+        self.assertLessEqual(left_to_hosted_ci, set(backend_tests.splitlines()))
         self.assertNotIn("npm ci", whole)
-        self.assertIn("./mvnw verify", checks)
+        self.assertIn("./mvnw test-compile", checks)
         self.assertIn("npm run build", build)
         self.assertIn("\nRUN npm run build\n", (local.ROOT / "Dockerfile").read_text())
 
-    def test_a_frontend_only_branch_compiles_the_backend_without_its_tests(self):
+
+class BrowserTestSelectionTests(unittest.TestCase):
+    def selected(self, changed_paths):
         with patch("sys.stdout", new=io.StringIO()):
-            command = local.checks_before_analysis({"frontend/src/App.tsx"})
-        plan = plan_with_outdated_packages(*command)
-        self.assertIn("npm run lint", plan)
-        self.assertRegex(plan, r"\./mvnw .*test-compile")
-        self.assertNotIn("./mvnw verify", plan)
+            return local.browser_tests(changed_paths)[-1].removeprefix("--grep=")
+
+    def test_the_gate_runs_the_student_journeys_and_every_test_of_a_changed_spec_file(self):
+        selection = self.selected({"frontend/e2e/decks.spec.ts", "frontend/e2e/card-light.spec.ts",
+                                   "frontend/e2e/fixtures.ts", "frontend/src/App.tsx"})
+        for title, expected in (("accounts.spec.ts a learner signs out @student-journey", True),
+                                ("decks.spec.ts a long name wraps", True), ("card-light.spec.ts the light", True),
+                                ("accounts.spec.ts a name wraps", False), ("decks-spec-ts a name wraps", False)):
+            with self.subTest(title=title):
+                self.assertEqual(bool(re.search(selection, title)), expected)
+
+    def test_a_branch_without_changed_spec_files_runs_only_the_student_journeys(self):
+        self.assertEqual(self.selected({"frontend/src/App.tsx"}), "@student-journey")
+
+    def test_unknown_changes_run_every_browser_test(self):
+        self.assertFalse([option for option in local.browser_tests(None) if option.startswith("--grep")])
+
+
+class HostedChecksTests(unittest.TestCase):
+    """The local gate skips tests only because main's required check runs them."""
+
+    def setUp(self):
+        workflow = (local.ROOT / ".github/workflows/ci.yml").read_text()
+        jobs = re.split(r"^  (\w+):\n", workflow.partition("\njobs:\n")[2], flags=re.MULTILINE)
+        self.jobs = dict(zip(jobs[1::2], jobs[2::2]))
+
+    def test_the_parts_cover_the_whole_browser_suite(self):
+        job = self.jobs["browser_checks"]
+        parts = [int(part) for part in re.search(r"^ +part: \[([\d, ]+)]$", job, re.MULTILINE)[1].split(",")]
+        self.assertEqual(parts, list(range(1, len(parts) + 1)))
+        command = re.search(r"run: make browser-regressions .*BROWSER_TEST_PART=(.+)", job)
+        self.assertEqual(command[1], "${{ matrix.part }}/${{ strategy.job-total }}")
+        plan = plan_with_outdated_packages("make", "browser-regressions", "BROWSER_TEST_PART=2/4")
+        self.assertTrue(plan.strip().endswith("npm run test:e2e -- --shard=2/4"))
+
+    def test_hosted_ci_runs_the_backend_tests(self):
+        self.assertRegex(self.jobs["source_checks"], r"run: python3 scripts/check-sonar\.py .*\bbackend-test\b")
+
+    def test_the_required_check_waits_for_both_jobs_to_pass(self):
+        required = self.jobs["checks"]
+        self.assertIn("name: Tests and builds\n", required)
+        self.assertIn("needs: [source_checks, browser_checks]\n", required)
+        self.assertIn('[[ "$SOURCE_RESULT" == success && "$BROWSER_RESULT" == success ]]', required)
 
 
 class ToolingTestSelectionTests(unittest.TestCase):
@@ -130,35 +172,6 @@ class ToolingTestSelectionTests(unittest.TestCase):
                 checks = local.checks_before_analysis(paths)
                 self.assertEqual(local.TOOLING_TEST in checks, expected)
                 self.assertIn("frontend-test", checks)
-
-
-class BackendTestSelectionTests(unittest.TestCase):
-    def test_backend_tests_run_unless_only_frontend_files_they_do_not_read_changed(self):
-        cases = ((None, True), (set(), False), ({"frontend/src/App.tsx", "frontend/package-lock.json"}, False),
-                 ({"frontend/public/favicon.svg"}, True), ({"frontend/src/theme.css"}, True), ({"backend/pom.xml"}, True),
-                 ({"frontend/src/shared/navigation/browser-routes.json"}, True), ({"Makefile"}, True),
-                 ({"frontend/src/App.tsx", "content/public/set.json"}, True))
-        for paths, expected in cases:
-            with self.subTest(paths=paths), patch("sys.stdout", new=io.StringIO()):
-                checks = local.checks_before_analysis(paths)
-                self.assertEqual(local.BACKEND_TEST in checks, expected)
-                self.assertEqual(local.BACKEND_COMPILE in checks, not expected)
-
-    def test_a_lock_file_change_compiles_the_backend_and_still_runs_the_tooling_tests(self):
-        with patch("sys.stdout", new=io.StringIO()):
-            self.assertEqual(local.checks_before_analysis({"frontend/package-lock.json"}),
-                             (*local.WITHOUT_REINSTALL, "lint", local.BACKEND_COMPILE, "frontend-test",
-                              local.TOOLING_TEST))
-
-    def test_every_frontend_file_the_backend_reads_is_listed(self):
-        build = (local.ROOT / "backend/pom.xml").read_text()
-        resources = re.findall(r"<directory>\$\{project\.basedir}/\.\./(frontend/[^<]+)</directory>\s*"
-                               r"<includes>\s*<include>([^<]+)</include>\s*</includes>", build)
-        read = {f"{folder}/{file}" for folder, file in resources}
-        self.assertEqual(len(resources), build.count("/../frontend"))
-        for source in (local.ROOT / "backend/src").rglob("*.java"):
-            read.update(re.findall(r'"\.\./(frontend/[^"]*)"', source.read_text()))
-        self.assertEqual(read, local.FRONTEND_FILES_THE_BACKEND_READS)
 
 
 class AnalysisTests(unittest.TestCase):
@@ -284,13 +297,6 @@ class AnalysisTests(unittest.TestCase):
         self.analyze.assert_not_called()
         self.assert_server_removed()
 
-    def test_the_checks_follow_what_the_branch_changed(self):
-        self.use(checks=("true", local.BACKEND_TEST))
-        self.patch(local, "paths_changed_from_main", return_value={"frontend/src/App.tsx"})
-        with patch("sys.stdout", new=io.StringIO()):
-            local.main()
-        self.process(("true", local.BACKEND_COMPILE))
-
     def test_failed_browser_tests_stop_the_running_checks(self):
         self.use(checks=("sleep", "60"), browser=("false",))
         with self.assertRaises(subprocess.CalledProcessError) as failure:
@@ -355,7 +361,7 @@ class AnalysisTests(unittest.TestCase):
 
     def use_checkout_with_a_failed_report(self):
         checkout = Path(tempfile.mkdtemp(dir=self.reports))
-        for report in (BROWSER_REPORT, BACKEND_REPORT):
+        for report in (BROWSER_REPORT, UNIT_REPORT):
             (checkout / report).parent.mkdir(parents=True)
         (checkout / "failed.xml").write_text(PLAYWRIGHT_REPORT)
         self.set_written(checkout / "failed.xml", seconds_from_now=60)
@@ -401,12 +407,12 @@ class AnalysisTests(unittest.TestCase):
         self.assertTrue((checkout / BROWSER_REPORT).exists())
         self.assertFalse(self.failure_record.exists())
 
-    def test_a_backend_test_that_fails_because_another_step_stopped_the_gate_is_not_recorded(self):
+    def test_a_unit_test_that_fails_because_another_step_stopped_the_gate_is_not_recorded(self):
         checkout = self.use_checkout_with_a_failed_report()
-        self.use(checks=("sh", "-c", self.report_a_failure_once_stopped(BACKEND_REPORT)),
+        self.use(checks=("sh", "-c", self.report_a_failure_once_stopped(UNIT_REPORT)),
                  browser=self.fail_once("running"))
         self.stop_gate()
-        self.assertTrue((checkout / BACKEND_REPORT).exists())
+        self.assertTrue((checkout / UNIT_REPORT).exists())
         self.assertFalse(self.failure_record.exists())
 
     def test_a_report_left_by_an_earlier_run_is_not_recorded(self):

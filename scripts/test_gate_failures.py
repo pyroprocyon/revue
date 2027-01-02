@@ -24,14 +24,6 @@ VITEST_REPORT = """<?xml version="1.0" encoding="UTF-8" ?>
 AssertionError: expected 1 to be 2 // Object.is equality</failure>
 <failure message="a second problem" type="AssertionError"></failure>
 </testcase></testsuite></testsuites>"""
-SUREFIRE_REPORT = """<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.revue.SignupTests">
-<testcase name="limitsEachAddress" classname="com.revue.SignupTests" time="0.1">
-<failure message="&#10;Expecting actual:&#10;  429" type="java.lang.AssertionError">stack</failure></testcase>
-<testcase name="opensTheForm" classname="com.revue.SignupTests" time="0.1">
-<error type="java.lang.NullPointerException">java.lang.NullPointerException
-	at com.revue.Signup.open(Signup.java:12)</error></testcase>
-</testsuite>"""
 
 
 def isolate_failure_record(test):
@@ -46,7 +38,7 @@ def isolate_failure_record(test):
 
 
 def write_report(checkout, step, content, *, written=GATE_STARTED + 60):
-    report = checkout / gate_failures.JUNIT_REPORTS[step].replace("*", "com.revue.SignupTests")
+    report = checkout / gate_failures.JUNIT_REPORTS[step]
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(content)
     os.utime(report, (written, written))
@@ -91,20 +83,18 @@ class GateFailureTests(unittest.TestCase):
             return gate_failures.read_record(datetime.datetime.now().astimezone())
 
     def test_each_tool_reports_only_its_failed_tests_with_the_first_error_line(self):
-        self.stop_gate(self.checkout, browser=PLAYWRIGHT_REPORT, unit=VITEST_REPORT, backend=SUREFIRE_REPORT)
+        self.stop_gate(self.checkout, browser=PLAYWRIGHT_REPORT, unit=VITEST_REPORT)
 
         self.assertEqual([(failure.step, failure.name, failure.error) for failure in self.recorded()], [
             ("browser", "navigation.spec.ts › phone navigation › opens every tab",
              "Test timeout of 30000ms exceeded."),
             ("unit", "src/streak.test.ts › streak > counts today", "expected 1 to be 2 // Object.is equality"),
-            ("backend", "com.revue.SignupTests › limitsEachAddress", "Expecting actual:"),
-            ("backend", "com.revue.SignupTests › opensTheForm", "java.lang.NullPointerException"),
         ])
         commit = subprocess.check_output(("git", "rev-parse", "--short", "HEAD"), cwd=self.checkout, text=True).strip()
         self.assertEqual({(failure.branch, failure.commit) for failure in self.recorded()}, {("feature/aces", commit)})
 
     def test_reports_from_an_earlier_run_are_not_read(self):
-        write_report(self.checkout, "backend", SUREFIRE_REPORT, written=GATE_STARTED - 1)
+        write_report(self.checkout, "unit", VITEST_REPORT, written=GATE_STARTED - 1)
         self.assertEqual(self.stop_gate(self.checkout), "")
         self.assertFalse(self.record.exists())
 
