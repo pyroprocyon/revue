@@ -153,7 +153,7 @@ test('Today and the review card have no serious accessibility violation', async 
   const deckId = await addDeck(page, learner, 'Cell Biology', 25);
   await addExamTomorrow(page, learner, deckId);
   await page.goto('/today');
-  await expect(page.getByRole('region', { name: 'Next exam', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Change to 20 a day' })).toBeVisible();
   await expectAccessible(page, 'Today');
 
   await page.route('**/api/v1/me/exams/*/aces', (route) =>

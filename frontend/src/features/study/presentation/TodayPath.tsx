@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { CalendarDays, Check, ChevronRight, Flag, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { YOUR_CLIMB_PATH } from '../../../shared/navigation/paths';
-import { cardNoun, countText } from '../../../shared/ui/cardCount';
+import { cardNoun, countText, NON_BREAKING_SPACE } from '../../../shared/ui/cardCount';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 import type { Exam } from '../application/exams';
 import type { StudyDay } from '../application/reviews';
@@ -33,6 +33,8 @@ export type TodayPathProps = Readonly<{
   days: readonly StudyDay[];
   dueCards: number;
   newCards: number;
+  /** True while any new card can still start today, also one outside the tests that `newCards` counts. */
+  newCardsLeft: boolean;
   hasRoomBelow: boolean;
   uncounted?: boolean;
   countFailed?: boolean;
@@ -41,6 +43,8 @@ export type TodayPathProps = Readonly<{
   exam?: ExamAhead;
   entry?: ExamEntry;
   examButton?: Ref<HTMLButtonElement>;
+  /** How many of the nearest test's cards were reviewed. Empty words hold the line's place until the count arrives. */
+  reviewed?: string;
   /** Called when a finger, the pointer or the keyboard reaches the link to Wins. */
   preloadWins?: () => void;
 }>;
@@ -51,6 +55,7 @@ export function TodayPath({
   days,
   dueCards,
   newCards,
+  newCardsLeft,
   hasRoomBelow,
   uncounted = false,
   countFailed = false,
@@ -59,6 +64,7 @@ export function TodayPath({
   exam,
   entry,
   examButton,
+  reviewed,
   preloadWins,
 }: TodayPathProps) {
   const hasStudied = days.some((day) => day.studied);
@@ -80,7 +86,10 @@ export function TodayPath({
     hasDestination: showsFlag || examsLoading,
     daysLeft: exam?.exam.daysLeft ?? null,
   });
-  const caption = uncounted ? uncountedCaption(countFailed) : markerCaption({ dueCards, cards, studiedToday, day });
+  const caption = uncounted
+    ? uncountedCaption(countFailed)
+    : markerCaption({ dueCards, cards, studiedToday, newCardsLeft });
+  const countBefore = cards > 0 && !uncounted ? `${countText(cards)} ` : '';
   return (
     <>
       <section
@@ -119,7 +128,8 @@ export function TodayPath({
               {
                 ...path.exam.place,
                 maxWidth: path.exam.maxWidth,
-                '--today-exam-reach': `${path.exam.reach}px`,
+                '--today-exam-flag-top': `${path.exam.flagTop}px`,
+                '--today-exam-flag-size': `${path.flagSize}px`,
                 '--today-exam-text-width': `${space.examTextWidth}px`,
               } as CSSProperties
             }
@@ -136,10 +146,15 @@ export function TodayPath({
           studiedToday={studiedToday}
           uncounted={uncounted}
         />
-        {!largeText && (
+        {!largeText && caption && (
           <p className="today-path-caption" style={{ left: path.caption.x, top: path.caption.y }}>
             {cards > 0 && !uncounted && <span className="sr-only">{countText(cards)} </span>}
             {caption}
+          </p>
+        )}
+        {!largeText && reviewed !== undefined && (
+          <p className="today-path-reviewed" style={{ left: path.dayLabel.left }}>
+            {reviewed || NON_BREAKING_SPACE}
           </p>
         )}
         {showsFlag && path.flag && (
@@ -155,9 +170,7 @@ export function TodayPath({
       </section>
       {largeText && (
         <p className="today-path-due text-center font-bold">
-          {day !== null && (cards > 0 || !studiedToday) && `Day ${countText(day)} · `}
-          {cards > 0 && !uncounted && `${countText(cards)} `}
-          {caption}
+          {[day !== null && `Day ${countText(day)}`, caption && `${countBefore}${caption}`].filter(Boolean).join(' · ')}
         </p>
       )}
     </>
@@ -253,12 +266,12 @@ function markerCaption({
   dueCards,
   cards,
   studiedToday,
-  day,
-}: Readonly<{ dueCards: number; cards: number; studiedToday: boolean; day: number | null }>) {
+  newCardsLeft,
+}: Readonly<{ dueCards: number; cards: number; studiedToday: boolean; newCardsLeft: boolean }>) {
   if (dueCards > 0) return `${cardNoun(dueCards)} due today`;
   if (cards > 0) return `new ${cardNoun(cards)} today`;
   if (!studiedToday) return 'No cards due today';
-  return day === null ? 'Studied today' : `Day ${countText(day)} is yours!`;
+  return newCardsLeft ? null : 'All clear';
 }
 
 function DestinationIcon({ hasExam, opens }: Readonly<{ hasExam: boolean; opens?: ExamEntry['opens'] }>) {
@@ -426,6 +439,7 @@ const unmeasured: PathSpace = {
   dayHourHeight: 0,
   captionWidth: 0,
   captionHeight: 0,
+  reviewedHeight: 0,
 };
 
 /** Today usually reopens at the same size, so starting from the last one draws it once instead of twice. */
@@ -451,7 +465,7 @@ function useSceneSpace() {
 
 const labels = (scene: HTMLElement) =>
   scene.querySelectorAll(
-    '.today-path-space, .today-path-exam, .today-path-exam-space, .today-path-caption, .today-path-day > *',
+    '.today-path-space, .today-path-exam, .today-path-exam-space, .today-path-caption, .today-path-reviewed, .today-path-day > *',
   );
 
 function measureScene(scene: HTMLElement): PathSpace {
@@ -475,6 +489,7 @@ function measureScene(scene: HTMLElement): PathSpace {
     dayHourHeight: dayHour?.offsetHeight ?? 0,
     captionWidth: caption?.offsetWidth ?? 0,
     captionHeight: caption?.offsetHeight ?? 0,
+    reviewedHeight: box('.today-path-reviewed')?.offsetHeight ?? 0,
   };
 }
 

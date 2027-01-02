@@ -14,6 +14,7 @@ const phone: PathSpace = {
   dayHourHeight: 20,
   captionWidth: 138,
   captionHeight: 28,
+  reviewedHeight: 0,
 };
 const days = Array.from({ length: 30 }, (_, index) => ({
   date: `2026-11-${String(index + 1).padStart(2, '0')}`,
@@ -177,6 +178,23 @@ describe('Today’s path', () => {
   it.each([204, 223, 331])('ends below the caption before the first day studied on a %i px path', (height) => {
     const path = pathGeometry({ ...phone, height }, { ...content, days: [], daysLeft: null });
     expect(path.height).toBeGreaterThanOrEqual(path.caption.y + phone.captionHeight + 8);
+  });
+
+  it.each([
+    ['a short phone', { width: 288, gutter: 16, height: 140 }, { shortScreen: true }],
+    ['an iPhone 12', { height: 276 }, {}],
+    ['a laptop', { width: 900, height: 260 }, { layout: 'desktop', roomy: true }],
+  ] as const)('ends below the reviewed cards, which touch no day or caption, on %s', (_, size, screen) => {
+    const space = { ...phone, ...size, reviewedHeight: 20 };
+    const { height, caption, pastDays, dayScale } = pathGeometry(space, { ...content, ...screen, daysLeft: 0 });
+    const lineTop = height - 8 - space.reviewedHeight;
+    expect(lineTop).toBeGreaterThanOrEqual(caption.y + space.captionHeight + 5);
+    expect(lineTop).toBeGreaterThanOrEqual(pastDays[0].y + 12 * dayScale + 5);
+  });
+
+  it('keeps its height when the reviewed cards already fit', () => {
+    const tall = { ...phone, height: 340 };
+    expect(pathGeometry({ ...tall, reviewedHeight: 20 }, content).height).toBe(pathGeometry(tall, content).height);
   });
 
   it('keeps the caption clear of the last day before today', () => {

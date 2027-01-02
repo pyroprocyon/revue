@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExamOverview } from '../features/study/application/exams';
 import type { StudyQueue } from '../features/study/application/reviews';
 import { lastToday, rememberTodayExams, rememberTodayQueue } from '../features/study/presentation/lastToday';
+import { examCardWasShown, rememberExamCard } from '../features/study/presentation/examCardMemory';
 import { noteWrite } from '../shared/http/lastWrite';
 import {
   LAST_TODAY_KEY,
@@ -51,7 +52,7 @@ const openTodayWithHeldCheck = () => openWithHeldCheck('/today');
 
 function openWithHeldCheck(route: string) {
   let answerCheck!: (response: Response) => void;
-  let queue: () => Response = () => jsonResponse(200, freshQueue);
+  let queue: () => Response | Promise<Response> = () => jsonResponse(200, freshQueue);
   let readExams = () => Promise.resolve(jsonResponse(200, exams));
   const fetcher = vi.fn(async (path: string) => {
     if (path === '/api/v1/me')
@@ -72,6 +73,15 @@ function openWithHeldCheck(route: string) {
     paths: () => fetcher.mock.calls.map(([path]) => path),
     answerQueue: (answer: () => Response) => {
       queue = answer;
+    },
+    holdQueue: () => {
+      let answerHeld!: (response: Response) => void;
+      const held = new Promise<Response>((resolve) => (answerHeld = resolve));
+      queue = () => held;
+      return answerHeld;
+    },
+    answerExams: (overview: ExamOverview) => {
+      readExams = () => Promise.resolve(jsonResponse(200, overview));
     },
     holdExams: () => {
       readExams = () => new Promise<Response>(() => undefined);
@@ -232,6 +242,114 @@ describe('Today before the server confirms the account', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await page.answer(confirmAna());
     await screen.findByRole('heading', { name: 'Genetics' });
+  });
+
+  describe('with a test tomorrow and cards that won’t start in time', () => {
+    const tomorrow = studyDayAt(Date.now() + DAY_MS);
+    const newCards = { waiting: 58, startable: 50, dailyLimit: 10 };
+    const testTomorrow: ExamOverview = {
+      ...exams,
+      exams: [{ ...exams.exams[0], date: tomorrow, daysLeft: 1 }],
+      nearest: { date: tomorrow, newCards, studyDone: { cards: 40, days: 3 } },
+    };
+    const raiseLimit = { name: /Change to 20 a day$/ };
+    const reviewedLine = () => document.querySelector('.today-path-reviewed');
+
+    beforeEach(() => rememberTodayExams('ana', testTomorrow, Date.now()));
+
+    it('holds the line’s place instead of an old count', async () => {
+      changeSomethingLater();
+      openTodayWithHeldCheck();
+
+      await screen.findByText('Counting today’s cards…');
+      expect(reviewedLine()?.textContent?.trim()).toBe('');
+      expect(screen.queryByText('8 cards won’t start in time')).toBeNull();
+    });
+
+    it('keeps the note out of a current review card when its exams are from before a change', async () => {
+      changeSomethingLater();
+      rememberTodayQueue('ana', savedQueue, null, Date.now() + 1000);
+      openTodayWithHeldCheck();
+
+      await startLink();
+      expect(screen.queryByText('8 cards won’t start in time')).toBeNull();
+    });
+
+    it('waits for the topics before it places the note', async () => {
+      changeSomethingLater();
+      rememberExamCard('ana', false);
+      const page = openTodayWithHeldCheck();
+      page.answerExams(testTomorrow);
+      const answerQueue = page.holdQueue();
+      await page.answer(confirmAna());
+
+      await screen.findByText('40 exam cards reviewed');
+      expect(screen.queryByRole('link', raiseLimit)).toBeNull();
+      expect(examCardWasShown('ana')).toBe(false);
+      await act(async () => answerQueue(jsonResponse(200, savedQueue)));
+      const upNext = within(await screen.findByRole('region', { name: 'Up next' }));
+      expect(upNext.getByRole('link', raiseLimit)).toBeDefined();
+      expect(examCardWasShown('ana')).toBe(false);
+    });
+
+    describe('and only another topic due in the old queue', () => {
+      const genetics = { ...savedQueue, topics: [{ id: 'deck-2', title: 'Genetics', dueCards: 5 }] };
+      const allFits = { ...testTomorrow, nearest: { ...testTomorrow.nearest!, newCards: null } };
+      const openAfterAChange = () => {
+        rememberTodayQueue('ana', genetics, null, Date.now());
+        changeSomethingLater();
+        const page = openTodayWithHeldCheck();
+        page.answerExams(allFits);
+        return page;
+      };
+      afterEach(() => void (document.documentElement.style.fontSize = ''));
+
+      it.each(['', '32px'])(
+        'doesn’t say from it that no cards are due for the test, at text size "%s"',
+        async (size) => {
+          document.documentElement.style.fontSize = size;
+          const page = openAfterAChange();
+          const answerQueue = page.holdQueue();
+          await page.answer(confirmAna());
+
+          await screen.findByText(size ? '40 cards reviewed' : '40 exam cards reviewed');
+          expect(screen.queryByText('No cards due today')).toBeNull();
+          await act(async () => answerQueue(jsonResponse(200, genetics)));
+          expect(await screen.findByText('No cards due today')).toBeDefined();
+        },
+      );
+
+      it('doesn’t say so when the count fails', async () => {
+        const page = openAfterAChange();
+        page.answerQueue(() => jsonResponse(503));
+        await page.answer(confirmAna());
+
+        await screen.findByRole('heading', { name: 'Your review couldn’t load' });
+        await screen.findByText('40 exam cards reviewed');
+        expect(screen.queryByText('No cards due today')).toBeNull();
+      });
+    });
+
+    it('shows the note when the count fails, but doesn’t expect its card on the next visit', async () => {
+      changeSomethingLater();
+      rememberExamCard('ana', false);
+      const page = openTodayWithHeldCheck();
+      page.answerExams(testTomorrow);
+      page.answerQueue(() => jsonResponse(503));
+      await page.answer(confirmAna());
+
+      await screen.findByRole('heading', { name: 'Your review couldn’t load' });
+      await screen.findByRole('link', raiseLimit);
+      expect(examCardWasShown('ana')).toBe(false);
+    });
+
+    it('hides the note with the other topics when Today can’t connect', async () => {
+      const page = openTodayWithHeldCheck();
+      await screen.findByRole('link', raiseLimit);
+      await page.answer(jsonResponse(500));
+      expect(screen.getByRole('alert').textContent).toMatch(/^Couldn’t connect/);
+      expect(screen.queryByRole('link', raiseLimit)).toBeNull();
+    });
   });
 
   it('reads a double tap on Try again as one tap, though Start takes its place', async () => {

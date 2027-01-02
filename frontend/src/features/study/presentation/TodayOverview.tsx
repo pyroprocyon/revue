@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { CalendarCheck, CirclePause, Layers, Plus } from 'lucide-react';
 import { Link } from 'react-router';
-import { ContinueReview } from './ContinueReview';
+import { cardsLeftInReview, ContinueReview } from './ContinueReview';
 import { NiceWorkCard } from './NiceWorkCard';
 import { OpeningContext, useEarlyTap } from './earlyTap';
 import { useStartedExamsRead } from './ExamProvider';
@@ -14,7 +14,14 @@ import { TodayRefreshProblem } from './TodayRefreshProblem';
 import { TodayReviewCard, TodayReviewCardShape } from './TodayReviewCard';
 import { TodayTopicList } from './TodayTopicList';
 import { upNextLabel } from './StudyHandoffParts';
-import { examOfTopic, hasPausedCards, nextExams, onlyDeck, type ExamOverview } from '../application/exams';
+import {
+  hasPausedCards,
+  newCardsThatWontFit,
+  nextExams,
+  onlyDeck,
+  type ExamNewCards,
+  type ExamOverview,
+} from '../application/exams';
 import type { NewTopic, StudyQueue } from '../application/reviews';
 import { usePreloadAces, type useTodayOverview } from './ReviewProvider';
 import { UnconfirmedAccountContext } from '../../../shared/navigation/UnconfirmedAccountContext';
@@ -25,7 +32,6 @@ import { FirstDeckCard } from '../../../shared/ui/FirstDeckCard';
 import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
 import { MessageCard } from '../../../shared/ui/MessageCard';
 import { LIBRARY_PATH, deckPath } from '../../../shared/navigation/paths';
-import { examByDayText } from './examPresentation';
 import {
   countNewCards,
   isNewTopic,
@@ -35,6 +41,7 @@ import {
   topicPath,
   type TodayTopic,
 } from './reviewPresentation';
+import { isAboutSkyExam, topicExamWords, type ExamsRead } from './topicExam';
 
 export function TodayOverview({
   query,
@@ -60,7 +67,6 @@ export function TodayOverview({
   const preloadWins = usePreloadAces();
   const plan = useRef<HTMLDivElement>(null);
   const [shownQuestion, setShownQuestion] = useState('');
-  const tapGuard = useRepeatedTapGuard(`${shownQuestion} ${problem ? 'failed' : ''}`);
   const { opening, keepTap } = useEarlyTap();
   const refreshProblem = <TodayRefreshProblem query={query} focusAfterRetry={plan} />;
   const { studyDays = [], topics = [], newTopics = [] } = overview;
@@ -89,15 +95,29 @@ export function TodayOverview({
         days: studyDays,
         dueCards: overview.dueCards,
         newCards: Math.min(overview.newCards, countNewCards(newTopics)),
+        newCardsLeft: overview.newCards > 0,
         hasRoomBelow: !expectsExamCard,
         preloadWins: confirmed ? preloadWins : undefined,
         uncounted: counting,
         countFailed: problem !== null,
       }
     : null;
-  const examsForTopics = { exams, firstExamsLoad: !examsAnswered };
+  const examsForTopics = { exams, firstExamsLoad: !examsAnswered, skyNamesExams: showsPath && !largeText };
+  const reviewCard = useReviewCard(query, overview, finished ? null : pausedTopic, showsLast);
+  const noteLeavesNameOut = isAboutSkyExam(examsForTopics, reviewCard.topic);
+  const holdsNote = asksAboutExams && !counting && reviewCard.shown && noteLeavesNameOut;
+  const wontFit = holdsNote ? newCardsThatWontFit(exams) : undefined;
+  const tapGuard = useRepeatedTapGuard(
+    [shownQuestion, problem !== null, wontFit !== undefined, examsAnswered, asksAboutExams].join(' '),
+  );
   const todayTopics = (
-    <TodayTopics username={username} queue={overview} examsRead={examsForTopics} deckList={deckList} />
+    <TodayTopics
+      username={username}
+      queue={overview}
+      examsRead={examsForTopics}
+      wontFit={wontFit}
+      deckList={deckList}
+    />
   );
   useRememberToday(username, query, pausedTopic, examsRead);
 
@@ -134,14 +154,23 @@ export function TodayOverview({
       <ContinueReview
         query={query}
         overview={overview}
-        showsLast={showsLast}
+        checking={reviewCard.checksPaused}
         onFinished={() => setFinished(true)}
         username={username}
         topic={pausedTopic}
         fallback={todayTopics}
-        otherReviews={otherDueTopics.length > 0 && <NextTopic topics={otherDueTopics} examsRead={examsForTopics} />}
+        otherReviews={
+          otherDueTopics.length > 0 && (
+            <NextTopic topics={otherDueTopics} examsRead={examsForTopics} wontFit={wontFit} />
+          )
+        }
+        wontFit={wontFit}
         refreshProblem={refreshProblem}
-        upNext={otherTopics.length > 0 && <TodayTopicList heading={upNextLabel} topics={otherTopics} />}
+        upNext={
+          otherTopics.length > 0 && (
+            <TodayTopicList heading={upNextLabel} topics={otherTopics} examsRead={examsForTopics} />
+          )
+        }
       />
     );
   }
@@ -161,6 +190,8 @@ export function TodayOverview({
               path={path}
               largeText={largeText}
               asksAndCounts={asksAboutExams}
+              isAboutSkyExam={noteLeavesNameOut}
+              reviewCardHoldsWontStart={wontFit !== undefined}
               onQuestionChange={setShownQuestion}
             />
           ) : (
@@ -173,6 +204,25 @@ export function TodayOverview({
       </LastTodayProblemContext>
     </OpeningContext>
   );
+}
+
+/** Whether a card with a review button shows, and for which topic. A paused review comes first once it has cards left. */
+function useReviewCard(
+  { isSuccess, isFetching }: ReturnType<typeof useTodayOverview>['query'],
+  queue: StudyQueue,
+  pausedTopic: string | null,
+  showsLast: boolean,
+) {
+  const [pausedChecked, setPausedChecked] = useState(false);
+  if (isSuccess && !isFetching && !pausedChecked) setPausedChecked(true);
+  const { topics = [], newTopics = [] } = queue;
+  if (pausedTopic !== null && cardsLeftInReview(queue) > 0) {
+    const topic = [...topics, ...newTopics].find(({ id }) => id === pausedTopic);
+    return { shown: true, topic, checksPaused: false };
+  }
+  const checksPaused = pausedTopic !== null && !pausedChecked && !showsLast;
+  const topic = checksPaused ? topics.find(({ id }) => id !== pausedTopic) : topicsUpNext(queue).at(0);
+  return { shown: topic !== undefined, topic, checksPaused };
 }
 
 /** Keeps what this browser shows first on the next visit, before the server answers. */
@@ -189,19 +239,33 @@ function useRememberToday(
   }, [username, queue, pausedTopic, dataUpdatedAt, exams, examsReadAt]);
 }
 
-type ExamsRead = Readonly<{ exams: ExamOverview | undefined; firstExamsLoad: boolean }>;
+function isDayDone({ availableCards, dueCards, newCards, unintroducedCards = 0, studyDays }: StudyQueue) {
+  const newCardLimitReached = newCards === 0 && unintroducedCards > 0;
+  return availableCards > 0 && dueCards === 0 && !newCardLimitReached && Boolean(studyDays?.at(-1)?.studied);
+}
+
+/** The topics on the review card, the first one with its button. Empty when another card takes its place. */
+function topicsUpNext(queue: StudyQueue): readonly TodayTopic[] {
+  const { topics = [], newTopics = [] } = queue;
+  return topics.length === 0 && isDayDone(queue) ? [] : [...topics, ...newTopics];
+}
 
 function TodayTopics({
   username,
   queue,
   examsRead,
+  wontFit,
   deckList,
-}: Readonly<{ username: string; queue: StudyQueue; examsRead: ExamsRead; deckList: ExamOverview | undefined }>) {
-  const { topics = [], newTopics = [] } = queue;
-  if (topics.length > 0) return <NextTopic topics={[...topics, ...newTopics]} examsRead={examsRead} />;
-  const canStartNewCards = queue.newCards > 0;
-  const newCardLimitReached = !canStartNewCards && (queue.unintroducedCards ?? 0) > 0;
-  if (queue.availableCards > 0 && queue.dueCards === 0 && !newCardLimitReached && queue.studyDays?.at(-1)?.studied) {
+}: Readonly<{
+  username: string;
+  queue: StudyQueue;
+  examsRead: ExamsRead;
+  wontFit: ExamNewCards | undefined;
+  deckList: ExamOverview | undefined;
+}>) {
+  const upNext = topicsUpNext(queue);
+  if (upNext.length > 0) return <NextTopic topics={upNext} examsRead={examsRead} wontFit={wontFit} />;
+  if (isDayDone(queue)) {
     return (
       <>
         <LastTodayRetry />
@@ -209,7 +273,6 @@ function TodayTopics({
       </>
     );
   }
-  if (newTopics.length > 0) return <NextTopic topics={newTopics} examsRead={examsRead} />;
   return (
     <>
       <LastTodayRetry />
@@ -236,7 +299,13 @@ function TodayCelebration({
     <NiceWorkCard
       {...card}
       nextReviewDate={null}
-      message={shortPhone && examTopic ? <NextForExam topic={examTopic} {...examsRead} /> : celebrationText(examTopic)}
+      message={
+        examTopic ? (
+          <NextForExam topic={examTopic} examsRead={examsRead} brief={shortPhone} />
+        ) : (
+          'Scheduled reviews complete. Start new cards if you’d like.'
+        )
+      }
       hasLongNames={examTopic && examTopic.title.length + examTopic.examName.length >= LONG_NAMES}
       action={
         examTopic
@@ -247,14 +316,14 @@ function TodayCelebration({
   );
 }
 
-function NextForExam({ topic, ...examsRead }: ExamsRead & Readonly<{ topic: NewTopic }>) {
-  const { firstExamsLoad } = examsRead;
+function NextForExam({ topic, examsRead, brief }: Readonly<{ topic: NewTopic; examsRead: ExamsRead; brief: boolean }>) {
+  const { words, holdsPlace } = topicExamWords(topic, examsRead, brief);
+  const nextFor = (exam: string) => `Next for ${exam}: ${newCardsText(topic)} in ${topic.title}.`;
+  const reviewsDone = 'Scheduled reviews complete. ';
   return (
     <>
-      {firstExamsLoad && <span className="sr-only">{celebrationText(topic)}</span>}
-      <span className={firstExamsLoad ? 'invisible' : undefined}>
-        Next for {examWords(topic, examsRead)}: {newCardsText(topic)} in {topic.title}.
-      </span>
+      {holdsPlace && <span className="sr-only">{reviewsDone + nextFor(topic.examName)}</span>}
+      <span className={holdsPlace ? 'invisible' : undefined}>{(brief ? '' : reviewsDone) + nextFor(words)}</span>
     </>
   );
 }
@@ -262,14 +331,11 @@ function NextForExam({ topic, ...examsRead }: ExamsRead & Readonly<{ topic: NewT
 /** Measured with names in capitals: from 42 characters in total, the button came within 4 px of the navigation at 375 × 553. */
 const LONG_NAMES = 40;
 
-function celebrationText(examTopic?: NewTopic) {
-  if (examTopic) {
-    return `Scheduled reviews complete. Next for ${examTopic.examName}: ${newCardsText(examTopic)} in ${examTopic.title}.`;
-  }
-  return 'Scheduled reviews complete. Start new cards if you’d like.';
-}
-
-function NextTopic({ topics, examsRead }: Readonly<{ topics: readonly TodayTopic[]; examsRead: ExamsRead }>) {
+function NextTopic({
+  topics,
+  examsRead,
+  wontFit,
+}: Readonly<{ topics: readonly TodayTopic[]; examsRead: ExamsRead; wontFit: ExamNewCards | undefined }>) {
   const [currentTopic, ...otherTopics] = topics;
   return (
     <TodayReviewCard
@@ -278,20 +344,21 @@ function NextTopic({ topics, examsRead }: Readonly<{ topics: readonly TodayTopic
       detail={currentTopic.examName && <TopicDetail topic={currentTopic} examsRead={examsRead} />}
       to={topicPath(currentTopic)}
       action={topicAction(currentTopic)}
+      wontFit={wontFit}
     >
-      {otherTopics.length > 0 && <TodayTopicList heading="Other topics" topics={otherTopics} />}
+      {otherTopics.length > 0 && <TodayTopicList heading="Other topics" topics={otherTopics} examsRead={examsRead} />}
     </TodayReviewCard>
   );
 }
 
 function TopicDetail({ topic, examsRead }: Readonly<{ topic: TodayTopic; examsRead: ExamsRead }>) {
-  if (!isNewTopic(topic)) return <TopicExam topic={topic} {...examsRead} />;
+  if (!isNewTopic(topic)) return <TopicExam topic={topic} examsRead={examsRead} />;
   return (
     // A dot that would start a line is clipped at the edge.
     <span className="block overflow-x-clip">
       <span className="-ml-3 flex flex-wrap">
         <span className="pl-3">{newCardsText(topic)}</span>
-        <TopicExam topic={topic} startsWithDot {...examsRead} />
+        <TopicExam topic={topic} startsWithDot examsRead={examsRead} />
       </span>
     </span>
   );
@@ -300,30 +367,16 @@ function TopicDetail({ topic, examsRead }: Readonly<{ topic: TodayTopic; examsRe
 function TopicExam({
   topic,
   startsWithDot = false,
-  ...examsRead
-}: ExamsRead & Readonly<{ topic: TodayTopic; startsWithDot?: boolean }>) {
+  examsRead,
+}: Readonly<{ topic: TodayTopic; startsWithDot?: boolean; examsRead: ExamsRead }>) {
   const shortPhone = useMediaQuery('(width < 40rem) and (height < 38.75rem)');
-  const holdsPlace = shortPhone && examsRead.firstExamsLoad;
+  const { words, holdsPlace } = topicExamWords(topic, examsRead, shortPhone);
   return (
     <span className={`flex max-w-full ${shortPhone ? 'basis-full' : ''}`}>
       {startsWithDot && <span className="w-3 shrink-0 text-center"> · </span>}
-      <span className={`min-w-0 wrap-anywhere ${holdsPlace ? 'invisible' : ''}`}>
-        For {shortPhone ? examWords(topic, examsRead) : topic.examName}
-      </span>
+      <span className={`min-w-0 wrap-anywhere ${holdsPlace ? 'invisible' : ''}`}>For {words}</span>
     </span>
   );
-}
-
-const TYPICAL_EXAM = { type: 'EXAM', daysLeft: 1 } as const;
-
-/**
- * A long exam name pushes the main button under the navigation on short phones, so they show its day instead. The
- * exams can load after the topics, so until then invisible words of a typical length keep their place.
- */
-function examWords(topic: TodayTopic, { exams, firstExamsLoad }: ExamsRead) {
-  if (firstExamsLoad) return examByDayText(TYPICAL_EXAM);
-  const exam = exams && examOfTopic(exams, topic);
-  return exam ? examByDayText(exam) : topic.examName;
 }
 
 function NothingToReview({ queue, exams }: Readonly<{ queue: StudyQueue; exams: ExamOverview | undefined }>) {

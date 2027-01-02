@@ -27,6 +27,7 @@ it.each([
       dayHourHeight: 20,
       captionWidth: 138,
       captionHeight: 28,
+      reviewedHeight: 0,
     },
     { layout, shortScreen: height < 200, roomy, days: [], cardsAreDue: true, hasDestination: true, daysLeft: 8 },
   );

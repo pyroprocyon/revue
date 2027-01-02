@@ -1,6 +1,7 @@
 import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { doubleTap } from '../../../test/doubleTap';
 import { jsonResponse, renderApp } from '../../../test/renderApp';
 import type { Exam, ExamOverview } from '../application/exams';
 import type { StudyQueue } from '../application/reviews';
@@ -69,6 +70,18 @@ function api(
     reads: (path: string) => fetcher.mock.calls.filter(([called]) => called === path).length,
     queueReads: () => fetcher.mock.calls.filter(([path]) => path.startsWith('/api/v1/cards/due')).length,
   };
+}
+
+/** Keeps the exams from answering until the returned function is called. */
+function holdExams() {
+  const respond = vi.mocked(fetch).getMockImplementation()!;
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  vi.mocked(fetch).mockImplementation(async (path, init) => {
+    if (path === '/api/v1/me/exams') await held;
+    return respond(path, init);
+  });
+  return () => answer();
 }
 
 function descriptionOf(link: HTMLElement) {
@@ -140,10 +153,10 @@ describe('an exam’s topics on Today', () => {
     const next = within(await screen.findByRole('region', { name: 'Up next' }));
     const start = next.getByRole('link', { name: 'Start with 5' });
     expect(start.getAttribute('href')).toBe('/review/deck-1/start');
-    expect(descriptionOf(start)).toBe('Cell Biology10 new cards · For Biology midterm');
+    expect(descriptionOf(start)).toBe('Cell Biology10 new cards · For the exam in 5 days');
     const row = within(next.getByRole('list', { name: 'Other topics' })).getByRole('link', { name: 'Genetics' });
     expect(row.getAttribute('href')).toBe('/review/set-2/start');
-    expect(descriptionOf(row)).toBe('3 new, For Biology midterm');
+    expect(descriptionOf(row), 'a deck the test doesn’t cover').toBe('3 new, For Biology midterm');
   });
 
   describe('on a phone shorter than 620 px', () => {
@@ -316,11 +329,11 @@ describe('an exam’s topics on Today', () => {
     const next = within(await screen.findByRole('region', { name: 'Up next' }));
     const review = next.getByRole('link', { name: 'Review 2 cards' });
     expect(review.getAttribute('href')).toBe('/review/deck-4');
-    expect(descriptionOf(review)).toBe('HeredityFor Biology midterm');
+    expect(descriptionOf(review), 'a deck the test doesn’t cover').toBe('HeredityFor Biology midterm');
     const others = within(next.getByRole('list', { name: 'Other topics' })).getAllByRole('link');
     expect(others.map((row) => [row.getAttribute('href'), descriptionOf(row)])).toEqual([
       ['/review/deck-3', '7 due'],
-      ['/review/deck-1/start', '10 new, For Biology midterm'],
+      ['/review/deck-1/start', '10 new, For the exam in 5 days'],
     ]);
   });
 
@@ -343,7 +356,7 @@ describe('an exam’s topics on Today', () => {
     const start = celebration.getByRole('link', { name: 'Start 1 new card' });
     expect(start.getAttribute('href')).toBe('/review/deck-1/start');
     expect(descriptionOf(start)).toBe(
-      'Scheduled reviews complete. Next for Biology midterm: 1 new card in Cell Biology.',
+      'Scheduled reviews complete. Next for the exam in 5 days: 1 new card in Cell Biology.',
     );
     expect(celebration.queryByRole('link', { name: 'Open Library' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Up next' })).toBeNull();
@@ -399,6 +412,169 @@ describe('the exam card when its decks aren’t on Today', () => {
     api(queue, saved, more);
     renderApp('/today');
     expect(await examFacts()).toBeUndefined();
+  });
+});
+
+describe('what Today says about a test that the sky names', () => {
+  const quiz: Exam = { ...midterm, name: 'Biology quiz', type: 'QUIZ', daysLeft: 1 };
+  const wontFit = {
+    nearest: { date: quiz.date, newCards: { waiting: 58, startable: 50, dailyLimit: 10 }, studyDone: null },
+  };
+  const cellsDue = { id: cells.id, title: cells.title, dueCards: 7, examName: quiz.name };
+  const cellsAreDue: StudyQueue = {
+    ...onlyNewCards,
+    newCards: 0,
+    unintroducedCards: 0,
+    dueCards: 7,
+    topics: [cellsDue],
+  };
+  const physics: Exam = {
+    ...midterm,
+    id: 'later',
+    name: 'Physics exam',
+    date: '2026-12-25',
+    daysLeft: 9,
+    covers: [chemistry.id],
+  };
+  const chemistryForPhysics = { ...chemistry, examName: physics.name };
+  const raiseLimit = { name: /Change to 20 a day$/ };
+  const ownCard = () => screen.queryByRole('region', { name: 'Next quiz' });
+
+  it.each([
+    [0, 'today’s quiz'],
+    [1, 'tomorrow’s quiz'],
+    [6, 'the quiz in 6 days'],
+  ])('says its day under Up next with %i days left, and the later test’s name', async (daysLeft, words) => {
+    api({ ...cellsAreDue, topics: [cellsDue, chemistryForPhysics] }, [{ ...quiz, daysLeft }, physics]);
+    renderApp('/today');
+
+    const upNext = within(await screen.findByRole('region', { name: 'Up next' }));
+    expect(await upNext.findByText(`For ${words}`)).toBeDefined();
+    expect(upNext.getByText('For Physics exam')).toBeDefined();
+    expect(screen.getAllByText(quiz.name), 'only the sky').toHaveLength(1);
+  });
+
+  it('keeps every name when several tests share the day', async () => {
+    api(cellsAreDue, [quiz, { ...quiz, id: 'other', name: 'Anatomy quiz', covers: ['deck-9'] }], wontFit);
+    renderApp('/today');
+
+    const upNext = within(await screen.findByRole('region', { name: 'Up next' }));
+    expect(await upNext.findByText('For Biology quiz')).toBeDefined();
+    expect(upNext.queryByRole('link', raiseLimit)).toBeNull();
+    expect(ownCard()?.textContent).toContain('For Biology quiz and Anatomy quiz8 cards won’t start in time');
+  });
+
+  it('keeps the note and its test’s name in their own card when Up next is for another test', async () => {
+    api({ ...cellsAreDue, topics: [chemistryForPhysics] }, [quiz, physics], wontFit);
+    renderApp('/today');
+
+    const upNext = within(await screen.findByRole('region', { name: 'Up next' }));
+    expect(await upNext.findByText('For Physics exam')).toBeDefined();
+    expect(upNext.queryByRole('link', raiseLimit)).toBeNull();
+    expect(ownCard()?.textContent).toContain('For Biology quiz');
+    expect(within(ownCard()!).getByRole('link', raiseLimit)).toBeDefined();
+  });
+
+  it('puts the note in Continue review, above the other topics', async () => {
+    rememberPlantLife();
+    const continuation = { topicTitle: 'Plant life', dueCards: 3, newCards: 0, unintroducedCards: 0 };
+    api({ ...cellsAreDue, continuation }, [quiz], wontFit);
+    renderApp('/today');
+
+    const review = within(await screen.findByRole('region', { name: 'Continue review' }));
+    await review.findByRole('link', raiseLimit);
+    expect(review.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/review/set-9/start',
+      '/account#daily-new-cards-label',
+      '/review/deck-1',
+    ]);
+    expect(ownCard()).toBeNull();
+  });
+
+  it('keeps the note without the name below Nice work, where no review card can hold it', async () => {
+    api({ ...cellsAreDue, dueCards: 0, topics: [], studyDays: studiedToday }, [quiz], wontFit);
+    renderApp('/today');
+
+    await screen.findByRole('region', { name: 'Nice work today!' });
+    await waitFor(() => expect(ownCard()).not.toBeNull());
+    expect(ownCard()?.textContent).toBe('8 cards won’t start in time at 10 a dayChange to 20 a day');
+    expect(screen.getByText('All clear')).toBeDefined();
+  });
+
+  it('keeps the note out of Continue review for another test’s topic', async () => {
+    localStorage.setItem('revue.paused-review.learner', chemistry.id);
+    const continuation = { topicTitle: 'Chemistry', dueCards: 3, newCards: 0, unintroducedCards: 0 };
+    api({ ...cellsAreDue, topics: [cellsDue, chemistryForPhysics], continuation }, [quiz, physics], wontFit);
+    renderApp('/today');
+
+    const review = within(await screen.findByRole('region', { name: 'Continue review' }));
+    await waitFor(() => expect(ownCard()?.textContent).toContain('For Biology quiz8 cards won’t start in time'));
+    expect(review.queryByRole('link', raiseLimit)).toBeNull();
+  });
+
+  it.each([
+    ['alone when no other topic is due', [cellsDue], 'its own card'],
+    ['away from another test’s topic', [cellsDue, chemistryForPhysics], 'its own card'],
+    ['with the same test’s topic', [{ ...chemistryForPhysics }, cellsDue], 'Up next'],
+  ])('keeps the note when the paused review’s check fails, %s', async (_, topics, place) => {
+    localStorage.setItem('revue.paused-review.learner', topics[0].id);
+    api((path) => (path.includes('pausedTopic=') ? 'fails' : { ...cellsAreDue, topics }), [quiz, physics], wontFit);
+    renderApp('/today');
+
+    await screen.findByText('Your unfinished review couldn’t load');
+    const note = await screen.findByRole('link', raiseLimit);
+    expect(screen.getAllByText('8 cards won’t start in time')).toHaveLength(1);
+    expect(note.closest('section')).toBe(
+      place === 'Up next' ? screen.getByRole('region', { name: 'Up next' }) : ownCard(),
+    );
+  });
+
+  it('holds the words’ place while the exams load, and says no made-up day', async () => {
+    api({ ...cellsAreDue, topics: [cellsDue, chemistryForPhysics] }, [quiz, physics]);
+    const answerExams = holdExams();
+    renderApp('/today');
+
+    const upNext = within(await screen.findByRole('region', { name: 'Up next' }));
+    const row = upNext.getByRole('link', { name: 'Chemistry' });
+    const held = upNext.getAllByText('For tomorrow’s exam');
+    expect(held).toHaveLength(2);
+    for (const words of held) expect(words.className).toContain('invisible');
+    expect(descriptionOf(row)).toBe('7 due');
+    answerExams();
+    await upNext.findByText('For tomorrow’s quiz');
+    expect(descriptionOf(row)).toBe('7 due, For Physics exam');
+  });
+
+  it('reads a double tap as one tap when the note takes the button’s place', async () => {
+    api(
+      { ...cellsAreDue, topics: ['1', '2', '3', '4'].map((id) => ({ ...cellsDue, id, title: `Deck ${id}` })) },
+      [quiz],
+      wontFit,
+    );
+    const answerExams = holdExams();
+    const { router } = renderApp('/today');
+
+    await doubleTap(await screen.findByRole('button', { name: /Show \d more topics/ }), () => {
+      answerExams();
+      return screen.findByRole('link', raiseLimit);
+    });
+    expect(router.state.location.pathname).toBe('/today');
+  });
+
+  it('doesn’t end the day with Nice work while new cards wait for tomorrow’s limit', async () => {
+    api({ ...onlyNewCards, newCards: 0, studyDays: studiedToday });
+    renderApp('/today');
+
+    await screen.findByRole('heading', { name: 'All caught up' });
+    expect(screen.queryByRole('region', { name: 'Nice work today!' })).toBeNull();
+  });
+
+  it('doesn’t say All clear while new cards can start', async () => {
+    api({ ...onlyNewCards, studyDay: 23, studyDays: studiedToday });
+    renderApp('/today');
+
+    await screen.findByText('Scheduled reviews complete. Start new cards if you’d like.');
+    expect(screen.queryByText('All clear')).toBeNull();
   });
 });
 

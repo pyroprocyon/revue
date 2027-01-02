@@ -1,6 +1,7 @@
 import type { Exam, ExamChoice, ExamFeel, ExamResult, ExamType } from '../application/exams';
 import type { Rating } from '../domain/ratings';
 import { dateFormat } from '../../../shared/product/dateFormat';
+import { cardNoun, countText } from '../../../shared/ui/cardCount';
 
 export const examTypeLabels: Record<ExamType, string> = { QUIZ: 'Quiz', EXAM: 'Exam' };
 export const examListTitle = 'Quizzes and exams';
@@ -49,6 +50,12 @@ export function examNoun(type: ExamType | null) {
 export function examByDayText({ type, daysLeft }: Pick<Exam, 'type' | 'daysLeft'>) {
   if (daysLeft === 0) return `today’s ${examNoun(type)}`;
   return daysLeft === 1 ? `tomorrow’s ${examNoun(type)}` : `the ${examNoun(type)} in ${daysLeft} days`;
+}
+
+/** "152 quiz cards reviewed". The word says which cards, because the day number beside it counts all studying. */
+export function reviewedForTestsText(cards: number, tests: readonly Exam[]) {
+  const isOneType = tests.every(({ type }) => type === tests[0].type);
+  return `${countText(cards)} ${isOneType ? examNoun(tests[0].type) : 'test'} ${cardNoun(cards)} reviewed`;
 }
 
 const weekdayDate = { weekday: 'short', month: 'short', day: 'numeric' } as const;

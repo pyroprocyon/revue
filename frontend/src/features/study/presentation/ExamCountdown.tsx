@@ -1,11 +1,8 @@
 import { CalendarDays, CalendarPlus, Check, ChevronRight, type LucideIcon } from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';
-import { Link } from 'react-router';
-import { DAILY_NEW_CARDS_PATH } from '../../../shared/navigation/paths';
-import { DAILY_NEW_CARD_LIMITS } from '../../../shared/product/studyRules';
-import { accentSecondaryButton } from '../../../shared/ui/buttonStyles';
 import { cardNoun, countText } from '../../../shared/ui/cardCount';
-import { cardsThatWontStart, type Exam, type ExamNewCards, type ExamOverview } from '../application/exams';
+import { newCardsThatWontFit, type Exam, type ExamNewCards, type ExamOverview } from '../application/exams';
+import { WontStartNote } from './CardsThatWontStart';
 import { ExamDaysLeft } from './ExamDaysLeft';
 import { examNoun, sameDayText, savedExamDayText, type ExamEntryText } from './examPresentation';
 
@@ -14,7 +11,6 @@ export type ExamEntry = ExamEntryText & Readonly<{ onOpen: Open }>;
 type NearestFacts = NonNullable<ExamOverview['nearest']>;
 
 export const examCard = 'rounded-card pearl-card p-[min(0.5rem,8px)]';
-const HIGHEST_DAILY_LIMIT = Math.max(...DAILY_NEW_CARD_LIMITS);
 
 export function ExamCountdown({
   exam,
@@ -46,7 +42,7 @@ export function ExamCountdown({
         </span>
         {nothingDueToday && <NothingDueToday />}
       </ExamCardRow>
-      {hasStudyFacts(facts) && (
+      {(reviewedCards(facts) > 0 || newCardsThatWontFit({ nearest: facts })) && (
         <div className="mx-1 mt-1 grid gap-2 border-t border-line pt-3 pb-1 text-label text-muted sm:mx-2 @min-[34rem]:ms-14">
           <StudyFacts facts={facts} />
         </div>
@@ -55,33 +51,44 @@ export function ExamCountdown({
   );
 }
 
-export function ExamFacts({
+/** What the sky and the review card leave to say about the nearest test. */
+export function ExamNotes({
   exam,
   sameDay,
-  facts,
+  namesTest,
   nothingDueToday,
-}: Readonly<{ exam: Exam; sameDay: readonly Exam[]; facts: NearestFacts; nothingDueToday: boolean }>) {
+  wontFit,
+}: Readonly<{
+  exam: Exam;
+  sameDay: readonly Exam[];
+  namesTest: boolean;
+  nothingDueToday: boolean;
+  wontFit: ExamNewCards | undefined;
+}>) {
   return (
     <section aria-label={`Next ${examNoun(exam.type)}`} className="grid gap-2 p-2 text-label text-muted sm:p-3">
-      <p className="wrap-anywhere">
-        For {exam.name}
-        {sameDay.length > 0 && ` ${sameDayText(sameDay)}`}
-      </p>
+      {namesTest && (
+        <p className="wrap-anywhere">
+          For {exam.name}
+          {sameDay.length > 0 && ` ${sameDayText(sameDay)}`}
+        </p>
+      )}
       {nothingDueToday && <NothingDueToday />}
-      <StudyFacts facts={facts} />
+      {wontFit && <WontStartNote newCards={wontFit} />}
     </section>
   );
 }
 
-export function hasStudyFacts({ newCards, studyDone }: NearestFacts) {
-  return (studyDone?.cards ?? 0) > 0 || (newCards !== null && cardsThatWontStart(newCards) > 0);
+export function reviewedCards({ studyDone }: NearestFacts) {
+  return studyDone?.cards ?? 0;
 }
 
-function StudyFacts({ facts: { newCards, studyDone } }: Readonly<{ facts: NearestFacts }>) {
+function StudyFacts({ facts }: Readonly<{ facts: NearestFacts }>) {
+  const wontFit = newCardsThatWontFit({ nearest: facts });
   return (
     <>
-      {studyDone !== null && studyDone.cards > 0 && <StudyDone {...studyDone} />}
-      {newCards !== null && cardsThatWontStart(newCards) > 0 && <NewCardsThatWontStart newCards={newCards} />}
+      {facts.studyDone && reviewedCards(facts) > 0 && <StudyDone {...facts.studyDone} />}
+      {wontFit && <WontStartNote newCards={wontFit} />}
     </>
   );
 }
@@ -103,25 +110,6 @@ function StudyDone({ cards, days }: Readonly<{ cards: number; days: number }>) {
       </b>{' '}
       over {days} {days === 1 ? 'day' : 'days'}
     </p>
-  );
-}
-
-function NewCardsThatWontStart({ newCards }: Readonly<{ newCards: ExamNewCards }>) {
-  const waiting = cardsThatWontStart(newCards);
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-      <p className="text-balance">
-        <b className="font-semibold text-ink tabular-nums">
-          {countText(waiting)} {cardNoun(waiting)} won’t start in time
-        </b>{' '}
-        at {newCards.dailyLimit} a day
-      </p>
-      {newCards.dailyLimit < HIGHEST_DAILY_LIMIT && (
-        <Link to={DAILY_NEW_CARDS_PATH} className={`${accentSecondaryButton} grow @min-[34rem]:grow-0`}>
-          Change to {HIGHEST_DAILY_LIMIT} a day
-        </Link>
-      )}
-    </div>
   );
 }
 

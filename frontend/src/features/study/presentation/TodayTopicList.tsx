@@ -4,17 +4,20 @@ import { Link } from 'react-router';
 import { textButton } from '../../../shared/ui/buttonStyles';
 import { useMediaQuery } from '../../../shared/ui/useMediaQuery';
 import { useOpening } from './earlyTap';
+import { reviewCardRow, reviewCardRowText } from './reviewCardRow';
 import { isNewTopic, topicPath, type TodayTopic } from './reviewPresentation';
+import { topicExamWords, type ExamsRead } from './topicExam';
 
 const TOPICS_BEFORE_FOLD = { phone: 0, wider: 1 };
 const FEWEST_FOLDED_TOPICS = 2;
-const topicRow =
-  'pressable list-row flex items-center gap-3 rounded-control py-3 ps-2 pe-1 sm:-ms-2 @min-[34rem]:-ms-2';
-const rowText = 'flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3';
 const rowTitle = 'min-w-0 grow basis-32 wrap-anywhere';
 const rowCount = 'text-label font-normal text-muted tabular-nums';
 
-export function TodayTopicList({ heading, topics }: Readonly<{ heading: string; topics: readonly TodayTopic[] }>) {
+export function TodayTopicList({
+  heading,
+  topics,
+  examsRead,
+}: Readonly<{ heading: string; topics: readonly TodayTopic[]; examsRead: ExamsRead }>) {
   const headingId = useId();
   const listId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -48,7 +51,7 @@ export function TodayTopicList({ heading, topics }: Readonly<{ heading: string; 
           <h3 id={headingId} className="mx-2 mt-1 mb-0.5 text-label font-semibold text-muted sm:mx-0 @min-[34rem]:mx-0">
             {heading}
           </h3>
-          <TopicRows ref={list} id={listId} topics={shown} labelledBy={headingId} />
+          <TopicRows ref={list} id={listId} topics={shown} examsRead={examsRead} labelledBy={headingId} />
         </>
       )}
       {folds && (
@@ -108,40 +111,48 @@ function TopicRows({
   ref,
   id,
   topics,
+  examsRead,
   labelledBy,
-}: Readonly<{ ref: Ref<HTMLUListElement>; id: string; topics: readonly TodayTopic[]; labelledBy: string }>) {
+}: Readonly<{
+  ref: Ref<HTMLUListElement>;
+  id: string;
+  topics: readonly TodayTopic[];
+  examsRead: ExamsRead;
+  labelledBy: string;
+}>) {
   return (
     <ul ref={ref} id={id} aria-labelledby={labelledBy} className="divide-y divide-line">
       {topics.map((topic) => (
         <li key={topic.id}>
-          <TopicRow topic={topic} />
+          <TopicRow topic={topic} examsRead={examsRead} />
         </li>
       ))}
     </ul>
   );
 }
 
-function TopicRow({ topic }: Readonly<{ topic: TodayTopic }>) {
+function TopicRow({ topic, examsRead }: Readonly<{ topic: TodayTopic; examsRead: ExamsRead }>) {
   const titleId = useId();
   const countId = useId();
   const examId = useId();
   const opening = useOpening(topicPath(topic));
+  const { words, holdsPlace } = topicExamWords(topic, examsRead);
   const count = isNewTopic(topic) ? `${topic.newCards} new` : `${topic.dueCards} due`;
   return (
     <Link
       to={topicPath(topic)}
       aria-labelledby={titleId}
-      aria-describedby={topic.examName ? `${countId} ${examId}` : countId}
-      className={topicRow}
+      aria-describedby={topic.examName && !holdsPlace ? `${countId} ${examId}` : countId}
+      className={reviewCardRow}
     >
-      <span className={rowText}>
+      <span className={reviewCardRowText}>
         <span className={rowTitle}>
           <span id={titleId} className="block">
             {topic.title}
           </span>
           {topic.examName && (
-            <span id={examId} className="block text-label font-normal text-muted">
-              For {topic.examName}
+            <span id={examId} className={`block text-label font-normal text-muted ${holdsPlace ? 'invisible' : ''}`}>
+              For {words}
             </span>
           )}
         </span>

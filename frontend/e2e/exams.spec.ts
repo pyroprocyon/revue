@@ -63,9 +63,7 @@ test('a learner saves, changes and removes an exam, and focus follows on Today @
   await save.click();
   await expect(form).toBeHidden();
   await expect(nextExam).toContainText('2 days left');
-  await expect(page.getByRole('region', { name: 'Next exam', exact: true })).toContainText(
-    '5 cards won’t start in time',
-  );
+  await expect(page.getByRole('region', { name: 'Up next' })).toContainText('5 cards won’t start in time');
   await expect(nextExam).toBeFocused();
 
   await page.reload();
@@ -126,7 +124,7 @@ test('saving an exam puts its unstarted deck first on Today, ready to start @stu
   await chooseDeck(page, 'Cell Biology');
   await form.getByRole('button', { name: 'Save' }).click();
   const upNext = page.getByRole('region', { name: 'Up next' });
-  await expect(upNext).toContainText('Cell Biology3 new cards · For Biology midterm');
+  await expect(upNext).toContainText('Cell Biology3 new cards · For the exam in 14 days');
   await expect(examOnPath(page)).toBeFocused();
 
   await upNext.getByRole('link', { name: 'Start 3 new cards' }).click();
@@ -836,18 +834,20 @@ test('Change to 20 a day shows the daily limit, and the count follows the new li
   });
   await expect(saved).toBeOK();
   await page.goto('/today');
-  const nextExam = page.getByRole('region', { name: 'Next exam', exact: true });
-  await expect(nextExam).toContainText('25 cards won’t start in time');
+  const upNext = page.getByRole('region', { name: 'Up next' });
+  const raiseLimit = upNext.getByRole('link', { name: 'Change to 20 a day' });
+  await expect(upNext).toContainText('25 cards won’t start in time');
+  await expect(page.locator('.today-status > *'), 'no second card').toHaveCount(0);
 
-  await nextExam.getByRole('link', { name: 'Change to 20 a day' }).click();
+  await raiseLimit.click();
   const limit = page.getByRole('region', { name: 'Daily new cards' });
   const twenty = limit.getByText('20 per day');
   await expect(twenty).toBeInViewport({ ratio: 1 });
   await twenty.click();
   await expect(page.getByText('Daily limit saved.')).toBeVisible();
   await page.goBack();
-  await expect(nextExam).toContainText('For Biology midterm5 cards won’t start in time at 20 a day');
-  await expect(nextExam.getByRole('link')).toHaveCount(0);
+  await expect(upNext).toContainText('5 cards won’t start in time at 20 a day');
+  await expect(raiseLimit).toHaveCount(0);
 });
 
 test('Today names two exams on the same day and counts their cards together', async ({ page, pilot }) => {
@@ -992,7 +992,7 @@ test('a learner with many decks chooses them in their own step, where only the l
   await expect(form.getByText('What you entered is still here.')).toBeInViewport({ ratio: 1 });
   await page.unroute('**/api/v1/me/exams/*');
   await form.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('region', { name: 'Up next' })).toContainText('For Biology midterm');
+  await expect(page.getByRole('region', { name: 'Up next' })).toContainText('For the exam in');
 });
 
 test('the form shows the number of chosen decks and their long names in full at 200% text', async ({ page, pilot }) => {

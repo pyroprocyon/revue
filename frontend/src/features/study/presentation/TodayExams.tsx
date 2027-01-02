@@ -1,5 +1,4 @@
 import {
-  type ComponentProps,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -16,16 +15,18 @@ import {
   canAddExam,
   newExamDraft,
   nearestExamHasNothingDue,
+  newCardsThatWontFit,
   showsExams,
   nextExams,
   todayExamPrompt,
+  type Exam,
   type ExamDraft,
   type ExamOverview,
 } from '../application/exams';
 import { rememberExamCard } from './examCardMemory';
-import { examCard, ExamCountdown, ExamEntryRow, ExamFacts, hasStudyFacts, type ExamEntry } from './ExamCountdown';
+import { examCard, ExamCountdown, ExamEntryRow, ExamNotes, reviewedCards, type ExamEntry } from './ExamCountdown';
 import type { ExamDialogsProps, ExamView } from './ExamDialogs';
-import { examEntryText } from './examPresentation';
+import { examEntryText, reviewedForTestsText } from './examPresentation';
 import { PauseDecks } from './ExamResultPrompt';
 import type { DueCards } from './pausePresentation';
 import { isNewTopic, type TodayTopic } from './reviewPresentation';
@@ -61,8 +62,15 @@ function ExamCard({
   );
 }
 
-function factsBesidePath(facts: ComponentProps<typeof ExamFacts>) {
-  return facts.nothingDueToday || hasStudyFacts(facts.facts) ? <ExamFacts {...facts} /> : null;
+const PLACE_HELD = '';
+
+/** The saved exams can't say how many were reviewed after a change or on a new day, so the line keeps its place. */
+function reviewedLine(nearest: ExamOverview['nearest'], tests: readonly Exam[], counts: boolean) {
+  const [test] = tests;
+  if (!test) return undefined;
+  if (!counts) return test.daysLeft <= 1 ? PLACE_HELD : undefined;
+  const cards = nearest ? reviewedCards(nearest) : 0;
+  return cards > 0 ? reviewedForTestsText(cards, tests) : undefined;
 }
 
 function examEntry(overview: ExamOverview, openView: (view: ExamView) => ExamEntry['onOpen']): ExamEntry | undefined {
@@ -80,15 +88,20 @@ export function TodayExams({
   path,
   largeText,
   asksAndCounts,
+  isAboutSkyExam,
+  reviewCardHoldsWontStart,
   onQuestionChange,
 }: Readonly<{
   username: string;
   overview: ExamOverview;
   topicsToday: readonly TodayTopic[];
-  path: Omit<TodayPathProps, 'largeText' | 'examsLoading' | 'exam' | 'entry' | 'examButton'> | null;
+  path: Omit<TodayPathProps, 'largeText' | 'examsLoading' | 'exam' | 'entry' | 'examButton' | 'reviewed'> | null;
   largeText: boolean;
   /** False for exams read before a new day or a change. The path can still show the next one, but the card would be wrong. */
   asksAndCounts: boolean;
+  /** The sky names one test, and the topic on the review card isn't for another one, so notes can leave its name out. */
+  isAboutSkyExam: boolean;
+  reviewCardHoldsWontStart: boolean;
   /** Hiding a question can move the review card under the pointer, so Today guards itself against a second tap. */
   onQuestionChange: (shown: string) => void;
 }>) {
@@ -179,25 +192,51 @@ export function TodayExams({
       onChoose={openOnClick({ kind: 'pause', saved: pause.exam, back: null })}
     />
   );
-  const [nearestExam, ...sameDay] = nextExams(exams);
+  const nearestTests = nextExams(exams);
+  const [nearestExam, ...sameDay] = nearestTests;
   const openList = openOnClick({ kind: 'list' });
   const entry = examEntry(overview, openOnClick);
   const pathShowsExam = path !== null && !largeText;
-  const nothingDue = nearestExamHasNothingDue(overview, topicsToday);
-  const facts = nearestExam && nearest && { exam: nearestExam, sameDay, facts: nearest };
+  const uncounted = Boolean(path?.uncounted);
+  const nothingDue = !uncounted && nearestExamHasNothingDue(overview, topicsToday);
+  // Until the topics arrive, no one knows whether the review card will hold the note.
+  const awaitsTopics = uncounted && !path?.countFailed;
+  function examNotes() {
+    if (awaitsTopics) return null;
+    const nothingDueToday = nothingDue && (path?.dueCards ?? 0) > 0;
+    const wontFit = reviewCardHoldsWontStart ? undefined : newCardsThatWontFit(overview);
+    if (!nothingDueToday && !wontFit) return null;
+    return (
+      <ExamNotes
+        exam={nearestExam}
+        sameDay={sameDay}
+        namesTest={!isAboutSkyExam || nothingDueToday}
+        nothingDueToday={nothingDueToday}
+        wontFit={wontFit}
+      />
+    );
+  }
   const countdown =
-    facts &&
+    nearestExam &&
+    nearest &&
     (pathShowsExam ? (
-      factsBesidePath({ ...facts, nothingDueToday: nothingDue && path.dueCards > 0 })
+      examNotes()
     ) : (
-      <ExamCountdown {...facts} today={overview.today} nothingDueToday={nothingDue} onOpen={openList} />
+      <ExamCountdown
+        exam={nearestExam}
+        sameDay={sameDay}
+        facts={nearest}
+        today={overview.today}
+        nothingDueToday={nothingDue}
+        onOpen={openList}
+      />
     ));
   const entryRow = entry && !nearestExam && !pathShowsExam && <ExamEntryRow entry={entry} />;
   const promptNextVisit = todayExamPrompt(overview);
   const showsCardNextVisit = Boolean(promptNextVisit || pauseQuestion || countdown || entryRow);
   useEffect(() => {
-    if (asksAndCounts) rememberExamCard(username, showsCardNextVisit);
-  }, [username, asksAndCounts, showsCardNextVisit]);
+    if (asksAndCounts && !uncounted) rememberExamCard(username, showsCardNextVisit);
+  }, [username, asksAndCounts, uncounted, showsCardNextVisit]);
   return (
     <>
       {path && (
@@ -207,12 +246,13 @@ export function TodayExams({
           exam={nearestExam && { exam: nearestExam, sameDay, today: overview.today }}
           entry={entry}
           examButton={examOnPath}
+          reviewed={reviewedLine(nearest, nearestTests, asksAndCounts)}
         />
       )}
       <div
         ref={area}
         className="today-status"
-        data-holds-column={(!asksAndCounts && path !== null && !path.hasRoomBelow) || undefined}
+        data-holds-column={((!asksAndCounts || awaitsTopics) && path !== null && !path.hasRoomBelow) || undefined}
       >
         {asksAndCounts && (
           <ExamCard

@@ -14,6 +14,7 @@ export type PathSpace = {
   dayHourHeight: number;
   captionWidth: number;
   captionHeight: number;
+  reviewedHeight: number;
 };
 
 export type PathDay = { date: string; studied: boolean };
@@ -51,6 +52,10 @@ const LOW_SCENE_PX = 230;
 const LAST_WEEK_DAYS = 7;
 const SMALLEST_DAY_DOT_GAP_PX = 14;
 const LABEL_GAP_PX = 8;
+const PAST_DAY_RADIUS_PX = 12;
+const REVIEWED_GAP_PX = 5;
+/** The distance that `.today-path-reviewed` keeps from the bottom in a low window. */
+const REVIEWED_FOOT_PX = 8;
 const BADGE_REACH_PX = 4;
 const EXAM_TOP_PX = 8;
 const EXAM_TOP_ON_SHORT_SCREEN_PX = 2;
@@ -134,6 +139,7 @@ function drawPath(
     space.height,
     bottom + sizes.foot,
     caption.y + space.captionHeight + SMALLEST_CAPTION_FOOT_PX,
+    heightWithReviewedLine(),
   );
 
   return {
@@ -166,7 +172,7 @@ function drawPath(
     exam: {
       hasRoomForNames: layout !== 'phone' && !shortScreen,
       place: { top: examTop, right: gutter - EXAM_SIDE_PADDING_PX },
-      reach: top + flagRadius - examTop,
+      flagTop: top - flagRadius - examTop,
       maxWidth: (dayLabel.besideExam ? roomBesideDay : inside) + 2 * EXAM_SIDE_PADDING_PX,
     },
   };
@@ -211,6 +217,14 @@ function drawPath(
     const xClearOfLastDay = Math.max(marker.x, lastDay.x + 20 + space.captionWidth / 2);
     if (xClearOfLastDay <= lastXOnScreen) return { x: xClearOfLastDay, y: underToday };
     return { x: lastXOnScreen, y: Math.max(underToday, lastDay.y + 16) };
+  }
+
+  function heightWithReviewedLine() {
+    if (space.reviewedHeight === 0) return 0;
+    const pastDaysBottom = pastDays.length > 0 ? bottom + PAST_DAY_RADIUS_PX * sizes.day : 0;
+    const captionBottom = space.captionHeight > 0 ? caption.y + space.captionHeight : 0;
+    const lowest = Math.max(pastDaysBottom, captionBottom);
+    return lowest + REVIEWED_GAP_PX + space.reviewedHeight + REVIEWED_FOOT_PX;
   }
 
   function overlapWithWords() {

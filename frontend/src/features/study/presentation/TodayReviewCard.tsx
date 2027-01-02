@@ -3,11 +3,14 @@ import { CircleAlert, Clock3, Play } from 'lucide-react';
 import { ReadActionButton } from '../../../shared/ui/InlineRetryPanel';
 import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { LastTodayProblemContext, lastTodayText } from './LastTodayProblem';
+import { canRaiseLimit, CardsThatWontStart, RaiseLimitRow } from './CardsThatWontStart';
+import type { ExamNewCards } from '../application/exams';
 import { StudyTopicAction, StudyTopicTitle, upNextLabel } from './StudyHandoffParts';
 
 const card = 'today-review-card @container rounded-card pearl-card p-3 sm:p-4';
 const cardRow = 'grid min-w-0 gap-3 @min-[34rem]:grid-cols-[minmax(0,1fr)_14rem] @min-[34rem]:items-center';
 const cardAction = 'w-full @min-[34rem]:px-4';
+const besideNote = '@min-[34rem]:col-start-2 @min-[34rem]:row-span-2 @min-[34rem]:row-start-1';
 
 type Props = {
   kind: 'continue' | 'next';
@@ -15,13 +18,15 @@ type Props = {
   detail: ReactNode;
   to: string;
   action: string;
+  wontFit?: ExamNewCards;
   children?: ReactNode;
 };
 
-export function TodayReviewCard({ kind, title, detail, to, action, children }: Readonly<Props>) {
+export function TodayReviewCard({ kind, title, detail, to, action, wontFit, children }: Readonly<Props>) {
   const headingId = useId();
   const topicId = useId();
   const problem = useContext(LastTodayProblemContext);
+  const note = wontFit && !canRaiseLimit(wontFit) ? wontFit : undefined;
 
   return (
     <section aria-labelledby={headingId} className={card}>
@@ -45,14 +50,28 @@ export function TodayReviewCard({ kind, title, detail, to, action, children }: R
               <span className="min-w-0 text-balance">{lastTodayText(problem)}</span>
             </p>
             <ReadActionButton
-              className={`${indigoGlassButton} ${cardAction} @min-[34rem]:col-start-2 @min-[34rem]:row-span-2 @min-[34rem]:row-start-1`}
+              className={`${indigoGlassButton} ${cardAction} ${besideNote}`}
               onClick={problem.onRetry}
             />
           </>
         ) : (
-          <StudyTopicAction to={to} descriptionId={topicId} action={action} className={cardAction} adaptiveArrow />
+          <>
+            <StudyTopicAction
+              to={to}
+              descriptionId={topicId}
+              action={action}
+              className={`${cardAction} ${note ? besideNote : ''}`}
+              adaptiveArrow
+            />
+            {note && (
+              <p className="text-center text-label text-balance text-muted @min-[34rem]:-mt-2 @min-[34rem]:ms-12 @min-[34rem]:text-start">
+                <CardsThatWontStart newCards={note} />
+              </p>
+            )}
+          </>
         )}
       </div>
+      {!problem && wontFit && canRaiseLimit(wontFit) && <RaiseLimitRow newCards={wontFit} />}
       {!problem && children}
     </section>
   );
