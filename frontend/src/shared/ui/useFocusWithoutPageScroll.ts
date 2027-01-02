@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useLayoutEffect, type RefObject } from 'react';
 import { observeTouchPointer } from './observeTouchPointer';
 import { isTextEntryField } from './textEntryField';
 
@@ -8,13 +8,14 @@ import { isTextEntryField } from './textEntryField';
 // scroll. A tap that starts while the page body has focus has nothing to blur, so focus first moves to the field's
 // focusable container, as it also does when the keyboard's Done button leaves the field.
 export function useFocusWithoutPageScroll(scope: RefObject<HTMLElement | null>) {
-  useEffect(() => {
+  // A sheet can focus its field in a layout effect, before any passive effect has run.
+  useLayoutEffect(() => {
     const screen = scope.current;
     if (!screen) return;
     const screenField = (target: EventTarget | null) =>
       target instanceof Element && isTextEntryField(target) && screen.contains(target) ? target : null;
 
-    return observeTouchPointer(() => {
+    const stopObserving = observeTouchPointer(() => {
       const prepareTap = (event: TouchEvent) => {
         const field = screenField(event.target);
         const focused = document.activeElement;
@@ -34,6 +35,12 @@ export function useFocusWithoutPageScroll(scope: RefObject<HTMLElement | null>) 
         document.removeEventListener('blur', focusWithoutScroll, true);
       };
     });
+    return () => {
+      stopObserving?.();
+      // WebKit sends no blur event for a focused field that leaves the page, so the keyboard's closing went unnoticed.
+      // An iPhone keeps the focus on the field when a button such as Close is tapped.
+      screenField(document.activeElement)?.blur();
+    };
   }, [scope]);
 }
 

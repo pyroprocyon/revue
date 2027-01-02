@@ -585,6 +585,12 @@ export function useDeckHeading(enabled: boolean, withCardTools: boolean) {
   };
 }
 
+/** A sheet covers the page while its field has the keyboard, so the bar behind it stays as it was. */
+function typingOnPage() {
+  const focused = document.activeElement;
+  return isTextEntryField(focused) && focused.closest('dialog[open]') === null;
+}
+
 type HeldBottomOptions = { enabled?: boolean; holdWhileTyping?: boolean };
 
 function useReportedHeldBottom(
@@ -601,7 +607,7 @@ function useReportedHeldBottom(
       const top = stickyTop(element);
       const bottom = top + element.offsetHeight;
       const keyboardIgnored = holdWhileTyping && typingInStudySide();
-      const visible = visibleViewportEdges(isTextEntryField(document.activeElement) && !keyboardIgnored);
+      const visible = visibleViewportEdges(typingOnPage() && !keyboardIgnored);
       const leavesRoomForCards = bottom <= (visible.bottom - visible.top) / 2;
       report(top > 0 && leavesRoomForCards ? bottom : null);
     };

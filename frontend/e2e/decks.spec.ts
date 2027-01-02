@@ -663,6 +663,119 @@ test.describe('phone deck rename', () => {
     await expect(rename.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
   });
 
+  for (const screen of [
+    { name: 'an upright phone', width: 390, height: 763, keyboardViewport: 438 },
+    { name: 'a small phone held sideways', width: 568, height: 320, keyboardViewport: 150 },
+  ]) {
+    test(`renaming from the deck name keeps the page in place and the field above the keyboard on ${screen.name}`, async ({
+      page,
+      pilot,
+    }) => {
+      // An iPhone scrolls the page to a field that takes focus below the screen, and keeps the focus on that field when
+      // a button is tapped. Desktop browsers do neither.
+      await page.addInitScript(() => {
+        const nativeFocus = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'focus')!
+          .value as HTMLElement['focus'];
+        HTMLElement.prototype.focus = function (options) {
+          nativeFocus.call(this, options);
+          const belowScreen = this.getBoundingClientRect().bottom > window.innerHeight;
+          if (this instanceof HTMLInputElement && belowScreen && !options?.preventScroll) {
+            window.scrollTo(0, document.documentElement.scrollHeight);
+          }
+        };
+      });
+      await page.setViewportSize(screen);
+      const id = await seedTwentyCardDeck(page, pilot.origin, 'Philippine geography');
+      await page.goto(`/library/decks/${id}`);
+      await expect(deckNameButton(page)).toBeVisible();
+      const settings = page.getByRole('dialog', { name: 'Deck settings' });
+      const name = settings.getByRole('textbox', { name: 'Name', exact: true });
+      const pressWithoutFocus = (button: Locator) =>
+        button.evaluate((element: HTMLElement) => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+      const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+
+      for (const start of [
+        { scrolled: 0, opener: deckNameButton(page) },
+        { scrolled: 90, opener: deckNameButton(page) },
+        { scrolled: 300, opener: page.locator('.deck-bar-name') },
+        { scrolled: 300, opener: page.locator('.deck-bar-name') },
+      ]) {
+        await page.evaluate((top) => {
+          (document.activeElement as HTMLElement).blur();
+          window.scrollTo(0, top);
+        }, start.scrolled);
+        await expect(start.opener).toBeInViewport();
+        await pressWithoutFocus(start.opener);
+        await expect(name).toBeFocused();
+        await waitForSheetToSettle(settings);
+        await showKeyboard(page, { top: 0, height: screen.keyboardViewport });
+        await expect(settings).toHaveAttribute('data-keyboard-open');
+        expect(await scrollY()).toBe(start.scrolled);
+        await expect
+          .poll(() => name.evaluate((field) => field.getBoundingClientRect().bottom))
+          .toBeLessThanOrEqual(screen.keyboardViewport);
+
+        const behindKeyboard = page.locator('.sheet-behind-keyboard');
+        const colorOf = (part: Locator) => part.evaluate((element) => getComputedStyle(element).backgroundColor);
+        const fill = (await behindKeyboard.boundingBox())!;
+        expect(fill).toMatchObject({ x: 0, y: screen.keyboardViewport, width: screen.width });
+        expect(fill.y + fill.height, 'the page stays covered down to the keyboard').toBeGreaterThan(screen.height);
+        expect(await colorOf(behindKeyboard)).toBe(await colorOf(settings));
+
+        await pressWithoutFocus(settings.getByRole('button', { name: 'Close deck settings' }));
+        await expect(settings).toHaveCount(0);
+        await expect(behindKeyboard).toHaveCount(0);
+        await hideKeyboard(page);
+        await expect(start.opener).toBeFocused();
+        expect(await scrollY()).toBe(start.scrolled);
+      }
+    });
+  }
+
+  test('scrolling Deck settings with the keyboard open stays where the learner left it', async ({ page, pilot }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    const id = await seedTwentyCardDeck(page, pilot.origin, 'Philippine geography');
+    await page.goto(`/library/decks/${id}`);
+    await deckNameButton(page).tap();
+    const settings = page.getByRole('dialog', { name: 'Deck settings' });
+    await expect(settings.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused();
+    await showKeyboard(page, { top: 0, height: 300 });
+    await expect(settings).toHaveAttribute('data-keyboard-open');
+    const scrolledParts = () =>
+      settings.evaluate((sheet) => [sheet, sheet.querySelector('.dialog-scroll')!].map((part) => part.scrollTop));
+    await settings.evaluate((sheet) => {
+      for (const part of [sheet, sheet.querySelector('.dialog-scroll')!]) part.scrollTop = part.scrollHeight;
+    });
+    const before = await scrolledParts();
+    expect(Math.max(...before)).toBeGreaterThan(80);
+
+    await page.evaluate(() => window.scrollTo(0, 60));
+    await showKeyboard(page, { top: 12, height: 300 });
+
+    await expect
+      .poll(() => settings.evaluate((sheet) => sheet.style.getPropertyValue('--keyboard-viewport-top')))
+      .toBe('12px');
+    expect(await scrolledParts()).toEqual(before);
+    const fill = await page.locator('.sheet-behind-keyboard').boundingBox();
+    expect(fill?.y, 'the cover follows a page that moved').toBe(300);
+  });
+
+  test('a failed save shows its message after scrolling down a long card form', async ({ page, pilot }) => {
+    const id = await seedTwentyCardDeck(page, pilot.origin, 'Philippine geography');
+    await page.goto(`/library/decks/${id}`);
+    await page.locator('[data-card-row]').first().click();
+    await page.getByRole('button', { name: 'Edit card', exact: true }).click();
+    await page.getByText('Optional details', { exact: true }).click();
+    const explanation = page.getByRole('textbox', { name: 'Explanation' });
+    await explanation.fill('Made up. '.repeat(60));
+    await explanation.evaluate((field) => field.scrollIntoView({ block: 'end' }));
+    await page.route('**/api/v1/cards/*', (route) => route.fulfill({ status: 500 }));
+    await page.getByRole('button', { name: 'Save card', exact: true }).click();
+    const problem = page.getByRole('dialog').getByRole('alert');
+    await expect(problem).toBeFocused();
+    await expect(problem).toBeInViewport({ ratio: 1 });
+  });
+
   test('deck actions sit on the bottom edge and close with a swipe down or a tap above, but not after a name is typed', async ({
     page,
     pilot,

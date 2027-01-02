@@ -44,7 +44,7 @@ import { indigoGlassButton } from '../../../shared/ui/buttonStyles';
 import { StudyLayout } from '../../../shared/ui/StudyLayout';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 import { WorkspaceLayout } from '../../../shared/ui/WorkspaceLayout';
-import { FocusRequestContext, InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
+import { focusRequested, FocusRequestContext, InteractionPausedContext } from '../../../shared/ui/FocusRequestContext';
 import { ToastHost } from '../../../shared/ui/ToastHost';
 import { pendingLoginKey } from '../../../shared/cache/queryKeys';
 
@@ -108,7 +108,7 @@ export function AccountLayout({
   const requestFocus = useCallback((target: HTMLElement | null, replaceDeferredFocusOf?: HTMLElement) => {
     if (replaceDeferredFocusOf && (pendingFocus.current ?? previousFocus.current) !== replaceDeferredFocusOf) return;
     if (privateContent.current?.inert) pendingFocus.current = target;
-    else target?.focus();
+    else focusRequested(target);
   }, []);
 
   useEffect(() => {
@@ -138,7 +138,8 @@ export function AccountLayout({
     pendingFocus.current = null;
     previousFocus.current = null;
     if (focusTarget && document.activeElement === document.body && privateContent.current?.contains(focusTarget)) {
-      focusTarget.focus({ preventScroll: requested === null });
+      if (requested) focusRequested(requested);
+      else focusTarget.focus({ preventScroll: true });
     }
   }, [checking, verificationError]);
 

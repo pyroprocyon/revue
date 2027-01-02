@@ -1,12 +1,15 @@
 import { CloseButton } from './CloseButton';
 import { useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { secondaryButton } from './buttonStyles';
 import { ButtonRow } from './LayoutParts';
 import { InteractionPausedContext } from './FocusRequestContext';
 import { NativeDialog } from './NativeDialog';
 import { openAfterPrompt, openModalDialog } from './openModalDialog';
 import { useFocusWithoutPageScroll } from './useFocusWithoutPageScroll';
+import { isTextEntryField } from './textEntryField';
 import { useSoftwareKeyboard } from './useSoftwareKeyboard';
+import { revealFieldInSheet } from './useTouchFieldVisibility';
 import { savesInside, useActionSheet } from './useActionSheet';
 
 function frameStyle(view: string) {
@@ -76,6 +79,13 @@ export function DeckActionModal({
   const [reopened, setReopened] = useState(0);
   const keyboard = useSoftwareKeyboard(dialog);
   useFocusWithoutPageScroll(dialog);
+  const keyboardHeight = keyboard?.height;
+  // Only a new height can cover the field. iOS can also move the visible area while the learner scrolls the sheet.
+  useLayoutEffect(() => {
+    const field = document.activeElement;
+    if (keyboardHeight !== undefined && isTextEntryField(field) && dialog.current?.contains(field))
+      revealFieldInSheet(dialog.current, field);
+  }, [keyboardHeight]);
   const paused = useContext(InteractionPausedContext);
 
   useLayoutEffect(() => {
@@ -143,8 +153,19 @@ export function DeckActionModal({
       className={frameStyle(view)}
     >
       {children}
+      {keyboardHeight !== undefined && <SheetBehindKeyboard visibleHeight={keyboardHeight} />}
     </NativeDialog>
   );
+}
+
+/** Safari on an iPhone ends a fixed sheet at the visible area, but still draws the page from there to the keyboard. */
+function SheetBehindKeyboard({ visibleHeight }: Readonly<{ visibleHeight: number }>) {
+  const fill = useRef<HTMLDivElement>(null);
+  // No dependencies: iOS can move the page while the keyboard keeps its height, and that renders the sheet again.
+  useLayoutEffect(() => {
+    if (fill.current) fill.current.style.top = `${window.scrollY + visibleHeight}px`;
+  });
+  return createPortal(<div ref={fill} aria-hidden="true" className="sheet-behind-keyboard" />, document.body);
 }
 
 /** For a button that its own action removes. Focus moves to the dialog's first choice instead of the page. */
