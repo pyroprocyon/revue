@@ -2,6 +2,8 @@ import type { Locator, Page, Request } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import {
   test,
+  wheelSwipe,
+  pressAndPause,
   expect,
   lowercaseOffsetBelowMiddle,
   openAccount,
@@ -317,8 +319,8 @@ test('phone headings stay exactly where they rest when the page scrolls', async 
     await page.addStyleTag({ content: '.workspace-page, main { min-height: 200vh; }' });
     const header = page.locator('.workspace-page-header, .phone-page-header');
     const headerTop = () => header.evaluate((element) => element.getBoundingClientRect().top);
+    await expect.poll(headerTop, `${path} at rest`).toBeGreaterThan(0);
     const topAtRest = await headerTop();
-    expect(topAtRest, `${path} at rest`).toBeGreaterThan(0);
     for (const scrolled of [6, 300]) {
       await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), scrolled);
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrolled);
@@ -1022,12 +1024,10 @@ test('a gentle touchpad swipe moves the sample cards by one', async ({ page }) =
   await page.goto('/');
   const cards = sampleCards(page);
   await expect(cards).toHaveCount(8);
-  await cards.nth(3).evaluate(async (card) => {
-    for (const deltaY of [4, 12, 30, 40, 32, 20, 11, 6, 3]) {
-      card.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }));
-      await new Promise(requestAnimationFrame);
-    }
-  });
+  await wheelSwipe(
+    cards.nth(3),
+    [4, 12, 30, 40, 32, 20, 11, 6, 3].map((deltaY) => ({ deltaY })),
+  );
   await expect
     .poll(async () => {
       const { x, width } = (await cards.nth(4).boundingBox())!;
@@ -1396,10 +1396,11 @@ test('trial sources appear only in Card details and links offer a 48-pixel targe
   await expect(done).toBeInViewport({ ratio: 1 });
   expect(await gutterDifference()).toBeLessThan(1);
   await page.addStyleTag({
-    content: '.review-detail-dialog button:not(:active)::after { --reduced-motion-transition: opacity 5s !important; }',
+    content:
+      '.review-detail-dialog button:not(:active)::after { --reduced-motion-transition: opacity 60s !important; }',
   });
   await done.click();
-  await expect(dialog).toHaveCount(0, { timeout: 1_000 });
+  await expect(dialog).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to question' }).click();
   await expect(citationTrigger).toHaveCount(0);
   await expect(source).toHaveCount(0);
@@ -1566,17 +1567,17 @@ test('rapid flip reversals start at the current angle on a narrow phone', async 
       return (Math.atan2(matrix.m31, matrix.m11) * 180) / Math.PI;
     }, progress);
 
-  await page.getByRole('button', { name: 'Show answer' }).press('Enter');
+  await pressAndPause(page.getByRole('button', { name: 'Show answer' }), '[data-card-frame]');
   const turningToAnswer = await angleAt(0.3);
   expect(turningToAnswer).toBeGreaterThan(90);
   expect(turningToAnswer).toBeLessThan(178);
-  await page.getByRole('button', { name: 'Back to question' }).press('Enter');
+  await pressAndPause(page.getByRole('button', { name: 'Back to question' }), '[data-card-frame]');
   expect(Math.abs((await angleAt(0)) - turningToAnswer)).toBeLessThan(2);
 
   const turningToQuestion = await angleAt(0.3);
   expect(turningToQuestion).toBeGreaterThan(2);
   expect(turningToQuestion).toBeLessThan(90);
-  await page.getByRole('button', { name: 'Back to answer' }).press('Enter');
+  await pressAndPause(page.getByRole('button', { name: 'Back to answer' }), '[data-card-frame]');
   expect(Math.abs((await angleAt(0)) - turningToQuestion)).toBeLessThan(2);
 });
 
@@ -1584,7 +1585,7 @@ test('the edge of the widest study card moves at most 60 px a frame while it tur
   await page.setViewportSize({ width: 1440, height: 740 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/sets/watawat-at-lupang-hinirang/try');
-  await page.getByRole('button', { name: 'Show answer' }).press('Enter');
+  await pressAndPause(page.getByRole('button', { name: 'Show answer' }), '[data-card-frame]');
   const { cardWidth, longestMove } = await page.locator('[data-card-frame]').evaluate((card: HTMLElement) => {
     const [turn] = card.getAnimations();
     turn.pause();

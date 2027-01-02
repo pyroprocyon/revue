@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { assertPrebuiltTestImageAllowed, leaseTestImage } from './build-test-image';
 import { SESSION_FRESH_MS } from '../src/features/account/presentation/confirmedProfile';
+import { DELETION_TOAST_MS } from '../src/features/catalog/application/decks';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const PILOT_INVITE_CODE = 'synthetic-pilot-invite';
@@ -560,6 +561,29 @@ export async function waitForCardTurn(page: Page) {
     .evaluate((card) => Promise.allSettled(card.getAnimations().map((animation) => animation.finished)));
 }
 
+/**
+ * Pauses the motion that a press starts on an element as soon as it starts. Looking for it in a later step is too late
+ * on a busy computer, because the motion has already ended.
+ */
+export async function pressAndPause(button: Locator, movingElement: string) {
+  const motion = await button.evaluateHandle((_, selector) => {
+    const starts = ['transitionrun', 'animationstart'] as const;
+    const paused = new Promise<void>((resolve) => {
+      const pause = ({ target }: Event) => {
+        if (!(target instanceof Element) || !target.matches(selector)) return;
+        for (const animation of target.getAnimations()) animation.pause();
+        for (const start of starts) document.removeEventListener(start, pause);
+        resolve();
+      };
+      for (const start of starts) document.addEventListener(start, pause);
+    });
+    return { paused };
+  }, movingElement);
+  await button.press('Enter');
+  await motion.evaluate(({ paused }) => paused);
+  await motion.dispose();
+}
+
 const RATINGS_FADE_MS = 300;
 
 export async function revealAndCheckTapsOnMissed(page: Page) {
@@ -593,6 +617,68 @@ export async function swipe(page: Page, on: Locator, distance: number) {
     await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at((distance * step) / 6) });
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await touch.detach();
+}
+
+/**
+ * Messages leave by themselves after 6 seconds or more, so a longer wait can't show that Dismiss closed one. To show
+ * that one never came, read count() once instead of waiting for it to reach 0.
+ */
+export const BEFORE_MESSAGE_LEAVES = { timeout: 5_000 };
+
+/**
+ * After a reload, the page counts Undo's 8 seconds from the deletion, so the time a busy computer spends loading is lost.
+ * This answers every deck list as if each deletion had just happened.
+ */
+export async function restartDeckUndoOnReload(page: Page) {
+  await page.context().route('**/api/v1/decks', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch().catch(() => null);
+    // The page can close while a list is still loading. An error here would fail a test that already passed.
+    if (!response) return route.abort().catch(() => undefined);
+    if (!response.ok()) return route.fulfill({ response });
+    const decks = await response.json();
+    for (const deletion of decks.undoableDeletions ?? []) deletion.deletedAt = decks.serverTime;
+    return route.fulfill({ response, json: decks });
+  });
+}
+
+/**
+ * Keeps a deck's Undo on pages opened after this, also after a reload. It leaves 8 seconds after the deletion, and on a
+ * busy computer a test took longer than that to open a review. The server's own limit is 24 hours.
+ */
+export async function keepDeckUndo(page: Page, now = Date.now()) {
+  await page.context().addInitScript(
+    ({ fixedTime, undoMs }) => {
+      Date.now = () => fixedTime;
+      const startTimer = window.setTimeout.bind(window);
+      const startUnlessUndoLeaves = (run: TimerHandler, wait?: number, ...rest: unknown[]) =>
+        wait === undoMs ? 0 : startTimer(run, wait, ...rest);
+      window.setTimeout = startUnlessUndoLeaves as typeof window.setTimeout;
+    },
+    { fixedTime: now, undoMs: DELETION_TOAST_MS },
+  );
+  await restartDeckUndoOnReload(page);
+}
+
+const WHEEL_EVENT_GAP_MS = 16;
+
+/**
+ * Each event carries its own time, because the app tells one swipe from the next by the pause between two events. On a
+ * busy computer, the next frame came later than that pause, so one swipe moved two cards.
+ */
+export async function wheelSwipe(on: Locator, moves: Pick<WheelEventInit, 'deltaX' | 'deltaY'>[]) {
+  await on.evaluate(
+    async (element, { steps, gap }) => {
+      const startedAt = performance.now();
+      for (const [index, step] of steps.entries()) {
+        const event = new WheelEvent('wheel', { ...step, bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'timeStamp', { value: startedAt + index * gap });
+        element.dispatchEvent(event);
+        await new Promise(requestAnimationFrame);
+      }
+    },
+    { steps: moves, gap: WHEEL_EVENT_GAP_MS },
+  );
 }
 
 type Point = Readonly<{ x: number; y: number }>;
