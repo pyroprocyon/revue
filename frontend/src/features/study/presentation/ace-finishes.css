@@ -302,22 +302,17 @@
 .ace-character {
   --ace-character-indigo: #5f62f6;
   --ace-character-violet: #9a52fb;
-  --ace-character-lilac: #cdb9ff;
   --ace-character-coral: #ff6b7d;
   --ace-character-gold: #ffcd55;
-  --ace-character-cream: #fff6ea;
   --ace-character-skin: #f6c39c;
   --ace-character-skin-shade: #c9786a;
   --crown-band: #f8b840;
   --crown-shine: #fff0c2;
-  --joker-ginger: #ffab5e;
-  --joker-stripe: #f0813a;
-  --joker-slate: #55588a;
-  --joker-ear: #ffb3c6;
   --remi-skin: #a4b5f2;
   --remi-ear: #ffb9c9;
   --remi-ear-fold: #f7a7bb;
   --remi-mouth: #7c2347;
+  --remi-crease: #8093e3;
   --queen-hair: #6a6dfa;
   --queen-hair-shade: #4c4fdc;
   --queen-hair-light: #b9bbff;

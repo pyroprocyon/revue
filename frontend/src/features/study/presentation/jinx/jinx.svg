@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 6 212 206">
+  <defs>
+    <path id="ear" d="M28 106C19 74 20 42 29 21C32 13 41 12 48 17C66 30 82 46 93 62L62 98Z" />
+    <path id="ear-inside" d="M38 85C33 62 34 44 39 31C52 41 64 53 73 67C58 68 46 75 38 85Z" fill="#ffb3c6" />
+    <path id="tuft" d="M87 60C83 50 88 41 98 36C97 42 100 45 105 43C110 41 112 38 112 34C119 42 119 52 113 60 109 65 104 70 101 84H99C96 70 91 65 87 60Z" />
+    <path id="head" d="M100 56C130 56 152 65 165 84C175 98 180 112 180 126C180 132 182 137 187 141C181 145 173 146 166 144.5C151 162 127 170 100 170S49 162 34 144.5C27 146 19 145 13 141C18 137 20 132 20 126C20 112 25 98 35 84C48 65 70 56 100 56Z" />
+    <clipPath id="in-ear"><use href="#ear" /></clipPath>
+    <clipPath id="in-head"><use href="#head" /></clipPath>
+    <clipPath id="left-eye"><path d="M46 114H86V141H46Z" /></clipPath>
+    <clipPath id="right-eye"><path d="M115 110H155V140H115Z" /></clipPath>
+    <linearGradient id="coat">
+      <stop offset=".5" stop-color="#ffab5e" />
+      <stop offset=".5" stop-color="#55588a" />
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="#2a2360" stroke-width="12.5" stroke-linejoin="round">
+    <use href="#ear" />
+    <use href="#ear" transform="translate(200 0) scale(-1 1)" />
+    <use href="#tuft" stroke-width="11" />
+    <use href="#head" />
+  </g>
+  <g clip-path="url(#in-ear)">
+    <use href="#ear" fill="#ffab5e" />
+    <path d="M-200-200H400V400H-200ZM28 106C19 74 20 42 29 21C32 13 41 12 48 17C66 30 82 46 93 62L62 98Z" fill="#fff" fill-rule="evenodd" opacity=".2" transform="translate(5.6 5.6)" />
+  </g>
+  <use href="#ear" fill="#55588a" transform="translate(200 0) scale(-1 1)" />
+  <use href="#ear-inside" />
+  <use href="#ear-inside" transform="translate(200 0) scale(-1 1)" />
+  <g clip-path="url(#in-head)">
+    <use href="#head" fill="url(#coat)" />
+    <path d="M95 40C98 66 92 90 76 102C58 114 40 120 0 121V210H200V121C160 120 142 114 124 102C108 90 102 66 105 40Z" fill="#fff6ea" />
+    <path d="M58 64L64 79M74 60L78 76M20 102L33 105" fill="none" stroke="#f0813a" stroke-width="7" stroke-linecap="round" />
+    <path d="M-200-200H400V400H-200ZM100 56C130 56 152 65 165 84C175 98 180 112 180 126C180 132 182 137 187 141C181 145 173 146 166 144.5C151 162 127 170 100 170S49 162 34 144.5C27 146 19 145 13 141C18 137 20 132 20 126C20 112 25 98 35 84C48 65 70 56 100 56Z" fill="#2a2360" fill-rule="evenodd" opacity=".12" transform="translate(-7 -7)" />
+  </g>
+  <use href="#tuft" fill="#fff6ea" />
+  <path d="M135 91L145.5 121L135 155L125 121Z" fill="#cdb9ff" />
+  <g fill="#ff8fa3" opacity=".6">
+    <ellipse cx="43" cy="137" rx="11" ry="6.5" />
+    <ellipse cx="160" cy="137" rx="11" ry="6.5" />
+  </g>
+  <g clip-path="url(#left-eye)">
+    <ellipse cx="66" cy="119" rx="13.5" ry="15.5" fill="#2a2360" />
+    <path d="M57 125C60 133 72 133 75 125C71 129.5 61 129.5 57 125Z" fill="#7d7bff" />
+    <circle cx="62.5" cy="120" r="5" fill="#fff" />
+    <circle cx="71.5" cy="124" r="2.3" fill="#fff" />
+  </g>
+  <g clip-path="url(#right-eye)">
+    <ellipse cx="135" cy="118" rx="13.5" ry="15.5" fill="#2a2360" />
+    <path d="M126 124C129 132 141 132 144 124C140 128.5 130 128.5 126 124Z" fill="#7d7bff" />
+    <circle cx="131.5" cy="116" r="5" fill="#fff" />
+    <circle cx="140.5" cy="123" r="2.3" fill="#fff" />
+  </g>
+  <g fill="none" stroke="#2a2360" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M48.5 116C58 111.5 74 111.5 83.5 116M117.5 111.5C127 106.5 143 106.5 152.5 111" stroke-width="5.2" />
+    <path d="M54 102Q64 97.5 75 101.5M121 95C128 86.5 142 86.5 150 92.5" />
+  </g>
+  <path d="M100 127.5C105.5 127.5 108.5 129 108.5 132C108.5 135 103.5 138.5 100 138.5S91.5 135 91.5 132C91.5 129 94.5 127.5 100 127.5Z" fill="#2a2360" />
+  <path d="M95.5 130.8Q98 129.8 101 130.2" fill="none" stroke="#8d83c9" stroke-width="2.2" stroke-linecap="round" />
+  <path d="M104 147.5L114.5 146L110 158Z" fill="#fff" stroke="#2a2360" stroke-width="3.4" stroke-linejoin="round" />
+  <path d="M100 138V142M100 142C97 150 85 149.5 81.5 141.5M100 142C103.5 150.5 117 149 120.5 138M117 137Q121 135 124 138" fill="none" stroke="#2a2360" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" />
+</svg>
