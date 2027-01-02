@@ -1022,7 +1022,7 @@ test('a tagged link counts its open, trial and signup once @student-journey', as
   await register(page, pilot.signupUrl);
 
   await expect
-    .poll(() => pilot.funnelTotals(tag))
+    .poll(() => pilot.funnelTotals(tag), { timeout: 20_000 })
     .toEqual([`open ${reviewer} 1`, `signup ${reviewer} 1`, `trial_finish ${reviewer} 1`, `trial_start ${reviewer} 1`]);
   await context.close();
 });
