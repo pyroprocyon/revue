@@ -340,13 +340,15 @@ export function DeckContent({
     pendingFocus.current = null;
     if (target === 'settingsName' && settingsName.current) {
       focusAtEnd(settingsName.current, requestFocus);
+    } else if (target === 'settings' && settingsOpener.current?.isConnected) {
+      returnFocusInPlace(settingsOpener.current, requestFocus);
     } else if (target) {
       requestFocus(
         focusElement(target, {
           add: addButton,
           edit: editButton,
           results,
-          settings: settingsOpener.current?.isConnected ? settingsOpener : settingsButton,
+          settings: settingsButton,
           settingsName,
           study: startLink.current ? startLink : addButton,
         }),
@@ -1078,6 +1080,14 @@ function focusAtEnd(field: HTMLInputElement, requestFocus: (target: HTMLElement)
   requestFocus(field);
   // Browsers show the start of a long name until the first key.
   field.scrollLeft = field.scrollWidth;
+}
+
+/** A name that is partly off the screen can still be tapped, and plain focus would scroll the rest of it into view. */
+function returnFocusInPlace(opener: HTMLElement, requestFocus: (target: HTMLElement) => void) {
+  const { top, bottom } = opener.getBoundingClientRect();
+  if (bottom > 0 && top < window.innerHeight) opener.focus({ preventScroll: true });
+  // A page paused for the account check refuses focus, and requestFocus keeps the request until the check ends.
+  if (document.activeElement !== opener) requestFocus(opener);
 }
 
 type FocusElements = Record<Exclude<FocusTarget, { row: string }>, RefObject<HTMLElement | null>>;

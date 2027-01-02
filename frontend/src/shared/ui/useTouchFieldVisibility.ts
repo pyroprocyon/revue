@@ -136,6 +136,15 @@ function focusedTextField(scope: HTMLElement) {
   return scope.contains(active) && isTextEntryField(active) ? active : null;
 }
 
+/** Scrolls only the sheet and the parts inside it, never the page behind it. */
+export function revealFieldInSheet(sheet: HTMLElement, field: HTMLElement) {
+  for (let area = field.parentElement; area && sheet.contains(area); area = area.parentElement) {
+    if (area.scrollHeight <= area.clientHeight) continue;
+    const { top, bottom } = area.getBoundingClientRect();
+    scrollFieldIntoView(area, field, top, bottom, false);
+  }
+}
+
 function scrollFieldIntoView(
   scroller: HTMLElement | Window,
   target: HTMLElement,

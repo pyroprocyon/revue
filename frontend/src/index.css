@@ -1722,7 +1722,20 @@
   max-height: calc(var(--keyboard-viewport-height) - var(--keyboard-dialog-top-gap) - 1rem);
 }
 
+.sheet-behind-keyboard {
+  display: none;
+}
+
 @media (width < 40rem) {
+  .sheet-behind-keyboard {
+    position: absolute;
+    inset-inline: 0;
+    z-index: var(--layer-system);
+    display: block;
+    block-size: 100lvh;
+    background: var(--color-surface);
+  }
+
   .deck-actions-dialog:is(:modal, .action-sheet-leaving) {
     --sheet-top-room: max(3rem, env(safe-area-inset-top) + 1rem);
     margin: auto 0 0;
