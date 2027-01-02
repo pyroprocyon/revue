@@ -28,25 +28,30 @@ import {
   type CardDraft,
   type Deck,
   type DeckCard,
-  type DeckList,
   type DeckProgress,
   type PracticeSuggestion,
 } from '../application/decks';
 import type { LinkSign } from '../application/sharedDeck';
 import { draftOf } from './cardDraft';
-import type { CardActionOpening } from './CardActionsDialog';
-import { DeferredCardActions } from './DeferredCardActions';
+import { hasHeldACard, rememberCardHold } from './cardHoldMemory';
+import { DeferredCardActions, preloadCardActions } from './DeferredCardActions';
 import { DeferredFocusPractice } from './DeferredFocusPractice';
 import { useShareDeck } from './DeferredShareDeck';
 import { PracticeSuggestionRow, type PracticeEntry } from './PracticeEntry';
 import { CardPreview } from './CardPreview';
 import { CardBrowserPane, SettingsPaneHeading } from './CardBrowserParts';
 import { CardSelectButton } from './CardListTools';
-import type { SelectionScope } from '../../../shared/ui/BulkSelectionControls';
 import { CardScreen, CardScreenBar, type CardControls } from './CardScreen';
 import { DeckActionModal } from '../../../shared/ui/DeckActionModal';
 import { InlineCardDelete } from './InlineCardDelete';
-import { CardListEmptyState, DeckCardList, DeckCardsHeader, cardGroups, type CardGroups } from './DeckCardList';
+import {
+  CardListEmptyState,
+  DeckCardList,
+  DeckCardsHeader,
+  cardGroups,
+  type CardGroups,
+  type CardHold,
+} from './DeckCardList';
 import {
   studySideOffsets,
   belowToolbar,
@@ -65,12 +70,13 @@ import { useMeasuredHeight } from './useMeasuredHeight';
 import { studySideMarker, useHeightBeforeTyping, useStudySidePlacement } from './useStudySidePlacement';
 import { useDeckGateway } from './DeckProvider';
 import {
-  DeckSettingsButton,
   DeckListTools,
   DeckStatus,
   DeckStudyPanel,
+  DeckTitleButton,
   DeckToolbar,
   useDeckHeading,
+  type DeckSettingsControl,
 } from './DeckToolbar';
 import { DeckWriteProblem } from './DeckWriteProblem';
 import {
@@ -78,9 +84,10 @@ import {
   latestCachedCard,
   showFirstCard,
   updateCachedCards,
-  updateDeckPages,
+  updateCachedDeck,
   useDeckWrite,
 } from './useDecks';
+import { useActionLongPress } from './useActionLongPress';
 import { useTwoPanes } from './useTwoPanes';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import { deckPath, pasteCardsPath, RECENTLY_DELETED_PATH } from '../../../shared/navigation/paths';
@@ -97,7 +104,8 @@ import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { WhenSlow } from '../../../shared/ui/WhenSlow';
 
 const CardForm = lazy(() => import('./CardForm').then(({ CardForm }) => ({ default: CardForm })));
-const DeckSettings = lazy(() => import('./DeckSettings').then(({ DeckSettings }) => ({ default: DeckSettings })));
+const loadDeckSettings = () => import('./DeckSettings');
+const DeckSettings = lazy(() => loadDeckSettings().then(({ DeckSettings }) => ({ default: DeckSettings })));
 const CreateDeckSteps = lazy(() =>
   import('./CreateDeckSteps').then(({ CreateDeckSteps }) => ({ default: CreateDeckSteps })),
 );
@@ -112,7 +120,7 @@ type CardFormState =
   | { kind: 'edit'; card: DeckCard; draft: CardDraft; openingId: string }
   | null;
 type EditForm = Extract<CardFormState, { kind: 'edit' }>;
-type FocusTarget = 'add' | 'edit' | 'results' | 'settings' | 'settingsHeading' | 'study' | { row: string };
+type FocusTarget = 'add' | 'edit' | 'results' | 'settings' | 'settingsName' | 'study' | { row: string };
 
 const newCardForm = () => ({ kind: 'add' as const, draft: draftOf(), requestId: randomUuid() });
 const editCardForm = (card: DeckCard): EditForm => ({
@@ -138,6 +146,7 @@ type DeckContentProps = {
   practiceSuggestions: readonly PracticeSuggestion[] | undefined;
   items: DeckCard[] | undefined;
   view: string;
+  after: string | undefined;
   term: string;
   onSearch: (value: string) => void;
   onClearSearch: () => void;
@@ -160,6 +169,7 @@ export function DeckContent({
   practiceSuggestions,
   items,
   view,
+  after,
   term,
   onSearch,
   onClearSearch,
@@ -190,12 +200,8 @@ export function DeckContent({
   const settingsOpen = settingsTitle !== null;
   const [titleDraft, setTitleDraft] = useState(deck.title);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [cardActions, setCardActions] = useState<{
-    opening: CardActionOpening;
-    cards: DeckCard[];
-    scope?: SelectionScope;
-    matchingOnly: boolean;
-  } | null>(null);
+  const [cardActions, setCardActions] = useState<{ card: DeckCard | null; trigger: HTMLElement } | null>(null);
+  const [holdLearned, setHoldLearned] = useState(() => hasHeldACard(username));
   const [sheetCard, setSheetCard] = useState<DeckCard | null>(null);
   const hasCards = deck.cardCount > 0 && !unavailable;
   const practice = useDeckPractice({
@@ -231,7 +237,8 @@ export function DeckContent({
   const editButton = useRef<HTMLButtonElement>(null);
   const results = useRef<HTMLElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
-  const settingsHeading = useRef<HTMLHeadingElement>(null);
+  const settingsOpener = useRef<HTMLElement | null>(null);
+  const settingsName = useRef<HTMLInputElement>(null);
   const pendingFocus = useRef<FocusTarget | null>(null);
   const cardActionFocusFrame = useRef<number | undefined>(undefined);
   const cancelCardActionFocus = useCallback(() => {
@@ -241,14 +248,22 @@ export function DeckContent({
   useEffect(() => cancelCardActionFocus, [cancelCardActionFocus]);
   const setSettingsHeading = useCallback(
     (element: HTMLHeadingElement | null) => {
-      settingsHeading.current = element;
       // Turning a phone or tablet moves open settings between the sheet and the side pane, which removes the control
-      // that had focus.
-      const focusLost = document.activeElement === document.body;
-      if (element && (focusLost || pendingFocus.current === 'settingsHeading')) {
-        pendingFocus.current = null;
-        requestFocus(element);
-      }
+      // that had focus. The closing sheet can hand focus back to the name that opened it.
+      const focused = document.activeElement;
+      const focusLost = focused === document.body || focused === settingsOpener.current;
+      if (element && focusLost && pendingFocus.current !== 'settingsName') requestFocus(element);
+    },
+    [requestFocus],
+  );
+  const setSettingsName = useCallback(
+    (element: HTMLInputElement | null) => {
+      settingsName.current = element;
+      if (!element || pendingFocus.current !== 'settingsName') return;
+      // A sheet focuses its Close button as it opens, so the effect below focuses the name after that.
+      if (element.closest('dialog:not([open])')) return;
+      pendingFocus.current = null;
+      focusAtEnd(element, requestFocus);
     },
     [requestFocus],
   );
@@ -321,16 +336,18 @@ export function DeckContent({
   useLayoutEffect(() => {
     const target = pendingFocus.current;
     if (target === 'study' && (archiveWrite.saving || refreshing || deck.archived)) return;
-    if (target === 'settingsHeading' && !settingsHeading.current) return;
+    if (target === 'settingsName' && !settingsName.current) return;
     pendingFocus.current = null;
-    if (target) {
+    if (target === 'settingsName' && settingsName.current) {
+      focusAtEnd(settingsName.current, requestFocus);
+    } else if (target) {
       requestFocus(
         focusElement(target, {
           add: addButton,
           edit: editButton,
           results,
-          settings: settingsButton,
-          settingsHeading,
+          settings: settingsOpener.current?.isConnected ? settingsOpener : settingsButton,
+          settingsName,
           study: startLink.current ? startLink : addButton,
         }),
       );
@@ -358,13 +375,18 @@ export function DeckContent({
     else run();
   }
 
-  function openSettings() {
+  function openSettings(opener: HTMLElement) {
     replaceForm(() => {
+      settingsOpener.current = opener;
       setNotice(null);
       setTitleDraft(deck.title);
       setSettingsTitle(deck.title);
-      pendingFocus.current = 'settingsHeading';
+      pendingFocus.current = 'settingsName';
     });
+  }
+
+  function returnToSettingsName() {
+    if (settingsName.current) focusAtEnd(settingsName.current, requestFocus);
   }
 
   function closeSettings() {
@@ -389,18 +411,7 @@ export function DeckContent({
     return archiveWrite.run(
       () => gateway.setArchived(deck.id, archived),
       async () => {
-        const pages = { queryKey: deckKeys.cardPages(username, deck.id) };
-        const list = { queryKey: deckKeys.list(username) };
-        await Promise.all([client.cancelQueries(pages), client.cancelQueries(list)]);
-        updateDeckPages(client, pages.queryKey, (page) => ({ ...page, deck: { ...page.deck, archived } }));
-        client.setQueryData<DeckList>(
-          list.queryKey,
-          (previous) =>
-            previous && {
-              ...previous,
-              items: previous.items?.map((item) => (item.id === deck.id ? { ...item, archived } : item)),
-            },
-        );
+        await updateCachedDeck(client, username, deck.id, { archived });
         if (focusAfter !== 'settings') settingsChanged(archived ? 'Deck paused.' : 'Deck resumed.', focusAfter);
       },
     );
@@ -471,8 +482,13 @@ export function DeckContent({
       setSheetCard(null);
       closeForm('results');
     } else if (wide) closeForm('edit');
-    // On phones the full-screen card returns from its form to the card, which takes focus there.
-    else setForm(null);
+    else returnFromPhoneEdit(card.id);
+  }
+
+  /** The card opened before its form takes focus when it returns. A form opened from the card's menu returns to the list. */
+  function returnFromPhoneEdit(cardId: string) {
+    if (sheetCard) setForm(null);
+    else closeForm({ row: cardId });
   }
 
   const screenBack: ScreenBack = {
@@ -481,7 +497,10 @@ export function DeckContent({
         setCardsAdded(0);
         pendingFocus.current = 'add';
       }),
-    edit: () => replaceForm(() => undefined),
+    edit: () =>
+      replaceForm(() => {
+        if (editing && !sheetCard) pendingFocus.current = { row: editing.id };
+      }),
     settings: closeSettings,
     card: (card) => {
       cancelCardActionFocus();
@@ -490,20 +509,24 @@ export function DeckContent({
     },
   };
 
-  function openCardSelection(trigger: HTMLElement) {
+  function openCardActions(card: DeckCard | null, trigger: HTMLElement) {
     if (!listed.length || addWrite.saving || editWrite.saving || deleteWrite.saving) return;
     replaceForm(() => {
       cancelCardActionFocus();
       prepareCardDeletion();
-      let scope: SelectionScope | undefined;
-      if (pagination) scope = 'loaded';
-      setCardActions({
-        opening: { id: null, trigger },
-        cards: listed,
-        scope,
-        matchingOnly: Boolean(term),
-      });
+      setCardActions({ card, trigger });
+      if (card) rememberCardHold(username);
     });
+  }
+
+  function openHeldCard(cardId: string, row: HTMLElement) {
+    const card = listed.find(({ id }) => id === cardId);
+    if (card) openCardActions(card, row);
+  }
+
+  function hideCardActions() {
+    setCardActions(null);
+    if (cardActions?.card) setHoldLearned(true);
   }
 
   function prepareCardDeletion() {
@@ -513,8 +536,8 @@ export function DeckContent({
   }
 
   function closeCardActions() {
-    const trigger = cardActions?.opening.trigger;
-    setCardActions(null);
+    const trigger = cardActions?.trigger;
+    hideCardActions();
     returnFocusTo(trigger);
   }
 
@@ -542,7 +565,7 @@ export function DeckContent({
     pendingFocus.current = next ? { row: next.id } : 'results';
     setSelectedId((current) => (current && !removed.has(current) ? current : (next?.id ?? null)));
     setSheetCard((current) => (current && removed.has(current.id) ? null : current));
-    setCardActions(null);
+    hideCardActions();
     announceCardDeletion(deletion, ids);
   }
 
@@ -664,6 +687,7 @@ export function DeckContent({
         titleDraft={titleDraft}
         onTitleDraftChange={setTitleDraft}
         headingRef={setSettingsHeading}
+        nameRef={setSettingsName}
         archiveState={archiveWrite.state}
         onArchiveChange={(archived) => setArchived(archived)}
         onChanged={settingsChanged}
@@ -701,15 +725,30 @@ export function DeckContent({
     <DeferredCardActions
       username={username}
       deckId={deck.id}
-      cards={cardActions.cards}
-      scope={cardActions.scope}
-      matchingOnly={cardActions.matchingOnly}
-      opening={cardActions.opening}
+      cardCount={deck.cardCount}
+      shownCards={{ after, search: term }}
+      opening={cardActions}
       onClose={closeCardActions}
       findAdjacentCard={(id) => cardAfterDeletion(listed, id)}
+      onEdit={(card) => {
+        hideCardActions();
+        startEdit(card);
+      }}
       onRemove={finishCardDeletion}
     />
   );
+  const settingsControl: DeckSettingsControl = {
+    id: settingsId,
+    open: settingsOpen,
+    // A double click on the name must not close what its first click opened.
+    onPress: settingsOpen ? returnToSettingsName : openSettings,
+    preload: () => void loadDeckSettings(),
+  };
+  const hold = useActionLongPress(openHeldCard, 'card', {
+    opensOnContextMenu: true,
+    marksRow: true,
+    onHoldStart: () => void preloadCardActions(),
+  });
   const tools = useDeckTools({
     wide,
     showDeckTools,
@@ -725,15 +764,15 @@ export function DeckContent({
       resuming: archiveWrite.saving,
       onAdd: startAdd,
       onResume: resume,
-      settings: { id: settingsId, open: settingsOpen, onToggle: settingsOpen ? closeSettings : openSettings },
-      settingsButton,
     },
+    settings: settingsControl,
+    settingsButton,
     list: {
       term,
       onSearch,
       onClearSearch,
       searchesLoadedCards,
-      onSelectCards: openCardSelection,
+      onSelectCards: (trigger) => openCardActions(null, trigger),
       selectableCards: listed.length,
       pagination,
     },
@@ -744,6 +783,9 @@ export function DeckContent({
     wide,
     openedRightAfterCreate,
     unavailable,
+    titleButton: showDeckTools && (
+      <DeckTitleButton title={deck.title} settings={settingsControl} buttonRef={settingsButton} />
+    ),
   });
 
   return (
@@ -752,47 +794,50 @@ export function DeckContent({
       {tools.toolbar}
       {!settingsOpen && <DeckWriteProblem state={archiveWrite.state} />}
       {feedback}
-      <DeckCards
-        layout={{
-          wide,
-          firstCard,
-          panes,
-          measured: panesMeasured,
-          toolbarBottom: tools.bottom,
-          showDeckTools,
-        }}
-        studyPanel={tools.studyPanel}
-        addForm={addForm}
-        editForm={editForm}
-        emptyActions={showEmptyDeck && emptyDeck}
-        list={{
-          cards,
-          dueIds: new Set(dueCardIds),
-          groups: cardGroups(deck, progress, term),
-          emptyState: items?.length === 0 && (
-            <CardListEmptyState
-              search={term}
-              paginated={Boolean(pagination)}
-              onClearSearch={onClearSearch}
-              whenNoCards={deckIsEmpty && emptyDeck}
-            />
-          ),
-          onOpen: openCard,
-          tools: tools.listTools,
-          results: setResults,
-          pagination,
-        }}
-        moreCards={wide || unavailable ? null : moreCards}
-        selected={selected}
-        settings={settings}
-        settingsId={settingsId}
-        settingsHeadingId={settingsHeadingId}
-        settingsSaving={archiveWrite.saving}
-        sheetCard={sheetCard && (listed.find((card) => card.id === sheetCard.id) ?? sheetCard)}
-        controls={cardControls}
-        back={screenBack}
-      />
-      {actionDialog}
+      <div className="contents" {...hold}>
+        <DeckCards
+          layout={{
+            wide,
+            firstCard,
+            panes,
+            measured: panesMeasured,
+            toolbarBottom: tools.bottom,
+            showDeckTools,
+          }}
+          studyPanel={tools.studyPanel}
+          addForm={addForm}
+          editForm={editForm}
+          emptyActions={showEmptyDeck && emptyDeck}
+          list={{
+            cards,
+            dueIds: new Set(dueCardIds),
+            groups: cardGroups(deck, progress, term),
+            emptyState: items?.length === 0 && (
+              <CardListEmptyState
+                search={term}
+                paginated={Boolean(pagination)}
+                onClearSearch={onClearSearch}
+                whenNoCards={deckIsEmpty && emptyDeck}
+              />
+            ),
+            onOpen: openCard,
+            hold: { showsTip: !wide, learned: holdLearned },
+            tools: tools.listTools,
+            results: setResults,
+            pagination,
+          }}
+          moreCards={wide || unavailable ? null : moreCards}
+          selected={selected}
+          settings={settings}
+          settingsId={settingsId}
+          settingsHeadingId={settingsHeadingId}
+          settingsSaving={archiveWrite.saving}
+          sheetCard={sheetCard && (listed.find((card) => card.id === sheetCard.id) ?? sheetCard)}
+          controls={cardControls}
+          back={screenBack}
+        />
+        {actionDialog}
+      </div>
       {practice.dialog}
       {sharing.dialog}
     </WorkspacePage>
@@ -832,7 +877,7 @@ function useDeckPractice({
           },
         }
       : undefined;
-  const dialog = trigger && available && (
+  const dialog = trigger && available && suggestions && (
     <DeferredFocusPractice
       username={username}
       deck={deck}
@@ -854,7 +899,9 @@ type DeckToolsOptions = {
   hasNoCards: boolean;
   practice?: PracticeEntry;
   shareButton: ReactNode;
-  actions: Omit<ComponentProps<typeof DeckStudyPanel>, 'about' | 'practice'>;
+  actions: Omit<ComponentProps<typeof DeckStudyPanel>, 'about' | 'practice' | 'settings' | 'settingsButton'>;
+  settings: DeckSettingsControl;
+  settingsButton: Ref<HTMLButtonElement>;
   list: Pick<ComponentProps<typeof DeckToolbar>, 'term' | 'onSearch' | 'onClearSearch' | 'searchesLoadedCards'> & {
     selectableCards: number;
     onSelectCards: (trigger: HTMLButtonElement) => void;
@@ -870,28 +917,20 @@ function useDeckTools({
   practice,
   shareButton,
   actions,
+  settings,
+  settingsButton,
   list,
 }: Readonly<DeckToolsOptions>) {
   const [toolbarBottom, setToolbarBottom] = useState<number | null>(null);
   const heading = useDeckHeading(wide && showDeckTools, !showEmptyDeck);
 
   if (!showDeckTools) return { bottom: null };
-  const besideEmptyDeckTitle = (
-    <div className="flex shrink-0 gap-2">
-      {shareButton}
-      <DeckSettingsButton settings={actions.settings} buttonRef={actions.settingsButton} />
-    </div>
-  );
   if (wide) {
     return {
       bottom: heading.bottom,
       header: {
         ...heading.headerProps,
         headingAction: shareButton,
-        ...(showEmptyDeck && {
-          headerClassName: `${heading.headerProps.headerClassName} empty-deck-heading`,
-          headingAction: besideEmptyDeckTitle,
-        }),
       },
       studyPanel: !showEmptyDeck && <DeckStudyPanel {...actions} practice={practice} />,
       listTools: !showEmptyDeck && (
@@ -908,7 +947,7 @@ function useDeckTools({
     };
   }
   if (hasNoCards) {
-    return { bottom: null, header: { headerClassName: 'empty-deck-heading', headingAction: besideEmptyDeckTitle } };
+    return { bottom: null, header: { headingAction: shareButton } };
   }
   return {
     bottom: toolbarBottom,
@@ -917,7 +956,12 @@ function useDeckTools({
       <>
         <DeckToolbar
           {...actions}
-          {...list}
+          term={list.term}
+          onSearch={list.onSearch}
+          onClearSearch={list.onClearSearch}
+          searchesLoadedCards={list.searchesLoadedCards}
+          settings={settings}
+          settingsButton={settingsButton}
           practice={practice}
           stickyBottom={toolbarBottom}
           onHeldBottomChange={setToolbarBottom}
@@ -976,19 +1020,21 @@ function deckHeading(
     wide,
     openedRightAfterCreate,
     unavailable,
+    titleButton,
   }: {
     firstCard: boolean;
     hasNoCards: boolean;
     wide: boolean;
     openedRightAfterCreate: boolean;
     unavailable: boolean;
+    titleButton: ReactNode;
   },
 ) {
   const firstCardAfterCreate = openedRightAfterCreate && firstCard;
   return {
     header: {
       className: firstCard && wide ? 'first-card-page' : undefined,
-      title: unavailable ? 'Deck' : deck.title,
+      title: unavailable ? 'Deck' : titleButton || deck.title,
       aboveTitle: backToLibrary,
       subtitle: hasNoCards && !deck.archived ? undefined : <DeckStatus deck={deck} progress={progress} />,
     },
@@ -1025,6 +1071,13 @@ function deckView({ deck, term, pagination, unavailable, items, form, selectedId
   const hasNoCards = deck.cardCount === 0 && !term && !pagination && !items?.length;
   const deckIsEmpty = showDeckTools && !form && hasNoCards && items !== undefined;
   return { listed, editing, cards, selected, firstCard, showDeckTools, hasNoCards, deckIsEmpty };
+}
+
+function focusAtEnd(field: HTMLInputElement, requestFocus: (target: HTMLElement) => void) {
+  field.setSelectionRange(field.value.length, field.value.length);
+  requestFocus(field);
+  // Browsers show the start of a long name until the first key.
+  field.scrollLeft = field.scrollWidth;
 }
 
 type FocusElements = Record<Exclude<FocusTarget, { row: string }>, RefObject<HTMLElement | null>>;
@@ -1108,6 +1161,7 @@ type DeckCardsProps = {
     groups?: CardGroups;
     emptyState: ReactNode;
     onOpen: (card: DeckCard) => void;
+    hold: CardHold;
     tools: ReactNode;
     results: Ref<HTMLElement>;
     pagination: ReactNode;
@@ -1200,6 +1254,7 @@ function DeckCards({
             wide={wide}
             selectedId={selected?.id ?? null}
             onOpen={list.onOpen}
+            hold={list.hold}
             resultsRef={results}
           />
         </div>

@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode, type Ref } from 'react';
 import { FieldHint, FieldLayout } from './FieldLayout';
 import { TextareaMirror } from './TextareaMirror';
 import { FieldWarning } from './InlineWarning';
@@ -18,6 +18,9 @@ type TextFieldProps = {
   error?: string | null;
   errorPlacement?: 'above' | 'below';
   readOnly?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
+  /** An action on the same line as a one-line field. */
+  besideInput?: ReactNode;
 };
 
 const fieldStyle = 'text-entry-field block py-2 placeholder:text-muted sm:py-3';
@@ -41,6 +44,8 @@ export function TextField({
   error,
   errorPlacement = 'below',
   readOnly,
+  inputRef,
+  besideInput,
 }: Readonly<TextFieldProps>) {
   const fieldId = useId();
   const noteId = useId();
@@ -49,7 +54,8 @@ export function TextField({
   const errorId = useId();
   const showsErrorAbove = errorPlacement === 'above';
   const topSpacing = error && showsErrorAbove ? 'mt-3' : fieldSpacing;
-  const controlStyle = `${fieldStyle} ${topSpacing} ${error ? invalidFieldStyle : ''}`;
+  const boxStyle = `${fieldStyle} ${error ? invalidFieldStyle : ''}`;
+  const controlStyle = `${boxStyle} ${topSpacing}`;
   const nearLimit = value.length >= maxLength * NEAR_LIMIT_SHARE;
   const describedBy = [error && errorId, note && noteId, description && descriptionId, nearLimit && limitId]
     .filter(Boolean)
@@ -69,6 +75,24 @@ export function TextField({
     'aria-invalid': error ? true : undefined,
     'aria-describedby': describedBy || undefined,
   };
+  const input = (
+    <input
+      {...shared}
+      ref={inputRef}
+      type="text"
+      className={besideInput === undefined ? controlStyle : `${boxStyle} min-w-0 flex-1`}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+  const singleLineInput =
+    besideInput === undefined ? (
+      input
+    ) : (
+      <div className={`flex items-center ${topSpacing}`}>
+        {input}
+        {besideInput}
+      </div>
+    );
   return (
     <FieldLayout
       htmlFor={fieldId}
@@ -84,7 +108,7 @@ export function TextField({
     >
       {showsErrorAbove && errorMessage}
       {rows === undefined ? (
-        <input {...shared} type="text" className={controlStyle} onChange={(event) => onChange(event.target.value)} />
+        singleLineInput
       ) : (
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
           {growWithText && (

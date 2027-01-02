@@ -2,9 +2,16 @@ import { FocusKeepingButton } from '../../../shared/ui/FocusKeepingButton';
 import { InlineWarning, ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { useToastFeedback } from '../../../shared/ui/useToastFeedback';
 import { Pencil, SquareCheck, Trash2 } from 'lucide-react';
-import { memo, useCallback, useId, useRef, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { DeckFailure, type CardDeletion, type CardDeletionTarget } from '../application/decks';
+import {
+  DeckFailure,
+  type CardDeletion,
+  type CardDeletionTarget,
+  type DeckCard,
+  type DeckCardQuery,
+} from '../application/decks';
+import { inDeckOrder } from '../application/practicePlan';
 import { deckKeys } from '../../../shared/cache/queryKeys';
 import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { randomUuid } from '../../../shared/randomUuid';
@@ -16,42 +23,43 @@ import {
 } from '../../../shared/ui/buttonStyles';
 import { DeckUndoWindow } from './DeckUndoWindow';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
-import { bulkSelectionRow, bulkSelectionRows } from '../../../shared/ui/bulkSelectionStyles';
 import { ConfirmationDialogContent } from '../../../shared/ui/ConfirmationDialogContent';
-import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
-import { BulkSelectAll, type SelectionScope } from '../../../shared/ui/BulkSelectionControls';
 import { BulkSelectionLayout } from './BulkSelectionParts';
+import { CardSelectionRows, questionOf, type CardActionItem, type CardSelectionProps } from './CardSelectionRows';
+import { liftCard, type LiftedCard } from './cardLift';
+import { DeckCardSelection } from './DeckCardSelection';
 import { ActionGroup, ActionRow } from './ActionRows';
 import { DeckActionCloseButton, DeckActionModal, focusDialogStart } from '../../../shared/ui/DeckActionModal';
 import { DeckWriteProblem } from './DeckWriteProblem';
 import { useDeckGateway } from './DeckProvider';
 import { removeCachedCards, useDeckWrite, type DeckWriteState } from './useDecks';
 
-export type CardActionItem = { id: string; question: string };
 export type CardActionOpening = { id: string | null; trigger: HTMLElement };
 
 type BaseActions = Readonly<{
-  opening: CardActionOpening;
   onClose: () => void;
-  onRemove: (ids: readonly string[]) => void;
 }>;
 
-type DeckActions = Omit<BaseActions, 'onRemove'> &
+type DeckActions = BaseActions &
   Readonly<{
     preview?: false;
     username: string;
     deckId: string;
-    cards: readonly (CardActionItem & CardDeletionTarget)[];
-    scope?: SelectionScope;
-    matchingOnly: boolean;
+    cardCount: number;
+    /** The cards the deck page shows, which the checklist starts from. */
+    shownCards: DeckCardQuery;
+    opening: Readonly<{ card: DeckCard | null; trigger: HTMLElement }>;
     findAdjacentCard: (id: string) => string | null;
+    onEdit: (card: DeckCard) => void;
     onRemove: (ids: readonly string[], adjacentCardId: string | null, deletion?: CardDeletion | null) => void;
   }>;
 
 type PreviewActions = BaseActions &
   Readonly<{
     preview: true;
+    opening: CardActionOpening;
     onEdit: (id: string) => void;
+    onRemove: (ids: readonly string[]) => void;
     cards: readonly CardActionItem[];
     matchingOnly?: boolean;
   }>;
@@ -59,7 +67,22 @@ type PreviewActions = BaseActions &
 export type CardActionsProps = DeckActions | PreviewActions;
 
 export default function CardActions(props: CardActionsProps) {
-  return props.preview ? <CardActionsDialog {...props} /> : <DeckCardActions {...props} />;
+  return props.preview ? <PreviewCardActions {...props} /> : <DeckCardActions {...props} />;
+}
+
+function PreviewCardActions({ cards, opening, matchingOnly, onEdit, onRemove, onClose }: PreviewActions) {
+  const heldCard = cards.find((card) => card.id === opening.id) ?? null;
+  return (
+    <CardActionsDialog
+      preview
+      heldCard={heldCard}
+      inListOrder={(picked) => cards.filter((card) => picked.has(card.id))}
+      renderSelection={(selection) => <PreviewCardSelection {...selection} cards={cards} matchingOnly={matchingOnly} />}
+      onEdit={(card) => onEdit(card.id)}
+      onRemove={(picked) => onRemove(picked.map(({ id }) => id))}
+      onClose={onClose}
+    />
+  );
 }
 
 type CheckState = 'idle' | 'checking' | 'unavailable' | 'changed' | 'unchanged' | 'signed-out' | 'outdated';
@@ -70,7 +93,17 @@ function failedDeletionCheckState(error: unknown): CheckState {
   return error.reason === 'not-found' ? 'changed' : 'unavailable';
 }
 
-function DeckCardActions({ username, deckId, cards, findAdjacentCard, onRemove, ...dialog }: DeckActions) {
+function DeckCardActions({
+  username,
+  deckId,
+  cardCount,
+  shownCards,
+  opening,
+  findAdjacentCard,
+  onEdit,
+  onRemove,
+  onClose,
+}: DeckActions) {
   const gateway = useDeckGateway();
   const client = useQueryClient();
   const stillMounted = useStillMounted();
@@ -92,7 +125,7 @@ function DeckCardActions({ username, deckId, cards, findAdjacentCard, onRemove, 
     const attempt = pending.current;
     if (attempt?.session !== sessionSnapshot()) return;
     if (deletion.restored) {
-      if (stillMounted.current) dialog.onClose();
+      if (stillMounted.current) onClose();
       return;
     }
     const restored = new Set(deletion.restoredCardIds);
@@ -128,12 +161,9 @@ function DeckCardActions({ username, deckId, cards, findAdjacentCard, onRemove, 
     return false;
   }
 
-  function remove(ids: readonly string[]) {
+  function remove(picked: readonly DeckCard[]) {
     if (write.saving || checking.current || blockDeletion(checkState, write.state)) return;
-    const selected = new Set(ids);
-    const targets = cards
-      .filter(({ id }) => selected.has(id))
-      .map(({ id, contentVersion }) => ({ id, contentVersion }));
+    const targets = picked.map(({ id, contentVersion }) => ({ id, contentVersion }));
     if (!targets.length) return;
     const requestId = randomUuid();
     pending.current = {
@@ -154,9 +184,21 @@ function DeckCardActions({ username, deckId, cards, findAdjacentCard, onRemove, 
 
   return (
     <CardActionsDialog
-      {...dialog}
-      cards={cards}
+      heldCard={opening.card}
+      liftedFrom={opening.trigger}
+      inListOrder={cardsInDeckOrder}
+      renderSelection={(selection) => (
+        <DeckCardSelection
+          {...selection}
+          username={username}
+          deckId={deckId}
+          cardCount={cardCount}
+          shownCards={shownCards}
+        />
+      )}
+      onEdit={onEdit}
       onRemove={remove}
+      onClose={onClose}
       onConfirmOpen={prepareDelete}
       writeState={write.state}
       checkState={checkState}
@@ -165,42 +207,52 @@ function DeckCardActions({ username, deckId, cards, findAdjacentCard, onRemove, 
   );
 }
 
-type DialogProps = BaseActions &
-  Readonly<{
-    cards: readonly CardActionItem[];
-    preview?: boolean;
-    onEdit?: (id: string) => void;
-    writeState?: DeckWriteState;
-    checkState?: CheckState;
-    onCheck?: () => void;
-    onConfirmOpen?: () => void;
-    scope?: SelectionScope;
-    matchingOnly?: boolean;
-  }>;
+function cardsInDeckOrder(picked: ReadonlyMap<string, DeckCard>) {
+  return inDeckOrder(picked.keys()).flatMap((id) => picked.get(id) ?? []);
+}
 
-function CardActionsDialog({
-  cards,
-  opening,
+type DialogProps<Card extends CardActionItem> = Readonly<{
+  /** The card whose menu opens. Without one, the dialog opens on the checklist. */
+  heldCard: Card | null;
+  liftedFrom?: HTMLElement;
+  preview?: boolean;
+  inListOrder: (picked: ReadonlyMap<string, Card>) => readonly Card[];
+  renderSelection: (selection: CardSelectionProps<Card>) => ReactNode;
+  onEdit: (card: Card) => void;
+  onRemove: (cards: readonly Card[]) => void;
+  onClose: () => void;
+  onConfirmOpen?: () => void;
+  writeState?: DeckWriteState;
+  checkState?: CheckState;
+  onCheck?: () => void;
+}>;
+
+function CardActionsDialog<Card extends CardActionItem>({
+  heldCard,
+  liftedFrom,
   preview,
+  inListOrder,
+  renderSelection,
+  onEdit,
+  onRemove,
+  onClose: closeDialog,
+  onConfirmOpen,
   writeState,
   checkState = 'idle',
   onCheck,
-  onClose,
-  onEdit,
-  onRemove,
-  onConfirmOpen,
-  scope,
-  matchingOnly,
-}: DialogProps) {
+}: DialogProps<Card>) {
   const titleId = useId();
   const descriptionId = useId();
   const undoWindowId = useId();
-  const startView = opening.id === null ? 'select' : 'menu';
-  const [view, setView] = useState<'menu' | 'select' | 'confirm'>(startView);
-  const [selected, setSelected] = useState(() => new Set(opening.id === null ? [] : [opening.id]));
+  const [menuCard] = useState(heldCard);
+  const [view, setView] = useState<'menu' | 'select' | 'confirm'>(menuCard ? 'menu' : 'select');
+  const [choseSeveral, setChoseSeveral] = useState(!menuCard);
+  const [picked, setPicked] = useState<ReadonlyMap<string, Card>>(
+    () => new Map(menuCard ? [[menuCard.id, menuCard]] : []),
+  );
+  const [lift, setLift] = useState<LiftedCard | null>(null);
   const restoreNoteId = preview ? '' : ` ${undoWindowId}`;
-  const menuCard = cards.find((card) => card.id === opening.id);
-  const targets = cards.filter((card) => selected.has(card.id));
+  const targets = inListOrder(picked);
   const saving = writeState?.status === 'saving';
   const blocked = blockDeletion(checkState, writeState);
   const checking = checkState === 'checking';
@@ -223,17 +275,22 @@ function CardActionsDialog({
     setView('confirm');
   }
 
+  function onClose() {
+    lift?.putBack();
+    closeDialog();
+  }
+
   function back() {
     if (saving || checking) return;
-    if (view === 'confirm' && !blocked) setView('select');
+    if (view === 'confirm' && choseSeveral && !blocked) setView('select');
     else onClose();
   }
 
-  const toggle = useCallback((id: string, checked: boolean) => {
-    setSelected((previous) => {
-      const next = new Set(previous);
-      if (checked) next.add(id);
-      else next.delete(id);
+  const pick = useCallback((card: Card, checked: boolean) => {
+    setPicked((previous) => {
+      const next = new Map(previous);
+      if (checked) next.set(card.id, card);
+      else next.delete(card.id);
       return next;
     });
   }, []);
@@ -247,48 +304,40 @@ function CardActionsDialog({
       onCloseGesture={onClose}
       saving={saving || checking}
     >
-      {view === 'menu' && onEdit && (
-        <>
-          <h2 id={titleId} className="sr-only">
-            Card actions
-          </h2>
-          <div className="flex items-center justify-between gap-3 pb-2 pl-2">
-            <p className="min-w-0 text-body font-bold tracking-tight wrap-anywhere">{questionOf(menuCard)}</p>
-            <DeckActionCloseButton label="Close card actions" onClose={onClose} />
-          </div>
-          {menuCard && (
-            <div className="dialog-scroll">
-              <ActionGroup>
-                <ActionRow icon={Pencil} label="Edit card" onClick={() => onEdit(menuCard.id)} />
-                <ActionRow icon={SquareCheck} label="Select more" onClick={() => setView('select')} />
-              </ActionGroup>
-              <ActionGroup>
-                <ActionRow
-                  icon={Trash2}
-                  label="Remove from import"
-                  destructive
-                  onClick={() => onRemove([menuCard.id])}
-                />
-              </ActionGroup>
-            </div>
-          )}
-        </>
-      )}
-      {view === 'select' && (
-        <CardSelection
+      {view === 'menu' && menuCard && (
+        <CardMenu
           titleId={titleId}
-          cards={cards}
-          scope={scope}
-          matchingOnly={matchingOnly}
-          selected={selected}
-          selectedCount={targets.length}
-          actionLabel={targets.length ? actionLabel : action}
-          onToggle={toggle}
-          onSelectionChange={setSelected}
+          question={questionOf(menuCard)}
+          liftedFrom={liftedFrom}
+          onLift={setLift}
+          deleteLabel={preview ? 'Remove from import' : 'Delete card'}
+          onEdit={() => onEdit(menuCard)}
+          onSelectMore={() => {
+            setChoseSeveral(true);
+            setView('select');
+          }}
+          onDelete={() => (preview ? onRemove([menuCard]) : confirm())}
           onClose={onClose}
-          onConfirm={confirm}
         />
       )}
+      {view === 'select' &&
+        renderSelection({
+          titleId,
+          picked,
+          onPick: pick,
+          onPickedChange: setPicked,
+          onClose,
+          actions: (
+            <button
+              type="button"
+              disabled={targets.length === 0}
+              onClick={confirm}
+              className={destructiveGlassOutlineButton}
+            >
+              {targets.length ? actionLabel : action}
+            </button>
+          ),
+        })}
       {view === 'confirm' && (
         <ConfirmationDialogContent
           title={`${confirmationLabel}?`}
@@ -307,8 +356,8 @@ function CardActionsDialog({
           busy={saving || checking}
           confirmAction={
             <FocusKeepingButton
-              unavailable={saving || blocked || targets.length !== selected.size || targets.length === 0}
-              onClick={() => onRemove(targets.map(({ id }) => id))}
+              unavailable={saving || blocked || targets.length !== picked.size || targets.length === 0}
+              onClick={() => onRemove(targets)}
               className={preview ? destructiveGlassOutlineButton : destructiveChoiceButton}
             >
               {!preview && <Trash2 aria-hidden="true" className="size-5 shrink-0" />}
@@ -324,84 +373,108 @@ function CardActionsDialog({
   );
 }
 
-function CardSelection({
+type CardMenuProps = Readonly<{
+  titleId: string;
+  question: string;
+  liftedFrom?: HTMLElement;
+  onLift: (lift: LiftedCard) => void;
+  deleteLabel: string;
+  onEdit: () => void;
+  onSelectMore: () => void;
+  onDelete: () => void;
+  onClose: () => void;
+}>;
+
+function CardMenu({
+  titleId,
+  question,
+  liftedFrom,
+  onLift,
+  deleteLabel,
+  onEdit,
+  onSelectMore,
+  onDelete,
+  onClose,
+}: CardMenuProps) {
+  return (
+    <>
+      <h2 id={titleId} className="sr-only">
+        Card actions
+      </h2>
+      <div className={`flex items-center justify-between gap-3 pb-2 ${liftedFrom ? '' : 'pl-2'}`}>
+        {liftedFrom ? (
+          <LiftedQuestion row={liftedFrom} onLift={onLift}>
+            {question}
+          </LiftedQuestion>
+        ) : (
+          <p className="min-w-0 text-body font-bold tracking-tight wrap-anywhere">{question}</p>
+        )}
+        <DeckActionCloseButton label="Close card actions" onClose={onClose} />
+      </div>
+      <div className="dialog-scroll">
+        <ActionGroup>
+          <ActionRow icon={Pencil} label="Edit card" onClick={onEdit} />
+          <ActionRow icon={SquareCheck} label="Select more" onClick={onSelectMore} />
+        </ActionGroup>
+        <ActionGroup>
+          <ActionRow icon={Trash2} label={deleteLabel} destructive onClick={onDelete} />
+        </ActionGroup>
+      </div>
+    </>
+  );
+}
+
+/** The title of a held card's menu is the card itself, lifted from its row. */
+function LiftedQuestion({
+  row,
+  onLift,
+  children,
+}: Readonly<{ row: HTMLElement; onLift: (lift: LiftedCard) => void; children: string }>) {
+  const title = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!title.current) return;
+    const lifted = liftCard(row, title.current);
+    onLift(lifted);
+    return lifted.release;
+  }, [onLift, row]);
+  return (
+    <div ref={title} className="action-group lifted-card text-body font-semibold wrap-anywhere">
+      <p className="line-clamp-3">{children}</p>
+    </div>
+  );
+}
+
+function PreviewCardSelection({
   titleId,
   cards,
-  scope,
   matchingOnly,
-  selected,
-  selectedCount,
-  actionLabel,
-  onToggle,
-  onSelectionChange,
+  picked,
+  onPick,
+  onPickedChange,
   onClose,
-  onConfirm,
-}: Readonly<{
-  titleId: string;
-  cards: readonly CardActionItem[];
-  scope?: SelectionScope;
-  matchingOnly?: boolean;
-  selected: ReadonlySet<string>;
-  selectedCount: number;
-  actionLabel: string;
-  onToggle: (id: string, checked: boolean) => void;
-  onSelectionChange: (selected: Set<string>) => void;
-  onClose: () => void;
-  onConfirm: () => void;
-}>) {
+  actions,
+}: CardSelectionProps<CardActionItem> & Readonly<{ cards: readonly CardActionItem[]; matchingOnly?: boolean }>) {
   return (
     <BulkSelectionLayout
       headingId={titleId}
       title="Select cards"
-      selectedCount={selectedCount}
+      selectedCount={cards.filter(({ id }) => picked.has(id)).length}
       totalCount={cards.length}
       closeLabel="Close selection"
       onClose={onClose}
-      actions={
-        <button
-          type="button"
-          disabled={selectedCount === 0}
-          onClick={onConfirm}
-          className={destructiveGlassOutlineButton}
-        >
-          {actionLabel}
-        </button>
-      }
+      actions={actions}
     >
-      <BulkSelectAll
-        items={cards}
-        selected={selected}
-        noun="card"
-        scope={scope}
-        matching={matchingOnly}
-        onSelectionChange={onSelectionChange}
+      <CardSelectionRows
+        titleId={titleId}
+        cards={cards}
+        matchingOnly={matchingOnly}
+        picked={picked}
+        onPick={onPick}
+        onPickedChange={onPickedChange}
       />
-      <fieldset aria-labelledby={titleId} className={`card-selection-list min-w-0 ${bulkSelectionRows}`}>
-        {cards.map((card) => (
-          <CardSelectionRow key={card.id} card={card} checked={selected.has(card.id)} onToggle={onToggle} />
-        ))}
-      </fieldset>
     </BulkSelectionLayout>
   );
 }
-
-const CardSelectionRow = memo(function CardSelectionRow({
-  card,
-  checked,
-  onToggle,
-}: Readonly<{
-  card: CardActionItem;
-  checked: boolean;
-  onToggle: (id: string, checked: boolean) => void;
-}>) {
-  return (
-    <label className={`${bulkSelectionRow} py-2`}>
-      <span className="min-w-0 wrap-anywhere">{questionOf(card)}</span>
-      <SelectionCheckbox checked={checked} onChange={(value) => onToggle(card.id, value)} />
-    </label>
-  );
-});
-
 function blockDeletion(checkState: CheckState, state?: DeckWriteState) {
   if (checkState !== 'idle' && checkState !== 'unchanged') return true;
   return state?.status === 'failed' && ['not-found', 'stale-card', 'outdated'].includes(state.reason);
@@ -460,8 +533,4 @@ function CardDeletionProblem({
 function deleteButtonLabel(saving: boolean, preview: boolean, previewLabel: string) {
   if (saving) return 'Deleting…';
   return preview ? previewLabel : 'Delete';
-}
-
-function questionOf(card: CardActionItem | undefined) {
-  return card?.question.trim() || 'Card without a question';
 }

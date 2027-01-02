@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, openSignup, skipRecoveryEmail, registrationHeaders, chooseFromMoreActions } from './fixtures';
+import { test, expect, openSignup, skipRecoveryEmail, registrationHeaders, deckNameButton } from './fixtures';
 import { historyCards } from '../src/test/fixtures';
 import type { PublicSet } from '../src/features/catalog/application/publicContent';
 import { LAST_LEARNER_KEY, SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
@@ -393,8 +393,8 @@ test('a deck shows its cards before loading the editing and settings panels', as
   await expect(page.getByRole('link', { name: 'Start review' })).toBeVisible();
   await expect(page.getByText('What is osmosis?', { exact: true })).toBeVisible();
   expect([...panels]).toEqual([]);
-  await chooseFromMoreActions(page, 'Deck settings');
-  await expect(page.getByRole('heading', { name: 'Deck settings', exact: true })).toBeFocused();
+  await deckNameButton(page).click();
+  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused();
   expect([...panels]).toEqual(['DeckSettings']);
   await page.getByRole('button', { name: 'Close deck settings' }).click();
   let release!: () => void;

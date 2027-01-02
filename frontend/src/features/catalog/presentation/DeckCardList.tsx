@@ -1,6 +1,6 @@
 import { MessageCard } from '../../../shared/ui/MessageCard';
-import { Layers } from 'lucide-react';
-import { Fragment, useId, type ReactNode, type Ref } from 'react';
+import { Layers, Pointer } from 'lucide-react';
+import { Fragment, useId, useState, type ReactNode, type Ref } from 'react';
 import type { Deck, DeckCard, DeckProgress } from '../application/decks';
 import { SearchResultStatus, noMatchesText } from '../../../shared/ui/SearchResultStatus';
 import { cardListQuestion } from './CardListTools';
@@ -17,6 +17,9 @@ export function cardGroups(deck: Deck, progress: DeckProgress | undefined, searc
   return { due: progress.dueCards, other: deck.cardCount - progress.dueCards, counted: !search };
 }
 
+/** The tip shows only where the page has no Select, Edit and Delete buttons. */
+export type CardHold = { showsTip: boolean; learned: boolean };
+
 type DeckCardListProps = {
   cards: DeckCard[];
   dueIds: ReadonlySet<string>;
@@ -26,6 +29,7 @@ type DeckCardListProps = {
   wide: boolean;
   selectedId: string | null;
   onOpen: (card: DeckCard) => void;
+  hold?: CardHold;
   resultsRef: Ref<HTMLElement>;
 };
 
@@ -79,6 +83,22 @@ function CardGroupLabel({ due, groups }: Readonly<{ due: boolean; groups: CardGr
   );
 }
 
+function CardHoldTip({ learned }: Readonly<{ learned: boolean }>) {
+  const [learnedBefore] = useState(learned);
+  if (learnedBefore) return null;
+  return (
+    <li className="card-hold-tip" data-learned={learned || undefined} aria-hidden={learned || undefined}>
+      <div>
+        <span>
+          <span className="card-hold-tip-touch">Hold</span>
+          <span className="card-hold-tip-mouse">Right-click</span> a card to edit, select or delete
+        </span>
+        <Pointer aria-hidden="true" className="size-5 shrink-0" />
+      </div>
+    </li>
+  );
+}
+
 export function DeckCardList({
   cards,
   dueIds,
@@ -87,6 +107,7 @@ export function DeckCardList({
   wide,
   selectedId,
   onOpen,
+  hold,
   resultsRef,
 }: Readonly<DeckCardListProps>) {
   const keysHintId = useId();
@@ -103,6 +124,7 @@ export function DeckCardList({
           data-wide={wide || undefined}
           className="content-list loading-reveal @container/cards grid rounded-card pearl-tile pearl-card-tinted-wash p-1"
         >
+          {hold?.showsTip && <CardHoldTip learned={hold.learned} />}
           {cards.map((card, index) => {
             const due = dueIds.has(card.id);
             const startsGroup = groups && (index === 0 || due !== dueIds.has(cards[index - 1].id));
@@ -120,6 +142,7 @@ export function DeckCardList({
                       tabStop={card.id === tabStopId}
                       keysHintId={keysHintId}
                       onOpen={onOpen}
+                      canHold={hold !== undefined}
                     />
                   </div>
                 </li>
@@ -146,15 +169,27 @@ type CardRowProps = {
   tabStop: boolean;
   keysHintId: string;
   onOpen: (card: DeckCard) => void;
+  canHold: boolean;
 };
 
-function CardRow({ card, due, dotColumn, wide, selected, tabStop, keysHintId, onOpen }: Readonly<CardRowProps>) {
+function CardRow({
+  card,
+  due,
+  dotColumn,
+  wide,
+  selected,
+  tabStop,
+  keysHintId,
+  onOpen,
+  canHold,
+}: Readonly<CardRowProps>) {
   const extras = cardExtras(card);
   const described = [due && 'Due today', ...extras.map(({ label }) => label)].filter(Boolean).join(', ');
   return (
     <ContentListRow
       indicator={wide ? undefined : 'open'}
       data-card-row={card.id}
+      data-card-hold={canHold ? card.id : undefined}
       aria-pressed={wide ? selected : undefined}
       tabIndex={wide && !tabStop ? -1 : undefined}
       aria-describedby={wide && tabStop ? keysHintId : undefined}

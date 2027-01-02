@@ -512,9 +512,15 @@ export async function iconAndLabelOffsetBelowMiddle(control: Locator) {
   return iconAndLabel;
 }
 
-export async function chooseFromMoreActions(page: Page, action: string) {
-  await page.getByRole('button', { name: 'More actions', exact: true }).click();
-  await page.getByRole('button', { name: action, exact: true }).click();
+/** A personal deck opens its settings from its name. */
+export function deckNameButton(page: Page) {
+  return page.getByRole('heading', { level: 1 }).getByRole('button');
+}
+
+/** Phones have no Select button. The menu of a held card, or a right-clicked one, opens the checklist with it selected. */
+export async function selectFromCardMenu(page: Page, card = page.locator('[data-card-row]').first()) {
+  await card.click({ button: 'right' });
+  await page.getByRole('button', { name: 'Select more', exact: true }).click();
 }
 
 export async function openAccount(page: Page) {

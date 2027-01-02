@@ -15,11 +15,13 @@ import {
   DeckFailure,
   deckListItems,
   type CardDeletion,
+  type Deck,
   type DeckCard,
   type DeckCardPage,
   type DeckCardQuery,
   type DeckFailureReason,
   type DeckGateway,
+  type DeckList,
   type PracticeSuggestion,
 } from '../application/decks';
 import { useDeckGateway } from './DeckProvider';
@@ -107,11 +109,18 @@ function cardPageOptions(
   });
 }
 
-export function useDeckCards(username: string, deckId: string, query: DeckCardQuery) {
+/** A sheet over the deck page sets `reuseLoaded`, because the page has just read the same cards. */
+export function useDeckCards(
+  username: string,
+  deckId: string,
+  query: DeckCardQuery,
+  { reuseLoaded = false }: Readonly<{ reuseLoaded?: boolean }> = {},
+) {
   const gateway = useDeckGateway();
   const options = useCardPageOptions(deckKeys.cardPage, username, deckId, query, gateway.cards);
   const client = useQueryClient();
-  return useInfiniteQuery({ ...options, refetchOnMount: client.getQueryData(pendingLoginKey) !== username });
+  const refetchOnMount = !reuseLoaded && client.getQueryData(pendingLoginKey) !== username;
+  return useInfiniteQuery({ ...options, refetchOnMount });
 }
 
 function practiceSuggestionsOptions(gateway: DeckGateway, username: string, deckId: string) {
@@ -157,6 +166,27 @@ export function updateDeckPages(
   client.setQueriesData<CardPages>(
     { queryKey: key },
     (cached) => cached && { ...cached, pages: cached.pages.map(update) },
+  );
+}
+
+/** Shows a saved deck change at once, because the refresh that follows can take seconds. */
+export async function updateCachedDeck(
+  client: QueryClient,
+  username: string,
+  deckId: string,
+  change: Partial<Pick<Deck, 'title' | 'archived'>>,
+) {
+  const pages = { queryKey: deckKeys.cardPages(username, deckId) };
+  const list = { queryKey: deckKeys.list(username) };
+  await Promise.all([client.cancelQueries(pages), client.cancelQueries(list)]);
+  updateDeckPages(client, pages.queryKey, (page) => ({ ...page, deck: { ...page.deck, ...change } }));
+  client.setQueryData<DeckList>(
+    list.queryKey,
+    (previous) =>
+      previous && {
+        ...previous,
+        items: previous.items?.map((item) => (item.id === deckId ? { ...item, ...change } : item)),
+      },
   );
 }
 

@@ -325,8 +325,7 @@ async function openNewCard() {
 }
 
 async function openDeckSettings() {
-  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Deck settings' }));
+  fireEvent.click(await screen.findByTitle('Deck settings'));
 }
 
 describe('personal decks', () => {
@@ -1127,7 +1126,7 @@ describe('personal decks', () => {
       `${deckPage}/paste`,
     );
     expect(screen.queryByText('0 cards')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Deck settings' })).toBeDefined();
+    expect(screen.getByTitle('Deck settings')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
     fireEvent.click(
       within(await screen.findByRole('dialog', { name: 'New card' })).getByRole('button', {
@@ -1344,7 +1343,7 @@ describe('personal decks', () => {
     type('Answer', saved.answer);
     fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
     await waitFor(() => expect(held.release).toBeDefined());
-    fireEvent.click(screen.getByRole('button', { name: 'Deck settings' }));
+    fireEvent.click(screen.getByTitle('Deck settings'));
     fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
 
     replaceCards([newer]);
@@ -1408,7 +1407,7 @@ describe('personal decks', () => {
     expect(screen.getByRole('heading', { name: 'This deck is empty' })).toBeDefined();
     expect(screen.queryByText('0 cards')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Resume reviews' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Deck settings' }));
+    fireEvent.click(screen.getByTitle('Deck settings'));
     expect(await screen.findByRole('switch', { name: 'Reviews' })).toBeDefined();
   });
 
@@ -1456,7 +1455,7 @@ describe('personal decks', () => {
     expect(screen.queryByText('0 cards')).toBeNull();
     expect(screen.queryByRole('searchbox', { name: 'Search cards' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Share deck/ }), 'nothing to share yet').toBeNull();
-    expect(screen.getByRole('button', { name: 'Deck settings' })).toBeDefined();
+    expect(screen.getByTitle('Deck settings')).toBeDefined();
     fireEvent.click(add);
     await screen.findByRole('heading', { name: 'New card' });
 
@@ -1955,11 +1954,11 @@ describe('personal decks', () => {
     await screen.findByRole('heading', { name: legacyTitle, level: 1 });
     await openDeckSettings();
     expect(screen.getByLabelText('Name')).toHaveProperty('value', legacyTitle);
-    expect(screen.queryByRole('button', { name: 'Save name' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     type('Name', `${legacyTitle}!`);
-    expect(screen.getByRole('button', { name: 'Save name' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Save' }).getAttribute('aria-disabled')).toBe('true');
     type('Name', 'Biology finals');
-    fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByRole('heading', { name: 'Biology finals', level: 1 });
     expect(writes).toHaveLength(1);
   });
@@ -2005,7 +2004,7 @@ describe('personal decks', () => {
       return respond(path, init);
     });
     const { router } = renderApp(deckPage);
-    fireEvent.click(await screen.findByRole('button', { name: 'Deck settings' }));
+    fireEvent.click(await screen.findByTitle('Deck settings'));
     fireEvent.click(screen.getByRole('button', { name: 'Delete deck' }));
     const confirmation = screen.getByRole('region', { name: 'Delete deck?' });
     fireEvent.click(within(confirmation).getByRole('button', { name: /^Delete$/ }));
@@ -2140,18 +2139,30 @@ describe('personal decks', () => {
     expect(JSON.parse(sessionStorage.getItem('revue.deck-undo-window') ?? '{}').pending).toEqual({});
   });
 
-  it('renames a deck and deletes it with its cards after confirmation', async () => {
-    const { writes } = api({ cards: [osmosis], anotherDeck: true, pausedDeck: true });
+  it('shows a new name at once, and starts the next rename from it, while the page cannot refresh', async () => {
+    api({ cards: [osmosis], failRefresh: true });
     renderApp(deckPage);
-    const more = await screen.findByRole('button', { name: 'More actions' });
-    await waitFor(() => expect(more.closest('[inert]')).toBeNull());
     await openDeckSettings();
     await screen.findByLabelText('Name');
     type('Name', 'Biology finals');
-    fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('heading', { name: 'Biology finals', level: 1 })).toBeDefined();
+    await openDeckSettings();
+    expect(await screen.findByLabelText('Name')).toHaveProperty('value', 'Biology finals');
+  });
+
+  it('renames a deck and deletes it with its cards after confirmation', async () => {
+    const { writes } = api({ cards: [osmosis], anotherDeck: true, pausedDeck: true });
+    renderApp(deckPage);
+    const deckName = await screen.findByRole('button', { name: 'Biology quiz' });
+    await waitFor(() => expect(deckName.closest('[inert]')).toBeNull());
+    await openDeckSettings();
+    await screen.findByLabelText('Name');
+    type('Name', 'Biology finals');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('heading', { name: 'Biology finals', level: 1 })).toBeDefined();
     expect(screen.getByText('Deck renamed.')).toBeDefined();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More actions' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Biology finals' }));
 
     await openDeckSettings();
     expect(screen.getByText('You can restore it from Recently deleted for 24 hours.')).toBeDefined();
@@ -2182,7 +2193,7 @@ describe('personal decks', () => {
     wideLayout();
     api({ cards: [osmosis], failWrite });
     renderApp(deckPage);
-    fireEvent.click(await screen.findByRole('button', { name: 'Deck settings' }));
+    fireEvent.click(await screen.findByTitle('Deck settings'));
     const reviews = await screen.findByRole('switch', { name: 'Reviews' });
     const shownStates = recordSwitchStates(reviews);
 

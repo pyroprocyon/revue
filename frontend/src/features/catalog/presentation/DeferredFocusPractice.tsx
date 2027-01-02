@@ -7,12 +7,9 @@ const { usePageModule: useFocusPractice } = pageModule(
   { retryOnError: true },
 );
 
-type DeferredFocusPracticeProps = Omit<FocusPracticeProps, 'suggestions'> &
-  Readonly<{ suggestions: FocusPracticeProps['suggestions'] | undefined }>;
-
-export function DeferredFocusPractice({ suggestions, ...props }: DeferredFocusPracticeProps) {
+export function DeferredFocusPractice(props: FocusPracticeProps) {
   const dialog = useFocusPractice();
-  if (dialog && 'component' in dialog && suggestions) return <dialog.component {...props} suggestions={suggestions} />;
+  if (dialog && 'component' in dialog) return <dialog.component {...props} />;
   const failed = dialog ? 'error' in dialog : false;
   return (
     <DeckActionLoading
