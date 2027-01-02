@@ -9,8 +9,12 @@ export default defineConfig({
     ...(process.env.REVUE_CLOUDFLARE_CHECK === '1' ? [] : ['**/signup-check-cloudflare.spec.ts']),
     ...(process.env.REVUE_PAINT_AUDIT === '1' ? [] : ['**/paint-audit.spec.ts']),
   ],
-  fullyParallel: false,
-  workers: process.env.CI === 'true' && process.env.REVUE_APP_IMAGE ? 2 : 1,
+  // GitHub splits the suite by test instead of by file, because decks.spec.ts alone holds a fifth of the tests.
+  fullyParallel: process.env.CI === 'true',
+  // On GitHub, Docker runs directly on the Linux host, so starting or stopping a container changes the host's network
+  // interfaces. Every running Chromium then fails the connections it is opening with ERR_NETWORK_CHANGED. On December 20,
+  // 2026, one worker that finished broke the other worker's test this way.
+  workers: 1,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
   // A passing test never waits for this limit. Between December 27, 2026 and January 2, 2027, tests ran past

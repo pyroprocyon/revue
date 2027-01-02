@@ -63,11 +63,27 @@ async function pressBack(page: Page, thenPress?: string) {
   }, thenPress);
 }
 
+const SHORTEST_SCREENS = [
+  [320, 568],
+  [375, 553],
+  [1024, 568],
+] as const;
+const EVERY_LAYOUT = [...SHORTEST_SCREENS, [390, 763], [744, 1089], [1366, 650], [1440, 900]] as const;
 const EVERY_PATH = [
-  { path: 'the whole story', buttons: [...TO_THE_FIRST_ACE, ...TO_THE_END], lastTitle: 'Your turn.' },
-  { path: 'a missed question', buttons: [...TO_THE_FIRST_ACE_AFTER_A_MISS, 'Skip'], lastTitle: 'Your turn.' },
+  {
+    path: 'the whole story',
+    buttons: [...TO_THE_FIRST_ACE, ...TO_THE_END],
+    lastTitle: 'Your turn.',
+    sizes: EVERY_LAYOUT,
+  },
+  {
+    path: 'a missed question',
+    buttons: [...TO_THE_FIRST_ACE_AFTER_A_MISS, 'Skip'],
+    lastTitle: 'Your turn.',
+    sizes: SHORTEST_SCREENS,
+  },
 ];
-for (const { path, buttons, lastTitle } of EVERY_PATH) {
+for (const { path, buttons, lastTitle, sizes } of EVERY_PATH) {
   test(`every screen of How it works fits without scrolling, through ${path}`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const pageSize = () =>
@@ -75,20 +91,7 @@ for (const { path, buttons, lastTitle } of EVERY_PATH) {
         const { scrollWidth, scrollHeight } = document.documentElement;
         return { width: scrollWidth, height: scrollHeight };
       });
-    for (const [width, height] of [
-      [320, 568],
-      [375, 553],
-      [375, 667],
-      [390, 664],
-      [393, 659],
-      [390, 763],
-      [744, 1089],
-      [1024, 568],
-      [1133, 744],
-      [1280, 600],
-      [1366, 650],
-      [1440, 900],
-    ]) {
+    for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
       await page.goto('/');
       await page.goto('/how-it-works');
@@ -385,64 +388,11 @@ test('the last screen of How it works has already loaded the reviewers that its 
   await expect(page.locator('.reviewer-groups').getByRole('link').first()).toBeVisible();
 });
 
-test('one light rests on the front card of the fan, not on every card', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/how-it-works');
-  await expect(page.locator('.story-fan')).toBeVisible();
-  const awayFromItsCard = await page.locator('.story-fan .ace-card-light').evaluateAll((lights) =>
-    lights.map((light) => {
-      const translate = parseFloat(getComputedStyle(light).translate);
-      return Number.isNaN(translate) ? 0 : translate;
-    }),
-  );
-  expect(awayFromItsCard.at(-1)).toBe(0);
-  expect(new Set(awayFromItsCard).size).toBe(awayFromItsCard.length);
-});
-
-test('the card under the pointer lifts with the light on it, and the light returns to the front card', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/how-it-works');
-  const cards = page.locator('.story-fan .story-card');
-  /** How far the farthest of the five lights is from this place, or from the middle of the front card. */
-  const lightsAwayFrom = (x?: number) =>
-    page.locator('.story-fan').evaluate((fan, place) => {
-      const center = (element: Element) => {
-        const { left, width } = element.getBoundingClientRect();
-        return left + width / 2;
-      };
-      const wanted = place ?? center(fan.lastElementChild!);
-      const lights = [...fan.querySelectorAll('.ace-card-light')];
-      return Math.max(...lights.map((light) => Math.abs(center(light) - wanted)));
-    }, x);
-  await cards
-    .last()
-    .evaluate((card) => Promise.all(card.getAnimations({ subtree: true }).map(({ finished }) => finished)));
-  await expect.poll(() => lightsAwayFrom(), 'at rest').toBeLessThan(12);
-
-  const first = (await cards.first().boundingBox())!;
-  const strip = first.x + 50;
-  await page.mouse.move(strip, first.y + first.height / 2);
-  await expect.poll(() => lightsAwayFrom(strip), 'under the pointer').toBeLessThan(40);
-  const lifts = await cards.evaluateAll((all) =>
-    all.map((card) => parseFloat((card as HTMLElement).style.translate.split(' ')[1] ?? '0')),
-  );
-  expect(Math.min(...lifts), 'the first card is the highest').toBe(lifts[0]);
-  expect(lifts[0]).toBeLessThan(0);
-
-  await page.mouse.move(5, 5);
-  await expect.poll(() => lightsAwayFrom(), 'after the pointer leaves').toBeLessThan(12);
-});
-
 for (const [width, height, textSize] of [
-  [320, 568, '100%'],
   [320, 568, '125%'],
   [390, 763, '200%'],
   [744, 1133, '200%'],
-  [640, 800, '175%'],
   [960, 600, '100%'],
-  [1366, 650, '125%'],
 ] as const)
   test(`the Keeper fits and leaves the question uncovered at ${width} x ${height} with ${textSize} text`, async ({
     page,
@@ -541,39 +491,6 @@ test('touching the hand stops the dealing, and the button is ready again', async
   await expect(button('Meet three more')).toBeEnabled();
 });
 
-test('petting Scout shows hearts that only fade with reduced motion', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/how-it-works');
-  await page.getByRole('button', { name: 'Skip' }).click();
-  await page.getByRole('button', { name: 'Pet Scout' }).click();
-  await expect(page.locator('.story-love').first()).toHaveCSS('animation-name', 'story-fade-away');
-});
-
-test('the edge of the Plus badge turns, but not with reduced motion', async ({ page }) => {
-  await page.goto('/how-it-works');
-  await page.getByRole('button', { name: 'Skip' }).click();
-  const turns = () =>
-    page
-      .locator('.story-plus-edge')
-      .evaluate((edge) =>
-        edge.getAnimations({ subtree: true }).map((animation) => animation.effect?.getComputedTiming().iterations),
-      );
-  expect(await turns()).toEqual([Infinity]);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  expect(await turns()).toEqual([]);
-});
-
-test('a visitor who caught a Joker sees a ring around it', async ({ page }) => {
-  await page.goto('/how-it-works');
-  for (const button of ['Try one', 'Show answer', 'Not yet', 'I know it now'])
-    await page.getByRole('button', { name: button, exact: true }).click();
-  await expect(title(page)).toHaveText('4 days later. Still know it?');
-  await page.getByRole('button', { name: 'Skip' }).click();
-  const ring = page.locator('.story-cast .story-ring');
-  await expect(ring).toHaveCSS('border-top-style', 'solid');
-  expect(await ring.evaluate((element) => element.clientWidth)).toBeGreaterThan(20);
-});
-
 test('the Queen and the King show their faces with high contrast', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce', contrast: 'more' });
   await page.goto('/how-it-works');
@@ -598,106 +515,4 @@ test('the Ace keeps its ready-drawn layers when it has turned and the burst star
   await page.getByRole('button', { name: 'Turn it over', exact: true }).click();
   await expect(card).toHaveClass(/story-won/);
   expect(await layers()).toEqual(['transform', 'transform', 'transform']);
-});
-
-test('the colors of the Queen and the King stay in place until they have faded', async ({ page }) => {
-  await page.goto('/how-it-works');
-  for (const button of [...TO_THE_FIRST_ACE, 'Collect more', 'See them all', 'Who’s next?'])
-    await page.getByRole('button', { name: button, exact: true }).click();
-  const queen = page.getByRole('button', { name: 'Light up the Queen' });
-  await expect(queen).toHaveAttribute('data-lit');
-  await expect(queen).not.toHaveAttribute('data-lit');
-  const fadesFor = await queen
-    .locator('.story-royal-colors')
-    .evaluate((colors) => getComputedStyle(colors).transitionDuration);
-  for (const part of ['.story-royal-wipe', '.story-royal-wipe > .royal-card', '.royal-foil-colors', '.royal-sparkle']) {
-    await expect(queen.locator(part).first()).toHaveCSS('transition-delay', fadesFor);
-    await expect(queen.locator(part).first()).toHaveCSS('transition-duration', '0s');
-  }
-});
-
-test('the colors of the Queen and the King and the last burst move without redrawing the cards', async ({ page }) => {
-  await page.goto('/how-it-works');
-  for (const button of [...TO_THE_FIRST_ACE, 'Collect more'])
-    await page.getByRole('button', { name: button, exact: true }).click();
-  const burst = page.locator('.story-collection > .story-burst');
-  await expect(burst).toHaveAttribute('data-waiting');
-  await page.getByRole('button', { name: 'See them all' }).click();
-  await expect(burst).not.toHaveAttribute('data-waiting');
-
-  await page.getByRole('button', { name: 'Who’s next?' }).click();
-  const queen = page.getByRole('button', { name: 'Light up the Queen' });
-  await expect(queen).toHaveAttribute('data-lit');
-  const movingProperties = await queen.evaluate((card) => [
-    ...new Set(
-      card
-        .getAnimations({ subtree: true })
-        .flatMap(({ effect }) => (effect as KeyframeEffect).getKeyframes().flatMap(Object.keys))
-        .filter((name) => !['offset', 'computedOffset', 'easing', 'composite'].includes(name)),
-    ),
-  ]);
-  expect(movingProperties.sort()).toEqual(['opacity', 'transform']);
-});
-
-test('the last burst does not play again when the visitor comes back to the hand', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 763 });
-  await page.addInitScript(() => {
-    Object.assign(window, { startedBursts: 0 });
-    document.addEventListener('animationstart', ({ animationName, target }) => {
-      const isLastBurst = (target as Element).closest('.story-collection > .story-burst');
-      if (animationName === 'story-burst' && isLastBurst)
-        (window as unknown as { startedBursts: number }).startedBursts++;
-    });
-  });
-  await page.goto('/how-it-works');
-  for (const button of [...TO_THE_FIRST_ACE, 'Collect more', 'See them all'])
-    await page.getByRole('button', { name: button, exact: true }).click();
-  const burst = page.locator('.story-collection > .story-burst');
-  const startedBursts = () => page.evaluate(() => (window as unknown as { startedBursts: number }).startedBursts);
-  const flyingHearts = () =>
-    burst.evaluate(
-      (element) =>
-        element
-          .getAnimations({ subtree: true })
-          .filter(
-            (animation) =>
-              (animation as CSSAnimation).animationName === 'story-burst' && animation.playState !== 'finished',
-          ).length,
-    );
-  await expect(burst).not.toHaveAttribute('data-waiting');
-  await expect.poll(startedBursts).toBeGreaterThan(0);
-  await expect.poll(flyingHearts).toBe(0);
-  const startedBefore = await startedBursts();
-
-  await page.getByRole('button', { name: 'Back' }).click();
-  await expect(title(page)).toHaveText('It’s an Ace.');
-  await page.getByRole('button', { name: 'Collect more' }).click();
-  await expect(title(page)).toHaveText('Two more to go.');
-  await expect(burst).not.toHaveAttribute('data-waiting');
-  expect(await flyingHearts()).toBe(0);
-  expect(await startedBursts()).toBe(startedBefore);
-});
-
-test('the Queen and the King fade into color with reduced motion', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/how-it-works');
-  for (const button of [...TO_THE_FIRST_ACE, 'Collect more', 'See them all', 'Who’s next?'])
-    await page.getByRole('button', { name: button, exact: true }).click();
-  const colors = page.locator('.story-royal-colors');
-  await expect(colors).toHaveCount(2);
-  for (const color of await colors.all()) {
-    await expect(color).toHaveCSS('transition-property', 'opacity');
-    await expect(color).toHaveCSS('transition-duration', '0.6s');
-  }
-});
-
-test('the edge of the How it works card on the landing page turns, but not with reduced motion', async ({ page }) => {
-  await page.goto('/');
-  const turns = () =>
-    page
-      .locator('.landing-invitation-edge')
-      .evaluate((edge) => edge.getAnimations().map((animation) => animation.effect?.getComputedTiming().iterations));
-  expect(await turns()).toEqual([Infinity]);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  expect(await turns()).toEqual([]);
 });

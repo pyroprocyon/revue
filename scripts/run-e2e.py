@@ -188,10 +188,10 @@ def remove_run_image(image, built):
         return 1
 
 
-def run_tests(command, image, **environment):
+def run_tests(command, image):
     return wait(command, stop_signal=signal.SIGINT,
                 env={**os.environ, "REVUE_APP_IMAGE": image, "REVUE_E2E_RUN_IMAGE": image,
-                     "REVUE_E2E_OWNER": owner_id(), **environment})
+                     "REVUE_E2E_OWNER": owner_id()})
 
 
 def run_tests_on_prebuilt_image(command, image):
@@ -199,7 +199,7 @@ def run_tests_on_prebuilt_image(command, image):
         if not is_playwright_test(command):
             return run_tests(command, image)
         try:
-            return run_tests(command, image, REVUE_E2E_RUNNER_REMOVES_STACKS="1")
+            return run_tests(command, image)
         finally:
             with defer_signals():
                 remove_stacks_left_on(image)

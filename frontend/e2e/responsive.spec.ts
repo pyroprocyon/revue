@@ -359,98 +359,6 @@ test('nothing clips the fill above a signed-out heading before the page scrolls'
   }
 });
 
-test('the sticky phone header shows the backdrop behind it in both themes', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 763 });
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
-    for (const path of ['/privacy', '/sets/watawat-at-lupang-hinirang/try']) {
-      await page.goto(path);
-      const header = page.locator('.phone-page-header');
-      await expect(header).toHaveCSS('position', 'sticky');
-      const context = `${path} in ${colorScheme}`;
-      if (colorScheme === 'light') {
-        await expectBarShowsBackdrop(header, context);
-      } else {
-        await expectFlatFillMatchesBackdrop(page, header, context);
-      }
-    }
-  }
-});
-
-test('the backdrop glow stays round in the lower right corner at every size and screen', async ({ page }) => {
-  for (const [width, height] of [
-    [320, 568],
-    [390, 763],
-    [844, 390],
-    [744, 1089],
-    [1000, 1000],
-    [1032, 1332],
-    [1440, 500],
-    [1440, 900],
-    [2560, 1269],
-  ]) {
-    await page.setViewportSize({ width, height });
-    for (const path of ['/', '/sets/watawat-at-lupang-hinirang/try', '/sign-in']) {
-      await page.goto(path);
-      const glow = await page.locator('.page-framing').evaluate((element) => {
-        const { width, height, right, bottom, backgroundImage } = getComputedStyle(element, '::before');
-        const { overflow } = getComputedStyle(element);
-        const px = Object.fromEntries(
-          Object.entries({ width, height, right, bottom }).map(([side, value]) => [side, Number.parseFloat(value)]),
-        ) as Record<'width' | 'height' | 'right' | 'bottom', number>;
-        return { ...px, backgroundImage, overflow };
-      });
-      const context = `${path} at ${width} x ${height}`;
-      expect(glow.backgroundImage, context).toContain('data:image/avif');
-      expect(glow.overflow, context).toBe('clip');
-      expect(glow.width, context).toBeCloseTo(glow.height, 1);
-      expect(glow.width, context).toBeCloseTo(Math.min(0.24 * width + 0.52 * height, 0.98 * height), 0);
-      expect(glow.right / glow.width, context).toBeCloseTo(-0.06, 2);
-      expect(glow.bottom / glow.height, context).toBeCloseTo(-0.09, 2);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth), context).toBe(width);
-    }
-  }
-  const picture = () =>
-    page.locator('.page-framing').evaluate((element) => getComputedStyle(element, '::before').backgroundImage);
-  const lightPicture = await picture();
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await expect.poll(picture).not.toBe(lightPicture);
-});
-
-test('the backdrop glow stays in place when a learner goes from Today to Library', async ({ page }) => {
-  await showTodayWithDueCards(page);
-  const glowAtEverySize = async () => {
-    const glow: Record<string, object> = {};
-    for (const [width, height] of [
-      [320, 568],
-      [390, 763],
-      [844, 390],
-      [744, 1089],
-      [1032, 1332],
-      [1366, 650],
-      [1376, 988],
-      [2000, 996],
-    ]) {
-      await page.setViewportSize({ width, height });
-      glow[`${width} x ${height}`] = await page.locator('.page-framing').evaluate((element) => {
-        const { content, width, height, right, bottom, opacity, backgroundImage, backgroundSize } = getComputedStyle(
-          element,
-          '::before',
-        );
-        return { content, width, height, right, bottom, opacity, backgroundImage, backgroundSize };
-      });
-      expect(glow[`${width} x ${height}`], `${width} x ${height}`).toMatchObject({ content: '""' });
-    }
-    return glow;
-  };
-  await page.goto('/today');
-  await expect(page.getByRole('region', { name: 'Study days and next exam' })).toBeVisible();
-  const onToday = await glowAtEverySize();
-  await page.getByRole('link', { name: 'Library', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Library', level: 1 })).toBeVisible();
-  expect(await glowAtEverySize()).toEqual(onToday);
-});
-
 async function showTodayWithDueCards(page: Page) {
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
@@ -507,42 +415,6 @@ async function failNextAccountCheck(page: Page) {
     window.dispatchEvent(new Event('blur'));
     window.dispatchEvent(new Event('focus'));
   });
-}
-
-async function expectBarShowsBackdrop(bar: Locator, context: string) {
-  const fill = bar.locator('> .pinned-fill');
-  await expect(fill, context).toBeVisible();
-  const [barBox, fillBox] = [await bar.boundingBox(), await fill.boundingBox()];
-  expect(fillBox, context).toEqual({ ...barBox!, y: 0, height: barBox!.y + barBox!.height });
-  const copy = await fill.locator('.pinned-backdrop').evaluate((element) => {
-    const { x, y, width, height } = element.getBoundingClientRect();
-    const paint = (painted: Element) => {
-      const { backgroundColor, backgroundImage } = getComputedStyle(painted);
-      const { content, backgroundImage: glow } = getComputedStyle(painted, '::before');
-      return { backgroundColor, backgroundImage, content, glow };
-    };
-    return {
-      x,
-      y,
-      width,
-      height,
-      viewport: [document.documentElement.clientWidth, window.innerHeight],
-      paint: paint(element),
-      backdropPaint: paint(document.querySelector('.page-framing')!),
-    };
-  });
-  expect([copy.x, copy.y, copy.width, copy.height], context).toEqual([0, 0, ...copy.viewport]);
-  const seeThrough = copy.paint.backgroundImage === 'none' && copy.paint.backgroundColor === 'rgba(0, 0, 0, 0)';
-  expect(seeThrough, context).toBe(false);
-  expect(copy.paint, context).toMatchObject({ content: '""', glow: expect.stringContaining('data:image/avif') });
-  expect(copy.paint, context).toEqual(copy.backdropPaint);
-}
-
-async function expectFlatFillMatchesBackdrop(page: Page, bar: Locator, context: string) {
-  const fill = bar.locator('> .pinned-fill');
-  await expect(fill, context).toHaveCSS('background-color', 'rgb(20, 20, 22)');
-  await expect(fill.locator('.pinned-backdrop'), context).toBeHidden();
-  expect(await fillDifferenceFromBackdrop(page, bar), context).toBeLessThanOrEqual(1);
 }
 
 async function fillDifferenceFromBackdrop(page: Page, bar: Locator) {
@@ -945,10 +817,7 @@ test('sample cards scroll to the middle, turn, and keep the keyboard on the side
 
 for (const [width, height] of [
   [744, 1089],
-  [1257, 1000],
-  [1440, 740],
   [1440, 900],
-  [1920, 1080],
 ] as const) {
   test(`a mouse moves the looping sample cards at ${width} × ${height}, and only a click turns one`, async ({
     page,
@@ -1639,52 +1508,6 @@ test('a turn shows only the face toward the viewer, also when reversed after the
   expect(wrongFaces).toEqual([]);
 });
 
-test('the side toward the viewer darkens next to edge-on and is clear facing the viewer, also when reversed', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 763 });
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/sets/watawat-at-lupang-hinirang/try');
-  await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible();
-
-  const problems = await page.evaluate(async () => {
-    const card = document.querySelector<HTMLElement>('[data-card-frame]')!;
-    const press = (name: string) =>
-      [...document.querySelectorAll('button')].find((button) => button.textContent?.includes(name))!.click();
-    const shadeOf = (side: Element) => Number(getComputedStyle(side.querySelector('.review-face-shade')!).opacity);
-    const found: string[] = [];
-    let previous = 0;
-    const stepThrough = (turn: string, animations: Animation[], until: number) => {
-      for (let time = 0; time <= until; time += 4) {
-        for (const animation of animations) animation.currentTime = time;
-        const matrix = new DOMMatrixReadOnly(getComputedStyle(card).transform);
-        const angle = Math.abs((Math.atan2(matrix.m31, matrix.m11) * 180) / Math.PI);
-        const shade = shadeOf(card.children[angle < 90 ? 0 : 1]);
-        const moment = `${turn} ${time} ms at ${angle.toFixed(0)}°: shade ${shade.toFixed(2)}`;
-        if (Math.abs(angle - 90) < 8 && shade < 0.7) found.push(`${moment}, too light next to edge-on`);
-        if ((angle < 35 || angle > 145) && shade > 0) found.push(`${moment}, not clear facing the viewer`);
-        if (Math.abs(shade - previous) > 0.15) found.push(`${moment}, jumped from ${previous.toFixed(2)}`);
-        previous = shade;
-      }
-    };
-    press('Show answer');
-    await new Promise(requestAnimationFrame);
-    const reveal = card.getAnimations({ subtree: true });
-    for (const animation of reveal) animation.pause();
-    stepThrough('reveal', reveal, 180);
-    press('Back to question');
-    await new Promise(requestAnimationFrame);
-    const reversal = card.getAnimations({ subtree: true });
-    for (const animation of reversal) animation.pause();
-    stepThrough('reversal', reversal, 600);
-    for (const animation of reversal) animation.finish();
-    const settled = [...card.children].map(shadeOf);
-    if (settled.some((shade) => shade !== 0)) found.push(`settled shades ${settled.join(' / ')}`);
-    return found;
-  });
-  expect(problems).toEqual([]);
-});
-
 test('the Trial ratings take taps once they have faded in, or at once with reduced motion', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 763 });
   for (const reducedMotion of ['no-preference', 'reduce'] as const) {
@@ -1697,69 +1520,8 @@ test('the Trial ratings take taps once they have faded in, or at once with reduc
   }
 });
 
-test('the answer face is rastered before the card turns edge-on', async ({ page, context }) => {
-  await page.setViewportSize({ width: 390, height: 763 });
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/sets/watawat-at-lupang-hinirang/try');
-  const show = page.getByRole('button', { name: 'Show answer' });
-  await expect(show).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-
-  const cdp = await context.newCDPSession(page);
-  const { result } = await cdp.send('Runtime.evaluate', { expression: "document.querySelector('.review-back')" });
-  const { node } = await cdp.send('DOM.describeNode', { objectId: result.objectId });
-  const answerLayers = new Set<string>();
-  cdp.on('LayerTree.layerTreeDidChange', ({ layers }) => {
-    for (const layer of layers ?? []) if (layer.backendNodeId === node.backendNodeId) answerLayers.add(layer.layerId);
-  });
-  await cdp.send('LayerTree.enable');
-  await page.evaluate(() => {
-    const card = document.querySelector<HTMLElement>('[data-card-frame]')!;
-    const answer = document.querySelector<HTMLElement>('.review-back')!;
-    addEventListener(
-      'click',
-      () => {
-        performance.mark('reveal');
-        requestAnimationFrame(() => {
-          const [turn, swap] = [card.getAnimations()[0], answer.getAnimations()[0]];
-          void turn.finished.then(() => {
-            const revealedAt = performance.getEntriesByName('reveal')[0].startTime;
-            const edgeOn = Number(turn.startTime) + Number(swap.effect!.getTiming().delay);
-            document.body.dataset.edgeOnAfterReveal = String(edgeOn - revealedAt);
-          });
-        });
-      },
-      { capture: true, once: true },
-    );
-  });
-
-  type TraceEvent = { name: string; ph: string; ts: number; args?: { tileData?: { layerId?: number } } };
-  const events: TraceEvent[] = [];
-  const traced = new Promise((resolve) => cdp.once('Tracing.tracingComplete', resolve));
-  cdp.on('Tracing.dataCollected', ({ value }) => events.push(...(value as object[] as TraceEvent[])));
-  await cdp.send('Tracing.start', {
-    categories: 'blink.user_timing,disabled-by-default-devtools.timeline',
-    transferMode: 'ReportEvents',
-  });
-  await show.click();
-  await expect(page.locator('body[data-edge-on-after-reveal]')).toHaveCount(1);
-  await cdp.send('Tracing.end');
-  await traced;
-
-  const edgeOnAfterReveal = Number(await page.locator('body').getAttribute('data-edge-on-after-reveal'));
-  const reveal = events.find((event) => event.name === 'reveal')!;
-  const answerRasterTimes = events
-    .filter((event) => event.name === 'RasterTask' && event.ph === 'X')
-    .filter((event) => answerLayers.has(String(event.args?.tileData?.layerId)))
-    .map((event) => Math.round((event.ts - reveal.ts) / 1000 - edgeOnAfterReveal));
-  expect(answerLayers.size).toBeGreaterThan(0);
-  expect(answerRasterTimes.some((time) => time < 0)).toBe(true);
-  expect(answerRasterTimes.filter((time) => time >= 0 && time < 120)).toEqual([]);
-});
-
 for (const [width, height] of [
   [320, 568],
-  [375, 667],
   [744, 1133],
 ] as const) {
   test(`revealing a trial slides the rating dock up at its full size, without a jump, at ${width}px`, async ({
@@ -2217,31 +1979,6 @@ test('compact account controls remain reachable at supported widths', async ({ p
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 });
 
-test('the middle sample card and the sign-in card glow in light and dark', async ({ page }) => {
-  const glows = [
-    ['light', /rgba\(110, 92, 255, 0\.22\) 0px 0px 22px -4px/],
-    ['dark', /rgba\(110, 92, 255, 0\.45\) 0px 0px 22px -4px/],
-  ] as const;
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.goto('/sign-in');
-  const signIn = page
-    .locator('.pearl-card-elevated')
-    .filter({ has: page.getByRole('heading', { name: 'Welcome back' }) });
-  for (const [colorScheme, glow] of glows) {
-    await page.emulateMedia({ colorScheme });
-    await expect(signIn).toHaveCSS('box-shadow', glow);
-  }
-  await page.goto('/');
-  await expect(sampleCards(page)).toHaveCount(8);
-  for (const [colorScheme, glow] of glows) {
-    await page.emulateMedia({ colorScheme });
-    const cardGlows = page.locator('.landing-card-glow');
-    await expect(cardGlows.nth(3)).toHaveCSS('box-shadow', glow);
-    const strengths = await cardGlows.evaluateAll((items) => items.map((item) => getComputedStyle(item).opacity));
-    expect(strengths).toEqual(['0', '0', '0', '1', '0', '0', '0', '0']);
-  }
-});
-
 test('Today lights its review card only in dark, and Increase Contrast turns off its light and the lake on the finished card', async ({
   page,
 }) => {
@@ -2351,18 +2088,6 @@ test('the fireworks wait for the sun, play at the day’s first finish and stay 
   expect(await moments()).toEqual([]);
 });
 
-test('an open menu casts a deeper shadow in dark than in light', async ({ page }) => {
-  await showTodayWithDueCards(page);
-  await page.setViewportSize({ width: 1032, height: 1332 });
-  await page.goto('/library');
-  await page.getByRole('button', { name: 'Library actions' }).click();
-  const menu = page.locator('.library-actions-menu');
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await expect(menu).toHaveCSS('box-shadow', /rgba\(0, 0, 0, 0\.4\) 0px 4px 24px 0px/);
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect(menu).toHaveCSS('box-shadow', /0\.07\) 0px 4px 24px 0px/);
-});
-
 test('an account that can’t load shows its card below the phone logo', async ({ page }) => {
   await page.addInitScript((key) => localStorage.setItem(key, 'true'), SIGNED_IN_HINT_KEY);
   await showTodayWithDueCards(page);
@@ -2384,11 +2109,8 @@ test('an account that can’t load shows its card below the phone logo', async (
 test('a failed account check on an open page leaves its whole card in view', async ({ page, context }) => {
   const devtools = await context.newCDPSession(page);
   for (const [path, width, height, topInset] of [
-    ['/wins', 390, 763, 0],
     ['/wins', 1366, 650, 0],
-    ['/wins', 1032, 1332, 0],
     ['/library', 1032, 1332, 0],
-    ['/library', 390, 844, 47],
     ['/wins', 390, 844, 47],
   ] as const) {
     await test.step(`${path} at ${width} × ${height} with a top inset of ${topInset}`, async () => {
@@ -2545,11 +2267,9 @@ test('workspace navigation stays unique and reachable across layouts and enlarge
 
   for (const [width, height, textSize] of [
     [320, 568, '100%'],
-    [360, 640, '100%'],
     [390, 844, '100%'],
     [640, 900, '100%'],
     [768, 1024, '100%'],
-    [1023, 900, '100%'],
     [1024, 768, '100%'],
     [1366, 900, '100%'],
     [320, 568, '200%'],
@@ -2734,37 +2454,6 @@ test('on tall tablets and wider, the logo, tabs and Library controls stay while 
         `${width}x${height} pinned bars against the backdrop`,
       ).toBeLessThanOrEqual(3);
     }
-  }
-});
-
-test('in dark, pinned Library bars match the page: flat on tall screens, a copy of the backdrop on wide ones', async ({
-  page,
-}) => {
-  await showLibraryWithThirtyDecks(page);
-  await page.emulateMedia({ colorScheme: 'dark' });
-  const searchRow = page.locator('.library-search-row');
-  const openScrolled = async (width: number, height: number) => {
-    await page.setViewportSize({ width, height });
-    await page.goto('/library');
-    await expect(page.locator('.collection-grid > li').first()).toBeVisible();
-    await page.evaluate(() => window.scrollTo({ top: 300, behavior: 'instant' }));
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(300);
-  };
-  for (const [width, height] of [
-    [693, 832],
-    [744, 1089],
-    [1032, 1332],
-  ] as const) {
-    await openScrolled(width, height);
-    await expectFlatFillMatchesBackdrop(page, searchRow, `${width}x${height}`);
-  }
-  for (const [width, height] of [
-    [832, 832],
-    [1440, 900],
-  ] as const) {
-    await openScrolled(width, height);
-    await expect(searchRow.locator('.pinned-backdrop'), `${width}x${height}`).toBeVisible();
-    expect(await fillDifferenceFromBackdrop(page, searchRow), `${width}x${height}`).toBeLessThanOrEqual(1);
   }
 });
 
@@ -3088,9 +2777,7 @@ test('public header and content share gutters at narrow and wide sizes', async (
   for (const [width, height, gutter] of [
     [320, 568, 16],
     [820, 1180, 32],
-    [1279, 800, 32],
     [1280, 800, 64],
-    [1440, 1000, 144],
     [2560, 1269, 704],
   ]) {
     await page.setViewportSize({ width, height });

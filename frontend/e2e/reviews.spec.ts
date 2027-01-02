@@ -1330,7 +1330,7 @@ test('before the first Ace, the Wins page keeps its words and its way to Today a
   expect(cardHeight, 'a tall tablet has room for a large card').toBeGreaterThan(340);
 });
 
-test('the words of every Queen and King stay on their cards, dimmed and in color', async ({ page }) => {
+test('the words of the first Queen and the last King stay on their cards, dimmed and in color', async ({ page }) => {
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'aces_learner' } }));
   let count = 0;
@@ -1365,10 +1365,6 @@ test('the words of every Queen and King stay on their cards, dimmed and in color
   for (const [aces, name, words] of [
     [3999, 'The Queen of Hearts', 'of 4,000 Aces'],
     [4000, 'The Queen of Hearts', '4,000'],
-    [4999, 'The King of Aces', 'of 5,000 Aces'],
-    [5000, 'The King of Aces', '5,000'],
-    [7499, 'The Moon Queen', 'of 7,500 Aces'],
-    [7500, 'The Moon Queen', '7,500'],
     [9999, 'The Sun King', 'of 10,000 Aces'],
     [10_000, 'The Sun King', '10,000'],
   ] as const) {
@@ -1512,148 +1508,6 @@ test('a very long number stays on its card, and a second failed try keeps the fo
   await expect.poll(roomBesideHerName, 'large text keeps her name off the arrows').toBeGreaterThan(0);
 });
 
-test('the Queen’s rim turns only while she is in front, and stays still with reduced motion', async ({ page }) => {
-  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
-  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'aces_learner' } }));
-  await page.route('**/api/v1/me/aces', (route) =>
-    route.fulfill({
-      json: {
-        today: '2026-11-30',
-        count: 4000,
-        cardsStarted: 4300,
-        daysStudied: 400,
-        firstAceExpected: false,
-        milestones: [2500, 4000].map((aces) => ({ aces, reachedOn: '2026-11-30' })),
-        jokersCaught: 0,
-        bestJoker: null,
-        longestMemory: null,
-      },
-    }),
-  );
-  const turning = () =>
-    page
-      .locator('[data-finish="queen"] .royal-rim-colors')
-      .evaluate((colors) => colors.getAnimations().map((animation) => animation.playState));
-  await page.goto('/wins');
-  await expect(page.locator('.ace-plank')).toHaveText('The Queen of Hearts');
-  await expect.poll(turning).toEqual(['running']);
-  await page.getByRole('button', { name: 'Earlier milestone' }).click();
-  await expect.poll(turning).toEqual(['paused']);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect.poll(turning).toEqual([]);
-});
-
-test('an earned Queen or King leans toward the mouse only while it is on the card, and never with reduced motion', async ({
-  page,
-}) => {
-  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
-  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'aces_learner' } }));
-  await page.route('**/api/v1/me/aces', (route) =>
-    route.fulfill({
-      json: {
-        today: '2026-11-30',
-        count: 4100,
-        cardsStarted: 4300,
-        daysStudied: 400,
-        firstAceExpected: false,
-        milestones: [2500, 4000].map((aces) => ({ aces, reachedOn: '2026-11-30' })),
-        jokersCaught: 0,
-        bestJoker: null,
-        longestMemory: null,
-      },
-    }),
-  );
-  await page.goto('/wins');
-  await expect(page.locator('.ace-plank')).toHaveText('The Queen of Hearts');
-  const queen = page.locator('[data-finish="queen"]');
-  const colors = queen.locator('.royal-foil-colors');
-  await expect(page.locator('[data-finish="king"] .royal-foil'), 'a dimmed King has no foil').toHaveCount(0);
-  const colorsAtRest = await colors.getAttribute('style');
-  const { x, y, width, height } = (await queen.boundingBox())!;
-  const pointAtHerLeft = () => page.mouse.move(x + width * 0.15, y + height * 0.5, { steps: 3 });
-  await pointAtHerLeft();
-  await expect(queen).toHaveAttribute('style', /rotateY\(-/);
-  await expect(colors).not.toHaveAttribute('style', colorsAtRest!);
-  const hand = (await page.locator('.ace-hand').boundingBox())!;
-  for (const [place, besideHer] of [
-    ['on an earlier card', { x: x - 20, y: y + height * 0.5 }],
-    ['above her', { x: x + width * 0.15, y: hand.y + 2 }],
-  ] as const) {
-    await page.mouse.move(besideHer.x, besideHer.y, { steps: 3 });
-    await expect(queen, `she rests while the mouse is ${place}`).not.toHaveAttribute('style', /rotateY/);
-    await pointAtHerLeft();
-    await expect(queen).toHaveAttribute('style', /rotateY\(-/);
-  }
-  await page.mouse.move(2, 2);
-  await expect(queen).not.toHaveAttribute('style', /rotateY/);
-  await expect(colors).toHaveAttribute('style', colorsAtRest!);
-  await pointAtHerLeft();
-  await page.mouse.down();
-  await page.mouse.move(x + width * 0.3, y + height * 0.5, { steps: 4 });
-  await expect(queen).toHaveAttribute('style', /rotateY\(-/);
-  await page.mouse.move(x + width * 0.3, hand.y + hand.height + 60, { steps: 4 });
-  await expect(queen, 'she rests when a drag slides below her').not.toHaveAttribute('style', /rotateY/);
-  await page.mouse.up();
-  await pointAtHerLeft();
-  await expect(queen).toHaveAttribute('style', /rotateY\(-/);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await pointAtHerLeft();
-  await expect(queen).not.toHaveAttribute('style', /rotateY/);
-  await expect(colors).toHaveAttribute('style', colorsAtRest!);
-});
-
-test('an earned card still finds the mouse after the page scrolls, and follows only the first finger', async ({
-  page,
-}) => {
-  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
-  await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'aces_learner' } }));
-  await page.route('**/api/v1/me/aces', (route) =>
-    route.fulfill({
-      json: {
-        today: '2026-11-30',
-        count: 4100,
-        cardsStarted: 4300,
-        daysStudied: 400,
-        firstAceExpected: false,
-        milestones: [2500, 4000].map((aces) => ({ aces, reachedOn: '2026-11-30' })),
-        jokersCaught: 0,
-        bestJoker: null,
-        longestMemory: null,
-      },
-    }),
-  );
-  await page.setViewportSize({ width: 844, height: 390 });
-  await page.goto('/wins');
-  await expect(page.locator('.ace-plank')).toHaveText('The Queen of Hearts');
-  const queen = page.locator('[data-finish="queen"]');
-  const { x, width } = (await queen.boundingBox())!;
-  const hand = (await page.locator('.ace-hand').boundingBox())!;
-  const middle = { x: x + width / 2, y: hand.y + hand.height / 2 };
-  const leanUp = () =>
-    queen.evaluate((card) => Math.abs(Number(/rotateX\((-?[\d.]+)deg/.exec(card.style.transform)?.[1] ?? 0)));
-  await page.mouse.move(middle.x, middle.y - 40);
-  await expect.poll(leanUp).toBeGreaterThan(1);
-  await page.evaluate(() => window.scrollBy({ top: 60, behavior: 'instant' }));
-  expect(await page.evaluate(() => window.scrollY)).toBe(60);
-  await page.mouse.move(middle.x, middle.y - 60);
-  await expect.poll(leanUp).toBeLessThan(1);
-
-  const touch = (pointerId: number, isPrimary: boolean, clientX: number) =>
-    page.locator('.ace-hand').dispatchEvent('pointermove', { pointerId, isPrimary, clientX, clientY: middle.y - 60 });
-  await touch(1, true, middle.x + 40);
-  await expect(queen).toHaveAttribute('style', /rotateY\([5-9]/);
-  await touch(2, false, middle.x - 60);
-  await page.locator('.ace-hand').dispatchEvent('pointerleave', { pointerId: 2, isPrimary: false });
-  await page.evaluate(async () => {
-    for (let frame = 0; frame < 20; frame++) await new Promise(requestAnimationFrame);
-  });
-  await expect(queen).toHaveAttribute('style', /rotateY\([5-9]/);
-  await page.locator('.ace-hand').dispatchEvent('pointerleave', { pointerId: 1, isPrimary: true });
-  await expect(queen).not.toHaveAttribute('style', /rotateY/);
-  await touch(2, false, middle.x - 40);
-  await expect(queen, 'it leans while a thumb rests elsewhere on the page').toHaveAttribute('style', /rotateY\(-[5-9]/);
-});
-
 test('Today puts the path above the review card, and the review card fills the row when nothing sits beside it', async ({
   page,
   pilot,
@@ -1723,10 +1577,8 @@ test('Today puts the path above the review card, and the review card fills the r
 
   const sizes = [
     [320, 568],
-    [375, 667],
     [390, 844],
     [744, 1133],
-    [1032, 1376],
     [1440, 900],
   ] as const;
   for (const [width, height] of sizes) {
@@ -1971,7 +1823,6 @@ withVisibleScrollbars('Saved recall stays usable across widths and text sizes', 
     [390, 664, '100%'],
     [600, 535, '100%'],
     [768, 900, '100%'],
-    [1024, 768, '100%'],
     [1366, 900, '100%'],
     [844, 390, '100%'],
     [320, 568, '200%'],

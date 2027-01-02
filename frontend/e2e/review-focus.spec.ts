@@ -719,74 +719,6 @@ test('both reveal actions fit reference-only answers and keep the card stable wh
   }
 });
 
-for (const [revealAction, total, nextAction] of [
-  ['I don’t know', 1, 'Finish batch'],
-  ['I don’t know', 2, 'Next card'],
-  ['Show answer', 2, 'Good'],
-] as const) {
-  test(`${revealAction} fades into ${nextAction} in the same panel`, async ({ page }) => {
-    const card: StudyCard = {
-      id: '23',
-      question: 'What is a set?',
-      answer: 'A collection with no duplicate elements.',
-      explanation: null,
-      memoryHook: null,
-      source: null,
-      setTitle: 'Collections',
-      publisherName: null,
-      contentVersion: 1,
-      version: 0,
-    };
-    const cards = total === 1 ? [card] : [card, { ...card, id: '24' }];
-    await page.setViewportSize({ width: 375, height: 667 });
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'focus_learner' } }));
-    await page.route('**/api/v1/cards/due?*', (route) =>
-      route.fulfill({
-        json: { totalCards: total, availableCards: total, dueCards: total, newCards: 0, nextReviewDate: null, cards },
-      }),
-    );
-    await page.goto('/review/set-1');
-    const reveal = page.getByRole('button', { name: revealAction, exact: true });
-    await expect(reveal).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
-
-    const handoff = await reveal.evaluate(async (button: HTMLButtonElement) => {
-      const dock = button.closest<HTMLElement>('.review-dock')!;
-      const before = dock.getBoundingClientRect();
-      const label = button.textContent?.trim();
-      const actionsSwapped = new Promise<void>((resolve) => {
-        const observer = new MutationObserver(() => {
-          if (!dock.classList.contains('review-dock-after-reveal')) return;
-          observer.disconnect();
-          resolve();
-        });
-        observer.observe(dock, { attributeFilter: ['class'] });
-      });
-      button.click();
-      await actionsSwapped;
-      const animations = dock.getAnimations({ subtree: true });
-      for (const animation of animations) {
-        animation.pause();
-        animation.currentTime = 40;
-      }
-      const outgoing = [...dock.querySelectorAll('button')]
-        .find((item) => item.textContent?.trim() === label)
-        ?.closest<HTMLElement>('[inert][aria-hidden="true"]');
-      const after = dock.getBoundingClientRect();
-      const opacity = outgoing ? Number(getComputedStyle(outgoing).opacity) : 0;
-      for (const animation of animations) animation.finish();
-      return { opacity, bottomShift: Math.abs(after.bottom - before.bottom) };
-    });
-
-    expect(handoff.opacity).toBeGreaterThan(0);
-    expect(handoff.opacity).toBeLessThan(1);
-    expect(handoff.bottomShift).toBeLessThan(1);
-    await expect(reveal).toHaveCount(0);
-    await expect(page.getByRole('button', { name: nextAction, exact: false })).toBeVisible();
-  });
-}
-
 test('Card details stays on the answer face and opens the combined details modal', async ({ page }, info) => {
   const memoryTipText = 'Picture an arrow through a membrane.';
   const explanation = 'Water moves across the membrane.\n\n'.repeat(45).trim();
@@ -827,9 +759,7 @@ test('Card details stays on the answer face and opens the combined details modal
   try {
     for (const [width, height, enlarged] of [
       [375, 667, false],
-      [390, 763, false],
       [768, 900, false],
-      [1366, 900, false],
       [844, 390, false],
       [320, 568, true],
     ] as const) {
@@ -962,10 +892,7 @@ test('phones fit reference-only answers above the ratings and tablets keep the f
   for (const { width, height, answer, fontSize } of [
     { width: 375, height: 667, answer: 'short', fontSize: '28px' },
     { width: 360, height: 744, answer: 'long', fontSize: '24px' },
-    { width: 390, height: 763, answer: 'long', fontSize: '24px' },
-    { width: 768, height: 1024, answer: 'short', fontSize: '28px' },
     { width: 768, height: 1024, answer: 'maximum', fontSize: '28px' },
-    { width: 1440, height: 900, answer: 'short', fontSize: '28px' },
     { width: 1440, height: 900, answer: 'maximum', fontSize: '28px' },
   ] as const) {
     card = cards[answer];

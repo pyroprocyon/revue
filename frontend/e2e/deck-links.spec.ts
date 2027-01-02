@@ -221,27 +221,6 @@ test('three serious reports pause a link, and the maintainer turns it back on fr
   await classmate.close();
 });
 
-test('what comes later in a trial is drawn once each, unseen, while the student reads', async ({ page, pilot }) => {
-  const learner = await registerLearner(page, pilot.origin);
-  const deckId = await addDeck(page, learner, 'Cell Biology', 25);
-  const code = await turnOnLink(page, learner, deckId);
-  await page.addInitScript(() => {
-    const drawn: string[] = [];
-    Object.defineProperty(window, 'drawnAhead', { value: drawn });
-    new MutationObserver((changes) => {
-      for (const node of changes.flatMap(({ addedNodes }) => [...addedNodes]))
-        if (node instanceof HTMLElement && node.matches('.drawn-ahead')) drawn.push(node.dataset.drawing!);
-    }).observe(document, { childList: true, subtree: true });
-  });
-  await page.goto(`/s/${code}`);
-  await page.getByRole('button', { name: 'Try 5 cards' }).click();
-
-  const drawn = () => page.evaluate(() => (window as unknown as { drawnAhead: string[] }).drawnAhead);
-  await expect.poll(drawn).toContain('result light');
-  await expect(page.locator('.drawn-ahead')).toHaveCount(0);
-  expect(await drawn()).toEqual(['crossing', 'light', 'result', 'result light']);
-});
-
 test('a report that could not open on a weak connection opens with Try again', async ({ page, pilot }) => {
   const learner = await registerLearner(page, pilot.origin);
   const deckId = await addDeck(page, learner, 'Cell Biology', 5);

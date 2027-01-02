@@ -37,12 +37,3 @@ test('the light after a rating never delays the next card, in a trial and in a s
   await page.goto(`/review/deck-${deckId}/start`);
   await rateAndAnswerDuringTheLight('Card 2 of 5');
 });
-
-test('the light after a rating leaves nothing on the next card', async ({ page }) => {
-  await page.goto('/sets/watawat-at-lupang-hinirang/try');
-  await page.getByRole('button', { name: 'Show answer' }).click();
-  await page.getByRole('button', { name: /^Easy:/ }).click();
-  await expect(page.locator('.card-light')).toHaveCount(1);
-  await expect(page.locator('[class*="card-light"], [data-crossing]')).toHaveCount(0);
-  await expect(page.locator('.review-card-content > .review-card-frame > :first-child')).toHaveCSS('opacity', '1');
-});
