@@ -1,7 +1,8 @@
-import { useContext, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { CalendarCheck, CirclePause, Layers, PartyPopper, Plus } from 'lucide-react';
+import { useContext, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { CalendarCheck, CirclePause, Layers, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { ContinueReview } from './ContinueReview';
+import { NiceWorkCard } from './NiceWorkCard';
 import { OpeningContext, useEarlyTap } from './earlyTap';
 import { useStartedExamsRead } from './ExamProvider';
 import { TodayExams } from './TodayExams';
@@ -13,7 +14,6 @@ import { TodayRefreshProblem } from './TodayRefreshProblem';
 import { TodayReviewCard, TodayReviewCardShape } from './TodayReviewCard';
 import { TodayTopicList } from './TodayTopicList';
 import { upNextLabel } from './StudyHandoffParts';
-import { StudyCompletionPanel } from './StudyCompletionPanel';
 import { examOfTopic, hasPausedCards, nextExams, onlyDeck, type ExamOverview } from '../application/exams';
 import type { NewTopic, StudyQueue } from '../application/reviews';
 import { usePreloadAces, type useTodayOverview } from './ReviewProvider';
@@ -96,7 +96,9 @@ export function TodayOverview({
       }
     : null;
   const examsForTopics = { exams, firstExamsLoad: !examsAnswered };
-  const todayTopics = <TodayTopics queue={overview} examsRead={examsForTopics} deckList={deckList} />;
+  const todayTopics = (
+    <TodayTopics username={username} queue={overview} examsRead={examsForTopics} deckList={deckList} />
+  );
   useRememberToday(username, query, pausedTopic, examsRead);
 
   const failed = problem !== null;
@@ -190,10 +192,11 @@ function useRememberToday(
 type ExamsRead = Readonly<{ exams: ExamOverview | undefined; firstExamsLoad: boolean }>;
 
 function TodayTopics({
+  username,
   queue,
   examsRead,
   deckList,
-}: Readonly<{ queue: StudyQueue; examsRead: ExamsRead; deckList: ExamOverview | undefined }>) {
+}: Readonly<{ username: string; queue: StudyQueue; examsRead: ExamsRead; deckList: ExamOverview | undefined }>) {
   const { topics = [], newTopics = [] } = queue;
   if (topics.length > 0) return <NextTopic topics={[...topics, ...newTopics]} examsRead={examsRead} />;
   const canStartNewCards = queue.newCards > 0;
@@ -202,12 +205,7 @@ function TodayTopics({
     return (
       <>
         <LastTodayRetry />
-        <TodayCelebration
-          canStartNewCards={canStartNewCards}
-          examTopic={newTopics.at(0)}
-          examsRead={examsRead}
-          nextReviewDate={queue.nextReviewDate}
-        />
+        <TodayCelebration username={username} queue={queue} examsRead={examsRead} />
       </>
     );
   }
@@ -221,64 +219,31 @@ function TodayTopics({
 }
 
 function TodayCelebration({
-  canStartNewCards,
-  examTopic,
+  username,
+  queue,
   examsRead,
-  nextReviewDate,
-}: Readonly<{
-  canStartNewCards: boolean;
-  examTopic?: NewTopic;
-  examsRead: ExamsRead;
-  nextReviewDate: string | null;
-}>) {
-  const heading = useId();
-  const nextStep = useId();
+}: Readonly<{ username: string; queue: StudyQueue; examsRead: ExamsRead }>) {
   const shortPhone = useMediaQuery('(width < 40rem) and (height < 44rem)');
-  const compactTopic = shortPhone ? examTopic : undefined;
+  const card = { username, day: queue.studyDay ?? null };
+  const openLibrary = { to: LIBRARY_PATH, label: 'Open Library', describedByMessage: false };
+  if (queue.newCards === 0) {
+    return (
+      <NiceWorkCard {...card} nextReviewDate={queue.nextReviewDate} action={{ ...openLibrary, startsCards: false }} />
+    );
+  }
+  const examTopic = queue.newTopics?.at(0);
   return (
-    <StudyCompletionPanel
-      labelledBy={heading}
-      className="grid justify-items-center gap-2 rounded-card border border-line dark:border-accent/25 plain-surfaces:border-line bg-linear-to-br from-accent-soft to-surface to-80% px-4 py-6 text-center wrap-anywhere shadow-raised short-phone:py-4 sm:px-6"
-      summary={
-        <>
-          <div className={compactTopic ? 'flex items-center gap-2' : 'contents'}>
-            <span
-              className={`grid shrink-0 place-items-center rounded-full border border-accent/20 bg-surface text-accent ${
-                compactTopic ? 'size-8' : 'mb-2 size-15 short-phone:size-12'
-              }`}
-            >
-              <PartyPopper aria-hidden="true" className={compactTopic ? 'size-4' : 'size-6'} />
-            </span>
-            <h2 id={heading} className="text-section font-bold tracking-tight">
-              Nice work today!
-            </h2>
-          </div>
-          {canStartNewCards && (
-            <p id={nextStep} className="text-label text-pretty text-muted">
-              {compactTopic ? <NextForExam topic={compactTopic} {...examsRead} /> : celebrationText(examTopic)}
-            </p>
-          )}
-        </>
+    <NiceWorkCard
+      {...card}
+      nextReviewDate={null}
+      message={shortPhone && examTopic ? <NextForExam topic={examTopic} {...examsRead} /> : celebrationText(examTopic)}
+      hasLongNames={examTopic && examTopic.title.length + examTopic.examName.length >= LONG_NAMES}
+      action={
+        examTopic
+          ? { to: topicPath(examTopic), label: topicAction(examTopic), startsCards: true, describedByMessage: true }
+          : { ...openLibrary, startsCards: true }
       }
-      actions={
-        <Link
-          to={canStartNewCards && examTopic ? topicPath(examTopic) : LIBRARY_PATH}
-          aria-describedby={canStartNewCards && examTopic ? nextStep : undefined}
-          className={`${canStartNewCards ? indigoGlassButton : accentSecondaryButton} mt-2 max-sm:w-full`}
-        >
-          {canStartNewCards && examTopic ? topicAction(examTopic) : 'Open Library'}
-        </Link>
-      }
-    >
-      {!canStartNewCards && nextReviewDate && (
-        <p className="mt-2 grid w-full max-w-64 gap-0.5 rounded-control border border-accent/20 bg-surface px-3 py-4">
-          <span className="text-label font-medium text-muted">Next review</span>
-          <time dateTime={nextReviewDate} className="text-body font-bold">
-            {nextReviewText(nextReviewDate)}
-          </time>
-        </p>
-      )}
-    </StudyCompletionPanel>
+    />
   );
 }
 
@@ -293,6 +258,9 @@ function NextForExam({ topic, ...examsRead }: ExamsRead & Readonly<{ topic: NewT
     </>
   );
 }
+
+/** Measured with names in capitals: from 42 characters in total, the button came within 4 px of the navigation at 375 × 553. */
+const LONG_NAMES = 40;
 
 function celebrationText(examTopic?: NewTopic) {
   if (examTopic) {

@@ -2241,7 +2241,7 @@ test('the middle sample card and the sign-in card glow in light and dark', async
   }
 });
 
-test('Today lights its review card and finished card only in dark, and not with Increase Contrast', async ({
+test('Today lights its review card only in dark, and Increase Contrast turns off its light and the lake on the finished card', async ({
   page,
 }) => {
   await showTodayWithDueCards(page);
@@ -2270,13 +2270,84 @@ test('Today lights its review card and finished card only in dark, and not with 
   );
   await page.reload();
   const finished = page.getByRole('region', { name: 'Nice work today!' });
+  const openLibrary = finished.getByRole('link', { name: 'Open Library' });
+  const picture = finished.locator('.fireworks-sky');
   await expect(finished).toHaveCSS('border-color', 'rgb(116, 116, 124)');
-  await page.emulateMedia({ colorScheme: 'dark', contrast: 'no-preference' });
-  await expect(finished).toHaveCSS('border-color', /\/ 0\.25\)$/);
-  await expect(finished).not.toHaveCSS('box-shadow', /110, 92, 255/);
-  await expect(finished).toHaveCSS('box-shadow', /rgba\(0, 0, 0, 0\.35\) 0px 2px 8px 0px/);
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect(finished).toHaveCSS('border-color', 'rgb(222, 226, 230)');
+  await expect(picture).toBeHidden();
+  await page.emulateMedia({ contrast: 'no-preference' });
+  for (const [colorScheme, shadow] of [
+    ['dark', /rgba\(0, 0, 0, 0\.35\) 0px 2px 8px 0px/],
+    ['light', /0px 2px 8px 0px/],
+  ] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(picture).toBeVisible();
+    await expect(finished).toHaveCSS('background-color', 'rgb(7, 37, 45)');
+    await expect(openLibrary).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(finished).not.toHaveCSS('box-shadow', /110, 92, 255/);
+    await expect(finished).toHaveCSS('box-shadow', shadow);
+  }
+});
+
+/** A mouse on the link starts a fade, which must not keep the sun rising and the fireworks paused. */
+async function fadeThePathLinkAsTheSunStops(page: Page) {
+  const sun = page.locator('[data-sunrise]');
+  await expect(sun).toBeVisible();
+  const link = page.getByRole('link', { name: 'Study day 23, See your climb' });
+  for (let turn = 0; (await sun.count()) > 0 && turn < 200; turn++) {
+    if (turn % 2) await page.mouse.move(0, 0);
+    else await link.hover();
+  }
+}
+
+test('the fireworks wait for the sun, play at the day’s first finish and stay still on the next visit', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await showTodayWithDueCards(page);
+  await page.route('**/api/v1/cards/due?*', (route) =>
+    route.fulfill({
+      json: {
+        topics: [],
+        studyDays: [{ date: '2026-11-30', studied: true }],
+        studyDay: 23,
+        cards: [],
+        totalCards: 5,
+        availableCards: 5,
+        dueCards: 0,
+        newCards: 0,
+        nextReviewDate: null,
+      },
+    }),
+  );
+  await page.addInitScript(() => {
+    const moments: string[] = [];
+    Object.assign(window, { moments });
+    const watch = () => {
+      const rocket = document.querySelector('.fireworks-sky[data-playing] .firework-rocket');
+      if (rocket) {
+        const sun = document.querySelector('[data-sunrise]') ? 'sun rising' : 'sun up';
+        const moment = `${sun}, fireworks ${getComputedStyle(rocket).animationPlayState}`;
+        if (moments.at(-1) !== moment) moments.push(moment);
+      }
+      requestAnimationFrame(watch);
+    };
+    watch();
+  });
+  await page.goto('/today');
+  const moments = () => page.evaluate(() => (window as unknown as { moments: string[] }).moments);
+  await fadeThePathLinkAsTheSunStops(page);
+  await expect.poll(moments).toEqual(['sun rising, fireworks paused', 'sun up, fireworks running']);
+
+  const picture = page.locator('.fireworks-sky');
+  await picture.evaluate((sky) => {
+    for (const animation of sky.getAnimations({ subtree: true })) animation.updatePlaybackRate(20);
+  });
+  await expect(picture).not.toHaveAttribute('data-playing');
+  await expect(picture.locator('.firework-shell').last()).toHaveCSS('opacity', '1');
+
+  await page.reload();
+  await expect(picture).toBeVisible();
+  expect(await moments()).toEqual([]);
 });
 
 test('an open menu casts a deeper shadow in dark than in light', async ({ page }) => {

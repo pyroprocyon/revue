@@ -927,18 +927,23 @@ test('the review card fills the row on wide screens once the exams load without 
   }
 });
 
-test('Start stays in view under Nice work today! with the longest names on short phones', async ({ page }) => {
+test('Start stays in view under Nice work today! with long names on phones', async ({ page }) => {
   const exam = { id: '00000000-0000-4000-8000-000000000000', type: 'EXAM', date: '2026-12-05', daysLeft: 5 };
-  const examName = 'COMMUNITY HEALTH NURSING 2 COMPREHENSIVE FINALS: WEDNESDAY M';
-  const title = 'PHARMACOLOGY: AUTONOMIC NERVOUS SYSTEM MEDICATIONS';
+  const longest = {
+    title: 'PHARMACOLOGY: AUTONOMIC NERVOUS SYSTEM MEDICATIONS',
+    examName: 'COMMUNITY HEALTH NURSING 2 COMPREHENSIVE FINALS: WEDNESDAY M',
+  };
+  const middling = { title: 'PHARMACOLOGY 2', examName: 'COMMUNITY HEALTH NURSING 2 COMPREHENSIVE' };
+  let names = longest;
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
   await page.route('**/api/v1/cards/due?*', (route) =>
     route.fulfill({
       json: {
         topics: [],
-        newTopics: [{ id: 'deck-1', title, newCards: 10, examName }],
+        newTopics: [{ id: 'deck-1', newCards: 10, ...names }],
         studyDays: [{ date: '2026-11-30', studied: true }],
+        studyDay: 1203,
         cards: [],
         totalCards: 40,
         availableCards: 40,
@@ -954,8 +959,8 @@ test('Start stays in view under Nice work today! with the longest names on short
       json: {
         today: '2026-11-30',
         latestDate: '2027-11-30',
-        exams: [{ ...exam, name: examName, covers: ['deck-1'] }],
-        choices: [{ id: 'deck-1', title, savedReviewer: false, paused: false, hasCards: true }],
+        exams: [{ ...exam, name: names.examName, covers: ['deck-1'] }],
+        choices: [{ id: 'deck-1', title: names.title, savedReviewer: false, paused: false, hasCards: true }],
         nearest: { date: exam.date, newCards: null, studyDone: null },
         nextStartDay: null,
       },
@@ -963,19 +968,33 @@ test('Start stays in view under Nice work today! with the longest names on short
   );
   const celebration = page.getByRole('region', { name: 'Nice work today!' });
   const navigation = page.getByRole('navigation', { name: 'Your workspace' });
-  for (const [width, height] of [
-    [320, 568],
-    [360, 560],
-    [375, 553],
-    [375, 667],
-  ]) {
+  for (const [width, height, shown] of [
+    [320, 568, longest],
+    [360, 560, longest],
+    [375, 553, longest],
+    [375, 553, middling],
+    [375, 640, longest],
+    [375, 667, longest],
+    [375, 728, middling],
+    [360, 740, longest],
+    [390, 763, longest],
+  ] as const) {
+    names = shown;
     await page.setViewportSize({ width, height });
     await page.goto('/today');
-    await expect(celebration.getByText('Next for the exam in 5 days:')).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
+    await expect(
+      celebration.getByText(height < 704 ? 'Next for the exam in 5 days:' : 'Scheduled reviews complete.'),
+    ).toBeVisible();
+    await expect(celebration).toContainText(names.title);
+    await expect(page.getByRole('region', { name: 'Study days and next exam' }).getByText('5 days left')).toBeVisible();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    });
     const start = (await celebration.getByRole('link', { name: 'Start with 5' }).boundingBox())!;
     const room = (await navigation.boundingBox())!.y - (start.y + start.height);
-    expect(room, `on ${width} × ${height}`).toBeGreaterThanOrEqual(8);
+    expect(room, `on ${width} × ${height} with ${names.title}`).toBeGreaterThanOrEqual(8);
   }
 });
 

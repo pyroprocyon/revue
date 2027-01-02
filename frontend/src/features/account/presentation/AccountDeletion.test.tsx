@@ -97,6 +97,7 @@ describe('asking to delete an account', () => {
     localStorage.setItem('revue.dealt-hands.learner', '6f1d2c3b');
     localStorage.setItem('revue.shown-day-card.learner', '23');
     localStorage.setItem('revue.shown-sunrise.learner', '23 open');
+    localStorage.setItem('revue.shown-fireworks.learner', '23');
     localStorage.setItem('revue.paused-review.someone-else', 'set-1');
     sessionStorage.setItem('revue.deck-undo-window', '{}');
     const { router } = renderApp('/account');
@@ -125,6 +126,7 @@ describe('asking to delete an account', () => {
     expect(localStorage.getItem('revue.dealt-hands.learner')).toBeNull();
     expect(localStorage.getItem('revue.shown-day-card.learner')).toBeNull();
     expect(localStorage.getItem('revue.shown-sunrise.learner')).toBeNull();
+    expect(localStorage.getItem('revue.shown-fireworks.learner')).toBeNull();
     expect(localStorage.getItem('revue.paused-review.someone-else')).toBe('set-1');
     expect(sessionStorage.getItem('revue.deck-undo-window')).toBeNull();
   });
