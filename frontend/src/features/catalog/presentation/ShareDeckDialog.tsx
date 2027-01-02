@@ -415,7 +415,7 @@ function RenameDeck({ username, deck, onDone, onCancel }: RenameDeckProps) {
         title={title}
         onTitleChange={setTitle}
         initialTitle={deck.title}
-        saveLabel="Save name"
+        saveLabel="Save"
         saving={rename.saving}
         saveDisabled={title.trim() === deck.title}
         problem={<DeckWriteProblem state={rename.state} namingDeck />}

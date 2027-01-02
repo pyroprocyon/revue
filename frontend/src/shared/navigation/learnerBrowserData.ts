@@ -24,6 +24,10 @@ export function shownSunriseKey(username: string) {
   return `revue.shown-sunrise.${username}`;
 }
 
+export function cardHoldLearnedKey(username: string) {
+  return `revue.card-hold-learned.${username}`;
+}
+
 export function pasteDraftKey(username: string) {
   return `revue.paste-draft.${username}`;
 }
@@ -46,6 +50,7 @@ export function forgetLearnerBrowserData(username: string) {
     localStorage.removeItem(shownDayCardKey(username));
     localStorage.removeItem(shownMilestonesKey(username));
     localStorage.removeItem(shownSunriseKey(username));
+    localStorage.removeItem(cardHoldLearnedKey(username));
     sessionStorage.removeItem(DECK_UNDO_KEY);
     sessionStorage.removeItem(pasteDraftKey(username));
   } catch {

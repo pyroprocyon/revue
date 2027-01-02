@@ -13,6 +13,7 @@ export function BulkSelectionLayout({
   description,
   children,
   belowList,
+  steadyHeight = false,
   actions,
 }: SelectionCountProps &
   Readonly<{
@@ -23,8 +24,16 @@ export function BulkSelectionLayout({
     description?: ReactNode;
     children: ReactNode;
     belowList?: ReactNode;
+    /** Keeps the sheet's height while a search changes the number of rows. */
+    steadyHeight?: boolean;
     actions: ReactNode;
   }>) {
+  const list = (
+    <>
+      <div className={bulkSelectionGroup}>{children}</div>
+      {belowList && <div>{belowList}</div>}
+    </>
+  );
   return (
     <>
       <header className="bulk-selection-heading mb-2 flex items-start justify-between gap-2 pb-3">
@@ -37,8 +46,7 @@ export function BulkSelectionLayout({
         <DeckActionCloseButton label={closeLabel} onClose={onClose} />
       </header>
       {description}
-      <div className={bulkSelectionGroup}>{children}</div>
-      {belowList && <div>{belowList}</div>}
+      {steadyHeight ? <div className="bulk-selection-steady">{list}</div> : list}
       <div className="deck-actions-footer mt-3 flex flex-wrap justify-end gap-2">{actions}</div>
     </>
   );

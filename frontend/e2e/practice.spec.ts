@@ -191,10 +191,10 @@ test('Start stays at the right edge of the deck panel, after Practice', async ({
   const start = page.getByRole('link', { name: /^Start/ });
   const practiceBox = (await practice.boundingBox())!;
   const startBox = (await start.boundingBox())!;
-  const settings = (await page.getByRole('button', { name: 'Deck settings' }).boundingBox())!;
+  const lastTool = (await page.getByRole('link', { name: 'Paste cards', exact: true }).boundingBox())!;
   expect(startBox.x).toBeGreaterThan(practiceBox.x + practiceBox.width);
   expect(startBox.y).toBeCloseTo(practiceBox.y, 0);
-  expect(startBox.x + startBox.width).toBeCloseTo(settings.x + settings.width, 0);
+  expect(startBox.x + startBox.width).toBeCloseTo(lastTool.x + lastTool.width, 0);
   await practice.focus();
   await page.keyboard.press('Tab');
   await expect(start).toBeFocused();
@@ -207,7 +207,7 @@ test('Start stays at the right edge of the deck panel, after Practice', async ({
   await page.reload();
   await expect(start).toHaveCount(0);
   const alone = (await practice.boundingBox())!;
-  expect(alone.x + alone.width).toBeCloseTo(settings.x + settings.width, 0);
+  expect(alone.x + alone.width).toBeCloseTo(lastTool.x + lastTool.width, 0);
 });
 
 test('at 320 px and 200% text, deck actions keep whole words and fit the screen', async ({ page, pilot }) => {

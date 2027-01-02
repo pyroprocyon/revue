@@ -7,6 +7,7 @@ import {
   Clock,
   Info,
   PartyPopper,
+  Pencil,
   Play,
   MessageSquareText,
   Plus,
@@ -33,7 +34,6 @@ import { AI_CHAT_HELPER_TITLE } from './AiChatHelperLink';
 import { OPENED_FOR_AI_CHAT } from '../../../shared/navigation/routeState';
 import { DeckActionMenuHeading, DeckActionModal } from '../../../shared/ui/DeckActionModal';
 import { cardToolButton } from './CardListTools';
-import { DeckMoreMenu, type DeckSettingsControl } from './DeckMoreMenu';
 import { PracticeSuggestionRow, showsPracticeAction, type PracticeEntry } from './PracticeEntry';
 import { typingInStudySide } from './useStudySidePlacement';
 import { LIBRARY_PATH, pasteCardsPath, reviewTopic, reviewTopicPath } from '../../../shared/navigation/paths';
@@ -47,6 +47,7 @@ import {
 } from '../../../shared/ui/buttonStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { FlashcardsIcon } from '../../../shared/ui/FlashcardsIcon';
+import { IconButton } from '../../../shared/ui/IconButton';
 import { FocusRequestContext } from '../../../shared/ui/FocusRequestContext';
 import { isTextEntryField } from '../../../shared/ui/textEntryField';
 import { visibleViewportEdges } from '../../../shared/ui/useSoftwareKeyboard';
@@ -118,6 +119,14 @@ function NewCardsToday({ left }: Readonly<{ left: number }>) {
   );
 }
 
+export type DeckSettingsControl = {
+  id: string;
+  open: boolean;
+  onPress: (opener: HTMLElement) => void;
+  preload?: () => void;
+  label?: string;
+};
+
 type DeckToolbarProps = {
   deck: Deck;
   progress?: DeckProgress;
@@ -133,8 +142,6 @@ type DeckToolbarProps = {
   settings?: DeckSettingsControl;
   collectionAction?: ReactNode;
   settingsButton?: Ref<HTMLButtonElement>;
-  selectableCards?: number;
-  onSelectCards?: (trigger: HTMLButtonElement) => void;
   practice?: PracticeEntry;
   savedSetBack?: string;
   savedReviewer?: boolean;
@@ -157,7 +164,7 @@ export function DeckSettingsButton({
       title={settings.label ?? 'Deck settings'}
       aria-expanded={settings.open}
       aria-controls={settings.id}
-      onClick={settings.onToggle}
+      onClick={(event) => settings.onPress(event.currentTarget)}
       className={cardToolButton}
     >
       <SlidersHorizontal aria-hidden="true" className="size-5" />
@@ -165,11 +172,51 @@ export function DeckSettingsButton({
   );
 }
 
+/** A personal deck opens its settings from its name, so the page needs no settings button. */
+export function DeckNameButton({
+  settings,
+  buttonRef,
+  className,
+  children,
+}: Readonly<{
+  settings: DeckSettingsControl;
+  buttonRef?: Ref<HTMLButtonElement>;
+  className: string;
+  children: ReactNode;
+}>) {
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      title="Deck settings"
+      aria-expanded={settings.open}
+      aria-controls={settings.id}
+      onPointerDown={settings.preload}
+      onClick={(event) => settings.onPress(event.currentTarget)}
+      className={className}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function DeckTitleButton({
+  title,
+  ...button
+}: Readonly<{ title: string; settings: DeckSettingsControl; buttonRef: Ref<HTMLButtonElement> }>) {
+  return (
+    <DeckNameButton {...button} className="deck-title-button">
+      {title}
+      <Pencil aria-hidden="true" />
+    </DeckNameButton>
+  );
+}
+
 type DisclosureControl = { id: string; open: boolean; onToggle: () => void };
 
 type DeckStudyPanelProps = Omit<DeckStudyActionProps, 'wide'> & {
-  settings: DeckSettingsControl;
-  settingsButton: Ref<HTMLButtonElement>;
+  settings?: DeckSettingsControl;
+  settingsButton?: Ref<HTMLButtonElement>;
   about?: DisclosureControl;
   practice?: PracticeEntry;
 };
@@ -233,18 +280,20 @@ export function DeckStudyPanel({
             About
           </button>
         )}
-        <button
-          ref={settingsButton}
-          type="button"
-          aria-label={settings.label ?? 'Deck settings'}
-          aria-expanded={settings.open}
-          aria-controls={settings.id}
-          onClick={settings.onToggle}
-          className={studyPanelAction}
-        >
-          <SlidersHorizontal aria-hidden="true" className="size-5 shrink-0" />
-          Settings
-        </button>
+        {settings && (
+          <button
+            ref={settingsButton}
+            type="button"
+            aria-label={settings.label}
+            aria-expanded={settings.open}
+            aria-controls={settings.id}
+            onClick={(event) => settings.onPress(event.currentTarget)}
+            className={studyPanelAction}
+          >
+            <SlidersHorizontal aria-hidden="true" className="size-5 shrink-0" />
+            Settings
+          </button>
+        )}
       </div>
       {practice && <PracticeSuggestionRow entry={practice} />}
     </div>
@@ -294,6 +343,7 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
     searchesLoadedCards,
     settings,
     settingsButton: settingsRef,
+    savedReviewer,
     savedSetBack,
     stickyBottom,
     onHeldBottomChange,
@@ -306,9 +356,10 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
   const showBackBar = useHeldAtStickyTop(titleMarker, bar, stickyBottom);
   useReportedHeldBottom(bar, onHeldBottomChange);
   const addIsStudyAction = progress !== undefined && studyKind(deck, progress) === 'add';
-  const moreMenu = moreActionsMenu(props);
   const studyAction = <DeckStudyAction {...props} wide={false} />;
-  const settingsButton = settings && <DeckSettingsButton settings={settings} buttonRef={settingsRef} />;
+  const settingsCircle = savedReviewer && settings && (
+    <DeckSettingsButton settings={settings} buttonRef={settingsRef} />
+  );
   const searchToggle = (
     <button
       ref={searchButton}
@@ -338,7 +389,6 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
           searchesLoadedCards={searchesLoadedCards}
           focusOnMount={searching}
         />
-        {moreMenu}
         <button type="button" onClick={closeSearch} className={textButton}>
           Cancel
         </button>
@@ -350,8 +400,7 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
         {...props}
         addIsStudyAction={addIsStudyAction}
         searchToggle={searchToggle}
-        moreMenu={moreMenu}
-        settingsCircle={settingsButton}
+        settingsCircle={settingsCircle}
         studyAction={studyAction}
       />
     );
@@ -364,7 +413,13 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
         data-stuck={showBackBar || undefined}
         className={`deck-toolbar z-(--layer-sticky) -mx-1 mb-1 flex flex-wrap items-center gap-2 px-1 py-2 data-stuck:shadow-[0_1px_0_var(--color-line)] ${stickyBottom === null ? '' : 'sticky'}`}
       >
-        {showBackBar && <DeckBackBar deck={deck} backTo={savedSetBack ?? LIBRARY_PATH} />}
+        {showBackBar && (
+          <DeckBackBar
+            deck={deck}
+            backTo={savedSetBack ?? LIBRARY_PATH}
+            settings={savedReviewer ? undefined : settings}
+          />
+        )}
         {tools}
         <PinnedFill />
       </div>
@@ -374,36 +429,13 @@ export function DeckToolbar(props: Readonly<DeckToolbarProps>) {
 
 type OneRowActionsProps = Pick<
   DeckToolbarProps,
-  'deck' | 'addButton' | 'onAdd' | 'collectionAction' | 'savedReviewer'
+  'deck' | 'addButton' | 'onAdd' | 'collectionAction' | 'savedReviewer' | 'practice'
 > & {
   addIsStudyAction: boolean;
   searchToggle: ReactNode;
-  moreMenu: ReactNode;
   settingsCircle: ReactNode;
   studyAction: ReactNode;
 };
-
-function moreActionsMenu({
-  deck,
-  selectableCards,
-  onSelectCards,
-  practice,
-  settings,
-  settingsButton,
-}: Readonly<DeckToolbarProps>) {
-  const listOptions = Boolean(onSelectCards && deck.cardCount > 0) || Boolean(practice);
-  if (!settings || !listOptions) return null;
-  return (
-    <DeckMoreMenu
-      title={deck.title}
-      detail={cardCountLabel(deck.cardCount)}
-      onFocusPractice={practice?.onOpen}
-      onSelectCards={selectableCards ? onSelectCards : undefined}
-      onOpenSettings={settings.onToggle}
-      settingsButton={settingsButton}
-    />
-  );
-}
 
 function OneRowActions({
   deck,
@@ -411,9 +443,9 @@ function OneRowActions({
   onAdd,
   collectionAction,
   savedReviewer,
+  practice,
   addIsStudyAction,
   searchToggle,
-  moreMenu,
   settingsCircle,
   studyAction,
 }: Readonly<OneRowActionsProps>) {
@@ -422,13 +454,27 @@ function OneRowActions({
       {onAdd && !addIsStudyAction && <DeckAddMenu deckId={deck.id} addButton={addButton} onAdd={onAdd} look="circle" />}
       {collectionAction}
       {(savedReviewer || deck.cardCount > 0) && searchToggle}
-      {moreMenu ?? settingsCircle}
+      {practice && showsPracticeAction(practice) && <PracticeCircle onOpen={practice.onOpen} />}
+      {settingsCircle}
       {onAdd && addIsStudyAction ? (
         <DeckAddMenu deckId={deck.id} addButton={addButton} onAdd={onAdd} look="fill" />
       ) : (
         studyAction
       )}
     </>
+  );
+}
+
+function PracticeCircle({ onOpen }: Readonly<Pick<PracticeEntry, 'onOpen'>>) {
+  return (
+    <IconButton
+      label="Focus practice"
+      aria-haspopup="dialog"
+      onClick={(event) => onOpen(event.currentTarget)}
+      className={cardToolButton}
+    >
+      <Target aria-hidden="true" className="size-5" />
+    </IconButton>
   );
 }
 
@@ -580,7 +626,17 @@ function stickyTop(element: HTMLElement) {
   return Number.parseFloat(getComputedStyle(element).top) || 0;
 }
 
-function DeckBackBar({ deck, backTo }: Readonly<{ deck: Deck; backTo: string }>) {
+function DeckBackBar({
+  deck,
+  backTo,
+  settings,
+}: Readonly<{ deck: Deck; backTo: string; settings?: DeckSettingsControl }>) {
+  const name = <span className="block truncate text-label font-bold tracking-tight">{deck.title}</span>;
+  const count = (
+    <span aria-hidden="true" className="block text-label text-muted">
+      {cardCountLabel(deck.cardCount)}
+    </span>
+  );
   return (
     <div className="deck-back-bar absolute inset-x-0 bottom-full hidden h-14 items-center gap-1 px-1 @min-[20rem]/workspace:flex">
       <Link
@@ -590,10 +646,20 @@ function DeckBackBar({ deck, backTo }: Readonly<{ deck: Deck; backTo: string }>)
       >
         <ChevronLeft aria-hidden="true" />
       </Link>
-      <div aria-hidden="true" className="min-w-0">
-        <p className="truncate text-label font-bold tracking-tight">{deck.title}</p>
-        <p className="text-label text-muted">{cardCountLabel(deck.cardCount)}</p>
-      </div>
+      {settings ? (
+        <DeckNameButton settings={settings} className="deck-bar-name min-h-target min-w-0 text-start">
+          <span className="flex min-w-0 items-center gap-1">
+            {name}
+            <Pencil aria-hidden="true" className="size-4 shrink-0 text-accent opacity-85" />
+          </span>
+          {count}
+        </DeckNameButton>
+      ) : (
+        <div aria-hidden="true" className="min-w-0">
+          {name}
+          {count}
+        </div>
+      )}
       <PinnedFill />
     </div>
   );

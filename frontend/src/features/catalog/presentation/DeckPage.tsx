@@ -129,6 +129,7 @@ export function DeckPage({ SavedCopyExam }: DeckPageProps) {
           unavailable={deckIsGone}
           practiceSuggestions={practiceSuggestions}
           view={shownParams.toString()}
+          after={shownAfter}
           term={term}
           onSearch={search.onSearch}
           onClearSearch={search.onClearSearch}

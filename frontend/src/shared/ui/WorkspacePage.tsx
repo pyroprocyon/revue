@@ -5,7 +5,7 @@ import { assignRef } from './assignRef';
 import { PinnedFill } from './PinnedFill';
 
 type WorkspacePageProps = {
-  title?: string;
+  title?: ReactNode;
   className?: string;
   headingId?: string;
   headingIcon?: ReactNode;

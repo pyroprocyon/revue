@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { test, expect, signOut, openSignup, skipRecoveryEmail, chooseFromMoreActions, PASSWORD } from './fixtures';
+import { test, expect, signOut, openSignup, skipRecoveryEmail, selectFromCardMenu, PASSWORD } from './fixtures';
 
 const MIXED_PASTE = `What is an archipelago?
 A group of islands.
@@ -659,7 +659,7 @@ test.describe('card actions', () => {
       await route.abort();
     });
     await page.route(receiptPath, (route) => route.abort());
-    await chooseFromMoreActions(page, 'Select cards');
+    await selectFromCardMenu(page);
     await page.getByRole('checkbox', { name: 'Select all 2 cards', exact: true }).check();
     await expect(page.getByText('2 of 2 selected', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Delete 2 cards' }).click();
@@ -717,6 +717,8 @@ test.describe('card actions', () => {
     async function hold(ariaName: RegExp) {
       const row = page.getByRole('button', { name: ariaName });
       await row.dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true, button: 0, pointerId: 19 });
+      // A retrying check would pass once the hold ends and its mark goes.
+      expect(await page.locator('[data-holding]').count(), 'only deck cards sink').toBe(0);
       await expect(page.getByRole('dialog', { name: 'Card actions' })).toBeVisible();
       await row.dispatchEvent('pointerup', { pointerType: 'touch', isPrimary: true, pointerId: 19 });
     }
@@ -735,7 +737,7 @@ test.describe('card actions', () => {
     await expect(page.getByRole('heading', { name: 'Card actions', exact: true })).toBeVisible();
     await page.setViewportSize({ width: 320, height: 568 });
     await expect(page.locator('[data-toast-viewport]')).toHaveCSS('backdrop-filter', /^blur\(/);
-    const circles = ['Add cards', 'Search cards', 'More actions'].map((name) =>
+    const circles = ['Add cards', 'Search cards', 'Focus practice'].map((name) =>
       page.getByRole('button', { name, exact: true }),
     );
     const glass = await circles[0].evaluate((button) => {
@@ -777,9 +779,9 @@ test.describe('card actions', () => {
     await expect(page.getByRole('button', { name: 'Search cards', exact: true })).toBeFocused();
 
     const firstRow = page.getByRole('button', { name: /^First question/ });
-    await expect(firstRow).not.toHaveAttribute('data-card-hold');
+    await expect(firstRow).toBeVisible();
     await expect(page.getByRole('button', { name: 'More actions for First question?' })).toHaveCount(0);
-    await chooseFromMoreActions(page, 'Select cards');
+    await selectFromCardMenu(page);
     await page.getByRole('checkbox', { name: 'First question?' }).check();
     await page.getByRole('checkbox', { name: 'Second question?' }).check();
     await page.getByRole('button', { name: 'Delete 2 cards' }).click();

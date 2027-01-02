@@ -12,7 +12,7 @@ import { DeckWriteProblem } from './DeckWriteProblem';
 import { ReviewSettings } from './ReviewSettings';
 import { SettingGroup } from '../../../shared/ui/SettingSwitch';
 import { useDeckDraftGuard } from './UnsavedDeckChanges';
-import { useDeckWrite, type DeckWriteState } from './useDecks';
+import { updateCachedDeck, useDeckWrite, type DeckWriteState } from './useDecks';
 import { LIBRARY_PATH } from '../../../shared/navigation/paths';
 import { useIsStillOnWorkspacePage } from '../../../shared/navigation/WorkspaceRouter';
 import { checkDeckDeletion, requestDeckDeletion, recordDeckDeletion } from './DeckUndoNotices';
@@ -26,6 +26,7 @@ type DeckSettingsProps = {
   titleDraft: string;
   onTitleDraftChange: (title: string) => void;
   headingRef: Ref<HTMLHeadingElement>;
+  nameRef: Ref<HTMLInputElement>;
   archiveState: DeckWriteState;
   onArchiveChange: (archived: boolean) => Promise<void>;
   onChanged: (message: string) => void;
@@ -40,6 +41,7 @@ export function DeckSettings({
   titleDraft,
   onTitleDraftChange,
   headingRef,
+  nameRef,
   archiveState,
   onArchiveChange,
   onChanged,
@@ -109,15 +111,20 @@ export function DeckSettings({
               title={titleDraft}
               onTitleChange={onTitleDraftChange}
               saveOnlyWhenChanged
+              saveBesideName
+              nameRef={nameRef}
               prepareWrite={gateway.prepareWrite}
               initialTitle={initialTitle}
-              saveLabel="Save name"
+              saveLabel="Save"
               saving={renaming}
               problem={<DeckWriteProblem state={renameWrite.state} namingDeck />}
               onSave={(title) =>
                 void renameWrite.run(
                   () => gateway.rename(deck.id, title, initialTitle),
-                  () => onChanged('Deck renamed.'),
+                  async (renamed) => {
+                    await updateCachedDeck(client, username, deck.id, { title: renamed.title });
+                    onChanged('Deck renamed.');
+                  },
                 )
               }
             />

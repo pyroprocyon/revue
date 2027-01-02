@@ -339,7 +339,7 @@ function useSetSettings() {
     else setOpen(true);
   }
   return {
-    control: { id, open, label: 'Reviewer settings', onToggle: toggle },
+    control: { id, open, label: 'Reviewer settings', onPress: toggle },
     button,
     close,
     hide: () => setOpen(false),

@@ -5,23 +5,16 @@ import { expect, it, vi } from 'vitest';
 import { DeckStudyPanel } from './DeckToolbar';
 
 const deck = { id: '7', title: 'Cell biology', cardCount: 12, archived: false };
-const settings = { id: 'deck-settings', open: false, onToggle: vi.fn() };
 
 function renderPanel(props: Partial<ComponentProps<typeof DeckStudyPanel>>) {
   render(
     <MemoryRouter>
-      <DeckStudyPanel
-        deck={deck}
-        progress={{ dueCards: 4, newCards: 0, nextReviewDate: null }}
-        settings={settings}
-        settingsButton={{ current: null }}
-        {...props}
-      />
+      <DeckStudyPanel deck={deck} progress={{ dueCards: 4, newCards: 0, nextReviewDate: null }} {...props} />
     </MemoryRouter>,
   );
 }
 
-it('offers review, adding, pasting and deck settings on a personal deck', () => {
+it('offers review, adding and pasting on a personal deck', () => {
   const onAdd = vi.fn();
   renderPanel({ onAdd });
 
@@ -29,9 +22,7 @@ it('offers review, adding, pasting and deck settings on a personal deck', () => 
   fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
   expect(onAdd).toHaveBeenCalledOnce();
   expect(screen.getByRole('link', { name: 'Paste cards' }).getAttribute('href')).toBe('/library/decks/7/paste');
-  const settingsButton = screen.getByRole('button', { name: 'Deck settings' });
-  expect(settingsButton.getAttribute('aria-controls')).toBe('deck-settings');
-  expect(settingsButton.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByRole('button', { name: /settings/i }), 'the deck name opens them').toBeNull();
 });
 
 it('shows one Add card when a caught-up deck has nothing to study', () => {
@@ -46,7 +37,7 @@ it('offers About instead of adding cards on a saved reviewer', () => {
   renderPanel({
     savedReviewer: true,
     progress: { dueCards: 0, newCards: 5, newCardsLeftToday: 5, nextReviewDate: null },
-    settings: { ...settings, label: 'Reviewer settings' },
+    settings: { id: 'reviewer-settings', open: false, onPress: vi.fn(), label: 'Reviewer settings' },
     about: { id: 'about', open: true, onToggle },
   });
 

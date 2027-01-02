@@ -607,29 +607,25 @@ describe('Focus practice', () => {
     expect(suggestionReads()).toHaveLength(1);
   });
 
-  it('waits for the suggestions when the sheet opens from the phone menu before they answer', async () => {
+  it.each([
+    { found: 'no cards', suggestions: [] as Suggestion[], entry: 'Focus practice' },
+    { found: 'cards', suggestions: missedAndHard, entry: 'Practice' },
+  ])('offers practice once on phones, after the suggestions find $found', async ({ suggestions, entry }) => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(width < 40rem)',
       media: query,
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));
-    const server = practiceServer();
-    const suggestions = server.hold(/practice\/suggestions$/);
+    const server = practiceServer({ suggestions });
+    const answer = server.hold(/practice\/suggestions$/);
     renderApp('/library/decks/7');
-    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Focus practice' }));
-    await act(() => import('./FocusPracticeDialog'));
-    expect(await screen.findByText('Loading focus practice…')).toBeDefined();
-    expect(screen.getByRole('dialog', { name: 'Focus practice' }).dataset.actionView).not.toBe('select');
+    await screen.findByRole('button', { name: 'Search cards' });
+    // A button that left when the answer came took the focus with it.
+    expect(screen.queryByRole('button', { name: /practice/i })).toBeNull();
 
-    await suggestions.release();
-    const dialog = await focusPracticeDialog();
-    expect(within(dialog).getByText('2 selected')).toBeDefined();
-    expect(within(dialog).getByRole('checkbox', { name: /What is osmosis\?\s*Missed/ })).toHaveProperty(
-      'checked',
-      true,
-    );
+    await answer.release();
+    expect(await screen.findByRole('button', { name: /practice/i })).toBe(screen.getByRole('button', { name: entry }));
   });
 
   it('keeps the sheet’s suggestions when a refresh answers while it is open', async () => {

@@ -1,18 +1,5 @@
-import { ProblemMessage } from '../../../shared/ui/InlineWarning';
 import { ListChecks } from 'lucide-react';
-import { ButtonRow } from '../../../shared/ui/LayoutParts';
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-  type SubmitEvent,
-} from 'react';
+import { memo, useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useNavigate } from 'react-router';
 import { MAX_PRACTICE_CARDS, type DeckCard, type PracticeSuggestion } from '../application/decks';
 import { inDeckOrder, planPractice } from '../application/practicePlan';
@@ -22,15 +9,19 @@ import { sessionSnapshot } from '../../../shared/navigation/sessionChanges';
 import { indigoGlassButton, textButton } from '../../../shared/ui/buttonStyles';
 import { bulkSelectionRow, bulkSelectionRows } from '../../../shared/ui/bulkSelectionStyles';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
-import { ReadActionButton } from '../../../shared/ui/InlineRetryPanel';
-import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
-import { noMatchesText } from '../../../shared/ui/SearchResultStatus';
 import { SelectionCheckbox } from '../../../shared/ui/SelectionCheckbox';
 import { BulkSelectionLayout } from './BulkSelectionParts';
 import { DeckActionModal } from '../../../shared/ui/DeckActionModal';
-import { CardSearchField } from './DeckSearch';
+import {
+  CardPickerSearch,
+  CardPickerStatus,
+  HiddenPicksNote,
+  MoreCardsButton,
+  usePicksOutsideList,
+  useShowMoreCards,
+  type Picks,
+} from './CardPickerParts';
 import { useDeckCards, useSearchesLoadedCards } from './useDecks';
-import { SERVER_SEARCH_DELAY_MS } from './useUrlSearch';
 
 export type FocusPracticeProps = Readonly<{
   username: string;
@@ -40,7 +31,6 @@ export type FocusPracticeProps = Readonly<{
   onClose: () => void;
 }>;
 
-type Picks = ReadonlyMap<string, DeckCard>;
 type Ratings = ReadonlyMap<string, PracticeSuggestion['rating']>;
 type Choice = Readonly<{
   picked: Picks;
@@ -161,21 +151,8 @@ function ChooseCards({
   const cards = useDeckCards(username, deckId, { search: term });
   const searchesLoadedCards = useSearchesLoadedCards(deckKeys.cardPage, username, deckId);
   const list = useRef<HTMLDivElement>(null);
-  const moreButton = useRef<HTMLButtonElement>(null);
-  const morePage = useRef<number | null>(null);
   const pages = cards.data?.pages;
-  // Focus fell to the page when Show more cards went away with the last page, so it moves to the first new card.
-  useLayoutEffect(() => {
-    if (cards.isFetchNextPageError) morePage.current = null;
-    const index = morePage.current;
-    if (index === null || !pages?.[index]) return;
-    morePage.current = null;
-    if (document.activeElement !== document.body && document.activeElement !== moreButton.current) return;
-    const firstNew = pages[index].items.find((card) => !suggestions.some((offer) => offer.card.id === card.id));
-    const boxes = [...(list.current?.querySelectorAll('input') ?? [])];
-    const target = boxes.find((box) => box.closest('label')?.dataset.practiceCard === firstNew?.id);
-    (target && !target.disabled ? target : (moreButton.current ?? boxes.findLast((box) => !box.disabled)))?.focus();
-  }, [cards.isFetchNextPageError, pages, suggestions]);
+  const more = useShowMoreCards(cards, list, (card) => suggestions.some((offer) => offer.card.id === card.id));
 
   const loaded = pages?.flatMap((page) => page.items) ?? [];
   const loadedById = new Map(loaded.map((card) => [card.id, card]));
@@ -185,13 +162,7 @@ function ChooseCards({
     .map(({ card }) => loadedById.get(card.id) ?? card);
   const others = loaded.filter((card) => !suggestedIds.has(card.id));
   const shownIds = new Set([...suggested, ...others].map((card) => card.id));
-  const unshownPicks = [...choice.picked.values()].filter((card) => !shownIds.has(card.id));
-  // A pick from beyond the loaded cards keeps its row once unchecked. Removing it took focus with it and left no way to
-  // pick the card again without searching.
-  const [kept, setKept] = useState<ReadonlyMap<string, DeckCard>>(new Map());
-  const newlyKept = term ? [] : unshownPicks.filter((card) => !kept.has(card.id));
-  if (newlyKept.length > 0) setKept(new Map([...kept, ...newlyKept.map((card) => [card.id, card] as const)]));
-  const keptRows = term ? [] : [...kept.values(), ...newlyKept].filter((card) => !shownIds.has(card.id));
+  const { keptRows, hiddenCount } = usePicksOutsideList(choice.picked, shownIds, term);
   const rows = [...keptRows, ...suggested, ...others];
   useOtherCardsFocus(list, focusList && !term, !cards.isPending, others.length > 0 ? rows.length - others.length : -1);
 
@@ -203,18 +174,12 @@ function ChooseCards({
           <p className="mb-3 text-label text-muted">
             Pick up to {MAX_PRACTICE_CARDS} cards. Practice won’t change your schedule.
           </p>
-          <PracticeSearch onSearch={setTerm} delay={searchesLoadedCards ? 0 : SERVER_SEARCH_DELAY_MS} />
+          <CardPickerSearch onSearch={setTerm} searchesLoadedCards={searchesLoadedCards} />
         </>
       }
       belowList={
         <>
-          {term && unshownPicks.length > 0 && (
-            <p className="mt-3 text-label text-muted">
-              {unshownPicks.length === 1
-                ? '1 more selected card is hidden by your search.'
-                : `${unshownPicks.length} more selected cards are hidden by your search.`}
-            </p>
-          )}
+          <HiddenPicksNote count={hiddenCount} />
           <output className="block text-label text-muted">
             {choice.picked.size >= MAX_PRACTICE_CARDS && (
               <span className="mt-3 block">You picked {MAX_PRACTICE_CARDS}, the most for one practice.</span>
@@ -231,20 +196,10 @@ function ChooseCards({
             renderedRows={keptRows.length + suggested.length}
             {...choice}
           >
-            {cards.hasNextPage && (
-              <MoreCardsButton
-                ref={moreButton}
-                loading={cards.isFetchingNextPage}
-                failed={cards.isFetchNextPageError}
-                onLoad={() => {
-                  morePage.current = pages?.length ?? null;
-                  void cards.fetchNextPage();
-                }}
-              />
-            )}
+            {more && <MoreCardsButton {...more} />}
           </CardGroup>
         )}
-        <CardListStatus cards={cards} term={term} empty={suggested.length === 0 && others.length === 0} />
+        <CardPickerStatus list={list} cards={cards} term={term} empty={suggested.length === 0 && others.length === 0} />
       </div>
     </BulkSelectionLayout>
   );
@@ -296,84 +251,6 @@ function useOtherCardsFocus(
     }
     focused.closest('label')?.scrollIntoView({ block: 'nearest' });
   });
-}
-
-function CardListStatus({
-  cards,
-  term,
-  empty,
-}: Readonly<{ cards: ReturnType<typeof useDeckCards>; term: string; empty: boolean }>) {
-  let status: ReactNode = null;
-  if (cards.isPending) status = <LoadingStatus>{term ? 'Searching cards…' : 'Loading cards…'}</LoadingStatus>;
-  else if (cards.isError && !cards.isFetchNextPageError) {
-    status = (
-      <>
-        <ProblemMessage>Cards couldn’t load. Check your connection and try again.</ProblemMessage>
-        <ButtonRow className="mt-3">
-          <ReadActionButton onClick={() => void cards.refetch()} disabled={cards.isFetching} />
-        </ButtonRow>
-      </>
-    );
-  } else if (empty)
-    status = <p className="text-label text-muted">{term ? noMatchesText('cards', term) : 'This deck has no cards.'}</p>;
-  return status && <div className="px-4 py-3">{status}</div>;
-}
-
-function MoreCardsButton({
-  ref,
-  loading,
-  failed,
-  onLoad,
-}: Readonly<{ ref: RefObject<HTMLButtonElement | null>; loading: boolean; failed: boolean; onLoad: () => void }>) {
-  return (
-    <div className="px-4 py-1">
-      {failed && <ProblemMessage className="pt-2">More cards couldn’t load. Try again.</ProblemMessage>}
-      <button
-        ref={ref}
-        type="button"
-        aria-disabled={loading}
-        onClick={() => {
-          if (!loading) onLoad();
-        }}
-        className={`${textButton} w-full aria-disabled:text-muted`}
-      >
-        {loading ? 'Loading more cards…' : 'Show more cards'}
-      </button>
-    </div>
-  );
-}
-
-function PracticeSearch({ onSearch, delay }: Readonly<{ onSearch: (term: string) => void; delay: number }>) {
-  const [value, setValue] = useState('');
-  const [composing, setComposing] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (composing) return;
-    const timer = window.setTimeout(() => onSearch(value.trim()), delay);
-    return () => window.clearTimeout(timer);
-  }, [composing, delay, onSearch, value]);
-
-  function search(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!composing) onSearch(value.trim());
-  }
-
-  return (
-    <form role="search" aria-label="Search this deck" onSubmit={search} className="mb-3">
-      <CardSearchField
-        ref={field}
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        onCompositionStart={() => setComposing(true)}
-        onCompositionEnd={() => setComposing(false)}
-        onClear={() => {
-          setValue('');
-          onSearch('');
-          field.current?.focus();
-        }}
-      />
-    </form>
-  );
 }
 
 /**
@@ -428,7 +305,7 @@ const PracticeCardRow = memo(function PracticeCardRow({
   const tag = rating && ratingTags[rating];
   return (
     <label
-      data-practice-card={card.id}
+      data-picker-card={card.id}
       style={rendered ? { contentVisibility: 'visible' } : undefined}
       className={`${bulkSelectionRow} ${tag ? 'list-row-two-line' : ''} py-2 has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-50`}
     >

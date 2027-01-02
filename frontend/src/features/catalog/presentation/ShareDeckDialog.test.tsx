@@ -259,7 +259,7 @@ describe('Send to your class', () => {
     );
     const shareFocused = vi.fn();
     opener.addEventListener('focus', shareFocused);
-    expect(screen.getByRole('button', { name: 'Deck settings', hidden: true })).toBeDefined();
+    expect(screen.getByTitle('Deck settings')).toBeDefined();
     fireEvent.click(sheet.getByRole('button', { name: 'Turn off link' }));
     const turnOff = await screen.findByRole('button', { name: 'Turn off' });
     // In a browser the next frame can come before the refreshed deck removes Share.
@@ -304,7 +304,7 @@ describe('Send to your class', () => {
     fireEvent.click(sheet.getByRole('button', { name: 'Rename deck' }));
     const form = within(await screen.findByRole('dialog', { name: 'Rename deck' }));
     fireEvent.input(form.getByRole('textbox', { name: 'Name' }), { target: { value: 'Cell Biology finals' } });
-    fireEvent.click(form.getByRole('button', { name: 'Save name' }));
+    fireEvent.click(form.getByRole('button', { name: 'Save' }));
 
     const sheetAgain = within(await screen.findByRole('dialog', { name: 'Send to your class' }));
     expect(await sheetAgain.findByRole('button', { name: 'Copy link' })).toBeDefined();
