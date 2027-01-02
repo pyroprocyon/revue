@@ -1,0 +1,28 @@
+/* The lake at night is the same in both themes, as the day cards are. */
+.nice-work {
+  --lake-ground: #07252d;
+  --lake-far-trees: #082a31;
+  --lake-near-trees: #03151b;
+  --lake-card-edge: #d6f2ea42;
+  --lake-quiet-words: #ffffffdb;
+
+  --lake-sky-1: #04141d;
+  --lake-sky-2: #06303b;
+  --lake-sky-3: #0e5558;
+  --lake-sky-4: #4f8272;
+  --lake-sky-5: #f0b262;
+  --lake-water-1: #5f8569;
+  --lake-water-2: #17565a;
+  --lake-water-3: #0a3a43;
+  --lake-faint-stars: #cdeeea;
+  --lake-cabin-lights: #ffd48a;
+  --lake-shoreline: #ffe0ac;
+
+  --moonlight: #dfeaf5;
+  --moonlight-near-shadow: #00000054;
+  --moonlight-far-shadow: #00000033;
+  --lake-glass-top: #ffffff3d;
+  --lake-glass-bottom: #ffffff21;
+  --lake-glass-edge: #ffffff38;
+  --lake-glass-shine: #ffffff59;
+}

@@ -1,0 +1,460 @@
+@reference "../../../index.css";
+
+.nice-work {
+  --firework-unit: 118px;
+  --lake-height: 164px;
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  container-type: inline-size;
+  text-align: center;
+  overflow-wrap: anywhere;
+
+  &[data-has-message] {
+    --firework-unit: 92px;
+    --lake-height: 128px;
+  }
+
+  &[data-has-long-names] {
+    --firework-unit: 63px;
+    --lake-height: 88px;
+  }
+
+  @variant short-phone {
+    --firework-unit: 80px;
+    --lake-height: 112px;
+
+    &[data-has-message] {
+      --firework-unit: 52px;
+      --lake-height: 72px;
+    }
+  }
+
+  @media (width < 30rem) and (height < 41.6875rem) {
+    &[data-has-long-names] {
+      --firework-unit: 27px;
+      --lake-height: 36px;
+    }
+  }
+
+  @media (width >= 40rem) {
+    &,
+    &[data-has-message],
+    &[data-has-long-names] {
+      --firework-unit: 122px;
+      --lake-height: 170px;
+    }
+  }
+
+  @variant short-wide {
+    &,
+    &[data-has-message],
+    &[data-has-long-names] {
+      --firework-unit: 106px;
+      --lake-height: 148px;
+    }
+  }
+}
+
+.nice-work-words {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px 16px 20px;
+
+  > a {
+    width: 100%;
+    margin-block-start: 12px;
+
+    /* Without its own layer, five hovers on a laptop redrew the lake for about 280 ms instead of 3. */
+    @media (hover: hover) {
+      will-change: transform;
+    }
+  }
+
+  @variant short-phone {
+    padding-block-end: 16px;
+
+    > a {
+      margin-block-start: 8px;
+    }
+
+    [data-has-message] > & {
+      padding-block-start: 4px;
+    }
+  }
+
+  @media (width < 30rem) and (height < 41.6875rem) {
+    [data-has-long-names] > & {
+      gap: 2px;
+      padding-block-start: 0;
+
+      > a {
+        margin-block-start: 4px;
+      }
+    }
+  }
+
+  @container (width >= 28rem) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-auto-flow: dense;
+    align-items: center;
+    justify-items: start;
+    column-gap: 24px;
+    padding-inline: 24px;
+    text-align: start;
+
+    > * {
+      grid-column: 1;
+    }
+
+    > a {
+      grid-area: 1 / 2 / span 2;
+      width: auto;
+      margin-block-start: 0;
+    }
+  }
+}
+
+.nice-work-message {
+  max-width: 26rem;
+
+  @container (width >= 28rem) {
+    max-width: 34rem;
+  }
+}
+
+.nice-work-review {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 8px;
+
+  @container (width >= 28rem) {
+    justify-content: flex-start;
+  }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .nice-work {
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+
+  .nice-work .nice-work-words {
+    padding-block-start: 16px;
+  }
+
+  .fireworks-sky {
+    display: none;
+  }
+}
+
+@media (not (prefers-contrast: more)) and (not (forced-colors: active)) {
+  .nice-work {
+    --focus-ring-color: var(--oc-white);
+    color: var(--oc-white);
+    background: var(--lake-ground);
+
+    &::after {
+      position: absolute;
+      inset: 0;
+      border: 1px solid var(--lake-card-edge);
+      border-radius: inherit;
+      corner-shape: inherit;
+      pointer-events: none;
+      content: '';
+    }
+
+    .glass-accent-control {
+      color: var(--lake-ground);
+      background: linear-gradient(var(--oc-white), var(--moonlight));
+      box-shadow:
+        inset 0 1px 0 var(--oc-white),
+        0 1px 2px var(--moonlight-near-shadow),
+        0 4px 14px var(--moonlight-far-shadow);
+    }
+
+    .neutral-glass-control {
+      color: var(--oc-white);
+      background: linear-gradient(var(--lake-glass-top), var(--lake-glass-bottom));
+      box-shadow:
+        inset 0 0 0 1px var(--lake-glass-edge),
+        inset 0 1px 0 var(--lake-glass-shine);
+    }
+  }
+
+  .nice-work-message,
+  .nice-work-review > span {
+    color: var(--lake-quiet-words);
+  }
+}
+
+.fireworks-sky {
+  --lake-water-height: calc(var(--firework-unit) * 0.4);
+  position: relative;
+  z-index: -1;
+  height: var(--lake-height);
+  overflow: clip;
+  background: linear-gradient(
+      var(--lake-sky-1),
+      var(--lake-sky-2) 40%,
+      var(--lake-sky-3) 64%,
+      var(--lake-sky-4) 82%,
+      var(--lake-sky-5)
+    ) 0 0 / 100%
+    calc(100% - var(--lake-water-height)) no-repeat;
+  user-select: none;
+}
+
+.lake-air,
+.lake-water,
+.lake-air > *,
+.lake-water > *,
+.lake-pines,
+.firework > * {
+  position: absolute;
+}
+
+.lake-air {
+  inset: 0 0 var(--lake-water-height);
+  overflow: clip;
+}
+
+.lake-water {
+  inset: auto 0 0;
+  height: var(--lake-water-height);
+  overflow: clip;
+  background: linear-gradient(var(--lake-water-1), var(--lake-water-2) 24%, var(--lake-water-3) 60%, var(--lake-ground));
+
+  &::after {
+    position: absolute;
+    inset: 55% 0 0;
+    background: linear-gradient(transparent, var(--lake-ground));
+    content: '';
+  }
+}
+
+.lake-wide {
+  left: 50%;
+  width: max(100%, calc(var(--firework-unit) * 13.6));
+  max-width: none;
+  translate: -50% 0;
+}
+
+.lake-stars,
+.lake-ripples {
+  top: 0;
+}
+
+.lake-shore {
+  bottom: 0;
+}
+
+.lake-pines {
+  bottom: calc(var(--lake-water-height) * 0.1);
+  left: -1px;
+  width: calc(var(--firework-unit) * 0.6);
+
+  &[data-side='right'] {
+    right: -1px;
+    left: auto;
+    scale: -1 0.84;
+    transform-origin: 50% 100%;
+  }
+}
+
+.firework-halo,
+.firework-shell,
+.firework-embers {
+  width: calc(var(--firework-unit) * var(--firework-size) * 1.2);
+  aspect-ratio: 1;
+  overflow: visible;
+  translate: -50% -50%;
+}
+
+.firework-reflection {
+  --reflection-width: calc(var(--firework-unit) * var(--firework-size) * 1.2);
+  top: calc(var(--firework-unit) * var(--firework-climb) * 0.614);
+  width: var(--reflection-width);
+  height: calc(var(--reflection-width) * 0.62);
+  opacity: 0.9;
+  translate: -50% -50%;
+}
+
+.firework-rocket,
+.firework-flash,
+.lake-glow {
+  opacity: 0;
+}
+
+.firework-rocket {
+  width: 3px;
+  height: calc(var(--firework-unit) * 0.26);
+  border-radius: 3px;
+  background: linear-gradient(var(--oc-white), currentColor 18%, transparent);
+  transform-origin: 50% 0;
+  translate: -50% 0;
+}
+
+.firework-flash {
+  width: calc(var(--firework-unit) * var(--firework-size) * 0.62);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(var(--oc-white), color-mix(in srgb, currentColor 55%, transparent) 30%, transparent 68%);
+  translate: -50% -50%;
+}
+
+.lake-glow {
+  inset-block: 0;
+  width: 140%;
+  background: radial-gradient(50% 90% at 50% 62%, color-mix(in srgb, currentColor 42%, transparent), transparent);
+  translate: -50% 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fireworks-sky[data-playing] {
+    --duration-climb: 900ms;
+    --duration-until-open: 850ms;
+    --duration-flash: 700ms;
+    --duration-bloom: 2400ms;
+    --duration-until-twinkle: 1000ms;
+    --duration-twinkle: 1400ms;
+    --duration-until-reflection: 60ms;
+    --ease-bloom: cubic-bezier(0.1, 0.68, 0.18, 1);
+
+    .firework-part {
+      --opens-at: calc(var(--firework-delay) + var(--duration-until-open));
+      will-change: transform, opacity;
+      animation: var(--firework-motion);
+    }
+
+    .firework-rocket {
+      --firework-motion: firework-climb var(--duration-climb) cubic-bezier(0.22, 0.58, 0.42, 1) var(--firework-delay) backwards;
+    }
+
+    .firework-flash {
+      --firework-motion: firework-flash var(--duration-flash) ease-out var(--opens-at) backwards;
+    }
+
+    .firework-halo {
+      --firework-motion: firework-light var(--duration-bloom) ease-out var(--opens-at) backwards;
+    }
+
+    .firework-shell {
+      --firework-motion: firework-open var(--duration-bloom) var(--ease-bloom) calc(var(--opens-at) + var(--shell-delay)) backwards;
+    }
+
+    .firework-embers {
+      --firework-motion: firework-twinkle var(--duration-twinkle) ease-out calc(var(--opens-at) + var(--duration-until-twinkle)) backwards;
+    }
+
+    .firework-reflection {
+      --firework-motion: firework-reflect var(--duration-bloom) var(--ease-bloom) calc(var(--opens-at) + var(--duration-until-reflection)) backwards;
+    }
+
+    .lake-glow {
+      --firework-motion: lake-glow var(--duration-bloom) ease-out var(--opens-at) backwards;
+    }
+  }
+
+  .today-overview:has(.today-path[data-sunrise]) .fireworks-sky[data-playing] .firework-part {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes firework-climb {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--firework-unit) * var(--firework-climb))) scaleY(1.25);
+  }
+
+  18%,
+  80% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: scaleY(0.3);
+  }
+}
+
+@keyframes firework-flash {
+  from {
+    opacity: 0;
+    transform: scale(0.1);
+  }
+
+  10% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: none;
+  }
+}
+
+@keyframes firework-light {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+
+  14% {
+    opacity: 1;
+    transform: scale(1.35);
+  }
+}
+
+@keyframes firework-open {
+  from {
+    opacity: 0;
+    transform: translateY(-5%) scale(0.04);
+  }
+
+  9% {
+    opacity: 1;
+  }
+
+  55% {
+    transform: translateY(-3%) scale(0.97);
+  }
+}
+
+@keyframes firework-twinkle {
+  from {
+    opacity: 0;
+    transform: translateY(-4%) scale(0.94);
+  }
+
+  45% {
+    opacity: 1;
+  }
+
+  65% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes firework-reflect {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+
+  30% {
+    opacity: 0.9;
+  }
+
+  60% {
+    transform: scale(1, 0.94);
+  }
+}
+
+@keyframes lake-glow {
+  14% {
+    opacity: 1;
+  }
+}
