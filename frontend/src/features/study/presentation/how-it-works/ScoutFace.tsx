@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { HEART_BACK_CARD, HEART_FRONT_CARD } from '../../../../shared/ui/heartShape';
 import { Blush, CharacterLine, CharacterShape, ClosedEye, OpenEye } from '../characterArt';
 
@@ -11,39 +12,35 @@ const MASK =
 const COLLAR = 'M44 140C50 170 73 185 100 185S150 170 156 140Z';
 const NOSE =
   'M100 109C107 109 111.5 111.5 111.5 115.5C111.5 120 105 124.5 100 124.5S88.5 120 88.5 115.5C88.5 111.5 93 109 100 109Z';
-const EAR_INSIDES = [
-  { d: 'M43.5 70C40 49 42 33 48.5 21C62 32 72 43 79.5 55C65 57 53 62 43.5 70Z', deep: false },
-  { d: 'M43.5 70C42 61 41.3 53 41.5 46C54 47 67 51 76 56C63 58 52 62.5 43.5 70Z', deep: true },
-  { d: 'M118 56C123 45 129 36 135 29.5C146 41 155 57 158 74C147 64 133 58 118 56Z', deep: false },
-  { d: 'M118 56L122 48.5C135 49 147 56 156 67L158 74C147 64 133 58 118 56Z', deep: true },
-];
+const LEFT_EAR_INSIDE = 'M43.5 70C40 49 42 33 48.5 21C62 32 72 43 79.5 55C65 57 53 62 43.5 70Z';
+const RIGHT_EAR_INSIDE = 'M118 56C123 45 129 36 135 29.5C146 41 155 57 158 74C147 64 133 58 118 56Z';
+const MOUTH = 'M87.5 131.5C92 134.2 108 134.2 112.5 131.5C112.5 143.5 107.2 150 100 150S87.5 143.5 87.5 131.5Z';
 
 export function ScoutFace() {
   return (
     <svg viewBox="-3 -3 206 206" aria-hidden="true" className="scout-face">
-      <CharacterShape d={COLLAR} fill="var(--scout-collar)" shade={0.12} />
+      <CharacterShape d={COLLAR} fill="var(--scout-collar)" light={0} shade={0.12} reach={7}>
+        <g opacity=".38">
+          <CharacterLine d="M53 158C63 173 80 180 100 180" width={2.6} color="var(--character-light)" />
+        </g>
+      </CharacterShape>
       <HeartTag />
       {[LEFT_EAR, RIGHT_EAR, HEAD].map((d) => (
         <CharacterLine key={d} d={d} width={12.5} />
       ))}
-      <CharacterShape d={LEFT_EAR} fill="var(--scout-fur)" light={0.2} shade={0} outline={0} />
+      <CharacterShape d={LEFT_EAR} fill="var(--scout-fur)" light={0.2} shade={0} reach={7} outline={0} />
+      <LeftEarInside />
       <path d={RIGHT_EAR} fill="var(--scout-fur)" />
-      {EAR_INSIDES.map(({ d, deep }) => (
-        <path
-          key={d}
-          d={d}
-          fill={deep ? 'var(--scout-ear-deep)' : 'var(--scout-ear)'}
-          opacity={deep ? 0.5 : undefined}
-        />
-      ))}
+      <path d={RIGHT_EAR_INSIDE} fill="var(--scout-ear)" />
       <CharacterShape d={HEAD} fill="var(--scout-fur)" light={0} shade={0.13} reach={7} outline={0}>
+        <path d={FOLDED_TIP} transform="translate(-3.5 7)" fill="var(--character-ink)" opacity=".16" />
         <path d={MASK} fill="var(--character-light)" />
       </CharacterShape>
-      <CharacterShape d={FOLDED_TIP} fill="var(--scout-fold)" light={0.2} reach={5} />
-      <Blush x={48} y={127} />
-      <Blush x={152} y={127} />
-      <OpenEye x={67} y={107} />
-      <ClosedEye x={133} y={108} curve="up" />
+      <CharacterShape d={FOLDED_TIP} fill="var(--scout-fold)" light={0.2} shade={0.1} reach={5} />
+      <Blush x={47} y={128} />
+      <Blush x={153} y={128} />
+      <OpenEye x={66.5} y={106.5} size={1.22} />
+      <ClosedEye x={133.5} y={107.5} size={1.16} curve="up" />
       <OpenMouth />
       <CharacterLine d="M100 124V128M100 128C98 134.5 86 135 83 127.5M100 128C102 134.5 114 135 117 127.5" />
       <path d={NOSE} fill="var(--character-ink)" />
@@ -52,33 +49,50 @@ export function ScoutFace() {
   );
 }
 
+/** The shade follows the edge of the ear. */
+function LeftEarInside() {
+  const inside = useId();
+  return (
+    <>
+      <path d={LEFT_EAR_INSIDE} fill="var(--scout-ear)" />
+      <clipPath id={inside}>
+        <path d={LEFT_EAR_INSIDE} />
+      </clipPath>
+      <g clipPath={`url(#${inside})`}>
+        <path
+          d={`M-50-50H250V250H-50Z${LEFT_EAR_INSIDE}`}
+          fillRule="evenodd"
+          transform="translate(7 5)"
+          fill="var(--scout-ear-deep)"
+          opacity=".6"
+        />
+      </g>
+    </>
+  );
+}
+
 function OpenMouth() {
   return (
     <>
+      <path d={MOUTH} fill="var(--scout-mouth)" />
       <path
-        d="M88 131.5C92 134 108 134 112 131.5C112 143 107 149 100 149S88 143 88 131.5Z"
-        fill="var(--scout-mouth)"
-        stroke="var(--character-ink)"
-        strokeWidth="3.6"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M92.8 143.5C95.5 139.5 104.5 139.5 107.2 143.5C105.5 146.2 103 147.2 100 147.2S94.5 146.2 92.8 143.5Z"
+        d="M92.3 144C95.3 139.5 104.7 139.5 107.7 144C105.8 147.3 103.2 148.3 100 148.3S94.2 147.3 92.3 144Z"
         fill="var(--scout-tongue)"
       />
+      <CharacterLine d={MOUTH} width={3.6} />
     </>
   );
 }
 
 function HeartTag() {
-  const outline = { stroke: 'var(--character-ink)', fill: 'var(--character-ink)', strokeWidth: 9 } as const;
+  const outline = { stroke: 'var(--character-ink)', fill: 'var(--character-ink)', strokeWidth: 8.5 } as const;
   return (
-    <g transform="translate(100 181) scale(1.06) translate(-18 -18.5)" strokeLinejoin="round">
+    <g transform="translate(100 182) scale(1.2) translate(-18 -18.5)" strokeLinejoin="round">
       <path {...HEART_BACK_CARD} {...outline} />
       <path {...HEART_FRONT_CARD} {...outline} />
       <path {...HEART_BACK_CARD} fill="var(--scout-tag-coral)" />
       <path {...HEART_FRONT_CARD} fill="var(--scout-tag-indigo)" />
-      <path d="M8.5 15.5L13 11" stroke="var(--character-light)" strokeWidth="2.6" strokeLinecap="round" opacity=".7" />
+      <path d="M9.5 16L14 11.5" stroke="var(--character-light)" strokeWidth="2.6" strokeLinecap="round" opacity=".75" />
     </g>
   );
 }
