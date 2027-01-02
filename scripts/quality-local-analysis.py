@@ -50,6 +50,10 @@ TOOLING_INPUT_FILES = {"Makefile", "Dockerfile", ".dockerignore", "compose.yaml"
                        "frontend/playwright.config.ts", "frontend/vite.config.ts", "frontend/e2e/compose.yaml",
                        "frontend/e2e/app-role.sql", "frontend/e2e/build-test-image.ts", "frontend/e2e/fixtures.ts",
                        "frontend/e2e/fake-inbox.ts"}
+# Testcontainers starts a helper container, Ryuk, that removes the test database when the tests end. On January 1, 2027,
+# Ryuk's host port never answered, and all 653 tests that use the database failed. Testcontainers never tries Ryuk
+# again in the same run. Without Ryuk, the tests remove the database themselves, also when the gate stops them.
+CHECK_ENVIRONMENT = {"TESTCONTAINERS_RYUK_DISABLED": "true"}
 IDE_SCAN = ("bash", "scripts/with-node.sh", "bash", "scripts/scan-sonar-ide.sh")
 BROWSER_STOP_SECONDS = 60
 
@@ -133,7 +137,8 @@ def run_checks_and_analyses(scan_output):
         # Once stopped, run-e2e.py gives Playwright 10 s, then removes any test stack it left and the run's image.
         browser = running.enter_context(process_group(browser_tests(), cwd=ROOT / "frontend",
                                                       grace_seconds=BROWSER_STOP_SECONDS))
-        with (process_group(checks_before_analysis(paths_changed_from_main()), cwd=ROOT) as checks,
+        with (process_group(checks_before_analysis(paths_changed_from_main()), cwd=ROOT,
+                            env={**os.environ, **CHECK_ENVIRONMENT}) as checks,
               remember_failed_tests(ROOT, gate_started)):
             succeed_alongside(checks, browser)
         output = running.enter_context(scan_output.open("w"))
