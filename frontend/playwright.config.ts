@@ -13,7 +13,9 @@ export default defineConfig({
   workers: process.env.CI === 'true' && process.env.REVUE_APP_IMAGE ? 2 : 1,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
-  timeout: 30_000,
+  // A passing test never waits for this limit. Between December 27, 2026 and January 2, 2027, tests ran past
+  // 30 s ten times and past 60 s once in the local gate beside other sessions, and each stopped a push.
+  timeout: 90_000,
   reporter: [['list'], ['html', { open: 'never' }], ['junit', { outputFile: 'test-results/junit.xml' }]],
   use: {
     browserName: 'chromium',

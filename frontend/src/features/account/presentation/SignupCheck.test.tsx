@@ -81,7 +81,10 @@ async function fillIn({ checkIsOn = true } = {}) {
     fireEvent.input(username(), { target: { value: 'maria' } });
     fireEvent.input(password(), { target: { value: PASSWORD } });
   });
-  if (checkIsOn) await vi.waitFor(() => expect(cloudflareScript() ?? fakeTurnstile.render.mock.lastCall).toBeTruthy());
+  if (checkIsOn)
+    await vi.waitFor(() => expect(cloudflareScript() ?? fakeTurnstile.render.mock.lastCall).toBeTruthy(), {
+      timeout: 20_000,
+    });
   await finishCloudflareScript();
 }
 
@@ -274,7 +277,9 @@ describe('Create account while the check is on', () => {
       fireEvent.input(username(), { target: { value: 'maria_clara' } });
     });
     await act(async () => resolve());
-    await vi.waitFor(() => expect(cloudflareScript() ?? fakeTurnstile.render.mock.lastCall).toBeTruthy());
+    await vi.waitFor(() => expect(cloudflareScript() ?? fakeTurnstile.render.mock.lastCall).toBeTruthy(), {
+      timeout: 20_000,
+    });
     await finishCloudflareScript();
     await widgetPasses('token-1');
     expect(formButton().textContent).toBe('Create account');
@@ -519,7 +524,9 @@ describe('a setting that changes while the page is open', () => {
     await fillIn({ checkIsOn: false });
     server.key = SITE_KEY;
     await press(formButton());
-    await vi.waitFor(() => expect(cloudflareScript() ?? fakeTurnstile.render.mock.lastCall).toBeTruthy());
+    await vi.waitFor(() => expect(cloudflareScript() ?? fakeTurnstile.render.mock.lastCall).toBeTruthy(), {
+      timeout: 20_000,
+    });
     await finishCloudflareScript();
     expect(sheet()).toBeNull();
     await widgetPasses('token-1');

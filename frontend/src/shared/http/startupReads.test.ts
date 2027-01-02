@@ -140,7 +140,7 @@ describe('startup reads', () => {
     startAccountReads();
 
     await takeCollectionStartup(ACCOUNT_PROFILE_PATH)?.response;
-    await vi.waitFor(() => expect(signals.has(SAVED_SETS_PATH)).toBe(true));
+    await vi.waitFor(() => expect(signals.has(SAVED_SETS_PATH)).toBe(true), { timeout: 20_000 });
     const taken = takeCollectionStartup(SAVED_SETS_PATH, 'ana');
     document.dispatchEvent(new Event('visibilitychange'));
     const answer = answerFor('ana', { items: [], nextCursor: null });

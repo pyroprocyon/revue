@@ -3270,7 +3270,6 @@ test('a learner creates a private deck, starts its first review from the deck an
   pilot,
   browser,
 }) => {
-  test.setTimeout(60_000);
   await page.setViewportSize({ width: 375, height: 667 });
   await signup(page, pilot.signupUrl);
   await page.getByRole('link', { name: 'Create a deck', exact: true }).click();
@@ -5135,7 +5134,6 @@ test('the Cards header keeps Search, the page arrows and Select apart', async ({
 });
 
 test('deck lists append cards on phones and page by keyboard on wide screens', async ({ page, pilot }) => {
-  test.setTimeout(60_000);
   const input = Array.from({ length: 44 }, (_, offset) => {
     const number = offset + 1;
     return {

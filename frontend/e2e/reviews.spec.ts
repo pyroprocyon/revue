@@ -1838,7 +1838,6 @@ test('the card strip keeps a long position and the side switch on one row on pho
 });
 
 withVisibleScrollbars('Saved recall stays usable across widths and text sizes', async ({ page, pilot }) => {
-  test.setTimeout(60_000);
   let ratings = 0;
   let started = false;
   page.on('request', (request) => {

@@ -109,7 +109,6 @@ test.describe('on one network', () => {
   test.use({ extraHTTPHeaders: { 'CF-Connecting-IP': '203.0.113.45' } });
 
   test('a reset lets a learner sign in at once after five wrong passwords', async ({ page, pilot, playwright }) => {
-    test.setTimeout(60_000);
     const { username, address, device } = await learnerWithEmail(playwright, pilot);
     await device.dispose();
     const untilCountsRestart = () => 600_000 - (Date.now() % 600_000);

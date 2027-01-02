@@ -83,7 +83,6 @@ async function expectCardAccessibleOnBothSides(page: Page, state: string) {
 }
 
 test('the public pages have no serious accessibility violation', async ({ page }) => {
-  test.setTimeout(60_000);
   await page.setViewportSize(DESKTOP);
   await page.goto('/');
   const account = page.getByRole('navigation', { name: 'Account' });
@@ -110,7 +109,6 @@ test('the public pages have no serious accessibility violation', async ({ page }
 });
 
 test('signup and its email question have no serious accessibility violation', async ({ page, pilot }) => {
-  test.setTimeout(60_000);
   pilot.limitSignup({ paused: true });
   try {
     await page.goto('/register');
@@ -151,7 +149,6 @@ test('a rating button is named by its label and meaning at every size', async ({
 });
 
 test('Today and the review card have no serious accessibility violation', async ({ page, pilot }) => {
-  test.setTimeout(60_000);
   const learner = await registerLearner(page, pilot.origin);
   const deckId = await addDeck(page, learner, 'Cell Biology', 25);
   await addExamTomorrow(page, learner, deckId);
@@ -181,7 +178,6 @@ test('Today and the review card have no serious accessibility violation', async 
 });
 
 test('the Wins page has no serious accessibility violation before and after the first Ace', async ({ page, pilot }) => {
-  test.setTimeout(60_000);
   const { today } = await registerLearner(page, pilot.origin);
   await page.goto('/wins');
   await expect(page.getByRole('link', { name: 'Go to Today' })).toBeVisible();
@@ -243,7 +239,6 @@ test('a deck link has no serious accessibility violation for the sharer or a cla
   browser,
   pilot,
 }) => {
-  test.setTimeout(90_000);
   const learner = await registerLearner(page, pilot.origin);
   const deckId = await addDeck(page, learner, 'Cell Biology', 25);
   await addExamTomorrow(page, learner, deckId);

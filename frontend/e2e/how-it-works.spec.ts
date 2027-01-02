@@ -69,8 +69,6 @@ const EVERY_PATH = [
 ];
 for (const { path, buttons, lastTitle } of EVERY_PATH) {
   test(`every screen of How it works fits without scrolling, through ${path}`, async ({ page }) => {
-    // Each button waits for the animations of its screen, on every screen at 12 sizes.
-    test.slow();
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const pageSize = () =>
       page.evaluate(() => {
@@ -227,8 +225,6 @@ test('a drag turns the first Ace over, and one tap deals every card until a touc
 });
 
 test('Skip still works in the moment between the burst and the new words', async ({ page }) => {
-  // It plays the story up to the first Ace three times, and each button waits for the animations.
-  test.slow();
   await page.setViewportSize({ width: 390, height: 763 });
   for (const framesAfterBurst of [1, 2, 3]) {
     // Opening the same address again would reload the screen the story was left on.

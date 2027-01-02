@@ -84,7 +84,7 @@ describe('same-origin requests', () => {
     const write = sameOriginWrite('/api/v1/example', { method: 'POST' }, null);
     expect(writesPending()).toBe(true);
     expect(lastWriteTime()).toBeGreaterThan(0);
-    await vi.waitFor(() => expect(answer).toBeDefined());
+    await vi.waitFor(() => expect(answer).toBeDefined(), { timeout: 20_000 });
     localStorage.clear();
     answer(new Response());
     await write;
@@ -110,7 +110,7 @@ describe('same-origin requests', () => {
 
     const sent = sameOriginRequest('/api/v1/auth/logout', { method });
     expect(writesPending()).toBe(pending);
-    await vi.waitFor(() => expect(answer).toBeDefined());
+    await vi.waitFor(() => expect(answer).toBeDefined(), { timeout: 20_000 });
     answer(new Response());
     await sent;
 

@@ -48,7 +48,7 @@ it('draws a box that shows only when the student must tap, in the page’s theme
 it('says so when the script is blocked, and asks for it again on the next start', async () => {
   const { check, onChange } = await start();
   cloudflareScript()?.dispatchEvent(new Event('error'));
-  await vi.waitFor(() => expect(check.status()).toBe('failed'));
+  await vi.waitFor(() => expect(check.status()).toBe('failed'), { timeout: 20_000 });
   expect(onChange).toHaveBeenCalledOnce();
   expect(cloudflareScript()).toBeNull();
 
@@ -60,7 +60,7 @@ it('says so when the script is blocked, and asks for it again on the next start'
 it('fails when a blocker answers with an empty script, or Cloudflare refuses to draw the box', async () => {
   const { check } = await start();
   cloudflareScript()?.dispatchEvent(new Event('load'));
-  await vi.waitFor(() => expect(check.status()).toBe('failed'));
+  await vi.waitFor(() => expect(check.status()).toBe('failed'), { timeout: 20_000 });
 
   fakeTurnstile.render.mockImplementationOnce(() => {
     throw new Error('Invalid site key');
