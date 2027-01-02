@@ -2310,7 +2310,6 @@ test('an account that can’t load shows its card below the phone logo', async (
 });
 
 test('a failed account check on an open page leaves its whole card in view', async ({ page, context }) => {
-  test.setTimeout(60_000);
   const devtools = await context.newCDPSession(page);
   for (const [path, width, height, topInset] of [
     ['/wins', 390, 763, 0],
@@ -2463,7 +2462,6 @@ test('a review paused by a failed account check never scrolls Try again away', a
 });
 
 test('workspace navigation stays unique and reachable across layouts and enlarged text', async ({ page, pilot }) => {
-  test.setTimeout(60_000);
   await openSignup(page, pilot.signupUrl);
   await page.getByLabel('Username').fill(`workspace_${randomUUID().slice(0, 16)}`);
   const password = randomUUID();

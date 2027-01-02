@@ -359,16 +359,12 @@ describe('Saving a shared deck', () => {
     it('draws the exam sheet on the cover, then the result before the last card, and counts nothing', async () => {
       openLink({ signedIn: false });
       const tryCards = await screen.findByRole('button', { name: 'Try 5 cards' });
-      await waitFor(() => expect(drawn('exam sheet')?.textContent).toContain('Is this your exam too?'), {
-        timeout: 4000,
-      });
+      await waitFor(() => expect(drawn('exam sheet')?.textContent).toContain('Is this your exam too?'));
       expect(document.querySelector('dialog')).toBeNull();
 
       fireEvent.click(tryCards);
-      await waitFor(() => expect(drawn('result')?.textContent).toContain('You practiced 5 cards.'), { timeout: 4000 });
-      await waitFor(() => expect(drawn('result light')?.querySelector('.card-light')).not.toBeNull(), {
-        timeout: 4000,
-      });
+      await waitFor(() => expect(drawn('result')?.textContent).toContain('You practiced 5 cards.'));
+      await waitFor(() => expect(drawn('result light')?.querySelector('.card-light')).not.toBeNull());
       expect(screen.getByRole('heading', { name: 'Question 1?' })).toBeDefined();
       expect(screen.queryByRole('heading', { name: 'You practiced 5 cards.' })).toBeNull();
       const counts = vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/v1/step-counts');

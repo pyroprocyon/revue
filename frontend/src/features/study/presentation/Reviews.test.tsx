@@ -285,7 +285,7 @@ describe('saved daily study', () => {
     renderApp('/review/set-1/start');
     fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
-    await screen.findByText('Checking your remaining cards…', undefined, { timeout: 3000 });
+    await screen.findByText('Checking your remaining cards…');
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     fireEvent.click(screen.getByRole('link', { name: 'Back to Today' }));
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
@@ -986,7 +986,7 @@ describe('saved daily study', () => {
     renderApp('/review/set-1/start');
     fireEvent.click(await screen.findByRole('button', { name: 'Show answer' }));
     fireEvent.click(screen.getByRole('button', { name: /^Good:/ }));
-    if (state === 'loading') await screen.findByText('Checking your remaining cards…', undefined, { timeout: 3000 });
+    if (state === 'loading') await screen.findByText('Checking your remaining cards…');
     else await screen.findByRole('alert');
     expect(screen.getByRole('heading', { name: '1 card reviewed' })).toBeDefined();
     const exit = screen.getByRole('link', { name: 'Back to Today' });
@@ -1337,7 +1337,7 @@ describe('saved daily study', () => {
     });
     renderApp('/review/set-1/start');
     await rateTheOnlyCard();
-    await screen.findByRole('heading', { name: '1 card reviewed' }, { timeout: 2000 });
+    await screen.findByRole('heading', { name: '1 card reviewed' });
     expect(screen.getByRole('heading', { name: 'Day 23 is yours!' })).toBeDefined();
     expect(document.querySelector('.day-card-tag')?.textContent).toBe('SatNov 14');
   });

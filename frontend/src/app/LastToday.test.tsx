@@ -12,6 +12,7 @@ import {
   shouldWaitForSession,
 } from '../shared/navigation/signedInHint';
 import { studyDayAt } from '../shared/product/studyRules';
+import { doubleTap } from '../test/doubleTap';
 import { jsonResponse, renderApp } from '../test/renderApp';
 
 const DAY_MS = 86_400_000;
@@ -237,11 +238,7 @@ describe('Today before the server confirms the account', () => {
     const page = openTodayWithHeldCheck();
     await startLink();
     await page.answer(jsonResponse(500));
-    const place = { clientX: 200, clientY: 400 };
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Try again' }), { pointerType: 'touch' });
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }), { ...place, detail: 1 });
-    fireEvent.pointerDown(await startLink(), { pointerType: 'touch' });
-    fireEvent.click(await startLink(), { ...place, detail: 1 });
+    await doubleTap(screen.getByRole('button', { name: 'Try again' }), startLink);
     expect(screen.queryByText('Opening…')).toBeNull();
 
     await page.answer(confirmAna());

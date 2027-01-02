@@ -43,7 +43,6 @@ test('Cloudflare’s box takes a tap in the sheet', async ({ page }) => {
 });
 
 test('a browser that Cloudflare blocks gets an explanation', async ({ page }) => {
-  test.setTimeout(60_000);
   await pressCreateAccount(page, ALWAYS_BLOCKS);
   await expect(page.getByRole('dialog', { name: /^The security check/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByLabel('Password', { exact: true })).toHaveValue(PASSWORD);

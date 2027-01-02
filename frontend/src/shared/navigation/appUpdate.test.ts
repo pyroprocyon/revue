@@ -100,7 +100,7 @@ describe('app updates', () => {
       ),
     );
     const write = requests.sameOriginWrite('/api/v1/decks', { method: 'POST' }, null);
-    await vi.waitFor(() => expect(answerWrite).toBeDefined());
+    await vi.waitFor(() => expect(answerWrite).toBeDefined(), { timeout: 20_000 });
     history.push('/account');
     expect(reload).not.toHaveBeenCalled();
 

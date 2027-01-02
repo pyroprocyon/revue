@@ -155,8 +155,9 @@ export default defineConfig(({ command, mode }) => {
       css: { include: [/\.css\?raw$/] },
       // Tests run beside the backend suite on CI and beside browser tests in the local gate. On
       // December 7, 2026, the paste import tests took 33.0 s on CI against about 3.9 s locally. On December 10, tests
-      // that take 1 to 1.5 s alone ran past Vitest's default 5 s limit in the local gate and under 48 busy loops.
-      testTimeout: 20_000,
+      // that take 1 to 1.5 s alone ran past Vitest's default 5 s limit in the local gate and under 48 busy loops. The
+      // limit stays above the 20 s that one wait in src/test/setup.ts may take.
+      testTimeout: 60_000,
     },
   };
 });
