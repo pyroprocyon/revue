@@ -3792,8 +3792,15 @@
   &::before {
     content: '';
     position: absolute;
-    inset: 0 0 auto;
-    height: var(--today-exam-reach);
+    inset: var(--today-exam-flag-top) 8px auto auto;
+    width: var(--today-exam-flag-size);
+    height: var(--today-exam-flag-size);
+    border-radius: 50%;
+
+    /* The circle is 36 px on the shortest screens, and a finger needs 48. */
+    @media (hover: none) {
+      scale: 1.34;
+    }
   }
 
   &::after {
@@ -3803,8 +3810,23 @@
     opacity: 1;
   }
 
-  @media (hover: hover) {
-    &:hover::after {
+  /* A mouse reaches only the words and the flag, and only the words light up. */
+  @media (hover: hover) and (pointer: fine) {
+    pointer-events: none;
+
+    > b,
+    &::before {
+      pointer-events: auto;
+    }
+
+    > b::before {
+      content: '';
+      position: absolute;
+      inset: 0 8px 0 auto;
+      width: var(--today-exam-text-width);
+    }
+
+    &:has(> b:hover)::after {
       background: var(--today-exam-highlight);
     }
   }

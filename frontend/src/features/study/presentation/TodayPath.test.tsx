@@ -19,6 +19,7 @@ const nothingStudied: TodayPathProps = {
   days: [],
   dueCards: 0,
   newCards: 0,
+  newCardsLeft: false,
   hasRoomBelow: true,
   largeText: false,
 };
@@ -31,13 +32,23 @@ it.each([
   ['cards due', { dueCards: 20, newCards: 10 }, '20', '20 cards due today'],
   ['one card due', { dueCards: 1 }, '1', '1 card due today'],
   ['only new cards', { newCards: 10 }, '10', '10 new cards today'],
-  ['a finished day', { days: studiedToday, newCards: 10 }, '', 'Day 23 is yours!'],
-  ['a finished day from an older server', { day: null, days: studiedToday }, '', 'Studied today'],
+  ['a finished day', { days: studiedToday }, '', 'All clear'],
+  ['a finished day with new cards left', { days: studiedToday, newCardsLeft: true }, '', undefined],
   ['a day without cards', {}, '', 'No cards due today'],
 ])('shows %s on today’s sun', (_, shown, count, caption) => {
   const path = showPath({ day: 23, ...shown });
   expect(path.querySelector('.today-marker')?.textContent).toBe(count);
   expect(path.querySelector('.today-path-caption')?.textContent).toBe(caption);
+});
+
+it.each([
+  ['cards due', { dueCards: 20 }, 'Day 23 · 20 cards due today'],
+  ['a finished day', { days: studiedToday }, 'Day 23 · All clear'],
+  ['a finished day with new cards left', { days: studiedToday, newCardsLeft: true }, 'Day 23'],
+])('says it below the sky with large text: %s', (_, shown, words) => {
+  const path = showPath({ day: 23, largeText: true, reviewed: '152 quiz cards reviewed', ...shown });
+  expect(path.querySelector('.today-path-due')?.textContent).toBe(words);
+  expect(screen.queryByText('152 quiz cards reviewed')).toBeNull();
 });
 
 it.each([

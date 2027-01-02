@@ -1,6 +1,7 @@
 import { LoadProblemCard } from '../../../shared/ui/LoadProblemCard';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { SessionExpiredRedirect } from '../../../shared/navigation/SessionExpiredRedirect';
+import type { ExamNewCards } from '../application/exams';
 import { ReviewFailure, type StudyQueue } from '../application/reviews';
 import { TodayReviewCard } from './TodayReviewCard';
 import type { useTodayQueue } from './ReviewProvider';
@@ -12,14 +13,19 @@ import { LoadingStatus } from '../../../shared/ui/LoadingFeedback';
 import { cardCountLabel } from '../../../shared/ui/cardCount';
 import { REVIEW_BATCH_SIZE } from '../../../shared/product/studyRules';
 
+export function cardsLeftInReview({ continuation }: StudyQueue) {
+  return continuation ? continuation.dueCards + continuation.newCards : 0;
+}
+
 export function ContinueReview({
   username,
   topic,
   query,
   overview,
-  showsLast,
+  checking,
   fallback,
   otherReviews,
+  wontFit,
   upNext,
   refreshProblem,
   onFinished,
@@ -28,21 +34,20 @@ export function ContinueReview({
   topic: string;
   fallback: ReactNode;
   otherReviews: ReactNode;
+  wontFit: ExamNewCards | undefined;
   upNext: ReactNode;
   refreshProblem: ReactNode;
   query: ReturnType<typeof useTodayQueue>;
   overview: StudyQueue;
-  showsLast: boolean;
+  /** No read has said yet whether the paused review has cards left. */
+  checking: boolean;
   onFinished: () => void;
 }>) {
   const summary = overview.continuation;
-  const remaining = summary ? summary.dueCards + summary.newCards : 0;
+  const remaining = cardsLeftInReview(overview);
   const unfinished = summary ? summary.dueCards + (summary.unintroducedCards ?? summary.newCards) : 0;
 
-  const [answeredThisVisit, setAnsweredThisVisit] = useState(false);
   const answered = query.isSuccess && !query.isFetching;
-  if (answered && !answeredThisVisit) setAnsweredThisVisit(true);
-  const checking = remaining === 0 && !answeredThisVisit && !showsLast;
 
   useEffect(() => {
     if (answered && unfinished === 0) {
@@ -90,6 +95,7 @@ export function ContinueReview({
           detail={`Next batch · ${cardCountLabel(nextBatchCount)}`}
           to={reviewTopicPath(topic, true)}
           action="Continue"
+          wontFit={wontFit}
         >
           {upNext}
         </TodayReviewCard>

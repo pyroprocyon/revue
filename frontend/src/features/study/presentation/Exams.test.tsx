@@ -148,12 +148,12 @@ describe('exams on Today', () => {
     api(overview([midterm], { newCards }));
     renderApp('/today');
 
-    const exam = within(await screen.findByRole('region', { name: 'Next exam' }));
-    expect(exam.getByText(`${count} won’t start in time`).parentElement?.textContent).toBe(
-      `${count} won’t start in time at ${newCards.dailyLimit} a day`,
-    );
-    const link = exam.queryByRole('link', { name: 'Change to 20 a day' });
+    const upNext = within(await screen.findByRole('region', { name: 'Up next' }));
+    const sentence = `${count} won’t start in time at ${newCards.dailyLimit} a day`;
+    expect((await upNext.findByText(`${count} won’t start in time`)).parentElement?.textContent).toBe(sentence);
+    const link = upNext.queryByRole('link', { name: /Change to 20 a day$/ });
     expect(link?.getAttribute('href')).toBe(offersMore ? '/account#daily-new-cards-label' : undefined);
+    expect(screen.queryByRole('region', { name: 'Next exam' }), 'no second card').toBeNull();
   });
 
   it('leaves out both lines when every card can start and nothing was reviewed', async () => {
@@ -166,19 +166,37 @@ describe('exams on Today', () => {
     renderApp('/today');
 
     await screen.findByRole('button', { name: /Biology midterm/ });
-    expect(screen.queryByRole('region', { name: 'Next exam' })).toBeNull();
+    expect(screen.queryByText(/won’t start in time|reviewed/)).toBeNull();
   });
 
   it.each([
-    [{ cards: 52, days: 12 }, '52 cards reviewed over 12 days'],
-    [{ cards: 1, days: 1 }, '1 card reviewed over 1 day'],
-    [{ cards: 1200, days: 12 }, '1,200 cards reviewed over 12 days'],
-  ])('says what the student has done: %o', async (studyDone, text) => {
-    api(overview([{ ...midterm, daysLeft: 1 }], { studyDone }));
+    [{ cards: 52, days: 12 }, 'EXAM', '52 exam cards reviewed'],
+    [{ cards: 1, days: 1 }, 'QUIZ', '1 quiz card reviewed'],
+    [{ cards: 1200, days: 12 }, 'EXAM', '1,200 exam cards reviewed'],
+  ] as const)('says in the sky what the student has done: %o for a %s', async (studyDone, type, text) => {
+    api(overview([{ ...midterm, type, daysLeft: 1 }], { studyDone }));
     renderApp('/today');
 
-    const exam = await screen.findByRole('region', { name: 'Next exam' });
-    expect(within(exam).getByText(/reviewed/).parentElement?.textContent).toBe(text);
+    const sky = within(await screen.findByRole('region', { name: 'Study days and next exam' }));
+    expect(await sky.findByText(text)).toBeDefined();
+    expect(screen.queryByRole('region', { name: /^Next/ }), 'no second card').toBeNull();
+  });
+
+  describe('with large text, which hides the sky’s words', () => {
+    beforeEach(() => void (document.documentElement.style.fontSize = '32px'));
+    afterEach(() => void (document.documentElement.style.fontSize = ''));
+
+    it('keeps the test’s name, cards and dates in its own card', async () => {
+      const newCards = { waiting: 58, startable: 50, dailyLimit: 10 };
+      api(overview([{ ...midterm, daysLeft: 1 }], { studyDone: { cards: 52, days: 12 }, newCards }));
+      renderApp('/today');
+
+      const exam = within(await screen.findByRole('region', { name: 'Next exam' }));
+      expect(exam.getByRole('button', { name: /Biology midterm/ })).toBeDefined();
+      expect(exam.getByText('52 cards reviewed').parentElement?.textContent).toBe('52 cards reviewed over 12 days');
+      expect(exam.getByRole('link', { name: 'Change to 20 a day' })).toBeDefined();
+      expect(screen.getAllByText('8 cards won’t start in time')).toHaveLength(1);
+    });
   });
 
   it('offers no exam date until some deck has a card', async () => {
@@ -223,7 +241,7 @@ describe('exams on Today', () => {
 
     const path = await screen.findByRole('button', { name: /Biology midterm/ });
     expect(path.textContent).toBe(`5 days left Mon, Dec 21${text}`);
-    expect(screen.getByRole('region', { name: 'Next exam' }).textContent).toBe(`For ${text}1 card reviewed over 1 day`);
+    expect(screen.getByText('1 test card reviewed')).toBeDefined();
   });
 
   it.each([
@@ -340,7 +358,8 @@ describe('exams on Today', () => {
   });
 
   it('remembers that an exam card stood beside the main card', async () => {
-    api(overview([midterm], { studyDone: { cards: 3, days: 2 } }));
+    const sameDay = { ...midterm, id: 'same-day', name: 'Chemistry midterm' };
+    api(overview([midterm, sameDay], { newCards: { waiting: 58, startable: 50, dailyLimit: 10 } }));
     renderApp('/today');
     await screen.findByRole('button', { name: /Biology midterm/ });
     expect(document.querySelector('.today-status')?.childElementCount).toBe(1);

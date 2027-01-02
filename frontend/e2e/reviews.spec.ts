@@ -13,6 +13,7 @@ import {
   waitForCardTurn,
   PASSWORD,
 } from './fixtures';
+import type { Locator, Page } from '@playwright/test';
 import { SIGNED_IN_HINT_KEY } from '../src/shared/navigation/signedInHint';
 
 async function signup(page: import('@playwright/test').Page, signupUrl: string) {
@@ -522,7 +523,7 @@ async function overlapsOnPath(path: import('@playwright/test').Locator) {
   return path.evaluate((scene) => {
     const lines = [
       ...scene.querySelectorAll(
-        '.today-path-exam > *, .today-path-caption, .today-path-day:not([data-hides-words]) > *',
+        '.today-path-exam > *, .today-path-caption, .today-path-reviewed, .today-path-day:not([data-hides-words]) > *',
       ),
       ...scene.querySelectorAll('.today-path-day[data-hides-words] > b'),
     ];
@@ -563,7 +564,43 @@ async function overlapsOnPath(path: import('@playwright/test').Locator) {
   });
 }
 
-test('the exam’s card rests above the navigation on an iPhone 12', async ({ page }) => {
+async function expectOnlyWordsToLightUp(page: Page, exam: Locator, context: string) {
+  const isLit = () =>
+    exam.evaluate((button) => getComputedStyle(button, '::after').backgroundColor !== 'rgba(0, 0, 0, 0)');
+  const flag = (await page.locator('.today-path-flag').boundingBox())!;
+  const lines = await exam.evaluate((button) => {
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    return [...range.getClientRects()]
+      .filter((line) => line.width > 0)
+      .map(({ x, y, width, height }) => ({ x, y, width, height }));
+  });
+  const [first] = lines;
+  const wordsStart = Math.min(...lines.map((line) => line.x));
+  for (const { x, y, width, height } of lines) {
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await expect.poll(isLit, `words ${context}`).toBe(true);
+  }
+  const elsewhere = {
+    'the flag': [flag.x + flag.width / 2, flag.y + flag.height / 2],
+    'the sky beside the flag': [flag.x - 6, flag.y + flag.height / 2],
+    'the sky beside the words': [wordsStart - 4, first.y + first.height / 2],
+  };
+  for (const [place, [x, y]] of Object.entries(elsewhere)) {
+    await page.mouse.move(x, y);
+    await expect.poll(isLit, `${place} ${context}`).toBe(false);
+  }
+  await page.mouse.click(flag.x + flag.width / 2, flag.y + flag.height / 2);
+  const list = page.getByRole('dialog', { name: 'Quizzes and exams' });
+  await expect(list, `the flag still opens the exams ${context}`).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  // After a key, the focus that returns here lights the words up too.
+  await expect(exam).toBeFocused();
+  await exam.blur();
+}
+
+test('the card for two exams on one day rests above the navigation on an iPhone 12', async ({ page }) => {
   let topics = ['Design Patterns and Clean Code', 'Networking', 'Databases', 'Statistics'];
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({ json: { signedIn: true } }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { username: 'path_learner' } }));
@@ -589,15 +626,27 @@ test('the exam’s card rests above the navigation on an iPhone 12', async ({ pa
         exams: [
           {
             id: '00000000-0000-4000-8000-000000000000',
-            name: 'Software Engineering midterm',
+            name: 'Software Engineering',
             date: '2026-12-10',
             type: 'EXAM',
             daysLeft: 10,
             covers: ['deck-0'],
           },
+          {
+            id: '00000000-0000-4000-8000-000000000001',
+            name: 'Networking',
+            date: '2026-12-10',
+            type: 'EXAM',
+            daysLeft: 10,
+            covers: ['deck-1'],
+          },
         ],
         choices: [{ id: 'deck-0', title: topics[0], savedReviewer: false, paused: false, hasCards: true }],
-        nearest: { date: '2026-12-10', newCards: null, studyDone: { cards: 41, days: 6 } },
+        nearest: {
+          date: '2026-12-10',
+          newCards: { waiting: 210, startable: 200, dailyLimit: 20 },
+          studyDone: null,
+        },
         nextStartDay: null,
       },
     }),
@@ -614,7 +663,7 @@ test('the exam’s card rests above the navigation on an iPhone 12', async ({ pa
   await expect.poll(roomAboveNavigation, 'with the other topics folded').toBeGreaterThan(0);
   topics = topics.slice(0, 2);
   await page.reload();
-  await expect(page.getByText('Networking')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Networking' })).toBeVisible();
   await expect.poll(roomAboveNavigation, 'with one more topic listed').toBeGreaterThan(0);
 });
 
@@ -652,6 +701,7 @@ test('nothing on Today’s path overlaps from a small phone to a tablet, and Con
     covers: ['deck-1'],
   }));
   let shownExams = exams;
+  let studyDone: { cards: number; days: number } | null = null;
   await page.route('**/api/v1/me/exams', (route) =>
     route.fulfill({
       json: {
@@ -659,7 +709,7 @@ test('nothing on Today’s path overlaps from a small phone to a tablet, and Con
         latestDate: '2027-11-30',
         exams: shownExams,
         choices: [{ id: 'deck-1', title: 'Cells', savedReviewer: false, paused: false, hasCards: true }],
-        nearest: shownExams.length ? { date: '2026-12-05', newCards: null, studyDone: null } : null,
+        nearest: shownExams.length ? { date: shownExams[0].date, newCards: null, studyDone } : null,
         nextStartDay: null,
       },
     }),
@@ -705,6 +755,13 @@ test('nothing on Today’s path overlaps from a small phone to a tablet, and Con
         y: flag.y + flag.height / 2,
       });
     expect(await flagOpensExams, `flag on ${width} × ${height}`).toBe(true);
+    const besideFlag = path
+      .getByRole('button')
+      .evaluate((button, at) => document.elementFromPoint(at.x, at.y) === button, {
+        x: flag.x - 6,
+        y: flag.y + flag.height / 2,
+      });
+    expect(await besideFlag, `the sky beside the flag on ${width} × ${height}`).toBe(false);
     const takenByAnother = () =>
       path.evaluate((scene) =>
         [
@@ -726,6 +783,14 @@ test('nothing on Today’s path overlaps from a small phone to a tablet, and Con
     if (width < 640) await expect.poll(roomAboveNavigation, `on ${width} × ${height}`).toBeGreaterThanOrEqual(8);
   }
 
+  for (const [width, height] of [
+    [390, 763],
+    [1440, 740],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expectOnlyWordsToLightUp(page, path.getByRole('button'), `with a mouse on ${width} × ${height}`);
+  }
+
   for (const saved of [exams.slice(0, 1), []]) {
     shownExams = saved;
     await page.reload();
@@ -742,6 +807,36 @@ test('nothing on Today’s path overlaps from a small phone to a tablet, and Con
   await page.reload();
   await expect(path.getByRole('button')).toContainText('Today');
   await expect.poll(() => overlapsOnPath(path), 'on exam day on the smallest phone').toEqual([]);
+
+  studyDone = { cards: 1482, days: 112 };
+  const reviewedCards = path.getByText('1,482 exam cards reviewed', { exact: true });
+  for (const daysLeft of [1, 0]) {
+    shownExams = exams.slice(0, 1).map((exam) => ({ ...exam, date: `2026-12-0${daysLeft}`, daysLeft }));
+    await page.reload();
+    await expect(reviewedCards).toBeVisible();
+    for (const [width, height] of [
+      [320, 568],
+      [375, 553],
+      [375, 667],
+      [390, 763],
+      [667, 375],
+      [744, 1089],
+      [1032, 1332],
+      [1440, 740],
+    ]) {
+      const context = `the reviewed cards with ${daysLeft} days left on ${width} × ${height}`;
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => overlapsOnPath(path), context).toEqual([]);
+      const [line, scene] = await boundsInOneFrame(reviewedCards, path);
+      expect(scene.y + scene.height - line.y - line.height, context).toBeGreaterThanOrEqual(7.5);
+      if (width < 640) await expect.poll(roomAboveNavigation, context).toBeGreaterThanOrEqual(8);
+    }
+    await page.evaluate(() => (document.documentElement.style.fontSize = '125%'));
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect.poll(() => overlapsOnPath(path), 'the reviewed cards at 125% text').toEqual([]);
+  }
+  studyDone = null;
+  await page.setViewportSize({ width: 320, height: 568 });
   shownExams = exams;
   await page.reload();
   await expect(path.getByRole('button')).toContainText('5 days left');
@@ -880,9 +975,11 @@ test('the review card fills the row on wide screens once the exams load without 
       json: {
         today: '2026-11-30',
         latestDate: '2027-11-30',
-        exams: hasExam ? [midterm] : [],
+        exams: hasExam ? [midterm, { ...midterm, id: '00000000-0000-4000-8000-000000000001', name: 'Lab exam' }] : [],
         choices: [{ id: 'deck-1', title: 'Cells', savedReviewer: false, paused: false, hasCards: true }],
-        nearest: hasExam ? { date: midterm.date, newCards: null, studyDone: { cards: 41, days: 6 } } : null,
+        nearest: hasExam
+          ? { date: midterm.date, newCards: { waiting: 58, startable: 50, dailyLimit: 10 }, studyDone: null }
+          : null,
         nextStartDay: null,
       },
     });

@@ -274,6 +274,12 @@ export function cardsThatWontStart({ waiting, startable }: ExamNewCards) {
   return Math.max(0, waiting - startable);
 }
 
+/** The cards that won’t all start before a test day, or undefined when they fit. */
+export function newCardsThatWontFit(overview: Pick<ExamOverview, 'nearest'> | undefined) {
+  const newCards = overview?.nearest?.newCards;
+  return newCards && cardsThatWontStart(newCards) > 0 ? newCards : undefined;
+}
+
 /** True when Today has topics but misses the nearest exams' decks, only because none of their cards are due. */
 export function nearestExamHasNothingDue(overview: ExamOverview, topicsToday: readonly Readonly<{ id: string }>[]) {
   const covered = new Set(nextExams(overview.exams).flatMap((exam) => exam.covers));

@@ -172,6 +172,23 @@
   }
 }
 
+.today-path-reviewed {
+  position: absolute;
+  bottom: 8px;
+  color: var(--today-path-words);
+  font-weight: 600;
+  white-space: nowrap;
+  @apply text-label;
+
+  @media (width < 23rem) {
+    @apply text-caption;
+  }
+
+  @media (width >= 40rem) and (height >= 56.25rem) {
+    bottom: 12px;
+  }
+}
+
 .today-path-day-arrow {
   position: absolute;
   top: 50%;

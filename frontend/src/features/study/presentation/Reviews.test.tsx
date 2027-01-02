@@ -315,7 +315,7 @@ describe('saved daily study', () => {
     await waitFor(() => expect(todayReads()).toBe(2));
   });
 
-  it('shows the exam card at once after a review, then refreshes it', async () => {
+  it('shows the exam’s reviewed cards at once after a review, then refreshes it', async () => {
     const { fetcher } = api(ready);
     const respond = fetcher.getMockImplementation()!;
     let answerSecondRead: (response: Response) => void = () => {};
@@ -329,15 +329,15 @@ describe('saved daily study', () => {
       return examReads === 1 ? Promise.resolve(jsonResponse(200, examTomorrow(10))) : secondRead;
     });
     renderApp('/today');
-    await screen.findByText('10 cards reviewed');
+    await screen.findByText('10 exam cards reviewed');
     fireEvent.click(screen.getByRole('link', { name: 'Review 1 card' }));
     await rateTheOnlyCard();
     expect(examReads).toBe(1);
     fireEvent.click(await screen.findByRole('link', { name: 'Back to Today' }));
 
-    expect(await screen.findByText('10 cards reviewed')).toBeDefined();
+    expect(await screen.findByText('10 exam cards reviewed')).toBeDefined();
     answerSecondRead(jsonResponse(200, examTomorrow(11)));
-    expect(await screen.findByText('11 cards reviewed')).toBeDefined();
+    expect(await screen.findByText('11 exam cards reviewed')).toBeDefined();
     expect(examReads).toBe(2);
   });
 
